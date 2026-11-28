@@ -1,8 +1,9 @@
-// The marketing access profile of CalcGrid (data/10-seed/MarketingAndCommerce.xml; mr-moqui plans/IronCalc-DB2.md CG5,
-// docs/tools/Database.md CalcGrid and access profiles), through org.moqui.calc.CalcServices as a screen would call them, with
-// authorization on, as test/order/CalcGridSales.spec.js holds the sales profile: a holder reads the campaigns and contact lists of
-// the organization they work in and none of another's; another organization's mailbox list, which the organization filters let
-// through, is not on the sheet (CALC_NO_MAILBOX); an entity the profile does not offer is refused. New spec, no Groovy original.
+// The marketing access profile of CalcGrid (data/10-seed/MarketingAndCommerce.xml; mr-moqui
+// plans/archive/IronCalc-DB2.md CG5, docs/tools/Database.md CalcGrid and access profiles), through
+// org.moqui.calc.CalcServices as a screen would call them, with authorization on, as test/order/CalcGridSales.spec.js
+// holds the sales profile: a holder reads the campaigns and contact lists of the organization they work in and none of
+// another's; another organization's mailbox list, which the organization filters let through, is not on the sheet
+// (CALC_NO_MAILBOX); an entity the profile does not offer is refused. New spec, no Groovy original.
 const CALC = "org.moqui.calc.CalcServices"
 const effectiveTime = Date.now()
 const dayMillis = 86400000

@@ -1,9 +1,9 @@
-// The accounting access profile of CalcGrid (data/10-seed/Accounting.xml; mr-moqui plans/IronCalc-DB2.md CG5, docs/tools/Database.md
-// CalcGrid and access profiles), through org.moqui.calc.CalcServices as a screen would call them, with authorization on, as
-// test/order/CalcGridSales.spec.js holds the sales profile: a holder reads the invoices and ledger transactions of the
-// organization they work in and none of another's, through a view and the invoices' summary too; a payroll-origin invoice,
-// payment or transaction (CALC_NO_PAYROLL) is never on the sheet; an entity the profile does not offer, and a view's member
-// with no filter of its own, are refused. New spec, no Groovy original.
+// The accounting access profile of CalcGrid (data/10-seed/Accounting.xml; mr-moqui plans/archive/IronCalc-DB2.md CG5,
+// docs/tools/Database.md CalcGrid and access profiles), through org.moqui.calc.CalcServices as a screen would call
+// them, with authorization on, as test/order/CalcGridSales.spec.js holds the sales profile: a holder reads the invoices
+// and ledger transactions of the organization they work in and none of another's, through a view and the invoices'
+// summary too; a payroll-origin invoice, payment or transaction (CALC_NO_PAYROLL) is never on the sheet; an entity the
+// profile does not offer, and a view's member with no filter of its own, are refused. New spec, no Groovy original.
 const CALC = "org.moqui.calc.CalcServices"
 const effectiveTime = Date.now()
 const dayMillis = 86400000
