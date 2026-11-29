@@ -373,9 +373,9 @@ feature("a range of a document read as a report's table is the caller's own rows
     },
 })
 
-// mr-moqui plans/IronCalc-DB2.md CG4.4: an author's workbook is the overlay of a new document over an entity the profile
-// offers; its formulas over the data read the rows her organizations give, and a sheet of the data sheet's name, whose rows
-// would stand below the data, is refused
+// mr-moqui plans/archive/IronCalc-DB2.md CG4.4: an author's workbook is the overlay of a new document over an entity
+// the profile offers; its formulas over the data read the rows her organizations give, and a sheet of the data sheet's
+// name, whose rows would stand below the data, is refused
 feature("a workbook an author uploads over the orders reads her organization's rows only; one holding a sheet of the orders, or a viewer's, is refused", {
     when() {
         // workbooks made elsewhere (here an administrator's Tools room, written as an xlsx): one whose Summary names the orders

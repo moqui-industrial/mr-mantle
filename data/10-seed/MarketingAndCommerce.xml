@@ -321,7 +321,7 @@
             findService="mantle.product.StoreChannelServices.find#ChannelImportRuns"
             ownerRoute="commerceChannelImport" sequenceNum="30"/>
 
-    <!-- The marketing access profile of CalcGrid (mr-moqui plans/IronCalc-DB2.md CG5; docs/tools/Database.md, CalcGrid and
+    <!-- The marketing access profile of CalcGrid (mr-moqui plans/archive/IronCalc-DB2.md CG5; docs/tools/Database.md, CalcGrid and
         access profiles), as Sales.xml defines sales: campaigns, contact lists and market segments on a spreadsheet's data
         sheet, as authorization data. Each has an organization filter (15-seed-initial/OrganizationFilters.xml: a campaign by
         its organization, a segment and a list by their owner). No list's members (ContactListParty) nor any person: those
