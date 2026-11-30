@@ -399,7 +399,7 @@ feature("an identity document or work permit needs an expiry; its number is the 
     then(out) {
         out.noExpiry == "EXPIRY_REQUIRED" && out.devSubmits == "PERMISSION_DENIED"
         out.ownNumber == "WP-1234" && out.hrNumber == "WP-1234" && out.devNumber == null && out.devCertNumber == "WELD-778899"
-        out.storedNumber.startsWith(":") && !out.storedNumber.includes("WP-1234")
+        out.storedNumber.startsWith("v2:") && !out.storedNumber.includes("WP-1234")
         out.longKept === true
         out.managerBefore == "absent"
         out.devVerifies == "PERMISSION_DENIED" && out.hrVerifies == ""
