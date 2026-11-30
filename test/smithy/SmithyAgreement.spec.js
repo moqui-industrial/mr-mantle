@@ -539,14 +539,14 @@ feature(
                 repositoryId: from,
                 repositoryKind: "local",
                 branch: "main",
-                localPath: "tmp/" + from + ".git"
+                localPath: "git/" + from + ".git"
             })
             lib.make("moqui.resource.GitRepository", {
                 repositoryId: mirrorId,
                 repositoryKind: "remote",
                 branch: "main",
-                localPath: "tmp/" + mirrorId + ".git",
-                remoteUrl: "file://" + ec.factory.getRuntimePath() + "/tmp/" + from + ".git"
+                localPath: "git/" + mirrorId + ".git",
+                remoteUrl: "file://" + ec.factory.getRuntimePath() + "/git/" + from + ".git"
             })
             const mirror = {}
             try {
