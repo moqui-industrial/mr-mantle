@@ -156,6 +156,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="PTY" prefix="owner"/>
         <alias-all entity-alias="PER" prefix="owner"/>
         <alias-all entity-alias="ORG" prefix="owner"/>
+        <!-- the key of PER's encrypted mothersMaidenName, which an alias-all above takes the name of -->
+        <alias name="ownerPersonPartyId" entity-alias="PER" field="partyId"/>
         <alias name="facilityDescription" field="description" entity-alias="FAC"/>
         <alias name="facilityStatusId" field="statusId" entity-alias="FAC"/>
     </view-entity>
@@ -176,6 +178,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="PTY" prefix="owner"/>
         <alias-all entity-alias="PER" prefix="owner"/>
         <alias-all entity-alias="ORG" prefix="owner"/>
+        <!-- the key of PER's encrypted mothersMaidenName, which an alias-all above takes the name of -->
+        <alias name="ownerPersonPartyId" entity-alias="PER" field="partyId"/>
     </view-entity>
 
     <view-entity entity-name="WorkEffortAndParty" package="mantle.work.effort">

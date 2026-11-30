@@ -211,7 +211,9 @@ feature("Sam allocated at 50 % and 16 hours: the team plan shows the week of lea
         weekOf(sam, "2027-02-01").assigned == 4.36
         weekOf(sam, "2027-02-08").assigned == 7.27
         sam.roleTypeId == "Programmer"
-        plan.placeholderList.length == 0
+        // none of this project's: the demo's placeholder on ACME (mr-boss ResourceDemoServices, weeks 2 to 9 from the day
+        // the demo loaded) falls in these weeks for a database loaded from the week of 2026-11-30 to late January 2027
+        plan.placeholderList.filter((row) => row.rootWorkEffortId == "RSW").length == 0
         plan.isApprover == true
         // the find: the project and the skill leave Pat only
         project.personList.map((person) => person.partyId).join(",") == "RSW_PAT"

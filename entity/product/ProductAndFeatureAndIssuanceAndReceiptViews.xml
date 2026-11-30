@@ -344,6 +344,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="PTY" prefix="originFacilityOwner"/>
         <alias-all entity-alias="PER" prefix="originFacilityOwner"/>
         <alias-all entity-alias="ORG" prefix="originFacilityOwner"/>
+        <!-- the key of PER's encrypted mothersMaidenName, which an alias-all above takes the name of -->
+        <alias name="originFacilityOwnerPersonPartyId" entity-alias="PER" field="partyId"/>
     </view-entity>
 
     <view-entity entity-name="AssetAndIssuanceSummary" package="mantle.product.issuance">
