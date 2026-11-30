@@ -111,12 +111,12 @@ feature("a bank account number is stored encrypted, labeled by its last four dig
     },
     then({ made, migrated, after }) {
         made.label == "Mask Bank •••• 6789"
-        made.stored.startsWith(":")
+        made.stored.startsWith("v2:") && !made.stored.includes("123456789")
         made.read == "000123456789"
         migrated.migratedCount >= 1
         migrated.failedCount == 0
         after.label == "Old Bank •••• 4321"
-        after.stored.startsWith(":")
+        after.stored.startsWith("v2:") && !after.stored.includes("987654321")
         after.read == "000987654321"
     },
 })

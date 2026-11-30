@@ -1063,7 +1063,7 @@ feature("a payroll editor changes no pay input of their own employment; a tax pr
                 salary: "SELF_APPROVAL"
             }
         other == {assign: ["ready"], rate: "", profile: ""}
-        stored.startsWith(":")
+        stored.startsWith("v2:") && !stored.includes("NORTH")
         read.includes("NORTH")
     }
 })
