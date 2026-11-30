@@ -181,6 +181,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="workEffortPartyThruDate" entity-alias="WEP" field="thruDate"/>
         <alias name="workEffortPartyWorkTypeEnumId" entity-alias="WEP" field="workTypeEnumId"/>
         <alias name="partyStatusId" entity-alias="WEP" field="statusId"/>
+        <!-- the key of PER's encrypted mothersMaidenName, which an alias-all above takes the name of -->
+        <alias name="personPartyId" entity-alias="PER" field="partyId"/>
     </view-entity>
 
     <view-entity entity-name="WorkEffortPartyAndTimeEntry" package="mantle.work.time">
