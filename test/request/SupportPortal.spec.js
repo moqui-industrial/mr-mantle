@@ -324,11 +324,14 @@ feature("a staged file's type is read from its first eight bytes alone (SEC-PSS-
         const media = ec.resource.script("component://mr-mantle/service/mantle/party/PortalMedia.js")
         const write = (name, bytes) => {
             const location = "runtime://tmp/spp-sniff/" + name
-            ec.resource.getLocationReference(location).putBytes(new Uint8Array(bytes))
+            ec.resource.getLocationReference(location).putBytes(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes))
             return location
         }
-        // a PNG's signature followed by a megabyte, a JPEG's three bytes and nothing after, a text, an empty file
-        const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].concat(new Array(1048576).fill(0x41))
+        // a PNG's signature followed by a megabyte, a JPEG's three bytes and nothing after, a text, an empty file; the
+        // megabyte is a Uint8Array, not an array of a million numbers, which with its copies came near the script heap's
+        // 64 MiB in a worker that had run many specs ("out of memory")
+        const png = new Uint8Array(8 + 1048576).fill(0x41)
+        png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
         const kinds = [
             write("big.png", png),
             write("short.jpg", [0xff, 0xd8, 0xff]),
