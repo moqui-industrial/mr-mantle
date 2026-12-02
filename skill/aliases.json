@@ -1,0 +1,49 @@
+{
+    "order": [
+        "sales order",
+        "purchase order",
+        "po"
+    ],
+    "phone": [
+        "telephone",
+        "mobile",
+        "cell",
+        "telecom",
+        "phone number"
+    ],
+    "email": [
+        "e-mail",
+        "email address"
+    ],
+    "address": [
+        "postal address",
+        "mailing address",
+        "shipping address",
+        "billing address",
+        "street address"
+    ],
+    "province": [
+        "state",
+        "region",
+        "county"
+    ],
+    "approve": [
+        "authorize",
+        "sign off"
+    ],
+    "hold": [
+        "on hold",
+        "held",
+        "blocked"
+    ],
+    "party": [
+        "organization",
+        "person",
+        "company"
+    ],
+    "zip": [
+        "postal code",
+        "postcode",
+        "zip code"
+    ]
+}

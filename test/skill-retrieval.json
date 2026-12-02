@@ -1,0 +1,29 @@
+{
+    "description": "Skill retrieval over Mantle's skills (skill/), run with no model (moqui test mr-mantle --skills). Each case: the query (a message as a user writes it), an optional page, the skills one of which must be in the top three (expect), and skills that must not match strongly (negatives).",
+    "cases": [
+        {"query": "add a phone number for Acme", "expect": ["contact-info"]},
+        {"query": "her mobile is +1 503 555 0148, save it", "expect": ["contact-info"]},
+        {"query": "change the customer's email address", "expect": ["contact-info"]},
+        {"query": "update contact details for this supplier", "expect": ["contact-info"]},
+        {"query": "set the primary telephone of Ziziwork", "expect": ["contact-info"]},
+        {"query": "store a new postal address for the customer", "expect": ["contact-info", "address-entry"]},
+        {"query": "the shipping address is 123 Main St, Portland, Oregon 97201", "expect": ["address-entry"]},
+        {"query": "which state code do I use for Oregon", "expect": ["address-entry"]},
+        {"query": "pick the province Ontario for this address", "expect": ["address-entry"]},
+        {"query": "the country drop-down shows US but the save fails", "expect": ["address-entry"]},
+        {"query": "approve this order", "page": "/qapps/marble/Order/OrderDetail", "expect": ["approve-placed-order"]},
+        {"query": "approve the po from our supplier", "expect": ["approve-placed-order"]},
+        {"query": "why can't I approve order 100345", "expect": ["approve-placed-order"]},
+        {"query": "the order went on credit hold when I approved it", "expect": ["approve-placed-order"]},
+        {"query": "release the hold on this sales order", "expect": ["approve-placed-order"]},
+        {"query": "put this order on hold", "expect": ["change-order-status"]},
+        {"query": "cancel the order, the customer changed their mind", "expect": ["change-order-status"]},
+        {"query": "change the status of the order to completed", "expect": ["change-order-status"]},
+        {"query": "what is the next status after placed", "expect": ["change-order-status"]},
+        {"query": "un-approve the order so I can edit it", "expect": ["change-order-status"]},
+        {"query": "show open orders", "expect": [], "negatives": ["approve-placed-order", "change-order-status", "contact-info"]},
+        {"query": "orders", "negatives": ["approve-placed-order", "change-order-status"]},
+        {"query": "who is the account manager for Acme", "expect": [], "negatives": ["contact-info"]},
+        {"query": "what time is it in Portland", "expect": [], "negatives": ["address-entry"]}
+    ]
+}
