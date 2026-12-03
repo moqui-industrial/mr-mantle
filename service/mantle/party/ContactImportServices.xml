@@ -477,7 +477,9 @@ along with this software (see the LICENSE.md file). If not, see
             (its write(contacts, version), with the maps this service builds), else a writer here does. With fieldList
             only the groups of fields it names are written beside each contact's name (organization, emails, phones,
             addresses, websites, birthday, notes, groups): an export through a registration that names its fields
-            (export#ContactBookTransfer). Without it every field is written, as before.
+            (export#ContactBookTransfer). Without it every field is written, as before. With withPhoto a vCard carries the
+            party's photo (ContactDavServices.get#CardPhotos: its face image's card.png, else a small original), as the CardDAV
+            adapter asks; the file exports carry none.
         </description>
         <in-parameters>
             <parameter name="contactBookId"/>
@@ -487,6 +489,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="format" default-value="csv"><description>csv or vcard</description></parameter>
             <parameter name="vcardVersion" default-value="4.0"><description>4.0, or 3.0 (what phones read best; the CardDAV adapter's)</description></parameter>
             <parameter name="fieldList" type="List"><parameter name="fieldName"/></parameter>
+            <parameter name="withPhoto" type="Boolean" default="false"><description>A vCard's PHOTO from the party's face image</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="fileText" allow-html="any"><description>The file's text, parsed by the framework tool, never shown as HTML; real vCard and ICS files hold &lt; (Apple labels, HTML descriptions)</description></parameter>
@@ -588,6 +591,11 @@ along with this software (see the LICENSE.md file). If not, see
                 }
             }
             exportedCount = contacts.length
+            if (withPhoto && format === 'vcard' && contacts.length) {
+                const photos = ec.service.sync().name('mantle.party.ContactDavServices.get#CardPhotos').parameters({partyIdList: contacts.map((contact) => contact.partyId)})
+                        .call()?.photoMap || {}
+                for (const contact of contacts) if (photos[contact.partyId]) contact.photo = photos[contact.partyId]
+            }
             const baseName = String(bookName).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'contacts'
             const phoneText = (tn) => [tn.countryCode ? '+' + tn.countryCode : null, tn.areaCode, tn.contactNumber].filter((part) => part).join(' ')
             const emailLabels = {EmailPrimary: 'Home', EmailOther: 'Other'}
