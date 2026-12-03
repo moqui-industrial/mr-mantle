@@ -620,7 +620,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>BankAccount.accountNumber is encrypted from Nov 16, 2026 (it was plain text). A number stored before then
             is rewritten through the entity facade, which encrypts it, and a payment method description that holds the
             whole number gets its last four digits in its place (create#BankAccount's label). A stored value that starts
-            with a colon (Moqui Java's form) or with v2: (MR Moqui's, plans/Sealed-Secrets.md S1) is encrypted already, so
+            with a colon (Moqui Java's form) or with v2: (MR Moqui's, plans/archive/Sealed-Secrets.md S1) is encrypted already, so
             this does nothing once done or on a new database. Until it runs, a plain number of an even count of digits reads as
             _DECRYPT_FAILED_ (it looks like legacy hex ciphertext). A data load calls it (data/10-seed/Accounting.xml).
             Each row on its own: one that fails is logged and counted, and the rest go on.</description>
