@@ -1,6 +1,8 @@
-// EntityLib's refusals are refusals, not faults (mr-moqui MD5-5): denied() throws a Conflict, and call() and probe() throw
-// the errors a call left as a Conflict when they were all refusals and as a plain error, a fault, when one was not, so a
-// web answer is a 400 a client does not retry or a 500 it does. Run: ./moq test mr-mantle --spec EntityLibRefusals
+// EntityLib's refusals are refusals, not faults (mr-moqui MD5-5): denied() throws an error marked moquiRefusal, with no
+// moquiErrorKind of its own (so a portal's catch still maps it by its reason code), and call() and probe() throw the errors
+// a call left marked the same when they were all refusals and as a plain error, a fault, when one was not. A service whose
+// body denies is recorded as a refusal, so a web answer is a 400 a client does not retry.
+// Run: ./moq test mr-mantle --spec EntityLibRefusals
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 // a call refused by an added error (no such room) and one that fails (no such service)
 const REFUSING = ["org.moqui.chat.ChatServices.send#Message", { chatRoomId: "ENTITY_LIB_NO_ROOM", body: "<p>hi</p>" }]
@@ -11,7 +13,13 @@ function thrown(run) {
         run()
         return null
     } catch (error) {
-        return { kind: error.moquiErrorKind || null, reason: lib.reasonCode(error), message: String(error.message) }
+        return {
+            kind: error.moquiErrorKind || null,
+            refusal: error.moquiRefusal === true,
+            fault: ec.message.isFault(error),
+            reason: lib.reasonCode(error),
+            message: String(error.message)
+        }
     }
 }
 
@@ -19,10 +27,12 @@ spec({
     setupSpec() { login("john.doe") },
 })
 
-feature("denied() throws a refusal with its reason code", {
+feature("denied() throws a refusal with its reason code and no kind of its own", {
     when() { return { denial: thrown(() => lib.denied("PERIOD_CLOSED", "The period is closed")) } },
     then({ denial }) {
-        denial.kind == "Conflict"
+        denial.kind == null
+        denial.refusal
+        !denial.fault
         denial.reason == "PERIOD_CLOSED"
         denial.message.includes("The period is closed")
     },
@@ -38,10 +48,10 @@ feature("probe() throws a probed refusal as a refusal and a probed failure as a 
         return { refused, refusedLeft, failed, failedLeft }
     },
     then({ refused, refusedLeft, failed, failedLeft }) {
-        refused.kind == "Conflict"
+        refused.refusal && !refused.fault
         refused.message.includes("ENTITY_LIB_NO_ROOM")
         !refusedLeft
-        failed.kind == null
+        !failed.refusal && failed.fault
         !failedLeft
     },
 })
@@ -55,7 +65,22 @@ feature("call() throws a refusal for an added error and leaves it a refusal in t
         return { refused, fault }
     },
     then({ refused, fault }) {
-        refused.kind == "Conflict"
+        refused.refusal && !refused.fault
+        !fault
+    },
+})
+
+feature("a service whose body denies is recorded as a refusal, not a fault", {
+    allowMessageErrors: true,
+    when() {
+        ec.service.sync().name("mantle.facility.FacilityServices.store#Facility").parameters({ facilityName: "EntityLib refusal" }).disableAuthz().call()
+        const errors = ec.message.errorsString
+        const fault = ec.message.hasFault()
+        ec.message.clearErrors()
+        return { errors, fault }
+    },
+    then({ errors, fault }) {
+        /[A-Z_]+_(REQUIRED|DENIED|UNAVAILABLE)/.test(errors)
         !fault
     },
 })

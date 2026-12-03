@@ -20,12 +20,13 @@ const active = (row, date = ec.user.nowTimestamp) =>
 const pick = (row, fields) => Object.fromEntries(fields.filter(key => row[key] !== undefined).map(key => [key, row[key]]))
 const hash = value => ec.user.singleUseCodeHash(JSON.stringify(value))
 // A refusal a caller tests by its code: the message starts with the code (callers read "CODE: message" from a service's
-// errors) and error.reason holds it. Its kind is Conflict, a refusal and not a fault: a web answer with it is a 4xx, so a
-// client does not retry it (mr-moqui MD5-5; a Conflict that leaves a script as an error is a 409).
+// errors) and error.reason holds it. It is marked a refusal (moquiRefusal), not a fault, so a web answer with it is a 4xx
+// a client does not retry (mr-moqui MD5-5), and it has no moquiErrorKind of its own: a catch that maps a refusal without
+// a kind to the kind of its reason code (the portals' NotFound, Unprocessable, Conflict) still does.
 function denied(reason, message) {
     const error = new Error(reason + ": " + message)
     error.reason = reason
-    error.moquiErrorKind = "Conflict"
+    error.moquiRefusal = true
     throw error
 }
 // The reason code of a refusal: error.reason, else the CODE of a "CODE: message" text.
@@ -43,11 +44,12 @@ function check(test) {
         return {allowed: false, reasonCode: reasonCode(error) || "PERMISSION_DENIED"}
     }
 }
-// The errors a call left, as an error to throw: a Conflict when they are all refusals, so the throw is a refusal too (a
-// web answer of 400, not retried), and a plain error, a fault, when one of them is (mr-moqui MD5-5).
+// The errors a call left, as an error to throw: marked a refusal (moquiRefusal, no kind of its own, as denied()) when they
+// are all refusals, so the throw is a refusal too (a web answer of 400, not retried), and a plain error, a fault, when
+// one of them is (mr-moqui MD5-5).
 function errorsError() {
     const error = new Error(ec.message.getErrorsString())
-    if (!ec.message.hasFault()) error.moquiErrorKind = "Conflict"
+    if (!ec.message.hasFault()) error.moquiRefusal = true
     return error
 }
 const call = (name, parameters = {}) => {
