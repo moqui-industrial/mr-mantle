@@ -156,7 +156,7 @@ feature("PASS's envelope answers a refusal with no kind of its own as a Conflict
     },
 })
 
-feature("the mark errorsError() throws with keeps a sign-in refusal as one, not a refusal or a fault", {
+feature("the mark errorsError() throws with makes a sign-in refusal a refusal, never the framework's authorization failure", {
     allowMessageErrors: true,
     when() {
         ec.message.addError("Sign in first", "authenticationRequired")
@@ -165,6 +165,6 @@ feature("the mark errorsError() throws with keeps a sign-in refusal as one, not 
         return { mark }
     },
     then({ mark }) {
-        mark.moquiErrorKind == "AuthenticationRequired" && mark.moquiRefusal == null
+        mark.moquiRefusal === true && mark.moquiErrorKind == null
     },
 })

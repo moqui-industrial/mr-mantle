@@ -45,11 +45,11 @@ function check(test) {
     }
 }
 // The errors a call left, as an error to throw of their class: marked a refusal (moquiRefusal, no kind of its own, as
-// denied()) when they are all refusals, so the throw is a refusal too (a web answer of 400, not retried), a sign-in or an
-// authorization refusal as itself, and a plain error, a fault, when one of them is (mr-moqui MD5-5).
+// denied()) when none of them is a fault, a sign-in or an authorization refusal among them, so the throw is a refusal too
+// (a web answer of 400, not retried; never the framework's authorization failure, which would pass a caller's
+// ignore-error), and a plain error, a fault, when one of them is (mr-moqui MD5-5).
 function errorsError() {
-    // the marks of the errors' class (ec.message.errorMark): moquiRefusal for refusals, the kind of a sign-in or an
-    // authorization refusal (a 401 or 403, which a client holds), none for a fault
+    // the marks of the errors' class (ec.message.errorMark): moquiRefusal for refusals of any class, none for a fault
     return Object.assign(new Error(ec.message.getErrorsString()), ec.message.errorMark())
 }
 const call = (name, parameters = {}) => {
