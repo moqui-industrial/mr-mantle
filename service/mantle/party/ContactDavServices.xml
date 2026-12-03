@@ -29,7 +29,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="ContactObjectTags">
         <description>The cards of a contact book for CardDAV: each current member the user may see, by its name (davName,
             else partyId.vcf), with an entity tag over the rows its vCard is made of (the party, person or organization,
-            contact mechanisms, relationships, the book membership), and the book's ctag; or, for a projected collection, the
+            contact mechanisms, relationships, face images, the book membership), and the book's ctag; or, for a projected collection, the
             cards of partyIdList (not disabled), named partyId.vcf, with collectionId in its ctag. No access check: the callers
             check the book or the projection's owner.</description>
         <in-parameters>
@@ -85,6 +85,10 @@ along with this software (see the LICENSE.md file). If not, see
             for (const row of Array.from(ec.entity.find('mantle.party.PartyRelationship').condition(cf.makeCondition('fromPartyId', 'in', ids))
                     .condition(cf.makeCondition('relationshipTypeEnumId', 'in', ['PrtContact', 'PrtEmployee'])).list()))
                 add(row.fromPartyId, `rel${millis(row.lastUpdatedStamp)}`)
+            // the face images, the card's PHOTO: a new photo changes the card's tag and the book's ctag
+            for (const row of Array.from(ec.entity.find('mantle.party.PartyContent').condition(cf.makeCondition('partyId', 'in', ids))
+                    .condition('partyContentTypeEnumId', 'PcntFaceImage').list()))
+                add(row.partyId, `photo${row.partyContentId}~${millis(row.contentDate)}~${millis(row.lastUpdatedStamp)}`)
             const seen = new Set()
             for (const row of members) {
                 if (seen.has(row.partyId)) continue
@@ -180,7 +184,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="get" noun="DavObjects">
         <description>The cards of an address book, by name (objectNameList) or all, with their vCard 3.0 text (withData): the
-            text export#Contacts writes for the party, with the UID the client gave the card.</description>
+            text export#Contacts writes for the party, with its photo (withPhoto) and the UID the client gave the card.</description>
         <in-parameters>
             <parameter name="collectionId" required="true"/>
             <parameter name="objectNameList" type="List"/>
@@ -207,7 +211,7 @@ along with this software (see the LICENSE.md file). If not, see
             const cards = new Map()
             if (withData && wanted.length) {
                 const exported = ec.service.sync().name('mantle.party.ContactImportServices.export#Contacts').parameters({format: 'vcard', vcardVersion: '3.0',
-                    partyIdList: wanted.map((object) => object.partyId)}).call()
+                    withPhoto: true, partyIdList: wanted.map((object) => object.partyId)}).call()
                 if (ec.message.hasError()) return
                 // one card per party, known by the UID the export writes: urn:moqui:mantle.party.Party:<partyId>
                 for (const card of String(exported.fileText || '').split(/(?=BEGIN:VCARD)/i)) {
@@ -231,7 +235,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="put" noun="DavObject">
         <description>Store a card a CardDAV client wrote in a personal book: a new card becomes a personal contact in the book
             (import#ContactRow, never matched to another party), a card at a known name replaces that contact's names and its
-            emails, phones, addresses and websites; the card's UID and name are kept on its book row. status 403 for a shared
+            emails, phones, addresses and websites, and its PHOTO the party's face image (the photo served sent back or a URI
+            keeps it, other bytes store#CardPhoto, no PHOTO removes it); the card's UID and name are kept on its book row. status 403 for a shared
             book or a directory party, 412 when ifMatch or ifNoneMatch fails, 400 for text that is not one vCard.</description>
         <in-parameters>
             <parameter name="collectionId" required="true"/>
@@ -328,6 +333,22 @@ along with this software (see the LICENSE.md file). If not, see
                 member.set('davUid', uid)
                 member.update()
             }
+            // the card's PHOTO, after its other fields: the photo as served (its card.png or the original) sent back keeps it, with
+            // no new row and the same tag, as DAVx5 and Apple's Contacts send it with every edit; other bytes are a new photo
+            // (store#CardPhoto); a URI keeps it and is never fetched; no PHOTO removes it, a card being the whole contact
+            const card = cards[0]
+            const photoData = card.photo ? String(card.photo).replace(/\s+/g, '') : ''
+            if (photoData) {
+                const served = ec.service.sync().name('mantle.party.ContactDavServices.match#CardPhoto').parameters({partyId: partyId, photoData: photoData}).call()
+                if (!served?.matches) ec.service.sync().name('mantle.party.ContactDavServices.store#CardPhoto').parameters({partyId: partyId,
+                    photoData: photoData}).call()
+            } else if (!card['photo.uri']) {
+                // a PHOTO the reader left out (over its 1 MB of text) is not the card's removal of it
+                if (/(^|\n)([A-Za-z0-9-]+\.)?PHOTO[;:]/i.test(String(data).replace(/\r?\n[ \t]/g, '')))
+                    ec.logger.warn(`The card ${objectName} of party ${partyId} has a PHOTO that was not read; the photo is kept as it was`)
+                else ec.service.sync().name('mantle.party.ContactDavServices.remove#FaceImages').parameters({partyId: partyId}).call()
+            }
+            if (ec.message.hasError()) return
             etag = Array.from(ec.service.sync().name('mantle.party.ContactDavServices.get#ContactObjectTags').parameters({contactBookId: collectionId}).call().objectList || [])
                     .find((object) => object.partyId === partyId)?.etag ?? null
         ]]></script></actions>
@@ -363,6 +384,183 @@ along with this software (see the LICENSE.md file). If not, see
             const inAnother = userBooks.length && ec.entity.find('mantle.party.contact.ContactBookParty').condition('partyId', object.partyId)
                     .condition(cf.makeCondition('contactBookId', 'in', userBooks)).condition(cf.makeConditionDate('fromDate', 'thruDate', null)).count() > 0
             if (object.isPersonal && !inAnother) ec.service.sync().name('mantle.party.ContactBookServices.delete#Contact').parameters({partyId: object.partyId}).call()
+        ]]></script></actions>
+    </service>
+
+    <!-- ========== The card's photo (mr-moqui plans/Comms-Messaging2.md §4, PHOTO) ==========
+        A party's photo is its newest PartyContent of type PcntFaceImage, a file in the party's content folder
+        (<content root>/party/<partyId>/content_<partyContentId>/). Beside it card.png, the 256-pixel PNG a card carries, made when
+        the photo is stored (store#CardPhoto here, and the apps' uploads through make#CardPng), never on a read. None of these
+        checks access: their callers have checked the party. -->
+
+    <service verb="get" noun="CardPhotos" allow-remote="false">
+        <description>The photo a card carries for each party of partyIdList that has one: its face image's card.png when its folder
+            has one, else the original when it is a JPEG, PNG or GIF of at most 512 KB, else none; by partyId, {data (base64),
+            mediaType, id (the PartyContent's id)}. A photo that cannot be read is logged and left out.</description>
+        <in-parameters><parameter name="partyIdList" type="List" required="true"/></in-parameters>
+        <out-parameters><parameter name="photoMap" type="Map"/></out-parameters>
+        <actions><script><![CDATA[
+            photoMap = {}
+            const ids = Array.from(new Set(Array.from(partyIdList || []).map(String).filter((id) => id)))
+            if (!ids.length) return
+            const newest = new Map()
+            for (const row of Array.from(ec.entity.find('mantle.party.PartyContent').condition(ec.entity.conditionFactory.makeCondition('partyId', 'in', ids))
+                    .condition('partyContentTypeEnumId', 'PcntFaceImage').orderBy(['-contentDate', '-partyContentId']).list()))
+                if (!newest.has(row.partyId) && row.contentLocation) newest.set(row.partyId, row)
+            const read = (ref) => { const stream = ref.openStream(); try { return stream.readAllBytes() } finally { stream.close() } }
+            // a card carries a JPEG, PNG or GIF, known by its first bytes
+            const typeOf = (bytes) => bytes.length > 3 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 ? 'image/png'
+                : bytes.length > 2 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff ? 'image/jpeg'
+                : bytes.length > 3 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38 ? 'image/gif' : null
+            for (const [partyId, row] of newest) {
+                try {
+                    const location = String(row.contentLocation)
+                    const folder = location.substring(0, location.lastIndexOf('/') + 1)
+                    let bytes = null
+                    if (folder.includes(`/party/${partyId}/content_${row.partyContentId}/`) && `${folder}card.png` !== location) {
+                        const card = ec.resource.getLocationReference(`${folder}card.png`)
+                        if (card.getExists()) bytes = read(card)
+                    }
+                    if (bytes == null) {
+                        const original = ec.resource.getLocationReference(location)
+                        if (original.getExists() && Number(original.getSize()) <= 512 * 1024) bytes = read(original)
+                    }
+                    const mediaType = bytes ? typeOf(bytes) : null
+                    if (mediaType) photoMap[partyId] = {data: StringUtilities.base64Encode(bytes), mediaType: mediaType, id: row.partyContentId}
+                } catch (err) {
+                    ec.logger.warn(`The card photo of party ${partyId} (${row.partyContentId}) was left out: ${err}`)
+                }
+            }
+        ]]></script></actions>
+    </service>
+
+    <service verb="match" noun="CardPhoto" allow-remote="false">
+        <description>Whether photoData (base64) is the photo the party's cards carry: the bytes of its newest face image's card.png
+            or of the original. A device sends the photo back with each edit of a card, which then keeps it as it is.</description>
+        <in-parameters>
+            <parameter name="partyId" required="true"/>
+            <parameter name="photoData" required="true" allow-html="any"/>
+        </in-parameters>
+        <out-parameters><parameter name="matches" type="Boolean"/></out-parameters>
+        <actions><script><![CDATA[
+            matches = false
+            const row = Array.from(ec.entity.find('mantle.party.PartyContent').condition('partyId', partyId).condition('partyContentTypeEnumId', 'PcntFaceImage')
+                    .orderBy(['-contentDate', '-partyContentId']).limit(1).list())[0]
+            if (!row?.contentLocation) return
+            // base64 without its white space and padding is one text for one run of bytes
+            const given = String(photoData).replace(/[\s=]/g, '')
+            const location = String(row.contentLocation)
+            const folder = location.substring(0, location.lastIndexOf('/') + 1)
+            const candidates = folder.includes(`/party/${partyId}/content_${row.partyContentId}/`) ? [`${folder}card.png`, location] : [location]
+            for (const candidate of candidates) {
+                try {
+                    const ref = ec.resource.getLocationReference(candidate)
+                    // n bytes are ceil(4n/3) base64 characters unpadded: only a file of that size is read
+                    if (!ref.getExists() || Math.ceil(Number(ref.getSize()) * 4 / 3) !== given.length) continue
+                    const stream = ref.openStream()
+                    let bytes
+                    try { bytes = stream.readAllBytes() } finally { stream.close() }
+                    if (StringUtilities.base64Encode(bytes).replace(/=/g, '') === given) { matches = true; return }
+                } catch (err) {
+                    ec.logger.warn(`The photo of party ${partyId} at ${candidate} was not compared: ${err}`)
+                }
+            }
+        ]]></script></actions>
+    </service>
+
+    <service verb="store" noun="CardPhoto" allow-remote="false">
+        <description>A card's new photo for a party: base64 of a JPEG, PNG, GIF or WebP (by its first bytes) of at most 512 KB,
+            stored as a PcntFaceImage PartyContent with the file photo.&lt;ext&gt; in the party's content folder
+            (mantle@content-large-root, the folder save#PartyContentFile writes) and its card.png (make#CardPng); the party's
+            older face images and their files are removed (remove#FaceImages). Text that is not base64, a larger photo or
+            another type is logged as a warning and stores nothing (stored false), the photo staying as it was.</description>
+        <in-parameters>
+            <parameter name="partyId" required="true"/>
+            <parameter name="photoData" required="true" allow-html="any"><description>The photo's bytes in base64</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="partyContentId"/>
+            <parameter name="stored" type="Boolean"/>
+        </out-parameters>
+        <actions><script><![CDATA[
+            stored = false
+            partyContentId = null
+            let bytes
+            try { bytes = StringUtilities.base64Decode(String(photoData)) } catch (err) {
+                ec.logger.warn(`The card photo of party ${partyId} is not base64; the photo is kept as it was`); return }
+            if (bytes.length > 512 * 1024) {
+                ec.logger.warn(`The card photo of party ${partyId} is ${bytes.length} bytes, over 512 KB; the photo is kept as it was`); return }
+            const ext = bytes.length > 3 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 ? 'png'
+                : bytes.length > 2 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff ? 'jpg'
+                : bytes.length > 3 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38 ? 'gif'
+                : bytes.length > 11 && String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP' ? 'webp' : null
+            if (!ext) { ec.logger.warn(`The card photo of party ${partyId} is not a JPEG, PNG, GIF or WebP; the photo is kept as it was`); return }
+            partyContentId = ec.service.sync().name('create#mantle.party.PartyContent').parameters({partyId: partyId, partyContentTypeEnumId: 'PcntFaceImage',
+                contentDate: ec.user.nowTimestamp, description: `photo.${ext}`}).call()?.partyContentId
+            if (ec.message.hasError() || !partyContentId) return
+            const root = ec.factory.getConfValue('mantle@content-large-root') || 'dbresource://mantle/content'
+            const contentLocation = `${root}/party/${partyId}/content_${partyContentId}/photo.${ext}`
+            ec.resource.getLocationReference(contentLocation).putBytes(bytes)
+            ec.service.sync().name('update#mantle.party.PartyContent').parameters({partyContentId: partyContentId, contentLocation: contentLocation}).call()
+            if (ec.message.hasError()) return
+            ec.service.sync().name('mantle.party.ContactDavServices.make#CardPng').parameters({partyContentId: partyContentId}).call()
+            ec.service.sync().name('mantle.party.ContactDavServices.remove#FaceImages').parameters({partyId: partyId, keepPartyContentId: partyContentId}).call()
+            stored = !ec.message.hasError()
+        ]]></script></actions>
+    </service>
+
+    <service verb="make" noun="CardPng" allow-remote="false">
+        <description>The card.png of a face image: a PNG of at most 256 pixels a side (ec.resource.makeThumbnail) beside the photo
+            in the party's content folder, for the cards to carry. Nothing for a photo outside that folder, one named card.png
+            itself, or where this build reads no images (ec.resource.imageAvailable); a photo that is not an image is logged.</description>
+        <in-parameters><parameter name="partyContentId" required="true"/></in-parameters>
+        <out-parameters><parameter name="made" type="Boolean"/></out-parameters>
+        <actions><script><![CDATA[
+            made = false
+            if (!ec.resource.imageAvailable) return
+            const row = ec.entity.find('mantle.party.PartyContent').condition('partyContentId', partyContentId).one()
+            if (row == null || row.partyContentTypeEnumId !== 'PcntFaceImage' || !row.contentLocation) return
+            const location = String(row.contentLocation)
+            const folder = location.substring(0, location.lastIndexOf('/') + 1)
+            if (!folder.includes(`/party/${row.partyId}/content_${row.partyContentId}/`) || `${folder}card.png` === location) return
+            try {
+                made = ec.resource.makeThumbnail(location, `${folder}card.png`, 256) != null
+                if (!made) ec.logger.warn(`The photo ${location} of party ${row.partyId} is not an image; it has no card.png`)
+            } catch (err) {
+                ec.logger.warn(`The card.png of the photo ${location} of party ${row.partyId} was not made: ${err}`)
+            }
+        ]]></script></actions>
+    </service>
+
+    <service verb="remove" noun="FaceImages" allow-remote="false">
+        <description>Removes a party's face images (PcntFaceImage PartyContent rows) but keepPartyContentId, each with its files
+            in the party's content folder: the photo, its card.png and the folder once empty. A file that cannot be deleted is
+            logged; its row is gone.</description>
+        <in-parameters>
+            <parameter name="partyId" required="true"/>
+            <parameter name="keepPartyContentId"/>
+        </in-parameters>
+        <out-parameters><parameter name="removedCount" type="Integer"/></out-parameters>
+        <actions><script><![CDATA[
+            removedCount = 0
+            for (const content of Array.from(ec.entity.find('mantle.party.PartyContent').condition('partyId', partyId)
+                    .condition('partyContentTypeEnumId', 'PcntFaceImage').list())) {
+                if (keepPartyContentId && content.partyContentId === keepPartyContentId) continue
+                const location = content.contentLocation ? String(content.contentLocation) : null
+                ec.service.sync().name('delete#mantle.party.PartyContent').parameter('partyContentId', content.partyContentId).call()
+                if (ec.message.hasError()) return
+                removedCount++
+                if (!location || !location.includes(`/party/${partyId}/content_${content.partyContentId}/`)) continue
+                const folder = location.substring(0, location.lastIndexOf('/'))
+                for (const target of [location, `${folder}/card.png`, folder]) {
+                    try {
+                        const ref = ec.resource.getLocationReference(target)
+                        if (ref && ref.getExists()) ref.delete()
+                    } catch (err) {
+                        ec.logger.warn(`The photo of party ${partyId}: the row of ${location} is removed, ${target} was not: ${err}`)
+                    }
+                }
+            }
         ]]></script></actions>
     </service>
 </services>

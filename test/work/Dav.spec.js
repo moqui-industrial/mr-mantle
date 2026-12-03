@@ -236,6 +236,59 @@ feature("a phone's new card is a personal contact in the book; a changed card re
     },
 })
 
+// mr-moqui plans/Comms-Messaging2.md §4, PHOTO: a card's PHOTO is the contact's face image, served as its card.png; the photo served
+// sent back (as DAVx5 and Apple's Contacts send it with each edit) keeps it with no new row and the same tag, a URI keeps it, other
+// bytes replace it, and a card with no PHOTO removes it; each change of the photo changes the card's tag
+const RED_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR42mM4oaEBRwzEcQDRQxGBoNNuZAAAAABJRU5ErkJggg=="
+const BLUE_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR42mPQ0DgBRwzEcQC9QxGBOAwIsQAAAABJRU5ErkJggg=="
+feature("a card's PHOTO is the contact's photo: served with its id, kept when sent back or named by URI, replaced by other bytes, removed by a card without one", {
+    when() {
+        const path = `/dav/addressbooks/dv.ana/${s.bookId}/phone-card-2.vcf`
+        const card = (lines) => vcard("phone-card-2", "Sam", "Snapshot", lines)
+        const photos = (partyId) => Array.from(ec.entity.find("mantle.party.PartyContent").condition("partyId", partyId)
+                .condition("partyContentTypeEnumId", "PcntFaceImage").list())
+        const created = dav("PUT", path, card([`PHOTO;ENCODING=b;TYPE=PNG:${RED_PNG}`]))
+        const partyId = ec.entity.find("mantle.party.contact.ContactBookParty").condition("contactBookId", s.bookId).condition("davName", "phone-card-2.vcf").one().partyId
+        const stored = photos(partyId)
+        const location = stored.length ? String(stored[0].contentLocation) : ""
+        const cardPng = ec.resource.imageAvailable ? ec.resource.getLocationReference(location.replace(/[^/]+$/, "card.png")).getExists() : true
+        // the PHOTO as served, unfolded, sent back as it came
+        const served = /\r\nPHOTO;([^:\r\n]*):([^\r\n]+)/.exec(dav("GET", path).body.replace(/\r\n[ \t]/g, "")) || []
+        const back = dav("PUT", path, card([`PHOTO;${served[1]}:${served[2]}`]), { "If-Match": etagOf(created) })
+        const keptBack = photos(partyId).map((row) => row.partyContentId)
+        const uri = dav("PUT", path, card([`PHOTO;VALUE=uri:urn:moqui:mantle.party.PartyContent:${stored[0]?.partyContentId}`]), { "If-Match": etagOf(back) })
+        const keptUri = photos(partyId).map((row) => row.partyContentId)
+        const replaced = dav("PUT", path, card([`PHOTO;ENCODING=b;TYPE=PNG:${BLUE_PNG}`]), { "If-Match": etagOf(uri) })
+        const newer = photos(partyId).map((row) => row.partyContentId)
+        const removed = dav("PUT", path, card([]), { "If-Match": etagOf(replaced) })
+        const left = photos(partyId).length
+        const after = dav("GET", path).body
+        return { created, stored, location, cardPng, served, back, keptBack, uri, keptUri, replaced, newer, removed, left, after }
+    },
+    then({ created, stored, location, cardPng, served, back, keptBack, uri, keptUri, replaced, newer, removed, left, after }) {
+        created.status == 201
+        stored.length == 1
+        location.endsWith(`/content_${stored[0].partyContentId}/photo.png`)
+        cardPng
+        served[1].includes(`X-MOQUI-ID=${stored[0].partyContentId}`)
+        served[2].length > 0
+        back.status == 204
+        keptBack == [stored[0].partyContentId]
+        etagOf(back) == etagOf(created)
+        uri.status == 204
+        keptUri == [stored[0].partyContentId]
+        etagOf(uri) == etagOf(created)
+        replaced.status == 204
+        newer.length == 1
+        newer[0] != stored[0].partyContentId
+        etagOf(replaced) != etagOf(uri)
+        removed.status == 204
+        left == 0
+        etagOf(removed) != etagOf(replaced)
+        !after.includes("PHOTO")
+    },
+})
+
 // a phone's change of a task goes through the task services (update#Task, set#TaskStatus along its status flow): a completion
 // the flow has not is refused (409) and the task is as it was; one it has sets the resolution and the completion date; a reopen
 // goes to the first open status the flow allows
