@@ -1536,8 +1536,10 @@ const internalOperations = new Set(["appReadiness", "buildVerification", "attemp
             return operations[op](input || {})
         } catch (error) {
             if (internalOperations.has(op) || error?.moquiErrorKind) throw error
-            ec.logger.error("Marketing portal " + op + " failed: " + String(error?.message || error).split("\n")[0])
             ec.message.clearErrors()
+            // a refusal with no kind of its own (EntityLib.denied()'s, mr-moqui MD5-5) is a refusal, not its words
+            if (!ec.message.isFault(error)) fail("Unprocessable", "This cannot be done. Reload the page and try again.")
+            ec.logger.error("Marketing portal " + op + " failed: " + String(error?.message || error).split("\n")[0])
             fail("Unavailable", "This is not available right now. Try again later.")
         } finally {
             if (!wasDisabled) ec.artifactExecution.enableAuthz()

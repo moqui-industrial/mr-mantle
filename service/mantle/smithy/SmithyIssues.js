@@ -1289,7 +1289,9 @@ kit => {
             })
             return {issueNumber: filed.issueNumber, repositoryId: repo.repositoryId}
         } catch (error) {
-            if (!error.moquiErrorKind) throw error
+            // a refusal is logged and the task goes without an issue; a fault, and a rollback-only transaction (a
+            // refusal below marked it: its errors are not cleared while the transaction stays marked), go on (MD5-5)
+            if (!error.moquiErrorKind || error.moquiErrorKind === "RollbackOnly") throw error
             ec.message.clearErrors()
             ec.logger.warn(
                 "Task " +

@@ -89,7 +89,7 @@ function findDeals(parameters) {
     ec.message.pushErrors()
     try {
         const found = opportunities.execute("findOpportunities", parameters)
-        if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
+        if (ec.message.hasError()) throw Object.assign(new Error(ec.message.getErrorsString()), ec.message.errorMark())
         return found
     } finally {
         ec.message.clearErrors()

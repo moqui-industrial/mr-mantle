@@ -84,3 +84,36 @@ feature("a service whose body denies is recorded as a refusal, not a fault", {
         !fault
     },
 })
+
+feature("a public marketing operation answers an unlisted denied() code as a refusal, a failure as Unavailable", {
+    allowMessageErrors: true,
+    when() {
+        const tracking = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingTracking.js")
+        let denial = null
+        try {
+            lib.denied("TEMPLATE_UNAVAILABLE", "No such template")
+        } catch (error) {
+            denial = error
+        }
+        const refused = thrown(() => tracking.publicFailure("resolvePublic", denial))
+        const failed = thrown(() => tracking.publicFailure("resolvePublic", new Error("deadlock detected")))
+        return { refused, failed }
+    },
+    then({ refused, failed }) {
+        refused.kind == "Unprocessable" && !refused.message.includes("No such template")
+        failed.kind == "Unavailable"
+    },
+})
+
+feature("the mark errorsError() throws with keeps a sign-in refusal as one, not a refusal or a fault", {
+    allowMessageErrors: true,
+    when() {
+        ec.message.addError("Sign in first", "authenticationRequired")
+        const mark = ec.message.errorMark()
+        ec.message.clearErrors()
+        return { mark }
+    },
+    then({ mark }) {
+        mark.moquiErrorKind == "AuthenticationRequired" && mark.moquiRefusal == null
+    },
+})

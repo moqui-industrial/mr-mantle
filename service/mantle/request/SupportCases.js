@@ -380,7 +380,7 @@ function confirmSender(requestId, by, newTransaction = false) {
                 .requireNewTransaction(newTransaction)
                 .disableAuthz()
                 .call()
-            if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
+            if (ec.message.hasError()) throw Object.assign(new Error(ec.message.getErrorsString()), ec.message.errorMark())
         } finally {
             ec.message.clearErrors()
             ec.message.popErrors()
