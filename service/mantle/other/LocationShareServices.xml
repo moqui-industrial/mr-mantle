@@ -55,7 +55,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/other/LocationRecordShares.js').execute('createShare', context))</script></actions>
     </service>
 
-    <service verb="send" noun="RecordGuestLink" allow-remote="false" no-remember-parameters="true">
+    <service verb="send" noun="RecordGuestLink" allow-remote="false" no-remember-parameters="true" transaction="ignore"
+            semaphore="wait" semaphore-parameter="shareId" semaphore-timeout="180">
         <description>Mail the guest link of a share of the caller's own made by create#RecordGuestShare to its record's
             customer, by the record's organization (MANTLE_LOCATION_GUEST_LINK, its date in the customer's or the
             organization's time zone): once the technician's app confirmed the share, or at once in a browser. The share
@@ -64,7 +65,9 @@ along with this software (see the LICENSE.md file). If not, see
             NO_CUSTOMER_EMAIL, NO_SENDER (the organization has no email address and this server's web root no host: else
             the mail is from no-reply at that host), NO_MAIL_SERVER (the mail is queued:
             its server has no host) or MAIL_FAILED. Refused: SHARE_NOT_FOUND, SHARE_ENDED, LINK_MISMATCH, ALREADY_SENT,
-            NO_SITE_ROOT, and the record's refusals.</description>
+            NO_SITE_ROOT, and the record's refusals. Two sends of one share wait on the service semaphore (by
+            shareId), not on a lock of the share's row, so no transaction holds the share while the mail server answers
+            (up to two minutes).</description>
         <in-parameters>
             <parameter name="shareId" required="true"/>
             <parameter name="linkSecret" required="true"/>

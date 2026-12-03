@@ -70,6 +70,11 @@
             approveServiceName="mantle.account.PaymentServices.approve#PaymentValidationNotice"
             refuseServiceName="mantle.account.PaymentServices.refuse#PaymentValidationNotice" refuseReasonRequired="Y"
             titleTemplate="Validate payment ${paymentId}"/>
+    <!-- Its subscribers are its only recipients, and a private topic reaches a subscriber to every message only in its
+        registered audience (the framework's TopicRegistration): those who may validate a payment (PAYMENT_EDIT) -->
+    <moqui.server.TopicRegistration topic="PaymentValidation" ownerApp="Accounting" purpose="A payment waiting for validation"
+            editableFields="showAlert,alertNoAutoHide,emailNotifications,pushNotifications,digestDefault"
+            subscriptionPermission="PAYMENT_EDIT" sequenceNum="55"/>
 
     <!-- PayTrace (PaymentGatewayPayTrace, docs/PayTrace.md; its seed is 10-seed/Integrations.xml). This job sends again the
         enhanced data PayTrace did not accept after a capture or sale (paused by default; every hour); the charge is never

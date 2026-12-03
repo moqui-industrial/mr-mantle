@@ -189,8 +189,9 @@ const mailsOf = selector =>
  */
 function sendLink(p) {
     if (!ec.user.userId) denied("PERMISSION_DENIED", "Sign in first")
-    // locked, so two sends at once cannot both mail the link: the second waits, then finds the first's mail
-    const share = find(SHARE).condition("shareId", text(p.shareId) || "").forUpdate(true).one()
+    // two sends at once cannot both mail the link: the service's semaphore (by shareId) makes the second wait, then it
+    // finds the first's mail. Not a lock of the share's row, which a transaction would hold through the SMTP session.
+    const share = find(SHARE).condition("shareId", text(p.shareId) || "").one()
     if (!share || share.ownerUserId !== ec.user.userId || share.recordAdapterKey !== ADAPTER_KEY)
         denied("SHARE_NOT_FOUND", "Location share not found")
     const now = ms(ec.user.nowTimestamp)
