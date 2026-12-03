@@ -20,10 +20,12 @@ const active = (row, date = ec.user.nowTimestamp) =>
 const pick = (row, fields) => Object.fromEntries(fields.filter(key => row[key] !== undefined).map(key => [key, row[key]]))
 const hash = value => ec.user.singleUseCodeHash(JSON.stringify(value))
 // A refusal a caller tests by its code: the message starts with the code (callers read "CODE: message" from a service's
-// errors) and error.reason holds it.
+// errors) and error.reason holds it. Its kind is Conflict, a refusal and not a fault: a web answer with it is a 4xx, so a
+// client does not retry it (mr-moqui MD5-5; a Conflict that leaves a script as an error is a 409).
 function denied(reason, message) {
     const error = new Error(reason + ": " + message)
     error.reason = reason
+    error.moquiErrorKind = "Conflict"
     throw error
 }
 // The reason code of a refusal: error.reason, else the CODE of a "CODE: message" text.
