@@ -563,4 +563,123 @@ along with this software (see the LICENSE.md file). If not, see
             }
         ]]></script></actions>
     </service>
+
+    <!-- ========== A change wakes the phones that sync the book (mr-moqui plans/Comms-Messaging2.md §4) ==========
+        The real-time DataFeed MantleContactDav (data/15-seed-initial/ContactSync.xml) delivers the documents MantleContactCard
+        (a book's member, with the party's names, contact mechanisms and face images) and MantleContactBookShare after commit.
+        A projected address book is not followed (it is computed per request); a phone's periodic sync brings its changes. -->
+
+    <service verb="push" noun="ContactChanges" authenticate="anonymous-all" allow-remote="false">
+        <description>The receive service of the MantleContactDav feed: the books of the documents (a card's contactBookId), and
+            for a share the share's user or the members of its group, whose list of books changed, go to notify#ContactSyncDevices.</description>
+        <in-parameters>
+            <parameter name="dataFeedId"/>
+            <parameter name="feedStamp" type="Timestamp"/>
+            <parameter name="documentList" type="List" required="true"/>
+        </in-parameters>
+        <actions><script><![CDATA[
+            const bookIds = new Set()
+            const userIds = new Set()
+            const groupIds = new Set()
+            for (const doc of Array.from(documentList || [])) {
+                if (doc._type === 'MantleContactCard' && doc.contactBookId) bookIds.add(String(doc.contactBookId))
+                else if (doc._type === 'MantleContactBookShare') {
+                    if (doc.userId) userIds.add(String(doc.userId))
+                    if (doc.userGroupId) groupIds.add(String(doc.userGroupId))
+                }
+            }
+            if (!bookIds.size && !userIds.size && !groupIds.size) return
+            ec.service.sync().name('mantle.party.ContactDavServices.notify#ContactSyncDevices').parameters({contactBookIdList: Array.from(bookIds),
+                userIdList: Array.from(userIds), userGroupIdList: Array.from(groupIds)}).call()
+        ]]></script></actions>
+    </service>
+
+    <service verb="push" noun="ContactDeletes" authenticate="anonymous-all" allow-remote="false">
+        <description>The delete service of the MantleContactDav feed: a deleted book member (delete#Contact) wakes the sync devices of
+            its book, the first part of the document's id (contactBookId::partyId::fromDate). A member still there is no delete
+            (the feed names a pending record by its fromDate as text and the document by its epoch millis, so it calls this
+            for each delivered member too) and sends nothing. A deleted share names no book or user any more (its id is
+            contactBookShareId alone): nothing is sent, and the phones' periodic sync brings it.</description>
+        <in-parameters>
+            <parameter name="dataFeedId"/>
+            <parameter name="feedStamp" type="Timestamp"/>
+            <parameter name="dataDocumentId"/>
+            <parameter name="documentId"/>
+            <parameter name="originAgentId"/>
+        </in-parameters>
+        <actions><script><![CDATA[
+            if (dataDocumentId !== 'MantleContactCard' || !documentId) return
+            const [contactBookId, partyId, fromText] = String(documentId).split('::')
+            if (!contactBookId || !partyId) return
+            const fromDate = fromText && /^\d+$/.test(fromText) ? new Date(Number(fromText)) : (fromText ? new Date(fromText) : null)
+            if (fromDate != null && !isNaN(fromDate.getTime()) && ec.entity.find('mantle.party.contact.ContactBookParty').condition('contactBookId', contactBookId)
+                    .condition('partyId', partyId).condition('fromDate', fromDate).disableAuthz().count() > 0) return
+            ec.service.sync().name('mantle.party.ContactDavServices.notify#ContactSyncDevices').parameters({contactBookIdList: [contactBookId]}).call()
+        ]]></script></actions>
+    </service>
+
+    <service verb="notify" noun="ContactSyncDevices" authenticate="anonymous-all" allow-remote="false">
+        <description>Wakes the phones that sync contact books: the users of each book of contactBookIdList (its owner, the users
+            of its current shares and the current members of their groups), with the users of userIdList and the members of
+            userGroupIdList, keep the devices of a current carddav app password (UserAppPassword scope carddav, not revoked)
+            made for a device whose key (deviceLoginKey) is a live UserLoginKey of the same user; those get
+            org.moqui.ui.NotificationServices.send#WebPush with kind contactsChanged, userIdList and loginKeyList. A push that
+            fails is logged and the delivery goes on.</description>
+        <in-parameters>
+            <parameter name="contactBookIdList" type="List"/>
+            <parameter name="userIdList" type="List"/>
+            <parameter name="userGroupIdList" type="List"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="loginKeyList" type="List"/>
+            <parameter name="sentCount" type="Long"/>
+        </out-parameters>
+        <actions><script><![CDATA[
+            loginKeyList = []
+            sentCount = 0
+            const cf = ec.entity.conditionFactory
+            const now = ec.user.nowTimestamp
+            const current = cf.makeConditionDate('fromDate', 'thruDate', now)
+            const users = new Set(Array.from(userIdList || []).map(String))
+            const groups = new Set(Array.from(userGroupIdList || []).map(String))
+            const bookIds = Array.from(new Set(Array.from(contactBookIdList || []).map(String).filter((id) => id)))
+            if (bookIds.length) {
+                for (const book of Array.from(ec.entity.find('mantle.party.contact.ContactBook').condition(cf.makeCondition('contactBookId', 'in', bookIds))
+                        .disableAuthz().list())) if (book.ownerUserId) users.add(book.ownerUserId)
+                for (const share of Array.from(ec.entity.find('mantle.party.contact.ContactBookShare').condition(cf.makeCondition('contactBookId', 'in', bookIds))
+                        .condition(cf.makeCondition('thruDate', 'greater-than', now, true))
+                        .disableAuthz().list())) {
+                    if (share.userId) users.add(share.userId)
+                    if (share.userGroupId) groups.add(share.userGroupId)
+                }
+            }
+            if (groups.size) for (const member of Array.from(ec.entity.find('moqui.security.UserGroupMember').condition(cf.makeCondition('userGroupId', 'in', Array.from(groups)))
+                    .condition(current).disableAuthz().list())) users.add(member.userId)
+            if (!users.size) return
+            // the sync devices: a carddav password made for a device, whose key is still that user's and live
+            const passwords = Array.from(ec.entity.find('moqui.security.UserAppPassword').condition(cf.makeCondition('userId', 'in', Array.from(users)))
+                    .condition('scope', 'carddav').condition('revokedDate', null).condition(cf.makeCondition('deviceLoginKey', 'is-not-null', null))
+                    .disableAuthz().list())
+            if (!passwords.length) return
+            const keys = new Map(Array.from(ec.entity.find('moqui.security.UserLoginKey').condition(cf.makeCondition('loginKey', 'in', passwords.map((row) => row.deviceLoginKey)))
+                    .condition(cf.makeCondition('thruDate', 'greater-than', now, true))
+                    .disableAuthz().list()).map((key) => [key.loginKey, key.userId]))
+            const pushUsers = new Set()
+            for (const password of passwords) {
+                if (keys.get(password.deviceLoginKey) !== password.userId || loginKeyList.includes(password.deviceLoginKey)) continue
+                loginKeyList.push(password.deviceLoginKey)
+                pushUsers.add(password.userId)
+            }
+            if (!loginKeyList.length) return
+            ec.message.pushErrors()
+            try {
+                const out = ec.service.sync().name('org.moqui.ui.NotificationServices.send#WebPush').parameters({kind: 'contactsChanged',
+                    userIdList: Array.from(pushUsers), loginKeyList: loginKeyList}).call()
+                if (ec.message.hasError()) ec.logger.error(`The contacts change was not pushed to ${loginKeyList.length} devices: ${ec.message.getErrorsString()}`)
+                sentCount = out?.sentCount ?? 0
+            } catch (err) {
+                ec.logger.error(`The contacts change was not pushed to ${loginKeyList.length} devices: ${err}`)
+            } finally { ec.message.clearErrors(); ec.message.popErrors() }
+        ]]></script></actions>
+    </service>
 </services>

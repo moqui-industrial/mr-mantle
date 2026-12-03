@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- CC0 1.0 Universal plus Grant of Patent License. See LICENSE.md. -->
+<entity-facade-xml type="seed-initial">
+    <!-- A change to a contact book wakes the phones that sync it (mr-moqui plans/Comms-Messaging2.md §4, "A server change within a
+        minute"): this real-time feed delivers its documents after commit to mantle.party.ContactDavServices.push#ContactChanges,
+        and a record gone to push#ContactDeletes, which push contactsChanged to the books' sync devices. No search index takes
+        them.
+
+        MantleContactCard is rooted at the book's member, ContactBookParty, so a write to a party in no book maps to no document and
+        costs only the feed's lookup (a Party-rooted document would fire on every party and contact mechanism write); its fields
+        are what a card is made of: the membership, the person's and organization's names, the comments, the contact mechanisms
+        with their numbers and addresses, and the face images. A membership ended is an update (thruDate), so its document still
+        assembles; one deleted (delete#Contact) reaches push#ContactDeletes. MantleContactBookShare is a share, whose user or
+        group has a book more or fewer. -->
+    <dataDocuments dataDocumentId="MantleContactCard" documentName="Contact Card" primaryEntityName="mantle.party.contact.ContactBookParty"
+            documentTitle="${contactBookId}:${partyId}">
+        <fields fieldSeqId="01" fieldPath="contactBookId"/>
+        <fields fieldSeqId="02" fieldPath="partyId"/>
+        <fields fieldSeqId="03" fieldPath="fromDate"/>
+        <fields fieldSeqId="04" fieldPath="thruDate"/>
+        <fields fieldSeqId="05" fieldPath="davUid"/>
+        <fields fieldSeqId="06" fieldPath="davName"/>
+        <fields fieldSeqId="07" fieldPath="isFavorite"/>
+
+        <fields fieldSeqId="10" fieldPath="party:comments"/>
+        <fields fieldSeqId="11" fieldPath="party:disabled"/>
+        <fields fieldSeqId="12" fieldPath="party:person:firstName"/>
+        <fields fieldSeqId="13" fieldPath="party:person:middleName"/>
+        <fields fieldSeqId="14" fieldPath="party:person:lastName"/>
+        <fields fieldSeqId="15" fieldPath="party:person:personalTitle"/>
+        <fields fieldSeqId="16" fieldPath="party:person:suffix"/>
+        <fields fieldSeqId="17" fieldPath="party:person:nickname"/>
+        <fields fieldSeqId="18" fieldPath="party:person:birthDate"/>
+        <fields fieldSeqId="19" fieldPath="party:organization:organizationName"/>
+
+        <fields fieldSeqId="20" fieldPath="party:contactMechs:contactMechId"/>
+        <fields fieldSeqId="21" fieldPath="party:contactMechs:contactMechPurposeId"/>
+        <fields fieldSeqId="22" fieldPath="party:contactMechs:fromDate" fieldNameAlias="mechFromDate"/>
+        <fields fieldSeqId="23" fieldPath="party:contactMechs:thruDate" fieldNameAlias="mechThruDate"/>
+        <fields fieldSeqId="24" fieldPath="party:contactMechs:contactMech:contactMechTypeEnumId"/>
+        <fields fieldSeqId="25" fieldPath="party:contactMechs:contactMech:infoString"/>
+        <fields fieldSeqId="26" fieldPath="party:contactMechs:contactMech:telecomNumber:countryCode"/>
+        <fields fieldSeqId="27" fieldPath="party:contactMechs:contactMech:telecomNumber:areaCode"/>
+        <fields fieldSeqId="28" fieldPath="party:contactMechs:contactMech:telecomNumber:contactNumber"/>
+        <fields fieldSeqId="29" fieldPath="party:contactMechs:contactMech:postalAddress:address1"/>
+        <fields fieldSeqId="30" fieldPath="party:contactMechs:contactMech:postalAddress:address2"/>
+        <fields fieldSeqId="31" fieldPath="party:contactMechs:contactMech:postalAddress:city"/>
+        <fields fieldSeqId="32" fieldPath="party:contactMechs:contactMech:postalAddress:postalCode"/>
+        <fields fieldSeqId="33" fieldPath="party:contactMechs:contactMech:postalAddress:stateProvinceGeoId"/>
+        <fields fieldSeqId="34" fieldPath="party:contactMechs:contactMech:postalAddress:countryGeoId"/>
+
+        <fields fieldSeqId="40" fieldPath="party:contents:partyContentId"/>
+        <fields fieldSeqId="41" fieldPath="party:contents:partyContentTypeEnumId"/>
+        <fields fieldSeqId="42" fieldPath="party:contents:contentDate"/>
+    </dataDocuments>
+
+    <dataDocuments dataDocumentId="MantleContactBookShare" documentName="Contact Book Share"
+            primaryEntityName="mantle.party.contact.ContactBookShare" documentTitle="${contactBookId}">
+        <fields fieldSeqId="01" fieldPath="contactBookShareId"/>
+        <fields fieldSeqId="02" fieldPath="contactBookId"/>
+        <fields fieldSeqId="03" fieldPath="userId"/>
+        <fields fieldSeqId="04" fieldPath="userGroupId"/>
+        <fields fieldSeqId="05" fieldPath="thruDate"/>
+    </dataDocuments>
+
+    <moqui.entity.feed.DataFeed dataFeedId="MantleContactDav" dataFeedTypeEnumId="DTFDTP_RT_PUSH" feedName="Mantle Contact Sync"
+            feedReceiveServiceName="mantle.party.ContactDavServices.push#ContactChanges"
+            feedDeleteServiceName="mantle.party.ContactDavServices.push#ContactDeletes">
+        <documents dataDocumentId="MantleContactCard"/>
+        <documents dataDocumentId="MantleContactBookShare"/>
+    </moqui.entity.feed.DataFeed>
+</entity-facade-xml>
