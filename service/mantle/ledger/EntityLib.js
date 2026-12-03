@@ -43,17 +43,25 @@ function check(test) {
         return {allowed: false, reasonCode: reasonCode(error) || "PERMISSION_DENIED"}
     }
 }
+// The errors a call left, as an error to throw: a Conflict when they are all refusals, so the throw is a refusal too (a
+// web answer of 400, not retried), and a plain error, a fault, when one of them is (mr-moqui MD5-5).
+function errorsError() {
+    const error = new Error(ec.message.getErrorsString())
+    if (!ec.message.hasFault()) error.moquiErrorKind = "Conflict"
+    return error
+}
 const call = (name, parameters = {}) => {
     const out = ec.service.sync().name(name).parameters(parameters).disableAuthz().call() || {}
-    if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
+    if (ec.message.hasError()) throw errorsError()
     return out
 }
-// Expected independent failures use a separate transaction and error frame.
+// Expected independent failures use a separate transaction and error frame. The errors are cleared before the throw
+// leaves, so it carries their kind itself.
 function probe(name, parameters) {
     ec.message.pushErrors()
     try {
         const result = ec.service.sync().name(name).parameters(parameters).disableAuthz().requireNewTransaction(true).call() || {}
-        if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
+        if (ec.message.hasError()) throw errorsError()
         return result
     } finally {
         ec.message.clearErrors()
