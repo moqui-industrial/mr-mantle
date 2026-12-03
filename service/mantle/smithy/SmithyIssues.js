@@ -1289,9 +1289,13 @@ kit => {
             })
             return {issueNumber: filed.issueNumber, repositoryId: repo.repositoryId}
         } catch (error) {
-            // a refusal is logged and the task goes without an issue; a fault, and a rollback-only transaction (a
-            // refusal below marked it: its errors are not cleared while the transaction stays marked), go on (MD5-5)
-            if (!error.moquiErrorKind || error.moquiErrorKind === "RollbackOnly") throw error
+            // a refusal is logged and the task goes without an issue, Smithy's own access refusal (accessDenied) among
+            // them; a fault, a rollback-only transaction (a refusal below marked it: its errors are not cleared while the
+            // transaction stays marked) and a sign-in or an authorization refusal of a call below (a kind EntityLib's
+            // errorsError() now gives the errors it throws, which had none) go on, as before (MD5-5)
+            const kind = error.moquiErrorKind
+            const below = ["AuthenticationRequired", "Unauthorized"].includes(kind) && !text(error.message).startsWith("accessDenied:")
+            if (!kind || kind === "RollbackOnly" || below) throw error
             ec.message.clearErrors()
             ec.logger.warn(
                 "Task " +

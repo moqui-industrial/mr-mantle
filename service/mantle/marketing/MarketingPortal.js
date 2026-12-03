@@ -86,6 +86,8 @@ const L = words => ec.l10n.localize(words)
 const fail = (kind, message) => {
     const error = new Error(message)
     error.moquiErrorKind = kind
+    // words written for the visitor (publicFailure keeps them)
+    error.portalText = true
     throw error
 }
 const unavailable = () => fail("NotFound", "This page is not available")
@@ -1519,6 +1521,20 @@ const operations = {
     cancelRegistration: cancelRegistrationPublic
 }
 const internalOperations = new Set(["appReadiness", "buildVerification", "attemptVerification", "fileCheckout"])
+// A public operation's failure, thrown as the visitor gets it (mr-moqui MD5-5): this portal's own (fail()) and another of a
+// kind as itself, but a sign-in or an authorization refusal from below (a service the operation called, run as its user)
+// with fixed words, never its own; a refusal with no kind of its own (EntityLib.denied()'s) Unprocessable without its
+// words; anything else Unavailable, its words logged.
+function publicFailure(op, error) {
+    const kind = error?.moquiErrorKind
+    if (kind && (error.portalText || !["AuthenticationRequired", "Unauthorized"].includes(kind))) throw error
+    ec.message.clearErrors()
+    if (kind === "AuthenticationRequired") fail(kind, "Sign in to continue.")
+    if (kind === "Unauthorized") fail(kind, "This is not available.")
+    if (!ec.message.isFault(error)) fail("Unprocessable", "This cannot be done. Reload the page and try again.")
+    ec.logger.error("Marketing portal " + op + " failed: " + String(error?.message || error).split("\n")[0])
+    fail("Unavailable", "This is not available right now. Try again later.")
+}
 ;({
     served,
     subscriberOf,
@@ -1527,6 +1543,7 @@ const internalOperations = new Set(["appReadiness", "buildVerification", "attemp
     preferencesContext,
     changeTopics,
     limits,
+    publicFailure,
     // the PASS operations check the site and the asker first; Mantle's reads and writes below them run without artifact
     // authorization (as SalesPortal.js), and a refusal below them is never shown as itself
     execute(op, input) {
@@ -1535,12 +1552,8 @@ const internalOperations = new Set(["appReadiness", "buildVerification", "attemp
         try {
             return operations[op](input || {})
         } catch (error) {
-            if (internalOperations.has(op) || error?.moquiErrorKind) throw error
-            ec.message.clearErrors()
-            // a refusal with no kind of its own (EntityLib.denied()'s, mr-moqui MD5-5) is a refusal, not its words
-            if (!ec.message.isFault(error)) fail("Unprocessable", "This cannot be done. Reload the page and try again.")
-            ec.logger.error("Marketing portal " + op + " failed: " + String(error?.message || error).split("\n")[0])
-            fail("Unavailable", "This is not available right now. Try again later.")
+            if (internalOperations.has(op)) throw error
+            publicFailure(op, error)
         } finally {
             if (!wasDisabled) ec.artifactExecution.enableAuthz()
         }
