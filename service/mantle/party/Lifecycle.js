@@ -136,7 +136,7 @@ function ownCall(name, parameters) {
     ec.message.pushErrors()
     try {
         const result = ec.service.sync().name(name).parameters(parameters).requireNewTransaction(true).call() || {}
-        if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
+        if (ec.message.hasError()) throw Object.assign(new Error(ec.message.getErrorsString()), ec.message.errorMark())
         return result
     } finally {
         ec.message.clearErrors()

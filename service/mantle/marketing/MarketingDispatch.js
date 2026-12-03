@@ -438,7 +438,7 @@ function apart(name, parameters) {
     ec.message.pushErrors()
     try {
         const out = ec.service.sync().name(name).parameters(parameters).disableAuthz().requireNewTransaction(true).call() || {}
-        if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
+        if (ec.message.hasError()) throw Object.assign(new Error(ec.message.getErrorsString()), ec.message.errorMark())
         return out
     } finally {
         ec.message.clearErrors()

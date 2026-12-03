@@ -879,11 +879,26 @@ function countStoreVisits(p) {
 
 const operations = {findTrackingLinks, getTrackingLink, storeTrackingLink, resolvePublic, recordPublic, countStoreVisits}
 const publicOperations = new Set(["resolvePublic", "recordPublic"])
+// A public operation's failure, thrown as the visitor gets it: an error of a kind as itself (a sign-in or an authorization
+// refusal with fixed words); a refusal with no kind of its
+// own (EntityLib.denied()'s moquiRefusal, mr-moqui MD5-5) a refusal, without its words; anything else Unavailable, its
+// words logged.
+function publicFailure(op, error) {
+    const kind = error?.moquiErrorKind
+    // a sign-in or an authorization refusal from below gets fixed words, never its own (MD5-5)
+    if (kind && !["AuthenticationRequired", "Unauthorized"].includes(kind)) throw error
+    ec.message.clearErrors()
+    if (kind) fail(kind, kind === "Unauthorized" ? "This is not available" : "Sign in to continue")
+    if (!ec.message.isFault(error)) fail("Unprocessable", "This cannot be done")
+    ec.logger.error("Marketing tracking " + op + " failed: " + String(error?.message || error).split("\n")[0])
+    fail("Unavailable", "This is not available right now")
+}
 ;({
     limits,
     kindTexts,
     messageTracking,
     recipientClicks,
+    publicFailure,
     uniqueClickers,
     trackingAllowed,
     trackingWithdrawn,
@@ -902,10 +917,8 @@ const publicOperations = new Set(["resolvePublic", "recordPublic"])
         try {
             return operations[op](parameters || {})
         } catch (error) {
-            if (!publicOperations.has(op) || error?.moquiErrorKind) throw error
-            ec.logger.error("Marketing tracking " + op + " failed: " + String(error?.message || error).split("\n")[0])
-            ec.message.clearErrors()
-            fail("Unavailable", "This is not available right now")
+            if (!publicOperations.has(op)) throw error
+            publicFailure(op, error)
         } finally {
             if (!wasDisabled) ec.artifactExecution.enableAuthz()
         }

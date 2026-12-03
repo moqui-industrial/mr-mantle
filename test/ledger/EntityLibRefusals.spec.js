@@ -84,3 +84,87 @@ feature("a service whose body denies is recorded as a refusal, not a fault", {
         !fault
     },
 })
+
+feature("a public marketing operation answers an unlisted denied() code as a refusal, a failure as Unavailable", {
+    allowMessageErrors: true,
+    when() {
+        const tracking = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingTracking.js")
+        let denial = null
+        try {
+            lib.denied("TEMPLATE_UNAVAILABLE", "No such template")
+        } catch (error) {
+            denial = error
+        }
+        const refused = thrown(() => tracking.publicFailure("resolvePublic", denial))
+        const failed = thrown(() => tracking.publicFailure("resolvePublic", new Error("deadlock detected")))
+        return { refused, failed }
+    },
+    then({ refused, failed }) {
+        refused.kind == "Unprocessable" && !refused.message.includes("No such template")
+        failed.kind == "Unavailable"
+    },
+})
+
+feature("the marketing portal's public catch: a denial a refusal, a sign-in or authorization refusal from below with fixed words", {
+    allowMessageErrors: true,
+    when() {
+        const portal = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingPortal.js")
+        const tracking = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingTracking.js")
+        const marked = (props) => Object.assign(new Error("internal: the account service said no for party 100042"), props)
+        let denial = null
+        try {
+            lib.denied("TEMPLATE_UNAVAILABLE", "No such template")
+        } catch (error) {
+            denial = error
+        }
+        return {
+            refused: thrown(() => portal.publicFailure("register", denial)),
+            failed: thrown(() => portal.publicFailure("register", new Error("deadlock detected"))),
+            below: thrown(() => portal.publicFailure("register", marked({ moquiErrorKind: "Unauthorized" }))),
+            signIn: thrown(() => portal.publicFailure("register", marked({ moquiErrorKind: "AuthenticationRequired" }))),
+            own: thrown(() => portal.publicFailure("register", marked({ moquiErrorKind: "AuthenticationRequired", portalText: true }))),
+            notFound: thrown(() => portal.publicFailure("register", marked({ moquiErrorKind: "NotFound" }))),
+            tracked: thrown(() => tracking.publicFailure("resolvePublic", marked({ moquiErrorKind: "Unauthorized" }))),
+        }
+    },
+    then({ refused, failed, below, signIn, own, notFound, tracked }) {
+        refused.kind == "Unprocessable" && !refused.message.includes("No such template")
+        failed.kind == "Unavailable"
+        below.kind == "Unauthorized" && !below.message.includes("party 100042")
+        signIn.kind == "AuthenticationRequired" && !signIn.message.includes("party 100042")
+        own.kind == "AuthenticationRequired" && own.message.includes("party 100042")
+        notFound.kind == "NotFound"
+        tracked.kind == "Unauthorized" && !tracked.message.includes("party 100042")
+    },
+})
+
+feature("PASS's envelope answers a refusal with no kind of its own as a Conflict, not Unavailable", {
+    allowMessageErrors: true,
+    when() {
+        const pass = ec.resource.script("component://mr-mantle/script/PassAuthority.js")
+        let denial = null
+        try {
+            lib.denied("NAME_REQUIRED", "Give it a name")
+        } catch (error) {
+            denial = error
+        }
+        return { refused: pass.envelope(denial), failed: pass.envelope(new Error("deadlock detected")) }
+    },
+    then({ refused, failed }) {
+        refused.code == "Conflict" && refused.status == 409
+        failed.code == "Unavailable"
+    },
+})
+
+feature("the mark errorsError() throws with makes a sign-in refusal a refusal, never the framework's authorization failure", {
+    allowMessageErrors: true,
+    when() {
+        ec.message.addError("Sign in first", "authenticationRequired")
+        const mark = ec.message.errorMark()
+        ec.message.clearErrors()
+        return { mark }
+    },
+    then({ mark }) {
+        mark.moquiRefusal === true && mark.moquiErrorKind == null
+    },
+})

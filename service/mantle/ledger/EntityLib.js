@@ -44,13 +44,13 @@ function check(test) {
         return {allowed: false, reasonCode: reasonCode(error) || "PERMISSION_DENIED"}
     }
 }
-// The errors a call left, as an error to throw: marked a refusal (moquiRefusal, no kind of its own, as denied()) when they
-// are all refusals, so the throw is a refusal too (a web answer of 400, not retried), and a plain error, a fault, when
-// one of them is (mr-moqui MD5-5).
+// The errors a call left, as an error to throw of their class: marked a refusal (moquiRefusal, no kind of its own, as
+// denied()) when none of them is a fault, a sign-in or an authorization refusal among them, so the throw is a refusal too
+// (a web answer of 400, not retried; never the framework's authorization failure, which would pass a caller's
+// ignore-error), and a plain error, a fault, when one of them is (mr-moqui MD5-5).
 function errorsError() {
-    const error = new Error(ec.message.getErrorsString())
-    if (!ec.message.hasFault()) error.moquiRefusal = true
-    return error
+    // the marks of the errors' class (ec.message.errorMark): moquiRefusal for refusals of any class, none for a fault
+    return Object.assign(new Error(ec.message.getErrorsString()), ec.message.errorMark())
 }
 const call = (name, parameters = {}) => {
     const out = ec.service.sync().name(name).parameters(parameters).disableAuthz().call() || {}
