@@ -238,7 +238,8 @@ feature("a phone's new card is a personal contact in the book; a changed card re
 
 // mr-moqui plans/Comms-Messaging2.md §4, PHOTO: a card's PHOTO is the contact's face image, served as its card.png; the photo served
 // sent back (as DAVx5 and Apple's Contacts send it with each edit) keeps it with no new row and the same tag, a URI keeps it, other
-// bytes replace it, and a card with no PHOTO removes it; each change of the photo changes the card's tag
+// bytes replace it, and a card with no PHOTO removes it, but not a photo the card was never served with (no card.png, an original
+// over 512 KB or a WebP: here a WebP); each change of the photo changes the card's tag
 const RED_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR42mM4oaEBRwzEcQDRQxGBoNNuZAAAAABJRU5ErkJggg=="
 const BLUE_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR42mPQ0DgBRwzEcQC9QxGBOAwIsQAAAABJRU5ErkJggg=="
 feature("a card's PHOTO is the contact's photo: served with its id, kept when sent back or named by URI, replaced by other bytes, removed by a card without one", {
@@ -263,9 +264,18 @@ feature("a card's PHOTO is the contact's photo: served with its id, kept when se
         const removed = dav("PUT", path, card([]), { "If-Match": etagOf(replaced) })
         const left = photos(partyId).length
         const after = dav("GET", path).body
-        return { created, stored, location, cardPng, served, back, keptBack, uri, keptUri, replaced, newer, removed, left, after }
+        // a photo no card carries: an edit with no PHOTO keeps it
+        const webp = call("create#mantle.party.PartyContent", { partyId, partyContentTypeEnumId: "PcntFaceImage", contentDate: new Date() }).partyContentId
+        const webpLocation = location.replace(/content_[^/]+\/photo\.png$/, `content_${webp}/photo.webp`)
+        ec.resource.getLocationReference(webpLocation).putText("RIFF\u0000\u0000\u0000\u0000WEBPVP8 not served")
+        call("update#mantle.party.PartyContent", { partyContentId: webp, contentLocation: webpLocation })
+        const unserved = dav("PUT", path, card(["NOTE:edited on a phone that never had the photo"]))
+        const keptUnserved = photos(partyId).map((row) => row.partyContentId)
+        return { created, stored, location, cardPng, served, back, keptBack, uri, keptUri, replaced, newer, removed, left, after, webp, webpLocation,
+            unserved, keptUnserved }
     },
-    then({ created, stored, location, cardPng, served, back, keptBack, uri, keptUri, replaced, newer, removed, left, after }) {
+    then({ created, stored, location, cardPng, served, back, keptBack, uri, keptUri, replaced, newer, removed, left, after, webp, webpLocation,
+            unserved, keptUnserved }) {
         created.status == 201
         stored.length == 1
         location.endsWith(`/content_${stored[0].partyContentId}/photo.png`)
@@ -286,6 +296,9 @@ feature("a card's PHOTO is the contact's photo: served with its id, kept when se
         left == 0
         etagOf(removed) != etagOf(replaced)
         !after.includes("PHOTO")
+        webpLocation.endsWith(`/content_${webp}/photo.webp`)
+        unserved.status == 204
+        keptUnserved == [webp]
     },
 })
 

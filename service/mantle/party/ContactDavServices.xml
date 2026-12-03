@@ -236,7 +236,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Store a card a CardDAV client wrote in a personal book: a new card becomes a personal contact in the book
             (import#ContactRow, never matched to another party), a card at a known name replaces that contact's names and its
             emails, phones, addresses and websites, and its PHOTO the party's face image (the photo served sent back or a URI
-            keeps it, other bytes store#CardPhoto, no PHOTO removes it); the card's UID and name are kept on its book row. status 403 for a shared
+            keeps it, other bytes store#CardPhoto, no PHOTO removes a photo the card was served with); the card's UID and name are kept on its book row. status 403 for a shared
             book or a directory party, 412 when ifMatch or ifNoneMatch fails, 400 for text that is not one vCard.</description>
         <in-parameters>
             <parameter name="collectionId" required="true"/>
@@ -335,7 +335,9 @@ along with this software (see the LICENSE.md file). If not, see
             }
             // the card's PHOTO, after its other fields: the photo as served (its card.png or the original) sent back keeps it, with
             // no new row and the same tag, as DAVx5 and Apple's Contacts send it with every edit; other bytes are a new photo
-            // (store#CardPhoto); a URI keeps it and is never fetched; no PHOTO removes it, a card being the whole contact
+            // (store#CardPhoto); a URI keeps it and is never fetched; no PHOTO removes it, a card being the whole contact, but only a
+            // photo the card is served with (get#CardPhotos): a device that never had the photo (no card.png, an original over 512 KB
+            // or a WebP) cannot have removed it
             const card = cards[0]
             const photoData = card.photo ? String(card.photo).replace(/\s+/g, '') : ''
             if (photoData) {
@@ -346,7 +348,8 @@ along with this software (see the LICENSE.md file). If not, see
                 // a PHOTO the reader left out (over its 1 MB of text) is not the card's removal of it
                 if (/(^|\n)([A-Za-z0-9-]+\.)?PHOTO[;:]/i.test(String(data).replace(/\r?\n[ \t]/g, '')))
                     ec.logger.warn(`The card ${objectName} of party ${partyId} has a PHOTO that was not read; the photo is kept as it was`)
-                else ec.service.sync().name('mantle.party.ContactDavServices.remove#FaceImages').parameters({partyId: partyId}).call()
+                else if (ec.service.sync().name('mantle.party.ContactDavServices.get#CardPhotos').parameters({partyIdList: [partyId], withData: false})
+                        .call()?.photoMap?.[partyId]) ec.service.sync().name('mantle.party.ContactDavServices.remove#FaceImages').parameters({partyId: partyId}).call()
             }
             if (ec.message.hasError()) return
             etag = Array.from(ec.service.sync().name('mantle.party.ContactDavServices.get#ContactObjectTags').parameters({contactBookId: collectionId}).call().objectList || [])
@@ -396,8 +399,12 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="CardPhotos" allow-remote="false">
         <description>The photo a card carries for each party of partyIdList that has one: its face image's card.png when its folder
             has one, else the original when it is a JPEG, PNG or GIF of at most 512 KB, else none; by partyId, {data (base64),
-            mediaType, id (the PartyContent's id)}. A photo that cannot be read is logged and left out.</description>
-        <in-parameters><parameter name="partyIdList" type="List" required="true"/></in-parameters>
+            mediaType, id (the PartyContent's id)}; without withData only whether a card carries one (mediaType and id). A photo
+            that cannot be read is logged and left out. put#DavObject asks it too: a card with no PHOTO removes only a photo served.</description>
+        <in-parameters>
+            <parameter name="partyIdList" type="List" required="true"/>
+            <parameter name="withData" type="Boolean" default="true"/>
+        </in-parameters>
         <out-parameters><parameter name="photoMap" type="Map"/></out-parameters>
         <actions><script><![CDATA[
             photoMap = {}
@@ -426,7 +433,8 @@ along with this software (see the LICENSE.md file). If not, see
                         if (original.getExists() && Number(original.getSize()) <= 512 * 1024) bytes = read(original)
                     }
                     const mediaType = bytes ? typeOf(bytes) : null
-                    if (mediaType) photoMap[partyId] = {data: StringUtilities.base64Encode(bytes), mediaType: mediaType, id: row.partyContentId}
+                    if (mediaType) photoMap[partyId] = withData ? {data: StringUtilities.base64Encode(bytes), mediaType: mediaType, id: row.partyContentId}
+                        : {mediaType: mediaType, id: row.partyContentId}
                 } catch (err) {
                     ec.logger.warn(`The card photo of party ${partyId} (${row.partyContentId}) was left out: ${err}`)
                 }
@@ -596,9 +604,9 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="push" noun="ContactDeletes" authenticate="anonymous-all" allow-remote="false">
         <description>The delete service of the MantleContactDav feed: a deleted book member (delete#Contact) wakes the sync devices of
-            its book, the first part of the document's id (contactBookId::partyId::fromDate). A member still there is no delete
-            (the feed names a pending record by its fromDate as text and the document by its epoch millis, so it calls this
-            for each delivered member too) and sends nothing. A deleted share names no book or user any more (its id is
+            its book, the first part of the document's id (contactBookId::partyId::fromDate). A member still there is no delete and
+            sends nothing: a defence kept for rows queued before the framework's fix, when the feed named a pending record by
+            its fromDate as text and the document by its epoch millis and so called this for each delivered member too. A deleted share names no book or user any more (its id is
             contactBookShareId alone): nothing is sent, and the phones' periodic sync brings it.</description>
         <in-parameters>
             <parameter name="dataFeedId"/>
