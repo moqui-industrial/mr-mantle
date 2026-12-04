@@ -816,7 +816,8 @@ const days = Array.from(dayList || []).map(String)
             an error): week {partyId, personName, weekStart, prevWeek, nextWeek, isThisWeek, label, fromDate, thruDate (millis),
             dayList [{day, label, dateLabel, isWorkday, expected, holiday, isToday, isPast, isFuture, total, below (a past working
             day under its hours)}], rowList [{workEffortId (null for time on no work item), workEffortName, rootWorkEffortId,
-            projectName, isOpen, cells {day: {hours, entryIds}}, total, added}], entryList [{timeEntryId, workEffortId, day,
+            projectName, isOpen, cells {day: {hours, entryIds}}, total, added, hidden (a confidential issue's task the user is no
+            Owner of: its hours, with neither its name nor its project; design-smithy §8.3)}], entryList [{timeEntryId, workEffortId, day,
             fromDate, thruDate, fromTime and thruTime (HH:mm in the session's time zone), hours, breakHours, comments, workTypeEnumId,
             workTypeLabel, billable, running, invoiced}], total,
             billableTotal, expectedTotal, difference, timesheet {timesheetId, statusId, statusLabel, returned, reason,
@@ -893,6 +894,10 @@ const days = Array.from(dayList || []).map(String)
                 const projectIds = Array.from(new Set(Object.values(items).map((item) => item.workEffortTypeEnumId === 'WetProject' ? item.workEffortId : item.rootWorkEffortId).filter((id) => id)))
                 const projects = {}
                 if (projectIds.length) for (const project of ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', 'in', projectIds).list()) projects[project.workEffortId] = project
+                // a confidential issue's task is named only to its repository's Owners: an approver who is not one sees its hours,
+                // not its name or project (design-smithy §8.3)
+                const hiddenIds = new Set(itemIds.length ? Array.from(ec.service.sync().name('mantle.smithy.SmithyIssueServices.get#HiddenTaskIds')
+                        .parameters({userId: ec.user.userId, workEffortIdList: itemIds}).disableAuthz().call()?.workEffortIdList || []) : [])
                 const days = range.dayList.map(String)
                 const rowOf = {}
                 const rowList = []
@@ -902,8 +907,10 @@ const days = Array.from(dayList || []).map(String)
                     const rootId = item ? (item.workEffortTypeEnumId === 'WetProject' ? item.workEffortId : item.rootWorkEffortId) : null
                     const cells = {}
                     for (const day of days) cells[day] = {hours: 0, entryIds: []}
-                    const row = {workEffortId: itemId || null, workEffortName: item ? (item.workEffortName || itemId) : L('No work item'), rootWorkEffortId: rootId || null,
-                        projectName: rootId && projects[rootId] ? (projects[rootId].workEffortName || rootId) : '', purposeEnumId: item?.purposeEnumId || null,
+                    const hidden = hiddenIds.has(itemId)
+                    const row = {workEffortId: itemId || null, workEffortName: hidden ? L('Confidential work item') : item ? (item.workEffortName || itemId) : L('No work item'),
+                        rootWorkEffortId: hidden ? null : rootId || null, hidden: hidden,
+                        projectName: !hidden && rootId && projects[rootId] ? (projects[rootId].workEffortName || rootId) : '', purposeEnumId: item?.purposeEnumId || null,
                         isOpen: !item || !['WeComplete', 'WeClosed', 'WeCancelled'].includes(item.statusId), cells: cells, total: 0, added: !!added}
                     rowOf[itemId || ''] = row
                     rowList.push(row)

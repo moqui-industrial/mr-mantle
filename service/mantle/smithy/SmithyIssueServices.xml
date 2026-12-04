@@ -138,6 +138,26 @@
         <out-parameters><parameter name="hidden" type="Boolean"/></out-parameters>
         <actions><script>hidden = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").taskHidden(workEffortId, ec.user.userId)</script></actions>
     </service>
+    <service verb="check" noun="TaskParty" authenticate="anonymous-all" allow-remote="false">
+        <description>Refuses a party on a confidential issue's task (design-smithy §8.3) unless one of the party's users is an Owner
+            of the issue's repository, who alone may see the task: an assignment (add#WorkEffortParty, replace#WorkEffortParty, a
+            new task's assignee) asks this first, so no non-Owner is given a row that lists, reminds or tells them of it. Any other
+            task, and a party on it, passes.</description>
+        <in-parameters>
+            <parameter name="workEffortId" required="true"/>
+            <parameter name="partyId" required="true"/>
+        </in-parameters>
+        <actions><script><![CDATA[
+            const issue = ec.entity.find('mantle.smithy.SmithyIssue').condition('workEffortId', workEffortId).disableAuthz().one()
+            if (!issue || issue.confidential !== 'Y') return
+            const smithy = ec.resource.script('component://mr-mantle/service/mantle/smithy/Smithy.js')
+            const userIds = Array.from(ec.entity.find('moqui.security.UserAccount').condition('partyId', partyId).selectField('userId')
+                    .disableAuthz().list()).map((account) => account.userId)
+            if (userIds.some((userId) => !Array.from(smithy.hiddenTaskIds(userId, null, [workEffortId]) || []).length)) return
+            ec.message.addError(ec.resource.expand('${partyId} may not be on ${workEffortId}: it is a confidential issue, of its Owners alone', '',
+                    {partyId, workEffortId}))
+        ]]></script></actions>
+    </service>
     <service verb="find" noun="IssueReferences" authenticate="anonymous-all" allow-remote="false">
         <description>What a text pushed to a repository may name (design-smithy §8.4), for a repository with a Smithy row (known; false for any other, whose references are the project's own rule). keyReferenceList (the keys and Task trailers find#TaskReferences read) is kept only where the repository may name the task: an issue's task only when the issue is this repository's; any other task only of a project in projectIdList and when the pusher (userId) holds a role on that project that is not a client's. Then the issues named by number: #n, the issue n of this repository, marked to complete right after Fix, Close or Resolve; path#n, another repository's public issue the pusher may view, as a link only. At most 50 numbers are read.</description>
         <in-parameters>

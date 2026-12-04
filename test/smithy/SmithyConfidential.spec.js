@@ -462,3 +462,77 @@ feature(
         }
     }
 )
+
+feature("a party row does not show a confidential issue's task to a non-Owner: not in My Tasks, CalDAV, an assignment notice, a reminder or a timesheet's names; no non-Owner is given one", {
+    when() {
+        const task = lib.row("mantle.smithy.SmithyIssue", {repositoryId: ids.repositoryId, issueNumber: 3}).workEffortId
+        const now = ec.user.timestampMillis(ec.user.nowTimestamp)
+        // a stale or wrongly given assignment of the manager, who is no Owner, and one of an Owner
+        for (const partyId of ["SMC_PM", "SMC_STAFF_OWNER"]) {
+            lib.make("mantle.work.effort.WorkEffortParty", {workEffortId: task, partyId, roleTypeId: "Assignee", fromDate: now - 1000})
+            lib.make("mantle.work.effort.WorkEffortReminder", {workEffortId: task, partyId, reminderSeqId: "01", offsetMinutes: 0})
+        }
+        lib.make("mantle.work.time.TimeEntry", {timeEntryId: "SMC_TE_PM", workEffortId: task, partyId: "SMC_PM", hours: 2, fromDate: now - 3600000,
+            thruDate: now - 1000})
+        const call = (username, name, parameters) =>
+            lib.as(username, () => ec.service.sync().name(name).parameters(parameters || {}).disableAuthz().call() || {})
+        const mine = username => Array.from(call(username, "mantle.work.TaskServices.get#MyTasks").taskList || []).some(row => row.workEffortId == task)
+        const dav = username =>
+            Array.from(call(username, "mantle.work.CalendarDavServices.get#TaskObjectTags").objectList || []).some(row => row.workEffortId == task)
+        const notices = topic =>
+            Array.from(ec.entity.find("moqui.security.user.NotificationMessage").condition("topic", topic).disableAuthz().list())
+                .filter(row => { try { return JSON.parse(row.messageJson).workEffortId == task } catch (e) { return false } })
+                .map(row => Array.from(ec.entity.find("moqui.security.user.NotificationMessageUser")
+                    .condition("notificationMessageId", row.notificationMessageId).disableAuthz().list()).map(user => user.userId))
+                .flat()
+        for (const partyId of ["SMC_PM", "SMC_STAFF_OWNER"]) {
+            ec.service.sync().name("mantle.work.TaskServices.notify#TaskAssigned").parameters({workEffortId: task, partyId}).disableAuthz().call()
+            ec.service.sync().name("mantle.work.EventServices.send#WorkEffortReminder")
+                .parameters({workEffortId: task, partyId, reminderSeqId: "01", instanceStart: ec.user.nowTimestamp}).disableAuthz().call()
+        }
+        const row = Array.from(call("SMC_PM", "mantle.work.TimesheetServices.get#PartyWeek").week?.rowList || []).find(one => one.workEffortId == task)
+        // and no non-Owner is given a row: BOSS's reassign and field edit (replace#WorkEffortParty), add#WorkEffortParty
+        const refused = (verb, parameters) => {
+            ec.service.sync().name("mantle.work.WorkEffortServices." + verb + "#WorkEffortParty").parameters({workEffortId: task, roleTypeId: "Assignee", ...parameters})
+                .disableAuthz().call()
+            const errors = ec.message.getErrorsString() || ""
+            ec.message.clearErrors()
+            return errors
+        }
+        const refusal = {replace: refused("replace", {newPartyId: "SMC_MAINT"}), add: refused("add", {partyId: "SMC_MAINT"}),
+            owner: refused("add", {partyId: "SMC_OWNER"})}
+        const assignees = Array.from(ec.entity.find("mantle.work.effort.WorkEffortParty").condition({workEffortId: task, roleTypeId: "Assignee"})
+            .conditionDate("fromDate", "thruDate", null).disableAuthz().list()).map(one => one.partyId).sort()
+        return {
+            refusal,
+            assignees,
+            mine: {manager: mine("SMC_PM"), owner: mine("SMC_STAFF_OWNER")},
+            dav: {manager: dav("SMC_PM"), owner: dav("SMC_STAFF_OWNER")},
+            assigned: notices("WorkItemAssigned"),
+            reminded: notices("WorkEffortReminder"),
+            sent: lib.row("mantle.work.effort.WorkEffortReminder", {workEffortId: task, partyId: "SMC_PM", reminderSeqId: "01"}).sentDate != null,
+            name: lib.row("mantle.work.effort.WorkEffort", {workEffortId: task}).workEffortName,
+            row
+        }
+    },
+    then({mine, dav, assigned, reminded, sent, name, row, refusal, assignees}) {
+        refusal.replace.includes("may not be on")
+        refusal.add.includes("may not be on")
+        refusal.owner == ""
+        assignees == ["SMC_OWNER", "SMC_PM", "SMC_STAFF_OWNER"]
+        mine == {manager: false, owner: true}
+        dav == {manager: false, owner: true}
+        assigned.includes("SMC_PM") == false
+        assigned.includes("SMC_STAFF_OWNER") == true
+        reminded.includes("SMC_PM") == false
+        reminded.includes("SMC_STAFF_OWNER") == true
+        // marked sent, so the job does not try it again
+        sent == true
+        // the manager's own hours on it stay, without its name or project
+        row.total == 2
+        row.hidden == true
+        row.workEffortName != name
+        row.projectName == ""
+        row.rootWorkEffortId == null
+    }
+})

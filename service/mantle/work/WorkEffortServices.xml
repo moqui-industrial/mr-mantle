@@ -320,6 +320,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <service-call name="mantle.smithy.SmithyIssueServices.check#TaskParty" in-map="{workEffortId:workEffortId, partyId:partyId}" disable-authz="true"/>
+            <if condition="ec.message.hasError()"><return/></if>
             <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="wepList" limit="1">
                 <date-filter/>
                 <econdition field-name="workEffortId"/>
@@ -369,6 +371,8 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <service-call name="mantle.smithy.SmithyIssueServices.check#TaskParty" in-map="{workEffortId:workEffortId, partyId:newPartyId}" disable-authz="true"/>
             <if condition="ec.message.hasError()"><return/></if>
             <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="wepList">
                 <date-filter/><econdition field-name="workEffortId"/><econdition field-name="roleTypeId"/>

@@ -2618,7 +2618,8 @@ along with this software (see the LICENSE.md file). If not, see
             the party's users (WermNotification; a party with no user gets an email), or an email to the party's primary
             address (WermEmail; template MANTLE_CALENDAR_EMAIL, from the mantle@calendar-email-from setting or the work
             effort owner's address). Sets sentDate and clears snoozedThruDate; a party that can be reached by neither is
-            logged and not tried again.</description>
+            logged and not tried again. A confidential issue's task reminds only the users who are Owners of its repository
+            (design-smithy §8.3); a party with none is not reminded, and its reminder is marked sent.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="partyId" required="true"/>
@@ -2645,9 +2646,16 @@ along with this software (see the LICENSE.md file). If not, see
                     ? `in ${plural(Math.round(minutes / 60), 'hour')}` : `in ${plural(Math.round(minutes / 1440), 'day')}`
             const whenText = isTask ? `due ${relative}` : (minutes <= 0 ? 'starting now' : `starts ${relative}`)
             const name = workEffort.workEffortName || workEffortId
-            const userIds = Array.from(ec.entity.find('moqui.security.UserAccount').condition('partyId', partyId).selectField('userId')
+            const accountIds = Array.from(ec.entity.find('moqui.security.UserAccount').condition('partyId', partyId).selectField('userId')
                     .disableAuthz().list()).map((account) => account.userId)
-            if (reminder.methodEnumId !== 'WermEmail' && userIds.length) {
+            // a confidential issue's task reminds only the users who may see it, its repository's Owners; a party none of whose
+            // users may (or with no user, reached by email) is not reminded, and the reminder is marked sent (design-smithy §8.3)
+            const hiddenFrom = (userId) => isTask && Array.from(ec.service.sync().name('mantle.smithy.SmithyIssueServices.get#HiddenTaskIds')
+                    .parameters({userId: userId, workEffortIdList: [workEffortId]}).disableAuthz().call()?.workEffortIdList || []).length > 0
+            const userIds = accountIds.filter((userId) => !hiddenFrom(userId))
+            if (accountIds.length ? !userIds.length : hiddenFrom(null)) {
+                ec.logger.info(`Reminder ${reminderSeqId} of ${workEffortId} for party ${partyId}: not sent, a confidential issue's task the party may not see`)
+            } else if (reminder.methodEnumId !== 'WermEmail' && userIds.length) {
                 const nm = ec.makeNotificationMessage().topic('WorkEffortReminder').userIds(userIds).message({workEffortId: workEffortId,
                     workEffortName: name, whenText: whenText, startDate: startMs, reminderSeqId: reminderSeqId,
                     recordEntityName: 'mantle.work.effort.WorkEffort', recordId: workEffortId})
