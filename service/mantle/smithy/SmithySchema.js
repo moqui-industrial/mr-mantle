@@ -557,13 +557,14 @@
     },
     findCiEnvironments: {
         service: "mantle.smithy.SmithyPipelineServices.find#Environments",
-        fields: ["siteId", "repositoryId"]
+        fields: ["siteId", "repositoryId", "groupId"]
     },
     storeCiEnvironment: {
         service: "mantle.smithy.SmithyPipelineServices.store#Environment",
         fields: [
             "siteId",
             "repositoryId",
+            "groupId",
             "environmentId",
             "name",
             "allowedRefs",
@@ -578,7 +579,7 @@
     },
     deleteCiEnvironment: {
         service: "mantle.smithy.SmithyPipelineServices.delete#Environment",
-        fields: ["siteId", "repositoryId", "environmentId"]
+        fields: ["siteId", "repositoryId", "groupId", "environmentId"]
     },
     // DG10: deployments (design-smithy "Deploy environments")
     findDeployments: {
@@ -591,7 +592,7 @@
     },
     requestDeploy: {
         service: "mantle.smithy.SmithyPipelineServices.request#Deploy",
-        fields: ["siteId", "repositoryId", "environment", "environmentId", "refName", "commitId", "operationId"]
+        fields: ["siteId", "repositoryId", "environment", "environmentId", "refName", "branch", "commitId", "operationId"]
     },
     decideDeploy: {
         service: "mantle.smithy.SmithyPipelineServices.decide#Deploy",
