@@ -113,6 +113,33 @@ feature("send#Invoice finalizes, freezes its PDF and sends each valid address pa
         emails[0].emailMessageId == first.recipientResults.find(row => row.status != "failed").emailMessageId
     }
 })
+feature("a paid invoice copy uses the already issued PDF and preserves its settled status", {
+    when() {
+        login(f.users.ar)
+        const invoice = helper().draft(f)
+        const original = native("send#Invoice", Object.assign(sendRequest(invoice, "copy-issue"), {
+            toAddresses: "copy@example.com"
+        }))
+        const settlement = ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
+        const paymentId = settlement.payment(f, "100", "receivable", {effectiveDate: ec.user.nowTimestamp})
+        helper().call("mantle.account.PaymentServices.apply#InvoicePayment", {paymentId, invoiceId: invoice.invoiceId})
+        const settled = helper().lib.one("mantle.account.invoice.Invoice", {invoiceId: invoice.invoiceId})
+        const request = Object.assign(sendRequest(settled, "copy-paid"), {toAddresses: "copy@example.com"})
+        const ordinary = helper().rejected("mantle.account.InvoiceServices.send#Invoice", request)
+        capture.clear()
+        const copy = native("send#Invoice", Object.assign({}, request, {copyOnly: true}))
+        return {original, ordinary, copy, count: capture.count(), attachment: capture.last()?.attachmentNames?.[0]}
+    },
+    then({original, ordinary, copy, count, attachment}) {
+        ordinary.includes("INVOICE_SEND_STATE_INVALID")
+        copy.successCount == 1
+        copy.statusId == "InvoicePmtRecvd"
+        copy.invoiceContentId == original.invoiceContentId
+        copy.contentHash == original.contentHash
+        count == 1
+        attachment == "Invoice-" + copy.invoiceId + ".pdf"
+    }
+})
 feature("the same key and request answer the first result without sending, another request with it is refused", {
     when() {
         login(f.users.ar)
