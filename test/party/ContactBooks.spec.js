@@ -299,7 +299,8 @@ feature("a personal contact: in a personal book, owned by its user, never in a s
 
 // mr-moqui plans/Comms-Messaging2.md §4, "A server change within a minute": a change to a book's contact (the MantleContactDav
 // feed, ContactDavServices.push#ContactChanges) calls send#WebPush with contactsChanged for the sync devices of the book's users
-// alone, a device of a current carddav password made for its key while the key is live. The devices are UnifiedPush
+// alone, a device of a current carddav password made for its key while the key is live; a deleted share, those of its user
+// (the entity ECA ContactBookShareDeleteSync, as the feed's delete names no user). The devices are UnifiedPush
 // registrations; a test run reaches no push service, so each push send#WebPush tries fails at once and is counted on its
 // registration (failedCount). A device of the user's without such a password, and one whose key has ended, are not tried.
 // RFC 8291 Appendix A's user agent keys: a valid P-256 point and a 16-byte secret
@@ -339,21 +340,33 @@ feature("a change to a book's contact pushes contactsChanged to the sync devices
             return tried
         }
         try {
-            return {
+            const out = {
                 personal: pushed(() => call("update#mantle.party.Person", { partyId: grandmaId, nickname: "Nana" })),
                 shared: pushed(() => call("update#mantle.party.Person", { partyId: directoryQuinnId, nickname: "Q" })),
             }
+            // a share deleted (ContactSync.eecas.xml, after the commit on a worker): its user's phone, whose books changed
+            pushed(() => call("create#mantle.party.contact.ContactBookShare", { contactBookId: teamBookId, userId: caseyUserId,
+                permissionEnumId: "CbpView", fromDate: new Date() }))
+            const { contactBookShareId } = ec.entity.find("mantle.party.contact.ContactBookShare").condition("contactBookId", teamBookId)
+                .condition("userId", caseyUserId).one()
+            out.unshared = pushed(() => {
+                call("delete#mantle.party.contact.ContactBookShare", { contactBookShareId })
+                ec.factory.waitWorkerPoolEmpty(50)
+            })
+            return out
         } finally {
             ec.entity.find("moqui.security.UserAppPassword").condition(cf.makeCondition("appPasswordId", "like", "CBK_SPEC_%")).deleteAll()
             ec.entity.find("moqui.security.user.WebPushSubscription").condition(cf.makeCondition("subscriptionId", "like", "CBK_SPEC_%")).deleteAll()
             ec.entity.find("moqui.security.UserLoginKey").condition(cf.makeCondition("loginKey", "like", "CBK_SPEC_KEY_%")).deleteAll()
         }
     },
-    then({ personal, shared }) {
+    then({ personal, shared, unshared }) {
         // Avery's own book: Avery's phone
         personal == { "avery-phone": 1 }
         // the shared book: Avery's (a manage share) and Casey's (a group's share) phones; Blake's key has ended
         shared == { "avery-phone": 1, "casey-phone": 1 }
+        // Casey's own share of it deleted: Casey's phone alone
+        unshared == { "casey-phone": 1 }
     },
 })
 

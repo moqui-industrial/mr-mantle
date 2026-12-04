@@ -84,7 +84,7 @@ along with this software (see the LICENSE.md file). If not, see
                     for (const owner of mechOwners.get(row.contactMechId) || []) add(owner, JSON.stringify(row.getMap()))
             for (const row of Array.from(ec.entity.find('mantle.party.PartyRelationship').condition(cf.makeCondition('fromPartyId', 'in', ids))
                     .condition(cf.makeCondition('relationshipTypeEnumId', 'in', ['PrtContact', 'PrtEmployee'])).list()))
-                add(row.fromPartyId, `rel${millis(row.lastUpdatedStamp)}`)
+                add(row.fromPartyId, `rel${row.toPartyId}~${row.relationshipName ?? ''}~${millis(row.thruDate)}~${millis(row.lastUpdatedStamp)}`)
             // the face images, the card's PHOTO: a new photo changes the card's tag and the book's ctag
             for (const row of Array.from(ec.entity.find('mantle.party.PartyContent').condition(cf.makeCondition('partyId', 'in', ids))
                     .condition('partyContentTypeEnumId', 'PcntFaceImage').list()))
@@ -235,7 +235,14 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="put" noun="DavObject">
         <description>Store a card a CardDAV client wrote in a personal book: a new card becomes a personal contact in the book
             (import#ContactRow, never matched to another party), a card at a known name replaces that contact's names and its
-            emails, phones, addresses and websites, and its PHOTO the party's face image (the photo served sent back or a URI
+            emails, phones, addresses and websites, a person's company and title (ORG, TITLE: the person's current PrtContact
+            relationship to an organization the user may see, by name in any case, takes the card's title, null when it has
+            none; one to another organization, or every one when the card has no company, ends, and store#ContactParty links
+            the card's company with its title. A PrtEmployee relationship is the organization's own record and a card never
+            ends or changes it: with the card's company the employer, a title the employee relationship does not already have
+            goes on a PrtContact relationship to the employer beside it, which the export reads as the newer, and an empty
+            title or the employee's own ends that PrtContact; a department is not carried, Mantle having no field for it), and
+            its PHOTO the party's face image (the photo served sent back or a URI
             keeps it, other bytes store#CardPhoto, no PHOTO removes a photo the card was served with); the card's UID and name are kept on its book row. status 403 for a shared
             book or a directory party, 412 when ifMatch or ifNoneMatch fails, 400 for text that is not one vCard.</description>
         <in-parameters>
@@ -323,7 +330,48 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                     if (key != null && !keep.has(key)) { link.set('thruDate', ec.user.nowTimestamp); link.update() }
                 }
-                ec.service.sync().name('mantle.party.ContactBookServices.store#ContactParty').parameters({contact: contact, partyId: partyId, updateData: true}).call()
+                // a person's company and title (ORG, TITLE), as the export reads them: the newest current PrtContact or
+                // PrtEmployee relationship to an organization the user may see, its relationshipName the title
+                let storeContact = contact
+                if (party.partyTypeEnumId !== 'PtyOrganization') {
+                    const orgName = text(contact.organizationName)
+                    const title = text(contact.jobTitle)
+                    const same = (org) => orgName != null && String(org.organizationName || '').trim().toLowerCase() === orgName.toLowerCase()
+                    const visible = []
+                    for (const rel of Array.from(ec.entity.find('mantle.party.PartyRelationship').condition('fromPartyId', partyId)
+                            .condition(cf.makeCondition('relationshipTypeEnumId', 'in', ['PrtContact', 'PrtEmployee']))
+                            .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).orderBy('-fromDate').list())) {
+                        const org = ec.entity.find('mantle.party.PartyDetail').condition('partyId', rel.toPartyId).one()
+                        if (org != null && (!org.privateOwnerUserId || org.privateOwnerUserId === userId)) visible.push({rel: rel, org: org})
+                    }
+                    const employer = visible.find((entry) => entry.rel.relationshipTypeEnumId === 'PrtEmployee' && same(entry.org))
+                    // the title a PrtContact relationship carries: the card's, unless the employer's record already says it
+                    const contactTitle = employer && (title == null || title === text(employer.rel.relationshipName)) ? null : title
+                    let kept = null
+                    for (const {rel, org} of visible) {
+                        if (rel.relationshipTypeEnumId !== 'PrtContact') continue
+                        if (kept == null && same(org) && (!employer || employer.org.partyId === org.partyId) && (contactTitle != null || !employer)) {
+                            kept = rel
+                            if (text(rel.relationshipName) !== title) { rel.set('relationshipName', title); rel.update() }
+                        } else {
+                            rel.set('thruDate', ec.user.nowTimestamp); rel.update()
+                        }
+                    }
+                    if (employer) {
+                        // the employer's own record is kept as it is; a title of the card's that it lacks goes on a PrtContact
+                        // relationship beside it, newer, so the export reads it
+                        if (kept == null && contactTitle != null) {
+                            ec.service.sync().name('create#mantle.party.PartyRelationship').parameters({relationshipTypeEnumId: 'PrtContact',
+                                fromPartyId: partyId, toPartyId: employer.org.partyId, relationshipName: contactTitle, fromDate: ec.user.nowTimestamp}).call()
+                            if (ec.message.hasError()) return
+                        }
+                        storeContact = Object.assign({}, contact, {organizationPartyId: employer.org.partyId, organizationName: null})
+                    } else if (kept != null) {
+                        // the organization the kept relationship names, not another of the same name
+                        storeContact = Object.assign({}, contact, {organizationPartyId: kept.toPartyId, organizationName: null})
+                    }
+                }
+                ec.service.sync().name('mantle.party.ContactBookServices.store#ContactParty').parameters({contact: storeContact, partyId: partyId, updateData: true}).call()
                 if (ec.message.hasError()) return
             }
             const member = ec.entity.find('mantle.party.contact.ContactBookParty').condition('contactBookId', collectionId).condition('partyId', partyId)
@@ -607,7 +655,9 @@ along with this software (see the LICENSE.md file). If not, see
             its book, the first part of the document's id (contactBookId::partyId::fromDate). A member still there is no delete and
             sends nothing: a defence kept for rows queued before the framework's fix, when the feed named a pending record by
             its fromDate as text and the document by its epoch millis and so called this for each delivered member too. A deleted share names no book or user any more (its id is
-            contactBookShareId alone): nothing is sent, and the phones' periodic sync brings it.</description>
+            contactBookShareId alone), so nothing is sent here: the entity ECA ContactBookShareDeleteSync
+            (entity/ContactSync.eecas.xml) keeps the share's user and group before the delete and wakes their phones after the
+            commit.</description>
         <in-parameters>
             <parameter name="dataFeedId"/>
             <parameter name="feedStamp" type="Timestamp"/>
