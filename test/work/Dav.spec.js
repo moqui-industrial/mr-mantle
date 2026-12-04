@@ -236,7 +236,7 @@ feature("a phone's new card is a personal contact in the book; a changed card re
     },
 })
 
-// mr-moqui plans/Comms-Messaging2.md §4: a card's ORG and TITLE (a phone's company and job title) are the person's PrtContact
+// mr-moqui plans/archive/Comms-Messaging2.md §4: a card's ORG and TITLE (a phone's company and job title) are the person's PrtContact
 // relationship, which the card's own export reads back: a new title (the company named in another case) changes it, another
 // company ends it for a new one, no company ends it; each changes the card's tag. An employee relationship to the company is
 // never changed: a title it lacks goes on a PrtContact beside it, and its own title ends that one. Only the relationship the card
@@ -326,7 +326,7 @@ feature("a card's company and title: a new title, another company ending the old
     },
 })
 
-// mr-moqui plans/Comms-Messaging2.md §4, PHOTO: a card's PHOTO is the contact's face image, served as its card.png; the photo served
+// mr-moqui plans/archive/Comms-Messaging2.md §4, PHOTO: a card's PHOTO is the contact's face image, served as its card.png; the photo served
 // sent back (as DAVx5 and Apple's Contacts send it with each edit) keeps it with no new row and the same tag, a URI keeps it, other
 // bytes replace it, and a card with no PHOTO removes it, but not a photo the card was never served with (no card.png, an original
 // over 512 KB or a WebP: here a WebP); each change of the photo changes the card's tag

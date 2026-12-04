@@ -12,7 +12,7 @@ You should have received a copy of the CC0 Public Domain Dedication
 along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
-<!-- The phones that sync contact books (mr-moqui plans/Comms-Messaging2.md §4, "A server change within a minute"): a deleted
+<!-- The phones that sync contact books (mr-moqui plans/archive/Comms-Messaging2.md §4, "A server change within a minute"): a deleted
     ContactBookShare wakes the phones of its user, or of the members of its group, whose list of books changed. The
     MantleContactDav feed's delete service (ContactDavServices.push#ContactDeletes) cannot, as a deleted share's document
     id is its contactBookShareId alone, so this rule, after the delete, takes the row as it was (get-original-value) and

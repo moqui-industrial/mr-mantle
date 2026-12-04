@@ -297,7 +297,7 @@ feature("a personal contact: in a personal book, owned by its user, never in a s
     },
 })
 
-// mr-moqui plans/Comms-Messaging2.md §4, "A server change within a minute": a change to a book's contact (the MantleContactDav
+// mr-moqui plans/archive/Comms-Messaging2.md §4, "A server change within a minute": a change to a book's contact (the MantleContactDav
 // feed, ContactDavServices.push#ContactChanges) calls send#WebPush with contactsChanged for the sync devices of the book's users
 // alone, a device of a current carddav password made for its key while the key is live; a deleted share, those of its user
 // (the entity ECA ContactBookShareDeleteSync, as the feed's delete names no user). The devices are UnifiedPush

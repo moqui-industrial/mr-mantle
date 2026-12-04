@@ -485,7 +485,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
-    <!-- ========== The card's photo (mr-moqui plans/Comms-Messaging2.md §4, PHOTO) ==========
+    <!-- ========== The card's photo (mr-moqui plans/archive/Comms-Messaging2.md §4, PHOTO) ==========
         A party's photo is its newest PartyContent of type PcntFaceImage, a file in the party's content folder
         (<content root>/party/<partyId>/content_<partyContentId>/). Beside it card.png, the 256-pixel PNG a card carries, made when
         the photo is stored (store#CardPhoto here, and the apps' uploads through make#CardPng), never on a read. None of these
@@ -667,7 +667,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
-    <!-- ========== A change wakes the phones that sync the book (mr-moqui plans/Comms-Messaging2.md §4) ==========
+    <!-- ========== A change wakes the phones that sync the book (mr-moqui plans/archive/Comms-Messaging2.md §4) ==========
         The real-time DataFeed MantleContactDav (data/15-seed-initial/ContactSync.xml) delivers the documents MantleContactCard
         (a book's member, with the party's names, contact mechanisms and face images) and MantleContactBookShare after commit.
         A projected address book is not followed (it is computed per request); a phone's periodic sync brings its changes. -->
