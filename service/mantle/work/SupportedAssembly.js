@@ -161,17 +161,16 @@ function plan(userScope, p, lock = false) {
     }
     // the kits were received at their components' cost (kitCostFromComponents): the slices must carry that value exactly
     const kitValue = asset.acquireCost == null ? null : quantity.multiply(asset.acquireCost)
-    if (kitValue != null && (!valued || sliceValue.compare(kitValue) !== 0))
+    if (kitValue != null && (!valued || sliceValue.compare(kitValue) !== 0)) {
+        const detail = financial
+            ? "The " + text(quantity) + " kits were received at " + text(kitValue) +
+              " while the newest component issues they would return carry " + (valued ? text(sliceValue) : "no cost")
+            : "The kit and the newest component issues do not have matching costs"
         denied(
             "COST_SLICE_MISMATCH",
-            "The " +
-                text(quantity) +
-                " kits were received at " +
-                text(kitValue) +
-                " while the newest component issues they would return carry " +
-                (valued ? text(sliceValue) : "no cost") +
-                "; reverse the newest kits of the work effort first, all of a batch whose cost was split"
+            detail + "; reverse the newest kits of the work effort first, all of a batch whose cost was split"
         )
+    }
     const previewKey = lib.hash({
         assetId: asset.assetId,
         onHand: text(onHand),

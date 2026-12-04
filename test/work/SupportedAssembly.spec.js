@@ -135,6 +135,7 @@ spec({
             filterDate: ec.user.nowTimestamp
         })
         user("SAK_SUPER", ["PRODUCTION_SUPERVISE", "PRODUCTION_VIEW", "ACCOUNTING_VIEW"])
+        user("SAK_FLOOR", ["PRODUCTION_SUPERVISE", "PRODUCTION_VIEW"])
         user("SAK_READER", ["PRODUCTION_VIEW"])
         user("SAK_OUTSIDER", ["PRODUCTION_SUPERVISE", "PRODUCTION_VIEW"], other)
         call("create#mantle.facility.Facility", {facilityId: facility, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: org})
@@ -214,13 +215,19 @@ feature("an older kit, a product that is not a kit, another organization and a r
     when() {
         return {
             older: preview("sak_super", state.older, 1),
+            floor: preview("sak_floor", state.older, 1),
             component: preview("sak_super", state.one1, 1),
             outsider: preview("sak_outsider", state.newer, 1),
             reader: reverse("sak_reader", state.newer, 1, "x")
         }
     },
-    then({older, component, outsider, reader}) {
+    then({older, floor, component, outsider, reader}) {
         older.error.includes("COST_SLICE_MISMATCH")
+        older.error.includes("received at 4")
+        older.error.includes("carry 6")
+        floor.error.includes("COST_SLICE_MISMATCH")
+        floor.error.includes("reverse the newest kits")
+        !/\b(?:4|6)\b/.test(floor.error)
         component.error.includes("ASSEMBLY_UNSUPPORTED")
         outsider.error.includes("RECORD_UNAVAILABLE")
         reader.error.includes("PERMISSION_DENIED")
