@@ -138,6 +138,8 @@ function groupView(r, a) {
         name: g.name,
         description: g.description || "",
         avatarUrl: null,
+        // DG12: the page serves it by its group's address (Forum's getAttachment, to who views the group)
+        avatarId: g.avatarId || null,
         visibility: VISIBILITY_CODES[g.visibilityEnumId] || "private",
         parentGroupId: g.parentGroupId || null,
         status: STATUS_CODES[g.statusId] || null,
@@ -218,6 +220,8 @@ function repositoryCapabilities(r) {
         canMerge: holds("SmrMaintainer"),
         canAdminister: confirmed && r.rank >= RANK.SmrMaintainer,
         canOwn: confirmed && r.rank >= RANK.SmrOwner,
+        // DG12: the pin on its group's Overview is that group's Owner's (updateRepository's rule)
+        canPin: confirmed && r.rank >= RANK.SmrOwner && (r.chain?.[0] ? core.groupRights(r.chain[0], core.actor()).rank >= RANK.SmrOwner : true),
         canModerate: confirmed && (r.rank >= RANK.SmrOwner || r.access.staff),
         // DG6: Report is any confirmed viewer's; Hide is the site's staff's and an Owner's of a group above
         canReport: confirmed,
@@ -781,7 +785,7 @@ methods.getCommit = p => {
     )
     const statuses = git("get#GitCommitStatuses", {repositoryId: p.repositoryId, commitId})
     // the issues the commit names that the caller may read, and a count of the other items it names (§8.2)
-    const named = issues.linkedIssues(r, commitId, core.actor())
+    const named = issues.linkedIssues(r, commitId, core.actor(), found.commit.message)
     // the branches and tags that contain it (N-CONTAINS), the default branch first
     const contained = reviews.soft("get#GitCommitRefs", {repositoryId: p.repositoryId, commitId, limit: 50})
     return {

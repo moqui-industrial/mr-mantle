@@ -1482,8 +1482,10 @@ kit => {
         for (const entry of out.values()) entry.issueNumbers.sort((left, right) => left - right)
         return out
     }
-    /* The same for one commit's page: each issue with its title and state. */
-    function linkedIssues(r, commitId, a) {
+    /* The same for one commit's page: each issue with its title and state, and for a Reporter (who reads an issue's task
+       key, as getIssue gives it) the key where the commit's message names the issue by it (DG12: the page links it). */
+    function linkedIssues(r, commitId, a, message) {
+        const words = r.rank >= RANK.SmrReporter ? new Set(String(message || "").split(/[^A-Za-z0-9_-]+/).filter(Boolean)) : new Set()
         const named = commitIssues(r, [commitId], a).get(commitId) || {issueNumbers: [], hiddenItemCount: 0}
         const rowsOf = named.issueNumbers.map(issueNumber =>
             one(M + "SmithyIssue", {repositoryId: r.repo.repositoryId, issueNumber})
@@ -1496,7 +1498,8 @@ kit => {
             linkedIssues: rowsOf.map(issue => ({
                 issueNumber: Number(issue.issueNumber),
                 title: items.get(issue.workEffortId)?.title || "",
-                state: items.get(issue.workEffortId)?.state || "open"
+                state: items.get(issue.workEffortId)?.state || "open",
+                ...(words.has(issue.workEffortId) ? {key: issue.workEffortId} : {})
             })),
             hiddenItemCount: named.hiddenItemCount
         }

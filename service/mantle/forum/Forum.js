@@ -2607,6 +2607,18 @@ methods.stageAttachment = (p) => {
         if (!upload) missing()
         if (upload.refusal) fail('Unauthorized', upload.refusal)
         repositoryBytes = upload.maxBytes
+    } else if (
+        (!p.purpose || p.purpose === 'post') &&
+        p.repositoryId &&
+        !p.rootCommEventId &&
+        !p.contactListId
+    ) {
+        // A file for the first post of a new issue (Smithy, Dogfood DG12), which has no topic yet: the app that keeps the
+        // repository says who may file one; the file is a post's, taken by the issue's filing.
+        site(p.siteId)
+        const filing = core.recordFiling(p.siteId, p.repositoryId, requireUser())
+        if (!filing) missing()
+        if (filing.refusal) fail('Unauthorized', filing.refusal)
     } else {
         if (p.purpose && p.purpose !== 'post') invalid('Unknown upload purpose')
         const a = p.rootCommEventId
@@ -2733,8 +2745,14 @@ methods.getAttachment = (p) => {
             siteId: p.siteId,
             avatarId: p.attachmentId,
         })
-        if (!profile) missing()
-        methods.getProfile({ siteId: p.siteId, handle: profile.handle })
+        if (profile) methods.getProfile({ siteId: p.siteId, handle: profile.handle })
+        // a Smithy group's avatar (mr-pass plan/design-smithy.md, Dogfood DG12), to who may see the group
+        else if (
+            !ec.resource
+                .script('component://mr-mantle/service/mantle/smithy/SmithyCore.js')
+                .groupAvatarVisible(p.siteId, p.attachmentId)
+        )
+            missing()
     } else {
         if (!v.communicationEventId) missing()
         const st = one(F + 'ForumPostState', {
