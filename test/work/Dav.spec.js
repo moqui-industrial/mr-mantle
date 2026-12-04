@@ -239,7 +239,8 @@ feature("a phone's new card is a personal contact in the book; a changed card re
 // mr-moqui plans/Comms-Messaging2.md §4: a card's ORG and TITLE (a phone's company and job title) are the person's PrtContact
 // relationship, which the card's own export reads back: a new title (the company named in another case) changes it, another
 // company ends it for a new one, no company ends it; each changes the card's tag. An employee relationship to the company is
-// never changed: a title it lacks goes on a PrtContact beside it, and its own title ends that one
+// never changed: a title it lacks goes on a PrtContact beside it, and its own title ends that one. Only the relationship the card
+// carried follows it: a contact of another organization stays when a card changes its phone
 feature("a card's company and title: a new title, another company ending the old relationship, none ending it; each a new tag", {
     when() {
         const cf = ec.entity.conditionFactory
@@ -274,9 +275,18 @@ feature("a card's company and title: a new title, another company ending the old
         const demoted = rels(true)
         put(null, [])
         const kept = ec.entity.find("mantle.party.PartyRelationship").condition("partyRelationshipId", employee.partyRelationshipId).one()
-        return { created, first, titled, retitled, moved, movedRels, got, dropped, left, all, promoted, demoted, kept }
+        // a contact of another organization too, older: a card changing only its phone keeps both (a card has one ORG)
+        const toolsId = call("mantle.party.PartyServices.create#Organization", { organizationName: "Dav Spec Tools" }).partyId
+        call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtContact", fromPartyId: partyId, toPartyId: toolsId,
+            relationshipName: "Advisor", fromDate: new Date(Date.now() - 2 * hour) })
+        put(null, ["ORG:Dav Spec Gadgets", "TITLE:Director", "TEL;TYPE=CELL:+1 312 555 0177"])
+        const both = Array.from(ec.entity.find("mantle.party.PartyRelationship").condition("fromPartyId", partyId)
+                .condition(cf.makeCondition("relationshipTypeEnumId", "in", ["PrtContact", "PrtEmployee"]))
+                .condition(cf.makeConditionDate("fromDate", "thruDate", null)).orderBy("toPartyId").list())
+                .map((rel) => `${rel.relationshipTypeEnumId}:${rel.relationshipName}`).sort()
+        return { created, first, titled, retitled, moved, movedRels, got, dropped, left, all, promoted, demoted, kept, both }
     },
-    then({ created, first, titled, retitled, moved, movedRels, got, dropped, left, all, promoted, demoted, kept }) {
+    then({ created, first, titled, retitled, moved, movedRels, got, dropped, left, all, promoted, demoted, kept, both }) {
         created.status == 201
         first == ["Dav Spec Widgets:Engineer"]
         titled.status == 204
@@ -290,6 +300,7 @@ feature("a card's company and title: a new title, another company ending the old
         promoted == ["Dav Spec Gadgets:VP"]
         demoted == []
         kept.thruDate == null && kept.relationshipName == "Director"
+        both == ["PrtContact:Advisor", "PrtEmployee:Director"]
     },
 })
 
