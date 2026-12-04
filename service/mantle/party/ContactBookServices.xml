@@ -759,7 +759,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .map((row) => Object.assign(row.getMap(), {partyId: row.fromPartyId})))
             const orgIds = Array.from(new Set(Array.from(relationships.values()).flat().map((rel) => rel.toPartyId)))
             const orgNames = new Map(orgIds.length ? Array.from(ec.entity.find('mantle.party.PartyDetail').condition(cf.makeCondition('partyId', 'in', orgIds))
-                    .list()).filter((org) => !org.privateOwnerUserId || org.privateOwnerUserId === userId)
+                    .list()).filter((org) => org.partyTypeEnumId === 'PtyOrganization' && (!org.privateOwnerUserId || org.privateOwnerUserId === userId))
                     .map((org) => [org.partyId, org.organizationName]) : [])
             const phoneText = (tn) => [tn.countryCode ? '+' + tn.countryCode : null, tn.areaCode, tn.contactNumber].filter((part) => part).join(' ')
 

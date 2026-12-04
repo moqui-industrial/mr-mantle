@@ -240,7 +240,8 @@ feature("a phone's new card is a personal contact in the book; a changed card re
 // relationship, which the card's own export reads back: a new title (the company named in another case) changes it, another
 // company ends it for a new one, no company ends it; each changes the card's tag. An employee relationship to the company is
 // never changed: a title it lacks goes on a PrtContact beside it, and its own title ends that one. Only the relationship the card
-// carried follows it: a contact of another organization stays when a card changes its phone
+// carried follows it: a contact of another organization stays when a card changes its phone, and becomes the newest when
+// a card names it
 feature("a card's company and title: a new title, another company ending the old relationship, none ending it; each a new tag", {
     when() {
         const cf = ec.entity.conditionFactory
@@ -280,13 +281,17 @@ feature("a card's company and title: a new title, another company ending the old
         call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtContact", fromPartyId: partyId, toPartyId: toolsId,
             relationshipName: "Advisor", fromDate: new Date(Date.now() - 2 * hour) })
         put(null, ["ORG:Dav Spec Gadgets", "TITLE:Director", "TEL;TYPE=CELL:+1 312 555 0177"])
-        const both = Array.from(ec.entity.find("mantle.party.PartyRelationship").condition("fromPartyId", partyId)
+        const currentRels = () => Array.from(ec.entity.find("mantle.party.PartyRelationship").condition("fromPartyId", partyId)
                 .condition(cf.makeCondition("relationshipTypeEnumId", "in", ["PrtContact", "PrtEmployee"]))
-                .condition(cf.makeConditionDate("fromDate", "thruDate", null)).orderBy("toPartyId").list())
+                .condition(cf.makeConditionDate("fromDate", "thruDate", null)).list())
                 .map((rel) => `${rel.relationshipTypeEnumId}:${rel.relationshipName}`).sort()
-        return { created, first, titled, retitled, moved, movedRels, got, dropped, left, all, promoted, demoted, kept, both }
+        const both = currentRels()
+        // the card switched to the older organization: it becomes the newest, so the card reads back as written
+        put(null, ["ORG:Dav Spec Tools", "TITLE:Chair"])
+        const switched = { rels: currentRels(), card: dav("GET", path).body }
+        return { created, first, titled, retitled, moved, movedRels, got, dropped, left, all, promoted, demoted, kept, both, switched }
     },
-    then({ created, first, titled, retitled, moved, movedRels, got, dropped, left, all, promoted, demoted, kept, both }) {
+    then({ created, first, titled, retitled, moved, movedRels, got, dropped, left, all, promoted, demoted, kept, both, switched }) {
         created.status == 201
         first == ["Dav Spec Widgets:Engineer"]
         titled.status == 204
@@ -301,6 +306,8 @@ feature("a card's company and title: a new title, another company ending the old
         demoted == []
         kept.thruDate == null && kept.relationshipName == "Director"
         both == ["PrtContact:Advisor", "PrtEmployee:Director"]
+        switched.rels == ["PrtContact:Chair", "PrtEmployee:Director"]
+        switched.card.includes("ORG:Dav Spec Tools") && switched.card.includes("TITLE:Chair")
     },
 })
 

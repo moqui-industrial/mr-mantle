@@ -237,12 +237,14 @@ along with this software (see the LICENSE.md file). If not, see
             (import#ContactRow, never matched to another party), a card at a known name replaces that contact's names and its
             emails, phones, addresses and websites, a person's company and title (ORG, TITLE: only the relationship the card
             carried, ContactImportServices.get#ContactOrganization's, follows the card, so the person's other organizations
-            stay. The same company, by name in any case, and title change nothing; a new title goes on that company's PrtContact
-            relationship; another company, or none, ends that relationship, and the card's company is one of the person's
-            other organizations by that name, which takes the title, else store#ContactParty links it with its title. A
-            PrtEmployee relationship is the organization's own record and a card never ends or changes it: a title the
+            stay. The same company, by name in any case (or none, for an organization with no name), and title change nothing;
+            a new title goes on that company's PrtContact relationship; another company, or none, ends that relationship, and
+            when the card's company is one of the person's other organizations by that name a new PrtContact to it with the
+            card's title makes it the newest (an older PrtContact to it ends), else store#ContactParty links it with its title.
+            A PrtEmployee relationship is the organization's own record and a card never ends or changes it: a title the
             employee relationship does not already have goes on a PrtContact relationship to the employer beside it, which the
-            export reads as the newer, and an empty title or the employee's own ends that PrtContact; a department is not
+            export reads as the newer, and an empty title or the employee's own ends that PrtContact (only one newer than the
+            employee relationship, which the card can have carried); a department is not
             carried, Mantle having no field for it), and its PHOTO the party's face image (the photo served sent back or a URI
             keeps it, other bytes store#CardPhoto, no PHOTO removes a photo the card was served with); the card's UID and name are kept on its book row. status 403 for a shared
             book or a directory party, 412 when ifMatch or ifNoneMatch fails, 400 for text that is not one vCard.</description>
@@ -343,38 +345,42 @@ along with this software (see the LICENSE.md file). If not, see
                     const relsTo = (orgId) => Array.from(ec.entity.find('mantle.party.PartyRelationship').condition('fromPartyId', partyId)
                             .condition('toPartyId', orgId).condition(cf.makeCondition('relationshipTypeEnumId', 'in', ['PrtContact', 'PrtEmployee']))
                             .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).orderBy('-fromDate').list())
-                    // the card's title for organization orgId: on its PrtContact relationship; an employee relationship is the
-                    // organization's own record, never changed by a card, so a title it lacks goes on a PrtContact beside it (newer,
-                    // so the export reads it) and an empty title or the employee's own ends that PrtContact
+                    const endRel = (rel) => { rel.set('thruDate', now); rel.update() }
+                    const newContact = (orgId, name) => ec.service.sync().name('create#mantle.party.PartyRelationship').parameters({
+                        relationshipTypeEnumId: 'PrtContact', fromPartyId: partyId, toPartyId: orgId, relationshipName: name, fromDate: now}).call()
+                    // a new title for the company the card carried: on its PrtContact relationship. An employee relationship is
+                    // the organization's own record, never changed by a card, so a title it lacks goes on a PrtContact beside it
+                    // (newer, so the export reads it) and an empty title or the employee's own ends that PrtContact; a PrtContact
+                    // older than the employee relationship was not on the card, and stays as it is
                     const applyTitle = (orgId) => {
                         const rels = relsTo(orgId)
-                        const contactRel = rels.find((rel) => rel.relationshipTypeEnumId === 'PrtContact')
                         const employee = rels.find((rel) => rel.relationshipTypeEnumId === 'PrtEmployee')
+                        const contactRel = rels.find((rel) => rel.relationshipTypeEnumId === 'PrtContact'
+                                && (!employee || Number(rel.fromDate) > Number(employee.fromDate)))
                         const carried = employee && (title == null || title === text(employee.relationshipName)) ? null : title
                         if (contactRel != null) {
-                            if (employee && carried == null) { contactRel.set('thruDate', now); contactRel.update() }
+                            if (employee && carried == null) endRel(contactRel)
                             else if (text(contactRel.relationshipName) !== title) { contactRel.set('relationshipName', title); contactRel.update() }
-                        } else if (employee && carried != null) {
-                            ec.service.sync().name('create#mantle.party.PartyRelationship').parameters({relationshipTypeEnumId: 'PrtContact',
-                                fromPartyId: partyId, toPartyId: orgId, relationshipName: carried, fromDate: now}).call()
-                        }
+                        } else if (employee && carried != null) newContact(orgId, carried)
                     }
                     const shown = ec.service.sync().name('mantle.party.ContactImportServices.get#ContactOrganization').parameter('partyId', partyId).call()
                     if (ec.message.hasError()) return
                     let orgId = null
-                    if (shown.partyRelationshipId && named(shown.organizationName)) {
-                        // the same company: only a new title changes anything
+                    // the same company, by name, or none on the card for an organization with no name (which writes no ORG)
+                    if (shown.partyRelationshipId && (named(shown.organizationName) || (orgName == null && text(shown.organizationName) == null))) {
+                        // only a new title changes anything
                         orgId = shown.organizationPartyId
                         if (title !== text(shown.jobTitle)) applyTitle(orgId)
                     } else {
                         // another company, or none: the one the card carried ends (never an employee relationship)
                         if (shown.partyRelationshipId && shown.relationshipTypeEnumId === 'PrtContact') {
                             const rel = ec.entity.find('mantle.party.PartyRelationship').condition('partyRelationshipId', shown.partyRelationshipId).one()
-                            if (rel != null) { rel.set('thruDate', now); rel.update() }
+                            if (rel != null) endRel(rel)
                         }
                         if (orgName != null) {
-                            // one of the person's other organizations by that name takes the title; else store#ContactParty
-                            // links the company found or made with its title
+                            // one of the person's other organizations by that name becomes the card's: a new PrtContact to it,
+                            // newest so the export reads it, with the card's title, an older PrtContact to it ended (never an
+                            // employee relationship); else store#ContactParty links the company found or made with its title
                             for (const rel of Array.from(ec.entity.find('mantle.party.PartyRelationship').condition('fromPartyId', partyId)
                                     .condition(cf.makeCondition('relationshipTypeEnumId', 'in', ['PrtContact', 'PrtEmployee']))
                                     .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).orderBy('-fromDate').list())) {
@@ -382,7 +388,10 @@ along with this software (see the LICENSE.md file). If not, see
                                 if (org != null && org.partyTypeEnumId === 'PtyOrganization' && (!org.privateOwnerUserId || org.privateOwnerUserId === userId)
                                         && named(org.organizationName)) { orgId = org.partyId; break }
                             }
-                            if (orgId != null) applyTitle(orgId)
+                            if (orgId != null) {
+                                for (const rel of relsTo(orgId)) if (rel.relationshipTypeEnumId === 'PrtContact') endRel(rel)
+                                newContact(orgId, title)
+                            }
                         }
                     }
                     if (ec.message.hasError()) return
