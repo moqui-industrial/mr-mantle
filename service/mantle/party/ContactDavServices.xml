@@ -245,8 +245,9 @@ along with this software (see the LICENSE.md file). If not, see
             A PrtEmployee relationship is the organization's own record and a card never ends or changes it: a title the
             employee relationship does not already have goes on a PrtContact relationship to the employer beside it, which the
             export reads as the newer, and an empty title or the employee's own ends that PrtContact (only one newer than the
-            employee relationship, which the card can have carried); a department is not
-            carried, Mantle having no field for it; a card whose company or title is stored otherwise than sent, an
+            employee relationship, which the card can have carried); a department (ORG's second part) has no Mantle field,
+            so read#ContactRows folds it into the title after a comma ("Engineer, Sales") and the card comes back with it there;
+            a card whose company or title is stored otherwise than sent, an
             organization's name in its own case or the person's next organization once the card left out its ORG, is
             answered with no etag, so the client fetches it again), and its PHOTO the party's face image (the photo served sent back or a URI
             keeps it, other bytes store#CardPhoto, no PHOTO removes a photo the card was served with); the card's UID and name are kept on its book row. status 403 for a shared
