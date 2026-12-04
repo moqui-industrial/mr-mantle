@@ -270,6 +270,30 @@ feature("a public task of the tracker's project becomes an issue; one of a proje
     }
 })
 
+// MD5-5: the issue's first post is refused for its author (an address not confirmed, a sign-in or authorization refusal
+// of Smithy's own): the task is made and stays without an issue, as before; the refusal does not fail the task
+feature("a public task whose creator may not post yet is made without an issue", {
+    when() {
+        // a member of the site (so the issue would be the creator's) whose address is not confirmed
+        lib.account(SITE, "SMI_TASKER", {unconfirmed: true, member: true})
+        const workEffortId = lib.run("mantle.work.TaskServices.create#Task", {
+            rootWorkEffortId: ids.projectId,
+            workEffortName: "By an unconfirmed account",
+            visibilityEnumId: "WevGeneral",
+            ownerPartyId: "SMI_TASKER",
+            description: "From Projects"
+        }).workEffortId
+        return {
+            task: lib.row("mantle.work.effort.WorkEffort", {workEffortId}),
+            issue: lib.row("mantle.smithy.SmithyIssue", {workEffortId})
+        }
+    },
+    then({task, issue}) {
+        task != null && task.workEffortName == "By an unconfirmed account"
+        issue == null
+    }
+})
+
 feature("an edit is counted and ruled as a new post is; an archived repository and the day's limit refuse", {
     when() {
         const root = issue(null, 1).issue.topic.rootCommEventId

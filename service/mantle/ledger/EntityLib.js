@@ -20,10 +20,13 @@ const active = (row, date = ec.user.nowTimestamp) =>
 const pick = (row, fields) => Object.fromEntries(fields.filter(key => row[key] !== undefined).map(key => [key, row[key]]))
 const hash = value => ec.user.singleUseCodeHash(JSON.stringify(value))
 // A refusal a caller tests by its code: the message starts with the code (callers read "CODE: message" from a service's
-// errors) and error.reason holds it.
+// errors) and error.reason holds it. It is marked a refusal (moquiRefusal), not a fault, so a web answer with it is a 4xx
+// a client does not retry (mr-moqui MD5-5), and it has no moquiErrorKind of its own: a catch that maps a refusal without
+// a kind to the kind of its reason code (the portals' NotFound, Unprocessable, Conflict) still does.
 function denied(reason, message) {
     const error = new Error(reason + ": " + message)
     error.reason = reason
+    error.moquiRefusal = true
     throw error
 }
 // The reason code of a refusal: error.reason, else the CODE of a "CODE: message" text.
@@ -41,17 +44,26 @@ function check(test) {
         return {allowed: false, reasonCode: reasonCode(error) || "PERMISSION_DENIED"}
     }
 }
+// The errors a call left, as an error to throw of their class: marked a refusal (moquiRefusal, no kind of its own, as
+// denied()) when none of them is a fault, a sign-in or an authorization refusal among them, so the throw is a refusal too
+// (a web answer of 400, not retried; never the framework's authorization failure, which would pass a caller's
+// ignore-error), and a plain error, a fault, when one of them is (mr-moqui MD5-5).
+function errorsError() {
+    // the marks of the errors' class (ec.message.errorMark): moquiRefusal for refusals of any class, none for a fault
+    return Object.assign(new Error(ec.message.getErrorsString()), ec.message.errorMark())
+}
 const call = (name, parameters = {}) => {
     const out = ec.service.sync().name(name).parameters(parameters).disableAuthz().call() || {}
-    if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
+    if (ec.message.hasError()) throw errorsError()
     return out
 }
-// Expected independent failures use a separate transaction and error frame.
+// Expected independent failures use a separate transaction and error frame. The errors are cleared before the throw
+// leaves, so it carries their kind itself.
 function probe(name, parameters) {
     ec.message.pushErrors()
     try {
         const result = ec.service.sync().name(name).parameters(parameters).disableAuthz().requireNewTransaction(true).call() || {}
-        if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
+        if (ec.message.hasError()) throw errorsError()
         return result
     } finally {
         ec.message.clearErrors()

@@ -1318,7 +1318,7 @@ function finishOne(request) {
                 .parameters(parameters)
                 .disableAuthz()
                 .call() || {}
-        if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
+        if (ec.message.hasError()) throw Object.assign(new Error(ec.message.getErrorsString()), ec.message.errorMark())
         const item = Array.from(out.result?.packages || []).find(row => row.shipmentPackageSeqId === request.shipmentPackageSeqId)
         const after = one(REQUEST, {shippingGatewayRequestId: request.shippingGatewayRequestId})
         return {

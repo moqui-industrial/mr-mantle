@@ -331,7 +331,8 @@ const callService = (name, input) =>
         .result
 /* The error envelope of a failure, logged under a correlation id; the detail stays in the log. */
 function envelope(error) {
-    const kind = error?.moquiErrorKind || 'Unavailable'
+    // a refusal with no kind of its own (EntityLib.denied()'s moquiRefusal, mr-moqui MD5-5) is a Conflict, not Unavailable
+    const kind = error?.moquiErrorKind || (error?.moquiRefusal ? 'Conflict' : 'Unavailable')
     const status = STATUS[kind] || 503
     const correlationId = ec.user.randomString(24)
     ec.logger.warn(

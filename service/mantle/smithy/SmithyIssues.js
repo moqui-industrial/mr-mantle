@@ -1289,7 +1289,12 @@ kit => {
             })
             return {issueNumber: filed.issueNumber, repositoryId: repo.repositoryId}
         } catch (error) {
-            if (!error.moquiErrorKind) throw error
+            // a refusal (of any kind, or marked one: moquiRefusal) is logged and the task goes without an issue, a sign-in
+            // or an authorization refusal among them (Smithy's own: an address not confirmed, sign in to continue, access
+            // denied), as before MD5-5; a fault, and a rollback-only transaction (a refusal below marked it: its errors are
+            // not cleared while the transaction stays marked), go on
+            const kind = error.moquiErrorKind
+            if ((!kind && error.moquiRefusal !== true) || kind === "RollbackOnly") throw error
             ec.message.clearErrors()
             ec.logger.warn(
                 "Task " +
