@@ -240,12 +240,15 @@ along with this software (see the LICENSE.md file). If not, see
             stay. The same company, by name in any case (or none, for an organization with no name), and title change nothing;
             a new title goes on that company's PrtContact relationship; another company, or none, ends that relationship, and
             when the card's company is one of the person's other organizations by that name a new PrtContact to it with the
-            card's title makes it the newest (an older PrtContact to it ends), else store#ContactParty links it with its title.
+            card's title makes it the newest (its other relationships stay; one of the same title ends, which the new one
+            repeats), else store#ContactParty links it with its title.
             A PrtEmployee relationship is the organization's own record and a card never ends or changes it: a title the
             employee relationship does not already have goes on a PrtContact relationship to the employer beside it, which the
             export reads as the newer, and an empty title or the employee's own ends that PrtContact (only one newer than the
             employee relationship, which the card can have carried); a department is not
-            carried, Mantle having no field for it), and its PHOTO the party's face image (the photo served sent back or a URI
+            carried, Mantle having no field for it; a card whose company or title is stored otherwise than sent, an
+            organization's name in its own case or the person's next organization once the card left out its ORG, is
+            answered with no etag, so the client fetches it again), and its PHOTO the party's face image (the photo served sent back or a URI
             keeps it, other bytes store#CardPhoto, no PHOTO removes a photo the card was served with); the card's UID and name are kept on its book row. status 403 for a shared
             book or a directory party, 412 when ifMatch or ifNoneMatch fails, 400 for text that is not one vCard.</description>
         <in-parameters>
@@ -344,10 +347,13 @@ along with this software (see the LICENSE.md file). If not, see
                     const now = ec.user.nowTimestamp
                     const relsTo = (orgId) => Array.from(ec.entity.find('mantle.party.PartyRelationship').condition('fromPartyId', partyId)
                             .condition('toPartyId', orgId).condition(cf.makeCondition('relationshipTypeEnumId', 'in', ['PrtContact', 'PrtEmployee']))
-                            .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).orderBy('-fromDate').list())
+                            .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).orderBy('-fromDate,-partyRelationshipId').list())
                     const endRel = (rel) => { rel.set('thruDate', now); rel.update() }
                     const newContact = (orgId, name) => ec.service.sync().name('create#mantle.party.PartyRelationship').parameters({
                         relationshipTypeEnumId: 'PrtContact', fromPartyId: partyId, toPartyId: orgId, relationshipName: name, fromDate: now}).call()
+                    // which of two relationships is the newer, as get#ContactOrganization orders them: fromDate, then the id
+                    const newer = (a, b) => Number(a.fromDate) > Number(b.fromDate)
+                            || (Number(a.fromDate) === Number(b.fromDate) && String(a.partyRelationshipId) > String(b.partyRelationshipId))
                     // a new title for the company the card carried: on its PrtContact relationship. An employee relationship is
                     // the organization's own record, never changed by a card, so a title it lacks goes on a PrtContact beside it
                     // (newer, so the export reads it) and an empty title or the employee's own ends that PrtContact; a PrtContact
@@ -356,7 +362,7 @@ along with this software (see the LICENSE.md file). If not, see
                         const rels = relsTo(orgId)
                         const employee = rels.find((rel) => rel.relationshipTypeEnumId === 'PrtEmployee')
                         const contactRel = rels.find((rel) => rel.relationshipTypeEnumId === 'PrtContact'
-                                && (!employee || Number(rel.fromDate) > Number(employee.fromDate)))
+                                && (!employee || newer(rel, employee)))
                         const carried = employee && (title == null || title === text(employee.relationshipName)) ? null : title
                         if (contactRel != null) {
                             if (employee && carried == null) endRel(contactRel)
@@ -379,17 +385,19 @@ along with this software (see the LICENSE.md file). If not, see
                         }
                         if (orgName != null) {
                             // one of the person's other organizations by that name becomes the card's: a new PrtContact to it,
-                            // newest so the export reads it, with the card's title, an older PrtContact to it ended (never an
-                            // employee relationship); else store#ContactParty links the company found or made with its title
+                            // newest so the export reads it, with the card's title; its other relationships stay, but one of the
+                            // same title, which the new one repeats, ends (never an employee relationship). Else
+                            // store#ContactParty links the company found or made with its title
                             for (const rel of Array.from(ec.entity.find('mantle.party.PartyRelationship').condition('fromPartyId', partyId)
                                     .condition(cf.makeCondition('relationshipTypeEnumId', 'in', ['PrtContact', 'PrtEmployee']))
-                                    .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).orderBy('-fromDate').list())) {
+                                    .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).orderBy('-fromDate,-partyRelationshipId').list())) {
                                 const org = ec.entity.find('mantle.party.PartyDetail').condition('partyId', rel.toPartyId).one()
                                 if (org != null && org.partyTypeEnumId === 'PtyOrganization' && (!org.privateOwnerUserId || org.privateOwnerUserId === userId)
                                         && named(org.organizationName)) { orgId = org.partyId; break }
                             }
                             if (orgId != null) {
-                                for (const rel of relsTo(orgId)) if (rel.relationshipTypeEnumId === 'PrtContact') endRel(rel)
+                                const repeated = relsTo(orgId).find((rel) => rel.relationshipTypeEnumId === 'PrtContact' && text(rel.relationshipName) === title)
+                                if (repeated != null) endRel(repeated)
                                 newContact(orgId, title)
                             }
                         }
@@ -400,6 +408,17 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 ec.service.sync().name('mantle.party.ContactBookServices.store#ContactParty').parameters({contact: storeContact, partyId: partyId, updateData: true}).call()
                 if (ec.message.hasError()) return
+            }
+            // the card as stored: a person's company or title other than the one sent (an organization's name in its own case,
+            // the person's next organization when the card left out the one it carried) answers no ETag, so the client fetches
+            // the card again rather than keep its copy under the stored card's tag (RFC 6352, RFC 4918), and its next PUT is
+            // of what it fetched
+            let storedOtherwise = false
+            if (ec.entity.find('mantle.party.Party').condition('partyId', partyId).one()?.partyTypeEnumId !== 'PtyOrganization') {
+                const text = (value) => value == null ? null : (String(value).trim() || null)
+                const after = ec.service.sync().name('mantle.party.ContactImportServices.get#ContactOrganization').parameter('partyId', partyId).call()
+                if (ec.message.hasError()) return
+                storedOtherwise = text(after.organizationName) !== text(contact.organizationName) || text(after.jobTitle) !== text(contact.jobTitle)
             }
             const member = ec.entity.find('mantle.party.contact.ContactBookParty').condition('contactBookId', collectionId).condition('partyId', partyId)
                     .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).one()
@@ -427,8 +446,8 @@ along with this software (see the LICENSE.md file). If not, see
                         .call()?.photoMap?.[partyId]) ec.service.sync().name('mantle.party.ContactDavServices.remove#FaceImages').parameters({partyId: partyId}).call()
             }
             if (ec.message.hasError()) return
-            etag = Array.from(ec.service.sync().name('mantle.party.ContactDavServices.get#ContactObjectTags').parameters({contactBookId: collectionId}).call().objectList || [])
-                    .find((object) => object.partyId === partyId)?.etag ?? null
+            etag = storedOtherwise ? null : Array.from(ec.service.sync().name('mantle.party.ContactDavServices.get#ContactObjectTags')
+                    .parameters({contactBookId: collectionId}).call().objectList || []).find((object) => object.partyId === partyId)?.etag ?? null
         ]]></script></actions>
     </service>
 

@@ -471,7 +471,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="get" noun="ContactOrganization">
         <description>The company and title a person's card or row carries (vCard ORG and TITLE, the CSV's Organization columns):
-            the newest current PrtContact or PrtEmployee relationship from partyId to an organization (PtyOrganization) the user
+            the newest current PrtContact or PrtEmployee relationship (by fromDate, then by id) from partyId to an organization (PtyOrganization) the user
             may see (a directory one, or the user's own personal one), with the organization's name and the relationship's
             relationshipName as jobTitle; all empty when there is none. export#Contacts writes it, and ContactDavServices.put#DavObject
             compares a phone's card with it.</description>
@@ -489,7 +489,7 @@ along with this software (see the LICENSE.md file). If not, see
             partyRelationshipId = null; relationshipTypeEnumId = null; organizationPartyId = null; organizationName = null; jobTitle = null
             for (const rel of Array.from(ec.entity.find('mantle.party.PartyRelationship').condition('fromPartyId', partyId)
                     .condition(cf.makeCondition('relationshipTypeEnumId', 'in', ['PrtContact', 'PrtEmployee']))
-                    .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).orderBy('-fromDate').list())) {
+                    .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).orderBy('-fromDate,-partyRelationshipId').list())) {
                 const org = ec.entity.find('mantle.party.PartyDetail').condition('partyId', rel.toPartyId).one()
                 if (org == null || org.partyTypeEnumId !== 'PtyOrganization' || (org.privateOwnerUserId && org.privateOwnerUserId !== userId)) continue
                 partyRelationshipId = rel.partyRelationshipId

@@ -755,7 +755,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .condition(cf.makeCondition('partyId', 'in', ids)).list()).map((row) => row.getMap())) : new Map()
             const relationships = byParty(Array.from(ec.entity.find('mantle.party.PartyRelationship').condition(cf.makeCondition('fromPartyId', 'in', ids))
                     .condition(cf.makeCondition('relationshipTypeEnumId', 'in', ['PrtContact', 'PrtEmployee']))
-                    .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).orderBy('-fromDate').list())
+                    .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).orderBy('-fromDate,-partyRelationshipId').list())
                     .map((row) => Object.assign(row.getMap(), {partyId: row.fromPartyId})))
             const orgIds = Array.from(new Set(Array.from(relationships.values()).flat().map((rel) => rel.toPartyId)))
             const orgNames = new Map(orgIds.length ? Array.from(ec.entity.find('mantle.party.PartyDetail').condition(cf.makeCondition('partyId', 'in', orgIds))

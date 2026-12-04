@@ -241,13 +241,15 @@ feature("a phone's new card is a personal contact in the book; a changed card re
 // company ends it for a new one, no company ends it; each changes the card's tag. An employee relationship to the company is
 // never changed: a title it lacks goes on a PrtContact beside it, and its own title ends that one. Only the relationship the card
 // carried follows it: a contact of another organization stays when a card changes its phone, and becomes the newest when
-// a card names it
+// a card names it, with its other relationships kept. A card stored otherwise than sent (its company in the stored case, the
+// next organization once it left out its ORG) is answered with no ETag, so the phone fetches it, and a PUT of that changes
+// nothing
 feature("a card's company and title: a new title, another company ending the old relationship, none ending it; each a new tag", {
     when() {
         const cf = ec.entity.conditionFactory
         const path = `/dav/addressbooks/dv.ana/${s.bookId}/phone-card-org.vcf`
         const put = (previous, lines) => dav("PUT", path, vcard("phone-card-org", "Lee", "Worker", lines),
-                previous ? { "If-Match": etagOf(previous) } : {})
+                previous && etagOf(previous) ? { "If-Match": etagOf(previous) } : {})
         const created = put(null, ["ORG:Dav Spec Widgets", "TITLE:Engineer"])
         const partyId = ec.entity.find("mantle.party.contact.ContactBookParty").condition("contactBookId", s.bookId)
                 .condition("davName", "phone-card-org.vcf").one().partyId
@@ -289,9 +291,17 @@ feature("a card's company and title: a new title, another company ending the old
         // the card switched to the older organization: it becomes the newest, so the card reads back as written
         put(null, ["ORG:Dav Spec Tools", "TITLE:Chair"])
         const switched = { rels: currentRels(), card: dav("GET", path).body }
-        return { created, first, titled, retitled, moved, movedRels, got, dropped, left, all, promoted, demoted, kept, both, switched }
+        // a card leaving out its ORG: the one it carried ends and the next shows, so no ETag; the phone's PUT of what it
+        // fetched then changes nothing
+        const unnamed = put(null, [])
+        const refetched = dav("GET", path)
+        const again = dav("PUT", path, refetched.body, { "If-Match": etagOf(refetched) })
+        const unnamedRels = currentRels()
+        return { created, first, titled, retitled, moved, movedRels, got, dropped, left, all, promoted, demoted, kept, both, switched,
+            unnamed, refetched, again, unnamedRels }
     },
-    then({ created, first, titled, retitled, moved, movedRels, got, dropped, left, all, promoted, demoted, kept, both, switched }) {
+    then({ created, first, titled, retitled, moved, movedRels, got, dropped, left, all, promoted, demoted, kept, both, switched,
+            unnamed, refetched, again, unnamedRels }) {
         created.status == 201
         first == ["Dav Spec Widgets:Engineer"]
         titled.status == 204
@@ -301,13 +311,18 @@ feature("a card's company and title: a new title, another company ending the old
         dropped.status == 204
         left == []
         all == ["Dav Spec Widgets:Lead Engineer", "Dav Spec Gadgets:Director"]
-        new Set([created, titled, moved, dropped].map(etagOf)).size == 4
+        !etagOf(titled)
+        new Set([created, moved, dropped].map(etagOf).filter((tag) => !!tag)).size == 3
         promoted == ["Dav Spec Gadgets:VP"]
         demoted == []
         kept.thruDate == null && kept.relationshipName == "Director"
         both == ["PrtContact:Advisor", "PrtEmployee:Director"]
-        switched.rels == ["PrtContact:Chair", "PrtEmployee:Director"]
+        switched.rels == ["PrtContact:Advisor", "PrtContact:Chair", "PrtEmployee:Director"]
         switched.card.includes("ORG:Dav Spec Tools") && switched.card.includes("TITLE:Chair")
+        unnamed.status == 204 && !etagOf(unnamed)
+        refetched.body.includes("ORG:Dav Spec Gadgets") && refetched.body.includes("TITLE:Director")
+        again.status == 204 && !!etagOf(again)
+        unnamedRels == ["PrtContact:Advisor", "PrtEmployee:Director"]
     },
 })
 
