@@ -521,8 +521,9 @@ kit => {
     }
     /* Files an issue after its caller's own checks. o: r (the repository's rights), partyId (the author), title, source
        and format (the first post as typed), confidential, canModerate (limits and holds do not apply), workEffortId (a
-       task that is there: ensure#Issue), attachmentIds, draftId. The title and the text pass the gate; a held first post
-       makes the issue pending. The number is taken under the lock of the repository's row. */
+       task that is there: ensure#Issue), attachmentIds, draftId, progress (an object whose `wrote` is set at the first
+       write, so a caller that goes on from a refusal knows whether it left part of an issue). The title and the text pass
+       the gate; a held first post makes the issue pending. The number is taken under the lock of the repository's row. */
     function fileIssue(o) {
         const siteId = o.r.repo.siteId
         const repositoryId = o.r.repo.repositoryId
@@ -549,6 +550,7 @@ kit => {
         const pending = gated.decision === "hold"
         const body = hasText ? gated.body : ""
         const issueNumber = Number(locked.nextIssueNumber || 1)
+        if (o.progress) o.progress.wrote = true
         update(locked, {nextIssueNumber: issueNumber + 1})
         const projectId = issueProject(locked)
         const postId = forum.id()
@@ -1243,7 +1245,8 @@ kit => {
     /* ensure#Issue (§8.1): a public task (WevGeneral) of a Smithy project with issues on that has no issue gets one, in
        the project's one repository with issues on, else in its group's issue repository; with neither it stays without a
        number. Never a task of a project that is only linked to a repository. The first post is the task's description,
-       through the gate as the caller; a refusal leaves the task without an issue and is logged. */
+       through the gate as the caller; a refusal before the issue's first write leaves the task without an issue and is
+       logged, one after it fails the change, as a fault does. */
     function ensureIssue(p) {
         const task = p.workEffortId ? one(WORK + "WorkEffort", {workEffortId: p.workEffortId}) : null
         if (!task || task.workEffortTypeEnumId !== "WetTask" || task.visibilityEnumId !== "WevGeneral" || !task.rootWorkEffortId)
@@ -1275,8 +1278,10 @@ kit => {
             return {}
         }
         const r = core.repositoryRights(repo, core.actorOfParty(partyId))
+        const progress = {}
         try {
             const filed = fileIssue({
+                progress,
                 r,
                 partyId,
                 title: task.workEffortName,
@@ -1292,9 +1297,12 @@ kit => {
             // a refusal (of any kind, or marked one: moquiRefusal) is logged and the task goes without an issue, a sign-in
             // or an authorization refusal among them (Smithy's own: an address not confirmed, sign in to continue, access
             // denied), as before MD5-5; a fault, and a rollback-only transaction (a refusal below marked it: its errors are
-            // not cleared while the transaction stays marked), go on
+            // not cleared while the transaction stays marked), go on. So does a refusal after fileIssue's first writes (the
+            // number taken, the issue's row made): going on would keep a half-made issue, so the transaction they are in
+            // rolls back, the task's change with it
             const kind = error.moquiErrorKind
             if ((!kind && error.moquiRefusal !== true) || kind === "RollbackOnly") throw error
+            if (progress.wrote || ec.transaction.getStatus() === 1) throw error
             ec.message.clearErrors()
             ec.logger.warn(
                 "Task " +
