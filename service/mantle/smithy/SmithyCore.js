@@ -391,6 +391,12 @@ function groupRights(group, a) {
         }
     })
 }
+/* Whether an avatar is a group's that the caller may view (DG12): Forum's getAttachment serves a group's avatar as it serves
+   a profile's, to who may see the group. A group's avatar is its own upload (SmithyManage.js avatar), never a profile's. */
+function groupAvatarVisible(siteId, attachmentId) {
+    const group = rows(M + "SmithyGroup", {siteId, avatarId: attachmentId}, 1)[0]
+    return !!group && groupRights(group, actor()).canView
+}
 /* What an actor holds on a repository (a SmithyRepository row): the effective role's rank among its own row, its
    groups' rows, its personal namespace and its projects' roles, and whether it may be viewed. */
 function repositoryRights(repo, a, depth = 0) {
@@ -1043,6 +1049,7 @@ function resolvePath(siteId, path) {
     groupChain,
     groupRank,
     groupRights,
+    groupAvatarVisible,
     repositoryRights,
     repositoryViewable,
     rights,

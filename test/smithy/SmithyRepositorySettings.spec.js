@@ -59,10 +59,12 @@ feature("a Maintainer changes a repository's general settings, and its pin is it
             noBranch: update("SRS_MAINTAINER", {defaultBranch: "nope"}),
             pinByMaintainer: update("SRS_MAINTAINER", {pinnedSequence: "1"}),
             pinByOwner: update("SRS_OWNER", {pinnedSequence: "1"}),
-            pinned: view().pinnedSequence
+            pinned: view().pinnedSequence,
+            // the page shows the pin to whom the write takes it from
+            canPin: ["SRS_OWNER", "SRS_MAINTAINER"].map(username => on(username, "getRepository").capabilities.canPin)
         }
     },
-    then({developer, maintainer, view, stale, noBranch, pinByMaintainer, pinByOwner, pinned}) {
+    then({developer, maintainer, view, stale, noBranch, pinByMaintainer, pinByOwner, pinned, canPin}) {
         developer.kind == "Unauthorized"
         developer.reason == "accessDenied"
         maintainer.revision == 2
@@ -79,6 +81,48 @@ feature("a Maintainer changes a repository's general settings, and its pin is it
         pinByMaintainer.reason == "accessDenied"
         pinByOwner.revision == 3
         pinned == 1
+        canPin.join(" ") == "true false"
+    }
+})
+
+feature("a group's avatar is its Owner's image, served to who sees the group and Not Found to anyone else", {
+    when() {
+        const closed = lib.createGroup(lib.OPERATOR, {siteId: SITE, pathSegment: "srsclosed", visibility: "private"}).groupId
+        lib.role(SITE, {groupId: closed}, "SRS_OWNER", "SmrOwner")
+        const location = "runtime://tmp/srs-avatar-" + ec.user.randomString(8)
+        ec.resource.getLocationReference(location).putText("not really an image")
+        const image = attachmentId =>
+            lib.make("mantle.forum.ForumAttachment", {
+                attachmentId,
+                siteId: SITE,
+                purpose: "avatar",
+                ownerPartyId: "SRS_OWNER",
+                location,
+                filename: "avatar.png",
+                mimeType: "image/png",
+                byteSize: 19,
+                scanState: "clean",
+                expiresAt: ec.user.timestampMillis(ec.user.nowTimestamp) + 86400000
+            })
+        image("SRS_AVATAR")
+        image("SRS_LOOSE")
+        const revision = Number(lib.row("mantle.smithy.SmithyGroup", {groupId: closed}).revision)
+        const read = (username, attachmentId) => op(username, "getAttachment", {attachmentId})
+        return {
+            saved: op("SRS_OWNER", "updateGroup", {groupId: closed, avatarId: "SRS_AVATAR", expectedRevision: revision}),
+            view: op("SRS_OWNER", "getGroup", {groupId: closed}).group,
+            owner: read("SRS_OWNER", "SRS_AVATAR"),
+            stranger: read("SRS_DEVELOPER", "SRS_AVATAR"),
+            // an avatar upload that no group and no profile uses is no one's to read
+            loose: read("SRS_OWNER", "SRS_LOOSE")
+        }
+    },
+    then({saved, view, owner, stranger, loose}) {
+        saved.revision > 1
+        view.avatarId == "SRS_AVATAR"
+        owner.attachment.attachmentId == "SRS_AVATAR"
+        stranger.kind == "NotFound"
+        loose.kind == "NotFound"
     }
 })
 

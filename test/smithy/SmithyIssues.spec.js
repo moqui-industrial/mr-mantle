@@ -180,6 +180,31 @@ feature("an account with no confirmed address, and a silenced one, file and comm
     }
 })
 
+feature("a file for a new issue's first post is staged by who may file an issue in the repository", {
+    when() {
+        const make = (slug, visibility) => lib.createRepository(lib.OPERATOR, {siteId: SITE, groupId: ids.groupId, slug, visibility}).repositoryId
+        const quiet = make("quiet", "public")
+        const closed = make("closed", "private")
+        // no topic yet: the repository names whose rules decide (DG12)
+        const stage = (username, repositoryId) =>
+            lib.op(username, SITE, "stageAttachment", {repositoryId, file: {name: "a.txt", size: 3, contentType: "text/plain"}})
+        return {
+            allowed: stage("SMI_STRANGER", ids.repositoryId),
+            unconfirmed: stage("SMI_UNCONFIRMED", ids.repositoryId),
+            noIssues: stage("SMI_STRANGER", quiet),
+            unseen: stage("SMI_STRANGER", closed)
+        }
+    },
+    then({allowed, unconfirmed, noIssues, unseen}) {
+        // past the filing check (what follows, the scanner and the store, is the forum's)
+        allowed.kind != "NotFound" && allowed.kind != "Unauthorized"
+        unconfirmed.reason == "addressUnconfirmed"
+        // issues off: Not Found, as createIssue answers
+        noIssues.kind == "NotFound"
+        unseen.kind == "NotFound"
+    }
+})
+
 feature("a first post is held: the issue is its author's and its moderators' until an Owner approves it", {
     when() {
         const held = lib.file("SMI_NEW", SITE, ids.repositoryId, "Held")

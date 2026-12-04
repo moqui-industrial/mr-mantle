@@ -1594,6 +1594,15 @@ function recordUpload(siteId, repositoryId, actor = me()) {
     }
     return null
 }
+/* Whether a party may stage a file for a new record's first post in a repository an app keeps (a new issue's): {} or
+   {refusal}; null when no app keeps the repository for that party to view. */
+function recordFiling(siteId, repositoryId, actor = me()) {
+    for (const scope of scopes()) {
+        const out = scope.issueUpload ? scope.issueUpload(siteId, repositoryId, actor) : null
+        if (out) return out
+    }
+    return null
+}
 /* The first post of a record changed: its app keeps what it copies of the text. */
 function recordChanged(rootCommEventId) {
     for (const scope of scopes()) scope.postChanged(rootCommEventId)
@@ -2216,6 +2225,7 @@ function privateTopic(t) {
     recordOwners,
     recordText,
     recordUpload,
+    recordFiling,
     recordTopic,
     recordChanged,
     notForRecord,
