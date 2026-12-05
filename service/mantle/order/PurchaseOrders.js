@@ -551,7 +551,12 @@ function decide(p) {
     if (state.missing)
         denied(
             "POLICY_MISSING",
-            "No approval policy of " + partyName(po.organizationPartyId) + " covers purchase order " + po.orderId + "'s amount"
+            "No approval policy of " +
+                partyName(po.organizationPartyId) +
+                " covers purchase order " +
+                po.orderId +
+                "'s amount in " +
+                (po.order.currencyUomId || "its currency")
         )
     const partyId = ec.user.userAccount?.partyId || null
     const refusal = approvals().refusalFor(source, state, ec.user.userId, partyId)
