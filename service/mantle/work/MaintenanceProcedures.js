@@ -1557,7 +1557,7 @@ function findExecutions(p) {
             targetName,
             createdText: dateText(order.procedureDate),
             statusId: root.statusId,
-            statusText: one("moqui.basic.StatusItem", {statusId: root.statusId})?.description || root.statusId,
+            statusText: maintenanceAccess.workStatusText(root.statusId),
             outcomeText: enumText(order.outcomeEnumId),
             canOpen: !!userScope.capabilities.view
         })

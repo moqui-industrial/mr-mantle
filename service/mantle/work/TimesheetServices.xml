@@ -1153,7 +1153,7 @@ const days = Array.from(dayList || []).map(String)
                     }
                     return nameCache[partyId]
                 }
-                const statusLabels = {TmshInProcess: L('In progress'), TmshCompleted: L('Submitted'), TmshApproved: L('Approved')}
+                const statusLabels = {TmshInProcess: L('Open'), TmshCompleted: L('Submitted'), TmshApproved: L('Approved')}
                 // the candidate timesheets of the period, each checked
                 // a week's timesheet holds the middle of the week (one made in another time zone starts hours off)
                 const ms = (value) => value instanceof Date ? value.getTime() : toMillis(value)

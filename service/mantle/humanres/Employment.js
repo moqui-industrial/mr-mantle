@@ -84,7 +84,7 @@ const statusTexts = {
     EchRequested: "Waiting for approval",
     EchApplied: "Applied",
     EchRefused: "Refused",
-    EchSuperseded: "Superseded",
+    EchSuperseded: "Superseded by a change",
     EchWithdrawn: "Withdrawn"
 }
 // the kinds of applied change HR may withdraw while their date is still to come (P7, F131): not a hire; a separation set for a

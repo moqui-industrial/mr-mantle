@@ -86,6 +86,8 @@ const advanceStatusTexts = {
     EasRefused: "Refused",
     EasWithdrawn: "Withdrawn"
 }
+// the stages of an approved advance (advanceLine), which find#Advances' stage finds
+const advanceStages = ["withFinance", "toPay", "billCancelled", "outstanding", "settled"]
 const sourceTexts = {ElsEntered: "Entered", ElsMail: "By mail", ElsChat: "From chat"}
 
 // ===== scope =====
@@ -170,17 +172,72 @@ function changers(invoiceId) {
 }
 
 // ===== the claim's stage, as the lists and the claim show it =====
-// Draft, business-approved, finance-approved and paid are distinct labels (design §9 ExpenseClaims).
+// Draft, business-approved, finance-approved and paid are distinct labels (design §9 ExpenseClaims); find#Claims' stage finds
+// each (claimStages).
 function stageOf(claim, invoice) {
     const statusId = claim.statusEnumId
     if (statusId !== "EcsApproved") return {stage: statusId, stageText: claimStatusTexts[statusId] || statusId}
     const invoiceStatus = invoice?.statusId
     if (invoiceStatus === "InvoicePmtSent" || (invoiceStatus === "InvoiceApproved" && decimalOf(invoice.unpaidTotal).isZero()))
         return {stage: "paid", stageText: "Paid"}
-    if (invoiceStatus === "InvoiceApproved") return {stage: "financeApproved", stageText: "Finance approved"}
+    if (invoiceStatus === "InvoiceApproved") return {stage: "financeApproved", stageText: "Approved for payment"}
     if (invoiceStatus === "InvoiceCancelled") return {stage: "EcsCancelled", stageText: "Cancelled"}
     if (claim.reservedRouteEnumId === "EcrPayroll") return {stage: "payroll", stageText: "Approved: with payroll"}
     return {stage: "approved", stageText: "Approved: with finance"}
+}
+// find#Claims' stage, as stageOf shows it, as a condition on the claim and its invoice (CLAIM_INVOICE): a business state (draft,
+// waiting, returned, refused) is the claim's status; an approved claim's stage follows its invoice: paid (payment sent, or
+// approved with nothing unpaid), approved for payment (approved, something unpaid), cancelled (its invoice cancelled, beside the
+// claims cancelled), with payroll (reserved for payroll, its invoice not yet approved), else with finance. VALUE_INVALID for any
+// other stage.
+const CLAIM_INVOICE = "mantle.humanres.expense.ExpenseClaimAndInvoice"
+const claimStages = [
+    "EcsDraft",
+    "EcsSubmitted",
+    "EcsReturned",
+    "approved",
+    "payroll",
+    "financeApproved",
+    "paid",
+    "EcsRefused",
+    "EcsCancelled"
+]
+function claimStageCondition(stage) {
+    if (!claimStages.includes(stage)) denied("VALUE_INVALID", "Unknown claim stage " + stage)
+    const f = ec.entity.conditionFactory
+    const all = list => f.makeCondition(list, "and")
+    const any = list => f.makeCondition(list, "or")
+    const is = (field, value) => f.makeCondition(field, "equals", value)
+    const approvedWith = list => all([is("statusEnumId", "EcsApproved")].concat(list))
+    const nothingUnpaid = any([is("unpaidTotal", 0), f.makeCondition("unpaidTotal", "is-null", null)])
+    const settledOrCancelled = ["InvoicePmtSent", "InvoiceApproved", "InvoiceCancelled"]
+    const notYetApproved = any([
+        f.makeCondition("invoiceStatusId", "is-null", null),
+        f.makeCondition("invoiceStatusId", "not-in", settledOrCancelled)
+    ])
+    const payroll = is("reservedRouteEnumId", "EcrPayroll")
+    switch (stage) {
+        case "paid":
+            return approvedWith([
+                any([is("invoiceStatusId", "InvoicePmtSent"), all([is("invoiceStatusId", "InvoiceApproved"), nothingUnpaid])])
+            ])
+        case "financeApproved":
+            return approvedWith([is("invoiceStatusId", "InvoiceApproved"), f.makeCondition("unpaidTotal", "not-equals", 0)])
+        case "EcsCancelled":
+            return any([is("statusEnumId", "EcsCancelled"), approvedWith([is("invoiceStatusId", "InvoiceCancelled")])])
+        case "payroll":
+            return approvedWith([notYetApproved, payroll])
+        case "approved":
+            return approvedWith([
+                notYetApproved,
+                any([
+                    f.makeCondition("reservedRouteEnumId", "is-null", null),
+                    f.makeCondition("reservedRouteEnumId", "not-equals", "EcrPayroll")
+                ])
+            ])
+        default:
+            return is("statusEnumId", stage)
+    }
 }
 const stageColors = {
     EcsDraft: "grey-8",
@@ -697,16 +754,18 @@ function findClaims(p) {
         denied("PERMISSION_DENIED", "Expense claims need PEOPLE_SELF_SERVICE, PEOPLE_TEAM_VIEW or PEOPLE_EXPENSE_MANAGE")
     const toDecide = truthy(p.toDecide)
     const deciding = toDecide || caps.requestApprove ? new Set(toDecideOf(claimKind)) : new Set()
-    let query = find(CLAIM)
+    const reach = toDecide ? null : reachCondition(userScope, truthy(p.mine))
+    if (!toDecide && !reach) denied("PERMISSION_DENIED", "No expense claim is yours to read")
+    // a stage reads the claims with their invoice (CLAIM_INVOICE: the claim's fields, the invoice's status and unpaid total)
+    const stage = text(p.stage)
+    const stageCondition = stage ? claimStageCondition(stage) : null
+    let query = find(stage ? CLAIM_INVOICE : CLAIM)
     if (toDecide) query = query.condition("invoiceId", "in", deciding.size ? Array.from(deciding) : ["_NA_"])
-    else {
-        const reach = reachCondition(userScope, truthy(p.mine))
-        if (!reach) denied("PERMISSION_DENIED", "No expense claim is yours to read")
-        query = query.condition(reach)
-    }
+    else query = query.condition(reach)
     if (text(p.partyId)) query = query.condition("partyId", text(p.partyId))
     if (text(p.organizationPartyId)) query = query.condition("organizationPartyId", text(p.organizationPartyId))
     if (text(p.statusEnumId)) query = query.condition("statusEnumId", text(p.statusEnumId))
+    if (stageCondition) query = query.condition(stageCondition)
     if (p.fromDate) query = query.condition("createdDate", "greater-equals", p.fromDate)
     if (p.thruDate) query = query.condition("createdDate", "less", p.thruDate)
     query = query.orderBy(["-createdDate", "invoiceId"])
@@ -1111,13 +1170,14 @@ function advanceLine(advance, names, organizations, deciding, callerPartyId = nu
         if (amounts.delivered.isZero()) {
             // the bill with finance, approved for payment (a payment run pays it), or paid by a payment not yet delivered
             const billStatus = amounts.bill?.statusId
-            stage = "toPay"
-            stageText =
+            const [toStage, toText] =
                 billStatus === "InvoiceApproved" || billStatus === "InvoicePmtSent"
-                    ? "Approved for payment"
+                    ? ["toPay", "Approved for payment"]
                     : billStatus === "InvoiceCancelled"
-                      ? "Approved: its bill cancelled"
-                      : "Approved: with finance"
+                      ? ["billCancelled", "Approved: its bill cancelled"]
+                      : ["withFinance", "Approved: with finance"]
+            stage = toStage
+            stageText = toText
         } else if (amounts.outstanding.compare(0) > 0) {
             stage = "outstanding"
             stageText = "Paid: outstanding"
@@ -1338,6 +1398,29 @@ function findAdvances(p) {
         if (text(p.statusEnumId)) query = query.condition("statusEnumId", text(p.statusEnumId))
     }
     if (text(p.partyId)) query = query.condition("partyId", text(p.partyId))
+    // a stage of an approved advance (with finance, approved for payment, its bill cancelled, paid: outstanding, settled) is
+    // found among the newest listCap approved advances of the reach (truncated when there are more), staged in batches as
+    // their lines are (advanceStagesOf); a waiting, refused or withdrawn one is its status; VALUE_INVALID for any other
+    const stage = text(p.stage)
+    let truncated = false
+    if (stage && advanceStages.includes(stage)) {
+        const approved = Array.from(
+            query
+                .condition("statusEnumId", "EasApproved")
+                .orderBy(["-requestedDate", "employeeAdvanceId"])
+                .selectField(["employeeAdvanceId", "invoiceId", "currencyUomId"])
+                .limit(listCap + 1)
+                .list()
+        )
+        truncated = approved.length > listCap
+        const staged = advanceStagesOf(approved.slice(0, listCap))
+        const matching = Object.keys(staged).filter(id => staged[id] === stage)
+        query = find(ADVANCE).condition("employeeAdvanceId", "in", matching.length ? matching : ["_NA_"])
+    } else if (stage) {
+        if (!["EasRequested", "EasRefused", "EasWithdrawn"].includes(stage))
+            denied("VALUE_INVALID", "Unknown advance stage " + stage)
+        query = query.condition("statusEnumId", stage)
+    }
     query = query.orderBy(["-requestedDate", "employeeAdvanceId"])
     const paged = lib.page(query, p, "advances", query.count(), {noLimitCap: exportCap})
     const names = people.personNames(unique(paged.rows.map(row => row.partyId)))
@@ -1351,7 +1434,80 @@ function findAdvances(p) {
                 line.stage === "outstanding" ? applicableClaims(advance.partyId, advance.organizationPartyId) : []
         return line
     })
-    return Object.assign({}, paged, {advances, rows: undefined})
+    return Object.assign({}, paged, {advances, truncated, rows: undefined})
+}
+// The stages of approved advances (each {employeeAdvanceId, invoiceId, currencyUomId}) by id, as advanceLine stages each, read
+// in batches: its bill's status, what delivered payments paid of the bill, what its credits applied and what finalized pay runs
+// recovered (advanceMoney's sums).
+function advanceStagesOf(advances) {
+    const stages = {}
+    const chunk = 200
+    const idsIn = (entity, field, values, extra = q => q) =>
+        values.length ? Array.from(extra(find(entity).condition(field, "in", values)).list()) : []
+    for (let start = 0; start < advances.length; start += chunk) {
+        const part = advances.slice(start, start + chunk)
+        const advanceIds = part.map(row => row.employeeAdvanceId)
+        const billIds = unique(part.map(row => row.invoiceId).filter(Boolean))
+        const billStatus = Object.fromEntries(
+            idsIn(INVOICE, "invoiceId", billIds, q => q.selectField(["invoiceId", "statusId"])).map(row => [
+                row.invoiceId,
+                row.statusId
+            ])
+        )
+        // as advanceMoney: a bill not read counts no payment
+        const paid = idsIn(APPLICATION, "invoiceId", billIds, q => q.condition("paymentId", "is-not-null", null)).filter(
+            row => row.invoiceId in billStatus
+        )
+        const paymentIds = unique(paid.map(row => row.paymentId))
+        const paymentStatus = Object.fromEntries(
+            idsIn(PAYMENT, "paymentId", paymentIds, q => q.selectField(["paymentId", "statusId"])).map(row => [
+                row.paymentId,
+                row.statusId
+            ])
+        )
+        const recoveries = idsIn(ADVANCE_APPLICATION, "employeeAdvanceId", advanceIds)
+        const credited = idsIn(
+            APPLICATION,
+            "invoiceId",
+            unique(recoveries.map(row => row.creditInvoiceId).filter(Boolean)),
+            q => q.condition("toInvoiceId", "is-not-null", null)
+        )
+        const sources = idsIn("mantle.humanres.payroll.PayrollInputSource", "sourceId", advanceIds, q =>
+            q.condition({sourceEntityName: ADVANCE}).condition("activeSourceKey", "is-not-null", null)
+        )
+        const finalizedIds = new Set(
+            idsIn("mantle.humanres.payroll.PayrollInput", "payrollInputId", unique(sources.map(row => row.payrollInputId)), q =>
+                q.condition("statusId", "PinFinalized").selectField("payrollInputId")
+            ).map(row => row.payrollInputId)
+        )
+        for (const advance of part) {
+            const isDelivered = row => deliveredStatuses.includes(paymentStatus[row.paymentId])
+            const delivered = sum(
+                paid.filter(row => row.invoiceId === advance.invoiceId && isDelivered(row)).map(row => row.amountApplied)
+            )
+            const creditIds = new Set(
+                recoveries.filter(row => row.employeeAdvanceId === advance.employeeAdvanceId).map(row => row.creditInvoiceId)
+            )
+            const applied = sum(credited.filter(row => creditIds.has(row.invoiceId)).map(row => row.amountApplied))
+            const recovered = sum(
+                sources
+                    .filter(row => row.sourceId === advance.employeeAdvanceId && finalizedIds.has(row.payrollInputId))
+                    .map(row => row.amount)
+            )
+            const left = delivered.subtract(applied).subtract(recovered)
+            const status = billStatus[advance.invoiceId]
+            stages[advance.employeeAdvanceId] = money(delivered, advance.currencyUomId).isZero()
+                ? status === "InvoiceApproved" || status === "InvoicePmtSent"
+                    ? "toPay"
+                    : status === "InvoiceCancelled"
+                      ? "billCancelled"
+                      : "withFinance"
+                : money(left, advance.currencyUomId).compare(0) > 0
+                  ? "outstanding"
+                  : "settled"
+        }
+    }
+    return stages
 }
 // An approved advance made a payable (the user's call, impl-people §4, Nov 12, 2026): a bill from the employee to the employer
 // of one ItemAdvancePay line (posted to the employee advances account), due when the advance is needed, received for finance's

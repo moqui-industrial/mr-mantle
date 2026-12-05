@@ -321,7 +321,7 @@ feature("Start is refused to an unassigned technician; assigned, they start it a
         started.statusId == "WeInProgress"
         maintenanceStatus(order(state.corrective).assetMaintenanceId) == "AsMntInProcess"
         !!time.timeEntryId
-        read.workOrder.statusText == "In Progress"
+        read.workOrder.statusText == "In progress"
         read.timeEntryList.length == 1
         read.ownHours == 1
         // a technician sees their own time, not the team's total

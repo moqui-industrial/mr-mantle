@@ -137,7 +137,7 @@ function getStoreSummary(p) {
                 row(
                     finding.label,
                     finding.message,
-                    finding.ready ? "Ready" : finding.severity === "warning" ? "Warning" : "To fix"
+                    finding.ready ? "Ready" : finding.severity === "warning" ? "Check" : "To fix"
                 )
             )
         }),
@@ -254,7 +254,7 @@ function getStoreSummary(p) {
         asOfText: dateText(ec.user.nowTimestamp),
         ready: !!readiness && blocking.length === 0,
         readinessText: !readiness
-            ? "Readiness not read"
+            ? "Readiness not checked"
             : blocking.length
               ? blocking.length + (blocking.length === 1 ? " thing" : " things") + " to fix"
               : "Ready to sell",

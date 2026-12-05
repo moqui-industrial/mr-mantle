@@ -69,7 +69,7 @@ const recipientTexts = {
     CrsSkipped: "Skipped at dispatch",
     CrsCancelled: "Not sent: cancelled",
     CrsReplaced: "Replaced by a later preparation",
-    CrsHeld: "Held for the winner"
+    CrsHeld: "Held for the A/B winner"
 }
 // a dispatch's own skip reasons beside the eligibility's (MarketingEligibility.js reasonTexts)
 const skipTexts = {

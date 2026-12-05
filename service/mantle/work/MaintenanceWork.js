@@ -100,7 +100,8 @@ const stamp = millis => (millis == null ? null : new Date(millis))
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))
 const number = value => (value == null || value === "" ? null : Number(String(value)))
 const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
+// a status in Maintenance's words (MaintenanceAccess.js workStatusText: In planning, On hold)
+const statusText = statusId => maintenanceAccess.workStatusText(statusId)
 const ids = list => Array.from(new Set(list.filter(Boolean)))
 
 // ===== scope =====
@@ -1834,12 +1835,6 @@ function displayRows(rowsList) {
               ).map(row => [row.facilityId, row.facilityName || row.facilityId])
             : []
     )
-    const statuses = new Map(
-        Array.from(find("moqui.basic.StatusItem", {statusTypeId: "WorkEffort"}).list()).map(row => [
-            row.statusId,
-            row.description
-        ])
-    )
     const enumIds = ids(rowsList.flatMap(row => [row.maintenanceKindEnumId, row.holdReasonEnumId, row.sourceEnumId]))
     const enums = new Map(
         enumIds.length
@@ -1871,7 +1866,7 @@ function displayRows(rowsList) {
             priority: row.priority ?? null,
             highPriority: row.priority != null && Number(row.priority) <= highPriority,
             statusId: row.statusId,
-            statusText: statuses.get(row.statusId) || row.statusId,
+            statusText: statusText(row.statusId),
             kindText: enums.get(row.maintenanceKindEnumId) || "",
             sourceText: enums.get(row.sourceEnumId) || "",
             blockingText: row.statusId === "WeOnHold" ? enums.get(row.holdReasonEnumId) || "On hold" : "",

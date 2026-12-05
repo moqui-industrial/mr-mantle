@@ -1848,7 +1848,7 @@ function findOccurrences(p) {
                     ] || "negative",
                 workEffortId: row.workEffortId || null,
                 workStatusText: root
-                    ? one("moqui.basic.StatusItem", {statusId: root.statusId})?.description || root.statusId
+                    ? maintenanceAccess.workStatusText(root.statusId)
                     : "",
                 satisfiedText: satisfied != null ? lib.dateText(new Date(satisfied)) : "",
                 timelinessText: timely,
@@ -1879,7 +1879,7 @@ function findOccurrences(p) {
             return {
                 workEffortId: root.workEffortId,
                 workEffortName: root.workEffortName || root.workEffortId,
-                statusText: one("moqui.basic.StatusItem", {statusId: root.statusId})?.description || root.statusId,
+                statusText: maintenanceAccess.workStatusText(root.statusId),
                 dueText: occurrence ? occurrenceText(occurrence, zone) : "",
                 plannedText: root.estimatedStartDate ? lib.dateText(root.estimatedStartDate) : "",
                 completedText: root.actualCompletionDate ? lib.dateText(root.actualCompletionDate) : "",

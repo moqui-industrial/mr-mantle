@@ -62,7 +62,7 @@ const policy = {
 }
 // F118: the checkout's optional emails (StoreTopics.js reads them) and the store's news list, kept beside the policy.
 const consentPolicy = {
-    checkoutOptIns: {settingTypeEnumId: "PsstCheckoutOptIns", defaultValue: "", label: "Checkout opt-ins"},
+    checkoutOptIns: {settingTypeEnumId: "PsstCheckoutOptIns", defaultValue: "", label: "Checkout's optional emails"},
     newsListId: {settingTypeEnumId: "PsstNewsList", defaultValue: "", label: "News and offers list"}
 }
 const senderTexts = {builtin: "Built-in recovery", automation: "A Marketing automation"}
@@ -172,7 +172,7 @@ function eligibility(store, facts, pol, at = nowMs(), forDelivery = null, forAut
     } else {
         if (pol.sender !== "builtin") return no("OTHER_SENDER", "The store's recovery is sent by its Marketing automation", base)
         if (!recoveryEmail(store.productStoreId))
-            return no("NO_TEMPLATE", "The store has no current cart recovery email (PsetCartRecovery)", base)
+            return no("NO_TEMPLATE", "The store has no current cart recovery email", base)
     }
     if (!access) return no("MADE_BY_STAFF", "Made by staff: there is no shopper to remind", base)
     if (!partyId) return no("GUEST", "A guest's cart is never recovered", base)
@@ -560,7 +560,8 @@ function getRecovery(p) {
 // first) and the cart's revision as CartDetail showed it. COMMERCE_RECOVERY.
 function sendRecovery(p) {
     const s = staffScope()
-    if (!access.has("COMMERCE_RECOVERY")) denied("PERMISSION_DENIED", "COMMERCE_RECOVERY is required")
+    if (!access.has("COMMERCE_RECOVERY"))
+        denied("PERMISSION_DENIED", "Sending a cart recovery needs cart recovery access, which an administrator can grant")
     const {order, store} = cartOf(s, p.orderId)
     const op = lib.operation(p, "CartRecovery", store.organizationPartyId || null, {orderId: order.orderId})
     const again = lib.previous(op)

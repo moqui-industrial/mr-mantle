@@ -447,7 +447,7 @@ feature(
             count == 1
             unread == []
             due == {head: ["Approve position Office clerk"], other: [], after: []}
-            mine == ["Waiting | Apr HEAD"]
+            mine == ["Waiting for approval | Apr HEAD"]
         }
     }
 )

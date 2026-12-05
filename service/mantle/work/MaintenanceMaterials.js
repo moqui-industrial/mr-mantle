@@ -449,7 +449,10 @@ function issuePlan(p) {
     if (!issueStatuses.includes(root.statusId))
         denied(
             "WORK_NOT_STARTED",
-            "Parts are issued to approved or started work; work order " + root.workEffortId + " is " + root.statusId
+            "Parts are issued to approved or started work; work order " +
+                root.workEffortId +
+                " is " +
+                maintenanceAccess.workStatusText(root.statusId).toLowerCase()
         )
     // P12: a customer repair's parts go on only while its claim allows the repair (Customer Service's decision and consent)
     repairs().requireStanding(order)
@@ -466,7 +469,14 @@ function issuePlan(p) {
     if (!blank(p.productId) && asset.productId !== text(p.productId))
         denied("PRODUCT_MISMATCH", "Asset " + asset.assetId + " is " + asset.productId + ", not " + p.productId)
     if (asset.statusId !== "AstAvailable")
-        denied("HELD_STOCK", "Asset " + asset.assetId + " is " + asset.statusId + "; only available stock is issued")
+        denied(
+            "HELD_STOCK",
+            "Asset " +
+                asset.assetId +
+                " is " +
+                maintenanceAccess.workStatusText(asset.statusId).toLowerCase() +
+                "; only available stock is issued"
+        )
     // a customer's asset under repair, or another owner's stock, is never issued as a spare
     if (asset.ownerPartyId !== organizationPartyId)
         denied(

@@ -364,7 +364,11 @@ function cancelledStep(p) {
 // store's scope; an operation key and a reason. {resolved, stateText, alreadyApplied?}.
 function resolveStuckPlacement(p) {
     const s = operations().scope()
-    if (!access.has("COMMERCE_PLACEMENT_RESOLVE")) denied("PERMISSION_DENIED", "COMMERCE_PLACEMENT_RESOLVE is required")
+    if (!access.has("COMMERCE_PLACEMENT_RESOLVE"))
+        denied(
+            "PERMISSION_DENIED",
+            "Resolving a placement needs placement resolution access, which an administrator can grant"
+        )
     const action = text(p.action)
     if (!["retry", "refund"].includes(action)) denied("ACTION_INVALID", "Choose retry or refund")
     // a retry of a resolution answers its first result, also once the cart it resolved is placed or cancelled

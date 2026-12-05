@@ -20,6 +20,8 @@ const ids = {
     stranger: prefix + "_STRANGER",
     placed: prefix + "_O1",
     placed2: prefix + "_O2",
+    // a cancelled order of store A2, made after the order lists are read: its payment is not due
+    cancelled: prefix + "_O3",
     otherOrder: prefix + "_OB",
     // an order of store A vended by organization B (F113: not A's)
     foreign: prefix + "_OF",
@@ -284,7 +286,13 @@ feature(
                 staff: run(users.staff, O + "find#StoreOrders", {pageSize: 100}),
                 staffDetail: run(users.staff, O + "get#StoreOrder", {orderId: ids.placed2}),
                 staffStore: run(users.staff, O + "find#StoreOrders", {productStoreId: ids.storeA2}),
-                summary: run(users.reader, O + "get#StoreWorkSummary", {productStoreId: ids.storeA})
+                summary: run(users.reader, O + "get#StoreWorkSummary", {productStoreId: ids.storeA}),
+                // Home's Unpaid count is the Unpaid list's: the same orders
+                unpaidList: run(users.operator, O + "find#StoreOrders", {payment: "unpaid", productStoreId: ids.storeA}),
+                notDue: (() => {
+                    system(() => order(ids.cancelled, ids.storeA2, orgA, ids.customer2, "OrderCancelled"))
+                    return run(users.operator, O + "find#StoreOrders", {payment: "notDue", productStoreId: ids.storeA2})
+                })()
             }
         },
         then(r) {
@@ -312,6 +320,8 @@ feature(
             r.summary.counts.openCarts == 2
             r.summary.counts.stuckPlacements == 1
             r.summary.recentOrders == []
+            r.summary.counts.unpaid == r.unpaidList.ordersCount && !r.summary.counts.unpaidCapped
+            idsOf(r.notDue.orders, "orderId") == [ids.cancelled] && r.notDue.orders[0].paymentKey == "notDue"
         }
     }
 )

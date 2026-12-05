@@ -232,6 +232,8 @@ const invoiceIdsOf = orderId => unique(rows("mantle.order.OrderItemBilling", {or
 // payments cover it; promised; no charge; else unpaid
 function paymentState(order, holds) {
     if (holds.some(hold => hold.holdTypeEnumId === "OhtPayment")) return {key: "held", text: "Payment hold"}
+    // a cancelled or rejected order is owed nothing, so it is never unpaid
+    if (["OrderCancelled", "OrderRejected"].includes(order.statusId)) return {key: "notDue", text: "Not due"}
     const invoices = rowsIn("mantle.account.invoice.Invoice", "invoiceId", invoiceIdsOf(order.orderId)).filter(
         row => row.statusId !== "InvoiceCancelled"
     )
@@ -313,26 +315,34 @@ function orderRow(order, facts) {
 // ===== find#StoreOrders =====
 // Submitted orders of the user's stores (or one), newest first: by number, name or external reference, customer, status,
 // placed dates and an attention filter (paymentHold, hold, cancelRequest, notice; stuck lists the stuck placements, which
-// are carts); a payment filter (paid, authorized, unpaid, held, none) is applied to the computed state of the newest
+// are carts); a payment filter (paid, authorized, promised, unpaid, held, none, notDue) is applied to the computed state of the newest
 // matching orders (at most limits.ids, truncated says so).
 function findStoreOrders(p) {
     const s = scope()
     const storeIds = storesFor(s, p.productStoreId)
     if (p.attention && !Object.hasOwn(attentionFilters, p.attention)) denied("VALUE_INVALID", "Unknown filter " + p.attention)
     if (p.attention === "stuck") return stuckOrders(s, storeIds, p)
-    const shape = list => {
-        const ids = list.map(order => order.orderId)
-        const facts = {holds: openHolds(ids), cancels: cancelRequests(ids)}
-        return list.map(order => orderRow(order, facts))
-    }
     if (p.payment) {
-        const candidates = Array.from(orderQuery(s, p, storeIds).limit(limits.ids).list())
-        const shaped = shape(candidates).filter(row => row.paymentKey === p.payment)
-        return Object.assign(lib.pageList(shaped, p, "orders"), {truncated: candidates.length >= limits.ids})
+        const found = ordersByPayment(s, p, storeIds)
+        return Object.assign(lib.pageList(found.rows, p, "orders"), {truncated: found.truncated})
     }
     // a find is used up by count(), so the page is a second find (F69)
     const page = lib.page(orderQuery(s, p, storeIds), p, "orders", orderQuery(s, p, storeIds).count())
-    return Object.assign({}, page, {orders: shape(page.rows), rows: undefined, truncated: false})
+    return Object.assign({}, page, {orders: shapeOrders(page.rows), rows: undefined, truncated: false})
+}
+const shapeOrders = list => {
+    const ids = list.map(order => order.orderId)
+    const facts = {holds: openHolds(ids), cancels: cancelRequests(ids)}
+    return list.map(order => orderRow(order, facts))
+}
+// The matching orders of one payment state, of the newest limits.ids matching orders (truncated when there are more): the
+// payment filter of find#StoreOrders, and Home's Unpaid count, which opens that list
+function ordersByPayment(s, p, storeIds) {
+    const candidates = Array.from(orderQuery(s, p, storeIds).limit(limits.ids + 1).list())
+    return {
+        rows: shapeOrders(candidates.slice(0, limits.ids)).filter(row => row.paymentKey === p.payment),
+        truncated: candidates.length > limits.ids
+    }
 }
 // RecurringTemplate bases (F112) are never a store's orders: Shop P7 marks them (Sales' RecurringTemplate marker, X5), and
 // the condition is here, in the one function the order worklist, Home's counts and the store reports (StoreReports.js) call.
@@ -679,7 +689,7 @@ function cartRow(order, facts) {
     }
 }
 // find#StoreCarts: the open orders of the user's stores (or one), latest activity first, by state (active, abandoned,
-// checkout, stuck, staff), customer and id or name.
+// checkout, stuck, closed, staff), customer and id or name.
 function findStoreCarts(p) {
     const s = scope()
     const storeIds = storesFor(s, p.productStoreId)
@@ -703,6 +713,7 @@ function findStoreCarts(p) {
         abandoned: row => row.abandoned,
         checkout: row => row.stateText === "Checking out",
         stuck: row => row.stuck,
+        closed: row => row.stateText === "Closed",
         staff: row => row.madeByStaff
     }
     if (p.state && !Object.hasOwn(states, p.state)) denied("VALUE_INVALID", "Unknown cart state " + p.state)
@@ -1297,25 +1308,13 @@ function getStoreWorkSummary(p) {
               )
             : 0
     )
+    // unpaid: what find#StoreOrders' payment filter unpaid lists for the same stores (ordersByPayment, the newest limits.ids
+    // submitted orders; unpaidCapped when there are more, so the count is at least this)
     each("unpaid", () => {
         if (!storeIds.length) return 0
-        const recent = Array.from(
-            withoutRecurringBases(s.own(find(ORDER)))
-                .condition("productStoreId", "in", storeIds)
-                .condition("statusId", "in", ["OrderPlaced", "OrderApproved", "OrderSent", "OrderHold", "OrderProcessing"])
-                .orderBy("-placedDate")
-                .limit(limits.ids)
-                .list()
-        )
-        const holds = openHolds(recent.map(order => order.orderId))
-        return recent.filter(order =>
-            ["unpaid", "promised"].includes(
-                paymentState(
-                    order,
-                    holds.filter(h => h.orderId === order.orderId)
-                ).key
-            )
-        ).length
+        const found = ordersByPayment(s, {payment: "unpaid"}, storeIds)
+        counts.unpaidCapped = found.truncated
+        return found.rows.length
     })
     let recentOrders = []
     if (s.canOrders && storeIds.length) {

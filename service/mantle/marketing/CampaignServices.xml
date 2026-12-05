@@ -243,7 +243,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="complete" noun="Campaign" allow-remote="false">
-        <description>Completes a campaign in progress: refused with the counts of its pending work (PENDING_WORK: open related campaigns; the sends and enrollments of later phases); STATUS_INVALID otherwise. At the revision read (expectedRevision: REVISION_REQUIRED, STALE_REVISION). Needs MARKETING_CAMPAIGN_EDIT on a campaign of the scope (PERMISSION_DENIED, RECORD_UNAVAILABLE).</description>
+        <description>Completes a campaign in progress: refused while related campaigns are open, with their count (PENDING_WORK; its sends and enrollments are not counted); STATUS_INVALID otherwise. At the revision read (expectedRevision: REVISION_REQUIRED, STALE_REVISION). Needs MARKETING_CAMPAIGN_EDIT on a campaign of the scope (PERMISSION_DENIED, RECORD_UNAVAILABLE).</description>
         <in-parameters>
             <parameter name="marketingCampaignId" required="true"/>
             <parameter name="expectedRevision"/>

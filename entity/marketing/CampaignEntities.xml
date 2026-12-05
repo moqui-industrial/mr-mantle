@@ -67,7 +67,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.StatusType description="Marketing Campaign" statusTypeId="MarketingCampaign"/>
             <moqui.basic.StatusItem description="Planned" sequenceNum="1" statusId="MKTG_CAMP_PLANNED" statusTypeId="MarketingCampaign"/>
             <moqui.basic.StatusItem description="Approved" sequenceNum="2" statusId="MKTG_CAMP_APPROVED" statusTypeId="MarketingCampaign"/>
-            <moqui.basic.StatusItem description="In Progress" sequenceNum="3" statusId="MKTG_CAMP_INPROGRESS" statusTypeId="MarketingCampaign"/>
+            <moqui.basic.StatusItem description="In progress" sequenceNum="3" statusId="MKTG_CAMP_INPROGRESS" statusTypeId="MarketingCampaign"/>
             <moqui.basic.StatusItem description="Completed" sequenceNum="4" statusId="MKTG_CAMP_COMPLETED" statusTypeId="MarketingCampaign"/>
             <moqui.basic.StatusItem description="Cancelled" sequenceNum="5" statusId="MKTG_CAMP_CANCELLED" statusTypeId="MarketingCampaign"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MKTG_CAMP_PLANNED" toStatusId="MKTG_CAMP_APPROVED" transitionName="Approve Marketing Campaign"/>
@@ -348,9 +348,10 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.StatusItem statusId="CsScheduled" statusTypeId="CampaignSend" sequenceNum="4" description="Scheduled"/>
             <moqui.basic.StatusItem statusId="CsSending" statusTypeId="CampaignSend" sequenceNum="5" description="Sending"/>
             <moqui.basic.StatusItem statusId="CsPaused" statusTypeId="CampaignSend" sequenceNum="6" description="Paused"/>
-            <moqui.basic.StatusItem statusId="CsCompleted" statusTypeId="CampaignSend" sequenceNum="7" description="Completed"/>
-            <moqui.basic.StatusItem statusId="CsCompletedFailures" statusTypeId="CampaignSend" sequenceNum="8" description="Completed with failures"/>
-            <moqui.basic.StatusItem statusId="CsCancelled" statusTypeId="CampaignSend" sequenceNum="9" description="Cancelled"/>
+            <!-- 7 is Sample sent (data/10-seed/MarketingAndCommerce.xml, Marketing P10): after Sending and Paused, before Completed -->
+            <moqui.basic.StatusItem statusId="CsCompleted" statusTypeId="CampaignSend" sequenceNum="8" description="Completed"/>
+            <moqui.basic.StatusItem statusId="CsCompletedFailures" statusTypeId="CampaignSend" sequenceNum="9" description="Completed with failures"/>
+            <moqui.basic.StatusItem statusId="CsCancelled" statusTypeId="CampaignSend" sequenceNum="10" description="Cancelled"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="CsDraft" toStatusId="CsAwaitingApproval" transitionName="Ask for approval"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="CsAwaitingApproval" toStatusId="CsApproved" transitionName="Approve"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="CsAwaitingApproval" toStatusId="CsDraft" transitionName="Refuse or change"/>

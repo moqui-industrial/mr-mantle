@@ -271,10 +271,11 @@ function statusReport(p) {
     }
 
     // the names of what the rows show
+    // the statuses in Maintenance's words (MaintenanceAccess.js workStatusText)
     const statusNames = new Map(
         Array.from(find("moqui.basic.StatusItem", {statusTypeId: "WorkEffort"}).list()).map(row => [
             row.statusId,
-            row.description
+            maintenanceAccess.workStatusTexts[row.statusId] ? maintenanceAccess.workStatusText(row.statusId) : row.description
         ])
     )
     const enums = enumTexts(counted.flatMap(row => [row.root.sourceEnumId, row.root.maintenanceKindEnumId]))
