@@ -194,13 +194,31 @@ function deliveryOf(emailMessageId) {
 
 // ===== the actions =====
 // Whether an action may run on the case now, by the case services' rules: {allowed, reasonCode, message}.
-function actionCheck(action, theCase) {
+// A closing status (a resolve or cancel): it runs after the assignments of a reply (apply), the case still open for them.
+const closingStatuses = ["ReqCompleted", "ReqCancelled"]
+const isClosing = action => action.actionEnumId === "SraSetStatus" && closingStatuses.includes(action.statusId)
+const isAssign = action => ["SraAssign", "SraAssignSelf"].includes(action.actionEnumId)
+function actionCheck(action, theCase, actions = []) {
     const refuse = (reasonCode, message) => ({allowed: false, reasonCode, message})
     const mine = !theCase.assigneePartyId || theCase.assigneePartyId === ec.user.userAccount?.partyId
     const queue = cases().queueOf(theCase.request.requestCategoryId)?.queue || null
+    // the rule of every change of a case (SupportCases.js requireMine): another agent's case is a service manager's
+    const notYours = message => refuse("CASE_NOT_YOURS", message)
+    const othersCase = !mine && !access.has("SUPPORT_CASE_MANAGE")
     switch (action.actionEnumId) {
         case "SraSetStatus": {
             if (action.statusId === theCase.request.statusId) return {allowed: true, reasonCode: null, message: "Already so"}
+            if (othersCase) return notYours("The case is another agent's: a service manager changes it")
+            // a reply that hands the case to a colleague and closes it would close the colleague's case (the close runs after
+            // the assignment): a service manager's only
+            const handsOver = actions.some(
+                other =>
+                    other.actionEnumId === "SraAssign" &&
+                    other.assigneePartyId &&
+                    other.assigneePartyId !== ec.user.userAccount?.partyId
+            )
+            if (isClosing(action) && handsOver && !access.has("SUPPORT_CASE_MANAGE"))
+                return notYours("The reply hands the case to a colleague and closes it: a service manager does both")
             const move = cases().transitionFor(theCase.profile.caseWorkflowId, theCase.request.statusId, action.statusId)
             if (!move) return refuse("TRANSITION_NOT_ALLOWED", "The case does not move from its status to this one")
             if (move.manageRequired === "Y" && !access.has("SUPPORT_CASE_MANAGE"))
@@ -212,12 +230,12 @@ function actionCheck(action, theCase) {
         case "SraAddTag":
             if (one("moqui.basic.Enumeration", {enumId: action.tagEnumId})?.enumTypeId !== "RequestTag")
                 return refuse("TAG_UNKNOWN", "Not a case tag")
+            if (othersCase) return notYours("The case is another agent's: a service manager changes it")
             return {allowed: true, reasonCode: null, message: ""}
         case "SraAssign":
         case "SraAssignSelf": {
             const partyId = action.actionEnumId === "SraAssignSelf" ? ec.user.userAccount?.partyId : action.assigneePartyId
-            if (!mine && !access.has("SUPPORT_CASE_MANAGE"))
-                return refuse("PERMISSION_DENIED", "The case is another agent's: a service manager reassigns it")
+            if (othersCase) return notYours("The case is another agent's: a service manager reassigns it")
             const checked = lib.check(() => cases().checkAssignee(partyId, queue, theCase.organizationPartyId))
             return checked.allowed
                 ? {allowed: true, reasonCode: null, message: ""}
@@ -226,8 +244,7 @@ function actionCheck(action, theCase) {
         case "SraSetPriority":
             if (!(Number(action.priority) >= 1 && Number(action.priority) <= 9))
                 return refuse("PRIORITY_INVALID", "A priority is 1 (highest) to 9 (lowest)")
-            if (!mine && !access.has("SUPPORT_CASE_MANAGE"))
-                return refuse("PERMISSION_DENIED", "The case is another agent's: a service manager changes it")
+            if (othersCase) return notYours("The case is another agent's: a service manager changes it")
             return {allowed: true, reasonCode: null, message: ""}
         case "SraAddNote":
             return text(action.noteText)
@@ -325,7 +342,7 @@ function previewOf(p, theCase) {
                 actionEnumId: action.actionEnumId,
                 text: actionText(action)
             },
-            actionCheck(action, theCase)
+            actionCheck(action, theCase, actions)
         )
     )
     return {
@@ -387,9 +404,13 @@ function apply(p) {
     const refused = shown.actions.find(action => !action.allowed)
     if (refused) denied(refused.reasonCode || "ACTION_NOT_ALLOWED", refused.text + ": " + refused.message)
     if (!send && !shown.actions.length) denied("NOTHING_TO_APPLY", "The reply has no action and is not sent")
-    // the actions, in order, in this transaction with the reply
+    // the actions in this transaction with the reply, in three groups, each in its order: the others, then the assignments
+    // (the case still the user's or unassigned for the others, as the preview checked them), then a closing status (the case
+    // still open for the assignments: update#Case refuses a closed case)
     const {actions} = replyOf(p.emailTextBlockId, theCase.organizationPartyId)
-    for (const action of actions) runAction(action, theCase)
+    for (const action of actions.filter(action => !isAssign(action) && !isClosing(action))) runAction(action, theCase)
+    for (const action of actions.filter(isAssign)) runAction(action, theCase)
+    for (const action of actions.filter(isClosing)) runAction(action, theCase)
     let emailMessageId = null
     let delivery = {deliveryStatus: null, statusId: null, sendError: null}
     if (send) {

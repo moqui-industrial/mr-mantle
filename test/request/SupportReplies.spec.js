@@ -365,6 +365,101 @@ feature("the apply runs the actions and sends the reply on the case's thread, fi
     }
 })
 
+// A reply that hands the case over (assign to a colleague) and changes it (its status) applies on an unassigned case: the
+// assignments run after the other actions, so the case is still open to the user for them, as the preview checked; a reply
+// that takes the case and resolves it applies too (a closing status runs last, the case still open for the assignment). On
+// a colleague's case the preview and the apply refuse the changes alike (CASE_NOT_YOURS: SupportCases.js requireMine). The
+// colleague leaves the team after.
+feature(
+    "a reply that assigns a colleague and sets the status applies on an unassigned case; on a colleague's case it is refused",
+    {
+        when() {
+            run(state.admin, S + "save#ServiceTeamMember", {teamPartyId: state.team, partyId: state.agent2})
+            try {
+                return replies()
+            } finally {
+                run(state.admin, S + "save#ServiceTeamMember", {teamPartyId: state.team, partyId: state.agent2, end: true})
+            }
+        },
+        then(r) {
+            r.before == null
+            r.applied.error == ""
+            r.after == state.agent2
+            r.status == "ReqWaitingCustomer"
+            r.preview.actions.map(row => row.reasonCode) == ["CASE_NOT_YOURS", "CASE_NOT_YOURS"]
+            code(r.refused) == "CASE_NOT_YOURS"
+            r.colleagueStatus != "ReqWaitingCustomer"
+            r.resolved.error == ""
+            r.resolvedAssignee == state.agent
+            r.resolvedStatus == "ReqCompleted"
+        }
+    }
+)
+function replies() {
+    const handOver = block(state.agent, "Spec hand over", "<p>Passing this on.</p>", state.groupId, [
+        {actionEnumId: "SraAssign", assigneePartyId: state.agent2},
+        {actionEnumId: "SraSetStatus", statusId: "ReqWaitingCustomer"}
+    ])
+    const assigneeOf = requestId =>
+        rows("mantle.request.RequestParty", {requestId, roleTypeId: "Assignee"}).filter(row => row.thruDate == null)[0]
+            ?.partyId || null
+    const unassigned = newCase()
+    const before = assigneeOf(unassigned)
+    const applied = run(state.agent, S + "apply#SavedReply", {
+        requestId: unassigned,
+        emailTextBlockId: handOver,
+        caseRevision: revision(unassigned),
+        send: "N",
+        operationKey: prefix + "-handover"
+    })
+    const colleagues = newCase()
+    run(state.admin, S + "update#Case", {requestId: colleagues, assigneePartyId: state.agent2})
+    const preview = run(state.agent, S + "preview#SavedReply", {
+        requestId: colleagues,
+        emailTextBlockId: handOver
+    }).preview
+    const refused = run(state.agent, S + "apply#SavedReply", {
+        requestId: colleagues,
+        emailTextBlockId: handOver,
+        // read by the manager: update#Case reads the revision, and refuses the agent on a colleague's case
+        caseRevision: run(state.admin, S + "update#Case", {requestId: colleagues}).revision,
+        send: "N",
+        operationKey: prefix + "-colleague"
+    })
+    return {
+        before,
+        applied,
+        after: assigneeOf(unassigned),
+        status: one("mantle.request.Request", {requestId: unassigned}).statusId,
+        preview,
+        refused,
+        colleagueStatus: one("mantle.request.Request", {requestId: colleagues}).statusId,
+        ...takeAndResolve()
+    }
+}
+// a reply that takes an unassigned case and resolves it: the assignment before the close
+function takeAndResolve() {
+    const takeAndClose = block(state.agent, "Spec take and resolve", "<p>Done.</p>", state.groupId, [
+        {actionEnumId: "SraSetStatus", statusId: "ReqCompleted", resolutionEnumId: "RrFixed"},
+        {actionEnumId: "SraAssignSelf"}
+    ])
+    const requestId = newCase()
+    const resolved = run(state.agent, S + "apply#SavedReply", {
+        requestId,
+        emailTextBlockId: takeAndClose,
+        caseRevision: revision(requestId),
+        send: "N",
+        operationKey: prefix + "-resolve"
+    })
+    return {
+        resolved,
+        resolvedAssignee:
+            rows("mantle.request.RequestParty", {requestId, roleTypeId: "Assignee"}).filter(row => row.thruDate == null)[0]
+                ?.partyId || null,
+        resolvedStatus: one("mantle.request.Request", {requestId}).statusId
+    }
+}
+
 feature("a failed delivery keeps its failed state and is retried by its message ID without a second reply", {
     when() {
         const requestId = newCase()

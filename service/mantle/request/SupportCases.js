@@ -468,14 +468,33 @@ function notifyAssigned(theCase, assigneePartyId) {
         ec.logger.error("Case " + theCase.requestId + ": the assignment notice was not sent: " + error.message)
     }
 }
+// The marker of the case services' own assignee writes (assign below), for the RequestParty rule (guardAssignee): a case's
+// Assignee row is written here alone, after the rules, as the request that is being assigned
+const ASSIGNEE_WRITE = "SupportCaseAssigneeWrite"
+// fn with a case's Assignee rows writable (the mark guardAssignee reads), the mark put back after: the case services' own
+// assignment, and a party merge that carries a person's rows to the party it is merged into (DuplicateServices merge#Party)
+function withAssigneeWrite(requestId, fn) {
+    const shared = ec.context.sharedMap
+    const before = shared[ASSIGNEE_WRITE]
+    shared[ASSIGNEE_WRITE] = requestId
+    try {
+        return fn()
+    } finally {
+        shared[ASSIGNEE_WRITE] = before
+    }
+}
 function assign(theCase, assigneePartyId) {
     if (assigneePartyId === theCase.assigneePartyId) return false
+    return withAssigneeWrite(theCase.requestId, () => writeAssignee(theCase, assigneePartyId))
+}
+function writeAssignee(theCase, assigneePartyId) {
     if (assigneePartyId) {
-        call("mantle.request.RequestServices.replace#RequestParty", {
-            requestId: theCase.requestId,
-            roleTypeId: "Assignee",
-            newPartyId: assigneePartyId
-        })
+        // the case's assignee is written here only, after its rules (replace#RequestParty refuses a case's Assignee)
+        for (const row of currentRows(PARTY, {requestId: theCase.requestId, roleTypeId: "Assignee"})) {
+            row.set("thruDate", now())
+            row.update()
+        }
+        call("create#" + PARTY, {requestId: theCase.requestId, partyId: assigneePartyId, roleTypeId: "Assignee", fromDate: now()})
         notifyAssigned(theCase, assigneePartyId)
     } else {
         for (const row of theCase.parties.filter(row => row.roleTypeId === "Assignee")) {
@@ -556,14 +575,25 @@ function create(p) {
     }
     return {requestId}
 }
+// The rule of every change of a case (update, transition, tags, checkChange; impl-customer-service §4): an agent
+// (SUPPORT_CASE_EDIT) changes their own case or an unassigned one, a service manager (SUPPORT_CASE_MANAGE) any. What it covers:
+// these services (Customer Service's screens, bulk and saved replies; Commons' and Projects' moves, assignments, priority and
+// edits through mr-boss CaseGuard). The other paths are refused on a case whoever asks: update#Request a change of a case's
+// due date, resolution, status, priority or queue (guardUpdate, CASE_MANAGED), and any write of a case's Assignee row
+// outside assign (guardAssignee, the RequestParty rule). Not covered: a case's name, description or type through
+// update#Request from another path (mr-marble's EditRequest), and make#WorkItemFromRequest's accept move (Submitted to
+// Reviewed, written on the Request).
+function requireMine(theCase) {
+    const mine = !theCase.assigneePartyId || theCase.assigneePartyId === ec.user.userAccount?.partyId
+    if (!mine && !access.has("SUPPORT_CASE_MANAGE"))
+        denied("CASE_NOT_YOURS", "Case " + theCase.requestId + " is another agent's; a service manager may change it")
+}
 function update(p) {
     requirePermission("SUPPORT_CASE_EDIT")
     const theCase = caseOf(p.requestId, true)
     refuseMerged(theCase)
     checkRevision(theCase, p.caseRevision)
-    const mine = !theCase.assigneePartyId || theCase.assigneePartyId === ec.user.userAccount?.partyId
-    if (!mine && !access.has("SUPPORT_CASE_MANAGE"))
-        denied("PERMISSION_DENIED", "Case " + theCase.requestId + " is another agent's: SUPPORT_CASE_MANAGE is required")
+    requireMine(theCase)
     if (closedStatuses.includes(theCase.request.statusId)) denied("CASE_CLOSED", "Case " + theCase.requestId + " is closed")
     const fields = {}
     let queue = queueOf(theCase.request.requestCategoryId)?.queue || null
@@ -616,6 +646,7 @@ function transition(p) {
     const theCase = caseOf(p.requestId, true)
     refuseMerged(theCase)
     checkRevision(theCase, p.caseRevision)
+    requireMine(theCase)
     const fromStatusId = theCase.request.statusId
     const toStatusId = text(p.toStatusId)
     const move = toStatusId ? transitionFor(theCase.profile.caseWorkflowId, fromStatusId, toStatusId) : null
@@ -666,6 +697,7 @@ function tags(p) {
     requirePermission("SUPPORT_CASE_EDIT")
     const theCase = caseOf(p.requestId)
     refuseMerged(theCase)
+    requireMine(theCase)
     const wanted = listOf(p.tagEnumIds)
     for (const tagEnumId of wanted)
         if (one("moqui.basic.Enumeration", {enumId: tagEnumId})?.enumTypeId !== "RequestTag")
@@ -1032,22 +1064,55 @@ function customerReply(p) {
     nm.send()
     return {userIds}
 }
-// update#Request's guard (F64): on a case, a due date (SlaServices', P4), a resolution or a close is changed only through
-// transition#Case; any other path, mr-marble's EditRequest among them, is refused naming the case (CASE_MANAGED).
+// The RequestParty rule (entity/Request.eecas.xml SupportCaseAssigneeRule): a case's Assignee row is written by the case
+// services alone (update#Case and the assignment rules, through assign), never by another path (mr-marble's EditRequest
+// and EditUsers, a raw create# or update#), which is refused naming the case (CASE_IN_CUSTOMER_SERVICE). A load with no user
+// signed in (data, tests' fixtures) is not refused: the framework gives an entity rule no mark of a data load, so the
+// signed-in user is the test. A create, an update and a delete are guarded alike.
+function guardAssignee(p) {
+    if (!ec.user.userId) return {}
+    if (ec.context.sharedMap[ASSIGNEE_WRITE] === p.requestId) return {}
+    if (!one(PROFILE, {requestId: p.requestId})) return {}
+    denied("CASE_IN_CUSTOMER_SERVICE", "Request " + p.requestId + " is a support case: it is assigned in Customer Service")
+}
+// Whether the user may change a case (Projects' and Commons' edits of its name, description or type, CaseGuard): the
+// permission and the rule of every change (requireMine). A request that is not a case answers isCase false.
+function checkChange(p) {
+    if (!one(PROFILE, {requestId: p.requestId})) return {isCase: false}
+    requirePermission("SUPPORT_CASE_EDIT")
+    const theCase = caseOf(p.requestId)
+    refuseMerged(theCase)
+    requireMine(theCase)
+    return {isCase: true}
+}
+// update#Request's guard (F64): on a case, a due date (SlaServices', P4), a resolution, a status, a priority or a queue is
+// changed only through the case services (transition#Case, update#Case), where the case's rules apply (its workflow, the
+// agent's own or an unassigned case); any other path (update#Request: mr-marble's EditRequest, Commons' and Projects' edits
+// that do not route through CaseGuard) is refused naming the case (CASE_MANAGED). The case services write the Request entity
+// directly, past this guard. A name, description or type is not guarded here (CaseGuard checkChange is, for BOSS's edits).
 function guardUpdate(p) {
-    const changesDue = "responseRequiredDate" in p.fields
-    const changesResolution = !blank(p.fields.requestResolutionEnumId)
-    const closes = closedStatuses.includes(p.fields.statusId)
-    if (!changesDue && !changesResolution && !closes) return {}
+    const f = p.fields
+    const changesDue = "responseRequiredDate" in f
+    const touched =
+        changesDue || !blank(f.requestResolutionEnumId) || !blank(f.statusId) || !blank(f.priority) || !blank(f.requestCategoryId)
+    if (!touched) return {}
     if (!one(PROFILE, {requestId: p.requestId})) return {}
     const request = one(REQUEST, {requestId: p.requestId})
-    const sameDue = Number(ms(request?.responseRequiredDate) || 0) === Number(ms(p.fields.responseRequiredDate) || 0)
-    const sameResolution = !changesResolution || p.fields.requestResolutionEnumId === request?.requestResolutionEnumId
-    const sameStatus = !closes || p.fields.statusId === request?.statusId
-    if ((!changesDue || sameDue) && sameResolution && sameStatus) return {}
+    const same = (field, value) => blank(value) || String(value) === String(request?.[field] ?? "")
+    const sameDue = !changesDue || Number(ms(request?.responseRequiredDate) || 0) === Number(ms(f.responseRequiredDate) || 0)
+    if (
+        sameDue &&
+        same("requestResolutionEnumId", f.requestResolutionEnumId) &&
+        same("statusId", f.statusId) &&
+        same("priority", f.priority) &&
+        same("requestCategoryId", f.requestCategoryId)
+    )
+        return {}
     denied(
         "CASE_MANAGED",
-        "Request " + p.requestId + " is a support case: its due date, resolution and close are set in Customer Service"
+        "Request " +
+            p.requestId +
+            " is a support case: its due date, resolution, status, priority and queue are set in Customer Service"
     )
 }
 // Whether a case is in a restricted queue, and so seen only by its team (record visibility, Customer Service's scope).
@@ -1074,7 +1139,9 @@ const operations = {
     saveTeam,
     saveMember,
     customerReply,
-    guardUpdate
+    guardUpdate,
+    guardAssignee,
+    checkChange
 }
 ;({
     // for the record visibility rule and Customer Service's reads
@@ -1115,6 +1182,7 @@ const operations = {
     listOf,
     typeOf,
     assignParty: assign,
+    withAssigneeWrite,
     transitionCase: transition,
     setTags: tags,
     updateCase: update,

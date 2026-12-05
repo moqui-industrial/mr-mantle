@@ -38,6 +38,17 @@ along with this software (see the LICENSE.md file). If not, see
                 || originalValue.requestTypeEnumId != requestTypeEnumId || originalValue.requestCategoryId != requestCategoryId)</expression></condition>
         <actions><service-call name="mantle.request.SupportCaseServices.queue#CaseProfile" in-map="{requestId:requestId}"/></actions>
     </eeca>
+    <!-- a support case's assignee is written by the case services alone (update#Case and the assignment rules), where the
+        case's rules apply (the agent's own or an unassigned case, a member of the queue's team): every other write of a case's
+        Assignee row (mr-marble's EditRequest and EditUsers, a raw create#, update# or delete#) is refused naming the case
+        (SupportCases.js guardAssignee, CASE_IN_CUSTOMER_SERVICE); only Assignee rows are read. A party merge carries its
+        rows through SupportCases.js withAssigneeWrite. -->
+    <eeca id="SupportCaseAssigneeRule" entity="mantle.request.RequestParty" on-create="true" on-update="true" on-delete="true"
+            run-before="true">
+        <condition><expression>roleTypeId == 'Assignee'</expression></condition>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/request/SupportCases.js').execute('guardAssignee',
+                {requestId: requestId})</script></actions>
+    </eeca>
     <eeca id="SupportCaseCustomerRule" entity="mantle.request.RequestParty" on-create="true">
         <condition><expression>roleTypeId == 'Customer'</expression></condition>
         <actions><service-call name="mantle.request.SupportCaseServices.queue#CaseProfile" in-map="{requestId:requestId}"/></actions>
