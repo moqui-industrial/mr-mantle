@@ -342,6 +342,28 @@ feature("a clone copies the released method as drafts; CSV imports apply the goo
                 preview: false,
                 changeReason: "Import"
             })
+            const failedBeforeCorrection = list("mantle.product.bom.ProductBom", {productId: "MTT_SUB", methodCode: "CSV"})
+            const originalId = applied.versionRows[0].recordId
+            const line = list("mantle.product.bom.ProductBomItem", {productBomId: originalId})[0]
+            invoke(S + "store#BomItem", {
+                productBomId: originalId,
+                bomItemId: line.bomItemId,
+                quantity: 5,
+                changeReason: "Adjust draft"
+            })
+            const correctedCsv = bomCsv.replace("NOT_A_UNIT", "OTH_ea") + "\nMTT_SUB,CSV,MTT_RAW,1,OTH_ea"
+            const retry = invoke(S + "import#BomCsv", {
+                organizationPartyId: ORG,
+                csvText: correctedCsv,
+                preview: false,
+                changeReason: "Correct unit"
+            })
+            const repeated = invoke(S + "import#BomCsv", {
+                organizationPartyId: ORG,
+                csvText: correctedCsv,
+                preview: false,
+                changeReason: "Retry"
+            })
             const routingCsv = [
                 "routingName,operationName,setupTime,runTime,quantityUomId,workCenterId",
                 "Paint,Prime,0.2,0.05,OTH_ea,MTT_CENTER",
@@ -357,10 +379,10 @@ feature("a clone copies the released method as drafts; CSV imports apply the goo
             const reader = as("mtt_reader", () =>
                 invoke(S + "import#BomCsv", {organizationPartyId: ORG, csvText: bomCsv, changeReason: "Refused"})
             )
-            return {clone, preview, applied, routes, reader}
+            return {clone, preview, applied, failedBeforeCorrection, retry, repeated, routes, reader}
         })
     },
-    then({clone, preview, applied, routes, reader}) {
+    then({clone, preview, applied, failedBeforeCorrection, retry, repeated, routes, reader}) {
         clone.error == ""
         clone.productBom.methodCode == "ALT"
         clone.draftItemRows.length == 1
@@ -374,7 +396,14 @@ feature("a clone copies the released method as drafts; CSV imports apply the goo
         applied.versionRows.find(v => v.productId === "MTT_SUB").messages[0].includes("Line 3")
         list("mantle.product.bom.ProductBom", {productId: "MTT_FIN2"}).length == 1
         list("mantle.product.bom.ProductBomItem", {productBomId: applied.versionRows[0].recordId, state: "draft"}).length == 1
-        list("mantle.product.bom.ProductBom", {productId: "MTT_SUB", methodCode: "CSV"}).length == 0
+        failedBeforeCorrection.length == 0
+        retry.importedCount == 1
+        retry.failedCount == 0
+        retry.versionRows.find(v => v.productId === "MTT_FIN2").status == "skipped"
+        repeated.importedCount == 0
+        repeated.skippedCount == 3
+        toDecimal(list("mantle.product.bom.ProductBomItem", {productBomId: applied.versionRows[0].recordId})[0].quantity).eq(5) == true
+        list("mantle.product.bom.ProductBomItem", {productBomId: retry.versionRows[1].recordId, state: "draft"}).length == 2
         routes.importedCount == 1
         routes.failedCount == 1
         list("mantle.work.effort.WorkEffort", {parentWorkEffortId: routes.versionRows[0].recordId}).length == 2
