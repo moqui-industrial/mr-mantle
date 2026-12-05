@@ -4027,10 +4027,11 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="sourceVersion" from="scope.sourceVersion"/>
             <set field="contentHash" from="ec.user.singleUseCodeHash(printHtml)"/>
             <if condition="asPdf">
+                <!-- A new rendering of the same HTML can contain different PDF metadata. Each operation keeps its bytes. -->
+                <set field="pdfBytes" from="ec.resource.xslFoTransform(printHtml, null, null, 'application/pdf')"/>
                 <set field="contentLocation" from="'dbresource://mantle/content/invoice-output/' + invoiceId + '/' +
-                    contentHash.slice(0, 32) + '.pdf'"/>
-                <script>ec.resource.getLocationReference(contentLocation)
-                    .putBytes(ec.resource.xslFoTransform(printHtml, null, null, 'application/pdf'))</script>
+                    ec.resource.digestText(StringUtilities.base64Encode(pdfBytes), 'sha256') + '.pdf'"/>
+                <script>ec.resource.getLocationReference(contentLocation).putBytes(pdfBytes)</script>
             </if>
         </actions>
     </service>

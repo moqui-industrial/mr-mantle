@@ -357,9 +357,9 @@ along with this software (see the LICENSE.md file). If not, see
             transaction (prepare#DunningNotice), then sent through its level's email template to the customer's billing
             addresses. A notice that fails before the email (no or an invalid address, an error preparing it) or whose
             email is not sent is recorded failed with its reason and the others are sent; sending the run again sends
-            only the notices not yet sent, so one failed recipient never resends the rest. A notice with an exception
-            during or after its email call stays sending (SEND_UNKNOWN) and is not sent again: resolve#DunningNotice
-            settles it. The same operation key answers the first result. Needs RECEIVABLE_EDIT in the run's
+            only the notices not yet sent, so one failed recipient never resends the rest. A notice without a definite
+            delivery outcome, including an exception during or after its email call, stays sending (SEND_UNKNOWN)
+            until resolve#DunningNotice settles it. The same operation key answers the first result. Needs RECEIVABLE_EDIT in the run's
             organization. The weekly send_SalesInvoicePastDueEmails job stays paused: dunning runs are the only
             scheduled reminders.</description>
         <in-parameters>

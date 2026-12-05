@@ -257,9 +257,12 @@ feature("an AR-only user creates a linked credit with original revenue accounts,
             creditId = credit.invoiceId
             const stampOf = id => helper().lib.one(helper().lib.invoiceEntity, {invoiceId: id}).lastUpdatedStamp
             // SEC-BOS-127: a linked customer credit clears the invoice's balance, so an approver issues it
+            const capabilities = id => native("get#InvoiceFinanceDetail", {invoiceId: id}).capabilities
+            const clerk = capabilities(creditId)
             const clerkFinalize = helper().rejected("mantle.account.InvoiceServices.change#InvoiceState", {
                 invoiceId: creditId, organizationPartyId: f.org, action: "finalize", lastUpdatedStamp: stampOf(creditId)})
             login(f.users.approve)
+            const approver = capabilities(creditId)
             const status = native("change#InvoiceState", {
                 invoiceId: creditId,
                 organizationPartyId: f.org,
@@ -271,6 +274,7 @@ feature("an AR-only user creates a linked credit with original revenue accounts,
             helper().call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: f.org, writeOffToleranceAmount: "2"})
             login(f.users.ar)
             const small = native("create#InvoiceCreditMemo", {originalInvoiceId: invoiceId, amount: "1.50", linkToOriginal: true, allocateToLines: true, operationKey: "native-ar-small-credit"})
+            const tolerated = capabilities(small.invoiceId)
             const smallStatus = native("change#InvoiceState", {
                 invoiceId: small.invoiceId, organizationPartyId: f.org, action: "finalize", lastUpdatedStamp: stampOf(small.invoiceId)}).statusId
             // round 3: a second credit of the same invoice that the tolerance would let through alone is refused, the first
@@ -321,7 +325,7 @@ feature("an AR-only user creates a linked credit with original revenue accounts,
             for (const row of creditEntries)
                 actual[row.glAccountId] = (actual[row.glAccountId] || toDecimal(0)).add(row.amount || 0)
             return {
-                clerkFinalize,
+                clerk, approver, tolerated, clerkFinalize,
                 smallStatus,
                 splitFinalize,
                 retype,
@@ -341,7 +345,10 @@ feature("an AR-only user creates a linked credit with original revenue accounts,
             else helper().call("delete#mantle.ledger.config.ItemTypeGlAccount", mappingKey)
         }
     },
-    then({clerkFinalize, smallStatus, splitFinalize, retype, typedFinalize, status, applied, replay, expected, actual, sourceTotal, changedAccount, creditTotal}) {
+    then({clerk, approver, tolerated, clerkFinalize, smallStatus, splitFinalize, retype, typedFinalize, status, applied, replay, expected, actual, sourceTotal, changedAccount, creditTotal}) {
+        clerk.approvalRequired && !clerk.canApprove && !clerk.canFinalize && !clerk.canSend
+        approver.approvalRequired && approver.canApprove && !approver.canFinalize
+        !tolerated.approvalRequired && tolerated.canFinalize && tolerated.canSend
         clerkFinalize.includes("INVOICE_APPROVE")
         smallStatus == "InvoiceFinalized"
         splitFinalize.includes("INVOICE_APPROVE") && retype.includes("ITEM_TYPE_FIXED") && typedFinalize.includes("INVOICE_APPROVE")

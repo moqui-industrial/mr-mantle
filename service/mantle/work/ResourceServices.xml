@@ -448,6 +448,7 @@ weekHours = {}
             stamps, taken as their days) with the last on or after the first and at most two years; hours a week above 0 and at most
             168, or a percent above 0 and at most 100. Errors name what is wrong.</description>
         <in-parameters>
+            <parameter name="requireAssignee" type="Boolean" default="true"><description>Creating or updating an allocation requires a person, role or skill. A candidate search may start with all three empty.</description></parameter>
             <parameter name="partyId"/>
             <parameter name="roleTypeId"/>
             <parameter name="skillTypeEnumId"/>
@@ -473,7 +474,7 @@ weekHours = {}
                 // a date field reaches a script as the epoch millis of its UTC midnight; a time stamp is taken as its day here
                 return millis % 86400000 === 0 ? new Date(millis).toISOString().slice(0, 10) : ec.l10n.format(new Date(millis), 'yyyy-MM-dd')
             }
-            if (!partyId && !roleTypeId && !skillTypeEnumId) { ec.message.addError(L('Name a person, or the role or skill of a placeholder to staff')); return }
+            if (requireAssignee && !partyId && !roleTypeId && !skillTypeEnumId) { ec.message.addError(L('Name a person, or the role or skill of a placeholder to staff')); return }
             if (partyId && !ec.entity.find('mantle.party.Person').condition('partyId', partyId).disableAuthz().one()) {
                 ec.message.addError(ec.resource.expand('${partyId} is not a person', '', {partyId})); return }
             if (roleTypeId && !ec.entity.find('mantle.party.RoleType').condition('roleTypeId', roleTypeId).useCache(true).disableAuthz().one()) {
@@ -1216,7 +1217,7 @@ candidateList = []
                 if (ec.message.hasError()) return
                 allocation = access.allocation
             } else {
-                const checked = ec.service.sync().name('mantle.work.ResourceServices.check#AllocationFields').parameters({roleTypeId: roleTypeId || null,
+                const checked = ec.service.sync().name('mantle.work.ResourceServices.check#AllocationFields').parameters({requireAssignee: false, roleTypeId: roleTypeId || null,
                     skillTypeEnumId: skillTypeEnumId || null, fromDate: fromDate, thruDate: thruDate, hoursPerWeek: hoursPerWeek, allocationPercent: allocationPercent}).call() || {}
                 if (ec.message.hasError()) return
                 allocation = {fromDate: checked.fromDay, thruDate: checked.thruDay, hoursPerWeek: checked.hoursPerWeek, allocationPercent: checked.allocationPercent,
