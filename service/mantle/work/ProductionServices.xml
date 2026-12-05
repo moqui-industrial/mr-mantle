@@ -2567,7 +2567,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>What the reversal of a pick assembly kit would do (design-manufacturing Disassembly Preview; F29–F32):
             the kit asset, its pick assembly work effort, what is on hand and was received, and each component issuance slice
             to cancel, newest first, the slices KitCost.js valued the kits at (lot, status, quantity, and with ACCOUNTING_VIEW
-            its cost and the kits' and slices' value), with a previewKey. Requires PRODUCTION_SUPERVISE or PRODUCTION_VIEW;
+            its cost and the kits' and slices' value, each with its currency, currencyUomId), with a previewKey. Requires PRODUCTION_SUPERVISE or PRODUCTION_VIEW;
             refuses what reverse#SupportedAssembly refuses before it posts.</description>
         <in-parameters>
             <parameter name="assetId" required="true"/>
