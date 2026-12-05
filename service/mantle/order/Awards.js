@@ -1688,8 +1688,11 @@ function close(p) {
         supplierName: partyName(quote.supplierPartyId),
         statusText: statusText(quote.order.statusId)
     }))
-    // the notices go from the organization's order or primary address; with none, none is sent (SENDER_REQUIRED)
-    const hasSender = isPreview && !!documentsScript().recipientsOf(rfq.organizationPartyId).length
+    // the notices go from the organization's order or primary address, else the template's own; with neither none can go
+    // (SENDER_REQUIRED), which the preview shows and a close that asks for them is refused
+    const regretTemplateId = text(p.emailTemplateId) || "MANTLE_RFQ_REGRET_EMAIL"
+    const fromAddress =
+        isPreview || sendRegret ? documentsScript().senderAddress(rfq.organizationPartyId, regretTemplateId) : null
     if (isPreview)
         return {
             requestId: rfq.requestId,
@@ -1702,14 +1705,18 @@ function close(p) {
                           orderId: quote.orderId,
                           supplierName: partyName(quote.supplierPartyId),
                           recipient,
-                          resultStatus: !hasSender ? "SENDER_REQUIRED" : addressValid(recipient) ? "TO_SEND" : "RECIPIENT_INVALID"
+                          resultStatus: !fromAddress
+                              ? "SENDER_REQUIRED"
+                              : addressValid(recipient)
+                                ? "TO_SEND"
+                                : "RECIPIENT_INVALID"
                       }))
                     : [
                           {
                               orderId: quote.orderId,
                               supplierName: partyName(quote.supplierPartyId),
                               recipient: "",
-                              resultStatus: "RECIPIENT_REQUIRED"
+                              resultStatus: !fromAddress ? "SENDER_REQUIRED" : "RECIPIENT_REQUIRED"
                           }
                       ]
             }),
@@ -1719,6 +1726,12 @@ function close(p) {
             failedCount: 0,
             statusId: rfq.request.statusId
         }
+    if (sendRegret && !fromAddress)
+        denied(
+            "SENDER_REQUIRED",
+            organizationName +
+                " has no order or primary email address to send the regret notices from; add one or close without them"
+        )
     const operation = lib.operation(p, "QuoteRequestClose", rfq.organizationPartyId, {
         requestId: rfq.requestId,
         sendRegret,
@@ -1746,8 +1759,6 @@ function close(p) {
     // the regret notice, per recipient, each in its own transaction; a failure named while the others go
     const recipientRows = []
     if (sendRegret) {
-        // with no sending address of the organization each notice fails by name (SENDER_REQUIRED) and the close stands
-        const fromAddress = documentsScript().recipientsOf(rfq.organizationPartyId)[0] || null
         const subject = "Request for quotation " + rfq.requestId + " from " + organizationName + ": not awarded"
         for (const quote of closing) {
             const supplierName = partyName(quote.supplierPartyId)
@@ -1758,17 +1769,6 @@ function close(p) {
                 reference: quote.part.otherPartyOrderId || ""
             })
             const addresses = recipientsOf(quote)
-            if (!fromAddress) {
-                recipientRows.push({
-                    orderId: quote.orderId,
-                    supplierName,
-                    recipient: addresses.join(", "),
-                    resultStatus: "FAILED",
-                    errorCode: "SENDER_REQUIRED",
-                    errorMessage: organizationName + " has no order or primary email address to send from"
-                })
-                continue
-            }
             if (!addresses.length) {
                 recipientRows.push({
                     orderId: quote.orderId,

@@ -311,6 +311,8 @@ function sendOf(po, p) {
         denied("ORDER_SEND_STATE", "Purchase order " + po.orderId + " is sent once it is approved")
     if (!blank(p.orderRevision) && Number(p.orderRevision) !== revision)
         denied("STALE_REVISION", "Purchase order " + po.orderId + " is at revision " + revision + "; review it again")
+    const emailTemplateId = p.emailTemplateId || "MANTLE_PURCHASE_ORDER_EMAIL"
+    const from = senderOf(po.organizationPartyId, emailTemplateId)
 
     // the issued PDF: one for each print of the order, kept as its content
     const printed = printOf(po, null)
@@ -332,7 +334,6 @@ function sendOf(po, p) {
     }
 
     const fromName = partyName(po.organizationPartyId)
-    const from = senderOf(po.organizationPartyId)
     const emailParameters = {
         orderId: po.orderId,
         subject: p.subject || "Purchase order " + po.orderId + " from " + fromName,
@@ -369,7 +370,7 @@ function sendOf(po, p) {
                     .sync()
                     .name("org.moqui.mail.EmailServices.send#EmailTemplate")
                     .parameters({
-                        emailTemplateId: p.emailTemplateId || "MANTLE_PURCHASE_ORDER_EMAIL",
+                        emailTemplateId,
                         toAddresses: recipient,
                         bodyParameters: emailParameters,
                         body,
@@ -430,11 +431,21 @@ function sendOf(po, p) {
     lib.complete(operation, "mantle.order.OrderContent", orderContentId, result)
     return Object.assign(result, {alreadyApplied: false})
 }
-// The buying organization's order address, else its primary one (the sender), or null.
-// The address an organization's purchasing mail goes from (an order, reminder or RFQ): its order or primary email address. With
-// none the send is refused by name, never handed to the template as null, whose ${fromAddress} reads "null" and fails the send.
-function senderOf(organizationPartyId) {
-    const fromAddress = recipientsOf(organizationPartyId)[0] || null
+// The address an organization's purchasing mail (an order, reminder, RFQ or regret notice) goes from through its email template:
+// the organization's order or primary email address, which the templates' fromAddress="${fromAddress}" takes; with none, the
+// template's own From when it names an address (a deployment may write purchasing@... there), expanded with fromAddress empty;
+// else null, which senderOf refuses by name, never handing the template a null that ${fromAddress} would write as "null".
+function senderAddress(organizationPartyId, emailTemplateId) {
+    const own = recipientsOf(organizationPartyId)[0]
+    if (own) return own
+    const template = emailTemplateId ? one("moqui.basic.email.EmailTemplate", {emailTemplateId}) : null
+    const written = blank(template?.fromAddress)
+        ? ""
+        : String(ec.resource.expand(template.fromAddress, null, {fromAddress: "", fromName: ""}, false) || "").trim()
+    return /^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(written) ? written : null
+}
+function senderOf(organizationPartyId, emailTemplateId) {
+    const fromAddress = senderAddress(organizationPartyId, emailTemplateId)
     if (!fromAddress)
         denied("SENDER_REQUIRED", partyName(organizationPartyId) + " has no order or primary email address to send from")
     return fromAddress
@@ -447,7 +458,9 @@ const operations = {print, send}
     orderAt,
     // P9: the reminders' recipients (PurchaseRevisions.js), as the send's
     recipientsOf,
-    // the organization's sending address, or SENDER_REQUIRED (Sourcing.js, PurchaseRevisions.js)
+    // the organization's sending address for a template, or null; senderOf refuses SENDER_REQUIRED instead (Sourcing.js,
+    // PurchaseRevisions.js, Awards.js)
+    senderAddress,
     senderOf,
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown purchase order document operation " + op)

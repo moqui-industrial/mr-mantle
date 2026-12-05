@@ -642,7 +642,7 @@ function send(p) {
 
     // the organization's sending address, refused before anything is published when it has none
     const fromName = partyName(rfq.organizationPartyId)
-    const fromAddress = documents().senderOf(rfq.organizationPartyId)
+    const fromAddress = documents().senderOf(rfq.organizationPartyId, p.emailTemplateId || "MANTLE_RFQ_EMAIL")
 
     // the published RFQ: one PDF for each print, kept as the RFQ's content and stamped with its time
     const printed = printOf(rfq, null, null)

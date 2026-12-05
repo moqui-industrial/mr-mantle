@@ -30,6 +30,27 @@ const capture = ec.factory.getTool("MailCapture")
 const find = (entity, conditions = {}) => ec.entity.find(entity).condition(conditions).disableAuthz()
 const one = (entity, conditions) => find(entity, conditions).one()
 const rows = (entity, conditions) => Array.from(find(entity, conditions).list())
+// fn run while the organization's order and primary emails are ended, so it has no address to send from; they are put back
+// after
+function withoutSender(partyId, fn) {
+    const ended = rows("mantle.party.contact.PartyContactMech", {partyId}).filter(
+        row => ["EmailPrimary", "EmailOrder"].includes(row.contactMechPurposeId) && !row.thruDate
+    )
+    const keyOf = row => ({
+        partyId,
+        contactMechId: row.contactMechId,
+        contactMechPurposeId: row.contactMechPurposeId,
+        fromDate: row.fromDate
+    })
+    const end = thruDate =>
+        ended.forEach(row => call("update#mantle.party.contact.PartyContactMech", Object.assign({thruDate}, keyOf(row))))
+    end(Number(ec.user.nowTimestamp) - 1000)
+    try {
+        return fn()
+    } finally {
+        end(null)
+    }
+}
 const state = {}
 let keyCount = 0
 const key = () => prefix + "-" + Date.now() + "-" + keyCount++
@@ -259,18 +280,20 @@ feature(
     {
         when() {
             capture.clear()
-            // the organization's primary email ended for a moment: nothing to send from, so nothing is published or mailed
-            const sender = rows("mantle.party.contact.PartyContactMech", {partyId: org, contactMechPurposeId: "EmailPrimary"})[0]
-            const senderKey = {partyId: org, contactMechId: sender.contactMechId, contactMechPurposeId: "EmailPrimary"}
-            Object.assign(senderKey, {fromDate: sender.fromDate})
-            call("update#mantle.party.contact.PartyContactMech", Object.assign({thruDate: Number(ec.user.nowTimestamp) - 1000}, senderKey))
-            const noSender = run(state.buyer, S + "send#QuoteRequest", {
-                requestId: state.requestId,
-                operationKey: key(),
-                emailTemplateId: template
-            })
+            // with nothing to send from (and the template naming no From of its own) nothing is published or mailed
+            const noSender = withoutSender(org, () =>
+                run(state.buyer, S + "send#QuoteRequest", {
+                    requestId: state.requestId,
+                    operationKey: key(),
+                    emailTemplateId: template
+                })
+            )
             const noSenderMails = capture.count()
-            call("update#mantle.party.contact.PartyContactMech", Object.assign({thruDate: null}, senderKey))
+            const noSenderPublished = rows("mantle.request.RequestContent", {
+                requestId: state.requestId,
+                contentTypeEnumId: "RqCntRfqPublished"
+            }).length
+            const noSenderStatus = one("mantle.request.Request", {requestId: state.requestId}).statusId
             state.sendKey = key()
             const sent = run(state.buyer, S + "send#QuoteRequest", {
                 requestId: state.requestId,
@@ -291,6 +314,8 @@ feature(
             return {
                 noSender,
                 noSenderMails,
+                noSenderPublished,
+                noSenderStatus,
                 sent,
                 mails,
                 replay,
@@ -299,9 +324,22 @@ feature(
                 status: one("mantle.request.Request", {requestId: state.requestId}).statusId
             }
         },
-        then({noSender, noSenderMails, sent, mails, replay, published, mailsAfter, status}) {
+        then({
+            noSender,
+            noSenderMails,
+            noSenderPublished,
+            noSenderStatus,
+            sent,
+            mails,
+            replay,
+            published,
+            mailsAfter,
+            status
+        }) {
             noSender.error.includes("SENDER_REQUIRED") && noSender.error.includes("Sourcing Spec Org has no order or primary email")
             noSenderMails == 0
+            noSenderPublished == 0
+            noSenderStatus == "ReqDraft"
             sent.error == ""
             sent.sentCount == 2
             sent.failedCount == 1

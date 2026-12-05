@@ -28,6 +28,27 @@ const capture = ec.factory.getTool("MailCapture")
 const find = (entity, conditions = {}) => ec.entity.find(entity).condition(conditions).disableAuthz()
 const one = (entity, conditions) => find(entity, conditions).one()
 const rows = (entity, conditions) => Array.from(find(entity, conditions).list())
+// fn run while the organization's order and primary emails are ended, so it has no address to send from; they are put back
+// after
+function withoutSender(partyId, fn) {
+    const ended = rows("mantle.party.contact.PartyContactMech", {partyId}).filter(
+        row => ["EmailPrimary", "EmailOrder"].includes(row.contactMechPurposeId) && !row.thruDate
+    )
+    const keyOf = row => ({
+        partyId,
+        contactMechId: row.contactMechId,
+        contactMechPurposeId: row.contactMechPurposeId,
+        fromDate: row.fromDate
+    })
+    const end = thruDate =>
+        ended.forEach(row => call("update#mantle.party.contact.PartyContactMech", Object.assign({thruDate}, keyOf(row))))
+    end(Number(ec.user.nowTimestamp) - 1000)
+    try {
+        return fn()
+    } finally {
+        end(null)
+    }
+}
 const state = {}
 let keySeq = 0
 const key = () => prefix + "-" + ++keySeq
@@ -531,6 +552,15 @@ feature(
         when() {
             const orderIds = [sentOrder(second, 1), sentOrder(third, 1), sentOrder(bad, 1)]
             capture.clear()
+            // with nothing to send from the order is named and no one is reminded
+            const noSender = withoutSender(org, () =>
+                run(state.buyer, O + "send#PurchaseReminder", {
+                    orderIds: [orderIds[0]],
+                    occurrence: "spec-0",
+                    emailTemplateId: reminderTemplate
+                })
+            )
+            const noSenderMails = capture.count()
             const first = run(state.buyer, O + "send#PurchaseReminder", {
                 orderIds,
                 occurrence: "spec-1",
@@ -546,9 +576,21 @@ feature(
                 row => row.reminderOccurrence == "spec-1"
             )
             const codes = results => Object.fromEntries(results.map(row => [row.orderId, row.resultCode]))
-            return {orderIds, first, mailed, again, reminders, firstCodes: codes(first.results), againCodes: codes(again.results)}
+            return {
+                noSender,
+                noSenderMails,
+                orderIds,
+                first,
+                mailed,
+                again,
+                reminders,
+                firstCodes: codes(first.results),
+                againCodes: codes(again.results)
+            }
         },
-        then({orderIds, first, mailed, again, reminders, firstCodes, againCodes}) {
+        then({noSender, noSenderMails, orderIds, first, mailed, again, reminders, firstCodes, againCodes}) {
+            noSender.results[0].resultCode == "SENDER_REQUIRED"
+            noSenderMails == 0
             first.error == ""
             firstCodes[orderIds[0]] == "SENT"
             firstCodes[orderIds[1]] == "SENT"

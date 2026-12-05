@@ -262,6 +262,12 @@
             <mantle.party.contact.PartyContactMech contactMechPurposeId="EmailShippingDest" fromDate="1265184000000"/>
             <mantle.party.contact.PartyContactMech contactMechPurposeId="EmailShippingOrigin" fromDate="1265184000000"/>
         </mantle.party.contact.ContactMech>
+        <!-- the order email its purchasing mail (orders, reminders, RFQs and regret notices) is sent from (SENDER_REQUIRED without
+            one, unless the template names its own From) -->
+        <mantle.party.contact.ContactMech contactMechId="ORG_ZIZI_RTL_PUR" contactMechTypeEnumId="CmtEmailAddress"
+                infoString="purchasing.biziwork.retail@test.com">
+            <mantle.party.contact.PartyContactMech contactMechPurposeId="EmailOrder" fromDate="1265184000000"/>
+        </mantle.party.contact.ContactMech>
 
         <mantle.party.PartyContent partyContentTypeEnumId="PcntPaymentSignaturePrimary"
                 contentLocation="component://webroot/screen/webroot/images/LincolnSignature.png"/>

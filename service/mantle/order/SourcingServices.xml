@@ -163,7 +163,8 @@ along with this software (see the LICENSE.md file). If not, see
             are sent. The first send moves a draft to Submitted (published). The same operation key answers the first result.
             Requires PURCHASE_ORDER_EDIT; refuses a closed RFQ (REQUEST_CLOSED), no items (NO_ITEMS), no invitation
             (NO_INVITATIONS), a quote not invited to it (INVITATION_UNAVAILABLE), an organization with no order or primary
-            email address to send from (SENDER_REQUIRED) and a key used for another request (OPERATION_KEY_CONFLICT).</description>
+            email address to send from when the template names no From of its own (SENDER_REQUIRED) and a key used for another
+            request (OPERATION_KEY_CONFLICT).</description>
         <in-parameters>
             <parameter name="requestId" required="true"/>
             <parameter name="orderIds"><description>The quotes to send (a comma list or list); empty sends those not sent the

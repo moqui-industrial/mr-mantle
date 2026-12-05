@@ -3443,7 +3443,7 @@ General Order Placement and eCommerce Usage
             PURCHASE_ORDER_EDIT (PERMISSION_DENIED); refuses an order outside the user's organizations (RECORD_UNAVAILABLE),
             one that is not approved or sent (ORDER_SEND_STATE), a revision that is not the current one, naming it
             (STALE_REVISION), no recipient (RECIPIENT_REQUIRED), and an organization with no order or primary email address to
-            send from (SENDER_REQUIRED).</description>
+            send from when the template names no From of its own (SENDER_REQUIRED).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderRevision" type="Integer"><description>The revision reviewed; the current one when

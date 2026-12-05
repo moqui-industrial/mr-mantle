@@ -25,6 +25,27 @@ const capture = ec.factory.getTool("MailCapture")
 const find = (entity, conditions = {}) => ec.entity.find(entity).condition(conditions).disableAuthz()
 const one = (entity, conditions) => find(entity, conditions).one()
 const rows = (entity, conditions) => Array.from(find(entity, conditions).list())
+// fn run while the organization's order and primary emails are ended, so it has no address to send from; they are put back
+// after
+function withoutSender(partyId, fn) {
+    const ended = rows("mantle.party.contact.PartyContactMech", {partyId}).filter(
+        row => ["EmailPrimary", "EmailOrder"].includes(row.contactMechPurposeId) && !row.thruDate
+    )
+    const keyOf = row => ({
+        partyId,
+        contactMechId: row.contactMechId,
+        contactMechPurposeId: row.contactMechPurposeId,
+        fromDate: row.fromDate
+    })
+    const end = thruDate =>
+        ended.forEach(row => call("update#mantle.party.contact.PartyContactMech", Object.assign({thruDate}, keyOf(row))))
+    end(Number(ec.user.nowTimestamp) - 1000)
+    try {
+        return fn()
+    } finally {
+        end(null)
+    }
+}
 const state = {}
 let keySeq = 0
 const key = () => prefix + "-" + ++keySeq
@@ -365,6 +386,15 @@ feature(
             const orderId = state.approvedId
             const revision = revisionOf(orderId)
             capture.clear()
+            // with nothing to send from it is refused before the PDF is stored, and the order stays Approved
+            const noSender = withoutSender(org, () =>
+                run(state.buyer, O + "send#PurchaseOrder", {orderId, operationKey: key(), emailTemplateId: template})
+            )
+            const noSenderAfter = {
+                status: statusOf(orderId),
+                contents: rows("mantle.order.OrderContent", {orderId}).length,
+                mails: capture.count()
+            }
             state.sendRequest = {orderId, orderRevision: revision, operationKey: key(), emailTemplateId: template}
             const first = run(state.buyer, O + "send#PurchaseOrder", state.sendRequest)
             const message = capture.last()
@@ -382,6 +412,8 @@ feature(
             const emails = rows("mantle.order.OrderEmailMessage", {orderId})
             const notApproved = run(state.buyer, O + "send#PurchaseOrder", {orderId: state.draftId, operationKey: key()})
             return {
+                noSender,
+                noSenderAfter,
                 revision,
                 first,
                 message,
@@ -395,7 +427,23 @@ feature(
                 notApproved
             }
         },
-        then({revision, first, message, sentCount, second, after, issued, emails, status, revisionAfter, notApproved}) {
+        then({
+            noSender,
+            noSenderAfter,
+            revision,
+            first,
+            message,
+            sentCount,
+            second,
+            after,
+            issued,
+            emails,
+            status,
+            revisionAfter,
+            notApproved
+        }) {
+            noSender.error.includes("SENDER_REQUIRED")
+            noSenderAfter == {status: "OrderApproved", contents: 0, mails: 0}
             first.error == ""
             first.successCount == 1
             message.toList.includes("orders@order-spec.example.com")

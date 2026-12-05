@@ -950,7 +950,7 @@ function remindOne(orderId, p, occurrence, emailTemplateId) {
               .filter(Boolean)
     if (!recipients.length) denied("RECIPIENT_REQUIRED", partyName(po.supplierPartyId) + " has no order or primary email address")
     const fromName = partyName(po.organizationPartyId)
-    const fromAddress = documents().senderOf(po.organizationPartyId)
+    const fromAddress = documents().senderOf(po.organizationPartyId, emailTemplateId)
     const sentText = lib.dateText(
         rows("mantle.order.OrderEmailMessage", {orderId: po.orderId})
             .filter(row => Number(row.orderRevision) === revision && !row.reminderOccurrence)
