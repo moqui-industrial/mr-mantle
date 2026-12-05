@@ -251,12 +251,16 @@ feature(
                 pageSize: 100
             }
             return {
+                quarter: as(users.reader, F + "get#WinLoss", {organizationPartyId: orgA, asOfDate: "2026-12-05T12:00:00Z"}),
                 final: as(users.reader, F + "get#WinLoss", options),
                 events: as(users.reader, F + "get#WinLoss", Object.assign({mode: "events"}, options)),
                 usd: as(users.reader, F + "get#WinLoss", Object.assign({currencyUomId: "USD"}, options))
             }
         },
-        then({final, events, usd}) {
+        then({quarter, final, events, usd}) {
+            quarter.refused == ""
+            quarter.fromText == "1 Oct 2026"
+            quarter.thruText == "31 Dec 2026"
             final.refused == ""
             // won: the won deal and the euro deal; lost: the lost deal and the reopened one, once; the lead apart
             final.wonCount == 2

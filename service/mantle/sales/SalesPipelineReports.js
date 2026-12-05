@@ -610,7 +610,7 @@ function winLoss(p) {
     let fromMs = dateOf(p.fromDate, "The period's first day")
     let thruMs = dateOf(p.thruDate, "The period's last day")
     if (fromMs == null && thruMs == null) {
-        const range = ec.user.getPeriodRange("quarter", 0, new Date(at))
+        const range = ec.user.getPeriodRange("quarter", 0, at)
         fromMs = Number(range[0])
         thruMs = Number(range[1]) - dayMs
     }
