@@ -18,6 +18,14 @@ const ms = value =>
 const active = (row, date = ec.user.nowTimestamp) =>
     (ms(row.fromDate) ?? -Infinity) <= ms(date) && (ms(row.thruDate) ?? Infinity) > ms(date)
 const pick = (row, fields) => Object.fromEntries(fields.filter(key => row[key] !== undefined).map(key => [key, row[key]]))
+// A drop-down's options ({value, label}) for its term: a term that is an option's value answers that option alone. A caption
+// asks for a value's label with the value as the term and takes the first option; a search that types an exact value gets
+// that option alone too.
+const selectedOption = (options, term) => {
+    const value = term == null ? "" : String(term).trim()
+    const exact = value ? options.filter(row => row.value === value) : []
+    return exact.length ? exact : options
+}
 const hash = value => ec.user.singleUseCodeHash(JSON.stringify(value))
 // A refusal a caller tests by its code: the message starts with the code (callers read "CODE: message" from a service's
 // errors) and error.reason holds it. It is marked a refusal (moquiRefusal), not a fault, so a web answer with it is a 4xx
@@ -251,6 +259,7 @@ function previous(op) {
     ms,
     active,
     pick,
+    selectedOption,
     hash,
     denied,
     reasonCode,
