@@ -243,6 +243,12 @@ along with this software (see the LICENSE.md file). If not, see
         <member-relationship entity-alias="AST" join-from-alias="ASR" relationship="asset"/>
         <member-relationship entity-alias="FLOC" join-from-alias="AST" relationship="location" join-optional="true"/>
         <alias name="facilityId" entity-alias="OPRT"/>
+        <!-- the order part and line and the product reserved, to sum by when selected (a find that leaves them out sums
+            across them); the product is the reservation's, a pick assembly's components each reserved under its line -->
+        <alias name="orderId" entity-alias="OPRT"/>
+        <alias name="orderPartSeqId" entity-alias="OPRT"/>
+        <alias name="orderItemSeqId" entity-alias="OITM"/>
+        <alias name="productId" entity-alias="ASR"/>
         <alias name="shipmentMethodEnumId" entity-alias="OPRT"/>
         <alias name="shipmentMethodSequenceNum" entity-alias="SMEN" field="sequenceNum"/>
         <alias name="carrierPartyId" entity-alias="OPRT"/>
