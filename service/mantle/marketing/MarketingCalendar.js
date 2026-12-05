@@ -129,7 +129,7 @@ const calendarSources = [
                 const fromMs = ms(row.fromDate)
                 const thruMs = ms(row.thruDate)
                 // MKT-UI-002: a window runs through the day of its thru date, the campaign form's Through day (saved at the day's
-                // start), as its dates text and the list show it; a campaign closed early ends on the day it was closed
+                // start), as its dates text and the list show it
                 const lastDay = thruMs != null && thruMs > fromMs ? dayOf(thruMs) : dayOf(fromMs)
                 return allDayItem(
                     {

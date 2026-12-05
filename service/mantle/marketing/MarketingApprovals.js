@@ -67,7 +67,8 @@ function campaignProblems(campaign, policy) {
     const problems = []
     if (marketingAccess.unowned(campaign.organizationPartyId)) problems.push("it belongs to no organization")
     if (!campaign.fromDate || !campaign.thruDate) problems.push("it needs its dates")
-    else if (lib.ms(campaign.thruDate) <= lib.ms(campaign.fromDate)) problems.push("it ends before it starts")
+    // its Through day is its last, so a one-day campaign's dates are the same day (MKT-UI-002)
+    else if (lib.ms(campaign.thruDate) < lib.ms(campaign.fromDate)) problems.push("it ends before it starts")
     if ((campaign.budgetedCost != null || campaign.estimatedCost != null) && !campaign.costUomId)
         problems.push("its budget needs a currency")
     if (policy?.managerRequired !== "N") {

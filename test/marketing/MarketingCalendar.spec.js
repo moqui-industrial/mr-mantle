@@ -37,6 +37,12 @@ spec({
             thruDate: day(Date.now() + 10 * dayMs)
         })
         ids.campaignB = campaign(users.authorB, orgB, {campaignName: "Calendar other"})
+        // one whose Through day is today, at the day's start: Home's Upcoming still names its end all day (MKT-UI-002)
+        ids.endsToday = campaign(users.author, orgA, {
+            campaignName: "Calendar ends today",
+            fromDate: day(Date.now() - 3 * dayMs),
+            thruDate: day(Date.now())
+        })
         // the event its organizer makes in the calendar, then offered by organization A (its registration event)
         const event = as(users.author, "mantle.work.EventServices.create#Event", {
             workEffortName: "Calendar workshop",
@@ -152,7 +158,7 @@ feature("the Campaign calendar collection: listed for MARKETING_VIEW, the same i
     }
 })
 
-feature("Home's Upcoming answers its events and publication dates from the calendar's sources (P21 review)", {
+feature("Home's Upcoming answers its events and publication dates from the calendar's sources (P21 review), and a campaign ending today", {
     when() {
         return as(users.author, W + "get#Upcoming", {organizationPartyId: orgA})
     },
@@ -164,6 +170,7 @@ feature("Home's Upcoming answers its events and publication dates from the calen
             row => row.recordId === ids.event && row.route === "marketingEvent" && row.title === "Calendar workshop"
         )
         !Array.from(upcoming.rows).some(row => String(row.title).includes("Calendar other"))
+        Array.from(upcoming.rows).some(row => row.recordId === ids.endsToday && row.kind === "Campaign ends")
     }
 })
 
