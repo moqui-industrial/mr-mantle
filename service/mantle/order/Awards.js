@@ -1688,6 +1688,8 @@ function close(p) {
         supplierName: partyName(quote.supplierPartyId),
         statusText: statusText(quote.order.statusId)
     }))
+    // the notices go from the organization's order or primary address; with none, none is sent (SENDER_REQUIRED)
+    const hasSender = isPreview && !!documentsScript().recipientsOf(rfq.organizationPartyId).length
     if (isPreview)
         return {
             requestId: rfq.requestId,
@@ -1700,7 +1702,7 @@ function close(p) {
                           orderId: quote.orderId,
                           supplierName: partyName(quote.supplierPartyId),
                           recipient,
-                          resultStatus: addressValid(recipient) ? "TO_SEND" : "RECIPIENT_INVALID"
+                          resultStatus: !hasSender ? "SENDER_REQUIRED" : addressValid(recipient) ? "TO_SEND" : "RECIPIENT_INVALID"
                       }))
                     : [
                           {
@@ -1744,6 +1746,7 @@ function close(p) {
     // the regret notice, per recipient, each in its own transaction; a failure named while the others go
     const recipientRows = []
     if (sendRegret) {
+        // with no sending address of the organization each notice fails by name (SENDER_REQUIRED) and the close stands
         const fromAddress = documentsScript().recipientsOf(rfq.organizationPartyId)[0] || null
         const subject = "Request for quotation " + rfq.requestId + " from " + organizationName + ": not awarded"
         for (const quote of closing) {
@@ -1755,6 +1758,17 @@ function close(p) {
                 reference: quote.part.otherPartyOrderId || ""
             })
             const addresses = recipientsOf(quote)
+            if (!fromAddress) {
+                recipientRows.push({
+                    orderId: quote.orderId,
+                    supplierName,
+                    recipient: addresses.join(", "),
+                    resultStatus: "FAILED",
+                    errorCode: "SENDER_REQUIRED",
+                    errorMessage: organizationName + " has no order or primary email address to send from"
+                })
+                continue
+            }
             if (!addresses.length) {
                 recipientRows.push({
                     orderId: quote.orderId,

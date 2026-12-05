@@ -332,7 +332,7 @@ function sendOf(po, p) {
     }
 
     const fromName = partyName(po.organizationPartyId)
-    const from = recipientsOfOrganization(po.organizationPartyId)
+    const from = senderOf(po.organizationPartyId)
     const emailParameters = {
         orderId: po.orderId,
         subject: p.subject || "Purchase order " + po.orderId + " from " + fromName,
@@ -431,8 +431,13 @@ function sendOf(po, p) {
     return Object.assign(result, {alreadyApplied: false})
 }
 // The buying organization's order address, else its primary one (the sender), or null.
-function recipientsOfOrganization(organizationPartyId) {
-    return recipientsOf(organizationPartyId)[0] || null
+// The address an organization's purchasing mail goes from (an order, reminder or RFQ): its order or primary email address. With
+// none the send is refused by name, never handed to the template as null, whose ${fromAddress} reads "null" and fails the send.
+function senderOf(organizationPartyId) {
+    const fromAddress = recipientsOf(organizationPartyId)[0] || null
+    if (!fromAddress)
+        denied("SENDER_REQUIRED", partyName(organizationPartyId) + " has no order or primary email address to send from")
+    return fromAddress
 }
 
 const operations = {print, send}
@@ -442,6 +447,8 @@ const operations = {print, send}
     orderAt,
     // P9: the reminders' recipients (PurchaseRevisions.js), as the send's
     recipientsOf,
+    // the organization's sending address, or SENDER_REQUIRED (Sourcing.js, PurchaseRevisions.js)
+    senderOf,
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown purchase order document operation " + op)
         return operations[op](parameters)

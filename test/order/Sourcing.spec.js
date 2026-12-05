@@ -254,10 +254,23 @@ feature(
 )
 
 feature(
-    "The send publishes the PDF on the RFQ and mails two suppliers; the bad address is named; a retry answers the first result",
+    "The send publishes the PDF on the RFQ and mails two suppliers; the bad address is named; a retry answers the first result; " +
+        "with no address of the organization's to send from it is refused",
     {
         when() {
             capture.clear()
+            // the organization's primary email ended for a moment: nothing to send from, so nothing is published or mailed
+            const sender = rows("mantle.party.contact.PartyContactMech", {partyId: org, contactMechPurposeId: "EmailPrimary"})[0]
+            const senderKey = {partyId: org, contactMechId: sender.contactMechId, contactMechPurposeId: "EmailPrimary"}
+            Object.assign(senderKey, {fromDate: sender.fromDate})
+            call("update#mantle.party.contact.PartyContactMech", Object.assign({thruDate: Number(ec.user.nowTimestamp) - 1000}, senderKey))
+            const noSender = run(state.buyer, S + "send#QuoteRequest", {
+                requestId: state.requestId,
+                operationKey: key(),
+                emailTemplateId: template
+            })
+            const noSenderMails = capture.count()
+            call("update#mantle.party.contact.PartyContactMech", Object.assign({thruDate: null}, senderKey))
             state.sendKey = key()
             const sent = run(state.buyer, S + "send#QuoteRequest", {
                 requestId: state.requestId,
@@ -276,6 +289,8 @@ feature(
             })
             state.firstSendAt = Number(ec.user.nowTimestamp)
             return {
+                noSender,
+                noSenderMails,
                 sent,
                 mails,
                 replay,
@@ -284,7 +299,9 @@ feature(
                 status: one("mantle.request.Request", {requestId: state.requestId}).statusId
             }
         },
-        then({sent, mails, replay, published, mailsAfter, status}) {
+        then({noSender, noSenderMails, sent, mails, replay, published, mailsAfter, status}) {
+            noSender.error.includes("SENDER_REQUIRED") && noSender.error.includes("Sourcing Spec Org has no order or primary email")
+            noSenderMails == 0
             sent.error == ""
             sent.sentCount == 2
             sent.failedCount == 1

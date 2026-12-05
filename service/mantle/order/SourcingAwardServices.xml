@@ -214,7 +214,8 @@ along with this software (see the LICENSE.md file). If not, see
             awarded ("Cancel Quote"; "Cancel Quote Request" for one never answered) with a note, its supplier pages' capabilities
             revoked, and with sendRegret the regret notice (regretMessage, reviewed in the preview; a default when empty) mailed
             to each address of the supplier in its own transaction with a result per recipient (SENT, QUEUED, or FAILED with
-            RECIPIENT_REQUIRED, RECIPIENT_INVALID or DELIVERY_FAILED while the others go); the RFQ Completed. The awarded
+            RECIPIENT_REQUIRED, RECIPIENT_INVALID or DELIVERY_FAILED while the others go; SENDER_REQUIRED for each when the
+            organization has no order or primary email address to send from); the RFQ Completed. The awarded
             quotes, their orders and the demand left uncovered (for the next run) stay; a warning names draft purchase orders
             still open for the same demand. With preview, what it would do and to whom, writing nothing. The same operation key
             answers the first result. Requires PURCHASE_ORDER_EDIT; refuses a closed RFQ (REQUEST_CLOSED), an award waiting for
