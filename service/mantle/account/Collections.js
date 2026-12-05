@@ -597,7 +597,6 @@ function sendDunning(p) {
             continue
         }
         try {
-            // a failed send (its errors, not an exception) leaves no email and the notice failed
             ec.message.pushErrors()
             let sent
             try {
@@ -613,17 +612,21 @@ function sendDunning(p) {
                 ec.message.clearErrors()
                 ec.message.popErrors()
             }
-            const message = sent?.emailMessageId
-                ? one("moqui.basic.email.EmailMessage", {emailMessageId: sent.emailMessageId})
-                : null
-            if (!message || !["ES_SENT", "ES_READY", "ES_SCHEDULED"].includes(message.statusId)) {
-                record({statusId: "DntFailed", errorMessage: "DELIVERY_FAILED: The email could not be sent"})
-                result("DntFailed", "DELIVERY_FAILED")
+            // A refused send may already have a Ready EmailMessage. Only the transport receipt confirms delivery.
+            const emailMessageId = sent.emailMessageId || null
+            if (!sent.messageId) {
+                if (["not-sent", "retryable", "permanent"].includes(sent.deliveryOutcome)) {
+                    record({statusId: "DntFailed", emailMessageId, errorMessage: "DELIVERY_FAILED: The email could not be sent"})
+                    result("DntFailed", "DELIVERY_FAILED")
+                } else {
+                    record({emailMessageId, errorMessage: "SEND_UNKNOWN: Check delivery before settling this reminder"})
+                    result("DntSending", "SEND_UNKNOWN")
+                }
                 continue
             }
             record({
                 statusId: "DntSent",
-                emailMessageId: message.emailMessageId,
+                emailMessageId,
                 sentDate: ec.user.nowTimestamp,
                 overdueAmount: prepared.overdueAmount,
                 invoiceIds: prepared.invoiceIds
