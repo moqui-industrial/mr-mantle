@@ -119,14 +119,16 @@ feature("joe, the project's manager, requests a placeholder: it is Requested and
         const out = as("joe.developer", () => call(`${RS}.create#Allocation`, { workEffortId: "RSW", roleTypeId: "UiDesigner", skillTypeEnumId: "RswSkDesign",
             fromDate: "2027-02-01", thruDate: "2027-02-26", hoursPerWeek: 20, comments: "The new screens" }))
         made.placeholder = out.workEffortAllocationId
+        const missingAssignee = errorOf(`${RS}.create#Allocation`, {workEffortId: "RSW", fromDate: "2027-02-01", thruDate: "2027-02-12", hoursPerWeek: 3})
         const joeApprove = as("joe.developer", () => errorOf(`${RS}.approve#Allocation`, { workEffortAllocationId: made.placeholder }))
         const joeChange = as("joe.developer", () => call(`${RS}.update#Allocation`, { workEffortAllocationId: made.placeholder, hoursPerWeek: 16 }))
         const bobSees = as("bob.developer", () => errorOf(`${RS}.get#AllocationAccess`, { workEffortAllocationId: made.placeholder, need: "view" }))
         const bobList = as("bob.developer", () => call(`${RS}.find#Allocations`, { list: "all", rootWorkEffortId: "RSW" }))
-        return { out, joeApprove, joeChange, bobSees, bobList, row: one("mantle.work.effort.WorkEffortAllocation", { workEffortAllocationId: made.placeholder }),
+        return { out, missingAssignee, joeApprove, joeChange, bobSees, bobList, row: one("mantle.work.effort.WorkEffortAllocation", { workEffortAllocationId: made.placeholder }),
             notices: messagesOf("AllocationRequest", made.placeholder) }
     },
-    then({ out, joeApprove, joeChange, bobSees, bobList, row, notices }) {
+    then({ out, missingAssignee, joeApprove, joeChange, bobSees, bobList, row, notices }) {
+        missingAssignee.includes("Name a person, or the role or skill")
         out.statusId == "WealRequested"
         row.statusId == "WealRequested"
         row.partyId == null
@@ -149,11 +151,13 @@ feature("the staffing candidates: Pat, who has the skill and the hours free in e
     when() {
         const found = call(`${RS}.find#StaffingCandidates`, { workEffortAllocationId: made.placeholder, limit: 50 })
         const byFields = call(`${RS}.find#StaffingCandidates`, { fromDate: "2027-02-01", thruDate: "2027-02-12", hoursPerWeek: 30, skillTypeEnumId: "RswSkDesign" })
+        const unfiltered = call(`${RS}.find#StaffingCandidates`, { fromDate: "2027-02-01", thruDate: "2027-02-12", hoursPerWeek: 3 })
         const staffed = call(`${RS}.staff#Allocation`, { workEffortAllocationId: made.placeholder, partyId: "RSW_PAT" })
-        return { found, byFields, staffed, row: one("mantle.work.effort.WorkEffortAllocation", { workEffortAllocationId: made.placeholder }),
+        return { found, byFields, unfiltered, staffed, row: one("mantle.work.effort.WorkEffortAllocation", { workEffortAllocationId: made.placeholder }),
             request: messagesOf("AllocationRequest", made.placeholder), decision: messagesOf("AllocationDecision", made.placeholder) }
     },
-    then({ found, byFields, staffed, row, request, decision }) {
+    then({ found, byFields, unfiltered, staffed, row, request, decision }) {
+        unfiltered.candidateList.some(one => one.partyId == "RSW_PAT")
         found.candidateList[0].partyId == "RSW_PAT"
         found.candidateList[0].hasSkill == true
         found.candidateList[0].skillRating == 4
