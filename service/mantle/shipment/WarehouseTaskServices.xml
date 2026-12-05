@@ -363,7 +363,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- every content line checked before anything moves -->
             <set field="lines" from="Array.from(contents).map(asset =&gt; ({assetId: asset.assetId, productId: asset.productId,
                     quantity: String(asset.quantityOnHandTotal ?? 0), assetPoolId: asset.assetPoolId,
-                    fromLocationSeqId: asset.locationSeqId || box.locationSeqId || null,
+                    fromLocationSeqId: asset.locationSeqId || box.locationSeqId || '_NA_',
                     fromStatusId: asset.statusId, statusId: posting.keepHeld(asset, target)}))"/>
             <set field="warnings" from="lines.flatMap(line =&gt; posting.expiryWarnings(line.assetId)
                     .map(warning =&gt; Object.assign({assetId: line.assetId}, warning)))"/>
