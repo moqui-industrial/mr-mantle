@@ -398,9 +398,12 @@ feature("a container moves with all its contents or not at all", {
         const refused = as("whm_mover", () =>
             invoke(T + "move#Container", {operationKey: key(), containerId: "WHM_HELD_TOTE", toLocationSeqId: "PICK1"})
         )
-        const moved = as("whm_mover", () =>
-            invoke(T + "move#Container", {operationKey: key(), containerId: "WHM_TOTE", toLocationSeqId: "PICK1"})
-        )
+        // each content's message names the place it left, which the container's own update has already changed (WH-UI-002)
+        const moved = as("whm_mover", () => {
+            ec.message.clearAll()
+            const out = invoke(T + "move#Container", {operationKey: key(), containerId: "WHM_TOTE", toLocationSeqId: "PICK1"})
+            return Object.assign(out, {notes: Array.from(ec.message.messages).filter(text => text.startsWith("Moved "))})
+        })
         return {
             refused,
             moved,
@@ -420,6 +423,8 @@ feature("a container moves with all its contents or not at all", {
         contents.length >= 2
         contents.every(row => row.locationSeqId == "PICK1" && row.statusId == "AstAvailable")
         moved.result.assets.length == contents.length
+        moved.notes.length == contents.length
+        moved.notes.every(text => text.includes(" from BULK1 ") && text.includes(" PICK1 "))
     }
 })
 

@@ -3469,6 +3469,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="forceNewAsset" type="Boolean" default="false">
                 <description>If true create a new Asset record for the move rather than updating the existing Asset record even if moving full quantity on hand to the same facility.</description></parameter>
             <parameter name="moveAssetReservationId"/>
+            <parameter name="fromLocationSeqId"><description>The location the asset is moved from when its container has
+                already carried it to the new one (move#Container, through ContainerAssetLocation): the move's message and
+                its reservations into a pick location read it instead of the asset's location.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="newAssetId"><description>The asset the moved quantity is in: a new or matching asset for a part,
@@ -3492,7 +3495,14 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-update value-field="asset"/>
             </if>
 
-            <set field="facLoc" from="asset.location"/>
+            <if condition="fromLocationSeqId"><then>
+                <entity-find-one entity-name="mantle.facility.FacilityLocation" value-field="facLoc">
+                    <field-map field-name="facilityId" from="asset.facilityId"/>
+                    <field-map field-name="locationSeqId" from="fromLocationSeqId"/>
+                </entity-find-one>
+            </then><else>
+                <set field="facLoc" from="asset.location"/>
+            </else></if>
             <if condition="!locationSeqId">
                 <entity-find-one entity-name="mantle.facility.Facility" value-field="facility"><field-map field-name="facilityId"/></entity-find-one>
                 <if condition="facility?.assetInventoryLocRequire == 'Y' &amp;&amp; asset.assetTypeEnumId == 'AstTpInventory'">
