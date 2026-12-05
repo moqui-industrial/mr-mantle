@@ -786,7 +786,7 @@ function book(p) {
             actualEndOfLifeText: disposed ? lib.calendarDateText(asset.actualEndOfLife) : "",
             accumulated,
             // an asset not yet capitalized is not on the books: its cost is no net book value (ACC-UI-012)
-            netBook: capitalized ? cost.subtract(accumulated) : null,
+            netBook: !capitalized ? null : disposed ? toDecimal(0) : cost.subtract(accumulated),
             capitalized: !!capitalized,
             disposed,
             stateText: disposed ? "Disposed" : capitalized ? "In service" : "Not capitalized",

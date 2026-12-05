@@ -357,7 +357,7 @@ feature("a sale disposes at a gain, a scrap at a loss, and the sale is reversed 
                 changeReason: "Scrapped again",
                 operationKey: "p12-scrap-press-2"
             })
-            const disposedVan = asset("P12_VAN")
+            const disposedVan = call(books + "get#AssetBook", {assetId: "P12_VAN"}).asset
             const reversal = call(books + "reverse#AssetBookEvent", {
                 assetBookEventId: sale.assetBookEventId,
                 changeReason: "The buyer withdrew",
@@ -378,16 +378,18 @@ feature("a sale disposes at a gain, a scrap at a loss, and the sale is reversed 
                 changeReason: "Undo",
                 operationKey: "p12-rev-truck"
             })
-            return {sale, scrap, twice, disposedVan, reversal, reversedTwice, depreciated}
+            const restoredVan = call(books + "get#AssetBook", {assetId: "P12_VAN"}).asset
+            return {sale, scrap, twice, disposedVan, restoredVan, reversal, reversedTwice, depreciated}
         })
     },
-    then({sale, scrap, twice, disposedVan, reversal, reversedTwice, depreciated}) {
+    then({sale, scrap, twice, disposedVan, restoredVan, reversal, reversedTwice, depreciated}) {
         sale.gainLossAmount.toNumber() == 500
         lines(sale.acctgTransId) == "C 131100000 3600, C 814100000 500, D 182000000 100, D 253100000 4000"
         scrap.gainLossAmount.toNumber() == -5416.67
         lines(scrap.acctgTransId) == "C 131100000 5500, D 182000000 83.33, D 793100000 5416.67"
         twice.includes("ALREADY_DISPOSED")
-        disposedVan.actualEndOfLife != null && asset("P12_VAN").actualEndOfLife == null
+        disposedVan.disposed && disposedVan.netBook.eq(0)
+        !restoredVan.disposed && restoredVan.netBook.eq(3500)
         lines(reversal.acctgTransId) == "C 182000000 100, C 253100000 4000, D 131100000 3600, D 814100000 500"
         one("mantle.ledger.transaction.AcctgTrans", {acctgTransId: reversal.acctgTransId}).reverseOfAcctgTransId ==
             sale.acctgTransId
