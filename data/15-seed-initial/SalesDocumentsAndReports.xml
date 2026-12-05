@@ -7,6 +7,7 @@
 
         curl -X DELETE http://localhost:9200/mantle_sales_order_part?pretty
         curl -X DELETE http://localhost:9200/mantle_sales_order_item?pretty
+        curl -X DELETE http://localhost:9200/mantle_sales_order_line?pretty
         curl -X DELETE http://localhost:9200/mantle_sales_invoice?pretty
         curl -X DELETE http://localhost:9200/mantle_sales_invoice_item?pretty
     -->
@@ -144,6 +145,80 @@
         <conditions conditionSeqId="01" fieldNameAlias="vendorRoleTypeId" fieldValue="OrgInternal"/>
     </dataDocuments>
 
+    <!-- Sales OrderItem without its costs: the order item document above less each line's acquire cost and the cost and margin
+        totals (itemCostTotal, itemMarginTotal, itemMarginPercent, the issuances' acquireCost, issuedCostTotal, issuedMargin,
+        issuedMarginPercent, issuedMarginTotal), read by report/mantle-sales-lines.json, the sales items dataset for those who may
+        not see product costs; MantleSalesOrderItem, with them, is mantle-sales-items, granted to those who may. An application
+        grants each its own groups. -->
+    <dataDocuments dataDocumentId="MantleSalesOrderLine" indexName="mantle_sales" documentName="Sales Order Line"
+            primaryEntityName="mantle.order.OrderItem" documentTitle="${orderId}:${orderItemSeqId}">
+        <fields fieldSeqId="01" fieldPath="orderId"/>
+        <fields fieldSeqId="02" fieldPath="orderItemSeqId"/>
+        <fields fieldSeqId="03" fieldPath="parentItemSeqId"/>
+        <fields fieldSeqId="04" fieldPath="orderPartSeqId"/>
+        <fields fieldSeqId="05" fieldPath="itemTypeEnumId"/>
+        <fields fieldSeqId="06" fieldPath="productId"/>
+        <fields fieldSeqId="07" fieldPath="quantity" fieldNameAlias="orderQuantity"/>
+        <fields fieldSeqId="08" fieldPath="selectedAmount"/>
+        <fields fieldSeqId="09" fieldPath="unitAmount"/>
+        <fields fieldSeqId="10" fieldPath="unitListPrice"/>
+        <fields fieldSeqId="11" fieldPath="requiredByDate"/>
+        <fields fieldSeqId="12" fieldPath="isPromo"/>
+        <fields fieldSeqId="13" fieldPath="((toNumber(orderQuantity) || 1) * (toNumber(unitAmount) || 0))" fieldNameAlias="itemSaleTotal" fieldType="double"/>
+
+        <fields fieldSeqId="21" fieldPath="part:statusId" fieldNameAlias="partStatusId"/>
+        <fields fieldSeqId="22" fieldPath="part:facilityId"/>
+        <fields fieldSeqId="23" fieldPath="part:vendorPartyId"/>
+        <fields fieldSeqId="24" fieldPath="part:vendorRoles:roleTypeId" fieldNameAlias="vendorRoleTypeId"/>
+        <fields fieldSeqId="25" fieldPath="part:customerPartyId"/>
+        <fields fieldSeqId="26" fieldPath="part:isNewCustomer"/>
+        <fields fieldSeqId="27" fieldPath="part:shipmentMethodEnumId"/>
+
+        <fields fieldSeqId="31" fieldPath="part:postalAddress:city"/>
+        <fields fieldSeqId="32" fieldPath="part:postalAddress:stateProvinceGeoId"/>
+        <fields fieldSeqId="33" fieldPath="part:postalAddress:countryGeoId"/>
+        <fields fieldSeqId="34" fieldPath="part:postalAddress:postalCode"/>
+        <fields fieldSeqId="35" fieldPath="part:postalAddress:postalCodeExt"/>
+
+        <fields fieldSeqId="41" fieldPath="header:entryDate"/>
+        <fields fieldSeqId="42" fieldPath="header:placedDate"/>
+        <fields fieldSeqId="43" fieldPath="header:statusId"/>
+        <fields fieldSeqId="44" fieldPath="header:productStoreId"/>
+        <fields fieldSeqId="45" fieldPath="header:salesChannelEnumId"/>
+        <fields fieldSeqId="46" fieldPath="header:currencyUomId"/>
+        <!-- a RecurringTemplate base is never a sale (X5; mr-pass impl-shop P7, impl-commerce F139): the summaries leave it out -->
+        <fields fieldSeqId="47" fieldPath="header:orderPurposeEnumId"/>
+
+        <fields fieldSeqId="51" fieldPath="issuances:issuedDate"/>
+        <fields fieldSeqId="52" fieldPath="issuances:quantity" fieldNameAlias="issuedQuantity"/>
+        <fields fieldSeqId="54" fieldPath="issuances:asset:lotId"/>
+        <fields fieldSeqId="55" fieldPath="issuances:(toNumber(issuedQuantity) * (toNumber(unitAmount) || 0))" fieldNameAlias="issuedSaleTotal" fieldType="double"/>
+
+        <fields fieldSeqId="61" fieldPath="product:pseudoId"/>
+        <fields fieldSeqId="62" fieldPath="product:productTypeEnumId"/>
+        <fields fieldSeqId="63" fieldPath="product:productClassEnumId"/>
+        <fields fieldSeqId="64" fieldPath="product:assetTypeEnumId"/>
+        <fields fieldSeqId="65" fieldPath="product:assetClassEnumId"/>
+
+        <fields fieldSeqId="71" fieldPath="product:dimensions:dimensionTypeId"/>
+        <fields fieldSeqId="72" fieldPath="product:dimensions:value" fieldNameAlias="dimensionValue"/>
+
+        <fields fieldSeqId="81" fieldPath="product:features:productFeatureId"/>
+        <fields fieldSeqId="82" fieldPath="product:features:applTypeEnumId"/>
+        <fields fieldSeqId="83" fieldPath="product:features:fromDate" fieldNameAlias="applFromDate"/>
+        <fields fieldSeqId="84" fieldPath="product:features:thruDate" fieldNameAlias="applThruDate"/>
+        <fields fieldSeqId="85" fieldPath="product:features:feature:productFeatureTypeEnumId"/>
+
+        <fields fieldSeqId="90" fieldPath="part:customerClasses:partyClassificationId"/>
+        <fields fieldSeqId="91" fieldPath="part:customerClasses:fromDate" fieldNameAlias="classFromDate"/>
+        <fields fieldSeqId="92" fieldPath="part:customerClasses:thruDate" fieldNameAlias="classThruDate"/>
+        <fields fieldSeqId="93" fieldPath="part:customerClasses:classification:classificationTypeEnumId"/>
+        <fields fieldSeqId="94" fieldPath="((customerClasses || []).find((it) => (!it.classFromDate || Number(it.classFromDate) &lt;= Date.now()) &amp;&amp; (!it.classThruDate || Number(it.classThruDate) > Date.now()))?.partyClassificationId || 'CustConsumer')"
+                fieldNameAlias="customerClassId" fieldType="keyword"/>
+
+        <conditions conditionSeqId="01" fieldNameAlias="vendorRoleTypeId" fieldValue="OrgInternal"/>
+    </dataDocuments>
+
     <!-- Sales Invoice -->
     <dataDocuments dataDocumentId="MantleSalesInvoice" indexName="mantle_sales" documentName="Sales Invoice"
             primaryEntityName="mantle.account.invoice.Invoice" documentTitle="${invoiceId}">
@@ -251,12 +326,14 @@
             feedDeleteServiceName="org.moqui.search.SearchServices.delete#DataDocument">
         <documents dataDocumentId="MantleSalesOrderPart"/>
         <documents dataDocumentId="MantleSalesOrderItem"/>
+        <documents dataDocumentId="MantleSalesOrderLine"/>
         <documents dataDocumentId="MantleSalesInvoice"/>
         <documents dataDocumentId="MantleSalesInvoiceItem"/>
     </moqui.entity.feed.DataFeed>
 
     <!-- The shipped sales dashboard executes through the authorized reporting boundary. -->
     <moqui.entity.document.DataDocumentUserGroup dataDocumentId="MantleSalesOrderItem" userGroupId="ADMIN"/>
+    <moqui.entity.document.DataDocumentUserGroup dataDocumentId="MantleSalesOrderLine" userGroupId="ADMIN"/>
     <moqui.entity.document.DataDocumentUserGroup dataDocumentId="MantleSalesOrderPart" userGroupId="ADMIN"/>
     <!-- the sales invoice documents (index:mantle_sales and the sales summaries read them) and the inventory asset document of
         the mantle-inventory dataset, the system administrator's as the orders are; an application grants its own groups -->
@@ -264,8 +341,9 @@
     <moqui.entity.document.DataDocumentUserGroup dataDocumentId="MantleSalesInvoiceItem" userGroupId="ADMIN"/>
     <moqui.entity.document.DataDocumentUserGroup dataDocumentId="MantleInventoryAsset" userGroupId="ADMIN"/>
     <!-- The organization scope policy of business datasets (the report engine's ReportScopePolicy; mantle-sales-orders,
-        mantle-sales-items and mantle-inventory name it): the rows of the viewer's organizations on the field the dataset names
-        in the rowFilterParameters entry registered here (optionValue: organizationField), which the dataset forms ask for -->
+        mantle-sales-items, mantle-sales-lines and mantle-inventory name it): the rows of the viewer's organizations on the field
+        the dataset names in the rowFilterParameters entry registered here (optionValue: organizationField), which the dataset
+        forms ask for -->
     <moqui.basic.Enumeration enumId="MantleOrganization" enumTypeId="ReportScopePolicy"
             enumCode="mantle.party.PartyServices.get#OrganizationRowFilter" description="the viewer's organizations"
             optionValue="organizationField"/>

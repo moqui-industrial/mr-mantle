@@ -5,7 +5,7 @@
   "body": {
     "description": "Fires when yesterday's sales total is under the floor. Save a copy, then set the threshold and contact points.",
     "query": {
-      "datasetId": "mantle-sales-items",
+      "datasetId": "mantle-sales-lines",
       "from": "now-1d/d",
       "thru": "now/d",
       "aggregations": [

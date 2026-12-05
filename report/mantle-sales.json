@@ -9,7 +9,7 @@
         "visualization": "bar",
         "queries": [
           {
-            "datasetId": "mantle-sales-items",
+            "datasetId": "mantle-sales-lines",
             "aggregations": [
               {
                 "id": "month",
@@ -113,7 +113,7 @@
         "visualization": "table",
         "queries": [
           {
-            "datasetId": "mantle-sales-items",
+            "datasetId": "mantle-sales-lines",
             "aggregations": [
               {
                 "id": "product",
