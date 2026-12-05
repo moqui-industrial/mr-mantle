@@ -202,6 +202,18 @@ spec({
             contactMechPurposeId: "EmailOrder",
             fromDate: since
         })
+        // the gate organization's address its purchase orders are sent from (SENDER_REQUIRED without one)
+        call("create#mantle.party.contact.ContactMech", {
+            contactMechId: prefix + "_GATE_EMAIL",
+            contactMechTypeEnumId: "CmtEmailAddress",
+            infoString: "buying@dropship-gate-spec.example.com"
+        })
+        call("create#mantle.party.contact.PartyContactMech", {
+            partyId: gateOrg,
+            contactMechId: prefix + "_GATE_EMAIL",
+            contactMechPurposeId: "EmailPrimary",
+            fromDate: since
+        })
         call("create#mantle.facility.Facility", {
             facilityId: facility,
             facilityTypeEnumId: "FcTpDropShip",
