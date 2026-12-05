@@ -169,7 +169,8 @@ function defaultCurrency(organizationPartyId) {
 function datesOf(p, row = {}) {
     const fromDate = Object.hasOwn(p, "fromDate") ? dateOf(p.fromDate, "The start") : row.fromDate || null
     const thruDate = Object.hasOwn(p, "thruDate") ? dateOf(p.thruDate, "The end") : row.thruDate || null
-    if (fromDate && thruDate && lib.ms(thruDate) <= lib.ms(fromDate)) denied("DATES_INVALID", "A campaign ends after it starts")
+    // its Through day is its last: a one-day campaign starts and ends on the same day (MKT-UI-002)
+    if (fromDate && thruDate && lib.ms(thruDate) < lib.ms(fromDate)) denied("DATES_INVALID", "A campaign ends on or after its start")
     return {fromDate, thruDate}
 }
 

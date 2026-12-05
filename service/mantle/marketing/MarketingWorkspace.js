@@ -290,6 +290,12 @@ const upcomingSources = [
             if (!context.organizationPartyIds.length) return {rows: []}
             const now = lib.ms(ec.user.nowTimestamp)
             const until = new Date(now + upcomingDays * dayMs)
+            // MKT-UI-002: a campaign's dates are days (its Through day its last), so one starting or ending today, at the day's start
+            // in the user's zone, is still upcoming all day
+            const today = ec.l10n.parseTimestamp(
+                ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd") + " 00:00:00.000",
+                "yyyy-MM-dd HH:mm:ss.SSS"
+            )
             const cf = ec.entity.conditionFactory
             const found = find(CAMPAIGN)
                 .condition("organizationPartyId", "in", context.organizationPartyIds)
@@ -299,14 +305,14 @@ const upcomingSources = [
                         [
                             cf.makeCondition(
                                 [
-                                    cf.makeCondition("fromDate", ">=", ec.user.nowTimestamp),
+                                    cf.makeCondition("fromDate", ">=", today),
                                     cf.makeCondition("fromDate", "<=", until)
                                 ],
                                 "and"
                             ),
                             cf.makeCondition(
                                 [
-                                    cf.makeCondition("thruDate", ">=", ec.user.nowTimestamp),
+                                    cf.makeCondition("thruDate", ">=", today),
                                     cf.makeCondition("thruDate", "<=", until)
                                 ],
                                 "and"
@@ -324,7 +330,7 @@ const upcomingSources = [
                     ["thruDate", "Campaign ends"]
                 ]) {
                     const at = lib.ms(row[field])
-                    if (at == null || at < now || at > lib.ms(until)) continue
+                    if (at == null || at < lib.ms(today) || at > lib.ms(until)) continue
                     out.push({
                         kind,
                         title: row.campaignName || row.marketingCampaignId,

@@ -1,6 +1,6 @@
 // Marketing's schedule (impl-marketing P21, F71; design-marketing §3 Calendar, §1.3 CX-SYNC, §14.3 Today;
 // mantle.marketing.MarketingWorkspaceServices over MarketingCalendar.js): the calendar items of the caller's organizations (a campaign's
-// window, a scheduled send and a registration event) and none of another organization's; only an event of the calendar is one a drag
+// window, through its Through day, a scheduled send and a registration event) and none of another organization's; only an event of the calendar is one a drag
 // may move (a send refused); the "Campaign calendar" projected CalDAV collection listed for a holder of MARKETING_VIEW alone, holding the
 // same items, read only (a device write refused 403) and naming no address or token; Today's sends due for an author and none for a
 // reader. Standalone: spec-local organizations, users, a campaign, sends and an event.
@@ -30,8 +30,19 @@ spec({
             // reads Marketing's reports only: no MARKETING_VIEW, so no projected collection and no send of Today
             users.analyst = user(prefix, "analyst", [orgA], ["MARKETING_REPORT_VIEW"])
         })
-        ids.campaign = campaign(users.author, orgA, {campaignName: "Calendar spring"})
+        // its window as the campaign form saves it: a From and a Through day, each at the day's start (MKT-UI-002)
+        ids.campaign = campaign(users.author, orgA, {
+            campaignName: "Calendar spring",
+            fromDate: day(Date.now() + dayMs),
+            thruDate: day(Date.now() + 10 * dayMs)
+        })
         ids.campaignB = campaign(users.authorB, orgB, {campaignName: "Calendar other"})
+        // one whose Through day is today, at the day's start: Home's Upcoming still names its end all day (MKT-UI-002)
+        ids.endsToday = campaign(users.author, orgA, {
+            campaignName: "Calendar ends today",
+            fromDate: day(Date.now() - 3 * dayMs),
+            thruDate: day(Date.now())
+        })
         // the event its organizer makes in the calendar, then offered by organization A (its registration event)
         const event = as(users.author, "mantle.work.EventServices.create#Event", {
             workEffortName: "Calendar workshop",
@@ -78,6 +89,10 @@ feature("the calendar shows the organization's campaign window, scheduled send a
         kinds["campaign|" + ids.campaign].allDay == true
         kinds["campaign|" + ids.campaign].title == "Campaign: Calendar spring"
         kinds["campaign|" + ids.campaign].route == "marketingCampaign"
+        // MKT-UI-002: the window runs through its Through day, the all-day end the day after it
+        kinds["campaign|" + ids.campaign].startDay == day(Date.now() + dayMs)
+        kinds["campaign|" + ids.campaign].endDay == day(Date.now() + 10 * dayMs)
+        kinds["campaign|" + ids.campaign].endText == day(Date.now() + 11 * dayMs)
         kinds["send|" + prefix + "_SEND"].allDay == false
         kinds["send|" + prefix + "_SEND"].title == "Send: Calendar newsletter"
         kinds["send|" + prefix + "_SEND"].stateText.length > 0
@@ -143,7 +158,7 @@ feature("the Campaign calendar collection: listed for MARKETING_VIEW, the same i
     }
 })
 
-feature("Home's Upcoming answers its events and publication dates from the calendar's sources (P21 review)", {
+feature("Home's Upcoming answers its events and publication dates from the calendar's sources (P21 review), and a campaign ending today", {
     when() {
         return as(users.author, W + "get#Upcoming", {organizationPartyId: orgA})
     },
@@ -155,6 +170,7 @@ feature("Home's Upcoming answers its events and publication dates from the calen
             row => row.recordId === ids.event && row.route === "marketingEvent" && row.title === "Calendar workshop"
         )
         !Array.from(upcoming.rows).some(row => String(row.title).includes("Calendar other"))
+        Array.from(upcoming.rows).some(row => row.recordId === ids.endsToday && row.kind === "Campaign ends")
     }
 })
 

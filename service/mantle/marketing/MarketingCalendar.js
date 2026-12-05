@@ -128,8 +128,9 @@ const calendarSources = [
             return rows.map(row => {
                 const fromMs = ms(row.fromDate)
                 const thruMs = ms(row.thruDate)
-                // a window ends on the day before its thru instant (an end at midnight ends the day before)
-                const lastDay = thruMs != null && thruMs > fromMs ? dayOf(thruMs - 1) : dayOf(fromMs)
+                // MKT-UI-002: a window runs through the day of its thru date, the campaign form's Through day (saved at the day's
+                // start), as its dates text and the list show it
+                const lastDay = thruMs != null && thruMs > fromMs ? dayOf(thruMs) : dayOf(fromMs)
                 return allDayItem(
                     {
                         kind: "campaign",

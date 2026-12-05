@@ -265,6 +265,9 @@ feature("the newest DEMO_PA kit is reversed with dated reversing entries in an o
         x.shown.reversal.quantity === "1"
         x.shown.reversal.kitValue === "6"
         x.shown.reversal.sliceValue === "6"
+        // the values' currency, for the screens to show them as money
+        x.shown.reversal.currencyUomId === "USD"
+        x.shown.reversal.componentRows.every(row => row.currencyUomId === "USD")
         x.shown.reversal.componentRows.length === 2
         x.shown.reversal.componentRows.every(row => [state.one2, state.two2].includes(row.assetId))
         x.stale.error.includes("PREVIEW_CHANGED")
