@@ -640,6 +640,10 @@ function send(p) {
     if (wanted.length && targets.length !== wanted.length)
         denied("INVITATION_UNAVAILABLE", "Send only to the suppliers invited to RFQ " + rfq.requestId)
 
+    // the organization's sending address, refused before anything is published when it has none
+    const fromName = partyName(rfq.organizationPartyId)
+    const fromAddress = documents().senderOf(rfq.organizationPartyId, p.emailTemplateId || "MANTLE_RFQ_EMAIL")
+
     // the published RFQ: one PDF for each print, kept as the RFQ's content and stamped with its time
     const printed = printOf(rfq, null, null)
     const key = printed.contentHash.replace(/[^A-Za-z0-9]/g, "").slice(0, 24)
@@ -660,8 +664,6 @@ function send(p) {
         }).requestContentId
     }
 
-    const fromName = partyName(rfq.organizationPartyId)
-    const fromAddress = documents().recipientsOf(rfq.organizationPartyId)[0] || null
     // P16: each supplier's copy carries its own quote's link (QuoteResponse), when the organization has a Supplier site
     const bodyFor = linkUrl =>
         ec.resource.template("component://mr-mantle/template/order/QuoteRequestEmail.html.fancy", {

@@ -1338,19 +1338,25 @@ kit => {
             if (!owns.get(issue.repositoryId)) hidden.add(issue.workEffortId)
         }
         // the confidential issues of the projects asked for, all of them, a page at a time in the task's order
-        // with every companion project, where the confidential issues' tasks are, whatever the user sees
-        const projects = Array.from(
-            new Set(
-                Array.from(projectIds || []).concat(
-                    Array.from(
-                        find(M + "SmithyRepository")
-                            .condition("confidentialWorkEffortId", "not-equals", null)
-                            .limit(5000)
-                            .list()
-                    ).map(repo => repo.confidentialWorkEffortId)
-                )
-            )
-        )
+        // with every companion project, where the confidential issues' tasks are, whatever the user sees; only when projects
+        // are asked for: a caller that names its tasks alone is answered among those tasks, never every confidential task
+        // (one asking of a single task read any answer as that task hidden, so a confidential issue anywhere hid every
+        // assignment notice and reminder)
+        const asked = Array.from(projectIds || [])
+        const projects = !asked.length
+            ? []
+            : Array.from(
+                  new Set(
+                      asked.concat(
+                          Array.from(
+                              find(M + "SmithyRepository")
+                                  .condition("confidentialWorkEffortId", "not-equals", null)
+                                  .limit(5000)
+                                  .list()
+                          ).map(repo => repo.confidentialWorkEffortId)
+                      )
+                  )
+              )
         let after = ""
         while (projects.length) {
             const batch = Array.from(

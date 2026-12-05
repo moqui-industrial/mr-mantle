@@ -1310,7 +1310,7 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 // a confidential issue's task is told only to the users who may see it, its repository's Owners (design-smithy §8.3)
                 const hiddenFrom = (userId) => Array.from(ec.service.sync().name('mantle.smithy.SmithyIssueServices.get#HiddenTaskIds')
-                        .parameters({userId: userId, workEffortIdList: [workEffortId]}).disableAuthz().call()?.workEffortIdList || []).length > 0
+                        .parameters({userId: userId, workEffortIdList: [workEffortId]}).disableAuthz().call()?.workEffortIdList || []).includes(workEffortId)
                 const userIds = Array.from(ec.entity.find('moqui.security.UserAccount').condition('partyId', partyId).selectField('userId')
                         .disableAuthz().list()).map((account) => account.userId).filter((userId) => userId !== ec.user.userId && !hiddenFrom(userId))
                 if (!userIds.length) return

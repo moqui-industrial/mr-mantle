@@ -2651,7 +2651,7 @@ along with this software (see the LICENSE.md file). If not, see
             // a confidential issue's task reminds only the users who may see it, its repository's Owners; a party none of whose
             // users may (or with no user, reached by email) is not reminded, and the reminder is marked sent (design-smithy §8.3)
             const hiddenFrom = (userId) => isTask && Array.from(ec.service.sync().name('mantle.smithy.SmithyIssueServices.get#HiddenTaskIds')
-                    .parameters({userId: userId, workEffortIdList: [workEffortId]}).disableAuthz().call()?.workEffortIdList || []).length > 0
+                    .parameters({userId: userId, workEffortIdList: [workEffortId]}).disableAuthz().call()?.workEffortIdList || []).includes(workEffortId)
             const userIds = accountIds.filter((userId) => !hiddenFrom(userId))
             if (accountIds.length ? !userIds.length : hiddenFrom(null)) {
                 ec.logger.info(`Reminder ${reminderSeqId} of ${workEffortId} for party ${partyId}: not sent, a confidential issue's task the party may not see`)

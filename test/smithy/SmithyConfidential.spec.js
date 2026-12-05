@@ -490,6 +490,27 @@ feature("a party row does not show a confidential issue's task to a non-Owner: n
             ec.service.sync().name("mantle.work.EventServices.send#WorkEffortReminder")
                 .parameters({workEffortId: task, partyId, reminderSeqId: "01", instanceStart: ec.user.nowTimestamp}).disableAuthz().call()
         }
+        // an ordinary task of the same project, while that confidential issue exists: its assignee is told and reminded, and
+        // the hidden tasks asked of it alone are none (a confidential issue elsewhere hid every assignment notice)
+        lib.make("mantle.work.effort.WorkEffort", {workEffortId: "SMC_PLAIN", workEffortTypeEnumId: "WetTask", rootWorkEffortId: ids.projectId,
+            parentWorkEffortId: ids.projectId, workEffortName: "SMC plain task", statusId: "WeInProgress"})
+        lib.make("mantle.work.effort.WorkEffortReminder", {workEffortId: "SMC_PLAIN", partyId: "SMC_PM", reminderSeqId: "01", offsetMinutes: 0})
+        ec.service.sync().name("mantle.work.TaskServices.notify#TaskAssigned").parameters({workEffortId: "SMC_PLAIN", partyId: "SMC_PM"})
+            .disableAuthz().call()
+        ec.service.sync().name("mantle.work.EventServices.send#WorkEffortReminder")
+            .parameters({workEffortId: "SMC_PLAIN", partyId: "SMC_PM", reminderSeqId: "01", instanceStart: ec.user.nowTimestamp}).disableAuthz().call()
+        const plainNotices = topic =>
+            Array.from(ec.entity.find("moqui.security.user.NotificationMessage").condition("topic", topic).disableAuthz().list())
+                .filter(row => { try { return JSON.parse(row.messageJson).workEffortId == "SMC_PLAIN" } catch (e) { return false } }).length
+        const pmUser = lib.row("moqui.security.UserAccount", {partyId: "SMC_PM"}).userId
+        const plain = {
+            assigned: plainNotices("WorkItemAssigned"),
+            reminded: plainNotices("WorkEffortReminder"),
+            hidden: Array.from(ec.service.sync().name("mantle.smithy.SmithyIssueServices.get#HiddenTaskIds")
+                .parameters({userId: pmUser, workEffortIdList: ["SMC_PLAIN"]}).disableAuthz().call()?.workEffortIdList || []),
+            hiddenWithTask: Array.from(ec.service.sync().name("mantle.smithy.SmithyIssueServices.get#HiddenTaskIds")
+                .parameters({userId: pmUser, workEffortIdList: ["SMC_PLAIN", task]}).disableAuthz().call()?.workEffortIdList || [])
+        }
         const row = Array.from(call("SMC_PM", "mantle.work.TimesheetServices.get#PartyWeek").week?.rowList || []).find(one => one.workEffortId == task)
         // and no non-Owner is given a row: BOSS's reassign and field edit (replace#WorkEffortParty), add#WorkEffortParty
         const refused = (verb, parameters) => {
@@ -512,10 +533,12 @@ feature("a party row does not show a confidential issue's task to a non-Owner: n
             reminded: notices("WorkEffortReminder"),
             sent: lib.row("mantle.work.effort.WorkEffortReminder", {workEffortId: task, partyId: "SMC_PM", reminderSeqId: "01"}).sentDate != null,
             name: lib.row("mantle.work.effort.WorkEffort", {workEffortId: task}).workEffortName,
-            row
+            row,
+            plain,
+            task
         }
     },
-    then({mine, dav, assigned, reminded, sent, name, row, refusal, assignees}) {
+    then({mine, dav, assigned, reminded, sent, name, row, refusal, assignees, plain, task}) {
         refusal.replace.includes("may not be on")
         refusal.add.includes("may not be on")
         refusal.owner == ""
@@ -534,5 +557,9 @@ feature("a party row does not show a confidential issue's task to a non-Owner: n
         row.workEffortName != name
         row.projectName == ""
         row.rootWorkEffortId == null
+        plain.assigned == 1
+        plain.reminded == 1
+        plain.hidden == []
+        plain.hiddenWithTask == [task]
     }
 })

@@ -15,6 +15,7 @@ const orgA = prefix + "_ORG_A",
 const service = "mantle.order.SalesQuoteServices."
 const REQUEST = "mantle.request.Request"
 const users = {}
+const capture = ec.factory.getTool("MailCapture")
 const teams = {}
 const ids = {}
 const state = {}
@@ -275,6 +276,10 @@ spec({
                 settingValue: JSON.stringify({triagePartyId: users.manager, triaged: "RqtQuote,RqtSupport"})
             })
         })
+    },
+    // the acknowledgement feature turns the mail capture on for itself
+    cleanupSpec() {
+        capture.reset()
     }
 })
 
@@ -680,6 +685,10 @@ feature("a warranty claim's chargeable line becomes a quote without its diagnosi
 // Sales P20 review (design-sales §16 RFQ acknowledgement; impl-sales §4 Nov 14, the user's call)
 feature("an organization that turns it on acknowledges a mailed request once, to its sender, with its reference alone", {
     when() {
+        // the mail capture keeps what the attempt sends: the SYSTEM server has no SMTP host, so without it nothing is sent and
+        // the delivery is Failed (not-sent)
+        capture.enable()
+        capture.clear()
         const D = "mantle.party.MessageDelivery"
         const ackOf = requestId => rowsOf(D, {eventKey: "SalesRfqAck:" + requestId})
         // the first feature's request came while A had no SalesPolicy: none
@@ -719,8 +728,13 @@ feature("an organization that turns it on acknowledges a mailed request once, to
         const automatic = asSystem("create#QuoteRequestFromEmail", Object.assign({emailMessageId: prefix + "_A2"}, rule))
         const stranger = asSystem("create#QuoteRequestFromEmail", Object.assign({emailMessageId: prefix + "_A3"}, rule))
         const built = asSystem("build#QuoteRequestAcknowledgement", {eventKey: "SalesRfqAck:" + first.requestId})
-        // its attempt (after the request committed, or now): handed to the mail server, never failed or suppressed by its build
+        // its attempt (after the request committed, or now): sent, never failed or suppressed by its build
         const attempted = asSystem("mantle.party.MessageServices.attempt#Delivery", {deliveryId: first.acknowledgementDeliveryId})
+        const mails = capture
+            .getMessages()
+            .filter(mail => String(mail.subject).includes(first.requestId))
+            .map(mail => ({to: Array.from(mail.toList).join(), from: mail.fromAddress, auto: mail.headers["Auto-Submitted"]}))
+        capture.reset()
         return {
             offBefore,
             off,
@@ -733,7 +747,8 @@ feature("an organization that turns it on acknowledges a mailed request once, to
             automaticDeliveries: ackOf(automatic.requestId),
             strangerDeliveries: ackOf(stranger.requestId),
             built: JSON.parse(JSON.stringify(built)),
-            attempted: rowsOf(D, {deliveryId: first.acknowledgementDeliveryId || "-"})[0]?.stateEnumId || attempted.refused
+            attempted: rowsOf(D, {deliveryId: first.acknowledgementDeliveryId || "-"})[0]?.stateEnumId || attempted.refused,
+            mails
         }
     },
     then(r) {
@@ -764,6 +779,8 @@ feature("an organization that turns it on acknowledges a mailed request once, to
         r.built.body.includes("Requests A")
         !/shelves|oak|9000|confidential/i.test(r.built.body + r.built.bodyParameters.subject)
         r.built.extraHeaders["Auto-Submitted"] == "auto-replied"
-        r.attempted == "MdsSent" || r.attempted == "MdsRetry" || r.attempted == "MdsUncertain"
+        // sent once, to the sender, from the organization, marked an automatic reply
+        r.attempted == "MdsSent"
+        r.mails == [{to: "buyer@acme.example", from: "sales@quotes-a.example", auto: "auto-replied"}]
     }
 })

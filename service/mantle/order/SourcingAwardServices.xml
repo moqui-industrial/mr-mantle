@@ -216,9 +216,12 @@ along with this software (see the LICENSE.md file). If not, see
             to each address of the supplier in its own transaction with a result per recipient (SENT, QUEUED, or FAILED with
             RECIPIENT_REQUIRED, RECIPIENT_INVALID or DELIVERY_FAILED while the others go); the RFQ Completed. The awarded
             quotes, their orders and the demand left uncovered (for the next run) stay; a warning names draft purchase orders
-            still open for the same demand. With preview, what it would do and to whom, writing nothing. The same operation key
-            answers the first result. Requires PURCHASE_ORDER_EDIT; refuses a closed RFQ (REQUEST_CLOSED), an award waiting for
-            its approval (AWARD_PENDING) and a key used for another request (OPERATION_KEY_CONFLICT).</description>
+            still open for the same demand. With preview, what it would do and to whom, writing nothing (SENDER_REQUIRED for each
+            recipient when there is no address to send from). The same operation key answers the first result. Requires
+            PURCHASE_ORDER_EDIT; refuses a closed RFQ (REQUEST_CLOSED), an award waiting for its approval (AWARD_PENDING),
+            sendRegret with neither an order or primary email address of the organization nor a From of the template to send
+            from (SENDER_REQUIRED), before anything is closed, and a key used for another request
+            (OPERATION_KEY_CONFLICT).</description>
         <in-parameters>
             <parameter name="requestId" required="true"/>
             <parameter name="preview" type="Boolean" default="false"/>

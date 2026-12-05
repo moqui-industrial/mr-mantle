@@ -28,6 +28,27 @@ const capture = ec.factory.getTool("MailCapture")
 const find = (entity, conditions = {}) => ec.entity.find(entity).condition(conditions).disableAuthz()
 const one = (entity, conditions) => find(entity, conditions).one()
 const rows = (entity, conditions) => Array.from(find(entity, conditions).list())
+// fn run while the organization's order and primary emails are ended, so it has no address to send from; they are put back
+// after
+function withoutSender(partyId, fn) {
+    const ended = rows("mantle.party.contact.PartyContactMech", {partyId}).filter(
+        row => ["EmailPrimary", "EmailOrder"].includes(row.contactMechPurposeId) && !row.thruDate
+    )
+    const keyOf = row => ({
+        partyId,
+        contactMechId: row.contactMechId,
+        contactMechPurposeId: row.contactMechPurposeId,
+        fromDate: row.fromDate
+    })
+    const end = thruDate =>
+        ended.forEach(row => call("update#mantle.party.contact.PartyContactMech", Object.assign({thruDate}, keyOf(row))))
+    end(Number(ec.user.nowTimestamp) - 1000)
+    try {
+        return fn()
+    } finally {
+        end(null)
+    }
+}
 const state = {}
 let keyCount = 0
 const key = () => prefix + "-" + Date.now() + "-" + keyCount++
@@ -192,6 +213,14 @@ spec({
             description: "Spec regret",
             emailServerId: prefix + "_SMTP",
             fromAddress: "${fromAddress}",
+            subject: "${subject}"
+        })
+        // a deployment's template that names its own From
+        call("create#moqui.basic.email.EmailTemplate", {
+            emailTemplateId: template + "_FROM",
+            description: "Spec regret from purchasing",
+            emailServerId: prefix + "_SMTP",
+            fromAddress: "purchasing@awards-spec.example.com",
             subject: "${subject}"
         })
         state.buyer = user("BUYER", ["PURCHASE_ORDER_EDIT", "SUPPLIER_PRICE_VIEW", "SUPPLIER_PRICE_EDIT"])
@@ -435,6 +464,18 @@ feature(
                 fromDate: since
             })
             const preview = run(state.buyer, S + "close#QuoteRequest", {requestId: state.requestId, preview: true})
+            // with no address of the organization's the notices go only from a template that names its own From; a close that
+            // asks for them without one is refused before anything is closed
+            const closeWithout = parameters =>
+                withoutSender(org, () =>
+                    run(state.buyer, S + "close#QuoteRequest", Object.assign({requestId: state.requestId}, parameters))
+                )
+            const noSenderPreview = closeWithout({preview: true, emailTemplateId: template})
+            const writtenFromPreview = closeWithout({preview: true, emailTemplateId: template + "_FROM"})
+            const noSender = closeWithout({sendRegret: true, emailTemplateId: template, operationKey: key()})
+            const openAfterRefusal = [state.quoteC, state.quoteD, state.quoteE].every(
+                orderId => one("mantle.order.OrderHeader", {orderId}).statusId != "OrderCancelled"
+            )
             capture.clear()
             const closed = run(state.buyer, S + "close#QuoteRequest", {
                 requestId: state.requestId,
@@ -445,6 +486,10 @@ feature(
             })
             return {
                 preview,
+                noSenderPreview,
+                writtenFromPreview,
+                noSender,
+                openAfterRefusal,
                 closed,
                 mails: capture.count(),
                 cancelled: [state.quoteC, state.quoteD, state.quoteE].every(
@@ -453,10 +498,24 @@ feature(
                 capability: one("mantle.party.ExternalAccessCapability", {capabilityId: prefix + "_CAP_C"})
             }
         },
-        then({preview, closed, mails, cancelled, capability}) {
+        then({
+            preview,
+            noSenderPreview,
+            writtenFromPreview,
+            noSender,
+            openAfterRefusal,
+            closed,
+            mails,
+            cancelled,
+            capability
+        }) {
             preview.closingRows.length == 3
             preview.regretMessage.includes(state.requestId)
             preview.recipientRows.find(row => row.orderId == state.quoteD).resultStatus == "RECIPIENT_REQUIRED"
+            noSenderPreview.recipientRows.every(row => row.resultStatus == "SENDER_REQUIRED")
+            writtenFromPreview.recipientRows.find(row => row.orderId == state.quoteC).resultStatus == "TO_SEND"
+            noSender.error.includes("SENDER_REQUIRED")
+            openAfterRefusal == true
             closed.error == ""
             cancelled == true
             closed.recipientRows.find(row => row.orderId == state.quoteD).errorCode == "RECIPIENT_REQUIRED"

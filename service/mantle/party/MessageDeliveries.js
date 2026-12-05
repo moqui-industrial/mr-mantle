@@ -372,11 +372,17 @@ function attemptStep(p) {
                     ...(built.bodyText ? {bodyText: built.bodyText} : {}),
                     ...(built.attachments ? {attachments: built.attachments} : {})
                 })
+                // its own transaction, as the SMS hand-off's: a refusal it notes as an error (no From address) is a rollback
+                // there, never of this attempt's record (BOSS INS-UI-001)
+                .requireNewTransaction(true)
                 .call() || {}
         if (ec.message.hasError()) {
             const message = ec.message.getErrorsString()
             ec.message.clearErrors()
             if (!out.deliveryOutcome) out = Object.assign({}, out, {deliveryOutcome: "permanent", sendError: message})
+            // refused before any transport: its reason, else the error it noted
+            else if (out.deliveryOutcome === "not-sent" && !text(out.sendError))
+                out = Object.assign({}, out, {sendError: text(out.notSentReason) || message})
         }
     } catch (error) {
         ec.message.clearErrors()
@@ -440,8 +446,8 @@ function attemptSms(delivery, attempts, built, toAddress, profileSend, record) {
     )
 }
 // ===== end of P22 =====
-// The outcome of a hand-off: a Message-ID sent; retryable again later (until the tries are used); permanent failed;
-// anything else uncertain, for review (design-crosscut CX-DELIVERY: an ambiguous send is never repeated on its own).
+// The outcome of a hand-off: a Message-ID sent; retryable again later (until the tries are used); permanent or not-sent
+// (refused before any transport) failed; anything else uncertain, for review (design-crosscut CX-DELIVERY: an ambiguous send is never repeated on its own).
 function recordOutcome(delivery, attempts, out, record) {
     const error = text(out.sendError).slice(0, 255) || null
     if (out.messageId)
@@ -468,6 +474,13 @@ function recordOutcome(delivery, attempts, out, record) {
         return record("MdsFailed", "permanent", {
             emailMessageId: out.emailMessageId || null,
             lastError: error || "The provider refused it"
+        })
+    // refused before it reached any transport (send#EmailTemplate's not-sent: no From address, no recipient in the server's
+    // allowed domains): nothing went out, so a failure with its reason, never kept as uncertain (BOSS INS-UI-001)
+    if (out.deliveryOutcome === "not-sent")
+        return record("MdsFailed", "permanent", {
+            emailMessageId: out.emailMessageId || null,
+            lastError: text(out.notSentReason).slice(0, 255) || error || "Not sent: refused before reaching the mail server"
         })
     return record("MdsUncertain", "uncertain", {
         emailMessageId: out.emailMessageId || null,

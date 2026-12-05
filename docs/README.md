@@ -1,0 +1,12 @@
+# MR Mantle documents
+
+The documents of mr-mantle. In a running instance this folder is the Knowledge space *Docs: mr-mantle*.
+
+- [screen/](screen/README.md): reference notes on Mantle's statuses, order roles and GL account classes, which the
+  applications show as help on their screens.
+- Integrations: the [Authorize.Net](AuthorizeNet.md) and [PayTrace](PayTrace.md) payment gateways (with their
+  `examples/` pages), the [Shippo](Shippo.md) shipping gateway, [X12 EDI](EdiX12.md) and the
+  [map adapters](MapAdapters.md).
+- [Accounting implementation](AccountingImplementation.md): the record of the accounting services' build.
+- [Upgrading](Upgrading.md) an existing database, and the [fixes to upstream behaviour](Upstream-Fixes.md) carried
+  over from the Java components.
