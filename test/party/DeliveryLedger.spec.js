@@ -383,3 +383,48 @@ feature("a topic's delivery within an organization reads the organization's cons
         legacy.stateEnumId == "MdsSuppressed"
     }
 })
+
+// BOSS INS-UI-001: a message send#EmailTemplate refuses before it reaches any transport answers deliveryOutcome not-sent with
+// its reason: nothing went out, so the delivery is failed with that reason, never kept as uncertain for review. Both the
+// refusal that adds an error (no From address) and the one that adds none (no recipient in the server's allowed domains).
+feature("a message refused before it is sent is a failed delivery with the reason, not an uncertain one", {
+    when() {
+        call("create#moqui.basic.email.EmailServer", {
+            emailServerId: "MDL_DOMAINS",
+            smtpHost: "127.0.0.1",
+            smtpPort: "9",
+            smtpStartTls: "N",
+            allowedToDomains: "allowed.example.test"
+        })
+        for (const [emailTemplateId, emailServerId, fromAddress] of [
+            ["MDL_NOFROM", "MDL_SMTP", ""],
+            ["MDL_FILTERED", "MDL_DOMAINS", "notices@ledger.example.test"]
+        ])
+            call("create#moqui.basic.email.EmailTemplate", {
+                emailTemplateId,
+                emailServerId,
+                fromAddress,
+                subject: "Ledger " + emailTemplateId,
+                bodyScreenLocation: "component://framework/screen/ScreenRenderEmail.xml"
+            })
+        capture.clear()
+        const send = (eventKey, templateKey) =>
+            one("mantle.party.MessageDelivery", {
+                deliveryId: queue({
+                    eventKey,
+                    templateKey,
+                    recipientPartyId: ids.buyer,
+                    toAddress: "buyer@ledger.example.test",
+                    sendNow: true
+                }).deliveryId
+            })
+        return {noFrom: send("spec:refused-1", "MDL_NOFROM"), filtered: send("spec:refused-2", "MDL_FILTERED"), sent: capture.count()}
+    },
+    then({noFrom, filtered, sent}) {
+        sent == 0
+        noFrom.stateEnumId == "MdsFailed"
+        String(noFrom.lastError).includes("From address is empty")
+        filtered.stateEnumId == "MdsFailed"
+        String(filtered.lastError).includes("allowed")
+    }
+})

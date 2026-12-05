@@ -665,14 +665,17 @@ function mail(v, scope, build, needsForum = true) {
             bodyParameters: built.bodyParameters,
         })
         .call()
-    // A provider result without confirmation is uncertain; never automatically resend an ambiguous send.
+    // A provider result without confirmation is uncertain; never automatically resend an ambiguous send. One refused before it
+    // reached any transport (not-sent: no recipient in the server's allowed domains, no SMTP host) was never sent, so it is a
+    // failure, with send#EmailTemplate's reason (BOSS INS-UI-001).
+    const notSent = out.deliveryOutcome === 'not-sent'
     const outcome = out.messageId
         ? 'sent'
         : out.deliveryOutcome === 'retryable'
           ? Number(v.attempts) >= 5
               ? 'failed'
               : 'retry'
-          : out.deliveryOutcome === 'permanent'
+          : out.deliveryOutcome === 'permanent' || notSent
             ? 'failed'
             : 'uncertain'
     set(v, {
@@ -685,9 +688,14 @@ function mail(v, scope, build, needsForum = true) {
                 : v.dueAt,
         lastError: out.messageId
             ? null
-            : outcome === 'uncertain'
-              ? 'Provider acceptance is unknown'
-              : 'Provider rejected delivery',
+            : notSent
+              ? String(
+                    out.notSentReason ||
+                        'Not sent: refused before reaching the mail server',
+                ).slice(0, 255)
+              : outcome === 'uncertain'
+                ? 'Provider acceptance is unknown'
+                : 'Provider rejected delivery',
     })
     return { state: v.state }
 }

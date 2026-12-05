@@ -63,8 +63,8 @@
     </service>
     <service verb="record" noun="DeliveryReceipt" allow-remote="false">
         <description>A provider's later report of a delivery's last hand-off (a delivery report, a bounce): its outcome
-            recorded as an attempt's is (messageId sent; deliveryOutcome retryable, permanent, or anything else uncertain,
-            kept for review).</description>
+            recorded as an attempt's is (messageId sent; deliveryOutcome retryable, permanent, not-sent failed with its
+            notSentReason, or anything else uncertain, kept for review).</description>
         <in-parameters>
             <parameter name="deliveryId" required="true"/>
             <parameter name="out" type="Map" required="true"><description>{messageId, deliveryOutcome, sendError}</description></parameter>
