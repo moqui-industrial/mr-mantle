@@ -73,6 +73,8 @@ Read mr-moqui's [AGENTS.md](https://github.com/moqui/mr-moqui/blob/master/AGENTS
   [accounting implementation](docs/AccountingImplementation.md), and
   [Upgrading](docs/Upgrading.md): the tables to rebuild in a database kept across a change to an entity's key. Until
   0.1.0 the simpler way is to empty the database and load it again.
+- [docs/screen/](docs/screen/README.md) has the reference notes on Mantle's statuses, order roles and GL account
+  classes that applications show as help on their screens.
 - [plan/payments-shipping-edi.md](plan/payments-shipping-edi.md) is the plan the payment, shipping and EDI
   integrations follow.
 
