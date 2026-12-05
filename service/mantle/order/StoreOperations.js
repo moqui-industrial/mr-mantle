@@ -565,7 +565,8 @@ function reorderStoreOrder(p) {
     const s = scope()
     const order = storeOrder(s, p.orderId, false)
     // keyed by its operation (a double submit or retry answers the first new order) and named by the order's revision
-    const op = lib.operation(p, "StoreReorder", one(STORE, {productStoreId: order.productStoreId})?.organizationPartyId || null, {
+    const store = one(STORE, {productStoreId: order.productStoreId})
+    const op = lib.operation(p, "StoreReorder", store.organizationPartyId || null, {
         orderId: order.orderId
     })
     const again = lib.previous(op)
@@ -575,6 +576,25 @@ function reorderStoreOrder(p) {
         denied("STALE_REVISION", "Order " + order.orderId + " changed since; its current revision is " + revision)
     if (!placedStatuses.includes(order.statusId)) denied("ORDER_NOT_PLACED", "Order " + order.orderId + " was not placed")
     if (!customersOf(order.orderId).length) denied("CUSTOMER_REQUIRED", "Order " + order.orderId + " has no customer")
+    const productTypes = rows("moqui.basic.EnumGroupMember", {enumGroupEnumId: "EngItemsProduct"}).map(row => row.enumId)
+    const sourceLines = rows(ITEM, {orderId: order.orderId}).filter(
+        item =>
+            item.productId &&
+            productTypes.includes(item.itemTypeEnumId) &&
+            item.isPromo !== "Y" &&
+            num(item.quantity) > num(item.quantityCancelled)
+    )
+    const productIds = unique(sourceLines.map(item => item.productId))
+    const offers = ec.resource
+        .script("component://mr-mantle/service/mantle/product/StoreMerchandising.js")
+        .resolve(store, productIds, nowMs(), null)
+    const unavailable = offers.filter(offer => !offer.purchasable).map(offer => offer.productId)
+    if (!offers.some(offer => offer.purchasable))
+        denied(
+            "ITEM_UNAVAILABLE",
+            "No items from this order are available to order again in this store" +
+                (unavailable.length ? ": " + unavailable.join(", ") : "")
+        )
     const cloned = call("mantle.order.OrderServices.clone#Order", {
         baseOrderId: order.orderId,
         copyPayment: false,
@@ -588,15 +608,13 @@ function reorderStoreOrder(p) {
     for (const part of rows(PART, {orderId})) {
         if (part.statusId !== "OrderOpen")
             call("update#" + PART, {orderId, orderPartSeqId: part.orderPartSeqId, statusId: "OrderOpen"})
-        // the clone's promotion lines are recomputed, never copied
-        for (const item of rows(ITEM, {orderId, orderPartSeqId: part.orderPartSeqId, isPromo: "Y"}))
-            call("mantle.order.OrderServices.delete#OrderItem", {orderId, orderItemSeqId: item.orderItemSeqId})
-        // what was cancelled is not ordered again: a line cancelled in full is dropped, the rest carry what was kept
+        // Promotions are recomputed. Only available products and quantities kept on the original order carry over.
         for (const item of rows(ITEM, {orderId, orderPartSeqId: part.orderPartSeqId})) {
-            if (!num(item.quantityCancelled)) continue
             const kept = num(item.quantity) - num(item.quantityCancelled)
-            if (kept <= 0) call("mantle.order.OrderServices.delete#OrderItem", {orderId, orderItemSeqId: item.orderItemSeqId})
-            else call("update#" + ITEM, {orderId, orderItemSeqId: item.orderItemSeqId, quantity: kept, quantityCancelled: null})
+            if (item.isPromo === "Y" || unavailable.includes(item.productId) || kept <= 0)
+                call("mantle.order.OrderServices.delete#OrderItem", {orderId, orderItemSeqId: item.orderItemSeqId})
+            else if (num(item.quantityCancelled))
+                call("update#" + ITEM, {orderId, orderItemSeqId: item.orderItemSeqId, quantity: kept, quantityCancelled: null})
         }
         call("mantle.order.OrderServices.recalc#OrderPartItemAmounts", {orderId, orderPartSeqId: part.orderPartSeqId})
         call("mantle.order.OrderServices.handle#OrderMajorChange", {orderId, orderPartSeqId: part.orderPartSeqId})
@@ -606,7 +624,13 @@ function reorderStoreOrder(p) {
         orderId,
         baseOrderId: order.orderId,
         totalText: moneyText(made.grandTotal ?? 0, made.currencyUomId),
-        message: "Order " + orderId + " is a new open order of order " + order.orderId + "'s lines at today's prices"
+        message:
+            "Order " +
+            orderId +
+            " is a new open order of order " +
+            order.orderId +
+            "'s available lines at today's prices" +
+            (unavailable.length ? ". Left out unavailable items: " + unavailable.join(", ") : "")
     }
     lib.complete(op, ORDER, orderId, answer)
     return answer

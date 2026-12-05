@@ -15,6 +15,7 @@ const ids = {
     storeA2: prefix + "_A2",
     storeB: prefix + "_B1",
     product: prefix + "_PROD",
+    withdrawn: prefix + "_WITHDRAWN",
     customer: prefix + "_CUST",
     customer2: prefix + "_CUST2",
     stranger: prefix + "_STRANGER",
@@ -158,6 +159,18 @@ spec({
             make("mantle.product.Product", {
                 productId: ids.product,
                 productName: "Operations item",
+                productTypeEnumId: "PtService",
+                ownerPartyId: orgA
+            })
+            make("mantle.product.store.ProductStoreProduct", {
+                productStoreId: ids.storeA,
+                productId: ids.product,
+                fromDate: 0,
+                publicationKindEnumId: "PspkPublished"
+            })
+            make("mantle.product.Product", {
+                productId: ids.withdrawn,
+                productName: "Withdrawn item",
                 productTypeEnumId: "PtService",
                 ownerPartyId: orgA
             })
@@ -362,6 +375,17 @@ feature("carts, returns, cases and customers are the stores' own: abandoned and 
 
 feature("Order again makes a new open order of the same store at today's price, with no payment copied, once per key", {
     when() {
+        system(() =>
+            make("mantle.order.OrderItem", {
+                orderId: ids.placed,
+                orderPartSeqId: "01",
+                orderItemSeqId: "02",
+                itemTypeEnumId: "ItemProduct",
+                productId: ids.withdrawn,
+                quantity: 1,
+                unitAmount: 5
+            })
+        )
         const key = prefix + "_REORDER_" + Date.now()
         const revision = Number(list("mantle.order.OrderHeader", {orderId: ids.placed})[0].orderRevision ?? 1)
         const out = run(users.operator, O + "reorder#StoreOrder", {
@@ -371,6 +395,8 @@ feature("Order again makes a new open order of the same store at today's price, 
         })
         return {
             out,
+            allUnavailable: run(users.operator, O + "reorder#StoreOrder", {orderId: ids.placed2, operationKey: key + "_U"}),
+            emptyClones: list("mantle.order.OrderHeader", {parentOrderId: ids.placed2}),
             retry: run(users.operator, O + "reorder#StoreOrder", {
                 orderId: ids.placed,
                 operationKey: key,
@@ -393,6 +419,10 @@ feature("Order again makes a new open order of the same store at today's price, 
         r.header.statusId == "OrderOpen"
         r.header.productStoreId == ids.storeA
         r.items.filter(item => item.productId == ids.product).map(item => Number(String(item.unitAmount))) == [10]
+        r.items.some(item => item.productId === ids.withdrawn) == false
+        r.out.message.includes(ids.withdrawn) == true
+        code(r.allUnavailable) == "ITEM_UNAVAILABLE"
+        r.emptyClones == []
         r.payments == []
         r.retry.orderId == r.out.orderId
         r.retry.alreadyApplied == true
