@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- The phones that sync contact books (mr-moqui plans/archive/Comms-Messaging2.md §4, "A server change within a minute"): a deleted
+    ContactBookShare wakes the phones of its user, or of the members of its group, whose list of books changed. The
+    MantleContactDav feed's delete service (ContactDavServices.push#ContactDeletes) cannot, as a deleted share's document
+    id is its contactBookShareId alone, so this rule, after the delete, takes the row as it was (get-original-value) and
+    sends after the commit, or at once when the delete had no transaction; a share that had already ended changes nothing on a phone. It never fails the delete
+    (run-on-error false, the push its own async run, whose failures notify#ContactSyncDevices logs). -->
+<eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
+    <eeca id="ContactBookShareDeleteSync" entity="mantle.party.contact.ContactBookShare" on-delete="true"
+            run-on-error="false" get-original-value="true">
+        <condition><expression>originalValue != null &amp;&amp; (originalValue.userId != null || originalValue.userGroupId != null) &amp;&amp;
+            (originalValue.thruDate == null || Number(originalValue.thruDate) &gt; Number(ec.user.nowTimestamp))</expression></condition>
+        <actions><script><![CDATA[
+            const parameters = {userIdList: originalValue.userId ? [originalValue.userId] : [],
+                userGroupIdList: originalValue.userGroupId ? [originalValue.userGroupId] : []}
+            const name = 'mantle.party.ContactDavServices.notify#ContactSyncDevices'
+            // a delete with no transaction is done already (this rule runs after it)
+            if (ec.transaction.isTransactionInPlace()) ec.service.special().name(name).parameters(parameters).registerOnCommit()
+            else ec.service.async().name(name).parameters(parameters).call()
+        ]]></script></actions>
+    </eeca>
+</eecas>

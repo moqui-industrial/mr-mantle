@@ -971,40 +971,74 @@ kit => {
     const PIPELINE_NAME = /^[A-Za-z0-9._-]{1,64}$/
     /* An https or http address with a user part (user:password@) carries a credential: refused, as the engine will. */
     const withUserInfo = url => /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/?#]*@/.test(text(url).trim()) && /^https?:/i.test(text(url).trim())
+    /* DG13: a group's environments, which the repositories under it use when they have none of that name. They are the
+       top-level group's (the owner its runs count under, groupKey), kept by its Owner; null when p names a repository. */
+    function groupScope(p, write) {
+        if (!!p.repositoryId === !!p.groupId) invalid("repositoryId or groupId is required")
+        if (p.repositoryId) return null
+        const r = core.group(p.groupId, p.siteId)
+        if (r.chain.length !== 1) invalid("A group's environments are its top-level group's")
+        if (write) writer(p.siteId)
+        core.requireRole(r, "SmrOwner")
+        return {ownerId: groupKey(r.group.groupId), r}
+    }
+    const ownerEnvironments = ownerId => Array.from(engineMove("find#CiEnvironments", {ownerId}).environmentList || [])
+    /* An environment as Smithy answers it: the vault of its token to a Maintainer (maintains) only. */
+    function environmentView(env, maintains) {
+        return {
+            environmentId: env.environmentId,
+            name: env.name,
+            // a target's addresses are the engine's to give: a Maintainer's, as is the vault of its token
+            targetUrl: env.targetUrl || null,
+            vaultId: maintains ? env.vaultId || null : null,
+            cloneUrl: env.cloneUrl || null,
+            requiredPipeline: env.requiredPipeline || null,
+            approvalRequired: flag(env.approvalRequired),
+            // who waits for an approval: every deployment, or (the engine's rule) one of a branch no rule protects,
+            // which allowedRefs alone lets deploy
+            approvalFor: flag(env.approvalRequired) ? "every" : "unprotected",
+            dataTypes: env.dataTypes ? String(env.dataTypes).split(",").filter(name => name) : [],
+            allowedRefs: env.allowedRefs || null,
+            hasToken: flag(env.hasToken),
+            lastCommitId: env.lastCommitId || null,
+            lastDeploymentId: env.lastDeploymentId || null,
+            lastDeployAt: env.lastDeployDate || null
+        }
+    }
     methods.findCiEnvironments = p => {
+        const scope = groupScope(p, false)
+        if (scope)
+            return {
+                environmentList: ownerEnvironments(scope.ownerId).map(env => environmentView(env, true)),
+                canChange: !!me() && core.confirmedNow(),
+                canDeploy: false
+            }
         const r = viewed(p)
         requireRoleRead(r, "SmrDeveloper")
         const {out, problem} = asCaller("find#CiEnvironments", {repositoryId: r.repo.repositoryId})
         if (problem != null) missing()
+        const own = Array.from(out.environmentList || []).map(env => environmentView(env, r.rank >= RANK.SmrMaintainer))
+        // and its group's that it has none of the name of (DG13): used by its deployments, changed by the group's Owner
+        const owner = ownerOf(r.repo)
+        const inherited =
+            owner?.kind === "group"
+                ? ownerEnvironments(owner.ownerId)
+                      .filter(env => !own.some(mine => mine.name === env.name))
+                      .map(env => ({...environmentView(env, r.rank >= RANK.SmrMaintainer), inherited: true, groupPath: owner.label}))
+                : []
         return {
-            environmentList: Array.from(out.environmentList || []).map(env => ({
-                environmentId: env.environmentId,
-                name: env.name,
-                // a target's addresses are the engine's to give: a Maintainer's, as is the vault of its token
-                targetUrl: env.targetUrl || null,
-                vaultId: r.rank >= RANK.SmrMaintainer ? env.vaultId || null : null,
-                cloneUrl: env.cloneUrl || null,
-                requiredPipeline: env.requiredPipeline || null,
-                approvalRequired: flag(env.approvalRequired),
-                // who waits for an approval: every deployment, or (the engine's rule) one of a branch no rule protects,
-                // which allowedRefs alone lets deploy
-                approvalFor: flag(env.approvalRequired) ? "every" : "unprotected",
-                dataTypes: env.dataTypes ? String(env.dataTypes).split(",").filter(name => name) : [],
-                allowedRefs: env.allowedRefs || null,
-                hasToken: flag(env.hasToken),
-                lastCommitId: env.lastCommitId || null,
-                lastDeploymentId: env.lastDeploymentId || null,
-                lastDeployAt: env.lastDeployDate || null
-            })),
+            environmentList: [...own, ...inherited],
             canChange: canWrite(r, RANK.SmrMaintainer),
             canDeploy: canWrite(r, RANK.SmrDeveloper) && r.repo.pipelinesEnabled === "Y"
         }
     }
     methods.storeCiEnvironment = p => {
-        const r = maintainer(p)
-        if (r.git.archivedDate) archived()
-        const repositoryId = r.repo.repositoryId
-        const existing = environmentsOf(repositoryId)
+        // a repository's, by its Maintainer; or a top-level group's, by its Owner (DG13)
+        const scope = groupScope(p, true)
+        const r = scope ? null : maintainer(p)
+        if (r?.git.archivedDate) archived()
+        const repositoryId = r ? r.repo.repositoryId : null
+        const existing = scope ? ownerEnvironments(scope.ownerId) : environmentsOf(repositoryId)
         const editing = text(p.environmentId) ? existing.find(env => env.environmentId === p.environmentId) || missing() : null
         const name = given(p.name) && p.name !== "" ? text(p.name) : editing?.name
         if (!ENVIRONMENT_NAME.test(text(name))) invalid("name must be letters, digits, '.', '-' and '_'")
@@ -1074,15 +1108,18 @@ kit => {
             deployFields.vaultId = vaultId
         } else if (given(p.vaultId)) deployFields.vaultId = null
         const store = () => {
-            const out = asCallerMove("store#CiEnvironment", {
-                repositoryId,
+            // a group's with authorization disabled, after its Owner was checked: the engine takes an owner's from the
+            // application alone
+            const out = (scope ? engineMove : asCallerMove)("store#CiEnvironment", {
+                ...(scope ? {ownerId: scope.ownerId} : {repositoryId}),
                 environmentId: editing?.environmentId || null,
                 name,
                 ...(allowedRefs !== undefined ? {allowedRefs: allowedRefs || null} : {}),
                 ...(given(p.approvalRequired) && p.approvalRequired !== "" ? {approvalRequired: flag(p.approvalRequired)} : {}),
                 ...deployFields
             })
-            kit.maintainerAudit(p, "storeCiEnvironment", name)
+            if (scope) audit(p.siteId, null, "group", p.groupId, "storeCiEnvironment", text(name).slice(0, 255), null, null)
+            else kit.maintainerAudit(p, "storeCiEnvironment", name)
             return out
         }
         // what the engine cleared (its cleared, a sentence; none when nothing was) goes back with the save
@@ -1093,6 +1130,13 @@ kit => {
         return receipt(p, "smithy.storeCiEnvironment", () => ({environmentId: store().environmentId || null}))
     }
     methods.deleteCiEnvironment = p => {
+        const scope = groupScope(p, true)
+        if (scope) {
+            if (!ownerEnvironments(scope.ownerId).some(env => env.environmentId === p.environmentId)) missing()
+            engineMove("delete#CiEnvironment", {ownerId: scope.ownerId, environmentId: p.environmentId})
+            audit(p.siteId, null, "group", p.groupId, "deleteCiEnvironment", text(p.environmentId), null, null)
+            return {deleted: true}
+        }
         const r = maintainer(p)
         const repositoryId = r.repo.repositoryId
         if (!environmentsOf(repositoryId).some(env => env.environmentId === p.environmentId)) missing()
@@ -1242,8 +1286,12 @@ kit => {
         const environmentId = text(p.environmentId)
         if (!environment && !environmentId) invalid("environment is required")
         if (environment && !ENVIRONMENT_NAME.test(environment)) invalid("environment names no environment")
-        // an environment of this repository only
-        if (environmentId && !environmentsOf(r.repo.repositoryId).some(env => env.environmentId === environmentId)) missing()
+        // an environment of this repository, or of its top-level group, which the engine finds by the owner (DG13)
+        const owner = ownerOf(r.repo)
+        const groupOwnerId = owner?.kind === "group" ? owner.ownerId : null
+        const known = list => list.some(env => env.environmentId === environmentId)
+        if (environmentId && !known(environmentsOf(r.repo.repositoryId)) && !(groupOwnerId && known(ownerEnvironments(groupOwnerId))))
+            missing()
         const commitId = text(p.commitId)
         if (commitId && !/^[0-9a-f]{40}$/.test(commitId)) invalid("commitId is a full commit id")
         requireMinutes(r)
@@ -1251,7 +1299,10 @@ kit => {
             const {out, problem} = engine("request#GitDeployment", {
                 repositoryId: r.repo.repositoryId,
                 ...(environmentId ? {environmentId} : {environment}),
+                ...(groupOwnerId ? {ownerId: groupOwnerId} : {}),
+                // a tag (refs/tags/...) deploys along branch, the default when empty (DG13)
                 refName: text(p.refName) || null,
+                branch: text(p.branch) || null,
                 commitId: commitId || null
             })
             if (problem != null) deployRefused("request#GitDeployment", problem)

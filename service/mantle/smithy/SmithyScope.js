@@ -350,6 +350,14 @@ function fileUpload(siteId, repositoryId, actorPartyId = me()) {
         return {maxBytes: core.settings(siteId).maxEditBytes}
     })
 }
+/* issueUpload (Dogfood DG12): whether a party may stage a file for the first post of a new issue in a repository: who may
+   file an issue there (a confirmed address, not suspended, not archived). {} when it may, {refusal} for a viewer who may
+   not, null (Not Found) when the party does not view the repository or its issues are off, as createIssue answers. */
+function issueUpload(siteId, repositoryId, actorPartyId = me()) {
+    const upload = fileUpload(siteId, repositoryId, actorPartyId)
+    if (!upload || upload.refusal) return upload
+    return privileged(() => (one(M + "SmithyRepository", {repositoryId}).issuesEnabled === "Y" ? {} : null))
+}
 // ===== DG6: the forum inside Smithy, Report and Hide, the report address (§12.3 to §12.5) =====
 /* The group or the repository a category is bound to, or null. */
 function boundTo(contactListId) {
@@ -478,6 +486,7 @@ function linkCard(link) {
 }
 ;({
     fileUpload,
+    issueUpload,
     ownedScopes,
     recordAccess,
     postAccess,

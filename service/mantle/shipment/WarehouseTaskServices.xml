@@ -363,17 +363,20 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- every content line checked before anything moves -->
             <set field="lines" from="Array.from(contents).map(asset =&gt; ({assetId: asset.assetId, productId: asset.productId,
                     quantity: String(asset.quantityOnHandTotal ?? 0), assetPoolId: asset.assetPoolId,
+                    fromLocationSeqId: asset.locationSeqId || box.locationSeqId || '_NA_',
                     fromStatusId: asset.statusId, statusId: posting.keepHeld(asset, target)}))"/>
             <set field="warnings" from="lines.flatMap(line =&gt; posting.expiryWarnings(line.assetId)
                     .map(warning =&gt; Object.assign({assetId: line.assetId}, warning)))"/>
             <!-- the container's location (Mantle's ContainerAssetLocation moves the contents' location), then each asset
-                through move#Asset at the container, which applies the location type's status -->
+                through move#Asset at the container, which applies the location type's status; it is told where the asset
+                came from, which the container's update has already changed (its message, a move into a pick location) -->
             <service-call name="update#mantle.product.asset.Container" disable-authz="true"
                     in-map="{containerId:containerId, locationSeqId:target.locationSeqId}"/>
             <iterate list="lines" entry="line">
                 <service-call name="mantle.product.AssetServices.move#Asset" disable-authz="true"
                         in-map="{assetId:line.assetId, facilityId:box.facilityId, locationSeqId:target.locationSeqId,
-                            containerId:containerId, assetPoolId:line.assetPoolId, quantity:line.quantity}"/>
+                            containerId:containerId, assetPoolId:line.assetPoolId, quantity:line.quantity,
+                            fromLocationSeqId:line.fromLocationSeqId}"/>
                 <script>posting.recheckReservations(line.assetId)</script>
             </iterate>
             <set field="result" from="posting.complete(begun.op, home.ownerPartyId, 'mantle.product.asset.Container',

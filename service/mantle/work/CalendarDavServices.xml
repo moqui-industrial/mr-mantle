@@ -104,7 +104,7 @@ along with this software (see the LICENSE.md file). If not, see
             UID (universalId, else workEffortId) with .ics, an entity tag over the task and the user's assignment, and the
             collection's ctag. A protected task (People's offboarding and separation tasks, ChecklistStep isProtected, and the
             tasks linked to a confidential case, P21; IronStone People design §12, F22) is left out, so a phone never lists, reads or
-            changes it. A template and a step of managed work (a maintenance work order's, or of a process whose policy guards
+            changes it, and so is a confidential issue's task the user is no Owner of (design-smithy §8.3). A template and a step of managed work (a maintenance work order's, or of a process whose policy guards
             execution) are left out too, and a managed root (a maintenance work order) is listed read only (readOnly): a PUT or
             DELETE of it is refused (403) before anything changes, and its status changes only through its own lifecycle (IronStone
             Maintenance design §13.3; impl-maintenance P3, F63).</description>
@@ -136,8 +136,11 @@ along with this software (see the LICENSE.md file). If not, see
             // a template and the steps of managed work are left out, and a managed root is read only (impl-maintenance P3, F63)
             const managed = new Set(tasks.length ? ec.resource.script('component://mr-mantle/service/mantle/work/WorkProcesses.js')
                     .managedIds(tasks.map((task) => task.workEffortId)) : [])
+            // a confidential issue's task is its repository's Owners' alone, whatever party row the user holds (design-smithy §8.3)
+            const hiddenIds = new Set(tasks.length ? Array.from(ec.service.sync().name('mantle.smithy.SmithyIssueServices.get#HiddenTaskIds')
+                    .parameters({userId: ec.user.userId, workEffortIdList: tasks.map((task) => task.workEffortId)}).disableAuthz().call()?.workEffortIdList || []) : [])
             for (const task of tasks) {
-                if (protectedIds.has(task.workEffortId)) continue
+                if (protectedIds.has(task.workEffortId) || hiddenIds.has(task.workEffortId)) continue
                 if (task.isTemplate === 'Y') continue
                 const isRoot = !task.rootWorkEffortId || task.rootWorkEffortId === task.workEffortId
                 if (managed.has(task.workEffortId) && !isRoot) continue

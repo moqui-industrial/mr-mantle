@@ -148,8 +148,9 @@ feature(
 
 feature("Fixes #1 completes this repository's issue, #2 links, and what the reader may not see is a count", {
     when() {
-        // names issue 1 to complete, issue 2, the confidential issue 3 and an internal task; a '<' is text
-        const commitId = lib.commit(ids.repositoryId, `Fixes #1 when a < b\n\nSee #2. Closes #3 and ${ids.sibling}.`, {
+        // names issue 1 to complete, issue 2 (by its task's key too), the confidential issue 3 and an internal task; a '<' is text
+        const key = lib.row("mantle.smithy.SmithyIssue", {repositoryId: ids.repositoryId, issueNumber: 2}).workEffortId
+        const commitId = lib.commit(ids.repositoryId, `Fixes #1 when a < b\n\nSee #2 (${key}). Closes #3 and ${ids.sibling}.`, {
             "a.txt": "a\n"
         })
         lib.settle(ids.repositoryId)
@@ -157,6 +158,7 @@ feature("Fixes #1 completes this repository's issue, #2 links, and what the read
         const page = username => lib.op(username, SITE, "getCommit", {repositoryId: ids.repositoryId, commitId})
         return {
             commitId,
+            key,
             fixed: read(ids.repositoryId),
             linked: issue(null, 2).issue,
             elsewhere: read(ids.other),
@@ -165,7 +167,7 @@ feature("Fixes #1 completes this repository's issue, #2 links, and what the read
             owner: page("SIP_OWNER")
         }
     },
-    then({commitId, fixed, linked, elsewhere, confidential, stranger, owner}) {
+    then({commitId, key, fixed, linked, elsewhere, confidential, stranger, owner}) {
         fixed.state == "closed"
         fixed.stateReason == "completed"
         fixed.linkedCommits.map(link => link.commitId) == [commitId]
@@ -179,6 +181,9 @@ feature("Fixes #1 completes this repository's issue, #2 links, and what the read
         stranger.commit.issueNumbers == [1, 2]
         stranger.linkedIssues.map(row => row.title) == ["Shown", "Linked"]
         stranger.hiddenItemCount == 2
+        // DG12: a Reporter gets the key of an issue the message names by its key (the page links it); a key is not public
+        owner.linkedIssues.find(row => row.issueNumber == 2).key == key
+        stranger.linkedIssues.map(row => row.key || "") == ["", ""]
         owner.commit.issueNumbers == [1, 2, 3]
         owner.hiddenItemCount == 1
     }

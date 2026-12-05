@@ -16,7 +16,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="get" noun="MyTasks">
         <description>The current user's open tasks (assigned to their party, not complete, closed or cancelled), by priority:
-            what a developer's tools show as "my tasks", such as Dev AIDE's task panel on another instance.</description>
+            what a developer's tools show as "my tasks", such as Dev AIDE's task panel on another instance. A protected People task
+            and a confidential issue's task the user is no Owner of (design-smithy §8.3) are left out.</description>
         <in-parameters>
             <parameter name="rootWorkEffortId"><description>Only this project's tasks</description></parameter>
             <parameter name="pageSize" type="Integer" default="200"/>
@@ -45,8 +46,12 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- (P21: a task linked to a confidential case too, PeopleCases.js protectedTaskIds) -->
             <set field="protectedIds" from="assignedList.length ? ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js')
                     .protectedTaskIds(Array.from(assignedList).map((row) => row.workEffortId)) : []"/>
+            <!-- a confidential issue's task is its repository's Owners' alone, whatever party row the user holds (design-smithy §8.3) -->
+            <set field="hiddenIds" from="assignedList.length ? Array.from(ec.service.sync().name('mantle.smithy.SmithyIssueServices.get#HiddenTaskIds')
+                    .parameters({userId: ec.user.userId, workEffortIdList: Array.from(assignedList).map((row) => row.workEffortId)})
+                    .disableAuthz().call()?.workEffortIdList || []) : []"/>
             <iterate list="assignedList" entry="assigned">
-                <if condition="protectedIds.includes(assigned.workEffortId)"><continue/></if>
+                <if condition="protectedIds.includes(assigned.workEffortId) || hiddenIds.includes(assigned.workEffortId)"><continue/></if>
                 <if condition="taskList.some((task) => task.workEffortId == assigned.workEffortId)"><continue/></if>
                 <if condition="assigned.rootWorkEffortId &amp;&amp; projectNames[assigned.rootWorkEffortId] == null">
                     <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="project">
@@ -1280,7 +1285,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="notify" noun="TaskAssigned">
         <description>Tells the users of a party newly assigned to a task of a project (WorkEffortParty Assignee, not by
             themselves) on the topic WorkItemAssigned: workEffortId, workEffortName, rootWorkEffortId, projectName, assignedByName,
-            and the task as the record (the app's record link opens it). Run by the WorkEffortParty rule of WorkEffort.secas.xml;
+            and the task as the record (the app's record link opens it); of a confidential issue's task, only the users who are
+            Owners of its repository (design-smithy §8.3). Run by the WorkEffortParty rule of WorkEffort.secas.xml;
             a failure is logged, not the assignment's. A task of People's lifecycle work (its root's process policy People's, WppPeopleChecklist) goes to
             mantle.humanres.PeopleServices.notify#PeopleTaskAssigned instead, whose title names nothing private. Managed work (a
             maintenance work order's steps) is not told here: Maintenance tells its assignees on MaintenanceWork.</description>
@@ -1302,8 +1308,11 @@ along with this software (see the LICENSE.md file). If not, see
                             .parameters({workEffortId: workEffortId, partyId: partyId}).disableAuthz().call()
                     return
                 }
+                // a confidential issue's task is told only to the users who may see it, its repository's Owners (design-smithy §8.3)
+                const hiddenFrom = (userId) => Array.from(ec.service.sync().name('mantle.smithy.SmithyIssueServices.get#HiddenTaskIds')
+                        .parameters({userId: userId, workEffortIdList: [workEffortId]}).disableAuthz().call()?.workEffortIdList || []).length > 0
                 const userIds = Array.from(ec.entity.find('moqui.security.UserAccount').condition('partyId', partyId).selectField('userId')
-                        .disableAuthz().list()).map((account) => account.userId).filter((userId) => userId !== ec.user.userId)
+                        .disableAuthz().list()).map((account) => account.userId).filter((userId) => userId !== ec.user.userId && !hiddenFrom(userId))
                 if (!userIds.length) return
                 const project = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', task.rootWorkEffortId).one()
                 const me = ec.user.userAccount?.partyId ? ec.entity.find('mantle.party.PartyDetail').condition('partyId', ec.user.userAccount.partyId).one() : null

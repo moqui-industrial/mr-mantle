@@ -4,7 +4,8 @@
 // author finds none of it; the native flow (start only with the approval of the current revision, completion refused with its
 // pending work, cancellation); every write at the revision read; the organization's successor mirrored, refused once it has costs;
 // a link to another organization's record refused; a cost manual or one Accounting line, never both, a line counted once and within
-// its amount, read with Accounting's own permission and masked without it, corrected by reversal; duplication; the policy at the
+// its amount, read with Accounting's own permission and masked without it, corrected by reversal; duplication; a one-day campaign
+// saved and approved; the policy at the
 // revision read and the vocabulary; the lifecycle participant's moves. Standalone: spec-local organizations, users and records.
 // Run: ./moq test mr-mantle --spec Campaigns
 const lib = ec.resource.script("component://mr-mantle/test/marketing/MarketingSpecLib.js")
@@ -237,6 +238,33 @@ feature(
         }
     }
 )
+
+// MKT-UI-002: a campaign's Through day is its last, so a one-day campaign's From and Through are the same day
+feature("a one-day campaign, From and Through the same day, is saved and approved; one that ends before its start is refused", {
+    when() {
+        const day = days => ec.l10n.format(new Date(Date.now() + days * 86400000), "yyyy-MM-dd")
+        const id = campaign(users.author, orgA, {campaignName: "One day", fromDate: day(2), thruDate: day(2)})
+        const requested = as(users.author, C + "request#MarketingApproval", {targetId: id})
+        const decided = as(users.approver, C + "decide#MarketingApproval", {
+            targetId: id,
+            targetRevision: revisionOf(id).targetRevision,
+            decision: "approve"
+        })
+        const backwards = as(users.author, C + "create#Campaign", {
+            organizationPartyId: orgA,
+            campaignName: "Backwards",
+            fromDate: day(3),
+            thruDate: day(2),
+            costUomId: "USD"
+        })
+        return {requested, decided, approved: revisionOf(id).row, backwards}
+    },
+    then({requested, decided, approved, backwards}) {
+        requested.refusal == "" && decided.refusal == ""
+        approved.statusId == "MKTG_CAMP_APPROVED"
+        backwards.refusal.includes("DATES_INVALID")
+    }
+})
 
 feature("the organization's successor is mirrored to organizationPartyId; a link of another organization's record is refused", {
     when() {

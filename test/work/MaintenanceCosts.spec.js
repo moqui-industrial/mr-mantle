@@ -363,6 +363,8 @@ feature(
             read.sourceList.filter(row => row.component == "outside").length == 1
             read.sourceList.find(row => row.component == "outside").sourceType == "bill"
             read.sourceList.find(row => row.sourceType == "return").amount.compare(-20) == 0
+            // each part's issue and return names its stock, whose ledger shows it (MNT-UI-002)
+            read.sourceList.filter(row => row.component == "parts").every(row => !!row.assetId)
             read.estimate != null
             report.workOrderCount >= 1
             report.totalList.find(row => row.currencyUomId == "USD").total.compare(160) == 0

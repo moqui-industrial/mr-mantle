@@ -85,7 +85,7 @@ function rules(to, from, admitted, options = {}) {
         liveRegistrations: !!options.claimRegistration && admitted.by === "system"
     })
     if (admitted.by === "sales") {
-        // the merged party's orders, invoices and payments with an internal organization outside the Sales merger's scope
+        // the merged party's orders, returns, invoices and payments with an internal organization outside the Sales merger's scope
         // (read without the caller's filters, as merge#Parties moves them)
         const sales = salesAccess()
         const others = counterparties(from.partyId).filter(
@@ -94,7 +94,7 @@ function rules(to, from, admitted, options = {}) {
         if (others.length)
             denied(
                 "DEPENDENCY_UNAVAILABLE",
-                "Party " + from.partyId + " has orders, invoices or payments you may not see and is not merged"
+                "Party " + from.partyId + " has orders, returns, invoices or payments you may not see and is not merged"
             )
     }
 }
@@ -113,12 +113,14 @@ const distinctOf = (entityName, conditions, field) =>
 function isInternal(partyId) {
     return !!unfiltered("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"}).one()
 }
-// The other parties of the party's orders (OrderPart vendor and customer), invoices and payments.
+// The other parties of the party's orders, returns, invoices and payments.
 function counterparties(partyId) {
     const ids = new Set()
     for (const [entityName, mine, other] of [
         ["mantle.order.OrderPart", "customerPartyId", "vendorPartyId"],
         ["mantle.order.OrderPart", "vendorPartyId", "customerPartyId"],
+        ["mantle.order.return.ReturnHeader", "customerPartyId", "vendorPartyId"],
+        ["mantle.order.return.ReturnHeader", "vendorPartyId", "customerPartyId"],
         ["mantle.account.invoice.Invoice", "toPartyId", "fromPartyId"],
         ["mantle.account.invoice.Invoice", "fromPartyId", "toPartyId"],
         ["mantle.account.payment.Payment", "toPartyId", "fromPartyId"],

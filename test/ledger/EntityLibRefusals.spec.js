@@ -156,7 +156,7 @@ feature("PASS's envelope answers a refusal with no kind of its own as a Conflict
     },
 })
 
-feature("the mark errorsError() throws with makes a sign-in refusal a refusal, never the framework's authorization failure", {
+feature("the mark errorsError() throws with makes a sign-in refusal a refusal that keeps its kind, never the framework's authorization failure", {
     allowMessageErrors: true,
     when() {
         ec.message.addError("Sign in first", "authenticationRequired")
@@ -165,6 +165,8 @@ feature("the mark errorsError() throws with makes a sign-in refusal a refusal, n
         return { mark }
     },
     then({ mark }) {
-        mark.moquiRefusal === true && mark.moquiErrorKind == null
+        // the framework's own denial is told by its denied artifact (mr-moqui MD5-5), which an app's refusal never
+        // carries: the sign-in kind is kept, so a caller answers it with a 401
+        mark.moquiRefusal === true && mark.moquiErrorKind == "AuthenticationRequired" && mark.moquiDenied == null
     },
 })

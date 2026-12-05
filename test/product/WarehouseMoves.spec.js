@@ -398,9 +398,12 @@ feature("a container moves with all its contents or not at all", {
         const refused = as("whm_mover", () =>
             invoke(T + "move#Container", {operationKey: key(), containerId: "WHM_HELD_TOTE", toLocationSeqId: "PICK1"})
         )
-        const moved = as("whm_mover", () =>
-            invoke(T + "move#Container", {operationKey: key(), containerId: "WHM_TOTE", toLocationSeqId: "PICK1"})
-        )
+        // each content's message names the place it left, which the container's own update has already changed (WH-UI-002)
+        const moved = as("whm_mover", () => {
+            ec.message.clearAll()
+            const out = invoke(T + "move#Container", {operationKey: key(), containerId: "WHM_TOTE", toLocationSeqId: "PICK1"})
+            return Object.assign(out, {notes: Array.from(ec.message.messages).filter(text => text.startsWith("Moved "))})
+        })
         return {
             refused,
             moved,
@@ -420,6 +423,49 @@ feature("a container moves with all its contents or not at all", {
         contents.length >= 2
         contents.every(row => row.locationSeqId == "PICK1" && row.statusId == "AstAvailable")
         moved.result.assets.length == contents.length
+        moved.notes.length == contents.length
+        moved.notes.every(text => text.includes(" from BULK1 ") && text.includes(" PICK1 "))
+    }
+})
+
+feature("move#Asset ignores a from place a container did not carry it from; a container with no place moves from no location", {
+    when() {
+        ec.artifactExecution.disableAuthz()
+        const notes = action => {
+            ec.message.clearAll()
+            const out = action()
+            return Object.assign(out, {notes: Array.from(ec.message.messages).filter(text => text.startsWith("Moved "))})
+        }
+        // a caller's fromLocationSeqId for an asset in no container is not trusted: the message names where it was
+        const loose = receive("WHM_BOX", 1, "BULK1")
+        const spoofed = notes(() =>
+            invoke("mantle.product.AssetServices.move#Asset", {
+                assetId: loose,
+                locationSeqId: "PICK1",
+                fromLocationSeqId: "PICK1"
+            })
+        )
+        // a tote with no location, its stock with none either
+        call("create#mantle.product.asset.Container", {containerId: "WHM_NOLOC_TOTE", facilityId: facility})
+        const unplaced = receive("WHM_BOX", 1, null)
+        call("update#mantle.product.asset.Asset", {assetId: unplaced, containerId: "WHM_NOLOC_TOTE"})
+        ec.artifactExecution.enableAuthz()
+        const moved = as("whm_mover", () =>
+            notes(() =>
+                invoke(T + "move#Container", {operationKey: key(), containerId: "WHM_NOLOC_TOTE", toLocationSeqId: "PICK1"})
+            )
+        )
+        return {spoofed, moved, looseAsset: asset(loose), unplacedAsset: asset(unplaced)}
+    },
+    then({spoofed, moved, looseAsset, unplacedAsset}) {
+        spoofed.error == ""
+        looseAsset.locationSeqId == "PICK1"
+        spoofed.notes.length == 1
+        spoofed.notes[0].includes(" from BULK1 ")
+        moved.error == ""
+        unplacedAsset.locationSeqId == "PICK1"
+        moved.notes.length == 1
+        moved.notes[0].includes(" from no location ")
     }
 })
 

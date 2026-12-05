@@ -105,11 +105,13 @@ feature("the write check refuses a Smithy repository's writes and names Smithy's
             retry: hook("check#RestWrite", {repositoryId: ids.repositoryId, operation: "job.retry"}),
             comment: hook("check#RestWrite", {repositoryId: ids.repositoryId, operation: "mergeRequest.comment"}),
             resolve: hook("check#RestWrite", {repositoryId: ids.repositoryId, operation: "mergeRequest.resolveThread"}),
+            // DG13: a deployment's request through the framework's REST
+            deploy: hook("check#RestWrite", {repositoryId: ids.repositoryId, operation: "deployment.request"}),
             read: hook("check#RestWrite", {repositoryId: ids.repositoryId, operation: "read"}),
             other: hook("check#RestWrite", {repositoryId: "SDA_NOT_SMITHY", operation: "ref.create"})
         }
     },
-    then({write, status, rerun, retry, comment, resolve, read, other}) {
+    then({write, status, rerun, retry, comment, resolve, deploy, read, other}) {
         rerun.allowed == false
         rerun.message.includes("rerunPipelineRun")
         retry.allowed == false
@@ -118,6 +120,8 @@ feature("the write check refuses a Smithy repository's writes and names Smithy's
         comment.message.includes("createReviewComment")
         resolve.allowed == false
         resolve.message.includes("resolveReviewThread")
+        deploy.allowed == false
+        deploy.message.includes("requestDeploy")
         // an outside CI's status goes through the framework (its push right and reserved contexts decide)
         status.allowed == true
         write.allowed == false

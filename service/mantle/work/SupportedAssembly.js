@@ -155,23 +155,25 @@ function plan(userScope, p, lock = false) {
                 quantity: text(portion.quantity),
                 componentQuantity: text(per),
                 unitCost: financial && source?.acquireCost != null ? String(source.acquireCost) : null,
-                value: financial && source?.acquireCost != null ? text(portion.quantity.multiply(source.acquireCost)) : null
+                value: financial && source?.acquireCost != null ? text(portion.quantity.multiply(source.acquireCost)) : null,
+                // the currency of the value: the issued stock's cost currency, else its owner's
+                currencyUomId:
+                    financial && source?.acquireCost != null ? source.acquireCostUomId || flags.baseCurrencyUomId || null : null
             })
         }
     }
     // the kits were received at their components' cost (kitCostFromComponents): the slices must carry that value exactly
     const kitValue = asset.acquireCost == null ? null : quantity.multiply(asset.acquireCost)
-    if (kitValue != null && (!valued || sliceValue.compare(kitValue) !== 0))
+    if (kitValue != null && (!valued || sliceValue.compare(kitValue) !== 0)) {
+        const detail = financial
+            ? "The " + text(quantity) + " kits were received at " + text(kitValue) +
+              " while the newest component issues they would return carry " + (valued ? text(sliceValue) : "no cost")
+            : "The kit and the newest component issues do not have matching costs"
         denied(
             "COST_SLICE_MISMATCH",
-            "The " +
-                text(quantity) +
-                " kits were received at " +
-                text(kitValue) +
-                " while the newest component issues they would return carry " +
-                (valued ? text(sliceValue) : "no cost") +
-                "; reverse the newest kits of the work effort first, all of a batch whose cost was split"
+            detail + "; reverse the newest kits of the work effort first, all of a batch whose cost was split"
         )
+    }
     const previewKey = lib.hash({
         assetId: asset.assetId,
         onHand: text(onHand),
@@ -195,6 +197,12 @@ function plan(userScope, p, lock = false) {
             kitsReceived: text(kits),
             kitValue: financial && kitValue != null ? text(kitValue) : null,
             sliceValue: financial && valued ? text(sliceValue) : null,
+            // the currency of the kit's and the components' values: the kit's cost currency, else its components', else
+            // its owner's
+            currencyUomId:
+                financial && kitValue != null
+                    ? asset.acquireCostUomId || sliceRows.find(row => row.currencyUomId)?.currencyUomId || null
+                    : null,
             componentRows: sliceRows,
             previewKey
         }

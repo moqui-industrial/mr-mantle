@@ -4185,6 +4185,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="organizationPartyId"/>
+            <parameter name="copyOnly" type="Boolean" default="false"><description>Send a copy of a finalized, sent or
+                paid invoice without changing its accounting state. Reuse the latest issued invoice PDF when present.</description></parameter>
             <parameter name="lastUpdatedStamp" type="Timestamp"/>
             <parameter name="sourceVersion"/>
             <parameter name="operationKey" required="true"/>
@@ -4232,8 +4234,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!scope.receivable">
                 <return error="true" message="INVOICE_DIRECTION_INVALID: Only a customer invoice is sent here"/></if>
             <set field="draftStatuses" from="['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived']"/>
-            <if condition="!draftStatuses.concat(['InvoiceApproved', 'InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked'])
-                    .includes(scope.invoice.statusId)">
+            <set field="sendStatuses" from="copyOnly ? ['InvoiceFinalized', 'InvoiceSent', 'InvoicePmtRecvd']
+                : draftStatuses.concat(['InvoiceApproved', 'InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked'])"/>
+            <if condition="!sendStatuses.includes(scope.invoice.statusId)">
                 <return error="true" message="INVOICE_SEND_STATE_INVALID: This invoice cannot be sent now"/></if>
 
             <if condition="toAddresses"><then>
@@ -4255,7 +4258,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="request" from="{invoiceId:invoiceId, recipients:recipientList, note:note || null, subject:subject || null,
                 emailTemplateId:emailTemplateId, printLocation:printLocation || null,
                 attachmentContentIdList:Array.from(attachmentContentIdList ?? []).map(String).sort(),
-                attachmentVersions:attachmentVersions ?? {}, ...(projectBilling ? {projectBilling:true} : {})}"/>
+                attachmentVersions:attachmentVersions ?? {}, ...(copyOnly ? {copyOnly:true} : {}), ...(projectBilling ? {projectBilling:true} : {})}"/>
             <set field="replay" from="ec.resource.script(workflow).execute('replay', {operationKey:operationKey,
                 operationType:'InvoiceSend', organizationPartyId:scope.organizationPartyId, request:request})"/>
             <if condition="replay.previous">
@@ -4301,17 +4304,43 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="pdfFileName" from="'Invoice-' + invoiceId + '.pdf'"/>
             <set field="pdfLocation" from="'dbresource://mantle/content/invoice-issued/' + invoiceId + '/' + issueKey + '/' +
                 pdfFileName"/>
-            <set field="pdfBytes" from="ec.resource.xslFoTransform(printHtml, null, null, 'application/pdf')"/>
             <entity-find entity-name="mantle.account.invoice.InvoiceContent" list="issuedList" limit="1" disable-authz="true">
-                <econdition field-name="contentLocation" from="pdfLocation"/></entity-find>
-            <if condition="issuedList.length"><then>
+                <econdition field-name="invoiceId"/>
+                <econdition field-name="contentLocation" from="pdfLocation" ignore="copyOnly"/>
+                <econdition field-name="isImmutable" value="Y" ignore="!copyOnly"/>
+                <econdition field-name="contentTypeEnumId" value="IctInvoiceDocument" ignore="!copyOnly"/>
+                <econdition field-name="description" from="'Issued invoice ' + invoiceId" ignore="!copyOnly"/>
+                <econdition field-name="contentLocation" operator="like"
+                        from="'dbresource://mantle/content/invoice-issued/' + invoiceId + '/%/' + pdfFileName" ignore="!copyOnly"/>
+                <order-by field-name="-contentDate"/><order-by field-name="-invoiceContentId"/>
+            </entity-find>
+            <if condition="copyOnly &amp;&amp; issuedList.length"><then>
                 <set field="invoiceContentId" from="issuedList[0].invoiceContentId"/>
+                <script>
+                    const stream = ec.resource.getLocationReference(issuedList[0].contentLocation).getInputStream()
+                    try { pdfBytes = stream.readAllBytes() } finally { stream.close() }
+                </script>
+                <!-- The print fingerprint belongs to the actual preserved issue, which may predate settlement. -->
+                <entity-find entity-name="mantle.ledger.transaction.PostingOperation" list="issueOperations" limit="1" disable-authz="true">
+                    <econdition field-name="operationType" value="InvoiceSend"/>
+                    <econdition field-name="organizationPartyId" from="scope.organizationPartyId"/>
+                    <econdition field-name="resultEntityName" value="mantle.account.invoice.InvoiceContent"/>
+                    <econdition field-name="resultId" from="invoiceContentId"/>
+                    <order-by field-name="completedDate"/>
+                </entity-find>
+                <set field="contentHash" from="issueOperations.length ? JSON.parse(issueOperations[0].resultJson).contentHash
+                    : ec.user.singleUseCodeHash(StringUtilities.base64Encode(pdfBytes))"/>
             </then><else>
-                <script>ec.resource.getLocationReference(pdfLocation).putBytes(pdfBytes)</script>
-                <service-call name="create#mantle.account.invoice.InvoiceContent" out-map="issuedContent" disable-authz="true"
-                        in-map="{invoiceId:invoiceId, contentLocation:pdfLocation, contentTypeEnumId:'IctInvoiceDocument',
-                            description:'Issued invoice ' + invoiceId, isImmutable:'Y'}"/>
-                <set field="invoiceContentId" from="issuedContent.invoiceContentId"/>
+                <set field="pdfBytes" from="ec.resource.xslFoTransform(printHtml, null, null, 'application/pdf')"/>
+                <if condition="issuedList.length"><then>
+                    <set field="invoiceContentId" from="issuedList[0].invoiceContentId"/>
+                </then><else>
+                    <script>ec.resource.getLocationReference(pdfLocation).putBytes(pdfBytes)</script>
+                    <service-call name="create#mantle.account.invoice.InvoiceContent" out-map="issuedContent" disable-authz="true"
+                            in-map="{invoiceId:invoiceId, contentLocation:pdfLocation, contentTypeEnumId:'IctInvoiceDocument',
+                                description:'Issued invoice ' + invoiceId, isImmutable:'Y'}"/>
+                    <set field="invoiceContentId" from="issuedContent.invoiceContentId"/>
+                </else></if>
             </else></if>
             <set field="attachments" value="component://mr-mantle/service/mantle/account/InvoiceAttachments.js"/>
             <set field="frozen" from="ec.resource.script(attachments).execute('freeze', {invoiceId:invoiceId, issueKey:issueKey,
@@ -4330,7 +4359,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script><![CDATA[
                 payUrl = null
                 try {
-                    const access = ec.service.sync().name('mantle.account.PortalServices.issue#InvoiceAccess')
+                    const access = scope.invoice.statusId === 'InvoicePmtRecvd' ? null : ec.service.sync().name('mantle.account.PortalServices.issue#InvoiceAccess')
                         .parameters({input:{invoiceId}}).call()?.result
                     if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                     payUrl = access?.issued ? access.url : null
@@ -4373,7 +4402,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="failureCount" from="recipientResults.length - successCount"/>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="sent" disable-authz="true"/>
             <set field="statusId" from="sent.statusId"/>
-            <if condition="successCount &amp;&amp; statusId == 'InvoiceFinalized'">
+            <if condition="!copyOnly &amp;&amp; successCount &amp;&amp; statusId == 'InvoiceFinalized'">
                 <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoiceSent'}"
                         disable-authz="true"/>
                 <set field="statusId" value="InvoiceSent"/>

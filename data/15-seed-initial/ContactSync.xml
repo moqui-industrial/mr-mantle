@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- CC0 1.0 Universal plus Grant of Patent License. See LICENSE.md. -->
 <entity-facade-xml type="seed-initial">
-    <!-- A change to a contact book wakes the phones that sync it (mr-moqui plans/Comms-Messaging2.md §4, "A server change within a
+    <!-- A change to a contact book wakes the phones that sync it (mr-moqui plans/archive/Comms-Messaging2.md §4, "A server change within a
         minute"): this real-time feed delivers its documents after commit to mantle.party.ContactDavServices.push#ContactChanges,
         and a record gone to push#ContactDeletes, which push contactsChanged to the books' sync devices. No search index takes
         them.

@@ -296,6 +296,8 @@ function sourcesOf(roots, p, options = {}) {
                 sourceType: "issue",
                 sourceTypeText: "Part issued",
                 sourceId: row.assetIssuanceId,
+                // the stock the part came from, whose ledger holds the issue
+                assetId: row.assetId,
                 workEffortId: rootId,
                 stepName: stepName(row.workEffortId),
                 date: row.issuedDate,
@@ -321,6 +323,8 @@ function sourcesOf(roots, p, options = {}) {
                 sourceType: "return",
                 sourceTypeText: "Part returned",
                 sourceId: row.assetReceiptId,
+                // the stock the part went back to, whose ledger holds the return
+                assetId: row.assetId || issuance.assetId,
                 workEffortId: rootId,
                 stepName: stepName(issuance.workEffortId),
                 date: row.receivedDate,

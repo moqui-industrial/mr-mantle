@@ -76,7 +76,11 @@ const SMITHY_OPERATIONS = {
     "pipeline.rerun": "rerunPipelineRun",
     "pipeline.cancel": "cancelPipelineRun",
     "pipeline.approve": "approvePipelineRun",
-    "job.retry": "retryJobRun"
+    "job.retry": "retryJobRun",
+    // DG13: the deployments' writes of the framework's REST
+    "deployment.request": "requestDeploy",
+    "deployment.decide": "decideDeploy",
+    "deployment.cancel": "cancelDeploy"
 }
 
 /* The site whose Smithy a client of this server reaches: the site of the host the request came to, else of this server's

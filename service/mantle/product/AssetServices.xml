@@ -3469,6 +3469,11 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="forceNewAsset" type="Boolean" default="false">
                 <description>If true create a new Asset record for the move rather than updating the existing Asset record even if moving full quantity on hand to the same facility.</description></parameter>
             <parameter name="moveAssetReservationId"/>
+            <parameter name="fromLocationSeqId"><description>The location the asset is moved from when its container has
+                already carried it to the new one (move#Container, through ContainerAssetLocation), _NA_ when it had none: the
+                move's message and its reservations into a pick location read it instead of the asset's location. Ignored
+                unless the asset is in the container named and already at the location named, as the container's move leaves
+                it.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="newAssetId"><description>The asset the moved quantity is in: a new or matching asset for a part,
@@ -3492,7 +3497,21 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-update value-field="asset"/>
             </if>
 
-            <set field="facLoc" from="asset.location"/>
+            <!-- the place it came from: a container's move has carried it already (it is in that container at the new place),
+                else where it is; a caller's fromLocationSeqId is not trusted otherwise -->
+            <set field="carried" from="!!fromLocationSeqId &amp;&amp; !!containerId &amp;&amp; asset.containerId == containerId &amp;&amp;
+                    !!locationSeqId &amp;&amp; asset.locationSeqId == locationSeqId"/>
+            <if condition="carried"><then>
+                <set field="facLoc" from="null"/>
+                <if condition="fromLocationSeqId != '_NA_'">
+                    <entity-find-one entity-name="mantle.facility.FacilityLocation" value-field="facLoc">
+                        <field-map field-name="facilityId" from="asset.facilityId"/>
+                        <field-map field-name="locationSeqId" from="fromLocationSeqId"/>
+                    </entity-find-one>
+                </if>
+            </then><else>
+                <set field="facLoc" from="asset.location"/>
+            </else></if>
             <if condition="!locationSeqId">
                 <entity-find-one entity-name="mantle.facility.Facility" value-field="facility"><field-map field-name="facilityId"/></entity-find-one>
                 <if condition="facility?.assetInventoryLocRequire == 'Y' &amp;&amp; asset.assetTypeEnumId == 'AstTpInventory'">
@@ -3640,7 +3659,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <set field="newFacLoc" from="newAsset.location"/>
-            <message>Moved ${quantity?.toString()} from Asset ${ec.resource.expand('AssetNameTemplate', '', asset)} from ${ec.resource.expand('FacilityLocationNameTemplate', '', facLoc||{})} to Asset ${newAssetId || asset.assetId} ${ec.resource.expand('FacilityLocationNameTemplate', '', newFacLoc||{})}${container ? ' in container ' + (container.serialNumber || container.description || containerId) : ''}.</message>
+            <message>Moved ${quantity?.toString()} from Asset ${ec.resource.expand('AssetNameTemplate', '', asset)} from ${facLoc ? ec.resource.expand('FacilityLocationNameTemplate', '', facLoc) : 'no location'} to Asset ${newAssetId || asset.assetId} ${ec.resource.expand('FacilityLocationNameTemplate', '', newFacLoc||{})}${container ? ' in container ' + (container.serialNumber || container.description || containerId) : ''}.</message>
         </actions>
     </service>
 

@@ -638,3 +638,28 @@ feature("another repository's deployment and environment are Not Found through t
         row.statusId == "waiting-approval"
     }
 })
+
+feature("a top-level group's environments are its Owner's, listed by its repositories as theirs to deploy to (DG13)", {
+    when() {
+        const forGroup = (username, operation, input = {}) => op(username, operation, {repositoryId: null, groupId: ids.groupId, ...input})
+        const fields = {name: "stage", targetUrl: "https://stage.example.com", requiredPipeline: "deploy", allowedRefs: "main"}
+        const byMaintainer = forGroup("SDP_MAINT", "storeCiEnvironment", {...fields, operationId: "sdp-group-env-0"})
+        const stored = forGroup("SDP_OWNER", "storeCiEnvironment", {...fields, operationId: "sdp-group-env-1"})
+        const groupList = forGroup("SDP_OWNER", "findCiEnvironments")
+        const repositoryList = op("SDP_DEV", "findCiEnvironments")
+        // asked by name, the group's is found by its owner; the engine then wants its token, which no vault holds yet
+        const asked = op("SDP_DEV", "requestDeploy", {environment: "stage", operationId: "sdp-group-deploy-1"})
+        const byId = op("SDP_DEV", "requestDeploy", {environmentId: stored.environmentId, operationId: "sdp-group-deploy-2"})
+        const gone = forGroup("SDP_OWNER", "deleteCiEnvironment", {environmentId: stored.environmentId})
+        return {byMaintainer, stored, groupList, repositoryList, asked, byId, gone}
+    },
+    then({byMaintainer, stored, groupList, repositoryList, asked, byId, gone}) {
+        byMaintainer.reason == "accessDenied"
+        stored.environmentId != null
+        groupList.environmentList.map(env => env.name) == ["stage"]
+        repositoryList.environmentList.filter(env => env.inherited).map(env => [env.name, env.groupPath]) == [["stage", "sdpgroup"]]
+        asked.message.includes("no vault holding the target's token")
+        byId.message.includes("no vault holding the target's token")
+        gone.deleted == true
+    }
+})

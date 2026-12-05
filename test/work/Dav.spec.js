@@ -236,7 +236,97 @@ feature("a phone's new card is a personal contact in the book; a changed card re
     },
 })
 
-// mr-moqui plans/Comms-Messaging2.md §4, PHOTO: a card's PHOTO is the contact's face image, served as its card.png; the photo served
+// mr-moqui plans/archive/Comms-Messaging2.md §4: a card's ORG and TITLE (a phone's company and job title) are the person's PrtContact
+// relationship, which the card's own export reads back: a new title (the company named in another case) changes it, another
+// company ends it for a new one, no company ends it; each changes the card's tag. An employee relationship to the company is
+// never changed: a title it lacks goes on a PrtContact beside it, and its own title ends that one. Only the relationship the card
+// carried follows it: a contact of another organization stays when a card changes its phone, and becomes the newest when
+// a card names it, with its other relationships kept. A card stored otherwise than sent (its company in the stored case, the
+// next organization once it left out its ORG) is answered with no ETag, so the phone fetches it, and a PUT of that changes
+// nothing
+feature("a card's company and title: a new title, another company ending the old relationship, none ending it; each a new tag", {
+    when() {
+        const cf = ec.entity.conditionFactory
+        const path = `/dav/addressbooks/dv.ana/${s.bookId}/phone-card-org.vcf`
+        const put = (previous, lines) => dav("PUT", path, vcard("phone-card-org", "Lee", "Worker", lines),
+                previous && etagOf(previous) ? { "If-Match": etagOf(previous) } : {})
+        const created = put(null, ["ORG:Dav Spec Widgets", "TITLE:Engineer"])
+        const partyId = ec.entity.find("mantle.party.contact.ContactBookParty").condition("contactBookId", s.bookId)
+                .condition("davName", "phone-card-org.vcf").one().partyId
+        const rels = (current) => Array.from(ec.entity.find("mantle.party.PartyRelationship").condition("fromPartyId", partyId)
+                .condition("relationshipTypeEnumId", "PrtContact").orderBy("fromDate").list())
+                .filter((rel) => !current || rel.thruDate == null).map((rel) => `${ec.entity.find("mantle.party.Organization").condition("partyId", rel.toPartyId)
+                .one().organizationName}:${rel.relationshipName ?? ""}`)
+        const first = rels(true)
+        const titled = put(created, ["ORG:dav spec widgets", "TITLE:Lead Engineer"])
+        const retitled = rels(true)
+        const moved = put(titled, ["ORG:Dav Spec Gadgets", "TITLE:Director"])
+        const movedRels = rels(true)
+        const got = dav("GET", path)
+        const dropped = put(moved, [])
+        const left = rels(true), all = rels(false)
+        // an employee of the company: the card never ends or changes that record; a title it lacks goes on a PrtContact beside it
+        const gadgetsId = ec.entity.find("mantle.party.PartyRelationship").condition("fromPartyId", partyId)
+                .condition("relationshipTypeEnumId", "PrtContact").orderBy("-fromDate").list()[0].toPartyId
+        const employee = ec.entity.makeValue("mantle.party.PartyRelationship").setAll({ relationshipTypeEnumId: "PrtEmployee",
+            fromPartyId: partyId, toPartyId: gadgetsId, relationshipName: "Director", fromDate: new Date(Date.now() - hour) })
+        employee.setSequencedIdPrimary()
+        employee.create()
+        put(null, ["ORG:Dav Spec Gadgets", "TITLE:VP"])
+        const promoted = rels(true)
+        put(null, ["ORG:Dav Spec Gadgets", "TITLE:Director"])
+        const demoted = rels(true)
+        put(null, [])
+        const kept = ec.entity.find("mantle.party.PartyRelationship").condition("partyRelationshipId", employee.partyRelationshipId).one()
+        // a contact of another organization too, older: a card changing only its phone keeps both (a card has one ORG)
+        const toolsId = call("mantle.party.PartyServices.create#Organization", { organizationName: "Dav Spec Tools" }).partyId
+        call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtContact", fromPartyId: partyId, toPartyId: toolsId,
+            relationshipName: "Advisor", fromDate: new Date(Date.now() - 2 * hour) })
+        put(null, ["ORG:Dav Spec Gadgets", "TITLE:Director", "TEL;TYPE=CELL:+1 312 555 0177"])
+        const currentRels = () => Array.from(ec.entity.find("mantle.party.PartyRelationship").condition("fromPartyId", partyId)
+                .condition(cf.makeCondition("relationshipTypeEnumId", "in", ["PrtContact", "PrtEmployee"]))
+                .condition(cf.makeConditionDate("fromDate", "thruDate", null)).list())
+                .map((rel) => `${rel.relationshipTypeEnumId}:${rel.relationshipName}`).sort()
+        const both = currentRels()
+        // the card switched to the older organization: it becomes the newest, so the card reads back as written
+        put(null, ["ORG:Dav Spec Tools", "TITLE:Chair"])
+        const switched = { rels: currentRels(), card: dav("GET", path).body }
+        // a card leaving out its ORG: the one it carried ends and the next shows, so no ETag; the phone's PUT of what it
+        // fetched then changes nothing
+        const unnamed = put(null, [])
+        const refetched = dav("GET", path)
+        const again = dav("PUT", path, refetched.body, { "If-Match": etagOf(refetched) })
+        const unnamedRels = currentRels()
+        return { created, first, titled, retitled, moved, movedRels, got, dropped, left, all, promoted, demoted, kept, both, switched,
+            unnamed, refetched, again, unnamedRels }
+    },
+    then({ created, first, titled, retitled, moved, movedRels, got, dropped, left, all, promoted, demoted, kept, both, switched,
+            unnamed, refetched, again, unnamedRels }) {
+        created.status == 201
+        first == ["Dav Spec Widgets:Engineer"]
+        titled.status == 204
+        retitled == ["Dav Spec Widgets:Lead Engineer"]
+        movedRels == ["Dav Spec Gadgets:Director"]
+        got.body.includes("ORG:Dav Spec Gadgets") && got.body.includes("TITLE:Director")
+        dropped.status == 204
+        left == []
+        all == ["Dav Spec Widgets:Lead Engineer", "Dav Spec Gadgets:Director"]
+        !etagOf(titled)
+        new Set([created, moved, dropped].map(etagOf).filter((tag) => !!tag)).size == 3
+        promoted == ["Dav Spec Gadgets:VP"]
+        demoted == []
+        kept.thruDate == null && kept.relationshipName == "Director"
+        both == ["PrtContact:Advisor", "PrtEmployee:Director"]
+        switched.rels == ["PrtContact:Advisor", "PrtContact:Chair", "PrtEmployee:Director"]
+        switched.card.includes("ORG:Dav Spec Tools") && switched.card.includes("TITLE:Chair")
+        unnamed.status == 204 && !etagOf(unnamed)
+        refetched.body.includes("ORG:Dav Spec Gadgets") && refetched.body.includes("TITLE:Director")
+        again.status == 204 && !!etagOf(again)
+        unnamedRels == ["PrtContact:Advisor", "PrtEmployee:Director"]
+    },
+})
+
+// mr-moqui plans/archive/Comms-Messaging2.md §4, PHOTO: a card's PHOTO is the contact's face image, served as its card.png; the photo served
 // sent back (as DAVx5 and Apple's Contacts send it with each edit) keeps it with no new row and the same tag, a URI keeps it, other
 // bytes replace it, and a card with no PHOTO removes it, but not a photo the card was never served with (no card.png, an original
 // over 512 KB or a WebP: here a WebP); each change of the photo changes the card's tag

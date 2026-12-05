@@ -251,6 +251,9 @@ feature("a guest's link and a verified account read their own orders; another or
                 make(PCM, {partyId: state.mine.partyId, contactMechId, contactMechPurposeId, fromDate: ec.user.nowTimestamp})
             return [address, phone]
         })
+        const returnId = system(() => make("mantle.order.return.ReturnHeader", {
+            customerPartyId: state.mine.partyId, vendorPartyId: ids.org, statusId: "ReturnRequested"
+        }).returnId)
         // the verified account claims the guest purchase of its email, and only that
         const overview = op(ids.buyer, A + "get#Account", {})
         const takenMechs = list(PCM, {partyId: ids.buyer}).filter(row => !row.thruDate && typed.includes(row.contactMechId))
@@ -281,6 +284,7 @@ feature("a guest's link and a verified account read their own orders; another or
             optInBefore,
             optInAfter,
             claimedConsent,
+            claimedReturn: one("mantle.order.return.ReturnHeader", {returnId}),
             claimedPending,
             ownConfirmed,
             ownConsent,
@@ -298,6 +302,9 @@ feature("a guest's link and a verified account read their own orders; another or
         r.linkList.result.orders.length == 1
         r.unverified.result.account.verified == false
         r.unverifiedOrder.error.includes("ACCESS_DENIED")
+        r.claimedReturn.customerPartyId == ids.buyer
+        r.claimedReturn.vendorPartyId == ids.org
+        r.claimedReturn.statusId == "ReturnRequested"
         r.overview.result.account.claimed == 1
         r.overview.result.account.orderCount == 1
         r.overview.result.account.recentOrders[0].orderId == state.mine.orderId

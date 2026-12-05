@@ -1015,6 +1015,10 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 if (orderCount) ec.message.addMessage(`Moved ${orderCount} Orders from Party ${fromPartyId} to ${toPartyId}`)
 
+                // A return keeps its order and RMA identity when the customer or supplier merges.
+                moveAll("mantle.order.return.ReturnHeader", "customerPartyId", "customerPartyId")
+                moveAll("mantle.order.return.ReturnHeader", "vendorPartyId", "vendorPartyId")
+
                 // Shipment
                 shipmentCount = moveAll("mantle.shipment.Shipment", "fromPartyId", "fromPartyId")
                 shipmentCount += moveAll("mantle.shipment.Shipment", "toPartyId", "toPartyId")

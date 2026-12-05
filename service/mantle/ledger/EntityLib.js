@@ -18,6 +18,14 @@ const ms = value =>
 const active = (row, date = ec.user.nowTimestamp) =>
     (ms(row.fromDate) ?? -Infinity) <= ms(date) && (ms(row.thruDate) ?? Infinity) > ms(date)
 const pick = (row, fields) => Object.fromEntries(fields.filter(key => row[key] !== undefined).map(key => [key, row[key]]))
+// A drop-down's options ({value, label}) for its term: a term that is an option's value answers that option alone. A caption
+// asks for a value's label with the value as the term and takes the first option; a search that types an exact value gets
+// that option alone too.
+const selectedOption = (options, term) => {
+    const value = term == null ? "" : String(term).trim()
+    const exact = value ? options.filter(row => row.value === value) : []
+    return exact.length ? exact : options
+}
 const hash = value => ec.user.singleUseCodeHash(JSON.stringify(value))
 // A refusal a caller tests by its code: the message starts with the code (callers read "CODE: message" from a service's
 // errors) and error.reason holds it. It is marked a refusal (moquiRefusal), not a fault, so a web answer with it is a 4xx
@@ -44,10 +52,10 @@ function check(test) {
         return {allowed: false, reasonCode: reasonCode(error) || "PERMISSION_DENIED"}
     }
 }
-// The errors a call left, as an error to throw of their class: marked a refusal (moquiRefusal, no kind of its own, as
-// denied()) when none of them is a fault, a sign-in or an authorization refusal among them, so the throw is a refusal too
-// (a web answer of 400, not retried; never the framework's authorization failure, which would pass a caller's
-// ignore-error), and a plain error, a fault, when one of them is (mr-moqui MD5-5).
+// The errors a call left, as an error to throw of their class: marked a refusal (moquiRefusal) when none of them is a
+// fault, so the throw is a refusal too (a web answer of 4xx, not retried), a sign-in or an authorization refusal among
+// them keeping its kind (moquiErrorKind: a 401 or a 403) but never the framework's own denial, which only its denied
+// artifact marks; and a plain error, a fault, when one of them is (mr-moqui MD5-5).
 function errorsError() {
     // the marks of the errors' class (ec.message.errorMark): moquiRefusal for refusals of any class, none for a fault
     return Object.assign(new Error(ec.message.getErrorsString()), ec.message.errorMark())
@@ -251,6 +259,7 @@ function previous(op) {
     ms,
     active,
     pick,
+    selectedOption,
     hash,
     denied,
     reasonCode,
