@@ -69,6 +69,10 @@ const zero = () => toDecimal(0)
 const qty = value => (value == null ? "" : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
 const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
+// a request's and a purchase order's status in Purchasing's words (StatusLabels.js): a request In Progress after its approval is
+// Approved, one refused at its revision Refused; an order Awaiting approval, never "Placed by Customer"
+const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
+const requestText = (statusId, refused) => statusLabels().statusLabel(statusId, "purchaseRequest", {refused: !!refused})
 const uomText = uomId => (uomId ? one("moqui.basic.Uom", {uomId})?.abbreviation || uomId : "")
 const productName = productId => (productId ? one("mantle.product.Product", {productId})?.productName || productId : "")
 const money = (value, currencyUomId) =>
@@ -136,6 +140,39 @@ function revisionOf(requestId) {
     return latest ? Number(ms(latest.changedDate)) : 0
 }
 const revisionText = revision => (revision ? dateText(revision) : "")
+// The submitted requests among requestIds refused at their current revision (a PadRefused decision not superseded at the
+// revision revisionOf gives, as PurchaseApprovals.js progress reads it), for a page of requests: the decisions in one query
+// and the lines' revisions in one more. A Set of requestIds.
+function refusedAtRevision(requestIds) {
+    const ids = [
+        ...new Set(
+            Array.from(requestIds || [])
+                .filter(Boolean)
+                .map(String)
+        )
+    ]
+    const refused = new Set()
+    if (!ids.length) return refused
+    const decisions = Array.from(
+        find(DECISION, {sourceEntityName: REQUEST, decisionEnumId: "PadRefused"})
+            .condition("sourceId", "in", ids)
+            .condition("supersededDate", "is-null", null)
+            .list()
+    )
+    if (!decisions.length) return refused
+    const refusedIds = [...new Set(decisions.map(row => row.sourceId))]
+    const revisions = {}
+    for (const row of Array.from(
+        find("moqui.entity.EntityAuditLog", {changedEntityName: ITEM})
+            .condition("pkPrimaryValue", "in", refusedIds)
+            .condition("changedFieldName", "in", revisionFields)
+            .selectField("pkPrimaryValue,changedDate")
+            .list()
+    ))
+        revisions[row.pkPrimaryValue] = Math.max(revisions[row.pkPrimaryValue] || 0, Number(ms(row.changedDate)))
+    for (const row of decisions) if (Number(row.sourceRevision) === (revisions[row.sourceId] || 0)) refused.add(row.sourceId)
+    return refused
+}
 // The buying organization's currency: the buying policy's, else its accounting currency.
 function currencyOf(organizationPartyId) {
     const fromPolicy = policyModule.effective(organizationPartyId).policy.currencyUomId
@@ -203,7 +240,7 @@ function storeItem(p) {
     const status = pr.request.statusId
     const sourcingOnly = status === "ReqInProgress"
     if (!editableStatuses.includes(status) && !sourcingOnly)
-        denied("REQUEST_CLOSED", "Purchase request " + pr.requestId + " is " + statusText(status) + "; its lines are fixed")
+        denied("REQUEST_CLOSED", "Purchase request " + pr.requestId + " is " + requestText(status) + "; its lines are fixed")
     let item = null
     if (!blank(p.requestItemSeqId)) {
         item = one(ITEM, {requestId: pr.requestId, requestItemSeqId: p.requestItemSeqId})
@@ -358,7 +395,7 @@ function submit(p) {
     const pr = purchaseRequest(p.requestId, true)
     requireEdit(pr)
     if (pr.request.statusId !== "ReqDraft")
-        denied("NOT_DRAFT", "Purchase request " + pr.requestId + " is " + statusText(pr.request.statusId))
+        denied("NOT_DRAFT", "Purchase request " + pr.requestId + " is " + requestText(pr.request.statusId))
     const items = itemsOf(pr.requestId)
     if (!items.length) denied("NO_ITEMS", "Add a line to purchase request " + pr.requestId + " before submitting it")
     for (const item of items)
@@ -588,7 +625,7 @@ function cancel(p) {
     const reason = text(p.reason)
     if (!reason) denied("REASON_REQUIRED", "Give a reason for cancelling purchase request " + pr.requestId)
     if (closedStatuses.includes(pr.request.statusId))
-        denied("REQUEST_CLOSED", "Purchase request " + pr.requestId + " is " + statusText(pr.request.statusId))
+        denied("REQUEST_CLOSED", "Purchase request " + pr.requestId + " is " + requestText(pr.request.statusId))
     ec.context.putAll({statusId_changeReason: reason})
     call("update#" + REQUEST, {requestId: pr.requestId, statusId: "ReqCancelled"})
     const covered = planning().coveredOf
@@ -632,14 +669,14 @@ function complete(p) {
     const pr = purchaseRequest(p.requestId, true)
     requireEdit(pr)
     if (closedStatuses.includes(pr.request.statusId))
-        denied("REQUEST_CLOSED", "Purchase request " + pr.requestId + " is " + statusText(pr.request.statusId))
+        denied("REQUEST_CLOSED", "Purchase request " + pr.requestId + " is " + requestText(pr.request.statusId))
     if (pr.request.statusId !== "ReqInProgress")
         denied(
             "REQUEST_NOT_APPROVED",
             "Purchase request " +
                 pr.requestId +
                 " is " +
-                statusText(pr.request.statusId) +
+                requestText(pr.request.statusId) +
                 "; only an approved request is completed"
         )
     const covered = planning().coveredOf
@@ -745,7 +782,7 @@ function orderLinesOf(requestId, requestItemSeqId) {
             orderId: link.orderId,
             orderItemSeqId: link.orderItemSeqId,
             orderStatusId: order.statusId,
-            orderStatusText: statusText(order.statusId),
+            orderStatusText: statusLabels().statusLabel(order.statusId, "purchaseOrder", {orderId: order.orderId}),
             supplierPartyId: part.vendorPartyId,
             supplierName: partyName(part.vendorPartyId),
             ordered,
@@ -845,11 +882,12 @@ function progress(p) {
         }
     })
     const editable = open && (pr.own || canBuy)
+    const approval = approvalOf(pr, source)
     return {
         requestId: pr.requestId,
         requestName: request.requestName || pr.requestId,
         statusId: request.statusId,
-        statusText: statusText(request.statusId),
+        statusText: requestText(request.statusId, approval.refused),
         organizationPartyId: pr.organizationPartyId,
         organizationName: partyName(pr.organizationPartyId),
         filedByPartyId: request.filedByPartyId || null,
@@ -866,7 +904,7 @@ function progress(p) {
         revisionText: revisionText(source.revision),
         own: pr.own,
         itemRows,
-        approval: approvalOf(pr, source),
+        approval,
         canEditItems: editable && editableStatuses.includes(request.statusId),
         canRemoveItems: editable && request.statusId === "ReqDraft",
         canChooseSupplier: open && canBuy && request.statusId === "ReqInProgress",
@@ -1434,6 +1472,7 @@ const operations = {create, storeItem, removeItem, submit, decide, cancel, compl
 ;({
     requestSource,
     revisionOf,
+    refusedAtRevision,
     purchaseRequest,
     // Maintenance's get#PurchaseRequestWork reads a request under this rule (impl-maintenance P10 review)
     requireRead,

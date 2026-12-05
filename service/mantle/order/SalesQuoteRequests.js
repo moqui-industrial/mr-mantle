@@ -42,7 +42,6 @@ const states = {
     quoted: ["ReqInProgress"],
     open: ["ReqSubmitted", "ReqReviewed", "ReqInProgress"],
     declined: ["ReqCancelled"],
-    completed: ["ReqCompleted"],
     all: null
 }
 const openStatuses = states.open
@@ -60,7 +59,12 @@ const moneyText = (value, currencyUomId) =>
         : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
 const quantityText = value => (value == null ? "" : String(Number(String(value))))
 const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
+// an RFQ's and a quote's status in Sales' words (StatusLabels.js): Received, Quoted, Declined; Draft, Proposed, Accepted
+const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
+const statusText = statusId => statusLabels().statusLabel(statusId, "salesRfq")
+// a quote's status, how a cancelled one ended read once for the request's quotes (StatusLabels.js quoteEnds)
+const quoteText = (order, ends) =>
+    statusLabels().statusLabel(order.statusId, "salesQuote", {cancelEnd: ends[order.orderId] || null})
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
 const productName = productId => {
     const product = productId ? one("mantle.product.Product", {productId}) : null
@@ -1186,6 +1190,7 @@ function getQuoteRequest(p) {
     const items = rows(ITEM, {requestId}).sort((a, b) => String(a.requestItemSeqId).localeCompare(String(b.requestItemSeqId)))
     const links = rows(ITEM_ORDER, {requestId})
     const quoteIds = quoteIdsOf(requestId)
+    const ends = statusLabels().quoteEnds(quoteIds)
     const quoteRows = quoteIds.map(orderId => {
         const order = one(ORDER, {orderId})
         const seen = !!salesAccess.quoteOf(userScope, orderId)
@@ -1193,7 +1198,7 @@ function getQuoteRequest(p) {
         return {
             orderId,
             orderName: seen ? order.orderName || orderId : L("A quote you cannot open"),
-            statusText: statusText(order.statusId),
+            statusText: quoteText(order, ends),
             totalText: seen ? moneyText(order.grandTotal ?? 0, order.currencyUomId) : "",
             entryText: dayText(order.entryDate),
             canOpen: seen
@@ -1390,12 +1395,14 @@ function notifyRepairQuoted(source, orderId) {
 // The quotes made from a warranty claim's lines (Warranty.js get, after Customer Service's own check of the claim): each one's state,
 // total and validity, never its lines' prices or the Sales assignment.
 function quotesOfRequest(requestId) {
-    return quoteIdsOf(requestId).map(orderId => {
+    const quoteIds = quoteIdsOf(requestId)
+    const ends = statusLabels().quoteEnds(quoteIds)
+    return quoteIds.map(orderId => {
         const order = one(ORDER, {orderId})
         const part = Array.from(find("mantle.order.OrderPart", {orderId}).orderBy("orderPartSeqId").list())[0]
         return {
             orderId,
-            statusText: statusText(order.statusId),
+            statusText: quoteText(order, ends),
             totalText: moneyText(order.grandTotal ?? 0, order.currencyUomId),
             validThruText: dayText(part?.validThruDate),
             entryText: dayText(order.entryDate)

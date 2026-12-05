@@ -43,6 +43,12 @@ const openStatuses = ["WeInPlanning", "WeApproved", "WeInProgress", "WeOnHold"]
 const stockTypes = ["AstTpInventory", "AstTpSupplies"]
 const blockedEquipment = ["AstDeactivated", "AstOnHold", "AstDelivered"]
 const partyRoles = {Manager: "Supervisor", Assignee: "Operator"}
+// an action's permission in the user's words (its refusal names no permission id)
+const permissionWords = {
+    PRODUCTION_PLAN: "production planning access",
+    PRODUCTION_SUPERVISE: "production supervisor access",
+    PRODUCTION_COST_POST: "production cost posting access"
+}
 // the reasons a release or another action waits for something, not a failure (batch#ProductionAction's outcome)
 const blockedReasons = [
     "SHORTAGE",
@@ -71,6 +77,9 @@ const quantities = () => ec.resource.script("component://mr-mantle/service/mantl
 // impl-manufacturing P8: the run's quality gates
 const productionQuality = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionQuality.js")
 const statusText = statusId => (statusId ? one(STATUS, {statusId})?.description || statusId : "")
+// a work order's and an operation's status in Manufacturing's words (StatusLabels.js: Draft, Released, Running; Ready, Paused, Done)
+const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
+const runText = statusId => statusLabels().statusLabel(statusId, "productionRun")
 const facilityName = facility => (facility ? facility.facilityName || facility.facilityId : "")
 
 function requireAny(permissions) {
@@ -212,7 +221,7 @@ const resumeStatus = run => (run.actualStartDate ? "WeInProgress" : "WeApproved"
 // The action a move to another status is (the board): the generic In Planning to Complete, and a close, are refused.
 function actionFor(run, toStatusId) {
     const from = run.statusId
-    if (toStatusId === from) denied("NO_CHANGE", "Work order " + run.workEffortId + " is already " + statusText(from))
+    if (toStatusId === from) denied("NO_CHANGE", "Work order " + run.workEffortId + " is already " + runText(from))
     if (toStatusId === "WeClosed")
         denied("CLOSE_BY_COST_CLOSE", "A work order is closed by Accounting's cost close, after it is complete")
     if (from === "WeInPlanning" && toStatusId === "WeApproved") return "release"
@@ -224,7 +233,7 @@ function actionFor(run, toStatusId) {
     if (toStatusId === "WeComplete" && from !== "WeInPlanning") return "complete"
     denied(
         "TRANSITION_INVALID",
-        "Work order " + run.workEffortId + " cannot go from " + statusText(from) + " to " + statusText(toStatusId)
+        "Work order " + run.workEffortId + " cannot go from " + runText(from) + " to " + runText(toStatusId)
     )
 }
 // The staged release a supervisor approved holds while the run is at the revision it was given at.
@@ -324,12 +333,20 @@ function check(run, action, p, lines = production().linesOf(run.workEffortId)) {
     if (!definition) return {allowed: false, reasonCode: "ACTION_INVALID", message: "Unknown action " + action}
     const label = definition.label
     if (!access.has(definition.permission))
-        return {allowed: false, reasonCode: "PERMISSION_DENIED", message: definition.permission + " is required to " + label}
+        return {
+            allowed: false,
+            reasonCode: "PERMISSION_DENIED",
+            message:
+                label +
+                " needs " +
+                (permissionWords[definition.permission] || "a production permission") +
+                ", which an administrator can grant"
+        }
     if (!definition.from.includes(run.statusId))
         return {
             allowed: false,
             reasonCode: action === "release" ? "RUN_NOT_DRAFT" : "STATUS_INVALID",
-            message: label + " is not possible while the work order is " + statusText(run.statusId)
+            message: label + " is not possible while the work order is " + runText(run.statusId)
         }
     if (definition.reason && blank(p.reason) && blank(p.reasonCode))
         return {allowed: false, reasonCode: "REASON_REQUIRED", message: "Give the reason to " + label.toLowerCase()}
@@ -669,8 +686,8 @@ function historyOf(run) {
     ).map(row => ({
         changedDate: row.changedDate,
         changedDateText: when(row.changedDate),
-        fromStatusText: statusText(row.oldValueText),
-        toStatusText: statusText(row.newValueText),
+        fromStatusText: runText(row.oldValueText),
+        toStatusText: runText(row.newValueText),
         changeReason: row.changeReason || null,
         changedByUserId: row.changedByUserId || null
     }))
@@ -720,7 +737,7 @@ function lifecycle(p) {
             description: run.description || null,
             priority: run.priority ?? null,
             statusId: run.statusId,
-            statusText: statusText(run.statusId),
+            statusText: runText(run.statusId),
             revision: revisionOf(run),
             ownerPartyId: run.ownerPartyId,
             facilityId: run.facilityId || null,
@@ -925,7 +942,7 @@ function findOrders(p) {
     )
     const statusNames = new Map()
     const nameOf = statusId => {
-        if (!statusNames.has(statusId)) statusNames.set(statusId, statusText(statusId))
+        if (!statusNames.has(statusId)) statusNames.set(statusId, runText(statusId))
         return statusNames.get(statusId)
     }
     const orderRows = runs.map(run => {
@@ -1003,7 +1020,7 @@ function storeOrder(p) {
     const settled = posting.settled(begun.op)
     if (settled) return settled
     if (run.statusId !== "WeInPlanning")
-        denied("RUN_NOT_DRAFT", "Work order " + run.workEffortId + " is " + statusText(run.statusId) + "; only a draft is edited")
+        denied("RUN_NOT_DRAFT", "Work order " + run.workEffortId + " is " + runText(run.statusId) + "; only a draft is edited")
     requireRevision(run, p.expectedRevision)
     const fields = {workEffortId: run.workEffortId, productionRevision: revisionOf(run) + 1}
     for (const name of ["workEffortName", "description", "estimatedStartDate", "estimatedCompletionDate"])
@@ -1058,7 +1075,7 @@ function storeEquipment(p) {
     const settled = posting.settled(begun.op)
     if (settled) return settled
     if (!openStatuses.includes(run.statusId))
-        denied("RUN_CLOSED", "Work order " + run.workEffortId + " is " + statusText(run.statusId))
+        denied("RUN_CLOSED", "Work order " + run.workEffortId + " is " + runText(run.statusId))
     requireRevision(run, p.expectedRevision)
     const asset = blank(p.assetId) ? null : one(ASSET, {assetId: p.assetId})
     const home = asset?.facilityId ? one(FACILITY, {facilityId: asset.facilityId}) : null
@@ -1158,7 +1175,7 @@ function storeParty(p) {
     const settled = posting.settled(begun.op)
     if (settled) return settled
     if (!openStatuses.includes(run.statusId))
-        denied("RUN_CLOSED", "Work order " + run.workEffortId + " is " + statusText(run.statusId))
+        denied("RUN_CLOSED", "Work order " + run.workEffortId + " is " + runText(run.statusId))
     requireRevision(run, p.expectedRevision)
     const roleTypeId = str(p.roleTypeId)
     if (!roleTypeId || !partyRoles[roleTypeId]) denied("ROLE_INVALID", "Assign a supervisor or an operator")
@@ -1297,7 +1314,9 @@ function operations(p) {
     const operationRows = base.map(row => {
         const predecessorIds = idList(comps.get(row.routingOperationWorkEffortId)?.predecessorWorkEffortIds)
         const predecessors = predecessorIds.map(id => byRouting.get(id)).filter(Boolean)
-        const waiting = predecessors.filter(pred => pred.statusId !== "WeComplete")
+        // Ready means what Start allows (ProductionShopFloor.js startChecks): the operations before it started, not completed (an
+        // operation may overlap the one before it; its completion waits for it)
+        const waiting = predecessors.filter(pred => !pred.statusId || ["WeInPlanning", "WeApproved"].includes(pred.statusId))
         const short = shortLines.filter(
             line =>
                 line.operationWorkEffortId === row.workEffortId ||
@@ -1309,8 +1328,9 @@ function operations(p) {
         else if (row.statusId === "WeComplete") readinessText = "Done"
         else if (row.statusId === "WeCancelled") readinessText = "Cancelled"
         else if (run.statusId === "WeOnHold") readinessText = "Work order on hold"
-        else if (!["WeApproved", "WeInProgress"].includes(run.statusId)) readinessText = "Work order " + statusText(run.statusId)
-        else if (waiting.length) readinessText = "Waiting for " + waiting.map(pred => pred.workEffortName).join(", ")
+        else if (!["WeApproved", "WeInProgress"].includes(run.statusId)) readinessText = "Work order " + runText(run.statusId)
+        else if (waiting.length)
+            readinessText = "Waiting for " + waiting.map(pred => pred.workEffortName).join(", ") + " to start"
         else if (gateBlocks[row.workEffortId]) readinessText = gateBlocks[row.workEffortId].message
         else if (short.length)
             readinessText =
@@ -1318,10 +1338,16 @@ function operations(p) {
                 short.map(line => one(PRODUCT, {productId: line.productId})?.productName || line.productId).join(", ")
         else {
             ready = true
-            readinessText = row.statusId === "WeInProgress" ? "In progress" : "Ready"
+            readinessText = row.statusId === "WeInProgress" ? "Running" : "Ready"
         }
         return Object.assign(row, {
-            statusText: row.statusId ? statusText(row.statusId) : "Planned",
+            // an operation in the shop floor's words, one rule wherever it shows: Ready or Blocked by its readiness only while its work
+            // order is running, else Not started
+            statusText: statusLabels().statusLabel(
+                row.statusId || "WeInPlanning",
+                "productionOperation",
+                !draft && run.statusId === "WeInProgress" ? {ready} : {}
+            ),
             workCenterName: centerName(row.workCenterFacilityId),
             predecessorText: predecessors.map(pred => pred.workEffortName).join(", "),
             plannedText: [when(row.estimatedStartDate), when(row.estimatedCompletionDate)].filter(Boolean).join(" to "),

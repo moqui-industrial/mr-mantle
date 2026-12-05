@@ -52,6 +52,10 @@ const str = value => (blank(value) ? null : String(value).trim())
 const text = value => (value == null ? null : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
+// a work order's and an operation's status in Manufacturing's words (StatusLabels.js productionRun, productionOperation)
+const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
+const runText = statusId => statusLabels().statusLabel(statusId, "productionRun")
+const opText = statusId => statusLabels().statusLabel(statusId, "productionOperation")
 const uomText = uomId => (uomId ? one("moqui.basic.Uom", {uomId})?.abbreviation || uomId : "")
 const facilityName = facility => (facility ? facility.facilityName || facility.facilityId : "")
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
@@ -162,7 +166,7 @@ function request(p) {
     const userScope = facilityScope.scope()
     const {operation, run} = operationOf(userScope, p.operationWorkEffortId)
     if (!requestableStatuses.includes(run.statusId))
-        denied("RUN_NOT_RELEASED", "Work order " + run.workEffortId + " is " + statusText(run.statusId))
+        denied("RUN_NOT_RELEASED", "Work order " + run.workEffortId + " is " + runText(run.statusId))
     // an operation with an open subcontract, or already on a service purchase line not cancelled, is subcontracted
     if (
         Array.from(find(SUBCONTRACT, {operationWorkEffortId: operation.workEffortId}).list()).some(row =>
@@ -597,7 +601,7 @@ function status(p) {
             workEffortId: run.workEffortId,
             workEffortName: run.workEffortName || run.workEffortId,
             statusId: run.statusId,
-            statusText: statusText(run.statusId),
+            statusText: runText(run.statusId),
             facilityId: run.facilityId || null,
             facilityName: facilityName(facility),
             organizationPartyId: run.ownerPartyId,
@@ -606,7 +610,7 @@ function status(p) {
         operation: {
             workEffortId: operation.workEffortId,
             workEffortName: operation.workEffortName || operation.workEffortId,
-            statusText: statusText(operation.statusId),
+            statusText: opText(operation.statusId),
             estimatedCompletionText: dateText(operation.estimatedCompletionDate)
         },
         subcontract: agreementRow(subcontract, prices),
@@ -811,7 +815,7 @@ function order(p) {
                 runName: run.workEffortName || run.workEffortId,
                 operationWorkEffortId: work.workEffortId === run.workEffortId ? null : work.workEffortId,
                 operationName: work.workEffortId === run.workEffortId ? "" : work.workEffortName || work.workEffortId,
-                statusText: statusText(run.statusId)
+                statusText: runText(run.statusId)
             })
         }
         for (const run of rows(WORK, {purposeEnumId: runPurpose, demandOrderId: item.orderId}))
@@ -822,7 +826,7 @@ function order(p) {
                     runName: run.workEffortName || run.workEffortId,
                     operationWorkEffortId: null,
                     operationName: "",
-                    statusText: statusText(run.statusId)
+                    statusText: runText(run.statusId)
                 })
         linkedCount += links.length
         const ordered = dec(item.quantity).subtract(dec(item.quantityCancelled))

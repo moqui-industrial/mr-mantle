@@ -38,7 +38,6 @@ const roles = salesAccess.quoteRoles
 const draftStatuses = ["OrderOpen", "OrderBeingChanged"]
 const states = {
     draft: ["OrderOpen", "OrderBeingChanged"],
-    requested: ["OrderRequested"],
     proposed: ["OrderProposed"],
     open: ["OrderOpen", "OrderBeingChanged", "OrderRequested", "OrderProposed"],
     cancelled: ["OrderCancelled"],
@@ -67,7 +66,9 @@ const moneyText = (value, currencyUomId) =>
 const quantityText = value => (value == null ? "" : String(Number(String(value))))
 const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
+// a quote's status in Sales' words (StatusLabels.js salesQuote): Draft, Requested, Proposed, Accepted, Declined or Withdrawn
+const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
+const statusText = (statusId, context) => statusLabels().statusLabel(statusId, "salesQuote", context)
 
 function decimal(value, label, allowZero) {
     let number
@@ -97,7 +98,14 @@ function requireRevision(order, given) {
 }
 function requireDraft(quote) {
     if (!draftStatuses.includes(quote.order.statusId))
-        denied("QUOTE_NOT_DRAFT", "Quote " + quote.order.orderId + " is " + statusText(quote.order.statusId) + ", not a draft")
+        denied(
+            "QUOTE_NOT_DRAFT",
+            "Quote " +
+                quote.order.orderId +
+                " is " +
+                statusText(quote.order.statusId, {orderId: quote.order.orderId}) +
+                ", not a draft"
+        )
 }
 // The customer's postal address for a quote: shipping, else billing, else primary, current.
 function customerAddress(partyId) {
@@ -249,8 +257,8 @@ function findQuotes(p) {
     if (orderIds.length)
         for (const row of find(ORDER_LINK).condition("orderId", "in", orderIds).list())
             links[row.orderId] = links[row.orderId] || row.salesOpportunityId
-    const statusNames = {}
-    for (const row of pageRows) statusNames[row.statusId] = statusNames[row.statusId] || statusText(row.statusId)
+    // a cancelled quote reads as declined or withdrawn by its issues, read once for the page
+    const ends = statusLabels().quoteEnds(pageRows.filter(row => row.statusId === "OrderCancelled").map(row => row.orderId))
     const quoteList = pageRows.map(row => {
         const thru = ms(row.validThruDate)
         const expired = thru != null && thru < now
@@ -259,7 +267,7 @@ function findQuotes(p) {
             orderId: row.orderId,
             orderName: row.orderName || row.orderId,
             statusId: row.statusId,
-            statusText: statusNames[row.statusId],
+            statusText: statusText(row.statusId, {cancelEnd: ends[row.orderId] || null}),
             customerPartyId: account ? row.customerPartyId : null,
             customerName: account ? names[row.customerPartyId] || row.customerPartyId : "",
             organizationName: names[row.vendorPartyId] || row.vendorPartyId,
@@ -632,7 +640,20 @@ const historyFields = {
         productId: "Product"
     }
 }
-function history(orderId) {
+// The audited changes of a quote or an order, newest first; a status in the record's words (kind: salesQuote or salesOrder).
+// A status reads as it read then, never by today's state: a quote's words until it was placed, an order's from its placement
+// on (an accepted quote's history shows Awaiting approval, Approved, Completed); how a cancelled quote ended is read once.
+function history(orderId, kind = "salesQuote") {
+    const placedMs = ms(one(ORDER, {orderId})?.placedDate)
+    const cancelEnd = statusLabels().quoteEnds([orderId])[orderId] || null
+    const kindOf = row =>
+        kind === "salesQuote" && placedMs != null && ms(row.changedDate) >= placedMs - 5000 ? "salesOrder" : kind
+    const valueText = (row, value) =>
+        value == null || value === ""
+            ? ""
+            : row.changedFieldName === "statusId"
+              ? statusLabels().statusLabel(value, kindOf(row), kindOf(row) === "salesQuote" ? {cancelEnd} : {inRevision: false})
+              : String(value)
     const found = Array.from(
         find("moqui.entity.EntityAuditLog")
             .condition("changedEntityName", "in", Object.keys(historyFields))
@@ -650,8 +671,8 @@ function history(orderId) {
         changedText: lib.dateText(row.changedDate),
         fieldText: L(historyFields[row.changedEntityName][row.changedFieldName]),
         lineText: row.changedEntityName === "mantle.order.OrderItem" ? row.pkSecondaryValue || "" : "",
-        oldText: row.oldValueText || "",
-        newText: row.newValueText || "",
+        oldText: valueText(row, row.oldValueText),
+        newText: valueText(row, row.newValueText),
         reason: row.changeReason || "",
         userName: users[row.changedByUserId] || ""
     }))
@@ -774,7 +795,7 @@ function getQuote(p) {
             orderPartSeqId: part.orderPartSeqId,
             orderName: order.orderName || "",
             statusId: order.statusId,
-            statusText: statusText(order.statusId),
+            statusText: statusText(order.statusId, {orderId: order.orderId}),
             purposeText: purposeEnum?.description || "",
             orderRevision: revisionOf(order),
             organizationPartyId: quote.organizationPartyId,

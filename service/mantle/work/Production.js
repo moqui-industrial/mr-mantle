@@ -18,6 +18,9 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const {find, one, rows, call, denied} = lib
+// a work order's status in Manufacturing's words (StatusLabels.js productionRun), never its status id
+const runText = statusId =>
+    ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js").statusLabel(statusId, "productionRun")
 
 const WORK = "mantle.work.effort.WorkEffort",
     WEP = "mantle.work.effort.WorkEffortProduct",
@@ -91,7 +94,7 @@ function operationOf(run, operationWorkEffortId) {
 }
 function requireReleased(run) {
     if (!releasedStatuses.includes(run.statusId))
-        denied("RUN_NOT_RELEASED", "Production run " + run.workEffortId + " is " + run.statusId + "; release it first")
+        denied("RUN_NOT_RELEASED", "Work order " + run.workEffortId + " is " + runText(run.statusId) + "; release it first")
 }
 
 // ===== the method: Products' released BOM and routing as of a date =====
@@ -402,7 +405,8 @@ function lineAnswer(line) {
 
 // ===== release#ProductionOrder =====
 function release(userScope, run, p) {
-    if (run.statusId !== "WeInPlanning") denied("RUN_NOT_DRAFT", "Production run " + run.workEffortId + " is " + run.statusId)
+    if (run.statusId !== "WeInPlanning")
+        denied("RUN_NOT_DRAFT", "Work order " + run.workEffortId + " is " + runText(run.statusId))
     if (!blank(p.expectedRevision) && Number(p.expectedRevision) !== Number(run.productionRevision || 0))
         denied("REVISION_CHANGED", "Production run " + run.workEffortId + " changed; reload and review it")
     let lines = linesOf(run.workEffortId)
@@ -743,7 +747,8 @@ function returnPlan(userScope, p) {
     const issuance = blank(p.assetIssuanceId) ? null : find(ISSUANCE, {assetIssuanceId: p.assetIssuanceId}).forUpdate(true).one()
     if (!issuance?.workEffortId) denied("RECORD_UNAVAILABLE", "Issuance " + (p.assetIssuanceId || "") + " is not available")
     const run = runOf(userScope, issuance.workEffortId)
-    if (closedStatuses.includes(run.statusId)) denied("RUN_CLOSED", "Production run " + run.workEffortId + " is " + run.statusId)
+    if (closedStatuses.includes(run.statusId))
+        denied("RUN_CLOSED", "Work order " + run.workEffortId + " is " + runText(run.statusId))
     const quantity = blank(p.quantity) ? zero() : dec(p.quantity)
     if (quantity.compare(0) <= 0) denied("QUANTITY_INVALID", "Give a quantity above zero")
     const returnable = dec(issuance.quantity).subtract(returnedOf(issuance.assetIssuanceId))

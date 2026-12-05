@@ -65,6 +65,9 @@ const L = value => ec.l10n.localize(value)
 const revisionOf = order => Number(order?.orderRevision ?? 1)
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
 const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
+// an order's status in Sales' words (StatusLabels.js salesOrder): Awaiting approval, On hold or In revision, never "by Customer"
+const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
+const orderText = (statusId, context) => statusLabels().statusLabel(statusId, "salesOrder", context)
 const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const moneyText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
@@ -138,7 +141,7 @@ function requireRevision(order, given) {
 const isDirectDraft = so => so.order.orderPurposeEnumId === salesAccess.orderPurposes.direct && so.order.statusId === "OrderOpen"
 function requireDirectDraft(so) {
     if (!isDirectDraft(so))
-        denied("ORDER_NOT_DRAFT", "Order " + so.order.orderId + " is " + statusText(so.order.statusId) + ", not a draft")
+        denied("ORDER_NOT_DRAFT", "Order " + so.order.orderId + " is " + orderText(so.order.statusId) + ", not a draft")
 }
 // The order as the quote line editor reads a draft (SalesQuotes.js storeLineOf).
 const asDraft = so => ({
@@ -219,7 +222,7 @@ function updateFacility(p) {
         if (!salesOwned(target.order))
             denied("ORDER_NOT_SALES", "Order " + orderId + " is a store's or another app's; it ships from where its owner set")
         if (!isDirectDraft(target) && !openStatuses.includes(target.order.statusId))
-            denied("ORDER_NOT_OPEN", "Order " + orderId + " is " + statusText(target.order.statusId))
+            denied("ORDER_NOT_OPEN", "Order " + orderId + " is " + orderText(target.order.statusId))
         if (rows("mantle.product.issuance.AssetReservation", {orderId}).length || rows(SOURCE, {orderId}).length)
             denied(
                 "FACILITY_LOCKED",
@@ -232,7 +235,10 @@ function updateFacility(p) {
     } else {
         target = salesAccess.requireQuote(userScope, orderId, true)
         if (!["OrderOpen", "OrderBeingChanged"].includes(target.order.statusId))
-            denied("QUOTE_NOT_DRAFT", "Quote " + orderId + " is " + statusText(target.order.statusId) + ", not a draft")
+            denied(
+                "QUOTE_NOT_DRAFT",
+                "Quote " + orderId + " is " + statusLabels().statusLabel(target.order.statusId, "salesQuote") + ", not a draft"
+            )
     }
     requireRevision(target.order, p.orderRevision)
     const facilityId = text(p.facilityId)
@@ -268,7 +274,7 @@ function approveOrder(p) {
         )
     const order = find(ORDER, {orderId: so.order.orderId}).forUpdate(true).one()
     if (order.statusId !== "OrderPlaced")
-        denied("ORDER_NOT_PLACED", "Order " + order.orderId + " is " + statusText(order.statusId) + ", not waiting for approval")
+        denied("ORDER_NOT_PLACED", "Order " + order.orderId + " is " + orderText(order.statusId) + ", not waiting for approval")
     requireRevision(order, p.orderRevision)
     const decidedCount = approvals().decideOrderRules(userScope, order, so.part)
     const approved = call("mantle.order.OrderServices.approve#Order", {orderId: order.orderId})
@@ -316,7 +322,7 @@ function cancelRemainder(p) {
     const userScope = salesAccess.scope()
     const so = salesAccess.requireOrder(userScope, text(p.orderId), true)
     if (!openStatuses.includes(so.order.statusId))
-        denied("ORDER_NOT_OPEN", "Order " + so.order.orderId + " is " + statusText(so.order.statusId))
+        denied("ORDER_NOT_OPEN", "Order " + so.order.orderId + " is " + orderText(so.order.statusId))
     requireRevision(so.order, p.orderRevision)
     let cancelledCount = 0
     for (const item of linesOf(so.order.orderId)) {
@@ -568,19 +574,22 @@ function findOrders(p) {
             owners[row.orderId] = row.partyId
     const ownerNames = lib.partyNames(Object.values(owners))
     const holds = {}
+    const holdTypes = {}
     if (orderIds.length)
-        for (const row of find(HOLD).condition("orderId", "in", orderIds).condition("releasedDate", "is-null", null).list())
-            (holds[row.orderId] = holds[row.orderId] || []).push(enumText(row.holdTypeEnumId))
+        for (const row of find(HOLD).condition("orderId", "in", orderIds).condition("releasedDate", "is-null", null).list()) {
+            ;(holds[row.orderId] = holds[row.orderId] || []).push(enumText(row.holdTypeEnumId))
+            ;(holdTypes[row.orderId] = holdTypes[row.orderId] || []).push(row.holdTypeEnumId)
+        }
     const progress = progressOf(orderIds)
-    const statusNames = {}
+    // a held order held only for a change reads In revision (StatusLabels.js revisionHolds), from the holds read above
+    const inRevision = new Set(Object.keys(holdTypes).filter(orderId => holdTypes[orderId].every(type => type === "OhtChange")))
     const orderList = pageRows.map(row => {
-        statusNames[row.statusId] = statusNames[row.statusId] || statusText(row.statusId)
         const account = salesAccess.accountOf(userScope, row.customerPartyId)
         const out = {
             orderId: row.orderId,
             orderName: row.orderName || row.orderId,
             statusId: row.statusId,
-            statusText: statusNames[row.statusId],
+            statusText: orderText(row.statusId, {inRevision: inRevision.has(row.orderId)}),
             orderRevision: revisionOf(row),
             customerPartyId: account ? row.customerPartyId : null,
             customerName: account ? names[row.customerPartyId] || row.customerPartyId : "",
@@ -799,7 +808,7 @@ function getOrder(p) {
             orderName: order.orderName || "",
             orderRevision: revisionOf(order),
             statusId: order.statusId,
-            statusText: statusText(order.statusId),
+            statusText: orderText(order.statusId, {orderId}),
             kindText: kindText(order),
             direct: order.orderPurposeEnumId === salesAccess.orderPurposes.direct,
             fromQuote: order.orderPurposeEnumId === salesAccess.quotePurpose,
@@ -844,7 +853,7 @@ function getOrder(p) {
         invoices,
         payments,
         showMoney: money,
-        history: quotes().history(orderId),
+        history: quotes().history(orderId, "salesOrder"),
         can: {
             editDraft: editable && isDirectDraft(so),
             place: editable && isDirectDraft(so) && lines.some(line => line.itemTypeEnumId === "ItemProduct"),

@@ -485,7 +485,10 @@ function ordersOf(customerPartyId, vendors) {
             orderName: row.orderName || "",
             entryText: dayText(row.entryDate),
             statusId: row.statusId,
-            statusText: statusText(row.statusId),
+            // an order in Sales' words (StatusLabels.js salesOrder)
+            statusText: ec.resource
+                .script("component://mr-mantle/service/mantle/other/StatusLabels.js")
+                .statusLabel(row.statusId, "salesOrder", {inRevision: false}),
             totalText: money(row.grandTotal ?? 0, row.currencyUomId),
             organizationName: partyName(row.vendorPartyId)
         }))

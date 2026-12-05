@@ -1089,11 +1089,13 @@ function getOpportunity(p) {
                 .map(part => part.vendorPartyId)
                 .some(partyId => salesAccess.covers(userScope, partyId))
             if (!vendor) continue
-            const status = order.statusId ? one("moqui.basic.StatusItem", {statusId: order.statusId}) : null
             orders.push({
                 orderId: order.orderId,
                 orderName: order.orderName || order.orderId,
-                statusText: status?.description || order.statusId || "",
+                // an order in Sales' words (StatusLabels.js salesOrder)
+                statusText: ec.resource
+                    .script("component://mr-mantle/service/mantle/other/StatusLabels.js")
+                    .statusLabel(order.statusId, "salesOrder", {inRevision: false}),
                 dateText: dayText(order.entryDate || order.placedDate),
                 amountText: order.grandTotal == null ? "" : amountText(order.grandTotal, order.currencyUomId)
             })

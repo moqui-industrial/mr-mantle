@@ -938,6 +938,113 @@ feature("a work order's completion refuses operations not completed on the shop 
     }
 })
 
+// Under completeOnFinalReceipt the output operation's completion on the shop floor completes the work order: its receipt's
+// completion check runs again once the operation is done (it refused while the operation was still running).
+feature("under completeOnFinalReceipt the last operation done on the shop floor completes the work order, never mid-routing", {
+    when() {
+        // the plant's one row in effect (the spec's "Spec plant" change)
+        const inEffect = rows("mantle.work.production.ProductionPolicy", {organizationPartyId: org, facilityId: plant2}).find(
+            row => row.thruDate == null
+        )
+        const flag = run("psf_admin", P + "store#ProductionPolicy", {
+            organizationPartyId: org,
+            facilityId: plant2,
+            completeOnFinalReceipt: "Y",
+            expectedFromDate: inEffect?.fromDate ?? null,
+            changeReason: "Spec final receipt"
+        })
+        tick()
+        try {
+            return finalReceipt(flag)
+        } finally {
+            // the plant's flag put back for the features after
+            const flagged = rows("mantle.work.production.ProductionPolicy", {organizationPartyId: org, facilityId: plant2}).find(
+                row => row.thruDate == null
+            )
+            run("psf_admin", P + "store#ProductionPolicy", {
+                organizationPartyId: org,
+                facilityId: plant2,
+                completeOnFinalReceipt: "N",
+                expectedFromDate: flagged?.fromDate ?? null,
+                changeReason: "Spec final receipt off"
+            })
+            tick()
+        }
+    },
+    then(x) {
+        x.flag.error == ""
+        x.started.error == ""
+        x.packed.error == ""
+        x.packed.result.runCompleted == true
+        x.status == "WeComplete"
+        x.midPacked.error == ""
+        x.midPacked.result.runCompleted == false
+        x.midStatus == "WeInProgress"
+        x.midOpen == "WeApproved"
+        x.inspectStarted.error == ""
+        x.inspected.error == ""
+        x.inspected.result.runCompleted == true
+        x.lastStatus == "WeComplete"
+    }
+})
+function finalReceipt(flag) {
+    const r = runningRun(plant2)
+    // the first operation done as the shop floor leaves it
+    as("john.doe", () => call("update#" + WORK, {workEffortId: r.assemble, statusId: "WeComplete"}))
+    const started = run("psf_operator", P + "start#ProductionOperation", {operationKey: key(), operationWorkEffortId: r.pack})
+    const packed = run("psf_operator", P + "complete#ProductionOperation", {
+        operationKey: key(),
+        operationWorkEffortId: r.pack,
+        good: 6,
+        toLocationSeqId: "PICK1"
+    })
+    // mid-routing: another operation still open (one added before the output operation, never started) keeps the work
+    // order running when the output operation completes; its receipt's check never closes it
+    const m = runningRun(plant2)
+    as("john.doe", () => {
+        call("update#" + WORK, {workEffortId: m.assemble, statusId: "WeComplete"})
+        call("create#" + WORK, {
+            workEffortId: m.workEffortId + "_X",
+            parentWorkEffortId: m.workEffortId,
+            rootWorkEffortId: m.workEffortId,
+            workEffortTypeEnumId: "WetTask",
+            workEffortName: "Inspect",
+            statusId: "WeApproved",
+            operationSequenceNum: 0
+        })
+    })
+    run("psf_operator", P + "start#ProductionOperation", {operationKey: key(), operationWorkEffortId: m.pack})
+    const midPacked = run("psf_operator", P + "complete#ProductionOperation", {
+        operationKey: key(),
+        operationWorkEffortId: m.pack,
+        good: 6,
+        toLocationSeqId: "PICK1"
+    })
+    const midStatus = one(WORK, {workEffortId: m.workEffortId}).statusId
+    const midOpen = one(WORK, {workEffortId: m.workEffortId + "_X"}).statusId
+    // the last operation to finish is not the output operation: its completion completes the work order
+    const inspectStarted = run("psf_operator", P + "start#ProductionOperation", {
+        operationKey: key(),
+        operationWorkEffortId: m.workEffortId + "_X"
+    })
+    const inspected = run("psf_operator", P + "complete#ProductionOperation", {
+        operationKey: key(),
+        operationWorkEffortId: m.workEffortId + "_X"
+    })
+    return {
+        flag,
+        started,
+        packed,
+        status: one(WORK, {workEffortId: r.workEffortId}).statusId,
+        midPacked,
+        midStatus,
+        midOpen,
+        inspectStarted,
+        inspected,
+        lastStatus: one(WORK, {workEffortId: m.workEffortId}).statusId
+    }
+}
+
 feature("an operator's assignment and a schedule preview read the person's skills (mantle.humanres.ability.PartySkill)", {
     when() {
         const created = run("psf_planner", P + "create#ProductionOrder", {

@@ -54,6 +54,9 @@ const quantities = () => ec.resource.script("component://mr-mantle/service/mantl
 const payables = () => ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js")
 const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
+// a work order's status in Manufacturing's words (StatusLabels.js productionRun)
+const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
+const runText = statusId => statusLabels().statusLabel(statusId, "productionRun")
 const opName = workEffortId => {
     const op = workEffortId ? one(WORK, {workEffortId}) : null
     return op ? op.workEffortName || op.workEffortId : ""
@@ -567,7 +570,7 @@ function createInspection(p) {
     const userScope = posting.scope()
     const run = production().runOf(userScope, p.workEffortId, true)
     if (!openRunStatuses.includes(run.statusId))
-        denied("RUN_NOT_OPEN", "Work order " + run.workEffortId + " is " + statusText(run.statusId))
+        denied("RUN_NOT_OPEN", "Work order " + run.workEffortId + " is " + runText(run.statusId))
     const gate = blank(p.productionQualityGateId) ? null : one(GATE, {productionQualityGateId: p.productionQualityGateId})
     if (!gate || gate.workEffortId !== run.workEffortId || gate.thruDate)
         denied("RECORD_UNAVAILABLE", "Quality gate " + (p.productionQualityGateId || "") + " is not available")

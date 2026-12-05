@@ -41,7 +41,9 @@ const nowMs = () => Number(ms(ec.user.nowTimestamp))
 const msOf = value => (value == null || value === "" ? null : Number(ms(value)))
 const stamp = millis => (millis == null ? null : new Date(Number(millis)))
 const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
+// a return's status in Customer Service's words (StatusLabels.js return): Authorized, Manual response, never "Approved"
+const statusText = statusId =>
+    ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js").statusLabel(statusId, "return")
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 const list = value =>
@@ -548,6 +550,8 @@ function evaluateLine(organizationPartyId, base, line, date) {
         policyName: policy?.policyName || "",
         policy,
         windowEndText: windowEndMs != null ? lib.dateText(stamp(windowEndMs)) : "",
+        // a policy with no window is manual review, as no policy is (design-customer-service ReturnPolicies: never unrestricted)
+        noWindow: !!policy && policy.windowDays == null,
         evidenceRequired: reasonRow?.evidenceRequired === "Y" || policy?.proofRequired === "Y",
         suggestedResponseEnumId: reasonRow?.suggestedResponseEnumId || null,
         exceptions
@@ -561,7 +565,7 @@ const exceptionTexts = {
 }
 // The evaluation of a sale's lines, or a return's: each line with its policy, eligibility and exceptions; the return's policy
 // (its first line's), its expiry if authorized now, its fee, its instructions and its outcome: Eligible, ManualReview (no
-// policy: a person decides), ExceptionRequired (a manager approves first) or NotEligible (more than is left).
+// policy, or a policy with no window: a person decides), ExceptionRequired (a manager approves first) or NotEligible (more than is left).
 function evaluateCore(p) {
     const date = p.evaluateDate || ec.user.nowTimestamp
     let base, lines
@@ -615,7 +619,7 @@ function evaluateCore(p) {
         ? "NotEligible"
         : exceptions.length
           ? "ExceptionRequired"
-          : manualReview || evaluated.some(line => !line.policy)
+          : manualReview || evaluated.some(line => !line.policy || line.noWindow)
             ? "ManualReview"
             : "Eligible"
     return {
@@ -640,7 +644,10 @@ function evaluationResult(core) {
         outcome: core.outcome,
         outcomeText: {
             Eligible: "Eligible under " + (core.policy?.policyName || "the policy"),
-            ManualReview: "No return policy applies: a person reviews this return",
+            ManualReview:
+                core.policy && core.evaluated.every(line => line.policy)
+                    ? "The return policy sets no return window: a person reviews this return"
+                    : "No return policy applies: a person reviews this return",
             ExceptionRequired:
                 "Needs a manager's exception: " + core.exceptions.map(code => exceptionTexts[code] || code).join(", "),
             NotEligible: "More than is left to return"

@@ -49,6 +49,9 @@ const blank = value => value == null || String(value).trim() === ""
 const text = value => (value == null ? null : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : null)
 const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : null)
+// a work order's status in Manufacturing's words (StatusLabels.js productionRun)
+const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
+const runText = statusId => statusLabels().statusLabel(statusId, "productionRun")
 
 // ===== record#ProductionCostEvent =====
 // The production run a movement carries (its workEffortId, never an operation's), refused when it is none.
@@ -389,7 +392,7 @@ function reviewBlock(run, eventCount) {
     if (!reviewableStatuses.includes(run.statusId))
         return {
             code: run.statusId === "WeInPlanning" ? "RUN_NOT_RELEASED" : "RUN_CLOSED",
-            message: "Work order " + run.workEffortId + " is " + statusText(run.statusId)
+            message: "Work order " + run.workEffortId + " is " + runText(run.statusId)
         }
     if (
         run.productionCostReviewStatusId === "PcrRequested" &&
@@ -439,7 +442,7 @@ function get(p) {
             workEffortId: run.workEffortId,
             workEffortName: run.workEffortName || null,
             statusId: run.statusId,
-            statusText: statusText(run.statusId),
+            statusText: runText(run.statusId),
             facilityId: run.facilityId || null,
             facilityName: facility?.facilityName || null,
             ownerPartyId: run.ownerPartyId || null,
