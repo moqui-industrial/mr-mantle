@@ -126,11 +126,13 @@ function periodOf(p) {
     const from = dateOf(p.fromDate, "From") ?? thru - 30 * DAY
     if (thru <= from) denied("DATE_INVALID", "The period must end after it starts")
     if (thru - from > limits.rangeDays * DAY) denied("DATE_INVALID", "A report reads at most ten years")
+    // the last day when the period ends at a midnight (a date-period's thru day names it so), else its end
+    const thruText = lib.dateText(new Date(thru))
     return {
         from: new Date(from),
         thru: new Date(thru),
         fromText: lib.dateText(new Date(from)),
-        thruText: lib.dateText(new Date(thru))
+        thruText: thruText.length === 10 ? ec.l10n.format(new Date(thru - 1), "yyyy-MM-dd") : thruText
     }
 }
 const asOf = () => ({asOfDate: ec.user.nowTimestamp, asOfText: lib.dateText(ec.user.nowTimestamp)})
@@ -725,9 +727,11 @@ function audienceGrowth(p) {
         const pending = find(REQUEST, {contactListId: list.contactListId, statusEnumId: "SrsPending"})
             .condition("requestedDate", "less", period.thru)
             .count()
+        // expired by now: a period that ends later (a date-period's thru day ends at the next midnight) does not count a
+        // request whose expiry is still to come
         const expired = find(REQUEST, {contactListId: list.contactListId, statusEnumId: "SrsPending"})
             .condition("expireDate", "greater-equals", period.from)
-            .condition("expireDate", "less", period.thru)
+            .condition("expireDate", "less", new Date(Math.min(ms(period.thru), ms(ec.user.nowTimestamp))))
             .count()
         const membersNow = find(LIST_PARTY, {contactListId: list.contactListId, statusId: "CLPT_ACCEPTED"})
             .condition("thruDate", "is-null", null)

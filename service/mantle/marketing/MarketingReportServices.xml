@@ -32,7 +32,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="fromDate" type="Timestamp"/>
-            <parameter name="thruDate" type="Timestamp"/>
+            <parameter name="thruDate" type="Timestamp"><description>Exclusive; now when empty (fromDate then 30 days before it)</description></parameter>
             <parameter name="marketingCampaignId"/>
             <parameter name="includeChildren"/>
         </in-parameters>
@@ -52,7 +52,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="fromDate" type="Timestamp"/>
-            <parameter name="thruDate" type="Timestamp"/>
+            <parameter name="thruDate" type="Timestamp"><description>Exclusive; now when empty (fromDate then 30 days before it)</description></parameter>
             <parameter name="marketingCampaignId"/>
             <parameter name="campaignSendId"/>
             <parameter name="sendingProfileId"/>
@@ -75,7 +75,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="fromDate" type="Timestamp"/>
-            <parameter name="thruDate" type="Timestamp"/>
+            <parameter name="thruDate" type="Timestamp"><description>Exclusive; now when empty (fromDate then 30 days before it)</description></parameter>
             <parameter name="contactListId"/>
         </in-parameters>
         <out-parameters>
@@ -96,7 +96,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="fromDate" type="Timestamp"/>
-            <parameter name="thruDate" type="Timestamp"/>
+            <parameter name="thruDate" type="Timestamp"><description>Exclusive; now when empty (fromDate then 30 days before it)</description></parameter>
             <parameter name="marketingCampaignId"/>
             <parameter name="includeChildren"/>
         </in-parameters>

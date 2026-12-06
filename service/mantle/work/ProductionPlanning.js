@@ -36,7 +36,7 @@ const hoursText = value => String(rounded(value))
 const utilizationFormula =
     "Utilization is booked hours over available hours (calendar-adjusted hours less downtime); it is not OEE."
 
-// The range: fromDate (now) through thruDate (fromDate and two weeks), at most a year.
+// The range [fromDate, thruDate): fromDate (now) until thruDate (fromDate and two weeks), at most a year.
 function rangeOf(p) {
     const fromMs = blank(p.fromDate) ? ms(ec.user.nowTimestamp) : ms(p.fromDate)
     const thruMs = blank(p.thruDate) ? fromMs + defaultDays * dayMs : ms(p.thruDate)
@@ -44,6 +44,11 @@ function rangeOf(p) {
         throw new Error("The range ends after it starts")
     if (thruMs - fromMs > maxDays * dayMs) throw new Error("The range is at most a year")
     return {fromMs, thruMs, hours: (thruMs - fromMs) / hourMs}
+}
+// The end of a range as text: the last day when it ends at a midnight (a date-period's thru day names it so), else its time.
+function endText(thruMs) {
+    const text = dateText(new Date(thruMs))
+    return text.length === 10 ? ec.l10n.format(new Date(thruMs - 1), "yyyy-MM-dd") : text
 }
 // The periods of the range: the whole range, or split at the start of each day or week (Monday) in the user's zone.
 function periodsOf(range, bucket) {
@@ -320,7 +325,7 @@ function load(p) {
         centerList,
         fromDate: new Date(range.fromMs),
         thruDate: new Date(range.thruMs),
-        rangeText: dateText(new Date(range.fromMs)) + " to " + dateText(new Date(range.thruMs)),
+        rangeText: dateText(new Date(range.fromMs)) + " to " + endText(range.thruMs),
         rangeHours: hoursText(range.hours),
         bucket: blank(p.bucket) ? "range" : p.bucket,
         utilizationFormula,
