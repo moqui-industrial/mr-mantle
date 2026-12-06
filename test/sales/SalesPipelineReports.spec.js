@@ -250,14 +250,29 @@ feature(
                 asOfDate: later(1),
                 pageSize: 100
             }
+            // an as-of time in the user's zone that is already the next day in UTC: the quarter is the user's day's
+            login(users.reader)
+            const zone = ec.user.timeZone
+            ec.user.setTimeZone("America/Chicago")
+            let boundary
+            try {
+                boundary = as(users.reader, F + "get#WinLoss", {organizationPartyId: orgA, asOfDate: "2026-03-31 19:00"})
+            } finally {
+                login(users.reader)
+                ec.user.setTimeZone(zone || "UTC")
+            }
             return {
+                boundary,
                 quarter: as(users.reader, F + "get#WinLoss", {organizationPartyId: orgA, asOfDate: "2026-12-05T12:00:00Z"}),
                 final: as(users.reader, F + "get#WinLoss", options),
                 events: as(users.reader, F + "get#WinLoss", Object.assign({mode: "events"}, options)),
                 usd: as(users.reader, F + "get#WinLoss", Object.assign({currencyUomId: "USD"}, options))
             }
         },
-        then({quarter, final, events, usd}) {
+        then({boundary, quarter, final, events, usd}) {
+            boundary.refused == ""
+            boundary.fromText == "1 Jan 2026"
+            boundary.thruText == "31 Mar 2026"
             quarter.refused == ""
             quarter.fromText == "1 Oct 2026"
             quarter.thruText == "31 Dec 2026"
