@@ -754,6 +754,7 @@ function audienceGrowth(p) {
         .sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason))
     // suppression is a measure apart: the organization's and every organization's blocks in force at the end
     const cf = ec.entity.conditionFactory
+    const suppressedAt = new Date(Math.min(ms(period.thru), ms(ec.user.nowTimestamp)))
     const suppressedCount = find(SUPPRESSION)
         .condition(
             cf.makeCondition(
@@ -764,10 +765,11 @@ function audienceGrowth(p) {
                 "or"
             )
         )
-        .condition("fromDate", "less", period.thru)
+        // in force at the period's end, or now when it ends later, as the expired count is
+        .condition("fromDate", "less", suppressedAt)
         .condition(
             cf.makeCondition(
-                [cf.makeCondition("thruDate", "is-null", null), cf.makeCondition("thruDate", "greater-equals", period.thru)],
+                [cf.makeCondition("thruDate", "is-null", null), cf.makeCondition("thruDate", "greater-equals", suppressedAt)],
                 "or"
             )
         )

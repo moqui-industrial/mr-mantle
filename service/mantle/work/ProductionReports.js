@@ -793,6 +793,8 @@ function centerOee(report, ctx, facility, credits, centerNotes, runtime, labor, 
     if (offline.some(row => row.open)) notes.push("A stop or outage is still open: counted until now")
     if (offline.some(row => row.awaitingApproval)) notes.push("Stops awaiting approval are counted as downtime")
     for (const row of offline) {
+        // a stop still to come (after now, in a period that ends later) is not one of the period's yet
+        if (row.fromMs >= endMs) continue
         const hours = intervalHours(time.intersect([[row.fromMs, row.thruMs]], [[fromMs, endMs]]))
         const reason = row.reasonText || row.kindText
         if (!blank(report.p.reasonCode) && row.sourceId && row.kind === "downtime") {
