@@ -167,12 +167,18 @@ feature("an approval-only user approves another drafter while AR cannot approve"
         const record = helper().draft(f, "40")
         const parameters = {invoiceId: record.invoiceId, action: "approve", lastUpdatedStamp: record.lastUpdatedStamp}
         const denied = helper().rejected("mantle.account.InvoiceServices.change#InvoiceState", parameters)
+        const arCapabilities = native("get#InvoiceFinanceDetail", {invoiceId: record.invoiceId}).capabilities
         login(f.users.approve)
+        const approverCapabilities = native("get#InvoiceFinanceDetail", {invoiceId: record.invoiceId}).capabilities
         const approved = native("change#InvoiceState", parameters)
-        return {denied, approved}
+        return {denied, arCapabilities, approverCapabilities, approved}
     },
-    then({denied, approved}) {
+    then({denied, arCapabilities, approverCapabilities, approved}) {
         denied.includes("PERMISSION_DENIED")
+        arCapabilities.canApprove == false
+        arCapabilities.approveRefusal == "A finance approver must approve this invoice"
+        approverCapabilities.canApprove == true
+        approverCapabilities.approveRefusal == null
         approved.statusId == "InvoiceFinalized"
     }
 })
@@ -462,13 +468,22 @@ feature("the user who changed a draft's lines is refused its approval; another a
             lastUpdatedStamp: line.lastUpdatedStamp, amount: "2100"})
         const stamp = () => helper().lib.one(helper().lib.invoiceEntity, {invoiceId: invoice.invoiceId}).lastUpdatedStamp
         const changer = helper().rejected("mantle.account.InvoiceServices.change#InvoiceState", {invoiceId: invoice.invoiceId, action: "approve", lastUpdatedStamp: stamp()})
+        const changerCapabilities = native("get#InvoiceFinanceDetail", {invoiceId: invoice.invoiceId}).capabilities
         login(f.users.approve)
         const other = native("change#InvoiceState", {invoiceId: invoice.invoiceId, action: "approve", lastUpdatedStamp: stamp()})
         login("john.doe")
-        return {changer, other, saved: helper().lib.one(helper().lib.invoiceEntity, {invoiceId: invoice.invoiceId})}
+        return {
+            changer,
+            changerCapabilities,
+            other,
+            saved: helper().lib.one(helper().lib.invoiceEntity, {invoiceId: invoice.invoiceId})
+        }
     },
-    then({changer, other, saved}) {
+    then({changer, changerCapabilities, other, saved}) {
         changer.includes("SELF_APPROVAL_DENIED")
+        changer.includes("You changed this invoice; another finance approver must approve it")
+        changerCapabilities.canApprove == false
+        changerCapabilities.approveRefusal == "You changed this invoice; another finance approver must approve it"
         other.statusId == "InvoiceFinalized"
         saved.approvedByUserId == f.users.approve && saved.isSelfApproved == "N"
         saved.draftChangedByUserIds.includes("NATIVE_AR_APPROVE_EDIT")
