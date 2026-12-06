@@ -271,7 +271,7 @@ function importBomVersion(p) {
     if (!plan.receipt)
         call("create#" + IMPORT, {
             operationKey: plan.operationKey,
-            operationType: "BomCsvImport",
+            operationType: "bom-import",
             productId: v.productId,
             ownerPartyId: scope.organizationPartyId,
             submittedByUserId: ec.user.userId,
