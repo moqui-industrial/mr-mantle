@@ -740,7 +740,10 @@ function runtimeOf(report, centerIds) {
         if (!center.machines.has(key)) center.machines.set(key, [])
         const interval = [ms(event.fromDate), event.thruDate ? ms(event.thruDate) : Math.max(nowMs, ms(event.fromDate))]
         center.machines.get(key).push(interval)
-        const inPeriod = intervalHours(time.intersect([interval], [[ms(fromDate), ms(thruDate)]]))
+        // the period up to now: a period that ends later (a date-period's thru day ends at the next midnight) has no
+        // run time yet past now
+        const endMs = Math.max(ms(fromDate), Math.min(ms(thruDate), nowMs))
+        const inPeriod = intervalHours(time.intersect([interval], [[ms(fromDate), endMs]]))
         if (event.runtimeModeEnumId === "MrmSetup") center.setupHours += inPeriod
         else center.runHours += inPeriod
     }
@@ -768,6 +771,9 @@ function laborOf(report, centerIds) {
 // One center's OEE over the period, with its hours, counts, factors and what made a factor not calculable.
 function centerOee(report, ctx, facility, credits, centerNotes, runtime, labor, downtimeRows) {
     const {fromMs, thruMs} = report.period
+    // the hours counted end at now: the work hours still to come in a period that ends later are not planned time yet,
+    // as its run time and downtime stop at now
+    const endMs = Math.max(fromMs, Math.min(thruMs, ms(report.now)))
     const center = time.centerOf(ctx, facility.facilityId, new Date(fromMs))
     if (!center) throw new Error("its work center is not found")
     const notes = Array.from(centerNotes)
@@ -776,7 +782,7 @@ function centerOee(report, ctx, facility, credits, centerNotes, runtime, labor, 
     const offline = time.offlineOf(ctx, center, fromMs, thruMs)
     const plannedOffline = offline.filter(row => row.kind === "planned" || row.kindText === "Planned stop")
     const unplanned = offline.filter(row => !plannedOffline.includes(row))
-    const work = time.intersect(calendar.work, [[fromMs, thruMs]])
+    const work = time.intersect(calendar.work, [[fromMs, endMs]])
     const planned = time.subtract(work, time.merge(plannedOffline.map(row => [row.fromMs, row.thruMs])))
     const down = time.intersect(planned, time.merge(unplanned.map(row => [row.fromMs, row.thruMs])))
     const slots = center.parallelSlots
@@ -787,7 +793,7 @@ function centerOee(report, ctx, facility, credits, centerNotes, runtime, labor, 
     if (offline.some(row => row.open)) notes.push("A stop or outage is still open: counted until now")
     if (offline.some(row => row.awaitingApproval)) notes.push("Stops awaiting approval are counted as downtime")
     for (const row of offline) {
-        const hours = intervalHours(time.intersect([[row.fromMs, row.thruMs]], [[fromMs, thruMs]]))
+        const hours = intervalHours(time.intersect([[row.fromMs, row.thruMs]], [[fromMs, endMs]]))
         const reason = row.reasonText || row.kindText
         if (!blank(report.p.reasonCode) && row.sourceId && row.kind === "downtime") {
             const stop = one("mantle.work.production.ProductionDowntime", {productionDowntimeId: row.sourceId})

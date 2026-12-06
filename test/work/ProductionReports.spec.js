@@ -49,6 +49,17 @@ function invoke(service, parameters) {
 }
 const run = (username, service, parameters) => as(username, () => invoke(service, parameters))
 const report = (username, noun, parameters) => run(username, REPORT + "get#" + noun, parameters)
+// a report read at the end of the OEE features' period (2 hours after the setup): its hours are counted up to now, so the
+// whole period is past
+const reportAtEnd = (username, noun, parameters) =>
+    as(username, () => {
+        ec.user.setEffectiveTime(new Date(state.t0 + 2 * hourMs))
+        try {
+            return invoke(REPORT + "get#" + noun, parameters)
+        } finally {
+            ec.user.setEffectiveTime(null)
+        }
+    })
 function user(partyId, permissions, organizationPartyIds = [org]) {
     call("create#moqui.security.UserGroup", {userGroupId: partyId + "_G"})
     for (const userPermissionId of permissions)
@@ -363,12 +374,18 @@ spec({
 
 feature("OEE for a work center shows its three factors from its downtime and counted units, a reworked unit counted once", {
     when() {
-        const out = report("prr_reader", "OperationPerformanceReport", Object.assign({facilityId: plant}, period()))
+        const out = reportAtEnd("prr_reader", "OperationPerformanceReport", Object.assign({facilityId: plant}, period()))
         const center = (out.centerRows || []).find(row => row.facilityId === plant) || {}
-        return {out, center}
+        // read now, near the setup: the 2 hours of the period still to come are not planned time yet
+        const now = report("prr_reader", "OperationPerformanceReport", Object.assign({facilityId: plant}, period()))
+        const nowCenter = (now.centerRows || []).find(row => row.facilityId === plant) || {}
+        return {out, center, nowCenter}
     },
-    then({out, center}) {
+    then({out, center, nowCenter}) {
         out.error == ""
+        // now: the 6 hours up to the setup less the changeover, the same run time
+        nowCenter.plannedHours >= 5 && nowCenter.plannedHours < 5.1
+        close(nowCenter.runHours, 3.5)
         // planned: 8 hours less the planned changeover; downtime: the two stops unioned (1.5 hours, not 2)
         close(center.plannedHours, 7)
         close(center.plannedStopHours, 1)
@@ -437,7 +454,7 @@ feature(
     "a work center whose calendar cannot be read is a named partition: the report is incomplete and the center is not counted as zero",
     {
         when() {
-            return {out: report("prr_two", "OperationPerformanceReport", period())}
+            return {out: reportAtEnd("prr_two", "OperationPerformanceReport", period())}
         },
         then({out}) {
             out.error == ""
@@ -483,8 +500,8 @@ feature("each report answers its scope, as-of time and units with the run's figu
             quality: report("prr_reader", "ProductionQualityReport", scope),
             variance: report("prr_reader", "BomVarianceReport", {workEffortId: state.a.workEffortId}),
             planning: report("prr_reader", "ProductionPlanningReport", scope),
-            dashboard: report("prr_reader", "ProductionDashboard", Object.assign({}, scope, period())),
-            financeDashboard: report("prr_finance", "ProductionDashboard", Object.assign({}, scope, period()))
+            dashboard: reportAtEnd("prr_reader", "ProductionDashboard", Object.assign({}, scope, period())),
+            financeDashboard: reportAtEnd("prr_finance", "ProductionDashboard", Object.assign({}, scope, period()))
         }
     },
     then({boundary, status, material, loss, quality, variance, planning, dashboard, financeDashboard}) {
