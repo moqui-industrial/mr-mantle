@@ -21,8 +21,8 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="define" noun="ReportParameters" type="interface">
         <description>The scope every production report takes: an organization of the user's (else all of them), a facility (a
-            plant takes the facilities under it), the period (fromDate inclusive; thruDate exclusive, a day at midnight through
-            its end; 30 days to now by default) and the page of its list.</description>
+            plant takes the facilities under it), the period (fromDate inclusive, thruDate exclusive: a
+            day's range ends at the start of the next day; 30 days to now by default) and the page of its list.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="facilityId"/>
@@ -35,7 +35,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="get" noun="ProductionStatusReport" allow-remote="false">
         <description>The production runs of the scope by status (open by default; 'all' or a comma list), due date,
-            completion date (completedFrom, completedThru), output product and assignee (WorkOrderStatusReport): each
+            completion date (completedFrom inclusive, completedThru exclusive), output product and assignee (WorkOrderStatusReport): each
             run's target, good and remaining quantity in its stock unit, due and completion dates, days late and what
             blocks it (on hold, a short component), with the totals per unit and the count per status. The period
             parameters are not used. Requires PRODUCTION_VIEW (PERMISSION_DENIED); refuses an organization or facility
@@ -48,9 +48,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="statusId"/>
             <parameter name="assigneePartyId"/>
             <parameter name="dueFrom" type="Timestamp"/>
-            <parameter name="dueThru" type="Timestamp"/>
+            <parameter name="dueThru" type="Timestamp"><description>Exclusive</description></parameter>
             <parameter name="completedFrom" type="Timestamp"/>
-            <parameter name="completedThru" type="Timestamp"/>
+            <parameter name="completedThru" type="Timestamp"><description>Exclusive</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="scope" type="Map"><description>organizationPartyIds (null: every one), organizationText, facilityId,
@@ -588,7 +588,8 @@ along with this software (see the LICENSE.md file). If not, see
             over the period (this month to now by default): completed work orders, on-time completion, OEE with its
             factors, utilization (booked over available hours), the scrap rate and, with ACCOUNTING_VIEW only, the WIP
             value; each with value, valueText (Not calculable or Unavailable where its figures are missing or its source
-            failed, never zero), detail, and the report and parameters it opens with the same filters. Requires
+            failed, never zero), detail, and the report and parameters it opens with the same filters (the period as the
+            days of the report's date-period field, field_from and field_thru, thru inclusive). Requires
             PRODUCTION_VIEW (PERMISSION_DENIED); refuses an organization or facility outside the user's scope
             (RECORD_UNAVAILABLE) and a period of more than a year or ending before it starts (PERIOD_TOO_LONG,
             PERIOD_INVALID). Answers its scope, as-of time, units, currencies and the partitions it could not read

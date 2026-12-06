@@ -455,7 +455,28 @@ feature(
 feature("each report answers its scope, as-of time and units with the run's figures", {
     when() {
         const scope = {facilityId: plant}
+        // the period is [fromDate, thruDate): the rework loss at thruDate is left out and in one millisecond later, and a
+        // thruDate at a midnight ends there (the day it starts is not taken in)
+        const reworkLoss = {workEffortId: state.a.workEffortId, lossTypeEnumId: "PltRework"}
+        const reworkAt = Number(rows("mantle.work.production.ProductionLoss", reworkLoss)[0].lossDate)
+        const midnight = Number(
+            ec.l10n.parseTimestamp(ec.l10n.format(new Date(reworkAt), "yyyy-MM-dd") + " 00:00:00.000", "yyyy-MM-dd HH:mm:ss.SSS")
+        )
+        const rework = (fromMs, thruMs) =>
+            report("prr_reader", "ProductionLossReport", {
+                facilityId: plant,
+                lossTypeEnumId: "PltRework",
+                fromDate: new Date(fromMs),
+                thruDate: new Date(thruMs)
+            }).lossRows.length
+        const boundary = {
+            atThru: rework(reworkAt - hourMs, reworkAt),
+            afterThru: rework(reworkAt - hourMs, reworkAt + 1),
+            dayBefore: rework(midnight - 24 * hourMs, midnight),
+            itsDay: rework(midnight, midnight + 24 * hourMs)
+        }
         return {
+            boundary,
             status: report("prr_reader", "ProductionStatusReport", Object.assign({statusId: "all"}, scope)),
             material: report("prr_reader", "ProductionMaterialReport", {workEffortId: state.a.workEffortId}),
             loss: report("prr_reader", "ProductionLossReport", scope),
@@ -466,7 +487,8 @@ feature("each report answers its scope, as-of time and units with the run's figu
             financeDashboard: report("prr_finance", "ProductionDashboard", Object.assign({}, scope, period()))
         }
     },
-    then({status, material, loss, quality, variance, planning, dashboard, financeDashboard}) {
+    then({boundary, status, material, loss, quality, variance, planning, dashboard, financeDashboard}) {
+        boundary == {atThru: 0, afterThru: 1, dayBefore: 0, itsDay: 1}
         const statusRow = status.statusRows.find(row => row.workEffortId == state.a.workEffortId)
         status.error == ""
         statusRow.targetQuantity == 10
@@ -496,6 +518,9 @@ feature("each report answers its scope, as-of time and units with the run's figu
         dashboard.kpis.find(row => row.kpiId == "oee").valueText == "28.6%"
         dashboard.kpis.find(row => row.kpiId == "oee").reportName == "OperationPerformanceReport"
         dashboard.kpis.find(row => row.kpiId == "oee").parameters.facilityId == plant
+        // the report opens with the period as the days of its date-period field
+        dashboard.kpis.find(row => row.kpiId == "oee").parameters.eventDate_from != null
+        dashboard.kpis.find(row => row.kpiId == "completed").parameters.completedDate_thru != null
         dashboard.withheldText.includes("WIP value")
         financeDashboard.kpis.some(row => row.kpiId == "wipValue")
     }

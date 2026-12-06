@@ -697,7 +697,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="ready"/>
             <parameter name="blocked"/>
             <parameter name="dueFrom" type="Timestamp"/>
-            <parameter name="dueThru" type="Timestamp"/>
+            <parameter name="dueThru" type="Timestamp"><description>Exclusive</description></parameter>
             <parameter name="orderByField"/>
             <parameter name="pageIndex" type="Integer"/>
             <parameter name="pageSize" type="Integer"/>
@@ -1500,7 +1500,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="lossTypeEnumId"/>
             <parameter name="statusId"/>
             <parameter name="fromDate" type="Timestamp"/>
-            <parameter name="thruDate" type="Timestamp"/>
+            <parameter name="thruDate" type="Timestamp"><description>Exclusive</description></parameter>
             <parameter name="pageIndex" type="Integer"/>
             <parameter name="pageSize" type="Integer"/>
         </in-parameters>
