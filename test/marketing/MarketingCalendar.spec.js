@@ -16,7 +16,10 @@ const dayMs = 24 * 60 * 60 * 1000
 const users = {}
 const ids = {}
 const code = out => (/([A-Z][A-Z0-9_]+):/.exec(out.refusal || "") || [])[1] || (out.refusal ? "ERROR" : "")
-const day = millis => ec.l10n.format(new Date(millis), "yyyy-MM-dd")
+// a day as the author's services read it: in the author's time zone (the server's, as the spec's users name none), not the
+// operator's, so "today" is the author's today at any hour
+let zone = null
+const day = millis => ec.l10n.format(new Date(millis), "yyyy-MM-dd", null, zone)
 const range = {start: day(Date.now()), end: day(Date.now() + 40 * dayMs)}
 
 spec({
@@ -30,6 +33,9 @@ spec({
             // reads Marketing's reports only: no MARKETING_VIEW, so no projected collection and no send of Today
             users.analyst = user(prefix, "analyst", [orgA], ["MARKETING_REPORT_VIEW"])
         })
+        login(users.author)
+        zone = ec.user.timeZone
+        login(lib.OPERATOR)
         // its window as the campaign form saves it: a From and a Through day, each at the day's start (MKT-UI-002)
         ids.campaign = campaign(users.author, orgA, {
             campaignName: "Calendar spring",
