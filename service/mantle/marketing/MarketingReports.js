@@ -727,9 +727,11 @@ function audienceGrowth(p) {
         const pending = find(REQUEST, {contactListId: list.contactListId, statusEnumId: "SrsPending"})
             .condition("requestedDate", "less", period.thru)
             .count()
+        // expired by now: a period that ends later (a date-period's thru day ends at the next midnight) does not count a
+        // request whose expiry is still to come
         const expired = find(REQUEST, {contactListId: list.contactListId, statusEnumId: "SrsPending"})
             .condition("expireDate", "greater-equals", period.from)
-            .condition("expireDate", "less", period.thru)
+            .condition("expireDate", "less", new Date(Math.min(ms(period.thru), ms(ec.user.nowTimestamp))))
             .count()
         const membersNow = find(LIST_PARTY, {contactListId: list.contactListId, statusId: "CLPT_ACCEPTED"})
             .condition("thruDate", "is-null", null)
