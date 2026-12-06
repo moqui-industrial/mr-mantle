@@ -201,7 +201,7 @@ function findCampaigns(p) {
     if (statusId === "open") query = query.condition("statusId", "in", openStatuses)
     else if (statusId && statusId !== "all") query = query.condition("statusId", statusId)
     if (text(p.parentCampaignId)) query = query.condition("parentCampaignId", text(p.parentCampaignId))
-    // the campaigns running in a date range: overlapping it
+    // the campaigns running in a date range [rangeFrom, rangeThru): overlapping it (a campaign's own end is its last day)
     const rangeFrom = dateOf(p.rangeFrom, "The range start")
     const rangeThru = dateOf(p.rangeThru, "The range end")
     if (rangeFrom)
@@ -210,7 +210,7 @@ function findCampaigns(p) {
         )
     if (rangeThru)
         query = query.condition(
-            cf.makeCondition([cf.makeCondition("fromDate", "is-null", null), cf.makeCondition("fromDate", "<=", rangeThru)], "or")
+            cf.makeCondition([cf.makeCondition("fromDate", "is-null", null), cf.makeCondition("fromDate", "<", rangeThru)], "or")
         )
     // the campaigns a person manages or contributes to (mine: the caller)
     const memberPartyId = p.mine === "Y" || p.mine === true ? userScope.partyId : text(p.managerPartyId)
