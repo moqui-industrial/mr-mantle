@@ -401,18 +401,26 @@ feature("a batch does each invoice on its own, names the stale one and keeps its
             action: "print",
             operationKey: "native-invoice-print"
         })
+        const location = printed.results[0].result.contentLocation
+        const stream = ec.resource.getLocationReference(location).openStream()
+        let pdfKey
+        try {
+            pdfKey = ec.resource.digestText(StringUtilities.base64Encode(stream.readAllBytes()), "sha256")
+        } finally {
+            stream.close()
+        }
         login(f.users.edit)
         const other = native("get#InvoiceBatchResult", {organizationPartyId: f.org, operationKey: parameters.operationKey})
-        return {result, replay, kept, printed, other}
+        return {result, replay, kept, location, pdfKey, invoiceId: good.invoiceId, other}
     },
-    then({result, replay, kept, printed, other}) {
+    then({result, replay, kept, location, pdfKey, invoiceId, other}) {
         result.successCount == 1
         result.failureCount == 1
         result.results.some(row => !row.success && row.reasonCode == "STALE_REVISION")
         replay.alreadyApplied == true
         kept.found == true
         kept.results.length == 2
-        printed.results[0].result.contentLocation.endsWith(".pdf")
+        location == "dbresource://mantle/content/invoice-output/" + invoiceId + "/" + pdfKey + ".pdf"
         other.found == false
     }
 })

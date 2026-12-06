@@ -296,11 +296,14 @@ function enumTexts() {
         return cache.get(enumId)
     }
 }
+// A cached status text: a work order's in Manufacturing's words (StatusLabels.js productionRun), any other status (a cost
+// review's) its description.
 function statusTexts() {
     const cache = new Map()
+    const labels = ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
     return statusId => {
         if (!statusId) return ""
-        if (!cache.has(statusId)) cache.set(statusId, one(STATUS, {statusId})?.description || statusId)
+        if (!cache.has(statusId)) cache.set(statusId, labels.statusLabel(statusId, "productionRun"))
         return cache.get(statusId)
     }
 }

@@ -94,6 +94,11 @@ function capabilities(found, totals) {
     const record = found.record
     const canEdit = has(found.permission)
     const draft = draftStatuses.includes(record.statusId)
+    const preference = draft ? lib.policy.preference(found.organizationPartyId) : null
+    const approvalRequired =
+        draft && (!found.receivable || preference.invoiceApprovalRequired === "Y" || creditNeedsApprover(found)) && !approvedNow(record)
+    const canFinalize = canEdit && draft && !approvalRequired
+    const approveRefusal = draft ? approvalRefusal(record, preference) : null
     const posted = isPosted(record.invoiceId)
     const issued = !draft && record.statusId !== "InvoiceCancelled"
     const canChangeExistingState =
@@ -101,10 +106,14 @@ function capabilities(found, totals) {
     return {
         canReadLedger: lib.access.systemAdmin() || ["ACCOUNTING_VIEW", "ACCOUNTING_GL_POST", "ACCOUNTING_ADMIN"].some(has),
         canDraftEdit: canEdit && draft && !posted,
-        canApprove: has("INVOICE_APPROVE") && draft,
-        canFinalize: canEdit && draft && lib.policy.preference(found.organizationPartyId).invoiceApprovalRequired !== "Y",
+        approvalRequired,
+        canApprove: draft && !approveRefusal,
+        // why the user may not approve the draft, in their words, for the action shown disabled
+        approveRefusal,
+        canFinalize,
         canSend:
             canEdit &&
+            (!draft || canFinalize) &&
             found.receivable &&
             ["InvoiceInProcess", "InvoiceFinalized", "InvoiceSent", "InvoiceAcked"].includes(record.statusId),
         canCredit: canEdit && issued,
@@ -152,19 +161,28 @@ function recordChange(p) {
         call("update#" + I, {invoiceId: record.invoiceId, draftChangedByUserIds: changers.concat([userId]).join(",")})
     return {}
 }
+function changedByCurrentUser(record) {
+    return record.draftedByUserId === ec.user.userId || changersOf(record.draftChangedByUserIds).includes(ec.user.userId)
+}
+// The user's own changes refuse its approval: its creator and anyone who changed its lines, amounts or header since
+// (SEC-BOS-126), unless the organization allows self-approval.
+function selfApprovalRefusal(record, preference) {
+    if (preference.allowAccountingSelfApproval === "Y" || !changedByCurrentUser(record)) return null
+    return changersOf(record.draftChangedByUserIds).includes(ec.user.userId)
+        ? "You changed this invoice; another finance approver must approve it"
+        : "Another finance approver must approve this invoice"
+}
+// Why the user may not approve a draft, or null when they may: by the same rules approve applies.
+function approvalRefusal(record, preference) {
+    if (!has("INVOICE_APPROVE")) return "A finance approver must approve this invoice"
+    return selfApprovalRefusal(record, preference)
+}
 function approve(scope, preference) {
     lib.requirePermission("INVOICE_APPROVE")
     const record = scope.record
-    // its creator and anyone who changed its lines, amounts or header since (SEC-BOS-126)
-    const changed = changersOf(record.draftChangedByUserIds).includes(ec.user.userId)
-    const selfApproved = record.draftedByUserId === ec.user.userId || changed
-    if (selfApproved && preference.allowAccountingSelfApproval !== "Y")
-        denied(
-            "SELF_APPROVAL_DENIED",
-            changed
-                ? "You changed this invoice; another finance approver must approve it"
-                : "Another finance approver must approve this invoice"
-        )
+    const selfApproved = changedByCurrentUser(record)
+    const refusal = selfApprovalRefusal(record, preference)
+    if (refusal) denied("SELF_APPROVAL_DENIED", refusal)
     call("update#" + I, {
         invoiceId: record.invoiceId,
         approvedByUserId: ec.user.userId,

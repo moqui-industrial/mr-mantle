@@ -394,7 +394,8 @@
             componentProductId, quantity, and optionally methodCode (MAIN), bomName, baseQuantity, baseUomId, quantityUomId,
             scrapFactor, sequenceNum and role (Consume, Byproduct). A version is the rows of one product and method code.
             With preview each version is checked as store#BomItem checks a line and nothing is written; else each ready
-            version is written in its own transaction as draft lines (and its method when new). A version with a bad row
+            version adds its missing draft lines in its own transaction (and its method when new). Correcting and reapplying
+            the whole file skips the lines already imported, including ones edited or released since. A version with a bad row
             fails whole and is named with its row messages; a pick kit's rows are skipped. Nothing is released. Needs
             METHOD_EDIT in the organization.</description>
         <in-parameters>
@@ -433,10 +434,13 @@
         </in-parameters>
         <out-parameters>
             <parameter name="recordId"/>
+            <parameter name="addedCount" type="Integer"/>
         </out-parameters>
         <actions>
             <set field="module" value="component://mr-mantle/service/mantle/product/MethodTransfer.js"/>
-            <set field="recordId" from="ec.resource.script(module).execute('importBomVersion', context).recordId"/>
+            <set field="result" from="ec.resource.script(module).execute('importBomVersion', context)"/>
+            <set field="recordId" from="result.recordId"/>
+            <set field="addedCount" from="result.addedCount"/>
         </actions>
     </service>
 </services>

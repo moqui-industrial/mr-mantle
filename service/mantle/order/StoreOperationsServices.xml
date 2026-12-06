@@ -22,7 +22,7 @@ along with this software (see the LICENSE.md file). If not, see
     to resolve. Refusals start with their reason code. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="find" noun="StoreOrders" allow-remote="false">
-        <description>The submitted orders of the user's stores (or one store), newest first, never an open order (a cart): by number, name or external reference (term), customer, status, placed dates (fromDate, thruDate), an attention filter (paymentHold, hold, cancelRequest, notice; stuck lists the Shop placements waiting for staff, impl-shop F85, which are open orders) and a computed payment state (paid, authorized, promised, unpaid, held, none). Each row: store, channel, customer, placed date, status, total, payment and fulfillment state, holds (the Payment hold read only) and a cancellation-proposal badge. COMMERCE_ORDER_VIEW and the store scope.</description>
+        <description>The submitted orders of the user's stores (or one store), newest first, never an open order (a cart): by number, name or external reference (term), customer, status, placed dates (fromDate, thruDate), an attention filter (paymentHold, hold, cancelRequest, notice; stuck lists the Shop placements waiting for staff, impl-shop F85, which are open orders) and a computed payment state (paid, authorized, promised, unpaid, held, none, notDue: a cancelled or rejected order). Each row: store, channel, customer, placed date, status, total, payment and fulfillment state, holds (the Payment hold read only) and a cancellation-proposal badge. COMMERCE_ORDER_VIEW and the store scope.</description>
         <in-parameters>
             <parameter name="productStoreId"/>
             <parameter name="term"/>
@@ -117,7 +117,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="find" noun="StoreCarts" allow-remote="false">
-        <description>The open orders of the user's stores (or one), latest shopper activity first (StoreCartAccess.lastActivityDate, never lastUpdatedStamp): by state (active, abandoned: inactive past the store's delay with no live checkout; checkout; stuck; staff: made by staff, with no shopper activity), customer and id or name. A guest's cart shows no identity. COMMERCE_ORDER_VIEW and the store scope.</description>
+        <description>The open orders of the user's stores (or one), latest shopper activity first (StoreCartAccess.lastActivityDate, never lastUpdatedStamp): by state (active, abandoned: inactive past the store's delay with no live checkout; checkout; stuck; closed: the shopper's access closed; staff: made by staff, with no shopper activity), customer and id or name. A guest's cart shows no identity. COMMERCE_ORDER_VIEW and the store scope.</description>
         <in-parameters>
             <parameter name="productStoreId"/>
             <parameter name="term"/>
@@ -393,7 +393,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="get" noun="StoreWorkSummary" allow-remote="false">
-        <description>Home's work counts for the user's stores (or one): to approve, payment holds, to fulfill, unpaid (computed over the recent submitted orders), open carts, stuck placements and notice exceptions, a count that cannot be read being null and named in the log; and the recent submitted orders for a holder of COMMERCE_ORDER_VIEW. COMMERCE_VIEW and the store scope.</description>
+        <description>Home's work counts for the user's stores (or one): to approve, payment holds, to fulfill, unpaid (payment not received, as find#StoreOrders' unpaid filter; computed over the newest 500 submitted orders, unpaidCapped true when there are more), open carts, stuck placements and notice exceptions, a count that cannot be read being null and named in the log; and the recent submitted orders for a holder of COMMERCE_ORDER_VIEW. COMMERCE_VIEW and the store scope.</description>
         <in-parameters>
             <parameter name="productStoreId"/>
         </in-parameters>

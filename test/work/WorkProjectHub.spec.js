@@ -84,7 +84,7 @@ feature("post#ProjectUpdate puts the update on the project's Chatter, sets its h
     },
     then({ event, link, update, project, notes }) {
         event.communicationEventTypeId == "StatusUpdate"
-        event.subject == "Status update: At Risk"
+        event.subject == "Status update: At risk"
         event.body == "The **API** is late by a week."
         event.contentType == "text/markdown"
         event.fromPartyId == "EX_JOHN_DOE"
@@ -95,7 +95,7 @@ feature("post#ProjectUpdate puts the update on the project's Chatter, sets its h
         project.healthEnumId == "WehAtRisk"
         // Hana is told, john.doe (who posted) is not
         notes.length == 1
-        notes[0].titleText.includes("Hub project is At Risk")
+        notes[0].titleText.includes("Hub project is At risk")
     },
 })
 
@@ -113,7 +113,7 @@ feature("get#ProjectActivity: the status changes, comments and updates of the pr
         const list = Array.from(all.activityList)
         list.some((entry) => entry.kind === "status" && entry.workEffortId === "PHA-1" && entry.title === "In Planning to In Progress")
         list.some((entry) => entry.kind === "comment" && entry.workEffortId === "PHA-2" && entry.text === "Needs the design first.")
-        list.some((entry) => entry.kind === "update" && entry.workEffortId === "PHA" && entry.title === "Status update: At Risk")
+        list.some((entry) => entry.kind === "update" && entry.workEffortId === "PHA" && entry.title === "Status update: At risk")
         list.every((entry, i) => i === 0 || entry.date <= list[i - 1].date)
         Array.from(all.failedSources).length == 0
         Array.from(page.activityList).length == 2

@@ -1876,8 +1876,10 @@ General Order Placement and eCommerce Usage
 
     <service verb="cancel" noun="Order">
         <description>Call when customer cancels the order. If no items shipped the order will be Cancelled.
-            If partially shipped all items will be reduced to shipped quantity and the order will be Completed.</description>
+            If partially shipped all items will be reduced to shipped quantity and the order will be Completed. A changeReason
+            is kept on the header's status change (its audit row), as a seller's withdrawal of a quote gives its reason.</description>
         <implements service="mantle.order.OrderServices.change#OrderStatusInterface"/>
+        <in-parameters><parameter name="changeReason"/></in-parameters>
         <!-- Note: If using you need to Reject the Order use the reject#Order services. -->
         <actions>
             <!-- does partial cancel if already partially shipped, and then set what is left as completed; otherwise does a full cancel -->
@@ -1916,7 +1918,7 @@ General Order Placement and eCommerce Usage
 
             <!-- cancel or complete order header -->
             <service-call name="update#mantle.order.OrderHeader" out-map="context"
-                    in-map="{orderId:orderId, statusId:targetStatusId}"/>
+                    in-map="{orderId:orderId, statusId:targetStatusId, statusId_changeReason:changeReason}"/>
         </actions>
     </service>
     <service verb="cancel" noun="OrderPart">

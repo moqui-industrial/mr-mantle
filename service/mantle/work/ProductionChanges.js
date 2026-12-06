@@ -59,6 +59,10 @@ const productionPolicy = () => ec.resource.script("component://mr-mantle/service
 const quantities = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionQuantities.js")
 const payables = () => ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js")
 const statusText = statusId => (statusId ? one(STATUS, {statusId})?.description || statusId : "")
+// a work order's and an operation's status in Manufacturing's words (StatusLabels.js productionRun, productionOperation)
+const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
+const runText = statusId => statusLabels().statusLabel(statusId, "productionRun")
+const opText = statusId => statusLabels().statusLabel(statusId, "productionOperation")
 const enumText = enumId => (enumId ? one(ENUM, {enumId})?.description || enumId : "")
 const productName = productId => (productId ? one(PRODUCT, {productId})?.productName || productId : "")
 const sum = (list, value) => list.reduce((total, row) => total.add(dec(value(row))), zero())
@@ -169,7 +173,7 @@ function candidatesOf(line) {
 // (at most what it has left to issue) and the substitute's quantity at the factor, in the substitute's stock unit.
 function substitutionPlan(run, line, p) {
     if (!openStatuses.includes(run.statusId))
-        denied("RUN_CLOSED", "Work order " + run.workEffortId + " is " + statusText(run.statusId))
+        denied("RUN_CLOSED", "Work order " + run.workEffortId + " is " + runText(run.statusId))
     if (releasedStatuses.includes(run.statusId) && productionPolicy().runPolicy(run).strictRelease === "Y")
         denied("STRICT_RELEASE", "Work order " + run.workEffortId + " is released under strict release; make a linked new run")
     if (line.substituteOfLineId) denied("LINE_INVALID", "Line " + line.productionRunLineId + " is a substitute already")
@@ -455,7 +459,7 @@ function amendmentPlan(run, methodDate) {
             "AMEND_NOT_RELEASED",
             run.statusId === "WeInPlanning"
                 ? "A draft is changed directly or re-exploded at its release"
-                : "Work order " + run.workEffortId + " is " + statusText(run.statusId)
+                : "Work order " + run.workEffortId + " is " + runText(run.statusId)
         )
     if (productionPolicy().runPolicy(run).strictRelease === "Y")
         return refused(
@@ -501,7 +505,7 @@ function amendmentPlan(run, methodDate) {
                 workEffortName: op.workEffortName || child.workEffortName,
                 workCenterFacilityId: op.workCenterFacilityId || null,
                 sequenceNum: op.sequenceNum,
-                statusText: statusText(child.statusId)
+                statusText: opText(child.statusId)
             })
         } else
             operationRows.push({
@@ -524,7 +528,7 @@ function amendmentPlan(run, methodDate) {
                 workEffortName: child.workEffortName,
                 workCenterFacilityId: child.workCenterFacilityId || null,
                 sequenceNum: child.operationSequenceNum ?? child.sequenceNum,
-                statusText: statusText(child.statusId)
+                statusText: opText(child.statusId)
             })
             if (keep)
                 findings.push({
@@ -1028,7 +1032,7 @@ function splitPlan(run, p) {
     const mode = str(p.mode) || "split"
     if (!["split", "backorder"].includes(mode)) denied("MODE_INVALID", "Choose a split or a backorder")
     if (!openStatuses.includes(run.statusId))
-        denied("RUN_CLOSED", "Work order " + run.workEffortId + " is " + statusText(run.statusId))
+        denied("RUN_CLOSED", "Work order " + run.workEffortId + " is " + runText(run.statusId))
     const lines = production().linesOf(run.workEffortId)
     const output = outputOf(lines)
     if (!output) denied("LINES_REQUIRED", "The work order has no output line")
@@ -1166,7 +1170,7 @@ function splitPlan(run, p) {
             operationRows: operations.map(op => ({
                 workEffortId: op.workEffortId,
                 workEffortName: op.workEffortName || op.workEffortId,
-                statusText: statusText(op.statusId),
+                statusText: opText(op.statusId),
                 disposition:
                     op.statusId === "WeApproved"
                         ? "Stays with " +
@@ -1373,7 +1377,7 @@ function cancellationPlan(run, p = {}) {
             message:
                 run.statusId === "WeInPlanning"
                     ? "A draft has no postings; cancel it from the lifecycle"
-                    : "Work order " + run.workEffortId + " is " + statusText(run.statusId)
+                    : "Work order " + run.workEffortId + " is " + runText(run.statusId)
         }
     const issuances = rows(ISSUANCE, {workEffortId: run.workEffortId}).filter(row => dec(row.quantity).compare(0) > 0)
     const returnedOf = row =>

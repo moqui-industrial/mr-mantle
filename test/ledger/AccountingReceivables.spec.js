@@ -167,12 +167,18 @@ feature("an approval-only user approves another drafter while AR cannot approve"
         const record = helper().draft(f, "40")
         const parameters = {invoiceId: record.invoiceId, action: "approve", lastUpdatedStamp: record.lastUpdatedStamp}
         const denied = helper().rejected("mantle.account.InvoiceServices.change#InvoiceState", parameters)
+        const arCapabilities = native("get#InvoiceFinanceDetail", {invoiceId: record.invoiceId}).capabilities
         login(f.users.approve)
+        const approverCapabilities = native("get#InvoiceFinanceDetail", {invoiceId: record.invoiceId}).capabilities
         const approved = native("change#InvoiceState", parameters)
-        return {denied, approved}
+        return {denied, arCapabilities, approverCapabilities, approved}
     },
-    then({denied, approved}) {
+    then({denied, arCapabilities, approverCapabilities, approved}) {
         denied.includes("PERMISSION_DENIED")
+        arCapabilities.canApprove == false
+        arCapabilities.approveRefusal == "A finance approver must approve this invoice"
+        approverCapabilities.canApprove == true
+        approverCapabilities.approveRefusal == null
         approved.statusId == "InvoiceFinalized"
     }
 })
@@ -257,9 +263,12 @@ feature("an AR-only user creates a linked credit with original revenue accounts,
             creditId = credit.invoiceId
             const stampOf = id => helper().lib.one(helper().lib.invoiceEntity, {invoiceId: id}).lastUpdatedStamp
             // SEC-BOS-127: a linked customer credit clears the invoice's balance, so an approver issues it
+            const capabilities = id => native("get#InvoiceFinanceDetail", {invoiceId: id}).capabilities
+            const clerk = capabilities(creditId)
             const clerkFinalize = helper().rejected("mantle.account.InvoiceServices.change#InvoiceState", {
                 invoiceId: creditId, organizationPartyId: f.org, action: "finalize", lastUpdatedStamp: stampOf(creditId)})
             login(f.users.approve)
+            const approver = capabilities(creditId)
             const status = native("change#InvoiceState", {
                 invoiceId: creditId,
                 organizationPartyId: f.org,
@@ -271,6 +280,7 @@ feature("an AR-only user creates a linked credit with original revenue accounts,
             helper().call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: f.org, writeOffToleranceAmount: "2"})
             login(f.users.ar)
             const small = native("create#InvoiceCreditMemo", {originalInvoiceId: invoiceId, amount: "1.50", linkToOriginal: true, allocateToLines: true, operationKey: "native-ar-small-credit"})
+            const tolerated = capabilities(small.invoiceId)
             const smallStatus = native("change#InvoiceState", {
                 invoiceId: small.invoiceId, organizationPartyId: f.org, action: "finalize", lastUpdatedStamp: stampOf(small.invoiceId)}).statusId
             // round 3: a second credit of the same invoice that the tolerance would let through alone is refused, the first
@@ -321,7 +331,7 @@ feature("an AR-only user creates a linked credit with original revenue accounts,
             for (const row of creditEntries)
                 actual[row.glAccountId] = (actual[row.glAccountId] || toDecimal(0)).add(row.amount || 0)
             return {
-                clerkFinalize,
+                clerk, approver, tolerated, clerkFinalize,
                 smallStatus,
                 splitFinalize,
                 retype,
@@ -341,7 +351,10 @@ feature("an AR-only user creates a linked credit with original revenue accounts,
             else helper().call("delete#mantle.ledger.config.ItemTypeGlAccount", mappingKey)
         }
     },
-    then({clerkFinalize, smallStatus, splitFinalize, retype, typedFinalize, status, applied, replay, expected, actual, sourceTotal, changedAccount, creditTotal}) {
+    then({clerk, approver, tolerated, clerkFinalize, smallStatus, splitFinalize, retype, typedFinalize, status, applied, replay, expected, actual, sourceTotal, changedAccount, creditTotal}) {
+        clerk.approvalRequired && !clerk.canApprove && !clerk.canFinalize && !clerk.canSend
+        approver.approvalRequired && approver.canApprove && !approver.canFinalize
+        !tolerated.approvalRequired && tolerated.canFinalize && tolerated.canSend
         clerkFinalize.includes("INVOICE_APPROVE")
         smallStatus == "InvoiceFinalized"
         splitFinalize.includes("INVOICE_APPROVE") && retype.includes("ITEM_TYPE_FIXED") && typedFinalize.includes("INVOICE_APPROVE")
@@ -455,13 +468,22 @@ feature("the user who changed a draft's lines is refused its approval; another a
             lastUpdatedStamp: line.lastUpdatedStamp, amount: "2100"})
         const stamp = () => helper().lib.one(helper().lib.invoiceEntity, {invoiceId: invoice.invoiceId}).lastUpdatedStamp
         const changer = helper().rejected("mantle.account.InvoiceServices.change#InvoiceState", {invoiceId: invoice.invoiceId, action: "approve", lastUpdatedStamp: stamp()})
+        const changerCapabilities = native("get#InvoiceFinanceDetail", {invoiceId: invoice.invoiceId}).capabilities
         login(f.users.approve)
         const other = native("change#InvoiceState", {invoiceId: invoice.invoiceId, action: "approve", lastUpdatedStamp: stamp()})
         login("john.doe")
-        return {changer, other, saved: helper().lib.one(helper().lib.invoiceEntity, {invoiceId: invoice.invoiceId})}
+        return {
+            changer,
+            changerCapabilities,
+            other,
+            saved: helper().lib.one(helper().lib.invoiceEntity, {invoiceId: invoice.invoiceId})
+        }
     },
-    then({changer, other, saved}) {
+    then({changer, changerCapabilities, other, saved}) {
         changer.includes("SELF_APPROVAL_DENIED")
+        changer.includes("You changed this invoice; another finance approver must approve it")
+        changerCapabilities.canApprove == false
+        changerCapabilities.approveRefusal == "You changed this invoice; another finance approver must approve it"
         other.statusId == "InvoiceFinalized"
         saved.approvedByUserId == f.users.approve && saved.isSelfApproved == "N"
         saved.draftChangedByUserIds.includes("NATIVE_AR_APPROVE_EDIT")

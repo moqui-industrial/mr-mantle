@@ -299,3 +299,35 @@ feature("notices of an employment note go to their named users alone; one of a p
         confidential == true
     },
 })
+
+// ACC-UI-044: a recipient is checked under their own organization filter (setup#UserOrganizationInfo before the check, as
+// their app does when they open the record): a receivables reader of the invoice's organization may open it; one of another
+// organization, holding the same grants, may not.
+feature("an invoice's recipients are checked under their own organization filters", {
+    when() {
+        at(12)
+        const customerPartyId = call("mantle.party.PartyServices.create#Person", { firstName: "Cora", lastName: "Recordnote" }).partyId
+        call("create#mantle.account.invoice.Invoice", { invoiceId: "RN-INV1", invoiceTypeEnumId: "InvoiceSales", fromPartyId: "ORG_ZIZI_CORP",
+                toPartyId: customerPartyId, statusId: "InvoiceInProcess", currencyUomId: "USD", invoiceDate: ec.user.nowTimestamp })
+        call("create#moqui.security.UserGroup", { userGroupId: "RN_AR_VIEW", description: "Record notes spec receivables readers" })
+        call("create#moqui.security.UserGroupPermission", { userGroupId: "RN_AR_VIEW", userPermissionId: "RECEIVABLE_VIEW", fromDate: 0 })
+        const reader = (name, organizationPartyId) => {
+            const partyId = call("mantle.party.PartyServices.create#Person", { firstName: name, lastName: "Recordnote" }).partyId
+            const userId = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: `rn.${name.toLowerCase()}@example.com`,
+                    username: `rn.${name.toLowerCase()}`, newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+            call("create#mantle.party.PartyRelationship", { partyRelationshipId: `RN_${name.toUpperCase()}`, fromPartyId: partyId,
+                    toPartyId: organizationPartyId, relationshipTypeEnumId: "PrtAgent", fromDate: 0 })
+            for (const userGroupId of ["RN_SCREEN_USERS", "RN_AR_VIEW"])
+                call("create#moqui.security.UserGroupMember", { userGroupId, userId, fromDate: effectiveTime - 60 * minute })
+            return userId
+        }
+        const own = reader("Alma", "ORG_ZIZI_CORP")
+        const other = reader("Bert", "ORG_ZIZI_SERVICES")
+        const visible = call("mantle.party.CommunicationServices.filter#RecordVisibleUsers", { recordEntityName: "mantle.account.invoice.Invoice",
+                recordId: "RN-INV1", userIds: [own, other], accessScreenLocation: SCREEN }).visibleUserIds
+        return { own, visible: Array.from(visible || []) }
+    },
+    then({ own, visible }) {
+        visible == [own]
+    },
+})

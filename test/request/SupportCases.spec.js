@@ -468,11 +468,14 @@ feature(
     }
 )
 
-feature("update#Case: an assignee of the queue's team, another agent's case for a manager only, a stale revision refused", {
+feature("update#Case, its moves and tags: another agent's case a manager's only; an assignee of the team; a stale revision", {
     when() {
         const outsideTeam = run(state.agent, S + "update#Case", {requestId: state.case, assigneePartyId: state.reader})
         const toAgent2 = run(state.agent, S + "update#Case", {requestId: state.case, assigneePartyId: state.agent2, priority: 2})
         const notMine = run(state.agent, S + "update#Case", {requestId: state.case, priority: 3})
+        // the same rule on a move and the tags: the case is agent2's now
+        const notMineMove = run(state.agent, S + "transition#Case", {requestId: state.case, toStatusId: "ReqWaitingCustomer"})
+        const notMineTags = run(state.agent, S + "set#CaseTags", {requestId: state.case, tagEnumIds: ["RtgBilling"], mode: "add"})
         const stale = run(state.admin, S + "update#Case", {requestId: state.case, priority: 3, caseRevision: 1})
         const otherQueue = run(state.admin, S + "update#Case", {requestId: state.case, requestCategoryId: "SCS_NO_SUCH"})
         const byManager = run(state.admin, S + "update#Case", {
@@ -484,6 +487,8 @@ feature("update#Case: an assignee of the queue's team, another agent's case for 
             outsideTeam,
             toAgent2,
             notMine,
+            notMineMove,
+            notMineTags,
             stale,
             otherQueue,
             byManager,
@@ -494,7 +499,9 @@ feature("update#Case: an assignee of the queue's team, another agent's case for 
     then(r) {
         code(r.outsideTeam) == "ASSIGNEE_UNAVAILABLE"
         r.toAgent2.error == ""
-        code(r.notMine) == "PERMISSION_DENIED"
+        code(r.notMine) == "CASE_NOT_YOURS"
+        code(r.notMineMove) == "CASE_NOT_YOURS"
+        code(r.notMineTags) == "CASE_NOT_YOURS"
         code(r.stale) == "STALE_CASE"
         code(r.otherQueue) == "QUEUE_UNAVAILABLE"
         r.byManager.error == ""
@@ -687,5 +694,58 @@ feature("a privacy case lands in the restricted Privacy queue and only its team 
         r.profile.intakeCategoryId == state.privacy
         r.team == true
         r.notTeam == false
+    }
+})
+
+// A party merge carries a case assignee's Assignee row to the party it is merged into (DuplicateServices merge#Parties under
+// SupportCases.js withAssigneeWrite), past the RequestParty rule that refuses any other write of a case's assignee; a raw
+// write of it is refused (CASE_IN_CUSTOMER_SERVICE).
+feature("merging a party that was a case's assignee moves the assignment; a raw Assignee row on a case is refused", {
+    when() {
+        const made = run(state.agent, S + "create#Case", {
+            organizationPartyId: org,
+            customerPartyId: customer,
+            requestName: "Merge spec case",
+            requestCategoryId: state.queue
+        })
+        const requestId = made.requestId
+        const [from, to] = [prefix + "_MERGE_FROM", prefix + "_MERGE_TO"]
+        for (const partyId of [from, to]) {
+            call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyPerson"})
+            call("create#mantle.party.Person", {partyId, firstName: "Merge", lastName: partyId})
+        }
+        // an assignee written as the case services write it, ending any earlier one
+        const cases = ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")
+        cases.withAssigneeWrite(requestId, () => {
+            for (const row of current("mantle.request.RequestParty", {requestId, roleTypeId: "Assignee"})) {
+                row.set("thruDate", ec.user.nowTimestamp)
+                row.update()
+            }
+            call("create#mantle.request.RequestParty", {
+                requestId,
+                partyId: from,
+                roleTypeId: "Assignee",
+                fromDate: ec.user.nowTimestamp
+            })
+        })
+        const raw = run(state.admin, "create#mantle.request.RequestParty", {
+            requestId,
+            partyId: to,
+            roleTypeId: "Assignee",
+            fromDate: ec.user.nowTimestamp
+        })
+        const merged = run("john.doe", "mantle.party.DuplicateServices.merge#Parties", {toPartyId: to, fromPartyId: from})
+        return {
+            made,
+            raw,
+            merged,
+            assignees: current("mantle.request.RequestParty", {requestId, roleTypeId: "Assignee"}).map(row => row.partyId)
+        }
+    },
+    then(r) {
+        r.made.error == ""
+        code(r.raw) == "CASE_IN_CUSTOMER_SERVICE"
+        r.merged.error == ""
+        r.assignees == [prefix + "_MERGE_TO"]
     }
 })

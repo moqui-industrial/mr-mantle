@@ -1041,6 +1041,9 @@ along with this software (see the LICENSE.md file). If not, see
                 // rows with the party in their primary key: each is copied to the to Party unless it already has the same
                 // row (a key collision keeps the to Party's), then removed from the from Party; returns the count moved
                 const cf = ec.entity.conditionFactory
+                // a support case's Assignee row is writable only through the case services' mark (SupportCaseAssigneeRule):
+                // the merge carries it under the same mark
+                const supportCases = ec.resource.script('component://mr-mantle/service/mantle/request/SupportCases.js')
                 const moveKeyed = (entityName, field, conditions) => {
                     let count = 0
                     let find = ec.entity.find(entityName).condition(field, fromPartyId)
@@ -1048,8 +1051,13 @@ along with this software (see the LICENSE.md file). If not, see
                     for (const value of find.list()) {
                         const newVal = value.cloneValue()
                         newVal.set(field, toPartyId)
-                        if (ec.entity.find(entityName).condition(newVal.getPrimaryKeys()).one() == null) newVal.create()
-                        value.delete()
+                        const move = () => {
+                            if (ec.entity.find(entityName).condition(newVal.getPrimaryKeys()).one() == null) newVal.create()
+                            value.delete()
+                        }
+                        if (entityName === 'mantle.request.RequestParty' && value.roleTypeId === 'Assignee')
+                            supportCases.withAssigneeWrite(value.requestId, move)
+                        else move()
                         count++
                     }
                     return count

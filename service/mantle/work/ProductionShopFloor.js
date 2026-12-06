@@ -46,13 +46,14 @@ const runStatuses = ["WeApproved", "WeInProgress", "WeOnHold"]
 const blockedEquipment = ["AstDeactivated", "AstOnHold", "AstDelivered"]
 const stockTypes = ["AstTpInventory", "AstTpSupplies"]
 const queueLimit = 100
-// the board's groups (ShopFloor's queue), in the operator's order
+// the board's groups (ShopFloor's queue), in the operator's order; each is titled by the operation's status word of its state
+// (StatusLabels.js productionOperation), with the status and readiness that state stands for
 const groups = [
-    {id: "running", label: "Running", color: "primary"},
-    {id: "ready", label: "Ready", color: "positive"},
-    {id: "paused", label: "Paused", color: "warning"},
-    {id: "blocked", label: "Blocked", color: "negative"},
-    {id: "done", label: "Done", color: "grey"}
+    {id: "running", statusId: "WeInProgress", color: "primary"},
+    {id: "ready", statusId: "WeApproved", ready: true, color: "positive"},
+    {id: "paused", statusId: "WeOnHold", color: "warning"},
+    {id: "blocked", statusId: "WeApproved", ready: false, color: "negative"},
+    {id: "done", statusId: "WeComplete", color: "grey"}
 ]
 
 const zero = () => toDecimal(0)
@@ -68,6 +69,12 @@ const quantities = () => ec.resource.script("component://mr-mantle/service/mantl
 const quality = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionQuality.js")
 const productionPolicy = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionPolicy.js")
 const statusText = statusId => (statusId ? one(STATUS, {statusId})?.description || statusId : "")
+// a work order's and an operation's status in Manufacturing's words (StatusLabels.js): an operation On hold is Paused, one not
+// started is Ready or Blocked when its readiness is known
+const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
+const runText = statusId => statusLabels().statusLabel(statusId, "productionRun")
+const opText = (statusId, ready) => statusLabels().statusLabel(statusId, "productionOperation", ready == null ? {} : {ready})
+const groupLabel = group => opText(group.statusId, group.ready)
 const enumText = enumId => (enumId ? one(ENUM, {enumId})?.description || enumId : "")
 const productName = productId => (productId ? one(PRODUCT, {productId})?.productName || productId : "")
 const facilityName = facilityId => {
@@ -197,13 +204,13 @@ function startChecks(run, op, partyId) {
         run.statusId === "WeInProgress",
         run.statusId === "WeInProgress"
             ? "Work order " + run.workEffortId + " is running"
-            : "Work order " + run.workEffortId + " is " + statusText(run.statusId) + "; a supervisor starts or resumes it"
+            : "Work order " + run.workEffortId + " is " + runText(run.statusId) + "; a supervisor starts or resumes it"
     )
     add(
         "OPERATION_CLOSED",
         "Operation open",
         !["WeComplete", "WeCancelled"].includes(op.statusId),
-        "Operation " + opName(op) + " is " + statusText(op.statusId)
+        "Operation " + opName(op) + " is " + opText(op.statusId)
     )
     // predecessors started (an operation may overlap the one before it; its completion waits for it, complete#)
     const operations = operationsOfRun(run.workEffortId)
@@ -405,9 +412,10 @@ function queue(p) {
                 workCenterName: row.workCenterName || facilityName(center),
                 sequenceNum: row.sequenceNum,
                 statusId: op.statusId,
-                statusText: statusText(op.statusId),
+                // the operation's status by the one rule (StatusLabels.js productionOperation); its state the board's group
+                statusText: opText(op.statusId, run.statusId === "WeInProgress" ? !!row.ready : null),
                 state,
-                stateText: groups.find(group => group.id === state).label,
+                stateText: groupLabel(groups.find(group => group.id === state)),
                 readinessText: run.statusId === "WeApproved" ? "Work order not started" : row.readinessText,
                 dueDate: due,
                 dueText: when(due),
@@ -425,7 +433,9 @@ function queue(p) {
     )
     return {
         operationRows,
-        groups: groups.filter(group => group.id !== "done" || yes(p.includeDone)),
+        groups: groups
+            .filter(group => group.id !== "done" || yes(p.includeDone))
+            .map(group => ({id: group.id, label: groupLabel(group), color: group.color})),
         timer: timerRow(timer, null),
         truncated: runs.length >= queueLimit
     }
@@ -481,7 +491,12 @@ function readOperation(p) {
             operationName: opName(op),
             description: op.description || null,
             statusId: op.statusId,
-            statusText: statusText(op.statusId),
+            statusText: opText(
+                op.statusId,
+                ["WeInPlanning", "WeApproved"].includes(op.statusId) && run.statusId === "WeInProgress"
+                    ? !!readiness?.ready
+                    : null
+            ),
             sequenceNum: op.operationSequenceNum ?? op.sequenceNum ?? null,
             workCenterFacilityId: op.workCenterFacilityId || run.facilityId || null,
             workCenterName: facilityName(op.workCenterFacilityId || run.facilityId),
@@ -490,7 +505,7 @@ function readOperation(p) {
             goodQuantity: text(op.productionGoodQuantity),
             lossQuantity: text(op.productionLossQuantity),
             readinessText: readiness?.readinessText || "",
-            predecessorText: predecessors.map(pred => opName(pred) + " (" + statusText(pred.statusId) + ")").join(", "),
+            predecessorText: predecessors.map(pred => opName(pred) + " (" + opText(pred.statusId) + ")").join(", "),
             outputOperation: isOutputOperation(run, op),
             override: op.productionStartOverride || null,
             overrideText: op.productionStartOverride
@@ -501,7 +516,7 @@ function readOperation(p) {
             workEffortId: run.workEffortId,
             runName: run.workEffortName || run.workEffortId,
             statusId: run.statusId,
-            statusText: statusText(run.statusId),
+            statusText: runText(run.statusId),
             revision: Number(run.productionRevision || 0),
             releaseText: when(run.productionReleaseDate),
             productId: output?.productId || null,
@@ -635,9 +650,9 @@ function recordStep(p) {
     const settled = posting.settled(begun.op)
     if (settled) return settled
     if (!runStatuses.includes(run.statusId))
-        denied("RUN_NOT_RELEASED", "Work order " + run.workEffortId + " is " + statusText(run.statusId))
+        denied("RUN_NOT_RELEASED", "Work order " + run.workEffortId + " is " + runText(run.statusId))
     if (["WeComplete", "WeCancelled"].includes(op.statusId))
-        denied("OPERATION_CLOSED", "Operation " + opName(op) + " is " + statusText(op.statusId))
+        denied("OPERATION_CLOSED", "Operation " + opName(op) + " is " + opText(op.statusId))
     const partyId = myParty()
     if (!partyId) denied("PARTY_REQUIRED", "Sign in as a person to record an instruction step")
     const stepTypeEnumId = str(p.stepTypeEnumId) || "IstAcknowledge"
@@ -704,7 +719,7 @@ function overrideStart(p) {
     const settled = posting.settled(begun.op)
     if (settled) return settled
     if (["WeComplete", "WeCancelled"].includes(op.statusId))
-        denied("OPERATION_CLOSED", "Operation " + opName(op) + " is " + statusText(op.statusId))
+        denied("OPERATION_CLOSED", "Operation " + opName(op) + " is " + opText(op.statusId))
     const reason = str(p.reason)
     if (!reason) denied("REASON_REQUIRED", "Give the reason the operation may start without the skills or acknowledgment")
     call("update#" + WORK, {
@@ -790,8 +805,7 @@ function pause(p) {
     const {op, run} = operationOf(posting.scope(), p.operationWorkEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
-    if (op.statusId !== "WeInProgress")
-        denied("OPERATION_NOT_RUNNING", "Operation " + opName(op) + " is " + statusText(op.statusId))
+    if (op.statusId !== "WeInProgress") denied("OPERATION_NOT_RUNNING", "Operation " + opName(op) + " is " + opText(op.statusId))
     const why = pauseReason(run, p)
     if (!why) denied("REASON_REQUIRED", "Give the reason for the pause")
     let stopped = null
@@ -834,11 +848,11 @@ function completeOperation(p) {
     const settled = posting.settled(begun.op)
     if (settled) return settled
     if (["WeComplete", "WeCancelled"].includes(op.statusId))
-        denied("OPERATION_CLOSED", "Operation " + opName(op) + " is " + statusText(op.statusId))
+        denied("OPERATION_CLOSED", "Operation " + opName(op) + " is " + opText(op.statusId))
     if (!["WeInProgress", "WeOnHold"].includes(op.statusId))
         denied("OPERATION_NOT_STARTED", "Operation " + opName(op) + " has not started; start it first")
     if (run.statusId !== "WeInProgress")
-        denied("RUN_NOT_RUNNING", "Work order " + run.workEffortId + " is " + statusText(run.statusId))
+        denied("RUN_NOT_RUNNING", "Work order " + run.workEffortId + " is " + runText(run.statusId))
     // the operations before it complete, each named
     const open = predecessorsOf(run, op).filter(pred => pred.statusId !== "WeComplete")
     if (open.length)
@@ -930,6 +944,10 @@ function completeOperation(p) {
         productionLossQuantity: q.processLoss.add(q.scrap).add(q.rework)
     })
     const left = operationsOfRun(run.workEffortId).filter(row => row.statusId !== "WeComplete")
+    // the output operation's receipt ran its run's completion check (ProductionQuantities.js afterReceipt) while the operation
+    // was still running, which refuses it: under completeOnFinalReceipt it runs again once the last open operation is done,
+    // never while another is open (its check would close the operations not reported); its reconciliation decides the rest
+    const finalReceipt = left.length ? {completed: false} : quantities().afterReceipt(run.workEffortId)
     return posting.complete(begun.op, run.ownerPartyId, WORK, op.workEffortId, {
         resultCode: "COMPLETED",
         operationWorkEffortId: op.workEffortId,
@@ -941,7 +959,12 @@ function completeOperation(p) {
         pieceCountEntryId: pieceEntryId,
         pieceCount: pieceEntryId ? text(q.good) : null,
         operationsLeft: left.length,
-        message: left.length ? null : "Every operation is complete; the supervisor completes the work order"
+        runCompleted: !!finalReceipt.completed,
+        message: finalReceipt.completed
+            ? "Every operation is complete; the work order completed on its final receipt"
+            : left.length
+              ? null
+              : "Every operation is complete; the supervisor completes the work order"
     })
 }
 
@@ -1004,9 +1027,9 @@ function machineRuntime(p) {
     if (productionPolicy().runPolicy(run).machineRuntimeEnumId === "PmrNotRecorded")
         denied("MACHINE_RUNTIME_OFF", "The production policy records no machine runtime")
     if (!["WeInProgress", "WeOnHold"].includes(run.statusId))
-        denied("RUN_NOT_RUNNING", "Work order " + run.workEffortId + " is " + statusText(run.statusId))
+        denied("RUN_NOT_RUNNING", "Work order " + run.workEffortId + " is " + runText(run.statusId))
     if (op.statusId === "WeCancelled" || (action === "start" && op.statusId === "WeComplete"))
-        denied("OPERATION_CLOSED", "Operation " + opName(op) + " is " + statusText(op.statusId))
+        denied("OPERATION_CLOSED", "Operation " + opName(op) + " is " + opText(op.statusId))
     let asset = null
     if (!blank(p.assetId)) {
         asset = one(ASSET, {assetId: p.assetId})

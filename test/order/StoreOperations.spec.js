@@ -15,11 +15,14 @@ const ids = {
     storeA2: prefix + "_A2",
     storeB: prefix + "_B1",
     product: prefix + "_PROD",
+    withdrawn: prefix + "_WITHDRAWN",
     customer: prefix + "_CUST",
     customer2: prefix + "_CUST2",
     stranger: prefix + "_STRANGER",
     placed: prefix + "_O1",
     placed2: prefix + "_O2",
+    // a cancelled order of store A2, made after the order lists are read: its payment is not due
+    cancelled: prefix + "_O3",
     otherOrder: prefix + "_OB",
     // an order of store A vended by organization B (F113: not A's)
     foreign: prefix + "_OF",
@@ -161,6 +164,18 @@ spec({
                 productTypeEnumId: "PtService",
                 ownerPartyId: orgA
             })
+            make("mantle.product.store.ProductStoreProduct", {
+                productStoreId: ids.storeA,
+                productId: ids.product,
+                fromDate: 0,
+                publicationKindEnumId: "PspkPublished"
+            })
+            make("mantle.product.Product", {
+                productId: ids.withdrawn,
+                productName: "Withdrawn item",
+                productTypeEnumId: "PtService",
+                ownerPartyId: orgA
+            })
             make("mantle.product.ProductPrice", {
                 productId: ids.product,
                 pricePurposeEnumId: "PppPurchase",
@@ -284,7 +299,13 @@ feature(
                 staff: run(users.staff, O + "find#StoreOrders", {pageSize: 100}),
                 staffDetail: run(users.staff, O + "get#StoreOrder", {orderId: ids.placed2}),
                 staffStore: run(users.staff, O + "find#StoreOrders", {productStoreId: ids.storeA2}),
-                summary: run(users.reader, O + "get#StoreWorkSummary", {productStoreId: ids.storeA})
+                summary: run(users.reader, O + "get#StoreWorkSummary", {productStoreId: ids.storeA}),
+                // Home's Unpaid count is the Unpaid list's: the same orders
+                unpaidList: run(users.operator, O + "find#StoreOrders", {payment: "unpaid", productStoreId: ids.storeA}),
+                notDue: (() => {
+                    system(() => order(ids.cancelled, ids.storeA2, orgA, ids.customer2, "OrderCancelled"))
+                    return run(users.operator, O + "find#StoreOrders", {payment: "notDue", productStoreId: ids.storeA2})
+                })()
             }
         },
         then(r) {
@@ -312,6 +333,8 @@ feature(
             r.summary.counts.openCarts == 2
             r.summary.counts.stuckPlacements == 1
             r.summary.recentOrders == []
+            r.summary.counts.unpaid == r.unpaidList.ordersCount && !r.summary.counts.unpaidCapped
+            idsOf(r.notDue.orders, "orderId") == [ids.cancelled] && r.notDue.orders[0].paymentKey == "notDue"
         }
     }
 )
@@ -362,6 +385,17 @@ feature("carts, returns, cases and customers are the stores' own: abandoned and 
 
 feature("Order again makes a new open order of the same store at today's price, with no payment copied, once per key", {
     when() {
+        system(() =>
+            make("mantle.order.OrderItem", {
+                orderId: ids.placed,
+                orderPartSeqId: "01",
+                orderItemSeqId: "02",
+                itemTypeEnumId: "ItemProduct",
+                productId: ids.withdrawn,
+                quantity: 1,
+                unitAmount: 5
+            })
+        )
         const key = prefix + "_REORDER_" + Date.now()
         const revision = Number(list("mantle.order.OrderHeader", {orderId: ids.placed})[0].orderRevision ?? 1)
         const out = run(users.operator, O + "reorder#StoreOrder", {
@@ -371,6 +405,8 @@ feature("Order again makes a new open order of the same store at today's price, 
         })
         return {
             out,
+            allUnavailable: run(users.operator, O + "reorder#StoreOrder", {orderId: ids.placed2, operationKey: key + "_U"}),
+            emptyClones: list("mantle.order.OrderHeader", {parentOrderId: ids.placed2}),
             retry: run(users.operator, O + "reorder#StoreOrder", {
                 orderId: ids.placed,
                 operationKey: key,
@@ -393,6 +429,13 @@ feature("Order again makes a new open order of the same store at today's price, 
         r.header.statusId == "OrderOpen"
         r.header.productStoreId == ids.storeA
         r.items.filter(item => item.productId == ids.product).map(item => Number(String(item.unitAmount))) == [10]
+        r.items.some(item => item.productId === ids.withdrawn) == false
+        r.out.message.includes("Left out unavailable items: Withdrawn item") == true
+        r.out.message.includes(ids.withdrawn) == false
+        code(r.allUnavailable) == "ITEM_UNAVAILABLE"
+        r.allUnavailable.error.includes("Operations item") == true
+        r.allUnavailable.error.includes(ids.product) == false
+        r.emptyClones == []
         r.payments == []
         r.retry.orderId == r.out.orderId
         r.retry.alreadyApplied == true

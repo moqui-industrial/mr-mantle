@@ -172,15 +172,18 @@ along with this software (see the LICENSE.md file). If not, see
                     </script>
                 </if>
             </if>
-            <!-- a support case (impl-customer-service P2, F64): its due date, resolution and close are Customer Service's
-                (mantle.request.SupportCaseServices.transition#Case, SlaServices), so this path, mr-marble's EditRequest among
-                its callers, refuses them on a case (CASE_MANAGED); a request that is not a case is unchanged -->
-            <if condition="'responseRequiredDate' in context || requestResolutionEnumId || statusId == 'ReqCompleted' || statusId == 'ReqCancelled'">
+            <!-- a support case (impl-customer-service P2, F64): its due date, resolution, status, priority and queue are Customer
+                Service's (mantle.request.SupportCaseServices.transition#Case, update#Case, SlaServices), so this path, mr-marble's
+                EditRequest among its callers, refuses a change of them on a case (CASE_MANAGED); a request that is not a case is
+                unchanged -->
+            <if condition="'responseRequiredDate' in context || requestResolutionEnumId || statusId || priority || requestCategoryId">
                 <script><![CDATA[
                     const caseFields = {}
                     if ('responseRequiredDate' in context) caseFields.responseRequiredDate = responseRequiredDate
                     if (requestResolutionEnumId) caseFields.requestResolutionEnumId = requestResolutionEnumId
                     if (statusId) caseFields.statusId = statusId
+                    if (priority) caseFields.priority = priority
+                    if (requestCategoryId) caseFields.requestCategoryId = requestCategoryId
                     ec.resource.script('component://mr-mantle/service/mantle/request/SupportCases.js').execute('guardUpdate',
                             {requestId: requestId, fields: caseFields})
                 ]]></script>
@@ -306,6 +309,10 @@ along with this software (see the LICENSE.md file). If not, see
                 (assign#PeopleCaseHandler), never here, for anyone -->
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').isCase(requestId)">
                 <return error="true" message="Request ${requestId} not found"/></if>
+            <!-- a support case's assignee changes through update#Case alone (its own-or-unassigned and team rules), never here -->
+            <if condition="roleTypeId == 'Assignee' &amp;&amp; ec.entity.find('mantle.request.support.CaseProfile').condition('requestId', requestId)
+                    .disableAuthz().count() &gt; 0">
+                <return error="true" message="CASE_IN_CUSTOMER_SERVICE: Request ${requestId} is a support case: it is assigned in Customer Service"/></if>
             <entity-find entity-name="mantle.request.RequestParty" list="rpList">
                 <date-filter/><econdition field-name="requestId"/><econdition field-name="roleTypeId"/></entity-find>
             <iterate list="rpList" entry="rpValue">
@@ -1611,8 +1618,25 @@ along with this software (see the LICENSE.md file). If not, see
             workEffortId = out.workEffortId
             const fields = {requestId: requestId}
             if (!request.rootWorkEffortId) fields.rootWorkEffortId = projectId
-            if (request.statusId === 'ReqSubmitted') fields.statusId = 'ReqReviewed'
             if (Object.keys(fields).length > 1) ec.service.sync().name('mantle.request.RequestServices.update#Request').parameters(fields).call()
+            if (ec.message.hasError()) return
+            // the work item accepts the request (accept#RequestWork: a support case's move written on it)
+            ec.service.sync().name('mantle.request.RequestServices.accept#RequestWork').parameters({requestId: requestId}).call()
+        ]]></script></actions>
+    </service>
+    <service verb="accept" noun="RequestWork" allow-remote="false">
+        <description>A request whose work begins (a work item made from it, make#WorkItemFromRequest, or linked to it, Projects'
+            link#RequestWorkItem): Submitted moves to Reviewed, the move of the default case workflow too. On a support case
+            (a CaseProfile) the move is written on the Request itself, past update#Request's case guard (CASE_MANAGED), and
+            nothing else of the case changes (its clocks record the move, SupportCaseSlaRule); any other request moves through
+            update#Request. A request at another status is left as it is.</description>
+        <in-parameters><parameter name="requestId" required="true"/></in-parameters>
+        <actions><script><![CDATA[
+            const request = ec.entity.find('mantle.request.Request').condition('requestId', requestId).one()
+            if (request == null || request.statusId !== 'ReqSubmitted') return
+            const isCase = ec.entity.find('mantle.request.support.CaseProfile').condition('requestId', requestId).disableAuthz().count() > 0
+            ec.service.sync().name(isCase ? 'update#mantle.request.Request' : 'mantle.request.RequestServices.update#Request')
+                    .parameters({requestId: requestId, statusId: 'ReqReviewed'}).call()
         ]]></script></actions>
     </service>
     <service verb="complete" noun="RequestFromWork" authenticate="anonymous-all" allow-remote="false">
@@ -1739,6 +1763,10 @@ along with this software (see the LICENSE.md file). If not, see
             if (['ReqCompleted', 'ReqCancelled'].includes(request.statusId)) { ec.message.addError(ec.l10n.localize('This request is closed')); return }
             // a purchase RFQ is Purchasing's, never a project's (impl-purchasing P11, R-PUR-13)
             if (request.requestTypeEnumId === 'RqtPurchaseRfq') { ec.message.addError('REQUEST_TYPE_FIXED: ' + ec.l10n.localize('An RFQ is not converted to a project')); return }
+            // a support case stays Customer Service's (its status, resolution and clocks): its work is linked to a project, the
+            // case is never converted to one (design-projects §6 Customer Service row, escalate by linking work)
+            if (ec.entity.find('mantle.request.support.CaseProfile').condition('requestId', requestId).disableAuthz().count() > 0) {
+                ec.message.addError('REQUEST_IS_CASE: ' + ec.l10n.localize('A support case is not converted to a project; link its work to a project instead')); return }
             const project = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
             if (project == null || project.workEffortTypeEnumId !== 'WetProject') { ec.message.addError(ec.resource.expand('Project ${workEffortId} not found', '', {workEffortId})); return }
             ec.service.sync().name('mantle.request.RequestServices.update#Request').parameters({requestId: requestId, rootWorkEffortId: workEffortId,

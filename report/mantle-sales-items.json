@@ -1,7 +1,7 @@
 {
   "id": "mantle-sales-items",
   "type": "dataset",
-  "title": "Sales items",
+  "title": "Sales items with costs",
   "body": {
     "documentType": "MantleSalesOrderItem",
     "timeField": "placedDate",

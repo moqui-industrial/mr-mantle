@@ -124,6 +124,9 @@ function approverText(step) {
 }
 
 // ===== policies and steps =====
+// A step with an amount band (a lower amount above zero or an upper amount) compares amounts: it names its currency and fits
+// only a source in it (no conversion); a step for any amount fits any currency.
+const bounded = row => dec(row.fromAmount).compare(0) > 0 || row.thruAmount != null
 const inBand = (row, amount) =>
     amount.compare(dec(row.fromAmount)) >= 0 && (row.thruAmount == null || amount.compare(dec(row.thruAmount)) < 0)
 const rank = row => (row.productCategoryId ? 2 : 0) + (row.facilityId ? 1 : 0)
@@ -142,7 +145,7 @@ function stepsFor(source, at = now()) {
     const amount = dec(source.amount)
     const fits = all.filter(
         row =>
-            (!row.currencyUomId || row.currencyUomId === source.currencyUomId) &&
+            (row.currencyUomId ? row.currencyUomId === source.currencyUomId : !bounded(row)) &&
             (!row.facilityId || row.facilityId === source.facilityId) &&
             (!row.productCategoryId || (source.categoryIds || []).includes(row.productCategoryId)) &&
             inBand(row, amount)
@@ -530,6 +533,9 @@ function validate(values) {
         denied("POLICY_INVALID", "A band's upper amount is above its lower amount")
     if (values.currencyUomId && one("moqui.basic.Uom", {uomId: values.currencyUomId})?.uomTypeEnumId !== "UT_CURRENCY_MEASURE")
         denied("POLICY_INVALID", "Choose a currency")
+    // an amount band is compared in its own currency, never across currencies
+    if (!values.currencyUomId && bounded(values))
+        denied("POLICY_INVALID", "A step with an amount band names its currency; amounts in another currency are not compared")
     if (
         values.productCategoryId &&
         !one("mantle.product.category.ProductCategory", {productCategoryId: values.productCategoryId})

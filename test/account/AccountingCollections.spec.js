@@ -232,6 +232,20 @@ feature("a failed recipient does not stop the others, and sending again sends on
     when() {
         capture.clear()
         login(f.users.ar)
+        // A template can create a Ready message even when its server refuses the recipient.
+        // These notices must stay eligible for the next send after the server policy is corrected.
+        login("john.doe")
+        const server = {emailServerId: prefix + "_SMTP"}
+        let refusedDelivery
+        try {
+            svc("update#moqui.basic.email.EmailServer", {...server, allowedToDomains: "unrelated.example"})
+            login(f.users.ar)
+            refusedDelivery = collections("send#Dunning", {dunningRunId: runId, operationKey: "dunning-refused"})
+        } finally {
+            login("john.doe")
+            svc("update#moqui.basic.email.EmailServer", {...server, allowedToDomains: null})
+            login(f.users.ar)
+        }
         const sent = collections("send#Dunning", {dunningRunId: runId, operationKey: "dunning-first"})
         const repeated = collections("send#Dunning", {dunningRunId: runId, operationKey: "dunning-first"})
         const firstCount = capture.count()
@@ -251,6 +265,7 @@ feature("a failed recipient does not stop the others, and sending again sends on
         login(f.users.ar)
         const again = collections("send#Dunning", {dunningRunId: runId, operationKey: "dunning-second"})
         return {
+            refusedDelivery,
             sent,
             repeated,
             firstCount,
@@ -260,7 +275,10 @@ feature("a failed recipient does not stop the others, and sending again sends on
             notices: rows("mantle.account.invoice.DunningNotice", {dunningRunId: runId})
         }
     },
-    then({sent, repeated, firstCount, totalCount, last, run, notices}) {
+    then({refusedDelivery, sent, repeated, firstCount, totalCount, last, run, notices}) {
+        refusedDelivery.sentCount == 0
+        refusedDelivery.failedCount == 2
+        refusedDelivery.results.some(row => row.customerPartyId == f.customer && row.reasonCode == "DELIVERY_FAILED")
         sent.sentCount == 1
         sent.failedCount == 1
         sent.results.some(row => row.customerPartyId == second && row.reasonCode == "RECIPIENT_REQUIRED")

@@ -67,8 +67,14 @@ const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(ne
 const moneyText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
 const quantityText = value => (value == null ? "" : ec.l10n.format(toDecimal(value), "#,##0.###"))
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
+// a quote's and its order's status in Sales' words (StatusLabels.js)
+const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
 const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
+// A response's result in Sales' words: a decline's quote is Declined; an acceptance's order Awaiting approval, Approved or On hold.
+const resultText = response =>
+    response.responseTypeEnumId === responseTypes.decline
+        ? statusLabels().statusLabel(response.resultStatusId, "salesQuote", {cancelEnd: "declined"})
+        : statusLabels().statusLabel(response.resultStatusId, "salesOrder")
 const userName = userId => {
     if (!userId) return ""
     const account = one("moqui.security.UserAccount", {userId})
@@ -926,7 +932,10 @@ function respondTo(quote, p, actor) {
     }
     if (issue.endedDate) denied("ISSUE_ENDED", "Issue " + issue.issueId + " was " + enumText(issue.endReasonEnumId).toLowerCase())
     if (order.statusId !== "OrderProposed")
-        denied("QUOTE_NOT_PROPOSED", "Quote " + order.orderId + " is " + statusText(order.statusId))
+        denied(
+            "QUOTE_NOT_PROPOSED",
+            "Quote " + order.orderId + " is " + statusLabels().statusLabel(order.statusId, "salesQuote", {orderId: order.orderId})
+        )
     if (Number(issue.orderRevision) !== revisionOf(order))
         denied(
             "ISSUE_SUPERSEDED",
@@ -1034,7 +1043,9 @@ function withdrawQuote(p) {
     requireRevision(order, p.orderRevision)
     const reason = text(p.reason)
     if (!reason) denied("REASON_REQUIRED", "Give the reason for withdrawing the quote")
-    call("mantle.order.OrderServices.cancel#Order", {orderId: order.orderId})
+    // the withdrawal is the cancel of a never-placed quote with no decline (StatusLabels.js quoteEnds), its reason the status
+    // change's, whether or not an issue stood
+    call("mantle.order.OrderServices.cancel#Order", {orderId: order.orderId, changeReason: reason})
     const ended = endIssues(order, ends.withdrawn, reason)
     // P13: the customer's links end with the offer
     revokeLinks(order.orderId)
@@ -1226,7 +1237,7 @@ function getIssues(p) {
                       contactName: nameOf(response.contactPartyId),
                       otherPartyOrderId: response.otherPartyOrderId || "",
                       reason: response.reasonText || "",
-                      resultText: statusText(response.resultStatusId)
+                      resultText: resultText(response)
                   }
                 : null,
             responseText: response
@@ -1236,7 +1247,7 @@ function getIssues(p) {
                       nameOf(response.contactPartyId),
                       response.otherPartyOrderId ? L("PO") + " " + response.otherPartyOrderId : "",
                       response.reasonText,
-                      statusText(response.resultStatusId)
+                      resultText(response)
                   ]
                       .filter(Boolean)
                       .join(" · ")

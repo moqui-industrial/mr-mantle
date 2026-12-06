@@ -169,8 +169,9 @@ identifications need `PAYABLE_EDIT`, and `store#CustomerIdentification` refuses 
 term, else for a bill the supplier's term in effect on the invoice date, else for a receivable the organization's.
 
 **Intake and approval.** `mantle.account.InvoiceServices` (logic in `account/Payables.js`):
-- `find#Payables`: a page of an organization's bills by queue (incoming, review, held, approved, due, credits, a
-  person's expenses, all), each with its open holds (`PAYABLE_VIEW` or `ACCOUNTING_VIEW`).
+- `find#Payables`: a page of an organization's bills by queue (incoming, review (received, awaiting approval), held,
+  approved, due (approved, unpaid and due within 7 days, the overdue included), overdue, credits, a person's expenses,
+  all), each with its open holds (`PAYABLE_VIEW` or `ACCOUNTING_VIEW`).
 - `import#Bill` (`PAYABLE_IMPORT`): a draft bill keyed by organization, supplier and the supplier's reference, one line
   for an amount given and the file as its content; a repeat is refused (`BILL_DUPLICATE`) naming the first. For a
   receipt (`shipmentId`) billed as a draft without a reference (self-billed), the file is attached to that draft, which

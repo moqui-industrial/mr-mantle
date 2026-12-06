@@ -63,7 +63,8 @@ const like = (field, term) =>
 const anyOf = conditions => factory().makeCondition(conditions, "or")
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))
 const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
+// a status in Maintenance's words (MaintenanceAccess.js workStatusText: In planning, On hold)
+const statusText = statusId => maintenanceAccess.workStatusText(statusId)
 const ids = list => Array.from(new Set(list.filter(Boolean)))
 const now = () => ec.user.nowTimestamp
 

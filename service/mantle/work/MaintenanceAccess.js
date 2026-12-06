@@ -252,6 +252,29 @@ function requestHidden(request, partyId) {
     return !managed.some(workEffortId => !workHidden(workEffortId, partyId))
 }
 const ids = list => Array.from(new Set(list.filter(Boolean)))
+// A work order's status in Maintenance's words, sentence case as its filter, chips, board cards and history say them (the shared
+// WorkEffort descriptions, In Planning and On Hold, are Projects' and Marble's), localized as the descriptions are; any other
+// status (an asset's, an asset maintenance's) is its description. workStatusLabels(): the localized words by status, the work
+// order board's column-labels (a ${} column-labels map is taken as given, not localized).
+const workStatusTexts = {
+    WeInPlanning: "In planning",
+    WeApproved: "Approved",
+    WeInProgress: "In progress",
+    WeOnHold: "On hold",
+    WeInReview: "In review",
+    WeInTesting: "In testing",
+    WeComplete: "Complete",
+    WeClosed: "Closed",
+    WeCancelled: "Cancelled"
+}
+const workStatusText = statusId =>
+    !statusId
+        ? ""
+        : workStatusTexts[statusId]
+          ? ec.l10n.localize(workStatusTexts[statusId])
+          : one("moqui.basic.StatusItem", {statusId})?.description || statusId
+const workStatusLabels = () =>
+    Object.fromEntries(Object.entries(workStatusTexts).map(([statusId, text]) => [statusId, ec.l10n.localize(text)]))
 
 ;({
     permissions,
@@ -274,5 +297,8 @@ const ids = list => Array.from(new Set(list.filter(Boolean)))
     workHidden,
     requestHidden,
     denied,
+    workStatusText,
+    workStatusTexts,
+    workStatusLabels,
     reasonCode: lib.reasonCode
 })

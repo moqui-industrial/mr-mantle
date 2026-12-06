@@ -156,6 +156,16 @@ function methodText(carrierPartyId, shipmentMethodEnumId) {
     return row?.description || enumText(shipmentMethodEnumId)
 }
 const geoText = geoId => (geoId ? one("moqui.basic.Geo", {geoId})?.geoName || geoId : "")
+// a site and a payment gateway by name, as the readiness messages name them
+const siteText = siteId => (siteId ? one("mantle.public.PublicSite", {siteId})?.name || siteId : "")
+const gatewayText = paymentGatewayConfigId =>
+    one("mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId})?.description || paymentGatewayConfigId
+// the jobs a Shop checkout needs (checkoutJobs), in words
+const checkoutJobTexts = {
+    reconcile_StoreCheckouts: "payment reconciliation",
+    expire_StoreCheckouts: "checkout expiry",
+    poll_PaymentGatewayDetails: "payment status updates"
+}
 const uomText = uomId => (uomId ? one("moqui.basic.Uom", {uomId})?.abbreviation || uomId : "")
 const moneyText = (value, currency) => (blank(value) ? "" : ec.l10n.formatCurrency(toDecimal(value), currency))
 // The removal of an undated binding, which the framework does not audit (F61): one audit row naming what was removed.
@@ -326,7 +336,7 @@ function storeStoreShippingGateway(p) {
         insurancePercent: decimalOf(p.insurancePercent, "The insurance percent", false)
     }
     if (values.billingType && !billingTypes.includes(values.billingType))
-        denied("VALUE_INVALID", "Billing is SENDER, RECIPIENT or THIRD_PARTY")
+        denied("VALUE_INVALID", "Billing is Sender, Recipient or Third party")
     if (values.billingCountry && !/^[A-Z]{2}$/.test(values.billingCountry))
         denied("VALUE_INVALID", "The billing country is its two-letter code")
     if (values.insurancePercent != null && num(values.insurancePercent) > 100)
@@ -859,15 +869,19 @@ function getCheckoutSettings(p) {
     const store = admin().storeOf(s, p.productStoreId)
     const now = nowMs()
     const policy = settingsOf(store, checkoutPolicy, now)
-    for (const field of Object.keys(checkoutPolicy))
-        policy[field + "Text"] =
-            field === "supportQueueId"
-                ? supportQueueText(store.organizationPartyId, policy[field]) || "None chosen"
-                : field === "destinations"
-                  ? policy[field]
-                      ? policy[field].split(",").map(geoText).join(", ")
-                      : "Anywhere the rates deliver"
-                  : choiceTexts[policy[field]] || policy[field]
+    const policyText = (field, value) =>
+        field === "supportQueueId"
+            ? supportQueueText(store.organizationPartyId, value) || "None chosen"
+            : field === "destinations"
+              ? value
+                  ? value.split(",").map(geoText).join(", ")
+                  : "Anywhere the rates deliver"
+              : choiceTexts[value] || value
+    // each field's value in words, and a later change's (NextValueText, with its day in NextText)
+    for (const field of Object.keys(checkoutPolicy)) {
+        policy[field + "Text"] = policyText(field, policy[field])
+        policy[field + "NextValueText"] = policy[field + "Next"] != null ? policyText(field, policy[field + "Next"]) : ""
+    }
     const shipOptions = rows(SHIP_OPTION, {productStoreId: store.productStoreId})
         .sort((a, b) => (a.sequenceNum ?? 0) - (b.sequenceNum ?? 0))
         .map(row => ({
@@ -1097,7 +1111,7 @@ const readiness = {
                 message:
                     "Not enabled for the organization: " +
                     refused
-                        .map(row => enumText(row.paymentInstrumentEnumId) + " through " + row.paymentGatewayConfigId)
+                        .map(row => enumText(row.paymentInstrumentEnumId) + " through " + gatewayText(row.paymentGatewayConfigId))
                         .join(", ")
             }
         return {
@@ -1155,7 +1169,7 @@ const readiness = {
                 !rows("mantle.public.PublicSitePage", {siteId: mount.siteId, pageRole: "terms"}).some(row => livePage(row, at))
         )
         return missing.length
-            ? {ready: false, message: "No published Terms page on " + missing.map(mount => mount.siteId).join(", ")}
+            ? {ready: false, message: "No published Terms page on " + missing.map(mount => siteText(mount.siteId)).join(", ")}
             : {ready: true, message: "Every site has its published Terms page"}
     },
     supportQueue(store) {
@@ -1166,7 +1180,13 @@ const readiness = {
             .offeredQueues(store.organizationPartyId)
         return offered.some(queue => queue.requestCategoryId === queueId)
             ? {ready: true, message: "Customers' requests go to " + supportQueueText(store.organizationPartyId, queueId)}
-            : {ready: false, message: "The support queue " + queueId + " is no longer one the organization offers"}
+            : {
+                  ready: false,
+                  message:
+                      "The support queue " +
+                      supportQueueText(store.organizationPartyId, queueId) +
+                      " is no longer one the organization offers"
+              }
     },
     // Shop P5 (design-shop §8.1): a Shop site's checkout needs a gateway with a hosted page for the store's card payments
     hostedPayment(store) {
@@ -1182,7 +1202,9 @@ const readiness = {
             ? {
                   ready: true,
                   message:
-                      "Shoppers pay on the provider's page (" + hosted.map(row => row.paymentGatewayConfigId).join(", ") + ")"
+                      "Shoppers pay on the provider's page (" +
+                      hosted.map(row => gatewayText(row.paymentGatewayConfigId)).join(", ") +
+                      ")"
               }
             : {ready: false, message: "No payment gateway of the store has a hosted payment page, so Shop takes no payments"}
     },
@@ -1196,7 +1218,9 @@ const readiness = {
             ? {
                   ready: false,
                   message:
-                      "Paused or missing: " + paused.join(", ") + "; pending payments are only reconciled when a payer returns"
+                      "Paused or missing: " +
+                      paused.map(jobName => checkoutJobTexts[jobName]).join(", ") +
+                      "; pending payments are only reconciled when a payer returns"
               }
             : {ready: true, message: "Payment reconciliation and checkout expiry jobs are running"}
     },
@@ -1212,7 +1236,9 @@ const readiness = {
         return missing.length
             ? {
                   ready: false,
-                  message: "No Support mount for the store's organization on " + missing.map(mount => mount.siteId).join(", ")
+                  message:
+                      "No Support pages for the store's organization on " +
+                      missing.map(mount => siteText(mount.siteId)).join(", ")
               }
             : {ready: true, message: "Every site's Support pages serve the store's organization"}
     }

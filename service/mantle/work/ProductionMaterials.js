@@ -38,6 +38,9 @@ const productionPolicy = () => ec.resource.script("component://mr-mantle/service
 const payables = () => ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js")
 const enumText = enumId => (enumId ? one(ENUM, {enumId})?.description || enumId : "")
 const statusText = statusId => (statusId ? one(STATUS, {statusId})?.description || statusId : "")
+// a work order's status in Manufacturing's words (StatusLabels.js productionRun)
+const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
+const runText = statusId => statusLabels().statusLabel(statusId, "productionRun")
 
 function requireAny(permissions) {
     if (!permissions.some(access.has)) denied("PERMISSION_DENIED", permissions.join(" or ") + " is required")
@@ -237,7 +240,7 @@ function materials(p) {
             workEffortId: run.workEffortId,
             workEffortName: run.workEffortName || null,
             statusId: run.statusId,
-            statusText: statusText(run.statusId),
+            statusText: runText(run.statusId),
             revision: revisionOf(run),
             ownerPartyId: run.ownerPartyId,
             facilityId: run.facilityId || null,
@@ -290,7 +293,7 @@ function storeMaterial(p) {
     const settled = posting.settled(begun.op)
     if (settled) return settled
     if (run.statusId !== "WeInPlanning")
-        denied("RUN_NOT_DRAFT", "Work order " + run.workEffortId + " is " + statusText(run.statusId) + "; only a draft is edited")
+        denied("RUN_NOT_DRAFT", "Work order " + run.workEffortId + " is " + runText(run.statusId) + "; only a draft is edited")
     requireRevision(run, p.expectedRevision)
     const lines = production().linesOf(run.workEffortId)
     let line = null
@@ -391,7 +394,7 @@ function storeMaterial(p) {
 function plan(userScope, p) {
     const run = production().runOf(userScope, p.workEffortId)
     if (!releasedStatuses.includes(run.statusId))
-        denied("RUN_NOT_RELEASED", "Work order " + run.workEffortId + " is " + statusText(run.statusId) + "; release it first")
+        denied("RUN_NOT_RELEASED", "Work order " + run.workEffortId + " is " + runText(run.statusId) + "; release it first")
     const policy = productionPolicy().runPolicy(run)
     const operationWorkEffortId = str(p.operationWorkEffortId)
     if (operationWorkEffortId) {
@@ -575,7 +578,7 @@ function shortages(p) {
                 workEffortId: run.workEffortId,
                 workEffortName: run.workEffortName || run.workEffortId,
                 statusId: run.statusId,
-                statusText: statusText(run.statusId),
+                statusText: runText(run.statusId),
                 facilityId: run.facilityId || null,
                 estimatedCompletionDate: run.estimatedCompletionDate || null,
                 dueText: lib.dateText(run.estimatedCompletionDate),

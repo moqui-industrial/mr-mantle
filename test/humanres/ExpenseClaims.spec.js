@@ -324,6 +324,15 @@ feature("the manager's approval leaves the invoice received; finance approves it
             reason: "Add the receipt"
         })
         const mine = run(state.uAna, E + "find#Claims", {mine: true}).claims
+        // the State filter finds each stage a chip shows: approved for payment is not "with finance"
+        const stageIds = stage => run(state.uAna, E + "find#Claims", {mine: true, stage}).claims.map(row => row.invoiceId)
+        const byStage = {
+            financeApproved: stageIds("financeApproved"),
+            approved: stageIds("approved"),
+            paid: stageIds("paid"),
+            returned: stageIds("EcsReturned"),
+            unknown: run(state.uAna, E + "find#Claims", {mine: true, stage: "EcsApproved"})
+        }
         return {
             early,
             ownDecision,
@@ -335,6 +344,7 @@ feature("the manager's approval leaves the invoice received; finance approves it
             finance,
             returned,
             mine,
+            byStage,
             pending,
             queueBefore,
             queueAfter
@@ -351,6 +361,7 @@ feature("the manager's approval leaves the invoice received; finance approves it
         finance,
         returned,
         mine,
+        byStage,
         pending,
         queueBefore,
         queueAfter
@@ -370,8 +381,11 @@ feature("the manager's approval leaves the invoice received; finance approves it
         finance.error == "" && invoiceRow(state.claim).statusId == "InvoiceApproved"
         claimRow(state.claim).reservedRouteEnumId == "EcrPayable"
         returned.statusEnumId == "EcsReturned" && claimRow(pending.invoiceId).decisionReason == "Add the receipt"
-        mine.find(row => row.invoiceId == state.claim).stageText == "Finance approved"
+        mine.find(row => row.invoiceId == state.claim).stageText == "Approved for payment"
         mine.find(row => row.invoiceId == pending.invoiceId).stageText == "Returned for correction"
+        byStage.financeApproved.includes(state.claim) && !byStage.approved.includes(state.claim) && !byStage.paid.includes(state.claim)
+        code(byStage.unknown) == "VALUE_INVALID"
+        byStage.returned.includes(pending.invoiceId) && !byStage.returned.includes(state.claim)
     }
 })
 
@@ -457,6 +471,13 @@ feature(
             }).records.map(row => row.invoiceId)
             const billApproved = Object.assign(payable(bill), {billStatus: invoiceRow(bill).statusId})
             const forPayment = run(state.uAna, E + "find#Advances", {mine: true}).advances[0]
+            // the State filter finds the advance by its stage
+            forPayment.toPayFound = run(state.uAna, E + "find#Advances", {mine: true, stage: "toPay"}).advances.some(
+                row => row.employeeAdvanceId == forPayment.employeeAdvanceId
+            )
+            forPayment.withFinanceFound = run(state.uAna, E + "find#Advances", {mine: true, stage: "withFinance"}).advances.some(
+                row => row.employeeAdvanceId == forPayment.employeeAdvanceId
+            )
             // the payroll-reserved claim approved for payment as P27's route would: no payment run takes it
             ec.entity
                 .find("mantle.account.invoice.Invoice")
@@ -493,6 +514,9 @@ feature(
             call("mantle.account.PaymentServices.apply#InvoicePayment", {paymentId: payment.paymentId, invoiceId: bill})
             ec.message.clearErrors()
             const delivered = run(state.uAna, E + "find#Advances", {mine: true}).advances[0]
+            delivered.stageFound = run(state.uAna, E + "find#Advances", {mine: true, stage: "outstanding"}).advances.some(
+                row => row.employeeAdvanceId == delivered.employeeAdvanceId
+            )
             const tooMuch = run(state.finance, E + "apply#Advance", {
                 employeeAdvanceId: asked.employeeAdvanceId,
                 invoiceId: state.claim,
@@ -507,6 +531,9 @@ feature(
                 invoiceId: state.claim
             })
             const after = run(state.uAna, E + "find#Advances", {mine: true}).advances[0]
+            after.stageFound = run(state.uAna, E + "find#Advances", {mine: true, stage: "settled"}).advances.some(
+                row => row.employeeAdvanceId == after.employeeAdvanceId
+            )
             const financeList = run(state.finance, E + "find#Advances", {finance: true, organizationPartyId: orgA}).advances
             const claim = run(state.uAna, E + "get#Claim", {invoiceId: state.claim})
             const credit = applied.creditInvoiceId ? invoiceRow(applied.creditInvoiceId) : null
@@ -594,12 +621,13 @@ feature(
                 billApproved.billStatus == "InvoiceApproved" &&
                 invoiceRow(bill).statusId == "InvoicePmtSent"
             forPayment.stageText == "Approved for payment"
+            forPayment.toPayFound && !forPayment.withFinanceFound
             // a payment run pays the advance's bill and the claim finance approved, and leaves out the claim reserved for payroll
             made.error == "" &&
                 runBills.includes(bill) &&
                 runBills.includes(state.claim) &&
                 !runBills.includes(state.payrollClaim)
-            delivered.stageText == "Paid: outstanding" && delivered.outstanding.compare(40) == 0
+            delivered.stageText == "Paid: outstanding" && delivered.outstanding.compare(40) == 0 && delivered.stageFound
             code(tooMuch) == "AMOUNT_EXCEEDS"
             code(notFinance) == "PERMISSION_DENIED"
             applied.amountApplied.compare(40) == 0 && applied.outstanding.compare(0) == 0
@@ -608,7 +636,7 @@ feature(
             credit.fromPartyId == orgA && credit.toPartyId == state.ana
             credit.creditForInvoiceId == state.claim
             advanceAccount.bill.includes("151400000:D:40.00") && advanceAccount.credit.includes("151400000:C:40.00")
-            after.stageText == "Settled" && after.appliedInvoiceIds.includes(state.claim)
+            after.stageText == "Settled" && after.appliedInvoiceIds.includes(state.claim) && after.stageFound
             financeList.some(row => row.employeeAdvanceId == asked.employeeAdvanceId)
             // the claim of 100 shows the advance applied and 60 left to reimburse
             claim.payments.length == 1 && claim.payments[0].employeeAdvanceId == asked.employeeAdvanceId

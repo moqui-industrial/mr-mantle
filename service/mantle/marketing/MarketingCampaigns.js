@@ -15,7 +15,7 @@
 //   progress campaign takes no material change (CAMPAIGN_IN_PROGRESS) and a completed or cancelled one no change (CAMPAIGN_CLOSED).
 // - The flow (native statuses): Planned → Approved (decide#MarketingApproval only) → In progress (start: the approval of the
 //   current revision, APPROVAL_REQUIRED) → Completed (refused with the pending work's counts, PENDING_WORK: open child campaigns
-//   in P2, the sends P8 and enrollments P11); Cancelled from the three open statuses, ending its pending requests.
+//   only; its sends and enrollments are not counted); Cancelled from the three open statuses, ending its pending requests.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const approvals = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingApprovals.js")
@@ -628,7 +628,8 @@ function findAssociations(p) {
 }
 
 // ===== the flow: start, complete, cancel =====
-// The pending work completion would leave: open child campaigns (P2); the sends (P8) and enrollments (P11) add theirs.
+// The pending work completion would leave: open child campaigns (P2). Sends (P8) and enrollments (P11) added none: a campaign
+// completes with them open (design-marketing §3 CampaignDetail).
 const pendingWorkSources = [
     {
         key: "childCampaigns",

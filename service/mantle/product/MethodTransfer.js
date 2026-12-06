@@ -8,7 +8,8 @@ const boms = () => ec.resource.script("component://mr-mantle/service/mantle/prod
 const routings = () => ec.resource.script("component://mr-mantle/service/mantle/work/Routings.js")
 const csvLib = () => ec.resource.script("component://mr-mantle/service/mantle/product/CatalogCsv.js")
 const B = "mantle.product.bom.ProductBom",
-    W = "mantle.work.effort.WorkEffort"
+    W = "mantle.work.effort.WorkEffort",
+    IMPORT = "mantle.product.ProductCatalogOperation"
 const one = (n, p) => policy().one(n, p),
     rows = (n, p) => policy().rows(n, p),
     call = (n, p = {}) => policy().call(n, p),
@@ -97,6 +98,10 @@ function importVersions(p, versions, service) {
                     .call() || {}
             if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
             Object.assign(version, {status: "imported", recordId: out.recordId})
+            if (out.addedCount != null) {
+                version.lineCount = Number(out.addedCount)
+                if (!version.lineCount) Object.assign(version, {status: "skipped", messages: ["All CSV lines already imported"]})
+            }
         } catch (error) {
             Object.assign(version, {status: "failed", messages: [...version.messages, String(error.message || error)]})
             ec.logger.error("Method import version " + version.versionKey + " failed: " + error)
@@ -116,6 +121,52 @@ function importVersions(p, versions, service) {
     }
 }
 
+// Remember how many occurrences of each CSV line were imported. An engineer can then edit, release or remove a line
+// without a later retry recreating it. For older imports without a receipt, recognize matching lines in the current method.
+function bomLineKey(item) {
+    const decimalKey = value =>
+        toDecimal(value)
+            .toString()
+            .replace(/(\.\d*?)0+$/, "$1")
+            .replace(/\.$/, "")
+    return JSON.stringify([
+        item.productId,
+        item.roleEnumId,
+        decimalKey(item.quantity),
+        item.quantityUomId,
+        decimalKey(item.scrapFactor ?? 0),
+        Number(item.sequenceNum ?? 10)
+    ])
+}
+function bomImportPlan(productBomId, items) {
+    const operationKey = "BOMI" + ec.resource.digestText(productBomId, "sha256").slice(0, 36)
+    const receipt = one(IMPORT, {operationKey})
+    const counts = receipt ? JSON.parse(receipt.requestJson) : {}
+    const current = {}
+    for (const row of boms().projected({productBomId}, ec.user.nowTimestamp)) {
+        // The CSV describes an unconditional component. A routed or conditional row is a distinct requirement.
+        if (
+            row.componentProductBomId ||
+            row.operationWorkEffortId ||
+            row.applicabilityFeatureIds ||
+            row.instruction ||
+            row.allocationShare != null ||
+            (row.substitutionRuleEnumId && row.substitutionRuleEnumId !== "BsrNone")
+        )
+            continue
+        const key = bomLineKey(row)
+        current[key] = (current[key] || 0) + 1
+    }
+    const seen = {},
+        missing = []
+    for (const item of items) {
+        const key = bomLineKey(item)
+        seen[key] = (seen[key] || 0) + 1
+        if (seen[key] > Math.max(counts[key] || 0, current[key] || 0)) missing.push(item)
+    }
+    for (const [key, count] of Object.entries(seen)) counts[key] = Math.max(counts[key] || 0, count)
+    return {operationKey, receipt, counts, missing}
+}
 // import#BomCsv: columns productId, componentProductId, quantity and optional methodCode (MAIN), bomName, baseQuantity,
 // baseUomId, quantityUomId, scrapFactor, sequenceNum and role (Consume or Byproduct). A version is a product and method code.
 function importBomCsv(p) {
@@ -175,6 +226,10 @@ function importBomCsv(p) {
                     version.messages.push("Line " + line.lineNumber + ": " + String(error.message || error))
                 }
             if (version.messages.length) version.status = "failed"
+            if (truthy(p.preview) && existing && version.status === "ready") {
+                version.lineCount = bomImportPlan(existing.productBomId, items).missing.length
+                if (!version.lineCount) Object.assign(version, {status: "skipped", messages: ["All CSV lines already imported"]})
+            }
             version.data = {
                 productId: product.productId,
                 methodCode: version.methodCode,
@@ -193,7 +248,12 @@ function importBomCsv(p) {
 function importBomVersion(p) {
     const why = policy().reason(p),
         v = p.version
-    let productBomId = v.productBomId
+    const scope = policy().scope(p, "edit")
+    policy().product(v.productId, scope)
+    // Serialize creation of the first method and receipt, then coordinate with edits to the existing method.
+    policy().find("mantle.product.Product", {productId: v.productId}).forUpdate(true).one()
+    const method = {productId: v.productId, organizationPartyId: scope.organizationPartyId, methodCode: v.methodCode}
+    let productBomId = policy().find(B, method).forUpdate(true).one()?.productBomId
     if (!productBomId)
         productBomId = call(
             "mantle.product.BomServices.store#Bom",
@@ -204,9 +264,22 @@ function importBomVersion(p) {
                 changeReason: why
             })
         ).productBom.productBomId
-    for (const item of v.items)
+    const plan = bomImportPlan(productBomId, v.items)
+    for (const item of plan.missing)
         call("mantle.product.BomServices.store#BomItem", Object.assign({}, item, {productBomId, changeReason: why}))
-    return {recordId: productBomId}
+    const requestJson = JSON.stringify(plan.counts)
+    if (!plan.receipt)
+        call("create#" + IMPORT, {
+            operationKey: plan.operationKey,
+            operationType: "bom-import",
+            productId: v.productId,
+            ownerPartyId: scope.organizationPartyId,
+            submittedByUserId: ec.user.userId,
+            submittedDate: ec.user.nowTimestamp,
+            requestJson
+        })
+    else if (requestJson !== plan.receipt.requestJson) call("update#" + IMPORT, {operationKey: plan.operationKey, requestJson})
+    return {recordId: productBomId, addedCount: plan.missing.length}
 }
 
 // import#RoutingCsv: columns routingName, operationName and optional sequenceNum, setupTime, runTime, machineSetupTime,

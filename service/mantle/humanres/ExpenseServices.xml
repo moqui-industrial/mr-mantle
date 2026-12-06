@@ -43,12 +43,16 @@ along with this software (see the LICENSE.md file). If not, see
             at the line's employers (PEOPLE_TEAM_VIEW), the employers' of a holder of PEOPLE_EXPENSE_MANAGE; with toDecide, the claims whose step waiting the caller decides now (PEOPLE_REQUEST_APPROVE). Narrowed to a
             person, an employer, a business state and the days made (fromDate through thruDate). Newest first, paged (an export,
             pageNoLimit, up to 2000); each with the person, employer, project, purpose, day, currency and total, the business state,
-            the stage (draft, waiting, returned, approved: with finance, finance approved, paid, refused, cancelled), the route and
-            whether the caller decides it. Refuses a caller with none of the four permissions (PERMISSION_DENIED).</description>
+            the stage (draft, waiting, returned, approved: with finance or with payroll, approved for payment, paid, refused,
+            cancelled), the route and whether the caller decides it; stage finds the claims of one stage. Refuses a caller with
+            none of the four permissions (PERMISSION_DENIED).</description>
         <in-parameters>
             <parameter name="partyId"/>
             <parameter name="organizationPartyId"/>
             <parameter name="statusEnumId"/>
+            <parameter name="stage"><description>A stage as the claims show it: EcsDraft, EcsSubmitted, EcsReturned, approved (with
+                finance), payroll (with payroll), financeApproved (approved for payment), paid, EcsRefused or EcsCancelled (cancelled,
+                or approved and its invoice cancelled)</description></parameter>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="thruDate" type="Timestamp"/>
             <parameter name="mine" type="Boolean"/>
@@ -339,11 +343,14 @@ along with this software (see the LICENSE.md file). If not, see
             first, paged; each with the person, employer, purpose, the amount asked, delivered (what delivered or confirmed
             payments paid of its bill), applied (to claims, by its credits) and outstanding (delivered less applied, never a balance
             kept), the state and stage (waiting, with finance, approved for payment, paid and outstanding, settled, refused,
-            withdrawn), its bill and the claims it was applied to.</description>
+            withdrawn), its bill and the claims it was applied to; stage finds the advances of one stage.</description>
         <in-parameters>
             <parameter name="partyId"/>
             <parameter name="organizationPartyId"/>
             <parameter name="statusEnumId"/>
+            <parameter name="stage"><description>A stage as the advances show it: EasRequested, withFinance (approved: with finance),
+                toPay (approved for payment), billCancelled (approved: its bill cancelled), outstanding (paid: outstanding),
+                settled, EasRefused or EasWithdrawn</description></parameter>
             <parameter name="mine" type="Boolean"/>
             <parameter name="toDecide" type="Boolean"/>
             <parameter name="finance" type="Boolean"/>
@@ -359,6 +366,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="advancesPageMaxIndex" type="Integer"/>
             <parameter name="advancesPageRangeLow" type="Integer"/>
             <parameter name="advancesPageRangeHigh" type="Integer"/>
+            <parameter name="truncated" type="Boolean"><description>With a stage of an approved advance: only the newest 500 approved advances were staged</description></parameter>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Expense.js').execute('findAdvances', context)"/>

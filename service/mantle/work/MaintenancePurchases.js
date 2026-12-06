@@ -78,7 +78,8 @@ const text = value => (blank(value) ? null : String(value).trim())
 const dec = value => toDecimal(value == null || value === "" ? 0 : value)
 const qty = value => (value == null ? "" : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))
-const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")
+// a status in Maintenance's words (MaintenanceAccess.js workStatusText: In planning, On hold)
+const statusText = statusId => maintenanceAccess.workStatusText(statusId)
 const uomText = uomId => (uomId ? one("moqui.basic.Uom", {uomId})?.abbreviation || uomId : "")
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
 const productName = productId => (productId ? one(PRODUCT, {productId})?.productName || productId : "")
@@ -214,11 +215,14 @@ function acceptRefusal(userScope, work) {
             message: "A technician assigned to the work, or a supervisor, accepts its outside service"
         }
     if (!acceptStatuses.includes(work.root.statusId))
-        return {reason: "STATUS_INVALID", message: "Outside service is accepted while the work is in progress or complete"}
+        return {
+            reason: "STATUS_INVALID",
+            message: "Outside service is accepted while the work is in progress, on hold or complete"
+        }
     if (!mayAccept())
         return {
             reason: "PERMISSION_DENIED",
-            message: "Accepting outside service is Purchasing's: PURCHASE_ORDER_EDIT or STOCK_RECEIVE is required"
+            message: "Accepting outside service needs purchase order editing or receiving access, which an administrator can grant"
         }
     return null
 }

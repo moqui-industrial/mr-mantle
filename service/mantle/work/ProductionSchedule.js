@@ -51,6 +51,10 @@ const {hourMs, dayMs, blank, wall} = time
 const str = value => (blank(value) ? null : String(value))
 const yes = value => value === true || value === "true" || value === "Y"
 const statusText = statusId => (statusId ? one(STATUS, {statusId})?.description || statusId : "")
+// a work order's and an operation's status in Manufacturing's words (StatusLabels.js productionRun, productionOperation)
+const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
+const runText = statusId => statusLabels().statusLabel(statusId, "productionRun")
+const opText = statusId => statusLabels().statusLabel(statusId, "productionOperation")
 const hoursText = value => (value == null ? null : String(time.rounded(value)))
 const canSchedule = () => access.has("PRODUCTION_SCHEDULE")
 const canOverride = () => access.has("PRODUCTION_SUPERVISE")
@@ -79,9 +83,9 @@ function operationOf(ctx, userScope, workEffortId, lock = false) {
 }
 // Why the operation cannot move, or null: its run is not open, or it started (actual work pins it), or it is done.
 function lockReason(operation, run) {
-    if (!openRunStatuses.includes(run.statusId)) return "Work order " + run.workEffortId + " is " + statusText(run.statusId)
+    if (!openRunStatuses.includes(run.statusId)) return "Work order " + run.workEffortId + " is " + runText(run.statusId)
     if (operation.actualStartDate != null || operation.statusId === "WeInProgress") return "Started: its actual work pins it"
-    if (!movableStatuses.includes(operation.statusId)) return "It is " + statusText(operation.statusId)
+    if (!movableStatuses.includes(operation.statusId)) return "It is " + opText(operation.statusId)
     return null
 }
 // The run's operation children.
@@ -811,7 +815,7 @@ function scheduleRead(p) {
                 quantityText: output ? String(toDecimal(output.quantity).toNumber()) : "",
                 facilityId: operation.workCenterFacilityId,
                 statusId: operation.statusId,
-                statusText: statusText(operation.statusId),
+                statusText: opText(operation.statusId),
                 hours: hoursText(hours),
                 startText: interval ? wall(interval[0]) : "",
                 endText: interval ? wall(interval[1]) : "",

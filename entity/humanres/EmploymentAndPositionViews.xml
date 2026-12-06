@@ -20,6 +20,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!--  - mantle.humanres.position -->
     <!--  - mantle.humanres.rate -->
     <!--  - mantle.humanres.recruitment -->
+    <!--  - mantle.humanres.expense -->
     <!-- ========================================================= -->
     <!-- ========================================================= -->
     <!-- mantle.humanres.ability -->
@@ -190,4 +191,20 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.humanres.recruitment -->
     <!-- ========================================================= -->
+
+    <!-- ========================================================= -->
+    <!-- mantle.humanres.expense -->
+    <!-- ========================================================= -->
+    <!-- A claim with its invoice's status and unpaid total: find#Claims' stage is a condition on both (Expense.js claimStageCondition) -->
+    <view-entity entity-name="ExpenseClaimAndInvoice" package="mantle.humanres.expense">
+        <member-entity entity-alias="ECL" entity-name="mantle.humanres.expense.ExpenseClaim"/>
+        <member-entity entity-alias="INV" entity-name="mantle.account.invoice.Invoice" join-from-alias="ECL" join-optional="true">
+            <key-map field-name="invoiceId"/></member-entity>
+        <alias-all entity-alias="ECL"/>
+        <alias entity-alias="INV" name="invoiceStatusId" field="statusId"/>
+        <alias entity-alias="INV" name="unpaidTotal"/>
+        <!-- the invoice's parties, which an Invoice entity filter (MANTLE_USER_ORG) reads; without them it admits no row -->
+        <alias entity-alias="INV" name="fromPartyId"/>
+        <alias entity-alias="INV" name="toPartyId"/>
+    </view-entity>
 </entities>

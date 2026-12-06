@@ -12,6 +12,8 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const {find, one, rows, denied, call, ms, active, dateText, partyNames, access} = lib
+// a site by its name, as the store list and the readiness messages name it
+const siteText = siteId => (siteId ? one("mantle.public.PublicSite", {siteId})?.name || siteId : "")
 const S = "mantle.product.store."
 const STORE = S + "ProductStore"
 const choiceLimit = 30
@@ -117,9 +119,11 @@ const staffRelationships = ["PrtAgent", "PrtEmployee", "PrtMember"]
 // change stores. COMMERCE_VIEW reads; COMMERCE_STORE_EDIT with it changes. A Projects client contact and a user without the
 // read get nothing.
 function scope(need = "view") {
-    if (!ec.user.userId || !access.has("COMMERCE_VIEW")) denied("PERMISSION_DENIED", "COMMERCE_VIEW is required")
+    if (!ec.user.userId || !access.has("COMMERCE_VIEW"))
+        denied("PERMISSION_DENIED", "Stores need Commerce access, which an administrator can grant")
     const canEdit = access.has("COMMERCE_STORE_EDIT")
-    if (need === "edit" && !canEdit) denied("PERMISSION_DENIED", "COMMERCE_STORE_EDIT is required")
+    if (need === "edit" && !canEdit)
+        denied("PERMISSION_DENIED", "Changing a store needs store editing access, which an administrator can grant")
     const organizations = facilityScope.scope()
     const systemAdmin = organizations.systemAdmin
     // FACILITY_ALL_ORGANIZATIONS is Warehouse's: a store is worked in the user's own organizations, unless the user holds
@@ -296,7 +300,7 @@ function findStores(p) {
             defaultLocale: row.defaultLocale,
             localeCurrencyText: [row.defaultLocale, row.defaultCurrencyUomId].filter(Boolean).join(" · "),
             siteCount: sites.length,
-            siteText: sites.length ? sites.map(mount => mount.siteId).join(", ") : "No site",
+            siteText: sites.length ? sites.map(mount => siteText(mount.siteId)).join(", ") : "No site",
             siteColor: sites.some(mount => mount.enabled === "Y") ? "positive" : "grey-7"
         }
     })
@@ -814,7 +818,10 @@ const settingKinds = {
         )
         const known = ["reviewRequests", "cartReminders", "news"]
         if (!named.length || named.some(id => !known.includes(id)))
-            denied("VALUE_INVALID", label + " is none or some of " + known.join(", "))
+            denied(
+                "VALUE_INVALID",
+                label + " is None of them, or some of Review requests, Cart reminders and News and offers, never both"
+            )
         return known.filter(id => named.includes(id)).join(",")
     },
     newsList: (raw, label, store) => {
@@ -1377,7 +1384,7 @@ const readinessChecks = [
         check: store => {
             const mounts = (shopMounts([store.productStoreId])[store.productStoreId] || []).filter(mount => mount.enabled === "Y")
             return mounts.length
-                ? {ready: true, message: "Sold on " + mounts.map(mount => mount.siteId).join(", ")}
+                ? {ready: true, message: "Sold on " + mounts.map(mount => siteText(mount.siteId)).join(", ")}
                 : {ready: false, message: "No site sells from this store; a site operator mounts the shop for it"}
         }
     },
@@ -1395,7 +1402,10 @@ const readinessChecks = [
                 return !host || host.hostKindEnumId === "PshkPreview"
             })
             return hostless.length
-                ? {ready: false, message: "No canonical host for " + hostless.map(mount => mount.siteId).join(", ")}
+                ? {
+                      ready: false,
+                      message: "No web address of its own for " + hostless.map(mount => siteText(mount.siteId)).join(", ")
+                  }
                 : {ready: true, message: "Every site has its address"}
         }
     },
@@ -1417,7 +1427,13 @@ const readinessChecks = [
         fix: "general",
         check: store =>
             store.taxGatewayConfigId
-                ? {ready: true, message: "Taxed through " + store.taxGatewayConfigId}
+                ? {
+                      ready: true,
+                      message:
+                          "Taxed through " +
+                          (one("mantle.other.tax.TaxGatewayConfig", {taxGatewayConfigId: store.taxGatewayConfigId})
+                              ?.description || store.taxGatewayConfigId)
+                  }
                 : {ready: false, message: "No tax gateway is set"}
     },
     {
@@ -1449,7 +1465,10 @@ const readinessChecks = [
                 return !renderer || !renderer.viewApiVersions.includes(active.viewApiVersion)
             })
             return missing.length
-                ? {ready: false, message: "No supported theme is published on " + missing.map(mount => mount.siteId).join(", ")}
+                ? {
+                      ready: false,
+                      message: "No supported theme is published on " + missing.map(mount => siteText(mount.siteId)).join(", ")
+                  }
                 : {ready: true, message: "Every site shows a published theme"}
         }
     },

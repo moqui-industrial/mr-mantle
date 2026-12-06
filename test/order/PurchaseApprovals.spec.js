@@ -199,6 +199,8 @@ feature(
             const noApprover = policyStep({fromAmount: 100, sequenceNum: 3, approverUserId: state.buyer})
             const quorum = policyStep({fromAmount: 100, sequenceNum: 3, quorum: 5})
             const otherOrganization = policyStep({organizationPartyId: otherOrg, fromAmount: 0, sequenceNum: 1})
+            // an amount band without its currency would compare amounts of any currency
+            const noCurrency = policyStep({fromAmount: 1000, sequenceNum: 1, currencyUomId: null})
             const startsAt = Number(ec.user.nowTimestamp) + 2000
             const changed = run(state.admin, P + "store#PurchaseApprovalPolicy", {
                 purchaseApprovalPolicyId: small.purchaseApprovalPolicyId,
@@ -245,6 +247,7 @@ feature(
                 noApprover,
                 quorum,
                 otherOrganization,
+                noCurrency,
                 changed,
                 ended,
                 next,
@@ -260,6 +263,7 @@ feature(
             r.largeFirst.error == ""
             r.largeSecond.error == ""
             r.buyer.error.includes("PERMISSION_DENIED")
+            r.noCurrency.error.includes("names its currency")
             r.overlap.error.includes("POLICY_AMBIGUOUS")
             r.sameStep.error.includes("POLICY_AMBIGUOUS")
             r.noApprover.error.includes("NO_ELIGIBLE_APPROVER")
@@ -295,7 +299,13 @@ feature(
             const again = run(state.first, P + "decide#PurchaseApproval", {orderId})
             const second = run(state.second, P + "decide#PurchaseApproval", {orderId, orderRevision: revisionOf(orderId)})
             const decisions = rows(DECISION, {sourceEntityName: ORDER, sourceId: orderId})
+            // an order in another currency under the USD bands: no band compares its amount (no conversion), so no policy
+            // covers it and the approval is refused
+            const euroId = placedOrder(20)
+            call("update#" + ORDER, {orderId: euroId, currencyUomId: "EUR"})
+            const euro = run(state.first, P + "decide#PurchaseApproval", {orderId: euroId, orderRevision: revisionOf(euroId)})
             return {
+                euro,
                 placed,
                 firstNotice,
                 buyer,
@@ -325,6 +335,8 @@ feature(
             r.decisions.every(row => row.approvalPolicyId && row.decisionEnumId == "PadApproved")
             r.status == "OrderApproved"
             r.after.length == 0
+            r.euro.error.includes("POLICY_MISSING")
+            r.euro.error.includes("amount in EUR")
         }
     }
 )

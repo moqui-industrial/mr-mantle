@@ -61,7 +61,7 @@ const MESSAGE_USER = "moqui.security.user.NotificationMessageUser"
 const decideRoles = ["ParDepartmentHead", "ParManager", "ParPerson", "ParHr"]
 const roles = decideRoles.concat(["ParHrFallback"])
 const statusTexts = {
-    PapPending: "Waiting",
+    PapPending: "Waiting for approval",
     PapApproved: "Approved",
     PapRefused: "Refused",
     PapSuperseded: "Superseded by a change"

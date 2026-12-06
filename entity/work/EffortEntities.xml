@@ -470,9 +470,9 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- Work Effort Health: how a project is going, set by its status updates (WorkEffortUpdate) -->
             <moqui.basic.EnumerationType description="Work Effort Health" enumTypeId="WorkEffortHealth"/>
-            <moqui.basic.Enumeration description="On Track" enumId="WehOnTrack" sequenceNum="1" enumTypeId="WorkEffortHealth"/>
-            <moqui.basic.Enumeration description="At Risk" enumId="WehAtRisk" sequenceNum="2" enumTypeId="WorkEffortHealth"/>
-            <moqui.basic.Enumeration description="Off Track" enumId="WehOffTrack" sequenceNum="3" enumTypeId="WorkEffortHealth"/>
+            <moqui.basic.Enumeration description="On track" enumId="WehOnTrack" sequenceNum="1" enumTypeId="WorkEffortHealth"/>
+            <moqui.basic.Enumeration description="At risk" enumId="WehAtRisk" sequenceNum="2" enumTypeId="WorkEffortHealth"/>
+            <moqui.basic.Enumeration description="Off track" enumId="WehOffTrack" sequenceNum="3" enumTypeId="WorkEffortHealth"/>
 
             <!-- Work Effort Visibility -->
             <moqui.basic.EnumerationType description="Work Effort Visibility" enumTypeId="WorkEffortVisibility"/>

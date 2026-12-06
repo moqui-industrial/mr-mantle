@@ -71,6 +71,10 @@ const production = () => ec.resource.script("component://mr-mantle/service/mantl
 const productionPolicy = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionPolicy.js")
 const payables = () => ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js")
 const statusText = statusId => (statusId ? one(STATUS, {statusId})?.description || statusId : "")
+// a work order's and an operation's status in Manufacturing's words (StatusLabels.js productionRun, productionOperation)
+const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
+const runText = statusId => statusLabels().statusLabel(statusId, "productionRun")
+const opText = statusId => statusLabels().statusLabel(statusId, "productionOperation")
 const enumText = enumId => (enumId ? one(ENUM, {enumId})?.description || enumId : "")
 const productName = productId => (productId ? one(PRODUCT, {productId})?.productName || productId : "")
 const sum = (list, value) => list.reduce((total, row) => total.add(dec(value(row))), zero())
@@ -306,8 +310,7 @@ function completeCheck(run, p = {}, lines = production().linesOf(run.workEffortI
         return {
             allowed: false,
             reasonCode: "OPERATION_OPEN",
-            message:
-                "Operation " + (running[0].workEffortName || running[0].workEffortId) + " is " + statusText(running[0].statusId)
+            message: "Operation " + (running[0].workEffortName || running[0].workEffortId) + " is " + opText(running[0].statusId)
         }
     const unissued = lines
         .filter(line => line.lineRoleEnumId === "PrlrMaterial")
@@ -737,7 +740,7 @@ function recordLoss(p) {
     if (!openStatuses.includes(run.statusId))
         denied(
             "RUN_NOT_OPEN",
-            "Work order " + run.workEffortId + " is " + statusText(run.statusId) + "; a loss is recorded on an open run"
+            "Work order " + run.workEffortId + " is " + runText(run.statusId) + "; a loss is recorded on an open run"
         )
     const plan = lossPlan(userScope, run, p)
     const written = writeLoss(userScope, run, plan, p)
@@ -792,7 +795,7 @@ function recordQuantity(p) {
             "Work order " +
                 run.workEffortId +
                 " is " +
-                statusText(run.statusId) +
+                runText(run.statusId) +
                 "; quantities are recorded on a released or running one"
         )
     requireRevision(run, p.expectedRevision, false)
@@ -950,7 +953,7 @@ function approveException(p) {
         let effects = {}
         if (decision === "approve") {
             if (!openStatuses.includes(run.statusId))
-                denied("RUN_NOT_OPEN", "Work order " + run.workEffortId + " is " + statusText(run.statusId))
+                denied("RUN_NOT_OPEN", "Work order " + run.workEffortId + " is " + runText(run.statusId))
             effects = applyLoss(userScope, run, loss)
         }
         call("update#" + LOSS, {
@@ -1038,7 +1041,7 @@ function changeQuantity(p) {
     if (!openStatuses.includes(run.statusId))
         denied(
             "RUN_NOT_RELEASED",
-            "Work order " + run.workEffortId + " is " + statusText(run.statusId) + "; a draft is changed directly"
+            "Work order " + run.workEffortId + " is " + runText(run.statusId) + "; a draft is changed directly"
         )
     if (blank(p.reason) && blank(p.reasonCode)) denied("REASON_REQUIRED", "Give the reason for the change")
     let reasonText = str(p.reason)
@@ -1144,7 +1147,7 @@ function storeOutput(p) {
     if (run.statusId !== "WeInPlanning")
         denied(
             "RUN_NOT_DRAFT",
-            "Work order " + run.workEffortId + " is " + statusText(run.statusId) + "; outputs are planned on a draft"
+            "Work order " + run.workEffortId + " is " + runText(run.statusId) + "; outputs are planned on a draft"
         )
     const lines = production().linesOf(run.workEffortId)
     const primary = primaryOf(lines)
@@ -1396,7 +1399,7 @@ function read(p) {
             workEffortId: run.workEffortId,
             workEffortName: run.workEffortName || null,
             statusId: run.statusId,
-            statusText: statusText(run.statusId),
+            statusText: runText(run.statusId),
             revision: revisionOf(run),
             ownerPartyId: run.ownerPartyId || null,
             facilityId: run.facilityId || null,
@@ -1580,7 +1583,7 @@ function labels(p) {
             })
     }
     return {
-        run: {workEffortId: run.workEffortId, workEffortName: run.workEffortName || null, statusText: statusText(run.statusId)},
+        run: {workEffortId: run.workEffortId, workEffortName: run.workEffortName || null, statusText: runText(run.statusId)},
         labelRows,
         findings,
         template: {templateId: "product-50x30", width: 50, height: 30}

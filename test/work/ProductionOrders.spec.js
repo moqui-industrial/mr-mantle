@@ -530,7 +530,7 @@ feature("a released run held before start resumes as released; started, held and
         r.runningAgain.error == ""
         r.runningStatus == "WeInProgress"
         // the history names the hold's reason
-        r.lifecycle.history.some(row => row.toStatusText === "On Hold" && row.changeReason === "Fixture repair")
+        r.lifecycle.history.some(row => row.toStatusText === "On hold" && row.changeReason === "Fixture repair")
         // nothing is received yet: complete waits for the quantity reconciliation (impl-manufacturing P7)
         r.lifecycle.actions.find(row => row.action === "complete").reasonCode == "QUANTITIES_UNRECONCILED"
     }
@@ -786,7 +786,7 @@ feature("the operations of a released run show their readiness and predecessors;
         released.operationRows.length == 2
         released.operationRows[0].ready == true
         released.operationRows[1].ready == false
-        released.operationRows[1].readinessText == "Waiting for Assemble"
+        released.operationRows[1].readinessText == "Waiting for Assemble to start"
         released.operationRows[1].predecessorText == "Assemble"
         picks.pickRows.length == 1
         picks.pickRows[0].picks.length == 1

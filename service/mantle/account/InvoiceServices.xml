@@ -4139,10 +4139,11 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="sourceVersion" from="scope.sourceVersion"/>
             <set field="contentHash" from="ec.user.singleUseCodeHash(printHtml)"/>
             <if condition="asPdf">
+                <!-- A new rendering of the same HTML can contain different PDF metadata. Each operation keeps its bytes. -->
+                <set field="pdfBytes" from="ec.resource.xslFoTransform(printHtml, null, null, 'application/pdf')"/>
                 <set field="contentLocation" from="'dbresource://mantle/content/invoice-output/' + invoiceId + '/' +
-                    contentHash.slice(0, 32) + '.pdf'"/>
-                <script>ec.resource.getLocationReference(contentLocation)
-                    .putBytes(ec.resource.xslFoTransform(printHtml, null, null, 'application/pdf'))</script>
+                    ec.resource.digestText(StringUtilities.base64Encode(pdfBytes), 'sha256') + '.pdf'"/>
+                <script>ec.resource.getLocationReference(contentLocation).putBytes(pdfBytes)</script>
             </if>
         </actions>
     </service>
@@ -4556,9 +4557,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="organizationPartyId"/>
             <parameter name="invoiceId"/>
             <parameter name="recordId"/>
-            <parameter name="queue"><description>incoming, review (received, awaiting approval), held, approved, due (approved
-                and due within a week), credits, expenses (from a person: an employee's or contractor's bill; incoming or
-                received unless a status is given) or all, the default.</description></parameter>
+            <parameter name="queue"><description>incoming, review (received, awaiting approval), held, approved, due (approved,
+                unpaid and due within 7 days, the overdue included), overdue (approved, unpaid and past due), credits,
+                expenses (from a person: an employee's or contractor's bill; incoming or received unless a status is
+                given) or all, the default.</description></parameter>
             <parameter name="supplierPartyId"/>
             <parameter name="statusId"/>
             <parameter name="invoiceTypeEnumId"/>
