@@ -430,8 +430,11 @@ feature("Order again makes a new open order of the same store at today's price, 
         r.header.productStoreId == ids.storeA
         r.items.filter(item => item.productId == ids.product).map(item => Number(String(item.unitAmount))) == [10]
         r.items.some(item => item.productId === ids.withdrawn) == false
-        r.out.message.includes(ids.withdrawn) == true
+        r.out.message.includes("Left out unavailable items: Withdrawn item") == true
+        r.out.message.includes(ids.withdrawn) == false
         code(r.allUnavailable) == "ITEM_UNAVAILABLE"
+        r.allUnavailable.error.includes("Operations item") == true
+        r.allUnavailable.error.includes(ids.product) == false
         r.emptyClones == []
         r.payments == []
         r.retry.orderId == r.out.orderId

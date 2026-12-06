@@ -598,12 +598,15 @@ function reorderStoreOrder(p) {
     const offers = ec.resource
         .script("component://mr-mantle/service/mantle/product/StoreMerchandising.js")
         .resolve(store, productIds, nowMs(), null)
-    const unavailable = offers.filter(offer => !offer.purchasable).map(offer => offer.productId)
+    const unavailableOffers = offers.filter(offer => !offer.purchasable)
+    const unavailable = unavailableOffers.map(offer => offer.productId)
+    // named by product name, not ID
+    const unavailableNames = unavailableOffers.map(offer => offer.productName || offer.productId).join(", ")
     if (!offers.some(offer => offer.purchasable))
         denied(
             "ITEM_UNAVAILABLE",
             "No items from this order are available to order again in this store" +
-                (unavailable.length ? ": " + unavailable.join(", ") : "")
+                (unavailable.length ? ": " + unavailableNames : "")
         )
     const cloned = call("mantle.order.OrderServices.clone#Order", {
         baseOrderId: order.orderId,
@@ -640,7 +643,7 @@ function reorderStoreOrder(p) {
             " is a new open order of order " +
             order.orderId +
             "'s available lines at today's prices" +
-            (unavailable.length ? ". Left out unavailable items: " + unavailable.join(", ") : "")
+            (unavailable.length ? ". Left out unavailable items: " + unavailableNames : "")
     }
     lib.complete(op, ORDER, orderId, answer)
     return answer
