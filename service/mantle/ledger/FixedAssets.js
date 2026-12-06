@@ -744,6 +744,39 @@ function postingsOf(assetId) {
     return out
 }
 
+// ---- The book values of assets, for EquipmentDetail and an app's asset list
+
+// An asset's book values: capitalized (a capitalization in force) and disposed, its accumulated depreciation, its net book
+// and its state's text and color.
+function bookValues(asset, capitalized) {
+    const disposed = !!asset.actualEndOfLife
+    const accumulated = decimal(asset.depreciation)
+    return {
+        capitalized,
+        disposed,
+        accumulated,
+        // an asset not yet capitalized is not on the books: its cost is no net book value (ACC-UI-012); a disposed one has
+        // none left (ACC-UI-043)
+        netBook: !capitalized ? null : disposed ? toDecimal(0) : decimal(asset.acquireCost).subtract(accumulated),
+        stateText: disposed ? "Disposed" : capitalized ? "In service" : "Not capitalized",
+        stateColor: disposed ? "grey-8" : capitalized ? "positive" : "warning"
+    }
+}
+// The book values of a page of assets by asset id, with one read of their book events. The caller has checked that the
+// user may read them.
+function bookValuesOf(p) {
+    const assets = Array.from(p.assetList || [])
+    const ids = assets.map(asset => asset.assetId)
+    const events = ids.length ? Array.from(find(EVENT).condition("assetId", "in", ids).list()) : []
+    const reversed = new Set(events.map(e => e.reversalOfAssetBookEventId).filter(Boolean))
+    const capitalized = new Set(
+        events.filter(e => e.eventTypeEnumId === "AbeCapitalize" && !reversed.has(e.assetBookEventId)).map(e => e.assetId)
+    )
+    return {
+        bookValues: Object.fromEntries(assets.map(asset => [asset.assetId, bookValues(asset, capitalized.has(asset.assetId))]))
+    }
+}
+
 // ---- The book of an asset, for EquipmentDetail
 
 function accountText(glAccountId) {
@@ -768,8 +801,7 @@ function book(p) {
     const product = asset.productId ? one("mantle.product.Product", {productId: asset.productId}) : null
     const names = lib.lib.partyNames([org, ...events.map(e => e.buyerPartyId)])
     const defaults = asset.classEnumId ? classVersion(org, asset.classEnumId, ec.user.nowTimestamp) : null
-    const cost = decimal(asset.acquireCost),
-        accumulated = decimal(asset.depreciation)
+    const cost = decimal(asset.acquireCost)
     return {
         asset: Object.assign(display(asset), {
             assetName: asset.assetName || asset.assetId,
@@ -784,13 +816,7 @@ function book(p) {
             acquiredDateText: asset.acquiredDate ? lib.lib.dateText(asset.acquiredDate).slice(0, 10) : "",
             expectedEndOfLifeText: asset.expectedEndOfLife ? lib.calendarDateText(asset.expectedEndOfLife) : "",
             actualEndOfLifeText: disposed ? lib.calendarDateText(asset.actualEndOfLife) : "",
-            accumulated,
-            // an asset not yet capitalized is not on the books: its cost is no net book value (ACC-UI-012)
-            netBook: !capitalized ? null : disposed ? toDecimal(0) : cost.subtract(accumulated),
-            capitalized: !!capitalized,
-            disposed,
-            stateText: disposed ? "Disposed" : capitalized ? "In service" : "Not capitalized",
-            stateColor: disposed ? "grey-8" : capitalized ? "positive" : "warning",
+            ...bookValues(asset, !!capitalized),
             lastDepreciatedDay
         }),
         accounts: [
@@ -1030,6 +1056,7 @@ const operations = {
     reverse,
     repairCost,
     book,
+    bookValuesOf,
     calculateRun,
     postAssetPeriod,
     postRun,

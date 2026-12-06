@@ -379,10 +379,14 @@ feature("a sale disposes at a gain, a scrap at a loss, and the sale is reversed 
                 operationKey: "p12-rev-truck"
             })
             const restoredVan = call(books + "get#AssetBook", {assetId: "P12_VAN"}).asset
-            return {sale, scrap, twice, disposedVan, restoredVan, reversal, reversedTwice, depreciated}
+            // a list's page of assets gets the same values in one call (ACC-UI-043)
+            const page = call(books + "get#AssetBookValues", {
+                assetList: ["P12_VAN", "P12_PRESS", "P12_LAPTOP"].map(asset)
+            }).bookValues
+            return {sale, scrap, twice, disposedVan, restoredVan, page, reversal, reversedTwice, depreciated}
         })
     },
-    then({sale, scrap, twice, disposedVan, restoredVan, reversal, reversedTwice, depreciated}) {
+    then({sale, scrap, twice, disposedVan, restoredVan, page, reversal, reversedTwice, depreciated}) {
         sale.gainLossAmount.toNumber() == 500
         lines(sale.acctgTransId) == "C 131100000 3600, C 814100000 500, D 182000000 100, D 253100000 4000"
         scrap.gainLossAmount.toNumber() == -5416.67
@@ -390,6 +394,9 @@ feature("a sale disposes at a gain, a scrap at a loss, and the sale is reversed 
         twice.includes("ALREADY_DISPOSED")
         disposedVan.disposed && disposedVan.netBook.eq(0)
         !restoredVan.disposed && restoredVan.netBook.eq(3500)
+        page.P12_VAN.netBook.eq(3500) && page.P12_VAN.stateText == restoredVan.stateText && page.P12_VAN.stateText == "In service"
+        page.P12_PRESS.disposed && page.P12_PRESS.netBook.eq(0) && page.P12_PRESS.stateText == "Disposed"
+        page.P12_LAPTOP.capitalized == false && page.P12_LAPTOP.netBook == null && page.P12_LAPTOP.stateText == "Not capitalized"
         lines(reversal.acctgTransId) == "C 182000000 100, C 253100000 4000, D 131100000 3600, D 814100000 500"
         one("mantle.ledger.transaction.AcctgTrans", {acctgTransId: reversal.acctgTransId}).reverseOfAcctgTransId ==
             sale.acctgTransId

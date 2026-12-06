@@ -514,6 +514,23 @@
             <set field="periodOpen" from="answer.periodOpen"/>
         </actions>
     </service>
+    <service verb="get" noun="AssetBookValues" allow-remote="false">
+        <description>The book values of a page of assets, by asset id, as EquipmentDetail's book shows them: whether each is
+            capitalized (a capitalization in force) and disposed, its accumulated depreciation, its net book (none before
+            capitalization, zero once disposed) and its state's text and color, with one read of the page's book events.
+            Internal: the caller has checked that the user may read the assets.</description>
+        <in-parameters>
+            <parameter name="assetList" type="List" required="true"><description>The asset rows, each with assetId,
+                acquireCost, depreciation and actualEndOfLife</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="bookValues" type="Map"/>
+        </out-parameters>
+        <actions>
+            <set field="bookValues" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/FixedAssets.js')
+                    .execute('bookValuesOf', context).bookValues"/>
+        </actions>
+    </service>
     <service verb="preview" noun="Depreciation" allow-remote="false">
         <description>Preview a fiscal month's depreciation of the organization's fixed assets
             (ACCOUNTING_GL_POST), all of them or those of a class or chosen: a period run of kind PrkDepreciation
