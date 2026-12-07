@@ -78,9 +78,17 @@ function timeOf(value) {
     return Number.isFinite(parsed) ? parsed : ms(found)
 }
 const decimalOf = value => (value == null || value === "" ? null : toDecimal(value))
+// A time a request gives: a Date or millis as it is, a text with an offset as written, and one without in the user's zone,
+// as a screen shows it (timeOf reads a stored or audit text, which Date.parse takes in the server's zone).
+function requestTimeOf(value) {
+    const found = String(value).trim()
+    if (value instanceof Date || /^-?\d+$/.test(found) || /(Z|[+-]\d\d:?\d\d)$/.test(found)) return timeOf(value)
+    const parsed = ec.l10n.parseTimestamp(found.replace("T", " "), null)
+    return parsed == null ? timeOf(found) : Number(ec.user.timestampMillis(parsed))
+}
 function dateOf(value, label) {
     if (blank(value)) return null
-    const found = timeOf(value)
+    const found = requestTimeOf(value)
     if (found == null || !Number.isFinite(found)) denied("DATE_INVALID", label + " is not a date")
     return found
 }
@@ -610,7 +618,8 @@ function winLoss(p) {
     let fromMs = dateOf(p.fromDate, "The period's first day")
     let thruMs = dateOf(p.thruDate, "The period's last day")
     if (fromMs == null && thruMs == null) {
-        const range = ec.user.getPeriodRange("quarter", 0, at)
+        // the quarter of the as-of day in the user's zone (millis would be dated as a UTC midnight is, on one)
+        const range = ec.user.getPeriodRange("quarter", 0, ec.l10n.format(new Date(at), "yyyy-MM-dd"))
         fromMs = Number(range[0])
         thruMs = Number(range[1]) - dayMs
     }

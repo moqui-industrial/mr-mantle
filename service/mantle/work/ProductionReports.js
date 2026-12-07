@@ -139,11 +139,10 @@ function facilityTree(facilityId) {
     }
     return ids
 }
-// A day or a stamp from a parameter; a "through" day at midnight is through the end of that day.
+// The period [fromDate, thruDate) from a day or a stamp each, thruDate exclusive: the days before now by default.
 function periodOf(p, days = defaultDays) {
     const now = ec.user.nowTimestamp
-    let thruMs = blank(p.thruDate) ? ms(now) : ms(p.thruDate)
-    if (!blank(p.thruDate) && ec.l10n.format(new Date(thruMs), "HH:mm:ss.SSS") === "00:00:00.000") thruMs += dayMs
+    const thruMs = blank(p.thruDate) ? ms(now) : ms(p.thruDate)
     const fromMs = blank(p.fromDate) ? thruMs - days * dayMs : ms(p.fromDate)
     if (!Number.isFinite(fromMs) || !Number.isFinite(thruMs)) denied("PERIOD_INVALID", "Give the period as dates")
     if (thruMs <= fromMs) denied("PERIOD_INVALID", "The period's end must come after its start")
@@ -352,11 +351,9 @@ function statusReport(p) {
         ) || null
     const outputs = outputsOf(orderRows.map(row => row.workEffortId))
     const nowMs = ms(report.now)
-    // completed in a period (the Kpis' Completed and On-time completion open it so)
+    // completed in a period [completedFrom, completedThru) (the Kpis' Completed and On-time completion open it so)
     const completedFrom = blank(p.completedFrom) ? null : ms(p.completedFrom)
-    let completedThru = blank(p.completedThru) ? null : ms(p.completedThru)
-    if (completedThru != null && ec.l10n.format(new Date(completedThru), "HH:mm:ss.SSS") === "00:00:00.000")
-        completedThru += dayMs
+    const completedThru = blank(p.completedThru) ? null : ms(p.completedThru)
     const completedIn = run =>
         (completedFrom == null && completedThru == null) ||
         (!!run?.actualCompletionDate &&
@@ -743,7 +740,10 @@ function runtimeOf(report, centerIds) {
         if (!center.machines.has(key)) center.machines.set(key, [])
         const interval = [ms(event.fromDate), event.thruDate ? ms(event.thruDate) : Math.max(nowMs, ms(event.fromDate))]
         center.machines.get(key).push(interval)
-        const inPeriod = intervalHours(time.intersect([interval], [[ms(fromDate), ms(thruDate)]]))
+        // the period up to now: a period that ends later (a date-period's thru day ends at the next midnight) has no
+        // run time yet past now
+        const endMs = Math.max(ms(fromDate), Math.min(ms(thruDate), nowMs))
+        const inPeriod = intervalHours(time.intersect([interval], [[ms(fromDate), endMs]]))
         if (event.runtimeModeEnumId === "MrmSetup") center.setupHours += inPeriod
         else center.runHours += inPeriod
     }
@@ -771,6 +771,9 @@ function laborOf(report, centerIds) {
 // One center's OEE over the period, with its hours, counts, factors and what made a factor not calculable.
 function centerOee(report, ctx, facility, credits, centerNotes, runtime, labor, downtimeRows) {
     const {fromMs, thruMs} = report.period
+    // the hours counted end at now: the work hours still to come in a period that ends later are not planned time yet,
+    // as its run time and downtime stop at now
+    const endMs = Math.max(fromMs, Math.min(thruMs, ms(report.now)))
     const center = time.centerOf(ctx, facility.facilityId, new Date(fromMs))
     if (!center) throw new Error("its work center is not found")
     const notes = Array.from(centerNotes)
@@ -779,7 +782,7 @@ function centerOee(report, ctx, facility, credits, centerNotes, runtime, labor, 
     const offline = time.offlineOf(ctx, center, fromMs, thruMs)
     const plannedOffline = offline.filter(row => row.kind === "planned" || row.kindText === "Planned stop")
     const unplanned = offline.filter(row => !plannedOffline.includes(row))
-    const work = time.intersect(calendar.work, [[fromMs, thruMs]])
+    const work = time.intersect(calendar.work, [[fromMs, endMs]])
     const planned = time.subtract(work, time.merge(plannedOffline.map(row => [row.fromMs, row.thruMs])))
     const down = time.intersect(planned, time.merge(unplanned.map(row => [row.fromMs, row.thruMs])))
     const slots = center.parallelSlots
@@ -790,7 +793,9 @@ function centerOee(report, ctx, facility, credits, centerNotes, runtime, labor, 
     if (offline.some(row => row.open)) notes.push("A stop or outage is still open: counted until now")
     if (offline.some(row => row.awaitingApproval)) notes.push("Stops awaiting approval are counted as downtime")
     for (const row of offline) {
-        const hours = intervalHours(time.intersect([[row.fromMs, row.thruMs]], [[fromMs, thruMs]]))
+        // a stop still to come (after now, in a period that ends later) is not one of the period's yet
+        if (row.fromMs >= endMs) continue
+        const hours = intervalHours(time.intersect([[row.fromMs, row.thruMs]], [[fromMs, endMs]]))
         const reason = row.reasonText || row.kindText
         if (!blank(report.p.reasonCode) && row.sourceId && row.kind === "downtime") {
             const stop = one("mantle.work.production.ProductionDowntime", {productionDowntimeId: row.sourceId})
@@ -1663,7 +1668,8 @@ function planningReport(p) {
 // ===== get#ProductionDashboard =====
 // The Kpis of a plant (or the user's organizations) over a period (this month to now by default), each read on its own:
 // value is a fraction or count, valueText its display ("Not calculable", "Unavailable" when its source failed, never zero
-// for a missing figure), and reportName and parameters the report it opens with the same filters.
+// for a missing figure), and reportName and parameters the report it opens with the same filters: the period as the days
+// of the report's date-period field (<field>_from and <field>_thru, thru inclusive).
 function dashboard(p) {
     requireView()
     const now = ec.user.nowTimestamp
@@ -1672,12 +1678,10 @@ function dashboard(p) {
     const thruDate = blank(p.thruDate) ? now : p.thruDate
     const filters = {organizationPartyId: str(p.organizationPartyId), facilityId: str(p.facilityId), fromDate, thruDate}
     const report = begin(Object.assign({}, p, filters))
-    const linkFilters = {
-        organizationPartyId: filters.organizationPartyId,
-        facilityId: filters.facilityId,
-        fromDate: ec.l10n.format(report.period.fromDate, "yyyy-MM-dd"),
-        thruDate: ec.l10n.format(new Date(report.period.thruMs - 1), "yyyy-MM-dd")
-    }
+    const linkFilters = {organizationPartyId: filters.organizationPartyId, facilityId: filters.facilityId}
+    const fromDay = ec.l10n.format(report.period.fromDate, "yyyy-MM-dd")
+    const thruDay = ec.l10n.format(new Date(report.period.thruMs - 1), "yyyy-MM-dd")
+    const days = field => ({[field + "_from"]: fromDay, [field + "_thru"]: thruDay})
     const kpis = []
     const kpi = (kpiId, title, reportName, parameters, read) => {
         const value = partition(report, title, read)
@@ -1696,13 +1700,7 @@ function dashboard(p) {
         )
     }
     let completedRuns = null
-    const completedFilters = {
-        statusId: "WeComplete,WeClosed",
-        completedFrom: linkFilters.fromDate,
-        completedThru: linkFilters.thruDate,
-        fromDate: null,
-        thruDate: null
-    }
+    const completedFilters = Object.assign({statusId: "WeComplete,WeClosed"}, days("completedDate"))
     kpi("completed", "Completed", "WorkOrderStatusReport", completedFilters, () => {
         completedRuns = runsOf(report, q =>
             q
@@ -1722,7 +1720,7 @@ function dashboard(p) {
             detail: onTime + " of " + dated.length
         }
     })
-    kpi("oee", "OEE", "OperationPerformanceReport", {}, () => {
+    kpi("oee", "OEE", "OperationPerformanceReport", days("eventDate"), () => {
         const oee = oeeReport(Object.assign({}, p, filters, {pageNoLimit: true}))
         if (!oee.complete)
             report.partitions.push(...oee.partitions.map(row => ({name: "OEE: " + row.name, message: row.message})))
@@ -1735,7 +1733,7 @@ function dashboard(p) {
         }
     })
     // utilization as Capacity reads it (get#WorkCenterLoad): booked hours over available hours, not OEE
-    kpi("utilization", "Utilization", "OperationPerformanceReport", {}, () => {
+    kpi("utilization", "Utilization", "OperationPerformanceReport", days("eventDate"), () => {
         const facility = report.facility
         const center = facility ? one(CENTER, {facilityId: facility.facilityId}) : null
         const load = planningLoad().execute("load", {
@@ -1761,7 +1759,7 @@ function dashboard(p) {
             detail: "Booked over available hours"
         }
     })
-    kpi("scrapRate", "Scrap rate", "LossReport", {}, () => {
+    kpi("scrapRate", "Scrap rate", "LossReport", days("lossDate"), () => {
         const loss = lossReport(Object.assign({}, p, filters, {pageNoLimit: true}))
         if (!loss.complete)
             report.partitions.push(...loss.partitions.map(row => ({name: "Loss: " + row.name, message: row.message})))
@@ -1779,7 +1777,7 @@ function dashboard(p) {
     })
     // WIP value only with financial read: left out of the Kpis otherwise (never zero)
     if (report.financialRead)
-        kpi("wipValue", "WIP value", "ProductionCostReport", {basis: "open", fromDate: null, thruDate: null}, () => {
+        kpi("wipValue", "WIP value", "ProductionCostReport", {basis: "open"}, () => {
             const cost = costReport(Object.assign({}, p, filters, {basis: "open", pageNoLimit: true}))
             if (!cost.complete)
                 report.partitions.push(...cost.partitions.map(row => ({name: "WIP: " + row.name, message: row.message})))

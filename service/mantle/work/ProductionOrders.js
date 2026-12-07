@@ -887,7 +887,7 @@ function findOrders(p) {
         )
     }
     if (!blank(p.dueFrom)) query = query.condition("estimatedCompletionDate", "greater-equals", p.dueFrom)
-    if (!blank(p.dueThru)) query = query.condition("estimatedCompletionDate", "less-equals", p.dueThru)
+    if (!blank(p.dueThru)) query = query.condition("estimatedCompletionDate", "less-than", p.dueThru)
     const orderBy = {
         due: "estimatedCompletionDate",
         "-due": "-estimatedCompletionDate",

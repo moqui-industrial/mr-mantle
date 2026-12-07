@@ -30,7 +30,7 @@ along with this software (see the LICENSE.md file). If not, see
             overload and utilization (booked over available, not OEE). Each center names its missing data (no calendar, no
             slots, operations without hours or dates, stops awaiting approval counted as downtime, an open stop or outage),
             its next available time (within 60 days) and its offline reason now or next. loadHours is the booked hours. The
-            range is fromDate (now) through thruDate (two weeks on), at most a year, and at most 62 periods. Needs
+            range is fromDate (now) until thruDate (exclusive; two weeks on), at most a year, and at most 62 periods. Needs
             PRODUCTION_VIEW (PERMISSION_DENIED); a facilityId of another organization or that is not a work center is refused
             like a missing one (RECORD_UNAVAILABLE).</description>
         <in-parameters>
