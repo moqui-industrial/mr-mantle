@@ -314,6 +314,16 @@ General Order Placement and eCommerce Usage
     </service>
     <service verb="update" noun="OrderItem">
         <!-- NOTE had transaction="cache" but causing issues with updating single Payment amount and sometimes part/header total when there are multiple promotions active (ie New Customer and BOGO) -->
+        <description>Update an order item. A product line with no unitAmount is priced by the order's resolver
+            (get#OrderProductPrice) and records where its price came from (priceSource, calculatedUnitAmount; the entered
+            price's reason, user and date cleared); useCalculatedPrice true takes it back to the calculated price so. An entered
+            unitAmount that changes the line's price keeps the caller's priceSource when it gives one and is not a person's
+            edit (requirePriceReason, always manual) (a store's, a sourcing
+            award's, an order change's) and is otherwise a manual price (isModifiedPrice Y, priceSource manual, the user and
+            date, priceOverrideReason, kept as the unitAmount audit row's change reason); with requirePriceReason true (a
+            screen where a person enters prices) one without a reason is refused (PRICE_REASON_REQUIRED). An unchanged price
+            keeps its provenance. With expectedOrderRevision an order whose revision moved since it was read is refused
+            (REVISION_CHANGED).</description>
         <in-parameters>
             <auto-parameters include="pk" required="true"/>
             <auto-parameters include="nonpk"/>
@@ -321,9 +331,22 @@ General Order Placement and eCommerce Usage
             <parameter name="quantity_changeReason"/>
             <parameter name="requireInventory" type="Boolean">
                 <description>If true make sure inventory is available, if false don't check. If null defer to ProductStore setting.</description></parameter>
+            <parameter name="useCalculatedPrice" type="Boolean"><description>Back to the calculated price: the entered
+                unitAmount is ignored and the line priced again.</description></parameter>
+            <parameter name="requirePriceReason" type="Boolean"><description>Refuse a changed entered price without
+                priceOverrideReason (PRICE_REASON_REQUIRED).</description></parameter>
+            <parameter name="expectedOrderRevision" type="Integer"><description>The order's revision as the caller read it;
+                another is refused (REVISION_CHANGED).</description></parameter>
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem" for-update="true"/>
+            <if condition="orderItem == null"><return error="true" message="ORDER_ITEM_UNAVAILABLE: Order ${orderId} item ${orderItemSeqId} not found"/></if>
+            <if condition="expectedOrderRevision != null">
+                <entity-find-one entity-name="mantle.order.OrderHeader" value-field="revisionHeader" for-update="true"/>
+                <if condition="Number(revisionHeader?.orderRevision ?? 1) != Number(expectedOrderRevision)">
+                    <return error="true" message="REVISION_CHANGED: Order ${orderId} changed; its current revision is ${revisionHeader?.orderRevision ?? 1}"/></if>
+            </if>
+            <if condition="useCalculatedPrice"><set field="unitAmount" from="null"/></if>
             <set field="productId" from="productId || orderItem.productId"/>
             <set field="quantity" from="quantity != null ? quantity : orderItem.quantity"/>
             <set field="orderPartSeqId" from="orderPartSeqId || orderItem.orderPartSeqId"/>
@@ -383,8 +406,37 @@ General Order Placement and eCommerce Usage
                     <set field="unitAmount" from="priceMap.price"/>
                     <set field="unitListPrice" from="priceMap.listPrice"/>
                     <set field="isModifiedPrice" value="N"/>
+                    <!-- where the calculated price came from; an entered price's reason no longer applies -->
+                    <set field="calculatedUnitAmount" from="priceMap.price"/>
+                    <set field="priceSource" from="priceMap.priceSource || (priceMap.productPriceId ? 'product-price' : null)"/>
+                    <set field="priceOverrideReason" from="null"/>
+                    <set field="priceOverrideUserId" from="null"/>
+                    <set field="priceOverrideDate" from="null"/>
                 </then><else>
-                    <set field="isModifiedPrice" value="Y"/>
+                    <set field="priceChanged" from="orderItem.unitAmount == null || !toDecimal(unitAmount).eq(orderItem.unitAmount)"/>
+                    <if condition="priceChanged"><then>
+                        <!-- a price its caller gives with its own source (a store's, a sourcing award's, a change's) keeps it;
+                            one with none is a person's entered price: manual, with who entered it, when and why -->
+                        <!-- a person's edit (requirePriceReason) is always manual, whatever source it posts -->
+                        <set field="priceSource" from="requirePriceReason ? 'manual' : (priceSource || 'manual')"/>
+                        <set field="isModifiedPrice" value="Y"/>
+                        <if condition="priceSource == 'manual'"><then>
+                            <set field="priceOverrideReason" from="priceOverrideReason ? String(priceOverrideReason).trim() || null : null"/>
+                            <if condition="requirePriceReason &amp;&amp; !priceOverrideReason">
+                                <return error="true" message="PRICE_REASON_REQUIRED: Give the reason for the entered price of item ${orderItemSeqId}"/></if>
+                            <set field="priceOverrideUserId" from="ec.user.userId"/>
+                            <set field="priceOverrideDate" from="ec.user.nowTimestamp"/>
+                            <if condition="priceOverrideReason &amp;&amp; !unitAmount_changeReason">
+                                <set field="unitAmount_changeReason" from="priceOverrideReason"/></if>
+                        </then></if>
+                    </then><else>
+                        <!-- the same price: its provenance stays as it is -->
+                        <set field="isModifiedPrice" from="orderItem.isModifiedPrice || 'Y'"/>
+                        <set field="priceSource" from="orderItem.priceSource"/>
+                        <set field="priceOverrideReason" from="orderItem.priceOverrideReason"/>
+                        <set field="priceOverrideUserId" from="orderItem.priceOverrideUserId"/>
+                        <set field="priceOverrideDate" from="orderItem.priceOverrideDate"/>
+                    </else></if>
                 </else></if>
 
                 <!-- on quantity changes adjust ShipmentItem/Source (only if some exist for 'open' shipments) -->
@@ -1480,6 +1532,79 @@ General Order Placement and eCommerce Usage
                 <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader" disable-authz="true"/>
                 <set field="statusId" from="orderHeader.statusId"/>
             </else></if>
+        </actions>
+    </service>
+
+    <!-- The generic twin of SalesOrderServices.apply#SalesOrderBatch (mr-marble plan/MR-Upgrade.md §6.14; OrderBatch.js):
+        a status change of each order part chosen, for any order (a sales order with or without a purpose, a purchase order,
+        one between two internal organizations), each in its own transaction with its result. -->
+    <service verb="apply" noun="OrderBatch" allow-remote="false">
+        <description>Apply one status operation to each order part chosen (orderKeys: "orderId", "orderId:orderPartSeqId",
+            either with "@orderRevision" for the stale guard), each on its own through apply#OrderBatchItem in a transaction
+            of its own, so a refusal is named with its reason and the rest go on: approve (by purpose: a placed order of Sales'
+            purposes through SalesOrderServices.approve#SalesOrder, else approve#Order, whose credit check may hold it instead:
+            outcome held), uncomplete (approve#Order from Completed), place (by purpose: a direct sales order draft through
+            place#SalesOrder, a draft purchase order through PurchaseServices.place#PurchaseOrder, else place#Order),
+            unapprove (back to Placed), hold (hold#Order with a Manual, Change or Purchase type and a comment; a Credit or
+            Payment hold is its owner service's, HOLD_TYPE_INVALID), release (the Manual, Change and Purchase reasons of the
+            part, release#OrderHold, with the comment; a Credit or Payment hold is released on the order, HOLD_TYPE_DENIED when
+            it is the only one), send (a purchase order marked Sent), complete (complete#OrderPart) and close (cancel#OrderPart,
+            cancel#Order for the whole order). The permissions are the operation's, as apply#SalesOrderBatch's verbs check
+            theirs: approve and hold as their services check them, release as the hold type names it, and place, unapprove,
+            send, complete and close the order's edit permission by direction (SALES_ORDER_EDIT on a sales part,
+            PURCHASE_ORDER_EDIT on a purchase part, either on a part between two internal organizations). Refuses an unknown
+            operation (OPERATION_INVALID), no operation key (OPERATION_KEY_REQUIRED), no order (SELECTION_REQUIRED), a hold
+            without its type or comment (HOLD_TYPE_REQUIRED, HOLD_TYPE_INVALID, COMMENT_REQUIRED) and a release without its
+            comment (COMMENT_REQUIRED). The same operation key answers the first result (alreadyApplied).</description>
+        <in-parameters>
+            <parameter name="operation" required="true"><description>approve, place, hold, release, send, complete or close</description></parameter>
+            <parameter name="orderKeys" type="List" required="true"/>
+            <parameter name="holdTypeEnumId"/>
+            <parameter name="holdComment"/>
+            <parameter name="releaseComment"/>
+            <parameter name="operationKey" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="results" type="List"><description>Each {key, orderId, orderPartSeqId, ok, reasonCode, message,
+                outcome, statusId}, in the order of orderKeys</description></parameter>
+            <parameter name="successCount" type="Integer"/>
+            <parameter name="alreadyApplied" type="Boolean"/>
+        </out-parameters>
+        <actions>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderBatch.js').execute('apply', context)"/>
+            <set field="results" from="out.results"/>
+            <set field="successCount" from="out.successCount"/>
+            <set field="alreadyApplied" from="!!out.alreadyApplied"/>
+        </actions>
+    </service>
+    <service verb="apply" noun="OrderBatchItem" allow-remote="false">
+        <description>One order part of apply#OrderBatch, with every check of its own (so a direct call is checked as the batch
+            is): the part (ORDER_UNAVAILABLE for a missing order or part, and one of an organization the user does not work for,
+            as hold#Order answers), the revision when given (REVISION_CHANGED), a status the operation starts from
+            (STATUS_INVALID, naming it), a purchase order for send (NOT_PURCHASE), no open hold on a part to place
+            (ORDER_HOLD_OPEN: release it instead), no open hold to release (NOTHING_HELD) and the operation's permission
+            (PERMISSION_DENIED); then the operation.</description>
+        <in-parameters>
+            <parameter name="operation" required="true"/>
+            <parameter name="orderId" required="true"/>
+            <parameter name="orderPartSeqId"/>
+            <parameter name="orderRevision"/>
+            <parameter name="holdTypeEnumId"/>
+            <parameter name="holdComment"/>
+            <parameter name="releaseComment"/>
+            <parameter name="operationKey"><description>For a purpose-bound approval (approve#SalesOrder), the order's key is
+                derived from it</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="statusId"/>
+            <parameter name="outcome"/>
+            <parameter name="message"/>
+        </out-parameters>
+        <actions>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderBatch.js').execute('item', context)"/>
+            <set field="statusId" from="out.statusId"/>
+            <set field="outcome" from="out.outcome"/>
+            <set field="message" from="out.message"/>
         </actions>
     </service>
 
