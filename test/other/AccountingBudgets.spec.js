@@ -179,6 +179,40 @@ feature("a budget editor drafts a budget that another user approves as revision 
     }
 })
 
+feature("update#Budget changes the header with the revision it was read at; an approved budget keeps its period", {
+    when() {
+        login(users.gl)
+        const shown = one("mantle.other.budget.Budget", {budgetId})
+        budgets("update#Budget", {budgetId, description: "Operating budget, renamed", lastUpdatedStamp: shown.lastUpdatedStamp})
+        const stale = refused("mantle.other.BudgetServices.update#Budget", {
+            budgetId,
+            description: "From a stale page",
+            lastUpdatedStamp: shown.lastUpdatedStamp
+        })
+        const current = one("mantle.other.budget.Budget", {budgetId})
+        const moved = refused("mantle.other.BudgetServices.update#Budget", {
+            budgetId,
+            timePeriodId: otherYearId,
+            lastUpdatedStamp: current.lastUpdatedStamp
+        })
+        login(users.read)
+        const reader = refused("mantle.other.BudgetServices.update#Budget", {
+            budgetId,
+            description: "A reader's name",
+            lastUpdatedStamp: current.lastUpdatedStamp
+        })
+        login(users.gl)
+        return {stale, moved, reader, budget: one("mantle.other.budget.Budget", {budgetId})}
+    },
+    then({stale, moved, reader, budget}) {
+        stale.includes("STALE_REVISION")
+        moved.includes("STATE_TRANSITION_INVALID")
+        reader.includes("PERMISSION_DENIED")
+        budget.description == "Operating budget, renamed"
+        budget.timePeriodId == yearId
+    }
+})
+
 feature("a revision keeps the approved numbers: the budget reads as of either revision", {
     when() {
         login(users.read)
