@@ -1370,7 +1370,7 @@ function commitGroup(p) {
     const chosenSeqIds = chosen.map(entry => entry.line.orderItemSeqId)
     for (const entry of chosen) {
         // the price always given: update#OrderItem without one prices the line again by the resolver
-        const values = {quantity: entry.lineQuantity, unitAmount: entry.price.price, isModifiedPrice: "Y"}
+        const values = {quantity: entry.lineQuantity, unitAmount: entry.price.price, isModifiedPrice: "Y", priceSource: "award"}
         if (entry.price.productPriceId) values.productPriceId = entry.price.productPriceId
         const changed = ["quantity"].concat(entry.price.price.compare(dec(entry.line.unitAmount)) !== 0 ? ["unitAmount"] : [])
         const reasons = Object.fromEntries(changed.map(field => [field + "_changeReason", reason]))
@@ -1850,7 +1850,14 @@ function storeFreight(p) {
         call(
             "mantle.order.OrderServices.update#OrderItem",
             Object.assign(
-                {orderId: po.orderId, orderItemSeqId: line.orderItemSeqId, unitAmount: amount, quantity: 1, isModifiedPrice: "Y"},
+                {
+                    orderId: po.orderId,
+                    orderItemSeqId: line.orderItemSeqId,
+                    unitAmount: amount,
+                    quantity: 1,
+                    isModifiedPrice: "Y",
+                    priceSource: "award"
+                },
                 reason ? {unitAmount_changeReason: reason} : {}
             )
         )
