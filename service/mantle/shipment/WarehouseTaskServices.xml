@@ -3429,6 +3429,40 @@ along with this software (see the LICENSE.md file). If not, see
             <script>for (const field of Object.keys(answer)) context[field] = answer[field]</script>
         </actions>
     </service>
+    <service verb="schedule" noun="Shipment" allow-remote="false">
+        <description>A shipment from Input to Scheduled (Marble's Shipment Detail), at its lastUpdatedStamp (required;
+            STALE_REVISION). Requires one of SHIPMENT_PICK, SHIPMENT_PACK, SHIPMENT_SHIP or STOCK_RECEIVE (PERMISSION_DENIED);
+            refuses a shipment of a facility outside the user's (RECORD_UNAVAILABLE) and one not in Input (STATUS_FLOW).</description>
+        <in-parameters>
+            <parameter name="shipmentId" required="true"/>
+            <parameter name="lastUpdatedStamp" type="Timestamp" required="true"/>
+        </in-parameters>
+        <out-parameters><parameter name="statusId"/></out-parameters>
+        <actions>
+            <set field="statusId" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js')
+                    .schedule(context).statusId"/>
+        </actions>
+    </service>
+    <service verb="store" noun="ShipmentParty" allow-remote="false">
+        <description>A party in a role on a shipment (once), or with remove Y taken off it (Marble's Shipment Detail). Requires
+            one of SHIPMENT_PICK, SHIPMENT_PACK, SHIPMENT_SHIP or STOCK_RECEIVE; refuses a shipment of a facility outside the
+            user's (RECORD_UNAVAILABLE), a party or role that does not exist (PARTY_UNAVAILABLE, ROLE_INVALID) and a removal
+            of a row that is not there (PARTY_ROLE_UNAVAILABLE).</description>
+        <in-parameters>
+            <parameter name="shipmentId" required="true"/>
+            <parameter name="partyId" required="true"/>
+            <parameter name="roleTypeId" required="true"/>
+            <parameter name="remove"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="removed" type="Boolean"/>
+            <parameter name="alreadyAdded" type="Boolean"/>
+        </out-parameters>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js')
+                .storeParty(context))</script>
+        </actions>
+    </service>
     <service verb="unship" noun="Shipment" allow-remote="false">
         <description>Un-Ship (Marble ERP's ShipmentDetail): a shipment's status taken one step back by its status flow, Shipped
             to Packed (Un-ship) or Delivered to Shipped (Un-deliver), with the reason kept on the operation. It undoes

@@ -1,0 +1,53 @@
+// A shipment's header writes of Marble's Shipment Detail (mr-marble plan/MR-Upgrade.md §11 Stock and shipping): its
+// schedule (schedule#Shipment) and its other parties (store#ShipmentParty). The shipment is one of a facility of the
+// user's organizations (its first origin, else its last destination, as unship#Shipment reads it); the user holds one of
+// the warehouse permissions of a shipment's work. CC0 plus patent grant.
+const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
+const {find, one, rows, call, denied, ms} = lib
+const blank = value => value == null || String(value).trim() === ""
+const WORK = ["SHIPMENT_PICK", "SHIPMENT_PACK", "SHIPMENT_SHIP", "STOCK_RECEIVE"]
+
+function shipmentOf(shipmentId, lock = true) {
+    const shipment = blank(shipmentId) ? null : find("mantle.shipment.Shipment", {shipmentId}).forUpdate(lock).one()
+    const segments = shipment
+        ? rows("mantle.shipment.ShipmentRouteSegment", {shipmentId}).sort((a, b) =>
+              String(a.shipmentRouteSegmentSeqId).localeCompare(String(b.shipmentRouteSegmentSeqId))
+          )
+        : []
+    const facilityId =
+        segments.find(row => row.originFacilityId)?.originFacilityId ||
+        [...segments].reverse().find(row => row.destinationFacilityId)?.destinationFacilityId
+    if (!shipment || !facilityId) denied("RECORD_UNAVAILABLE", "Shipment " + (shipmentId || "") + " is not available")
+    posting.facility(posting.scope(), facilityId)
+    return shipment
+}
+// Input to Scheduled, at the shipment's lastUpdatedStamp (required: STALE_REVISION)
+function schedule(p) {
+    posting.requirePermission(WORK)
+    const shipment = shipmentOf(p.shipmentId)
+    if (p.lastUpdatedStamp == null || ms(shipment.lastUpdatedStamp) !== ms(p.lastUpdatedStamp))
+        denied("STALE_REVISION", "Shipment " + shipment.shipmentId + " changed; reload before scheduling it")
+    if (shipment.statusId !== "ShipInput")
+        denied("STATUS_FLOW", "Shipment " + shipment.shipmentId + " is " + shipment.statusId + "; only an input one is scheduled")
+    call("update#mantle.shipment.Shipment", {shipmentId: shipment.shipmentId, statusId: "ShipScheduled"})
+    return {statusId: "ShipScheduled"}
+}
+// a party in a role on the shipment, once; with remove Y the row removed
+function storeParty(p) {
+    posting.requirePermission(WORK)
+    const shipment = shipmentOf(p.shipmentId)
+    const key = {shipmentId: shipment.shipmentId, partyId: String(p.partyId || ""), roleTypeId: String(p.roleTypeId || "")}
+    const existing = key.partyId && key.roleTypeId ? one("mantle.shipment.ShipmentParty", key) : null
+    if (p.remove === "Y" || p.remove === true || p.remove === "true") {
+        if (!existing) denied("PARTY_ROLE_UNAVAILABLE", "The party is not in that role on the shipment")
+        call("delete#mantle.shipment.ShipmentParty", key)
+        return {removed: true}
+    }
+    if (!key.partyId || !one("mantle.party.Party", {partyId: key.partyId}))
+        denied("PARTY_UNAVAILABLE", "Choose an existing party")
+    if (!key.roleTypeId || !one("mantle.party.RoleType", {roleTypeId: key.roleTypeId})) denied("ROLE_INVALID", "Choose a role")
+    if (!existing) call("create#mantle.shipment.ShipmentParty", key)
+    return {removed: false, alreadyAdded: !!existing}
+}
+;({schedule, storeParty})
