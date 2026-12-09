@@ -533,7 +533,8 @@ function deleteUnusedDraft(p) {
 // edit authority (PRODUCT_CATALOG_EDIT) over the owner: a record of one of the user's organizations, or a shared one (_NA_ or
 // no owner) with catalog administration (PRODUCT_CATALOG_ADMIN); another organization's answers as a missing one. A link is
 // written on its first record's authority (a rollup's and an identification's category, a category's feature group's
-// category, a group's feature's group) with its other record readable. An edit of a record takes its lastUpdatedStamp as
+// category, a group's feature's group) with its other record readable; a rollup also on its parent's, so a shared parent's
+// tree changes only with catalog administration. An edit of a record takes its lastUpdatedStamp as
 // the stale guard (STALE_REVISION). A link's thruDate ends it; delete is for a rollup and an identification.
 const masters = {
     category: {
@@ -557,7 +558,9 @@ const links = {
         other: ["category", "parentProductCategoryId"],
         keys: "productCategoryId,parentProductCategoryId,fromDate",
         fields: "thruDate,sequenceNum",
-        deletable: true
+        deletable: true,
+        // a parent's children are its tree: a shared parent's change needs catalog administration as the child's does
+        otherWrite: true
     },
     categoryIdent: {
         entity: P + "category.ProductCategoryIdent",
@@ -609,7 +612,7 @@ function storeMaster(p) {
         const old = id ? one(spec.entity, {[spec.id]: id}) : null
         if (old) {
             masterRecord(kind, id, s, true)
-            if (p.lastUpdatedStamp != null && ms(old.lastUpdatedStamp) !== ms(p.lastUpdatedStamp))
+            if (p.lastUpdatedStamp == null || ms(old.lastUpdatedStamp) !== ms(p.lastUpdatedStamp))
                 throw new Error("STALE_REVISION: The record changed; reload before saving")
             if ("ownerPartyId" in data && data.ownerPartyId !== old.ownerPartyId) ownerAllowed(data.ownerPartyId, s)
             call("update#" + spec.entity, Object.assign({[spec.id]: id}, data))
@@ -627,7 +630,7 @@ function storeMaster(p) {
     const spec = links[kind]
     if (!spec) throw new Error("Unknown catalog master kind " + kind)
     masterRecord(spec.first[0], p[spec.first[1]], s, true)
-    if (spec.other) masterRecord(spec.other[0], p[spec.other[1]], s, false)
+    if (spec.other) masterRecord(spec.other[0], p[spec.other[1]], s, !!spec.otherWrite)
     if (spec.id) {
         const id = p[spec.id]
         const old = id ? one(spec.entity, {[spec.id]: id}) : null

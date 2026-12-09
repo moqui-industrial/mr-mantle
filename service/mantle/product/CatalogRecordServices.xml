@@ -56,7 +56,7 @@
     </service>
     <service verb="store" noun="CatalogMaster" allow-remote="false">
         <description>Catalog master data (CatalogRecords.js storeMaster): kind category, feature or featureGroup makes or
-            changes the record (its lastUpdatedStamp the stale guard on a change; a new one owned by ownerPartyId, else the
+            changes the record (its lastUpdatedStamp, required on a change, the stale guard; a new one owned by ownerPartyId, else the
             user's active organization); kind categoryRollup, categoryIdent, categoryFeatureGroup or groupFeature stores a
             link (a thruDate ends it), operation delete removes a rollup or an identification. PRODUCT_CATALOG_EDIT over a
             record of one of the user's organizations, PRODUCT_CATALOG_ADMIN over a shared one (_NA_); a link on its first

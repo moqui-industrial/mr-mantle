@@ -79,6 +79,18 @@ feature("a category's rollup and feature group and a group's feature link on the
         const parent = cat("Spec parent"),
             child = cat("Spec child")
         const rollup = settle().call(S, {kind: "categoryRollup", productCategoryId: child, parentProductCategoryId: parent})
+        login("john.doe")
+        settle().call("create#mantle.product.category.ProductCategory", {
+            productCategoryId: "SPEC_CMS_SHARED",
+            categoryName: "Spec shared tree",
+            ownerPartyId: "_NA_"
+        })
+        login(editor)
+        const underShared = settle().rejected(S, {
+            kind: "categoryRollup",
+            productCategoryId: child,
+            parentProductCategoryId: "SPEC_CMS_SHARED"
+        })
         const {productFeatureGroupId} = settle().call(S, {kind: "featureGroup", description: "Spec sizes", ownerPartyId: f.org})
         const {productFeatureId} = settle().call(S, {
             kind: "feature",
@@ -116,6 +128,7 @@ feature("a category's rollup and feature group and a group's feature link on the
         })
         login("john.doe")
         return {
+            underShared,
             otherLink,
             theirGroup,
             rollups: rows("mantle.product.category.ProductCategoryRollup", {productCategoryId: child}),
@@ -124,7 +137,8 @@ feature("a category's rollup and feature group and a group's feature link on the
             ident: one("mantle.product.category.ProductCategoryIdent", {productCategoryIdentId: ident.productCategoryIdentId})
         }
     },
-    then({otherLink, theirGroup, rollups, groupFeatures, categoryGroups, ident}) {
+    then({underShared, otherLink, theirGroup, rollups, groupFeatures, categoryGroups, ident}) {
+        underShared.includes("PRODUCT_CATALOG_ADMIN")
         otherLink.includes("CATALOG_RECORD_UNAVAILABLE")
         theirGroup.includes("CATALOG_RECORD_UNAVAILABLE")
         rollups.length == 0
