@@ -2,7 +2,8 @@
 // approval gate off by default (store#PurchasePolicy under PURCHASE_POLICY_EDIT, get#PurchasePolicy); the SupplierProfile's
 // buying fields under SUPPLIER_PROFILE_EDIT beside the finance fields under SUPPLIER_TERMS_EDIT, with an approval decision
 // under PURCHASE_APPROVE; a new supplier starting Pending where the policy requires approval; the buyer as a dated
-// Buyer-to-Supplier relationship; and check#SupplierUsable's Warn and Stop. Standalone: a spec-local organization, suppliers,
+// Buyer-to-Supplier relationship; check#SupplierUsable's Warn and Stop; and the duplicates a new supplier is checked
+// against (find#SupplierDuplicates). Standalone: a spec-local organization, suppliers,
 // groups and users, with artifact authorization disabled (the rules are the services' own permission checks).
 // Run: ./moq test mr-mantle --spec PurchasePolicy
 const prefix = "PUR_POLICY_SPEC"
@@ -342,5 +343,106 @@ feature("a new supplier starts Pending where the policy requires approval, and t
         relationships[1].fromRoleTypeId == "Buyer"
         sameCategory.changed == false
         otherRefused.every(message => message.includes("SUPPLIER_UNAVAILABLE"))
+    }
+})
+
+feature("a new supplier's duplicates are the organization's and shared suppliers by name, ID or email, never another's", {
+    when() {
+        login("john.doe")
+        // a shared supplier, a person supplier, an external ID and an email to find them by
+        const shared = prefix + "_SHARED",
+            person = prefix + "_PERSON"
+        svc("create#mantle.party.Party", {partyId: shared, partyTypeEnumId: "PtyOrganization", ownerPartyId: "_NA_"})
+        svc("create#mantle.party.Organization", {partyId: shared, organizationName: "Policy Spec Shared Supplier"})
+        svc("create#mantle.party.PartyRole", {partyId: shared, roleTypeId: "Supplier"})
+        svc("create#mantle.party.Party", {partyId: person, partyTypeEnumId: "PtyPerson", ownerPartyId: org})
+        svc("create#mantle.party.Person", {partyId: person, firstName: "Ada", lastName: "Policyspec"})
+        svc("create#mantle.party.PartyRole", {partyId: person, roleTypeId: "Supplier"})
+        // a hidden supplier, another user's private contact and an internal organization in the Supplier role: never candidates
+        const hidden = prefix + "_HIDDEN",
+            privateContact = prefix + "_PRIVATE",
+            internalSupplier = prefix + "_INTERNAL"
+        for (const [partyId, name, values] of [
+            [hidden, "Policy Spec Hidden Supplier", {disabled: "Y"}],
+            [privateContact, "Policy Spec Private Supplier", {privateOwnerUserId: users.admin}],
+            [internalSupplier, "Policy Spec Internal Supplier", {}]
+        ]) {
+            svc(
+                "create#mantle.party.Party",
+                Object.assign({partyId, partyTypeEnumId: "PtyOrganization", ownerPartyId: org}, values)
+            )
+            svc("create#mantle.party.Organization", {partyId, organizationName: name})
+            svc("create#mantle.party.PartyRole", {partyId, roleTypeId: "Supplier"})
+        }
+        svc("create#mantle.party.PartyRole", {partyId: internalSupplier, roleTypeId: "OrgInternal"})
+        svc("update#mantle.party.Party", {partyId: supplier, externalId: prefix + "-EXT"})
+        svc("mantle.party.ContactServices.create#EmailAddress", {
+            partyId: blocked,
+            emailAddress: "Dup@Policy-Spec.example.com",
+            contactMechPurposeId: "EmailPrimary"
+        })
+        const found = (username, parameters) => {
+            login(username)
+            try {
+                return Array.from(svc(supplierService + "find#SupplierDuplicates", parameters).duplicateRows || []).map(
+                    row => row.partyId
+                )
+            } finally {
+                login("john.doe")
+            }
+        }
+        const asNone = parameters => {
+            login(users.none)
+            try {
+                return refused(supplierService + "find#SupplierDuplicates", parameters)
+            } finally {
+                login("john.doe")
+            }
+        }
+        const asBuyer = parameters => {
+            login(users.buyer)
+            try {
+                return refused(supplierService + "find#SupplierDuplicates", parameters)
+            } finally {
+                login("john.doe")
+            }
+        }
+        return {
+            shared,
+            person,
+            excluded: [hidden, privateContact, internalSupplier],
+            byName: found(users.buyer, {organizationName: "policy spec"}),
+            byPerson: found(users.buyer, {firstName: "ada", lastName: "POLICYSPEC"}),
+            byExternalId: found(users.buyer, {externalId: prefix + "-EXT"}),
+            byEmail: found(users.buyer, {emailAddress: "dup@policy-spec.example.com"}),
+            inOrganization: found(users.buyer, {organizationPartyId: org, organizationName: "policy spec"}),
+            none: found(users.buyer, {organizationName: "No Such Policy Supplier"}),
+            noneRefused: asNone({organizationName: "policy spec"}),
+            otherOrganizationRefused: asBuyer({organizationPartyId: otherOrg, organizationName: "policy spec"})
+        }
+    },
+    then({
+        shared,
+        person,
+        excluded,
+        byName,
+        byPerson,
+        byExternalId,
+        byEmail,
+        inOrganization,
+        none,
+        noneRefused,
+        otherOrganizationRefused
+    }) {
+        byName.includes(supplier) && byName.includes(blocked) && byName.includes(shared)
+        !byName.includes(otherSupplier)
+        excluded.every(partyId => !byName.includes(partyId))
+        byPerson == [person]
+        byExternalId == [supplier]
+        byEmail == [blocked]
+        inOrganization.includes(supplier) && !inOrganization.includes(otherSupplier)
+        none == []
+        noneRefused.includes("PERMISSION_DENIED")
+        otherOrganizationRefused.includes("ORGANIZATION_DENIED")
     }
 })

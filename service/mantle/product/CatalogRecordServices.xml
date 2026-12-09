@@ -71,6 +71,39 @@
             <script>const prepared=ec.resource.script('component://mr-mantle/service/mantle/product/CatalogRecords.js').prepareRow(context);normalizedParameters=prepared.parameters;beforeRows=prepared.beforeRows;recordEntityName=prepared.recordEntityName;product=prepared.product</script>
         </actions>
     </service>
+    <service verb="transition" noun="ProductStatus" allow-remote="false">
+        <description>Move a product through its lifecycle: Draft to Active, Active to Discontinued, Discontinued back to Active
+            or on to Obsolete; a product with no status is Active, or Discontinued once its sales discontinuation date has
+            passed. Activation runs the catalog checks (required fields, identifiers, unit conversions, kit cycles) and is
+            refused naming each error. Refuses another move, a status that changed since the caller saw it (expectedStatusId),
+            and a user without catalog edit authority over the product's owner.</description>
+        <in-parameters>
+            <parameter name="productId" required="true"/>
+            <parameter name="statusId" required="true"/>
+            <parameter name="expectedStatusId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="productId"/>
+            <parameter name="statusId"/>
+        </out-parameters>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CatalogRecords.js').execute('transitionStatus',context))</script>
+        </actions>
+    </service>
+    <service verb="delete" noun="UnusedDraft" allow-remote="false">
+        <description>Delete a draft product nothing uses (no order, invoice, shipment, asset, production, request or agreement
+            line, and no association either way), with its own unit dimensions, other identifiers, meters and maintenance
+            rows. Refuses a product past draft, a used one, and a user without catalog edit authority over its owner.</description>
+        <in-parameters>
+            <parameter name="productId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="productId"/>
+        </out-parameters>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CatalogRecords.js').execute('deleteUnusedDraft',context))</script>
+        </actions>
+    </service>
     <service verb="ensure" noun="CatalogAssignment" allow-remote="false">
         <in-parameters>
             <parameter name="kind"/>

@@ -148,6 +148,78 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <service verb="update" noun="Container" allow-remote="false">
+        <description>Change a container's descriptive fields (type, serial number, description, external id) and place a
+            container that has no place yet at a facility and one of its locations; a placed container moves only through
+            WarehouseTaskServices.move#Container, with its contents. Requires STOCK_MOVE (PERMISSION_DENIED) and a container in a
+            facility owned by one of the user's organizations, or for one not yet placed the facility it is placed at
+            (RECORD_UNAVAILABLE); refuses a location not of the facility (LOCATION_UNAVAILABLE), a facility or location other
+            than the placed container's (USE_MOVE), a type that is not a container type and a serial number another container
+            has (SERIAL_DUPLICATE). A field not given keeps its value, an empty one is cleared.</description>
+        <in-parameters>
+            <parameter name="containerId" required="true"/>
+            <parameter name="facilityId"/>
+            <parameter name="locationSeqId"/>
+            <parameter name="containerTypeEnumId"/>
+            <parameter name="serialNumber"/>
+            <parameter name="description"/>
+            <parameter name="externalId"/>
+        </in-parameters>
+        <actions>
+            <set field="stock" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js')"/>
+            <script>stock.requirePermission('STOCK_MOVE')</script>
+            <entity-find-one entity-name="mantle.product.asset.Container" value-field="container" for-update="true" disable-authz="true"/>
+            <if condition="container == null">
+                <return error="true" message="RECORD_UNAVAILABLE: Container ${containerId} is not available"/>
+            </if>
+            <set field="placed" from="!!(container.facilityId &amp;&amp; container.locationSeqId)"/>
+            <set field="homeFacilityId" from="container.facilityId || facilityId || null"/>
+            <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" disable-authz="true">
+                <field-map field-name="facilityId" from="homeFacilityId"/></entity-find-one>
+            <if condition="!stock.facilityAllowed(stock.scope(), facility)">
+                <return error="true" message="RECORD_UNAVAILABLE: Container ${containerId} is not available"/>
+            </if>
+            <if condition="(facilityId &amp;&amp; container.facilityId &amp;&amp; facilityId != container.facilityId) ||
+                    (placed &amp;&amp; locationSeqId &amp;&amp; locationSeqId != container.locationSeqId)">
+                <return error="true" message="USE_MOVE: Container ${containerId} is placed; move it with its contents"/>
+            </if>
+            <if condition="locationSeqId &amp;&amp; !placed">
+                <entity-find-one entity-name="mantle.facility.FacilityLocation" value-field="location" disable-authz="true">
+                    <field-map field-name="facilityId" from="homeFacilityId"/></entity-find-one>
+                <if condition="location == null">
+                    <return error="true" message="LOCATION_UNAVAILABLE: Location ${locationSeqId} is not a location of ${homeFacilityId}"/>
+                </if>
+            </if>
+            <if condition="containerTypeEnumId">
+                <entity-find-one entity-name="moqui.basic.Enumeration" value-field="containerType" cache="true">
+                    <field-map field-name="enumId" from="containerTypeEnumId"/>
+                </entity-find-one>
+                <if condition="containerType?.enumTypeId != 'ContainerType'">
+                    <return error="true" message="Container type ${containerTypeEnumId} is not known"/>
+                </if>
+            </if>
+            <if condition="serialNumber">
+                <entity-find-count entity-name="mantle.product.asset.Container" count-field="sameSerial" disable-authz="true">
+                    <econdition field-name="serialNumber"/>
+                    <econdition field-name="containerId" operator="not-equals"/>
+                </entity-find-count>
+                <if condition="sameSerial">
+                    <return error="true" message="SERIAL_DUPLICATE: Another container has serial number ${serialNumber}"/>
+                </if>
+            </if>
+            <!-- only the fields given: one left out keeps its value, an empty one is cleared -->
+            <script><![CDATA[
+                fields = {containerId: containerId}
+                for (const name of ['containerTypeEnumId', 'serialNumber', 'description', 'externalId'])
+                    if (Object.prototype.hasOwnProperty.call(context, name) && context[name] !== undefined)
+                        fields[name] = context[name] || null
+                if (!container.facilityId && homeFacilityId) fields.facilityId = homeFacilityId
+                if (!placed && locationSeqId) fields.locationSeqId = locationSeqId
+            ]]></script>
+            <service-call name="update#mantle.product.asset.Container" disable-authz="true" in-map="fields"/>
+        </actions>
+    </service>
+
     <!-- an asset's files (record files; get#RecordLinkInfo's AssetContent) -->
     <service verb="get" noun="AssetContentLocation">
         <in-parameters>

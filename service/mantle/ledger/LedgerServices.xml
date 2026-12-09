@@ -452,6 +452,7 @@ along with this software (see the LICENSE.md file). If not, see
             </auto-parameters>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePostedEdit('Editing a posted transaction')</script>
             <service-call name="update#mantle.ledger.transaction.AcctgTrans" in-map="context" out-map="context"/>
         </actions>
     </service>
@@ -576,7 +577,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="acctgTransId" required="true"/>
             <parameter name="verifyOnly" type="Boolean" default="false"/>
             <parameter name="forcePost" type="Boolean" default="false">
-                <description>Post the transaction even if period closed</description>
+                <description>Post the transaction even if period closed: needs GL_POST_CLOSED, and ACCOUNTING_POSTED_EDIT when a
+                    person asks for it (PostingGuard.js requirePostedEdit)</description>
             </parameter>
             <parameter name="reviewed" type="Boolean" default="false"><description>The caller is Mantle's posting or
                 reverting service of the transaction's source document. With the posting guard on, a manual posting or a
@@ -590,6 +592,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="findings" type="List"/>
         </out-parameters>
         <actions>
+            <if condition="forcePost"><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePostedEdit('Force posting')</script></if>
             <!-- base-currency posting (AC-19): a transaction in another currency than its organization's base currency is
                 converted first, so the guard and the GL summaries see the base currency; one with no rate is left as it is
                 (refused by the guard, else held in the error journal below) -->
@@ -760,6 +763,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="acctgTransId" required="true"/>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePostedEdit('Un-posting a transaction')</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js')
                 .assertMutable({acctgTransId:acctgTransId, operation:'unpost'})</script>
             <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="acctgTrans" for-update="true"/>
@@ -1062,6 +1066,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="acctgTransId" required="true"/>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePostedEdit('Moving a posted entry')</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js')
                 .assertMutable({acctgTransId:acctgTransId})</script>
             <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="acctgTrans"/>

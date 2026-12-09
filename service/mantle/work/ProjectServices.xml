@@ -404,7 +404,9 @@ along with this software (see the LICENSE.md file). If not, see
               projects with visibility All users or General (WevAllUsers, WevGeneral) of the user's organizations (orgIds:
               the filterOrgIds of PartyServices.get#PartyOrganizationInfo, the active organization when one is set): owned by
               one (ownerPartyId) or with one in a current role (as the Vendor). A project in Work group, Restricted or
-              Confidential, or with no visibility, is seen only by its parties.
+              Confidential, or with no visibility, is seen only by its parties. A holder of PROJECT_VIEW_ALL sees every project of
+              the user's organizations, owned by one or with one in a current role, whatever its visibility (an application's
+              full-access group: MR-Upgrade §7 in mr-marble's plan; allProjects stays ADMIN's, across every organization).
             - managedProjectIds: those the user is ProjectManager or Manager of, and restrictedItemIds: the Restricted and
               Confidential tasks the user holds a current role on. A Restricted or Confidential task is seen only by its own
               parties and the managers of its project.
@@ -481,12 +483,14 @@ along with this software (see the LICENSE.md file). If not, see
                     if (row.roleTypeId === 'ProjectManager' || row.roleTypeId === 'Manager') managed.add(row.workEffortId)
                 }
                 if (orgIds.length) {
-                    for (const row of ec.entity.find('mantle.work.effort.WorkEffort').condition('ownerPartyId', 'in', orgIds)
-                            .condition('workEffortTypeEnumId', 'WetProject').condition('visibilityEnumId', 'in', shared)
+                    // every visibility for a holder of PROJECT_VIEW_ALL, the shared ones for the rest
+                    const allOfOrgs = ec.user.hasPermission('PROJECT_VIEW_ALL')
+                    const byVisibility = (find) => allOfOrgs ? find : find.condition('visibilityEnumId', 'in', shared)
+                    for (const row of byVisibility(ec.entity.find('mantle.work.effort.WorkEffort').condition('ownerPartyId', 'in', orgIds)
+                            .condition('workEffortTypeEnumId', 'WetProject')).selectField('workEffortId').list()) visible.add(row.workEffortId)
+                    for (const row of byVisibility(ec.entity.find('mantle.work.effort.WorkEffortAndParty').condition('partyId', 'in', orgIds)
+                            .condition('workEffortTypeEnumId', 'WetProject')).conditionDate('fromDate', 'thruDate', null)
                             .selectField('workEffortId').list()) visible.add(row.workEffortId)
-                    for (const row of ec.entity.find('mantle.work.effort.WorkEffortAndParty').condition('partyId', 'in', orgIds)
-                            .condition('workEffortTypeEnumId', 'WetProject').condition('visibilityEnumId', 'in', shared)
-                            .conditionDate('fromDate', 'thruDate', null).selectField('workEffortId').list()) visible.add(row.workEffortId)
                 }
                 for (const row of ec.entity.find('mantle.work.effort.WorkEffortAndParty').condition('partyId', userPartyId)
                         .condition('workEffortTypeEnumId', 'WetTask').condition('visibilityEnumId', 'in', ['WevRestricted', 'WevConfidential'])
@@ -516,6 +520,81 @@ along with this software (see the LICENSE.md file). If not, see
                 }
             } finally {
                 if (!wasDisabled) ec.artifactExecution.enableAuthz()
+            }
+        ]]></script></actions>
+    </service>
+
+    <service verb="get" noun="ProjectAccess" allow-remote="false">
+        <description>Moved from IronStone's ironstone.projects.ProjectServices (MR-Upgrade §6.14, mr-marble's plan), which calls it here.
+            A holder of PROJECT_MANAGE manages the projects it sees, and sees the templates. Whether the user may see (view), work in (update: a member, or one who manages) or manage (manage) a
+            project; a need not met is an error ("not available" when the user does not see it), except with need none, which
+            only answers. isMember: the user holds a current role on it. A client contact (get#VisibleProjectInfo isClient) sees
+            its client projects only and neither works in nor manages one (impl-projects.md P10). Closed is read only:
+            canUpdate is false, and change requires both a manager and an open project. canManage retains role authority
+            for reopening and late billing; it does not authorize manual project changes by itself. need draft is what the
+            new-project wizard's steps change: a project the user manages that is still In Planning (PR-UI-038).</description>
+        <in-parameters>
+            <parameter name="workEffortId" required="true"/>
+            <parameter name="need" default-value="view"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="project" type="Map"/>
+            <parameter name="canView" type="Boolean"/>
+            <parameter name="canUpdate" type="Boolean"/>
+            <parameter name="canManage" type="Boolean"/>
+            <parameter name="canChange" type="Boolean"><description>A manager may change manual project settings while the project is not Closed.</description></parameter>
+            <parameter name="isMember" type="Boolean"/>
+            <parameter name="inPlanning" type="Boolean"><description>The project is In Planning, the new-project wizard's draft</description></parameter>
+            <parameter name="statusText"><description>The project's status, as the user reads it</description></parameter>
+            <parameter name="isClient" type="Boolean"><description>A client contact (get#VisibleProjectInfo isClient)</description></parameter>
+            <parameter name="sharesHours" type="Boolean"><description>For a client contact, whether the project shares its hours with the
+                client (get#ClientProjectInfo shareHoursProjectIds); true for everyone else</description></parameter>
+        </out-parameters>
+        <actions><script><![CDATA[
+            canView = false; canUpdate = false; canManage = false; canChange = false; isMember = false; project = null; isClient = false; sharesHours = true
+            inPlanning = false; statusText = null
+            const row = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
+            const vis = ec.service.sync().name('mantle.work.ProjectServices.get#VisibleProjectInfo').call() || {}
+            if (row != null && row.workEffortTypeEnumId === 'WetProject') {
+                const all = !!vis.allProjects
+                isMember = Array.from(vis.memberProjectIds || []).includes(workEffortId)
+                canView = all || Array.from(vis.visibleProjectIds || []).includes(workEffortId)
+                // a template is seen by those who make projects (PROJECT_MANAGE), as IronStone's Settings/Templates lists it
+                if (!canView && !vis.isClient && row.isTemplate === 'Y' && ec.user.hasPermission('PROJECT_MANAGE')) canView = true
+                canManage = canView && (all || Array.from(vis.managedProjectIds || []).includes(workEffortId) || ec.user.hasPermission('PROJECT_MANAGE'))
+                canUpdate = canView && (canManage || isMember) && row.statusId !== 'WeClosed'
+                // a client contact sees its client projects (get#VisibleProjectInfo) and changes nothing (impl-projects.md P10)
+                if (vis.isClient) { canManage = false; canUpdate = false; isMember = false }
+                canChange = canManage && row.statusId !== 'WeClosed'
+                isClient = !!vis.isClient
+                if (isClient && canView) {
+                    // strict: a failure shares nothing
+                    ec.message.pushErrors()
+                    try {
+                        const client = ec.service.sync().name('mantle.work.ProjectServices.get#ClientProjectInfo').call() || {}
+                        sharesHours = !ec.message.hasError() && Array.from(client.shareHoursProjectIds || []).includes(workEffortId)
+                    } catch (err) { sharesHours = false } finally { ec.message.clearErrors(); ec.message.popErrors() }
+                } else if (isClient) sharesHours = false
+                if (canView) {
+                    project = row.getMap()
+                    inPlanning = row.statusId === 'WeInPlanning'
+                    statusText = ec.entity.find('moqui.basic.StatusItem').condition('statusId', row.statusId).useCache(true).one()?.description || row.statusId
+                }
+                // and no cost of it (design-projects.md §1.1: clients never see costs)
+                if (project && vis.isClient) for (const field of ['actualCost', 'actualClientCost', 'totalClientCostAllowed', 'costUomId']) delete project[field]
+            }
+            if (need === 'none') return
+            if (!canView) { ec.message.addError(ec.resource.expand('Project ${workEffortId} is not available', '', {workEffortId})); return }
+            if (need === 'update' && !canUpdate) {
+                if ((canManage || isMember) && row.statusId === 'WeClosed') ec.service.sync()
+                    .name('mantle.work.WorkEffortServices.check#WorkEffortOpen').parameters({workEffortId}).call()
+                else ec.message.addError(ec.resource.expand('You are not on project ${workEffortId}', '', {workEffortId}))
+            } else if (['manage', 'change'].includes(need) && !canManage) ec.message.addError(ec.resource.expand('Only the managers of ${workEffortId} change that', '', {workEffortId}))
+            else if (need === 'change') ec.service.sync().name('mantle.work.WorkEffortServices.check#WorkEffortOpen').parameters({workEffortId}).call()
+            else if (need === 'draft') {
+                if (!canManage) ec.message.addError(ec.resource.expand('Only the managers of ${workEffortId} change that', '', {workEffortId}))
+                else if (!inPlanning) ec.message.addError(ec.resource.expand(ec.l10n.localize('PROJECT_NOT_PLANNING: ${name} is ${status}; the new-project steps are for a project in planning, change it from its page'),
+                    '', {name: row.workEffortName || workEffortId, status: ec.l10n.localize(statusText)}))
             }
         ]]></script></actions>
     </service>

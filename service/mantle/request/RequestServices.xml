@@ -430,7 +430,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="delete" noun="RequestComment">
         <description>Deletes a comment on a request that has no replies: a Comment joined to the request by RequestCommEvent,
-            by its author or a user in the ADMIN group, never one a support case merge or split referenced on another case
+            by its author, a user in the ADMIN group or a holder of RECORD_NOTE_ADMIN, never one a support case merge or split referenced on another case
             (mantle.request.support.CaseRelationItem), with its join, party, purpose and content rows
             (mantle.party.CommunicationServices.delete#CommunicationEventRows).</description>
         <in-parameters>
@@ -446,7 +446,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="check" noun="RequestComment" allow-remote="false">
         <description>A comment of a request that the user may change (action update: its author) or delete (action delete: its
-            author or a user in the ADMIN group): a Comment communication event, not cancelled, joined to the request by
+            author, a user in the ADMIN group or a holder of RECORD_NOTE_ADMIN): a Comment communication event, not cancelled, joined to the request by
             RequestCommEvent. An error otherwise.</description>
         <in-parameters>
             <parameter name="requestId" required="true"/>
@@ -469,7 +469,8 @@ along with this software (see the LICENSE.md file). If not, see
             const partyId = ec.user.userAccount?.partyId || null
             const isAuthor = !!partyId && value.fromPartyId === partyId
             if (action === 'delete') {
-                if (!isAuthor && !(ec.user.userId && ec.user.isInGroup('ADMIN'))) { ec.message.addError('You may delete only your own comments'); return }
+                if (!isAuthor && !(ec.user.userId && (ec.user.isInGroup('ADMIN') || ec.user.hasPermission('RECORD_NOTE_ADMIN')))) {
+                    ec.message.addError('You may delete only your own comments'); return }
                 // a support case's comment a merge or split referenced on another case is evidence on both: deleting it here
                 // would delete it there too (impl-customer-service P8, F-P8-4)
                 const item = Array.from(ec.entity.find('mantle.request.support.CaseRelationItem')

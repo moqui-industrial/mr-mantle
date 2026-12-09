@@ -171,6 +171,26 @@ feature("make the order conditions and create loads for the remaining approved o
     },
 })
 
+feature("one call that fills a picklist and starts a second puts each order on its own load", {
+    when() {
+        // the second load is created and then locked for update in the same transaction as the first
+        const orderF = approvedOrder(1).orderId, orderG = approvedOrder(1).orderId
+        const out = call("mantle.work.ShipmentWorkServices.create#ShipmentLoadsForOrders", { facilityId, workEffortName: "Two Loads", ordersPerPicklist: 1, excludeNotPickLoc: "false",
+                inputFieldsMap: { orderId: orderF + "," + orderG, orderId_op: "in" } })
+        const loads = Array.from(out.workEffortIdList || []).map(id => effort(id))
+        const loadOfOrder = (orderId) => Array.from(ec.entity.find("mantle.shipment.ShipmentItemSource").condition("orderId", orderId).list())
+            .map(source => shipment(source.shipmentId).shipWorkEffortId)[0]
+        return { out, loads, onF: loadOfOrder(orderF), onG: loadOfOrder(orderG) }
+    },
+    then({ out, loads, onF, onG }) {
+        n(out.picklistsCreated) == 2
+        loads.length == 2
+        loads.every(we => we != null && we.statusId == "WeInPlanning")
+        onF != null && onG != null && onF != onG
+        out.workEffortIdList.includes(onF) && out.workEffortIdList.includes(onG)
+    },
+})
+
 feature("a category id that is not a plain id is refused before it reaches the SQL (SEC-BAP-139)", {
     when() {
         // an existing category whose id ends in a backslash would end its quote on MySQL

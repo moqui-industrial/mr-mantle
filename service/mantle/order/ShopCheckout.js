@@ -1128,7 +1128,8 @@ function freeze(p) {
             call("mantle.order.OrderServices.update#OrderItem", {
                 orderId: line.orderId,
                 orderItemSeqId: line.orderItemSeqId,
-                unitAmount: offer.unit
+                unitAmount: offer.unit,
+                priceSource: "store-price"
             })
         }
     })

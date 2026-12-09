@@ -94,6 +94,12 @@ spec({
             userPermissionId: "ACCOUNTING_GL_POST",
             fromDate: 0
         })
+        // the un-post, posted edit and delete below are the posted-ledger tools (PostingGuard.js requirePostedEdit)
+        call("create#moqui.security.UserGroupPermission", {
+            userGroupId: f.users.approve,
+            userPermissionId: "ACCOUNTING_POSTED_EDIT",
+            fromDate: 0
+        })
         const periods = bookPeriods(f.org)
         october = periods.october
         november = periods.november

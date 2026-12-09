@@ -101,4 +101,17 @@
     <moqui.basic.StatusItem statusId="SmgRefused" statusTypeId="SmithyGroup" statusCode="refused" sequenceNum="3" description="Refused"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SmgRequested" toStatusId="SmgActive" transitionName="Approve"/>
     <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SmgRequested" toStatusId="SmgRefused" transitionName="Refuse"/>
+    <!-- Projects and records, for an application's full-access group (MR-Upgrade §6.1, §6.14 and §7 in mr-marble's plan): each
+        granted to ADMIN, which held these by its group alone, and given by an application to its own groups. Seed, so a database
+        made before gets ADMIN's grant with the checks. PROJECT_VIEW_ALL: every project of the user's organizations, whatever its
+        visibility (mantle.work.ProjectServices.get#VisibleProjectInfo); ADMIN's allProjects stays across all organizations.
+        PROJECT_MANAGE: the projects the user sees are managed by them, their work, parties and billing (get#ProjectAccess,
+        mantle.work.TaskServices.get#TaskAccess; IronStone's project managers). RECORD_NOTE_ADMIN: another user's note on a record
+        changed and another user's comment deleted (mantle.request.RequestServices.check#RequestComment, Marble's note boxes). -->
+    <moqui.security.UserPermission userPermissionId="PROJECT_VIEW_ALL" description="Project View All (every project of the user's organizations, whatever its visibility)"/>
+    <moqui.security.UserGroupPermission userGroupId="ADMIN" userPermissionId="PROJECT_VIEW_ALL" fromDate="0"/>
+    <moqui.security.UserPermission userPermissionId="PROJECT_MANAGE" description="Project Manage (the projects the user sees: their work, parties and billing)"/>
+    <moqui.security.UserGroupPermission userGroupId="ADMIN" userPermissionId="PROJECT_MANAGE" fromDate="0"/>
+    <moqui.security.UserPermission userPermissionId="RECORD_NOTE_ADMIN" description="Record Note Admin (another user's notes and comments on a record)"/>
+    <moqui.security.UserGroupPermission userGroupId="ADMIN" userPermissionId="RECORD_NOTE_ADMIN" fromDate="0"/>
 </entity-facade-xml>

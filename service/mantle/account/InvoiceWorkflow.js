@@ -96,7 +96,9 @@ function capabilities(found, totals) {
     const draft = draftStatuses.includes(record.statusId)
     const preference = draft ? lib.policy.preference(found.organizationPartyId) : null
     const approvalRequired =
-        draft && (!found.receivable || preference.invoiceApprovalRequired === "Y" || creditNeedsApprover(found)) && !approvedNow(record)
+        draft &&
+        (!found.receivable || preference.invoiceApprovalRequired === "Y" || creditNeedsApprover(found)) &&
+        !approvedNow(record)
     const canFinalize = canEdit && draft && !approvalRequired
     const approveRefusal = draft ? approvalRefusal(record, preference) : null
     const posted = isPosted(record.invoiceId)
@@ -120,6 +122,14 @@ function capabilities(found, totals) {
         canApply: canEdit && issued && record.invoiceTypeEnumId !== "InvoiceCreditMemo" && totals.unpaidTotal.compare(0) > 0,
         canCancel: canChangeExistingState,
         canResume: canChangeExistingState && !draft,
+        // the guarded cancel with payments, where Cancel is refused (applied or posted): reversing postings needs
+        // ACCOUNTING_POSTED_EDIT
+        canCancelWithPayments:
+            canEdit &&
+            record.statusId !== "InvoiceCancelled" &&
+            !canChangeExistingState &&
+            (!(posted || !totals.appliedPayments.isZero()) || has("ACCOUNTING_POSTED_EDIT")),
+        canReinstate: canEdit && record.statusId === "InvoiceCancelled",
         canReverse:
             canEdit &&
             found.receivable &&
@@ -227,7 +237,46 @@ const transitions = {
         if (!find("mantle.account.invoice.InvoiceEmailMessage", {invoiceId: scope.record.invoiceId}).count())
             denied("DELIVERY_REQUIRED", "Send this invoice before marking it sent")
         return "InvoiceSent"
+    },
+    cancelWithPayments,
+    reinstate
+}
+// The payments of an invoice that a cancel with its payments ends: applied to it, or made for it (forInvoiceId).
+function invoicePaymentIds(invoiceId) {
+    const ids = new Set(rows("mantle.account.payment.Payment", {forInvoiceId: invoiceId}).map(row => row.paymentId))
+    for (const row of rows("mantle.account.payment.PaymentApplication", {invoiceId})) if (row.paymentId) ids.add(row.paymentId)
+    return [...ids].sort()
+}
+// Cancel an issued or applied invoice and its payments (the legacy cancel#InvoiceAndPayments, guarded): the Invoice and
+// Payment SECAs reverse their postings and applications, so an invoice or payment with a posting needs posted ledger edit
+// authority (ACCOUNTING_POSTED_EDIT); a reason is required, and the period of the invoice date is checked as for any change.
+function cancelWithPayments(scope, p) {
+    const record = scope.record
+    if (record.statusId === "InvoiceCancelled") denied("STATE_TRANSITION_INVALID", "This invoice is already cancelled")
+    if (!String(p.changeReason || "").trim()) denied("REASON_REQUIRED", "Give a reason for this invoice change")
+    const paymentIds = invoicePaymentIds(record.invoiceId)
+    const paymentPosted = paymentIds.some(paymentId => find(T, {paymentId, isPosted: "Y"}).count() > 0)
+    if (isPosted(record.invoiceId) || paymentPosted) guard.requirePostedEdit("Cancelling a posted invoice with its payments")
+    return "InvoiceCancelled"
+}
+// After the invoice is cancelled: each of its payments is cancelled, or voided once authorized or delivered.
+function endPayments(invoiceId, reason) {
+    for (const paymentId of invoicePaymentIds(invoiceId)) {
+        const payment = one("mantle.account.payment.Payment", {paymentId})
+        if (!payment || ["PmntCancelled", "PmntVoid", "PmntDeclined"].includes(payment.statusId)) continue
+        call("update#mantle.account.payment.Payment", {
+            paymentId,
+            statusId: ["PmntProposed", "PmntPromised"].includes(payment.statusId) ? "PmntCancelled" : "PmntVoid",
+            statusId_changeReason: reason
+        })
     }
+}
+// A cancelled invoice back to its draft status (the InvoiceSpecial flow's Uncancel): a customer invoice to In Process, a
+// bill to Received, with a reason.
+function reinstate(scope, p) {
+    if (scope.record.statusId !== "InvoiceCancelled") denied("STATE_TRANSITION_INVALID", "Only a cancelled invoice is reinstated")
+    if (!String(p.changeReason || "").trim()) denied("REASON_REQUIRED", "Give a reason for this invoice change")
+    return scope.receivable ? "InvoiceInProcess" : "InvoiceReceived"
 }
 function issue(scope, p, preference, action) {
     const record = scope.record
@@ -308,6 +357,7 @@ function changeState(p) {
         statusId_changeReason: p.changeReason || "Invoice " + action
     })
     if (action === "approve" || action === "finalize") requirePosting(scope)
+    if (action === "cancelWithPayments") endPayments(record.invoiceId, p.changeReason)
     // an approved bill's spending against its budget, after its posting: a purchase order's commitment becomes actual,
     // and a budget Stop refuses the approval unless an overrider gives budgetOverrideReason
     if (!scope.receivable && target === "InvoiceApproved")

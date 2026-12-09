@@ -313,6 +313,32 @@ function revise(p) {
     return {revisionSeqId, changedCount: changes.length, budgetContentId: stored}
 }
 
+// The budget's header: its description, comments and type, and on a draft its period, one of the same organization. Refuses
+// a closed or cancelled budget, a stale revision (lastUpdatedStamp), a type that is not a BudgetType, another
+// organization's period and a move of a budget that has amounts on its period's months or quarters.
+function update(p) {
+    const scope = budgetScope(p.budgetId, "BUDGET_EDIT", true)
+    if (["BudgetClosed", "BudgetCancelled"].includes(scope.statusId))
+        denied("STATE_TRANSITION_INVALID", "A closed or cancelled budget is kept as it is")
+    policy.revision(scope.budget, p.lastUpdatedStamp)
+    const values = {budgetId: scope.budget.budgetId}
+    for (const field of ["description", "comments", "budgetTypeEnumId"]) if (p[field] != null) values[field] = p[field]
+    if (values.budgetTypeEnumId && one("moqui.basic.Enumeration", {enumId: values.budgetTypeEnumId})?.enumTypeId !== "BudgetType")
+        denied("BUDGET_TYPE_INVALID", "Choose a budget type")
+    if (p.timePeriodId && p.timePeriodId !== scope.budget.timePeriodId) {
+        if (scope.statusId !== "BudgetDraft") denied("STATE_TRANSITION_INVALID", "Only a draft budget moves to another period")
+        const period = one("mantle.party.time.TimePeriod", {timePeriodId: p.timePeriodId})
+        if (period?.partyId !== scope.organizationPartyId)
+            denied("PERIOD_UNAVAILABLE", "Choose a period of the budget's organization")
+        // the amounts of the old period's months or quarters would be left on periods the budget no longer has
+        if (rows(ITEM, {budgetId: scope.budget.budgetId}).some(row => row.subTimePeriodId))
+            denied("SUB_PERIOD_ITEMS", "Remove the amounts of the budget's periods before moving it to another period")
+        values.timePeriodId = period.timePeriodId
+    }
+    call("update#" + BUDGET, values)
+    return {budgetId: scope.budget.budgetId}
+}
+
 function party(p) {
     const scope = budgetScope(p.budgetId, "BUDGET_EDIT", true)
     if (["BudgetClosed", "BudgetCancelled"].includes(scope.statusId))
@@ -1477,6 +1503,7 @@ const operations = {
     amounts,
     changeState,
     revise,
+    update,
     party,
     storePolicy,
     reserve,

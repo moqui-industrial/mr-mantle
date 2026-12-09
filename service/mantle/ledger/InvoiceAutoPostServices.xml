@@ -808,6 +808,7 @@ along with this software (see the LICENSE.md file). If not, see
             Delete existing and post a new one (possibly multiple if it has adjustment items).</description>
         <in-parameters><parameter name="invoiceId" required="true"/></in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePostedEdit('Re-posting an invoice')</script>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
             <if condition="invoice == null"><return error="true" message="Could not find Invoice with ID ${invoiceId}"/></if>
             <if condition="['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived', 'InvoiceCancelled'].includes(invoice.statusId)">
@@ -882,6 +883,7 @@ along with this software (see the LICENSE.md file). If not, see
             Reposting all invoices will destroy any manual changes to the related accounting transactions.</description>
         <in-parameters><parameter name="fromDate" type="Timestamp" required="true"/></in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePostedEdit('Re-posting invoices')</script>
             <entity-find entity-name="mantle.account.invoice.Invoice" list="invoiceList">
                 <econdition field-name="statusId" operator="not-in"
                         from="['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived', 'InvoiceCancelled']"/>
