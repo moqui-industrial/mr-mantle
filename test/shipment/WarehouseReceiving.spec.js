@@ -216,7 +216,8 @@ spec({
     }
 })
 
-feature("a part has one open receipt: a second request opens it, a retry answers the first, a buyer may ask", {
+feature(
+    "a part has one open receipt, shipped by the supplier too: a second request opens it, a retry answers the first, a buyer may ask", {
     when() {
         const orderId = purchaseOrder("WHR_FAC1", [["WHR_PLAIN", 6]])
         const operationKey = key()
@@ -227,6 +228,9 @@ feature("a part has one open receipt: a second request opens it, a retry answers
         const buyer = ensure(orderId, "WHR_FAC1", key(), "whr_buyer")
         const reader = ensure(orderId, "WHR_FAC1", key(), "whr_reader")
         const otherFacility = ensure(orderId, "WHR_OTHER_FAC")
+        // the supplier dispatched it (Shipped): still the part's open receipt, not a second one
+        call("update#mantle.shipment.Shipment", {shipmentId: first.result.shipmentId, statusId: "ShipShipped"})
+        const shipped = ensure(orderId, "WHR_FAC1")
         return {
             first,
             retry,
@@ -234,10 +238,11 @@ feature("a part has one open receipt: a second request opens it, a retry answers
             buyer,
             reader,
             otherFacility,
+            shipped,
             receipts: rows("mantle.shipment.ShipmentItemSource", {orderId})
         }
     },
-    then({first, retry, second, buyer, reader, otherFacility, receipts}) {
+    then({first, retry, second, buyer, reader, otherFacility, shipped, receipts}) {
         first.error == ""
         first.result.resultCode == "CREATED"
         retry.result.alreadyApplied == true
@@ -248,6 +253,8 @@ feature("a part has one open receipt: a second request opens it, a retry answers
         buyer.result.shipmentId == first.result.shipmentId
         reader.error.includes("PERMISSION_DENIED")
         otherFacility.error.includes("RECORD_UNAVAILABLE")
+        shipped.result.resultCode == "EXISTING"
+        shipped.result.shipmentId == first.result.shipmentId
         receipts.length == 1
     }
 })
