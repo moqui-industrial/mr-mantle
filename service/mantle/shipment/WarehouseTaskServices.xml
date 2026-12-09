@@ -3273,4 +3273,64 @@ along with this software (see the LICENSE.md file). If not, see
             <script>for (const field of Object.keys(answer)) context[field] = answer[field]</script>
         </actions>
     </service>
+    <service verb="unship" noun="Shipment" allow-remote="false">
+        <description>Un-Ship (Marble ERP's ShipmentDetail): a shipment's status taken one step back by its status flow, Shipped
+            to Packed (Un-ship) or Delivered to Shipped (Un-deliver), with the reason kept on the operation. It undoes
+            nothing else: what shipping or delivering did (the store's email, a finalized invoice, the carrier's label) stays,
+            and the shipment ships or is delivered again through the usual services. A retry with the same operation key
+            answers the first. Requires SHIPMENT_UNSHIP (PERMISSION_DENIED); refuses a shipment outside the user's
+            facilities (its origin, else its destination: RECORD_UNAVAILABLE), one neither shipped nor delivered
+            (NOT_SHIPPED) and no reason (REASON_REQUIRED).</description>
+        <in-parameters>
+            <parameter name="operationKey" required="true"/>
+            <parameter name="shipmentId" required="true"/>
+            <parameter name="reason"><description>Required: checked by the service (REASON_REQUIRED).</description>
+            </parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="result" type="Map"><description>resultCode UNSHIPPED or UNDELIVERED, shipmentId, fromStatusId,
+                statusId, reason, and the operation fields.</description></parameter>
+        </out-parameters>
+        <actions>
+            <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/StockPosting.js')"/>
+            <set field="begun" from="posting.begin(context, 'ShipmentUnship', 'SHIPMENT_UNSHIP', ['shipmentId', 'reason'])"/>
+            <if condition="begun.previous">
+                <set field="result" from="begun.previous"/>
+                <return/>
+            </if>
+            <!-- the shipment, locked, at a facility of the user's organizations: the origin, else (an incoming one) the
+                destination -->
+            <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment" for-update="true"
+                    disable-authz="true"/>
+            <if condition="shipment == null">
+                <return error="true" message="RECORD_UNAVAILABLE: Shipment ${shipmentId ?? ''} is not available"/>
+            </if>
+            <entity-find entity-name="mantle.shipment.ShipmentRouteSegment" list="segments" disable-authz="true">
+                <econdition field-name="shipmentId"/>
+                <order-by field-name="shipmentRouteSegmentSeqId"/>
+            </entity-find>
+            <set field="facilityId" from="segments.find(row =&gt; row.originFacilityId)?.originFacilityId
+                    || [...segments].reverse().find(row =&gt; row.destinationFacilityId)?.destinationFacilityId"/>
+            <if condition="!facilityId">
+                <return error="true" message="RECORD_UNAVAILABLE: Shipment ${shipmentId} is not available"/>
+            </if>
+            <set field="home" from="posting.facility(posting.scope(), facilityId)"/>
+            <set field="result" from="posting.settled(begun.op)"/>
+            <if condition="result"><return/></if>
+            <set field="backTo" from="({ShipShipped: 'ShipPacked', ShipDelivered: 'ShipShipped'})[shipment.statusId]"/>
+            <if condition="!backTo">
+                <return error="true" message="NOT_SHIPPED: Shipment ${shipmentId} is ${shipment.statusId}; only a shipped or a
+                        delivered shipment goes back a step"/>
+            </if>
+            <if condition="!(reason || '').trim()">
+                <return error="true" message="REASON_REQUIRED: Give the reason the shipment goes back a step"/>
+            </if>
+            <set field="fromStatusId" from="shipment.statusId"/>
+            <service-call name="update#mantle.shipment.Shipment" disable-authz="true"
+                    in-map="{shipmentId:shipmentId, statusId:backTo}"/>
+            <set field="result" from="posting.complete(begun.op, home.ownerPartyId, 'mantle.shipment.Shipment', shipmentId,
+                    {resultCode: backTo == 'ShipPacked' ? 'UNSHIPPED' : 'UNDELIVERED', shipmentId: shipmentId,
+                        fromStatusId: fromStatusId, statusId: backTo, reason: reason.trim()})"/>
+        </actions>
+    </service>
 </services>
