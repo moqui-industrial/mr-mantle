@@ -641,6 +641,9 @@ function save(p) {
         denied("CHANGE_CLOSED", "Order change " + existing.requestId + " is " + statusText(existing.request.statusId))
     if (!changeableOrderStatuses.includes(so.order.statusId))
         denied("ORDER_STATE", "Order " + so.orderId + " is " + statusText(so.order.statusId) + " and cannot be changed")
+    // a quote not yet placed changes by its own verbs (SalesQuoteGuard.js), never an order change
+    const quoteRefusal = ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuoteGuard.js").refusalOf(so.orderId)
+    if (quoteRefusal) denied("QUOTE_VERB_REQUIRED", quoteRefusal.replace(/^QUOTE_VERB_REQUIRED: /, ""))
     if (p.expectedOrderRevision != null && number(p.expectedOrderRevision) !== so.revision)
         denied("STALE_ORDER", "Order " + so.orderId + " is at revision " + so.revision + " now; review it again")
     const lines = linesFrom(p, kind)
