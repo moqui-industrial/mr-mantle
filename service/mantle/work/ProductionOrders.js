@@ -595,6 +595,12 @@ function apply(run, action, p, key, gate) {
 function isLegacyRun(run) {
     return blank(run.productBomId) && !find(LINE, {workEffortId: run.workEffortId}).count()
 }
+// get#RunKind: whether a production run is a legacy run, by the rule above, for the apps that show the two kinds apart (Marble's
+// Run screens); null for a missing record or one that is not a production run. Reads one run and counts its lines.
+function kind(p) {
+    const run = blank(p.workEffortId) ? null : one(WORK, {workEffortId: p.workEffortId})
+    return {legacyRun: run && run.purposeEnumId === "WepProductionRun" ? isLegacyRun(run) : null}
+}
 // The run of the equipment and people services, with the organization they act in: a production order's owner; a legacy
 // run's owner, or with none (one made before runs took their facility's organization) its facility's organization
 // (FacilityScope.facilityOrganization). Refused as not available outside the user's organizations.
@@ -1468,6 +1474,7 @@ const operationsTable = {
     storeEquipment,
     storeParty,
     resources,
+    kind,
     operations,
     pickList
 }
