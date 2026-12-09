@@ -1,0 +1,138 @@
+// create#ReturnFromOrder for a person's call (a screen, REST, an app's service; mr-marble plan/impl-r2-val-a.md), by the
+// part's side: a customer return needs SUPPORT_CASE_EDIT or RETURN_AUTHORIZE (ReturnPolicies.js's), a supplier return
+// RETURN_AUTHORIZE (authorize#SupplierReturn's), and the order's organization one of the user's (RECORD_UNAVAILABLE
+// otherwise). Mantle's own callers beneath it pass (EntityLib.personCall); the return flows call it as an administrator.
+const org = "RFG_ORG",
+    other = "RFG_OTHER"
+const since = "2000-01-01T00:00:00Z"
+
+function as(username, action) {
+    login(username)
+    ec.artifactExecution.disableAuthz()
+    try {
+        return action()
+    } finally {
+        ec.message.clearErrors()
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+    }
+}
+function organization(partyId) {
+    call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization"})
+    call("create#mantle.party.Organization", {partyId, organizationName: partyId})
+    call("create#mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+    call("create#mantle.facility.Facility", {
+        facilityId: partyId + "_FAC",
+        facilityTypeEnumId: "FcTpWarehouse",
+        ownerPartyId: partyId
+    })
+}
+function user(partyId, organizationPartyId, permissions) {
+    call("create#moqui.security.UserGroup", {userGroupId: partyId + "_G"})
+    for (const userPermissionId of permissions)
+        call("create#moqui.security.UserGroupPermission", {userGroupId: partyId + "_G", userPermissionId, fromDate: since})
+    call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyPerson"})
+    call("create#mantle.party.Person", {partyId, firstName: partyId})
+    call("create#moqui.security.UserAccount", {
+        userId: partyId,
+        username: partyId.toLowerCase(),
+        partyId,
+        currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+        passwordHashType: "SHA"
+    })
+    call("create#moqui.security.UserGroupMember", {userId: partyId, userGroupId: partyId + "_G", fromDate: since})
+    call("create#mantle.party.PartyRelationship", {
+        fromPartyId: partyId,
+        toPartyId: organizationPartyId,
+        relationshipTypeEnumId: "PrtAgent",
+        toRoleTypeId: "OrgInternal",
+        fromDate: since
+    })
+}
+
+// create#ReturnFromOrder as the user: its errors, "" when it passes
+function fromOrder(username, orderId) {
+    return as(username, () => {
+        ec.message.pushErrors()
+        try {
+            ec.service
+                .sync()
+                .name("mantle.order.ReturnServices.create#ReturnFromOrder")
+                .parameters({orderId, orderPartSeqId: "01"})
+                .requireNewTransaction(true)
+                .call()
+            return ec.message.hasError() ? ec.message.getErrorsString() : ""
+        } catch (error) {
+            return String(error.message || error)
+        } finally {
+            ec.message.clearErrors()
+            ec.message.popErrors()
+        }
+    })
+}
+const returnsOf = (vendorPartyId, customerPartyId) =>
+    ec.entity
+        .find("mantle.order.return.ReturnHeader")
+        .condition({vendorPartyId, customerPartyId})
+        .disableAuthz()
+        .useCache(false)
+        .count()
+function outsider(partyId) {
+    call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization"})
+    call("create#mantle.party.Organization", {partyId, organizationName: partyId})
+}
+function order(orderId, vendorPartyId, customerPartyId) {
+    const statusId = "OrderApproved"
+    call("create#mantle.order.OrderHeader", {orderId, statusId, currencyUomId: "USD", entryDate: ec.user.nowTimestamp})
+    call("create#mantle.order.OrderPart", {orderId, orderPartSeqId: "01", statusId, vendorPartyId, customerPartyId})
+}
+
+spec({
+    setupSpec() {
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        organization(org)
+        organization(other)
+        outsider("RFG_CUST")
+        outsider("RFG_SUP")
+        user("RFG_RETURNS", org, ["RETURN_AUTHORIZE"])
+        user("RFG_SUPPORT", org, ["SUPPORT_CASE_EDIT"])
+        user("RFG_NOBODY", org, ["SALES_VIEW"])
+        user("RFG_OTHER_RETURNS", other, ["RETURN_AUTHORIZE"])
+        order("RFG_SALE", org, "RFG_CUST")
+        order("RFG_BUY", "RFG_SUP", org)
+    }
+})
+
+feature("a customer return from a sale: its return permission in the order's organization, refused without or elsewhere", {
+    when() {
+        const nobody = fromOrder("rfg_nobody", "RFG_SALE")
+        const elsewhere = fromOrder("rfg_other_returns", "RFG_SALE")
+        const afterRefusals = returnsOf(org, "RFG_CUST")
+        return {
+            nobody,
+            elsewhere,
+            afterRefusals,
+            support: fromOrder("rfg_support", "RFG_SALE"),
+            after: returnsOf(org, "RFG_CUST")
+        }
+    },
+    then({nobody, elsewhere, afterRefusals, support, after}) {
+        nobody.includes("PERMISSION_DENIED")
+        elsewhere.includes("RECORD_UNAVAILABLE")
+        afterRefusals == 0
+        support == "" && after == 1
+    }
+})
+
+feature("a supplier return from a purchase needs RETURN_AUTHORIZE", {
+    when() {
+        const support = fromOrder("rfg_support", "RFG_BUY")
+        const afterSupport = returnsOf("RFG_SUP", org)
+        return {support, afterSupport, returns: fromOrder("rfg_returns", "RFG_BUY"), after: returnsOf("RFG_SUP", org)}
+    },
+    then({support, afterSupport, returns, after}) {
+        support.includes("RETURN_AUTHORIZE") && afterSupport == 0
+        returns == "" && after == 1
+    }
+})

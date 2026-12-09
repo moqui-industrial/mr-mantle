@@ -83,10 +83,34 @@ function update(p) {
     return {changed: true, lastUpdatedStamp: one(HEADER, {returnId: header.returnId}).lastUpdatedStamp}
 }
 
+// create#ReturnFromOrder's check for a person's call (a screen, REST, an app's service; EntityLib.personCall), by the part's
+// side: a customer return (its vendor internal, its customer not) takes the customer return permissions of
+// ReturnPolicies.js (SUPPORT_CASE_EDIT or RETURN_AUTHORIZE) and the vendor as one of the user's organizations; a supplier
+// return (its customer internal, its vendor not), or a part between two internal organizations, takes RETURN_AUTHORIZE, as
+// authorize#SupplierReturn does, and its customer (else its vendor) as one of the user's organizations. A part not found and
+// another organization's are refused alike (RECORD_UNAVAILABLE). The order's customer asking to return its own order passes,
+// and so do Mantle's own callers beneath.
+function requirePersonFromOrder(orderId, orderPartSeqId) {
+    if (!lib.personCall()) return
+    const part = blank(orderId) || blank(orderPartSeqId) ? null : one("mantle.order.OrderPart", {orderId, orderPartSeqId})
+    const vendorInternal = isInternal(part?.vendorPartyId)
+    const customerInternal = isInternal(part?.customerPartyId)
+    const customerSide = vendorInternal && !customerInternal
+    // the customer asking to return its own order (the legacy self-service request, ReturnToResponseBasicFlow) passes
+    if (customerSide && ec.user.userAccount?.partyId && ec.user.userAccount.partyId === part.customerPartyId) return
+    const permissions = customerSide ? ["SUPPORT_CASE_EDIT", "RETURN_AUTHORIZE"] : ["RETURN_AUTHORIZE"]
+    if (!permissions.some(permission => access.has(permission)))
+        denied("PERMISSION_DENIED", permissions.join(" or ") + " is required")
+    const organizationPartyId = customerSide ? part.vendorPartyId : customerInternal ? part.customerPartyId : part?.vendorPartyId
+    if (!part || !isInternal(organizationPartyId) || !facilityScope.owns(facilityScope.scope(), organizationPartyId))
+        denied("RECORD_UNAVAILABLE", "Order part " + (orderId || "") + ":" + (orderPartSeqId || "") + " is not available")
+}
+
 const operations = {update}
 ;({
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown return header operation " + op)
         return operations[op](parameters)
-    }
+    },
+    requirePersonFromOrder
 })
