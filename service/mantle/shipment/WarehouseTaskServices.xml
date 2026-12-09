@@ -236,7 +236,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="result" type="Map"><description>resultCode STATUS_CHANGED, assetId, productId, facilityId,
-                fromStatusId, statusId, reason, reservationsChecked, and the operation fields.</description></parameter>
+                fromStatusId, statusId, reason, and the operation fields.</description></parameter>
         </out-parameters>
         <actions>
             <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/StockPosting.js')"/>
@@ -278,14 +278,13 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!['AstAvailable', 'AstOnHold'].includes(asset.statusId)">
                 <return error="true" message="STATUS_INVALID: Asset ${assetId} is ${asset.statusId}, not available or on hold"/>
             </if>
-            <!-- 4. Mantle's write (its status flow checked, the reason kept with the audited status), then the reservations -->
+            <!-- 4. Mantle's write (its status flow checked, the reason kept with the audited status); its
+                AssetStatusNotAvailableReservations re-reserves what the asset no longer makes available -->
             <service-call name="update#mantle.product.asset.Asset" disable-authz="true"
                     in-map="{assetId:assetId, statusId:statusId, statusId_changeReason:reason}"/>
-            <set field="reservationsChecked" from="posting.recheckReservations(assetId)"/>
             <set field="result" from="posting.complete(begun.op, home.ownerPartyId, 'mantle.product.asset.Asset', assetId,
                     {resultCode: 'STATUS_CHANGED', assetId: assetId, productId: asset.productId, facilityId: asset.facilityId,
-                        fromStatusId: asset.statusId, statusId: statusId, reason: reason,
-                        reservationsChecked: reservationsChecked})"/>
+                        fromStatusId: asset.statusId, statusId: statusId, reason: reason})"/>
         </actions>
     </service>
     <service verb="change" noun="StockStatuses" allow-remote="false">
