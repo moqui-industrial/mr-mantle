@@ -512,14 +512,14 @@ function deleteUnusedDraft(p) {
     const product = find(P + "Product", {productId: p.productId})
         .forUpdate(true)
         .one()
-    if (product.statusId !== "PrdDraft") throw new Error("Only unused drafts may be deleted")
+    if (product.statusId !== "PrdDraft") throw new Error(ec.l10n.localize("Only unused drafts may be deleted"))
     for (const entity of productUses)
         if (find(entity, {productId: p.productId}).count() > 0) throw new Error("Product is used by " + entity)
     if (
         find(P + "ProductAssoc", {toProductId: p.productId}).count() ||
         find(P + "ProductAssoc", {productId: p.productId}).count()
     )
-        throw new Error("Remove product relationships before deleting an unused draft")
+        throw new Error(ec.l10n.localize("Remove product relationships before deleting an unused draft"))
     for (const entity of draftOwnRows) {
         const keys = Object.keys(ec.entity.makeValue(entity).getPrimaryKeys())
         for (const row of list(entity, {productId: p.productId})) call("delete#" + entity, fields(map(row), keys.join(",")))

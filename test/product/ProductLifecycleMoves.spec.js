@@ -94,6 +94,19 @@ spec({
                 productAssocTypeEnumId: "PatEquivalent",
                 fromDate: since
             })
+            // a draft an order line names
+            draft("PLM_ORDERED")
+            call("create#mantle.order.OrderHeader", {orderId: "PLM_ORDER", statusId: "OrderOpen", currencyUomId: "USD"})
+            call("create#mantle.order.OrderPart", {orderId: "PLM_ORDER", orderPartSeqId: "01", customerPartyId: ORG})
+            call("create#mantle.order.OrderItem", {
+                orderId: "PLM_ORDER",
+                orderItemSeqId: "01",
+                orderPartSeqId: "01",
+                productId: "PLM_ORDERED",
+                itemTypeEnumId: "ItemProduct",
+                quantity: 1,
+                unitAmount: 1
+            })
         })
     }
 })
@@ -147,48 +160,56 @@ feature("an editor activates a draft once the catalog checks pass and moves it a
         after == "PrdDiscontinued"
     }
 })
-feature("an editor deletes a draft nothing uses with its own rows; a linked draft, a moved product and a reader are refused", {
-    when() {
-        const reader = as("plm_reader", () => invoke(R + "delete#UnusedDraft", {productId: "PLM_UNUSED"}))
-        return as("plm_editor", () => {
-            const linked = invoke(R + "delete#UnusedDraft", {productId: "PLM_LINKED"})
-            call("update#mantle.product.ProductAssoc", {
-                productId: "PLM_LINKED",
-                toProductId: "PLM_UNUSED",
-                productAssocTypeEnumId: "PatEquivalent",
-                fromDate: since,
-                thruDate: since
+feature(
+    "an editor deletes a draft nothing uses with its own rows; a linked or ordered draft, a moved product and a reader are refused",
+    {
+        when() {
+            const reader = as("plm_reader", () => invoke(R + "delete#UnusedDraft", {productId: "PLM_UNUSED"}))
+            return as("plm_editor", () => {
+                const linked = invoke(R + "delete#UnusedDraft", {productId: "PLM_LINKED"})
+                const ordered = invoke(R + "delete#UnusedDraft", {productId: "PLM_ORDERED"})
+                call("update#mantle.product.ProductAssoc", {
+                    productId: "PLM_LINKED",
+                    toProductId: "PLM_UNUSED",
+                    productAssocTypeEnumId: "PatEquivalent",
+                    fromDate: since,
+                    thruDate: since
+                })
+                const stillLinked = invoke(R + "delete#UnusedDraft", {productId: "PLM_UNUSED"})
+                call("delete#mantle.product.ProductAssoc", {
+                    productId: "PLM_LINKED",
+                    toProductId: "PLM_UNUSED",
+                    productAssocTypeEnumId: "PatEquivalent",
+                    fromDate: since
+                })
+                const deleted = invoke(R + "delete#UnusedDraft", {productId: "PLM_UNUSED"})
+                const moved = invoke(R + "delete#UnusedDraft", {productId: "PLM_LIFE"})
+                return {
+                    reader,
+                    linked,
+                    ordered,
+                    orderedKept: one("mantle.product.Product", {productId: "PLM_ORDERED"}) != null,
+                    stillLinked,
+                    deleted,
+                    moved,
+                    product: one("mantle.product.Product", {productId: "PLM_UNUSED"}),
+                    dimensions: find("mantle.product.ProductUomDimension", {productId: "PLM_UNUSED"}).count()
+                }
             })
-            const stillLinked = invoke(R + "delete#UnusedDraft", {productId: "PLM_UNUSED"})
-            call("delete#mantle.product.ProductAssoc", {
-                productId: "PLM_LINKED",
-                toProductId: "PLM_UNUSED",
-                productAssocTypeEnumId: "PatEquivalent",
-                fromDate: since
-            })
-            const deleted = invoke(R + "delete#UnusedDraft", {productId: "PLM_UNUSED"})
-            const moved = invoke(R + "delete#UnusedDraft", {productId: "PLM_LIFE"})
-            return {
-                reader,
-                linked,
-                stillLinked,
-                deleted,
-                moved,
-                product: one("mantle.product.Product", {productId: "PLM_UNUSED"}),
-                dimensions: find("mantle.product.ProductUomDimension", {productId: "PLM_UNUSED"}).count()
-            }
-        })
-    },
-    then({reader, linked, stillLinked, deleted, moved, product, dimensions}) {
-        reader.error.includes("Catalog edit authority")
-        linked.error.includes("Remove product relationships")
-        stillLinked.error.includes("Remove product relationships")
-        deleted.error == ""
-        product == null
-        dimensions == 0
-        moved.error.includes("Only unused drafts")
+        },
+        then({reader, linked, ordered, orderedKept, stillLinked, deleted, moved, product, dimensions}) {
+            reader.error.includes("Catalog edit authority")
+            linked.error.includes("Remove product relationships")
+            ordered.error.includes("Product is used by mantle.order.OrderItem")
+            orderedKept == true
+            stillLinked.error.includes("Remove product relationships")
+            deleted.error == ""
+            product == null
+            dimensions == 0
+            moved.error.includes("Only unused drafts")
+        }
     }
-})
+)
 feature("an editor's product save keeps the signature and insurance requirements, and refuses an unknown signature value", {
     when() {
         return as("plm_editor", () => {
