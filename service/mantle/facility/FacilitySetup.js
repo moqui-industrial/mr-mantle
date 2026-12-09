@@ -140,7 +140,11 @@ function storeLocation(p) {
         denied("LOCATION_EXISTS", "Location " + locationSeqId + " already exists in " + facilityLabel(facility))
     if (existing && closed(existing)) denied("LOCATION_CLOSED", "Location " + locationSeqId + " is closed; reopen it first")
     // an edit form's stale guard: the version the caller read (mr-marble's Facility Locations)
-    if (existing && p.lastUpdatedStamp != null && ms(existing.lastUpdatedStamp) !== ms(p.lastUpdatedStamp))
+    if (
+        existing &&
+        ((p.lastUpdatedStamp == null && lib.personCall()) ||
+            (p.lastUpdatedStamp != null && ms(existing.lastUpdatedStamp) !== ms(p.lastUpdatedStamp)))
+    )
         denied("STALE_REVISION", "Location " + locationSeqId + " changed; reload before saving")
     if (!blank(p.locationTypeEnumId)) enumOf(p.locationTypeEnumId, "FacilityLocationType", "location type")
     if (!blank(p.storageTypeEnumId)) enumOf(p.storageTypeEnumId, "StorageType", "storage type")

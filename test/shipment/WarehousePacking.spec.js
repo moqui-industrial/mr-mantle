@@ -12,6 +12,8 @@ const org = "WPN_ORG",
     customer = "JoeDist"
 const find = (entity, conditions = {}) => ec.entity.find(entity).condition(conditions).disableAuthz()
 const one = (entity, conditions) => find(entity, conditions).one()
+// a box type's version as read, which a person's change posts back (store#ShipmentBoxType's stale guard)
+const boxStamp = shipmentBoxTypeId => one("mantle.shipment.ShipmentBoxType", {shipmentBoxTypeId})?.lastUpdatedStamp ?? null
 const rows = (entity, conditions) => Array.from(find(entity, conditions).list())
 const n = value => (value == null ? 0 : Number(String(value)))
 const since = "2000-01-01T00:00:00Z"
@@ -872,7 +874,11 @@ feature("box types, carrier codes and a facility's box types are kept by the fac
             isNew: "Y",
             description: "Dup"
         })
-        const badUnit = run("wpn_admin", PK + "store#ShipmentBoxType", {shipmentBoxTypeId: "WPN_BOX_L", weightUomId: "LEN_in"})
+        const badUnit = run("wpn_admin", PK + "store#ShipmentBoxType", {
+            shipmentBoxTypeId: "WPN_BOX_L",
+            weightUomId: "LEN_in",
+            lastUpdatedStamp: boxStamp("WPN_BOX_L")
+        })
         const code = run("wpn_admin", PK + "store#CarrierShipmentBoxType", {
             carrierPartyId: "WPN_CARRIER",
             shipmentBoxTypeId: "WPN_BOX_L",
@@ -906,7 +912,11 @@ feature("box types, carrier codes and a facility's box types are kept by the fac
             action: "create",
             shipmentBoxTypeId: "WPN_BOX_L"
         })
-        const retired = run("wpn_admin", PK + "store#ShipmentBoxType", {shipmentBoxTypeId: "WPN_BOX_L", retire: "Y"})
+        const retired = run("wpn_admin", PK + "store#ShipmentBoxType", {
+            shipmentBoxTypeId: "WPN_BOX_L",
+            retire: "Y",
+            lastUpdatedStamp: boxStamp("WPN_BOX_L")
+        })
         const afterRetire = run("wpn_packer", T + "edit#ShipmentPackage", {
             operationKey: key(),
             shipmentId,

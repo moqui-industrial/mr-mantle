@@ -43,8 +43,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="boxCapacity" type="BigDecimal"/>
             <parameter name="capacityUomId"/>
             <parameter name="retire"/>
-            <parameter name="lastUpdatedStamp" type="Timestamp"><description>A change's stale guard: the version the caller
-                read, refused when the type changed since (STALE_REVISION).</description></parameter>
+            <parameter name="lastUpdatedStamp" type="Timestamp"><description>A change's (or a retirement's) stale guard,
+                required of a person: the version the caller read, refused when the type changed since (STALE_REVISION).</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="shipmentBoxTypeId"/>
@@ -64,7 +64,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/Packing.js')
                     .requireBoxTypeOwned(shipmentBoxTypeId)</script>
             </if>
-            <if condition="existing &amp;&amp; lastUpdatedStamp != null &amp;&amp; Number(lastUpdatedStamp) != Number(existing.lastUpdatedStamp)">
+            <if condition="existing &amp;&amp; ((lastUpdatedStamp == null &amp;&amp; lib.personCall())
+                    || (lastUpdatedStamp != null &amp;&amp; Number(lastUpdatedStamp) != Number(existing.lastUpdatedStamp)))">
                 <return error="true" message="STALE_REVISION: Box type ${shipmentBoxTypeId} changed; reload before saving"/>
             </if>
             <if condition="!existing &amp;&amp; !(description &amp;&amp; String(description).trim())">
