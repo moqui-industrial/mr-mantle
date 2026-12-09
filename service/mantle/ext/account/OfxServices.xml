@@ -19,6 +19,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="ofxFile" type="FileItem"/>
         </in-parameters>
         <actions>
+            <!-- a person's call (a screen, REST) needs bank reconciliation in the bank account's organization (check#BankAccess
+                reconcile); a Mantle service calling it, and a job or a data load, check their own (EntityLib.js personCall) -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <service-call name="mantle.account.ReconciliationServices.check#BankAccess"
+                        in-map="{paymentMethodId:paymentMethodId, need:'reconcile'}"/>
+                <if condition="ec.message.hasError()"><return/></if>
+            </if>
             <if condition="ofxFile == null || ofxFile.size == 0">
                 <return error="true" message="No OFX file content uploaded"/></if>
             <set field="ofxString" from="ofxFile.getString('UTF-8')"/>
@@ -61,6 +68,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="ofxString" required="true" allow-html="any"/>
         </in-parameters>
         <actions>
+            <!-- a person's call (a screen, REST) needs bank reconciliation in the bank account's organization (check#BankAccess
+                reconcile); a Mantle service calling it, and a job or a data load, check their own (EntityLib.js personCall) -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <service-call name="mantle.account.ReconciliationServices.check#BankAccess"
+                        in-map="{paymentMethodId:paymentMethodId, need:'reconcile'}"/>
+                <if condition="ec.message.hasError()"><return/></if>
+            </if>
             <!-- A statement import: the bank account's organization in the caller's Accounting scope, with bank reconciliation authority
                 (check#BankAccess); a job or a system message's consume runs with authorization off (SEC-BAP-08) -->
             <if condition="!ec.artifactExecution.authzDisabled()">

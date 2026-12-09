@@ -813,3 +813,45 @@ feature("Match automatically takes a payment by reference only at its amount and
         exact == big
     }
 })
+
+// A person's bank line (typed, or a statement uploaded) needs bank reconciliation in the bank account's organization: a
+// party administrator (Marble's Setup: contacts, no bank authority) and another organization's banker are refused
+feature("a person adds a bank line or uploads a statement only with bank reconciliation in the bank's organization", {
+    when() {
+        const h = settlementFixtures()
+        const other = "SPEC_BANK_OTHER_ORG"
+        h.call("create#mantle.party.Party", {partyId: other, partyTypeEnumId: "PtyOrganization"})
+        h.call("create#mantle.party.Organization", {partyId: other, organizationName: "Spec bank other organization"})
+        h.call("create#mantle.party.PartyRole", {partyId: other, roleTypeId: "OrgInternal"})
+        const otherBanker = h.user({org: other}, "OBANKER", ["BANK_RECONCILE", "PAYMENT_VIEW", "PAYMENT_EDIT"])
+        const contacts = h.user(f, "CONTACTS", ["CONTACT_ADMIN", "PARTY_LOCATION_EDIT"])
+        const typed = fitId => ({
+            paymentMethodId: f.bankId,
+            fitId,
+            postedDate: f.timestamp,
+            transAmount: "12.00",
+            transType: "PMTT_CREDIT"
+        })
+        const as = (userId, name, p) => {
+            login(userId)
+            try {
+                return rejected(name, p)
+            } finally {
+                login("john.doe")
+            }
+        }
+        const bai = {paymentMethodId: f.bankId, baiString: "01,SPEC,SPEC,260101,0000,1,,,2/"}
+        return {
+            banker: as(f.users.banker, "create#PaymentMethodTrans", typed("PERSON-BANKER")),
+            contacts: as(contacts, "create#PaymentMethodTrans", typed("PERSON-CONTACTS")),
+            otherBanker: as(otherBanker, "create#PaymentMethodTrans", typed("PERSON-OTHER")),
+            contactsImport: as(contacts, "mantle.ext.account.BaiServices.import#BaiVersion2", bai),
+            lines: ["PERSON-CONTACTS", "PERSON-OTHER"].filter(fitId => line(f.bankId, fitId)).length
+        }
+    },
+    then({banker, contacts, otherBanker, contactsImport, lines}) {
+        banker == ""
+        contacts != "" && otherBanker != "" && contactsImport != ""
+        lines == 0
+    }
+})
