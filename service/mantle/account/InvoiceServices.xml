@@ -3437,7 +3437,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="invoiceId" required="true"/>
             <parameter name="organizationPartyId"/>
             <parameter name="action">
-                <description>finalize, approve, resume, cancel, receive or sent; else from statusId.</description></parameter>
+                <description>finalize, approve, resume, cancel, receive or sent; else from statusId. Also cancelWithPayments
+                    (an issued or applied invoice with its payments, a reason, and ACCOUNTING_POSTED_EDIT where a posting is
+                    reversed) and reinstate (a cancelled invoice back to its draft status, with a reason).</description></parameter>
             <parameter name="statusId"/>
             <parameter name="lastUpdatedStamp" type="Timestamp"/>
             <parameter name="sourceVersion"/>
