@@ -60,12 +60,13 @@ feature("two organizations, a Work group project with a member, and a group hold
             call("create#mantle.party.Organization", {partyId: orgId, organizationName: name})
             call("create#mantle.party.PartyRole", {partyId: orgId, roleTypeId: "OrgInternal"})
         }
-        // Mia on the project; Nate and Pat employees not on it, Nate holding the permissions; Olga of the other organization,
-        // holding them too
+        // Mia on the project; Nate, Pat and Quinn employees not on it, Nate and Quinn holding the permissions; Olga of the other
+        // organization, holding them too
         for (const [first, orgId] of [
             ["Mia", "WTA_ORG"],
             ["Nate", "WTA_ORG"],
             ["Pat", "WTA_ORG"],
+            ["Quinn", "WTA_ORG"],
             ["Olga", "WTA_ORG2"]
         ]) {
             const username = `wta.${first.toLowerCase()}`
@@ -111,9 +112,9 @@ feature("two organizations, a Work group project with a member, and a group hold
         for (const userPermissionId of ["PROJECT_VIEW_ALL", "PROJECT_MANAGE", "TIMESHEET_APPROVE", "TIME_ENTRY_RATE"])
             call("create#moqui.security.UserGroupPermission", {userGroupId: "WTA_MANAGERS", userPermissionId, fromDate: 0})
         call("create#moqui.security.UserGroup", {userGroupId: "WTA_CALLERS", description: "Spec work service callers"})
-        for (const first of ["Nate", "Olga"])
+        for (const first of ["Nate", "Quinn", "Olga"])
             call("create#moqui.security.UserGroupMember", {userGroupId: "WTA_MANAGERS", userId: users[first], fromDate: 0})
-        for (const first of ["Mia", "Nate", "Pat", "Olga"])
+        for (const first of ["Mia", "Nate", "Pat", "Quinn", "Olga"])
             call("create#moqui.security.UserGroupMember", {userGroupId: "WTA_CALLERS", userId: users[first], fromDate: 0})
         call("create#moqui.security.ArtifactGroup", {artifactGroupId: "WTA_SERVICES", description: "Spec work services"})
         call("create#moqui.security.ArtifactGroupMember", {
@@ -285,10 +286,20 @@ feature(
             const olga = errorOfAs("wta.olga", "mantle.work.TimesheetServices.stop#Timer", {timeEntryId})
             const patRead = read("Pat"),
                 nateRead = read("Nate")
+            // Quinn holds TIMESHEET_APPROVE, approves no week of Mia's: only under the policy any (SEC-BOS-97)
+            const quinnProject = canAct("Quinn")
+            call("create#mantle.party.PartySetting", {
+                partyId: "WTA_ORG",
+                partySettingTypeId: "ProjTimesheetPolicy",
+                settingValue: '{"ap":"any"}'
+            })
+            const quinnAny = canAct("Quinn")
             const nate = errorOfAs("wta.nate", "mantle.work.TimesheetServices.stop#Timer", {timeEntryId})
             const entry = ec.entity.find("mantle.work.time.TimeEntry").condition("timeEntryId", timeEntryId).one()
             return {
                 timeEntryId,
+                quinnProject,
+                quinnAny,
                 nateCan: canAct("Nate"),
                 patCan: canAct("Pat"),
                 olgaCan: canAct("Olga"),
@@ -300,8 +311,10 @@ feature(
                 entry
             }
         },
-        then({timeEntryId, nateCan, patCan, olgaCan, pat, olga, patRead, nateRead, nate, entry}) {
+        then({timeEntryId, quinnProject, quinnAny, nateCan, patCan, olgaCan, pat, olga, patRead, nateRead, nate, entry}) {
             timeEntryId != null
+            quinnProject == false
+            quinnAny == true
             nateCan == true
             patCan == false
             olgaCan == false
@@ -344,6 +357,42 @@ feature(
             patInvoice.includes("Only those who manage money see billing")
             // past the money and project checks: nothing to bill
             nateInvoice.includes("The project has no billable time to invoice")
+        }
+    }
+)
+
+feature(
+    "a task of no project: ADMIN and a holder of PROJECT_MANAGE of its organization change it; one of another organization and one without it are refused",
+    {
+        when() {
+            call("create#mantle.work.effort.WorkEffort", {
+                workEffortId: "WTA-LOOSE",
+                workEffortTypeEnumId: "WetTask",
+                workEffortName: "Loose task",
+                statusId: "WeInPlanning",
+                ownerPartyId: "WTA_ORG"
+            })
+            const pat = errorOfAs("wta.pat", "mantle.work.TaskServices.update#Task", {workEffortId: "WTA-LOOSE", priority: 2})
+            const olga = errorOfAs("wta.olga", "mantle.work.TaskServices.update#Task", {workEffortId: "WTA-LOOSE", priority: 2})
+            const nate = errorOfAs("wta.nate", "mantle.work.TaskServices.update#Task", {workEffortId: "WTA-LOOSE", priority: 3})
+            call("create#moqui.security.UserGroupMember", {userGroupId: "WTA_CALLERS", userId: "EX_JOHN_DOE", fromDate: 0})
+            login("john.doe")
+            ec.artifactExecution.enableAuthz()
+            let admin
+            try {
+                admin = errorOf("mantle.work.TaskServices.set#TaskStatus", {workEffortId: "WTA-LOOSE", statusId: "WeInProgress"})
+            } finally {
+                ec.artifactExecution.disableAuthz()
+            }
+            return {pat, olga, nate, admin, task: we("WTA-LOOSE")}
+        },
+        then({pat, olga, nate, admin, task}) {
+            pat.includes("You may not change task WTA-LOOSE")
+            olga.includes("You may not change task WTA-LOOSE")
+            nate == null
+            admin == null
+            task.priority == 3
+            task.statusId == "WeInProgress"
         }
     }
 )

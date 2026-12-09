@@ -20,7 +20,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Moved from IronStone's ironstone.commons.TaskServices (MR-Upgrade §6.14, mr-marble's plan), which calls it here.
             Whether the current user may see and change a task: found (a WetTask), visible (get#RecordLinkInfo with
             checkOnly), the user's current roles on it (not declined or unassigned), isOwner, isAssignee, isWatcher (the Watcher
-            role or a RecordFollower row) and canUpdate (owner or assignee; never in a closed project or for a production run's operation, F38, which is not found in Projects; a maintenance work order and its steps are not
+            role or a RecordFollower row) and canUpdate (owner or assignee; with app projects, of a task of no project also ADMIN, and a
+            holder of PROJECT_MANAGE when the task is of one of the user's organizations or of none; never in a closed project or for a production run's operation, F38, which is not found in Projects; a maintenance work order and its steps are not
             found at all, MANAGED_WORK naming the work order to open in Maintenance, impl-maintenance P3). need: check answers without an error, view adds
             "not available" when it is not found or not visible, update adds an error also when the user may not change it.</description>
         <in-parameters>
@@ -124,6 +125,21 @@ along with this software (see the LICENSE.md file). If not, see
                     .condition('recordEntityName', 'mantle.work.effort.WorkEffort').condition('recordId', workEffortId)
                     .condition('userId', ec.user.userId).count() > 0
             canUpdate = isOwner || isAssignee
+            // a task of no project, by the projects rule (Mantle's own checks, WorkAccess.js, and Marble): ADMIN, and a holder of
+            // PROJECT_MANAGE (never a client contact) when the task is of one of the user's organizations (its owner, an
+            // organization or a person of one) or of none, change it too (an app's full group, mr-marble plan/impl-projects.md);
+            // the commons rule (a person's own tasks, IronStone Commons) stays the owner's and the assignees'
+            if (app === 'projects' && !row.rootWorkEffortId && !canUpdate && ec.user.userId && !ec.user.hasPermission('PROJECT_CLIENT')) {
+                if (ec.user.isInGroup('ADMIN')) canUpdate = true
+                else if (ec.user.hasPermission('PROJECT_MANAGE')) {
+                    const orgsOf = (id) => id ? Array.from(ec.service.sync().name('mantle.party.PartyServices.get#PartyOrganizationInfo')
+                            .parameters({partyId: id}).disableAuthz().call()?.filterOrgIds || []) : []
+                    const owner = row.ownerPartyId ? ec.entity.find('mantle.party.Party').condition('partyId', row.ownerPartyId).disableAuthz().one() : null
+                    const taskOrgs = !owner ? [] : owner.partyTypeEnumId === 'PtyOrganization' ? [owner.partyId] : orgsOf(owner.partyId)
+                    const userOrgs = orgsOf(partyId)
+                    canUpdate = !taskOrgs.length || taskOrgs.some((id) => userOrgs.includes(id))
+                }
+            }
             if (app === 'projects' && row.rootWorkEffortId) {
                 if (!projectInfo) projectInfo = ec.service.sync().name('mantle.work.ProjectServices.get#VisibleProjectInfo').call() || {}
                 const clientRoles = ['Customer', 'CustomerBillTo', 'ClientManager', 'ClientBilling']

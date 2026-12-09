@@ -26,7 +26,7 @@ function requireChange(workEffortId) {
         ec.service
             .sync()
             .name("mantle.work.TaskServices.get#TaskAccess")
-            .parameters({workEffortId: row.workEffortId, need: "update", app: row.rootWorkEffortId ? "projects" : "commons"})
+            .parameters({workEffortId: row.workEffortId, need: "update", app: "projects"})
             .call()
     } else if (row.workEffortTypeEnumId === "WetProject") {
         ec.service

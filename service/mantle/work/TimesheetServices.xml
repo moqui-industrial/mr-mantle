@@ -1388,9 +1388,9 @@ const days = Array.from(dayList || []).map(String)
 
     <service verb="get" noun="TimerAccess" allow-remote="false">
         <description>Whether the user may read and stop another person's timer (get#Timer, stop#Timer): ADMIN, an approver of the
-            person's timesheet this week (get#TimesheetAccess isApprover), or a holder of TIMESHEET_APPROVE who works for the
-            organization whose timesheet policy is the person's, the person working for it too (get#AnyApproverScope, the scope of the
-            policy any, SEC-BOS-97, whatever the policy says). A person's own timer is always theirs. Never an error.</description>
+            person's timesheet this week (get#TimesheetAccess isApprover), or, when the person's timesheet policy's approvers are any, a
+            holder of TIMESHEET_APPROVE who works for the organization of that policy, the person working for it too
+            (get#AnyApproverScope, SEC-BOS-97). A person's own timer is always theirs. Never an error.</description>
         <in-parameters><parameter name="partyId" required="true"/></in-parameters>
         <out-parameters><parameter name="canAct" type="Boolean"/></out-parameters>
         <actions><script><![CDATA[
@@ -1402,8 +1402,10 @@ const days = Array.from(dayList || []).map(String)
             try {
                 if (ec.service.sync().name('mantle.work.TimesheetServices.get#TimesheetAccess').parameters({partyId: partyId}).call()?.isApprover) { canAct = true; return }
                 if (!ec.user.hasPermission('TIMESHEET_APPROVE')) return
-                const org = ec.service.sync().name('mantle.work.TimesheetServices.get#TimesheetPolicy').parameters({partyId: partyId}).call()?.organizationPartyId
-                if (!org) return
+                // only under the policy any, as get#TimesheetAccess and find#TimeEntries read it (SEC-BOS-97)
+                const policyOut = ec.service.sync().name('mantle.work.TimesheetServices.get#TimesheetPolicy').parameters({partyId: partyId}).call() || {}
+                const org = policyOut.organizationPartyId
+                if (!org || policyOut.policy?.approvers !== 'any') return
                 const scope = ec.service.sync().name('mantle.work.TimesheetServices.get#AnyApproverScope').parameters({organizationPartyId: org}).call() || {}
                 canAct = Array.from(scope.workerPartyIds || []).includes(partyId) && Array.from(scope.approverStaffPartyIds || []).includes(me)
             } finally {
