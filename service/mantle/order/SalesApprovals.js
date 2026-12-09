@@ -1346,6 +1346,9 @@ const operations = {
     preApproveWarnings,
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown sales approval operation " + op)
-        return operations[op](parameters || {})
+        // a quote reached here passes the generic order verbs' refusal (SalesQuoteGuard.js)
+        return ec.resource
+            .script("component://mr-mantle/service/mantle/order/SalesQuoteGuard.js")
+            .asQuoteModule(() => operations[op](parameters || {}))
     }
 })

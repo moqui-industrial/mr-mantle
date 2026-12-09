@@ -177,6 +177,9 @@ General Order Placement and eCommerce Usage
             <auto-parameters entity-name="mantle.order.OrderPart" include="nonpk"/>
         </in-parameters>
         <actions>
+            <!-- a sales quote not yet placed is its own verbs' (SalesQuoteGuard.js; MR Upgrade round 2) -->
+            <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusalOf(orderId)"/>
+            <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
             <entity-find-one entity-name="mantle.party.PartyRole" value-field="customerOrgRole">
                 <field-map field-name="partyId" from="customerPartyId"/><field-map field-name="roleTypeId" value="OrgInternal"/></entity-find-one>
             <if condition="customerOrgRole != null">
@@ -255,6 +258,9 @@ General Order Placement and eCommerce Usage
             <parameter name="orderItemSeqId" required="true"/>
         </out-parameters>
         <actions>
+            <!-- a sales quote not yet placed is its own verbs' (SalesQuoteGuard.js; MR Upgrade round 2) -->
+            <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusalOf(orderId)"/>
+            <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
             <set field="isProductItem" from="false"/>
             <if condition="productId">
                 <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
@@ -339,6 +345,9 @@ General Order Placement and eCommerce Usage
                 another is refused (REVISION_CHANGED).</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a sales quote not yet placed is its own verbs' (SalesQuoteGuard.js; MR Upgrade round 2) -->
+            <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusalOf(orderId)"/>
+            <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
             <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem" for-update="true"/>
             <if condition="orderItem == null"><return error="true" message="ORDER_ITEM_UNAVAILABLE: Order ${orderId} item ${orderItemSeqId} not found"/></if>
             <if condition="expectedOrderRevision != null">
@@ -531,6 +540,9 @@ General Order Placement and eCommerce Usage
     <service verb="delete" noun="OrderItem">
         <in-parameters><auto-parameters include="pk" required="true"/></in-parameters>
         <actions>
+            <!-- a sales quote not yet placed is its own verbs' (SalesQuoteGuard.js; MR Upgrade round 2) -->
+            <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusalOf(orderId)"/>
+            <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
             <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem"/>
             <if condition="orderItem == null"><return message="Order ${orderId} item ${orderItemSeqId} not found"/></if>
 
@@ -698,6 +710,9 @@ General Order Placement and eCommerce Usage
             <parameter name="orderItemSeqId" required="true"/>
         </out-parameters>
         <actions>
+            <!-- a sales quote not yet placed is its own verbs' (SalesQuoteGuard.js; MR Upgrade round 2) -->
+            <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusalOf(orderId)"/>
+            <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
             <if condition="quantity == null &amp;&amp; (addToQuantity || !updateExisting)"><set field="quantity" from="toDecimal(1)"/></if>
             <!-- handle explicit zero quantity -->
             <if condition="(quantity == null || toDecimal(quantity).compare(0) &lt;= 0) &amp;&amp; updateExisting">
@@ -2110,6 +2125,9 @@ General Order Placement and eCommerce Usage
         <in-parameters><parameter name="changeReason"/></in-parameters>
         <!-- Note: If using you need to Reject the Order use the reject#Order services. -->
         <actions>
+            <!-- a sales quote not yet placed is its own verbs' (SalesQuoteGuard.js; MR Upgrade round 2) -->
+            <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusalOf(orderId)"/>
+            <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
             <!-- does partial cancel if already partially shipped, and then set what is left as completed; otherwise does a full cancel -->
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader" for-update="true"/>
             <if condition="orderHeader == null"><return error="true" message="Order ${orderId} not found"/></if>
@@ -2155,6 +2173,9 @@ General Order Placement and eCommerce Usage
             <parameter name="orderPartSeqId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a sales quote not yet placed is its own verbs' (SalesQuoteGuard.js; MR Upgrade round 2) -->
+            <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusalOf(orderId)"/>
+            <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
             <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart" for-update="true"/>
             <if condition="orderPart == null"><return error="true" message="Order Part ${orderId}:${orderPartSeqId} not found"/></if>
             <if condition="orderPart.statusId == 'OrderCompleted'">

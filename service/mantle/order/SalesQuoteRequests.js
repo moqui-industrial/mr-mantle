@@ -1427,7 +1427,10 @@ const operations = {
 ;({
     execute: (op, parameters) => {
         if (!Object.hasOwn(operations, op)) throw new Error("Unknown sales quote request operation " + op)
-        return operations[op](parameters || {})
+        // a quote reached here passes the generic order verbs' refusal (SalesQuoteGuard.js)
+        return ec.resource
+            .script("component://mr-mantle/service/mantle/order/SalesQuoteGuard.js")
+            .asQuoteModule(() => operations[op](parameters || {}))
     },
     // for Warranty.js get (Customer Service's claim), never a service's parameters
     quotesOfRequest

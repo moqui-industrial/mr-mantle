@@ -1004,7 +1004,7 @@ function respondTo(quote, p, actor) {
         // approve#Order and its credit check (a credit hold makes the outcome held; F60)
         ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrders.js").approveAccepted(order.orderId)
     } else {
-        call("mantle.order.OrderServices.cancel#Order", {orderId: order.orderId})
+        asQuoteVerb(order.orderId, () => call("mantle.order.OrderServices.cancel#Order", {orderId: order.orderId}))
         endIssues(order, ends.declined, request.reason)
     }
     const after = one(ORDER, {orderId: order.orderId})
@@ -1048,7 +1048,9 @@ function withdrawQuote(p) {
     if (!reason) denied("REASON_REQUIRED", "Give the reason for withdrawing the quote")
     // the withdrawal is the cancel of a never-placed quote with no decline (StatusLabels.js quoteEnds), its reason the status
     // change's, whether or not an issue stood
-    call("mantle.order.OrderServices.cancel#Order", {orderId: order.orderId, changeReason: reason})
+    asQuoteVerb(order.orderId, () =>
+        call("mantle.order.OrderServices.cancel#Order", {orderId: order.orderId, changeReason: reason})
+    )
     const ended = endIssues(order, ends.withdrawn, reason)
     // P13: the customer's links end with the offer
     revokeLinks(order.orderId)
@@ -1315,7 +1317,10 @@ const operations = {
 ;({
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown sales quote issue operation " + op)
-        return operations[op](parameters || {})
+        // a quote reached here passes the generic order verbs' refusal (SalesQuoteGuard.js)
+        return ec.resource
+            .script("component://mr-mantle/service/mantle/order/SalesQuoteGuard.js")
+            .asQuoteModule(() => operations[op](parameters || {}))
     },
     // P13: what PASS Sales' customer services (SalesPortal.js) read and the one response lifecycle they call
     issuesOf,
