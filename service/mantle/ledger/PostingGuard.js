@@ -509,6 +509,18 @@ function refuseLocked(p) {
     const locked = postingLocks(tx, scopes(tx, rows(E, {acctgTransId: tx.acctgTransId})), true, calendarDay(tx, {}, true))
     if (locked.findings.length) throw new Error(locked.findings[0].code + ": " + locked.findings.map(r => r.message).join("; "))
 }
+// The posted-ledger tools need ACCOUNTING_POSTED_EDIT (mr-marble's MR-Upgrade D12): un-post, re-post, force post, edit a posted
+// transaction, move an entry and delete a transaction, when a person asks for one, from a screen, a REST call or a script, so
+// with no other service under the tool's own on the artifact stack. Mantle's services that un-post, delete or re-post as part
+// of their own work (an invoice adjustment's re-post, a maintenance issue's return, the reversal of an unposted draft) call it
+// from their own service and need nothing more: their rules are theirs.
+function requirePostedEdit(operation) {
+    const services = Array.from(ec.artifactExecution.getStackArray() || []).filter(frame => frame.typeEnumId === "AT_SERVICE")
+    if (services.length > 1 || ec.user.hasPermission("ACCOUNTING_POSTED_EDIT")) return
+    ec.resource
+        .script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+        .denied("PERMISSION_DENIED", operation + " needs posted ledger edit authority (ACCOUNTING_POSTED_EDIT)")
+}
 function completed(acctgTransId) {
     const tx = one(T, {acctgTransId})
     if (!tx || preference(tx.organizationPartyId).postingGuardEnabled !== "Y" || tx.isPosted !== "Y") return
@@ -535,6 +547,7 @@ function completed(acctgTransId) {
     validate,
     refuseLocked,
     check,
+    requirePostedEdit,
     completed,
     fiscal,
     scopes,
