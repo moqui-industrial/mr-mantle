@@ -309,7 +309,10 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="create" noun="Task">
-        <description>Create a Task in a Project. Its parent, when given, is a task (PARENT_NOT_TASK).</description>
+        <description>Create a Task in a Project. Its parent, when given, is a task (PARENT_NOT_TASK). Called by a person (not
+            through another Mantle service), by either rule (WorkAccess.js requireCreate): the projects rule (in a project one
+            who works in it; of no project ADMIN or PROJECT_MANAGE in its owner's organization) or BOSS Commons' (a task the
+            user owns or is assigned, in a project the user sees).</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
             <parameter name="rootWorkEffortId"><description>The ID of the Project</description></parameter>
@@ -336,6 +339,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="workEffortId"/>
         </out-parameters>
         <actions>
+            <!-- who may create it (WorkAccess.js requireCreate: the projects rule or Commons'; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireCreate(context)"><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <!-- no task added to managed work (a process whose policy guards execution, a work order's tree; impl-people P7 review) -->

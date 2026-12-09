@@ -396,3 +396,32 @@ feature(
         }
     }
 )
+
+feature("a new task and a task's parties by either rule: the projects rule or the owner's and assignees' (Commons)", {
+    when() {
+        const T = "mantle.work.TaskServices.create#Task",
+            A = "mantle.work.WorkEffortServices.add#WorkEffortParty"
+        const made = (username, params) => as(username, () => call(T, params).workEffortId)
+        const patInProject = errorOfAs("wta.pat", T, {rootWorkEffortId: "WTAWG", workEffortName: "Not my project"})
+        const miaTask = made("wta.mia", {rootWorkEffortId: "WTAWG", workEffortId: "WTAWG-9", workEffortName: "Member's task"})
+        const patOwn = made("wta.pat", {workEffortName: "Pat's own"})
+        const patForMia = errorOfAs("wta.pat", T, {workEffortName: "For Mia", ownerPartyId: parties.Mia})
+        const nateForMia = made("wta.nate", {workEffortName: "Managed for Mia", ownerPartyId: parties.Mia})
+        const olgaForMia = errorOfAs("wta.olga", T, {workEffortName: "Other organization", ownerPartyId: parties.Mia})
+        const patAdds = errorOfAs("wta.pat", A, {workEffortId: "WTAWG-1", partyId: parties.Quinn, roleTypeId: "Assignee"})
+        const patOwnAdds = errorOfAs("wta.pat", A, {workEffortId: patOwn, partyId: parties.Quinn, roleTypeId: "Assignee"})
+        const miaAdds = errorOfAs("wta.mia", A, {workEffortId: "WTAWG-1", partyId: parties.Pat, roleTypeId: "Assignee"})
+        return {patInProject, miaTask, patOwn, patForMia, nateForMia, olgaForMia, patAdds, patOwnAdds, miaAdds}
+    },
+    then({patInProject, miaTask, patOwn, patForMia, nateForMia, olgaForMia, patAdds, patOwnAdds, miaAdds}) {
+        patInProject.includes("PERMISSION_DENIED")
+        miaTask == "WTAWG-9"
+        we(patOwn).ownerPartyId == parties.Pat
+        patForMia.includes("PERMISSION_DENIED")
+        we(nateForMia).ownerPartyId == parties.Mia
+        olgaForMia.includes("PERMISSION_DENIED")
+        patAdds.includes("You may not change task WTAWG-1")
+        patOwnAdds == null
+        miaAdds == null
+    }
+})
