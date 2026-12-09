@@ -384,6 +384,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentPackageSeqId"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_PACK and the shipment in a facility of the user's organizations
+                (ShipmentRecords.js); Mantle's own callers beneath pass -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonPack(shipmentId)</script>
             <entity-find-one entity-name="mantle.shipment.ShipmentItem" value-field="shipmentItem">
                 <field-map field-name="shipmentId"/><field-map field-name="productId"/></entity-find-one>
             <entity-find entity-name="mantle.shipment.ShipmentPackageContent" list="packageContentList">
@@ -1205,6 +1208,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="quantityRemaining" type="BigDecimal"/>
         </out-parameters>
         <actions>
+            <!-- a person's call (a screen, REST, an app's service): SHIPMENT_PACK and a shipment of a facility of the user's
+                organizations (ShipmentRecords.js requirePersonPack); Mantle's own callers beneath pass -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonPack(shipmentId)</script>
             <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
             <if condition="!(['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly'].includes(product.productTypeEnumId))">
                 <return message="Not packing Product ${productId}, type ${product.type?.description || product.productTypeEnumId} is not a physical product type"/></if>
@@ -1240,6 +1246,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="forceAddToPackage" type="Boolean" default="true"><description>Add to new package if no shipmentPackageSeqId specified</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_PACK and the source line's shipment of a facility of the user's organizations
+                (ShipmentRecords.js requirePersonPackSource); pack#ShipmentProduct and Mantle's other callers beneath pass -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonPackSource(shipmentItemSourceId)</script>
             <entity-find-one entity-name="mantle.shipment.ShipmentItemSource" value-field="shipmentItemSource"/>
             <if condition="shipmentItemSource == null"><return error="true" message="Could not find ShipmentItemSource with ID ${shipmentItemSourceId}"/></if>
 
@@ -1412,6 +1421,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="forceAddToPackage" type="Boolean" default="true"><description>Add to new package if no shipmentPackageSeqId specified</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_PACK and the shipment in a facility of the user's organizations
+                (ShipmentRecords.js); Mantle's own callers beneath pass -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonPack(shipmentId)</script>
             <!-- if Product is a Pick Assembly (productTypeEnumId=PtPickAssembly)
                 - is the assetReservation for a component Product of a PA Product on the Shipment?
                 - if no Pick Assembly purpose WorkEffort (WepPickAssembly) for ShipmentItem create one
@@ -1626,6 +1638,9 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="assetReservationId"/></out-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_PACK and the issuance's shipment in a facility of the user's organizations
+                (ShipmentRecords.js); Mantle's own callers beneath pass -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonPackIssuance(assetIssuanceId)</script>
             <entity-find-one entity-name="mantle.product.issuance.AssetIssuance" value-field="assetIssuance"/>
             <set field="shipmentId" from="assetIssuance.shipmentId"/>
             <if condition="!shipmentId"><return error="true" message="Cannot unpack issuance ${assetIssuanceId}, not on a shipment"/></if>

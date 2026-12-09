@@ -1,7 +1,7 @@
-// A shipment's header writes of Marble's Shipment Detail (mr-marble plan/MR-Upgrade.md §11 Stock and shipping): its
-// schedule (schedule#Shipment) and its other parties (store#ShipmentParty). The shipment is one of a facility of the
-// user's organizations (its first origin, else its last destination, as unship#Shipment reads it); the user holds one of
-// the warehouse permissions of a shipment's work. CC0 plus patent grant.
+// A shipment's header writes of Marble's Shipment Detail (mr-marble plan/MR-Upgrade.md §11 Stock and shipping): its schedule
+// (schedule#Shipment) and its other parties (store#ShipmentParty), and a person's pack#ShipmentProduct. The shipment is one
+// of a facility of the user's organizations (its first origin, else its last destination, as unship#Shipment reads it); the
+// user holds one of the warehouse permissions of a shipment's work. CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const {find, one, rows, call, denied, ms} = lib
@@ -50,4 +50,29 @@ function storeParty(p) {
     if (!existing) call("create#mantle.shipment.ShipmentParty", key)
     return {removed: false, alreadyAdded: !!existing}
 }
-;({schedule, storeParty})
+// pack#ShipmentProduct's check for a person's call (a screen, REST, an app's service; EntityLib.personCall): the warehouse
+// pack permission (SHIPMENT_PACK) and a shipment of a facility of the user's organizations; Mantle's own callers beneath
+// (pack#ShipmentProductScan, the warehouse and production services) pass.
+function requirePersonPack(shipmentId) {
+    if (!lib.personCall()) return
+    posting.requirePermission("SHIPMENT_PACK")
+    shipmentOf(shipmentId, false)
+}
+// pack#ShipmentItemSource's check for a person's call: requirePersonPack for the shipment of the source line (a line not
+// found is refused as not available)
+function requirePersonPackSource(shipmentItemSourceId) {
+    if (!lib.personCall()) return
+    const source = blank(shipmentItemSourceId) ? null : one("mantle.shipment.ShipmentItemSource", {shipmentItemSourceId})
+    if (!source) denied("RECORD_UNAVAILABLE", "Shipment line " + (shipmentItemSourceId || "") + " is not available")
+    requirePersonPack(source.shipmentId)
+}
+// unpack#ShipmentItemIssuance's check for a person's call: requirePersonPack for the shipment the issuance was packed on (an
+// issuance not found, or of no shipment, is refused as not available)
+function requirePersonPackIssuance(assetIssuanceId) {
+    if (!lib.personCall()) return
+    const issuance = blank(assetIssuanceId) ? null : one("mantle.product.issuance.AssetIssuance", {assetIssuanceId})
+    if (!issuance || blank(issuance.shipmentId))
+        denied("RECORD_UNAVAILABLE", "Issuance " + (assetIssuanceId || "") + " is not available")
+    requirePersonPack(issuance.shipmentId)
+}
+;({schedule, storeParty, requirePersonPack, requirePersonPackSource, requirePersonPackIssuance})
