@@ -113,6 +113,13 @@
     <moqui.security.UserPermission userPermissionId="METHOD_COST_APPROVE" description="Method cost approve"/>
     <moqui.security.UserPermission userPermissionId="STOCK_POLICY_PLAN" description="Stock policy plan"/>
     <moqui.security.UserPermission userPermissionId="STOCK_POLICY_MANAGE" description="Stock policy manage"/>
+    <!-- taking a shipment's status back, Shipped to Packed or Delivered to Shipped
+        (mantle.shipment.WarehouseTaskServices.unship#Shipment): Marble ERP's Un-Ship and Un-deliver. Not held with
+        SHIPMENT_SHIP, as it undoes a dispatch the carrier and the customer may already know of; ADMIN's, and an
+        application's full-access group's. Seed, so a database made before it gets ADMIN's grant with the check. -->
+    <moqui.security.UserPermission userPermissionId="SHIPMENT_UNSHIP"
+            description="Shipment un-ship: take a shipped shipment back to packed, or a delivered one back to shipped"/>
+    <moqui.security.UserGroupPermission userGroupId="ADMIN" userPermissionId="SHIPMENT_UNSHIP" fromDate="0"/>
     <moqui.security.UserPermission userPermissionId="PRICE_VIEW" description="Price view"/>
     <moqui.security.UserPermission userPermissionId="PRICE_EDIT" description="Price edit"/>
     <moqui.security.UserPermission userPermissionId="SUPPLIER_PRICE_VIEW" description="Supplier price view"/>

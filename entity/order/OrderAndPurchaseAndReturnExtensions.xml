@@ -182,8 +182,9 @@ along with this software (see the LICENSE.md file). If not, see
             price resolver selected for the line when it was priced (the basis a manual price or free line overrides); empty when
             no price was available.</description></field>
         <field name="priceSource" type="text-short"><description>Where the line's unit price came from: product-price,
-            price-list or list-price-fallback (the resolver's), manual (the rep's entered price) or free (an authorized free
-            line).</description></field>
+            price-list or list-price-fallback (the resolver's), manual (a person's entered price) or free (an authorized free
+            line); a service that sets a price of its own names it (store-price, supplier-quote, award, external;
+            update#OrderItem).</description></field>
         <field name="priceOverrideReason" type="text-medium" enable-audit-log="update"><description>Why the entered price or
             free line replaces the calculated one.</description></field>
         <field name="priceOverrideUserId" type="id" enable-audit-log="update"><description>Who entered the price or free line.</description></field>

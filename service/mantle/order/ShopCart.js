@@ -267,7 +267,8 @@ function reprice(shop, cart) {
             lib.call("mantle.order.OrderServices.update#OrderItem", {
                 orderId: line.orderId,
                 orderItemSeqId: line.orderItemSeqId,
-                unitAmount: offer.unit
+                unitAmount: offer.unit,
+                priceSource: "store-price"
             })
     })
     return missing
@@ -515,7 +516,8 @@ function updateCartItem(p) {
             orderId: line.orderId,
             orderItemSeqId: line.orderItemSeqId,
             quantity,
-            unitAmount: offer.available ? offer.unit : line.unitAmount
+            unitAmount: offer.available ? offer.unit : line.unitAmount,
+            priceSource: "store-price"
         })
     }
     touch(cart)
