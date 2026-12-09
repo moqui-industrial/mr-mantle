@@ -4,7 +4,8 @@
 // invoiced less every return not cancelled); the authorization over approve#Return (the return shipment, no credit,
 // responseImmediate N unless the policy and the settlement authority allow it, the RMA stored, the decision, a retry, a stale
 // revision); an exception approved through the topic's handler at the message's revision (none and stale refused); a remainder
-// closed; a cancel before any effect cancelling the return shipment (F22) and refused after receipt; the RMA link's record kind.
+// closed; a cancel before any effect cancelling the return shipment (F22) and refused after receipt; the RMA link's record kind;
+// a return's header changed at its revision within its organization (update#ReturnHeader).
 // Standalone: spec-local organization, customer, stock and users, artifact authorization disabled (the rules are the services'
 // own checks). Run: ./moq test mr-mantle --spec ReturnPolicies
 const helper = () => ec.resource.script("component://mr-mantle/test/ledger/AccountingReceivablesFixtures.js")
@@ -420,8 +421,13 @@ feature("an exception: the reason the policy does not allow, approved through th
             recordId: submitted.returnId,
             message: {sourceRevision: submitted.sourceRevision}
         })
-        ec.entity.find("mantle.request.support.ServicePolicy").condition({servicePolicyId: prefix + "_SP"}).disableAuthz().deleteAll()
-        ec.entity.find("moqui.security.UserGroupPermission")
+        ec.entity
+            .find("mantle.request.support.ServicePolicy")
+            .condition({servicePolicyId: prefix + "_SP"})
+            .disableAuthz()
+            .deleteAll()
+        ec.entity
+            .find("moqui.security.UserGroupPermission")
             .condition({userGroupId: users.agent, userPermissionId: "RETURN_EXCEPTION_APPROVE"})
             .disableAuthz()
             .deleteAll()
@@ -522,5 +528,60 @@ feature("the RMA link's record kind, and the RMA print", {
         code(draftPrint) == "RETURN_NOT_AUTHORIZED"
         found.returnRows.some(row => row.returnId == ids.authorizedReturn)
         found.amountsWithheld == true
+    }
+})
+
+feature("a return's header changes at its revision within its organization: stale, foreign and closed changes refused", {
+    when() {
+        login("john.doe")
+        const header = returnId => one("mantle.order.return.ReturnHeader", {returnId})
+        const returnId = svc("mantle.order.ReturnServices.create#Return", {
+            vendorPartyId: org,
+            customerPartyId: customer,
+            facilityId: facility
+        }).returnId
+        // the customer's shipping address, the organization's own, and another organization's warehouse
+        for (const [partyId, contactMechId] of [
+            [customer, prefix + "_CUST_ADDR"],
+            [org, prefix + "_ORG_ADDR"]
+        ]) {
+            svc("create#mantle.party.contact.ContactMech", {contactMechId, contactMechTypeEnumId: "CmtPostalAddress"})
+            svc("create#mantle.party.contact.PostalAddress", {contactMechId, address1: "1 Return St", city: "Springfield"})
+            svc("create#mantle.party.contact.PartyContactMech", {
+                partyId,
+                contactMechId,
+                contactMechPurposeId: "PostalShippingDest",
+                fromDate: 0
+            })
+        }
+        party(prefix + "_OTHER", "Return policy other organization", "OrgInternal")
+        svc("create#mantle.facility.Facility", {
+            facilityId: prefix + "_OTHER_WH",
+            facilityTypeEnumId: "FcTpWarehouse",
+            ownerPartyId: prefix + "_OTHER"
+        })
+        const U = "mantle.order.ReturnServices.update#ReturnHeader"
+        const shown = String(Number(header(returnId).lastUpdatedStamp))
+        const change = {returnId, postalContactMechId: prefix + "_CUST_ADDR", customerReference: "JQ-HDR-1"}
+        const nonHolder = run(users.manager, U, Object.assign({lastUpdatedStamp: shown}, change))
+        const changed = run(users.authorizer, U, Object.assign({lastUpdatedStamp: shown}, change))
+        const after = header(returnId)
+        const stale = run(users.authorizer, U, {returnId, lastUpdatedStamp: shown, shipmentMethodEnumId: "ShMthGround"})
+        const foreignFacility = run(users.authorizer, U, {returnId, facilityId: prefix + "_OTHER_WH"})
+        const foreignAddress = run(users.authorizer, U, {returnId, postalContactMechId: prefix + "_ORG_ADDR"})
+        const closed = run(users.authorizer, U, {returnId: ids.exceptionReturn, customerReference: "late"})
+        return {nonHolder, changed, after, stale, foreignFacility, foreignAddress, closed}
+    },
+    then({nonHolder, changed, after, stale, foreignFacility, foreignAddress, closed}) {
+        code(nonHolder) == "PERMISSION_DENIED"
+        changed.error == ""
+        changed.changed == true
+        after.postalContactMechId == prefix + "_CUST_ADDR"
+        after.customerReference == "JQ-HDR-1"
+        after.facilityId == facility
+        code(stale) == "STALE_REVISION"
+        code(foreignFacility) == "FACILITY_UNAVAILABLE"
+        code(foreignAddress) == "CONTACT_UNAVAILABLE"
+        code(closed) == "RETURN_CLOSED"
     }
 })
