@@ -66,13 +66,22 @@ function user(partyId, permissions) {
         fromDate: since
     })
 }
-function shipment(shipmentId, statusId, owner = org) {
-    call("create#mantle.shipment.Shipment", {shipmentId, shipmentTypeEnumId: "ShpTpSales", statusId, fromPartyId: owner})
-    call("create#mantle.shipment.ShipmentRouteSegment", {
+// a sales shipment from the owner's facility, or an incoming one (a purchase receipt) to it
+function shipment(shipmentId, statusId, owner = org, shipmentTypeEnumId = "ShpTpSales") {
+    const incoming = shipmentTypeEnumId === "ShpTpPurchase"
+    call("create#mantle.shipment.Shipment", {
         shipmentId,
-        shipmentRouteSegmentSeqId: "01",
-        originFacilityId: owner + "_FAC"
+        shipmentTypeEnumId,
+        statusId,
+        [incoming ? "toPartyId" : "fromPartyId"]: owner
     })
+    call(
+        "create#mantle.shipment.ShipmentRouteSegment",
+        Object.assign(
+            {shipmentId, shipmentRouteSegmentSeqId: "01"},
+            incoming ? {destinationFacilityId: owner + "_FAC"} : {originFacilityId: owner + "_FAC"}
+        )
+    )
 }
 
 spec({
@@ -87,23 +96,79 @@ spec({
         shipment("WUS_DELIVERED", "ShipDelivered")
         shipment("WUS_PACKED", "ShipPacked")
         shipment("WUS_OTHERS", "ShipShipped", other)
+        shipment("WUS_IN_SHIPPED", "ShipShipped", org, "ShpTpPurchase")
+        shipment("WUS_IN_DELIVERED", "ShipDelivered", org, "ShpTpPurchase")
+        shipment("WUS_IN_OTHERS", "ShipShipped", other, "ShpTpPurchase")
+        // the shipped sales shipment's invoice, which an un-ship leaves as it is
+        call("create#mantle.account.invoice.Invoice", {
+            invoiceId: "WUS_INV",
+            invoiceTypeEnumId: "InvoiceSales",
+            fromPartyId: org,
+            toPartyId: other,
+            statusId: "InvoiceFinalized",
+            invoiceDate: ec.user.nowTimestamp
+        })
+        call("create#mantle.shipment.ShipmentItem", {shipmentId: "WUS_SHIPPED", productId: "DEMO_1_1", quantity: 1})
+        call("create#mantle.shipment.ShipmentItemSource", {
+            shipmentItemSourceId: "WUS_SIS",
+            shipmentId: "WUS_SHIPPED",
+            productId: "DEMO_1_1",
+            quantity: 1,
+            invoiceId: "WUS_INV"
+        })
     }
 })
 
-feature("a holder takes a shipped shipment back to packed with a reason, and a retry answers the first", {
+feature("a holder takes a shipped shipment back to packed with a reason, its invoice untouched; it ships again", {
     when() {
         const noReason = unship("wus_supervisor", {operationKey: "wus-1", shipmentId: "WUS_SHIPPED"})
         const first = unship("wus_supervisor", {operationKey: "wus-2", shipmentId: "WUS_SHIPPED", reason: "Truck missed"})
         const again = unship("wus_supervisor", {operationKey: "wus-2", shipmentId: "WUS_SHIPPED", reason: "Truck missed"})
-        return {noReason, first, again, status: statusOf("WUS_SHIPPED")}
+        const status = statusOf("WUS_SHIPPED")
+        const invoice = ec.entity.find("mantle.account.invoice.Invoice").condition("invoiceId", "WUS_INV").disableAuthz().one()
+        const source = ec.entity
+            .find("mantle.shipment.ShipmentItemSource")
+            .condition("shipmentItemSourceId", "WUS_SIS")
+            .disableAuthz()
+            .one()
+        // shipped again by the status flow, as Mantle's ship#Shipment does
+        call("update#mantle.shipment.Shipment", {shipmentId: "WUS_SHIPPED", statusId: "ShipShipped"})
+        return {
+            noReason,
+            first,
+            again,
+            status,
+            invoiceStatus: invoice.statusId,
+            sourceInvoice: source.invoiceId,
+            reshipped: statusOf("WUS_SHIPPED")
+        }
     },
-    then({noReason, first, again, status}) {
+    then({noReason, first, again, status, invoiceStatus, sourceInvoice, reshipped}) {
         noReason.error.includes("REASON_REQUIRED")
         first.error == ""
         first.result.resultCode == "UNSHIPPED"
         first.result.reason == "Truck missed"
         again.result.alreadyApplied == true
         status == "ShipPacked"
+        invoiceStatus == "InvoiceFinalized"
+        sourceInvoice == "WUS_INV"
+        reshipped == "ShipShipped"
+    }
+})
+
+feature("an incoming shipment un-ships at its destination; its delivery, and another organization's, are refused", {
+    when() {
+        const shipped = unship("wus_supervisor", {operationKey: "wus-7", shipmentId: "WUS_IN_SHIPPED", reason: "Not dispatched"})
+        const delivered = unship("wus_supervisor", {operationKey: "wus-8", shipmentId: "WUS_IN_DELIVERED", reason: "x"})
+        const others = unship("wus_supervisor", {operationKey: "wus-9", shipmentId: "WUS_IN_OTHERS", reason: "x"})
+        return {shipped, delivered, others, inStatus: statusOf("WUS_IN_SHIPPED"), deliveredStatus: statusOf("WUS_IN_DELIVERED")}
+    },
+    then({shipped, delivered, others, inStatus, deliveredStatus}) {
+        shipped.error == ""
+        inStatus == "ShipPacked"
+        delivered.error.includes("DELIVERY_FINAL")
+        deliveredStatus == "ShipDelivered"
+        others.error.includes("RECORD_UNAVAILABLE")
     }
 })
 

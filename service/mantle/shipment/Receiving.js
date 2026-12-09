@@ -19,8 +19,9 @@ const SHIPMENT = "mantle.shipment.Shipment",
     SOURCE = "mantle.shipment.ShipmentItemSource",
     RECEIPT = "mantle.product.receipt.AssetReceipt",
     PRODUCT = "mantle.product.Product"
-// the shipments a purchase receipt is open in: one per part (ensure#PurchaseReceipt), still received into
-const openReceiptStatuses = ["ShipInput", "ShipScheduled"]
+// the shipments a purchase receipt is open in: one per part (ensure#PurchaseReceipt), still received into, the supplier's
+// dispatch (Shipped) included, so a dispatched receipt is not opened a second time
+const openReceiptStatuses = ["ShipInput", "ShipScheduled", "ShipShipped"]
 const receivingStatuses = ["ShipInput", "ShipScheduled", "ShipShipped"]
 const stockProductTypes = ["PtAsset", "PtPickAssembly"]
 const zero = () => toDecimal(0)
@@ -44,7 +45,7 @@ function purchasePart(userScope, orderId, orderPartSeqId, statuses = ["OrderAppr
         denied("ORDER_NOT_OPEN", "Order " + orderId + " is not approved, or is already complete")
     return part
 }
-// The open purchase receipt of a part (a ShpTpPurchase shipment in Input or Scheduled holding a source of one of its
+// The open purchase receipt of a part (a ShpTpPurchase shipment in Input, Scheduled or Shipped holding a source of one of its
 // lines), other than excludeShipmentId; the oldest when there are several.
 function openReceipt(orderId, orderPartSeqId, excludeShipmentId) {
     const itemIds = rows("mantle.order.OrderItem", {orderId, orderPartSeqId}).map(item => item.orderItemSeqId)

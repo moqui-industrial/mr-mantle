@@ -1383,7 +1383,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ===== receiving (impl-warehouse P7, design-warehouse §4): the receipt entry points, on StockPosting.js's steps and
         Receiving.js's receipt steps ===== -->
     <service verb="ensure" noun="PurchaseReceipt" allow-remote="false">
-        <description>The one open receipt of a purchase order part: the part's ShpTpPurchase shipment in Input or Scheduled
+        <description>The one open receipt of a purchase order part: the part's ShpTpPurchase shipment in Input, Scheduled or
+            Shipped (the supplier's dispatch)
             (resultCode EXISTING), or a new one through mantle.shipment.ShipmentServices.create#OrderPartShipment to the
             facility (CREATED), its sources in the product's stock unit (create#OrderPartShipment converts a line in
             another unit, OrderServices.get#OrderItemStockFactor). EXISTING answers that receipt's own facility.
@@ -3280,7 +3281,9 @@ along with this software (see the LICENSE.md file). If not, see
             and the shipment ships or is delivered again through the usual services. A retry with the same operation key
             answers the first. Requires SHIPMENT_UNSHIP (PERMISSION_DENIED); refuses a shipment outside the user's
             facilities (its origin, else its destination: RECORD_UNAVAILABLE), one neither shipped nor delivered
-            (NOT_SHIPPED) and no reason (REASON_REQUIRED).</description>
+            (NOT_SHIPPED), the delivery of an incoming shipment, a return either way or a shipment with a billed receipt,
+            whose stock or bill the delivery made (DELIVERY_FINAL), and no reason (REASON_REQUIRED). Shipping it again
+            sends the store's Shipped email and the EDI ship notice again.</description>
         <in-parameters>
             <parameter name="operationKey" required="true"/>
             <parameter name="shipmentId" required="true"/>
@@ -3321,6 +3324,20 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!backTo">
                 <return error="true" message="NOT_SHIPPED: Shipment ${shipmentId} is ${shipment.statusId}; only a shipped or a
                         delivered shipment goes back a step"/>
+            </if>
+            <!-- a delivery that received stock or billed is final: an incoming shipment, a return either way, and any
+                shipment whose receipts are billed -->
+            <if condition="shipment.statusId == 'ShipDelivered'">
+                <entity-find-one entity-name="moqui.basic.Enumeration" value-field="shipmentType" cache="true">
+                    <field-map field-name="enumId" from="shipment.shipmentTypeEnumId"/></entity-find-one>
+                <set field="receivedType" from="['ShpTpIncoming', 'ShpTpSalesReturn', 'ShpTpPurchaseReturn'].includes(shipment.shipmentTypeEnumId)
+                        || shipmentType?.parentEnumId == 'ShpTpIncoming'"/>
+                <entity-find-count entity-name="mantle.product.receipt.AssetReceipt" count-field="billedReceipts" disable-authz="true">
+                    <econdition field-name="shipmentId"/><econdition field-name="invoiceId" operator="is-not-null"/></entity-find-count>
+                <if condition="receivedType || billedReceipts &gt; 0">
+                    <return error="true" message="DELIVERY_FINAL: Shipment ${shipmentId} is a ${receivedType ? 'receipt or a return'
+                            : 'billed receipt'}; its delivery is not taken back"/>
+                </if>
             </if>
             <if condition="!(reason || '').trim()">
                 <return error="true" message="REASON_REQUIRED: Give the reason the shipment goes back a step"/>
