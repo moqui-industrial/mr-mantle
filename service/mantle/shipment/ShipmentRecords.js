@@ -1,5 +1,5 @@
 // A shipment's header writes of Marble's Shipment Detail (mr-marble plan/MR-Upgrade.md §11 Stock and shipping): its schedule
-// (schedule#Shipment) and its other parties (store#ShipmentParty), and a person's pack#ShipmentProduct. The shipment is one
+// (schedule#Shipment) and its other parties (store#ShipmentParty), and a person's pack#ShipmentProduct and cancel#Shipment. The shipment is one
 // of a facility of the user's organizations (its first origin, else its last destination, as unship#Shipment reads it); the
 // user holds one of the warehouse permissions of a shipment's work. CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -75,4 +75,14 @@ function requirePersonPackIssuance(assetIssuanceId) {
         denied("RECORD_UNAVAILABLE", "Issuance " + (assetIssuanceId || "") + " is not available")
     requirePersonPack(issuance.shipmentId)
 }
-;({schedule, storeParty, requirePersonPack, requirePersonPackSource, requirePersonPackIssuance})
+// cancel#Shipment's check for a person's call: one of the warehouse permissions of a shipment's work and a shipment of a
+// facility of the user's organizations; a shipped one also SHIPMENT_UNSHIP, since cancelling it un-ships it (its packing
+// undone, its stock back, its invoices cancelled), which unship#Shipment keeps for that permission. Mantle's own callers
+// beneath (an order's or a return's cancel, receiving) pass.
+function requirePersonCancel(shipmentId) {
+    if (!lib.personCall()) return
+    posting.requirePermission(WORK)
+    const shipment = shipmentOf(shipmentId, false)
+    if (shipment.statusId === "ShipShipped") posting.requirePermission("SHIPMENT_UNSHIP")
+}
+;({schedule, storeParty, requirePersonPack, requirePersonPackSource, requirePersonPackIssuance, requirePersonCancel})
