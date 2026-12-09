@@ -2,7 +2,8 @@
 // Detail's in-row pack): the warehouse pack permission (SHIPMENT_PACK) and a shipment leaving a facility of the user's
 // organizations; Mantle's own callers beneath it pass (EntityLib.personCall). A packer of the organization passes the guard (a
 // service product then packs nothing, with a message), a user without SHIPMENT_PACK and another organization's packer are
-// refused; pack#ShipmentItemSource of a source line the same.
+// refused; pack#ShipmentItemSource of a source line the same, and another organization's packer is refused
+// pack#ShipmentAssemblyComponent, unpack#ShipmentItemIssuance (by the issuance's shipment) and add#ItemToPackage.
 const org = "PSG_ORG",
     other = "PSG_OTHER"
 const since = "2000-01-01T00:00:00Z"
@@ -107,6 +108,25 @@ spec({
             quantity: 1,
             quantityNotHandled: 1
         })
+        call("create#mantle.product.asset.Asset", {
+            assetId: "PSG_ASSET",
+            assetTypeEnumId: "AstTpInventory",
+            statusId: "AstAvailable",
+            productId: "PSG_SERVICE",
+            ownerPartyId: org,
+            facilityId: org + "_FAC",
+            hasQuantity: "Y",
+            quantityOnHandTotal: 0,
+            availableToPromiseTotal: 0
+        })
+        call("create#mantle.product.issuance.AssetIssuance", {
+            assetIssuanceId: "PSG_ISS",
+            assetId: "PSG_ASSET",
+            shipmentId: "PSG_SHIP",
+            productId: "PSG_SERVICE",
+            quantity: 1,
+            issuedDate: ec.user.nowTimestamp
+        })
     }
 })
 
@@ -140,3 +160,41 @@ feature("pack#ShipmentItemSource refuses one without SHIPMENT_PACK and another o
         missing.includes("RECORD_UNAVAILABLE")
     }
 })
+
+// the Items tab's other packing posts: each refused to another organization's packer, nothing changed
+feature(
+    "pack#ShipmentAssemblyComponent, unpack#ShipmentItemIssuance and add#ItemToPackage refuse another organization's packer",
+    {
+        when() {
+            return {
+                assembly: pack("psg_other_packer", "pack#ShipmentAssemblyComponent", {
+                    shipmentId: "PSG_SHIP",
+                    productId: "PSG_SERVICE",
+                    quantity: 1
+                }),
+                unpack: pack("psg_other_packer", "unpack#ShipmentItemIssuance", {assetIssuanceId: "PSG_ISS"}),
+                addToPackage: pack("psg_other_packer", "add#ItemToPackage", {
+                    shipmentId: "PSG_SHIP",
+                    productId: "PSG_SERVICE",
+                    quantity: 1
+                }),
+                issued: ec.entity
+                    .find("mantle.product.issuance.AssetIssuance")
+                    .condition("assetIssuanceId", "PSG_ISS")
+                    .disableAuthz()
+                    .one().quantity,
+                packages: ec.entity
+                    .find("mantle.shipment.ShipmentPackage")
+                    .condition("shipmentId", "PSG_SHIP")
+                    .disableAuthz()
+                    .count()
+            }
+        },
+        then({assembly, unpack, addToPackage, issued, packages}) {
+            assembly.includes("RECORD_UNAVAILABLE")
+            unpack.includes("RECORD_UNAVAILABLE")
+            addToPackage.includes("RECORD_UNAVAILABLE")
+            Number(String(issued)) == 1 && packages == 0
+        }
+    }
+)

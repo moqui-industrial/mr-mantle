@@ -66,4 +66,13 @@ function requirePersonPackSource(shipmentItemSourceId) {
     if (!source) denied("RECORD_UNAVAILABLE", "Shipment line " + (shipmentItemSourceId || "") + " is not available")
     requirePersonPack(source.shipmentId)
 }
-;({schedule, storeParty, requirePersonPack, requirePersonPackSource})
+// unpack#ShipmentItemIssuance's check for a person's call: requirePersonPack for the shipment the issuance was packed on (an
+// issuance not found, or of no shipment, is refused as not available)
+function requirePersonPackIssuance(assetIssuanceId) {
+    if (!lib.personCall()) return
+    const issuance = blank(assetIssuanceId) ? null : one("mantle.product.issuance.AssetIssuance", {assetIssuanceId})
+    if (!issuance || blank(issuance.shipmentId))
+        denied("RECORD_UNAVAILABLE", "Issuance " + (assetIssuanceId || "") + " is not available")
+    requirePersonPack(issuance.shipmentId)
+}
+;({schedule, storeParty, requirePersonPack, requirePersonPackSource, requirePersonPackIssuance})
