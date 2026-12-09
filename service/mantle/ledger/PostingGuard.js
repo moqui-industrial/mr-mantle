@@ -510,13 +510,15 @@ function refuseLocked(p) {
     if (locked.findings.length) throw new Error(locked.findings[0].code + ": " + locked.findings.map(r => r.message).join("; "))
 }
 // The posted-ledger tools need ACCOUNTING_POSTED_EDIT (mr-marble's MR-Upgrade D12): un-post, re-post, force post, edit a posted
-// transaction, move an entry and delete a transaction, when a person asks for one, from a screen, a REST call or a script, so
-// with no other service under the tool's own on the artifact stack. Mantle's services that un-post, delete or re-post as part
-// of their own work (an invoice adjustment's re-post, a maintenance issue's return, the reversal of an unposted draft) call it
-// from their own service and need nothing more: their rules are theirs.
+// transaction and move an entry, when a person asks for one: from a screen, a REST call, a script, or a service of an app or an
+// agent that wraps the tool. Only a Mantle service (mantle.*) beneath the tool's own frame on the artifact stack makes the call
+// Mantle's own work, which needs nothing more: an invoice adjustment's re-post, an asset re-post, a maintenance issue's return
+// un-post and delete as their rules say. Deleting a transaction is not a tool: delete#AcctgTrans refuses a posted one itself.
 function requirePostedEdit(operation) {
-    const services = Array.from(ec.artifactExecution.getStackArray() || []).filter(frame => frame.typeEnumId === "AT_SERVICE")
-    if (services.length > 1 || ec.user.hasPermission("ACCOUNTING_POSTED_EDIT")) return
+    const beneath = Array.from(ec.artifactExecution.getStackArray() || [])
+        .filter(frame => frame.typeEnumId === "AT_SERVICE")
+        .slice(1)
+    if (beneath.some(frame => String(frame.name).startsWith("mantle.")) || ec.user.hasPermission("ACCOUNTING_POSTED_EDIT")) return
     ec.resource
         .script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
         .denied("PERMISSION_DENIED", operation + " needs posted ledger edit authority (ACCOUNTING_POSTED_EDIT)")

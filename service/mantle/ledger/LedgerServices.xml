@@ -461,7 +461,6 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="acctgTransId" required="true"/>
         </in-parameters>
         <actions>
-            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePostedEdit('Deleting a transaction')</script>
             <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="acctgTrans" for-update="true"/>
             <if condition="acctgTrans.isPosted == 'Y'">
                 <return error="true" message="Not deleting transaction ${acctgTransId}, transaction is posted"/>
