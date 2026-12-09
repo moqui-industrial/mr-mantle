@@ -299,11 +299,19 @@ function batch(p) {
         : null
     if (old?.isPosted === "Y") throw new Error("Posted batches are read only")
     if (old) lib.revision(old, p.lastUpdatedStamp)
-    return call("mantle.ledger.LedgerServices." + (old ? "update#GlJournal" : "create#GlJournal"), {
-        glJournalId: old?.glJournalId,
-        organizationPartyId: s.organizationPartyId,
-        glJournalName: p.glJournalName
-    })
+    // the batch's type, a GlJournalType (kept when not given)
+    const glJournalTypeEnumId = p.glJournalTypeEnumId ? String(p.glJournalTypeEnumId) : null
+    if (glJournalTypeEnumId && one("moqui.basic.Enumeration", {enumId: glJournalTypeEnumId})?.enumTypeId !== "GlJournalType")
+        lib.denied("JOURNAL_TYPE_INVALID", "Choose a journal type")
+    // the error journal is the organization's setup's (AccountingSetup), never a batch a person makes
+    if (glJournalTypeEnumId === "GLJRNL_ERROR") lib.denied("JOURNAL_TYPE_INVALID", "The error journal is not a batch")
+    return call(
+        "mantle.ledger.LedgerServices." + (old ? "update#GlJournal" : "create#GlJournal"),
+        Object.assign(
+            {glJournalId: old?.glJournalId, organizationPartyId: s.organizationPartyId, glJournalName: p.glJournalName},
+            glJournalTypeEnumId ? {glJournalTypeEnumId} : {}
+        )
+    )
 }
 function validateBatch(p) {
     const s = lib.organization(p, "glPost")
@@ -468,10 +476,12 @@ function postBatch(p) {
         previewId: reviewed.previewId,
         resultJson: JSON.stringify(results)
     })
+    // the batch is posted with its last entry (the entity's own update: update#GlJournal leaves isPosted out)
     if (complete && journal)
-        call("mantle.ledger.LedgerServices.update#GlJournal", {
+        call("update#mantle.ledger.transaction.GlJournal", {
             glJournalId: journal.glJournalId,
-            isPosted: "Y"
+            isPosted: "Y",
+            postedDate: ec.user.nowTimestamp
         })
     return {results, complete}
 }

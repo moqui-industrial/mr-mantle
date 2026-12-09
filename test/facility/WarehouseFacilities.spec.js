@@ -6,6 +6,9 @@
 const F = "mantle.facility.FacilityServices."
 const find = (entity, conditions = {}) => ec.entity.find(entity).condition(conditions).disableAuthz()
 const one = (entity, conditions) => find(entity, conditions).one()
+// a location's version as read, which a person's change posts back (store#FacilityLocation's stale guard)
+const locationStamp = (facilityId, locationSeqId) =>
+    one("mantle.facility.FacilityLocation", {facilityId, locationSeqId})?.lastUpdatedStamp ?? null
 const since = "2000-01-01T00:00:00Z"
 
 function as(username, action) {
@@ -284,7 +287,12 @@ feature("locations keep capacity and pick sequence, and each location type's ass
                 sequenceNum: 10
             })
             const duplicate = invoke(F + "store#FacilityLocation", {facilityId: "WHF_FAC", isNew: true, locationSeqId: "A011"})
-            const negative = invoke(F + "store#FacilityLocation", {facilityId: "WHF_FAC", locationSeqId: "A011", capacity: -1})
+            const negative = invoke(F + "store#FacilityLocation", {
+                facilityId: "WHF_FAC",
+                locationSeqId: "A011",
+                capacity: -1,
+                lastUpdatedStamp: locationStamp("WHF_FAC", "A011")
+            })
             const dock = invoke(F + "store#FacilityLocation", {
                 facilityId: "WHF_FAC",
                 isNew: true,
@@ -574,7 +582,12 @@ feature("FACILITY_ALL_ORGANIZATIONS works in another organization's facility, an
     when() {
         return as("whf_all", () => ({
             renamed: invoke(F + "store#Facility", {facilityId: "WHF_OTHER_FAC", facilityName: "Other, renamed"}),
-            location: invoke(F + "store#FacilityLocation", {facilityId: "WHF_OTHER_FAC", locationSeqId: "X1", capacity: 4}),
+            location: invoke(F + "store#FacilityLocation", {
+                facilityId: "WHF_OTHER_FAC",
+                locationSeqId: "X1",
+                capacity: 4,
+                lastUpdatedStamp: locationStamp("WHF_OTHER_FAC", "X1")
+            }),
             noReason: invoke(F + "store#Facility", {facilityId: "WHF_OTHER_FAC", ownerPartyId: "WHF_ORG"}),
             withReason: invoke(F + "store#Facility", {
                 facilityId: "WHF_OTHER_FAC",

@@ -240,13 +240,21 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="noReconcile" noun="PaymentMethodTrans">
         <description>Mark a bank line as not to be reconciled, with the reason why. Refuses a line a finished statement
-            session cleared.</description>
+            session cleared. Called by a person, it needs BANK_RECONCILE in the bank account's organization
+            (check#BankAccess reconcile).</description>
         <in-parameters>
             <parameter name="paymentMethodId" required="true"/>
             <parameter name="fitId" required="true"/>
             <parameter name="noReconcileReason"/>
         </in-parameters>
         <actions>
+            <!-- a person's call (a screen, REST): bank reconciliation in the bank account's organization (check#BankAccess
+                reconcile); Mantle's own callers (a payment's cancel) and a call with no user check their own -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <service-call name="mantle.account.ReconciliationServices.check#BankAccess"
+                        in-map="{paymentMethodId:paymentMethodId, need:'reconcile'}"/>
+                <if condition="ec.message.hasError()"><return/></if>
+            </if>
             <entity-find-one entity-name="mantle.account.method.PaymentMethodTrans" value-field="bankAccountTrans"
                     for-update="true"/>
             <service-call name="mantle.account.ReconciliationServices.check#BankLineOpen"
@@ -527,12 +535,20 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="unreconcile" noun="PaymentMethodTrans">
         <description>Remove the reconciliation of a PaymentMethodTrans record: its payment, deposit receipts or ledger
             entry are not reconciled again, and a no-reconcile mark is cleared. Refuses a line a finished statement session
-            cleared.</description>
+            cleared. Called by a person, it needs BANK_RECONCILE in the bank account's organization (check#BankAccess
+            reconcile); Mantle's own callers (clear#PaymentTrans) check their own.</description>
         <in-parameters>
             <parameter name="paymentMethodId" required="true"/>
             <parameter name="fitId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's call (a screen, REST): bank reconciliation in the bank account's organization (check#BankAccess
+                reconcile); Mantle's own callers (a payment's cancel) and a call with no user check their own -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <service-call name="mantle.account.ReconciliationServices.check#BankAccess"
+                        in-map="{paymentMethodId:paymentMethodId, need:'reconcile'}"/>
+                <if condition="ec.message.hasError()"><return/></if>
+            </if>
             <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod"/>
             <entity-find-one entity-name="mantle.account.method.PaymentMethodTrans" value-field="bankAccountTrans" for-update="true"/>
             <service-call name="mantle.account.ReconciliationServices.check#BankLineOpen"

@@ -32,6 +32,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="carrierServiceCode"/>
             <parameter name="scaCode"/>
             <parameter name="remove"/>
+            <parameter name="lastUpdatedStamp" type="Timestamp"><description>A change's stale guard, required of a person (a
+                removal needs none): the version the caller read, refused when the method changed since (STALE_REVISION).</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="resultCode"/>
@@ -75,6 +77,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="resultCode" value="REMOVED"/>
                 <return/>
             </if>
+            <if condition="existing != null &amp;&amp; ((lastUpdatedStamp == null
+                    &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
+                    || (lastUpdatedStamp != null &amp;&amp; Number(lastUpdatedStamp) != Number(existing.lastUpdatedStamp)))">
+                <return error="true" message="STALE_REVISION: The method changed; reload before saving"/></if>
             <set field="values" from="{carrierPartyId:carrierPartyId, shipmentMethodEnumId:shipmentMethodEnumId,
                     description:description ?? existing?.description, sequenceNum:sequenceNum ?? existing?.sequenceNum,
                     gatewayServiceCode:gatewayServiceCode ?? existing?.gatewayServiceCode,

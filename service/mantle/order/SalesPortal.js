@@ -836,7 +836,10 @@ const internalOperations = new Set(["appReadiness"])
         if (!operations[op]) fail("NotFound", "Unknown sales portal operation")
         const wasDisabled = ec.artifactExecution.disableAuthz()
         try {
-            return operations[op](input || {})
+            // a quote reached here passes the generic order verbs' refusal (SalesQuoteGuard.js)
+            return ec.resource
+                .script("component://mr-mantle/service/mantle/order/SalesQuoteGuard.js")
+                .asQuoteModule(() => operations[op](input || {}))
         } catch (error) {
             if (internalOperations.has(op)) throw error
             refused(error)

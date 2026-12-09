@@ -448,6 +448,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="sequenceNum"/>
             <parameter name="storageTypeEnumId"><description>What the location stores (StorageType); empty for
                 any product without one (P9).</description></parameter>
+            <parameter name="lastUpdatedStamp" type="Timestamp"><description>A change's stale guard, required of a person (a
+                screen, REST): the version the caller read, refused when the location changed since (STALE_REVISION).</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="facilityId"/>

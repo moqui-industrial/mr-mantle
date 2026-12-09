@@ -100,6 +100,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="toFacilityId"><description>Given only to refuse another facility.</description></parameter>
             <parameter name="reason"/>
             <parameter name="workEffortId"/>
+            <parameter name="checkSource" type="Boolean" default="false"><description>With fromLocationSeqId and
+                fromContainerId (each empty for none): the place the caller planned to move from; an asset no longer there
+                is refused (SOURCE_MOVED) unless this is a retry, which answers the first move (move#ProductStock's
+                plan).</description></parameter>
+            <parameter name="fromLocationSeqId"/>
+            <parameter name="fromContainerId"/>
             <parameter name="assetReservationId"><description>A reservation on the asset that moves with the quantity (a
                 pick-face move of reserved stock, PickLocationMoves; impl-warehouse P11); another asset's is
                 RECORD_UNAVAILABLE.</description></parameter>
@@ -135,6 +141,11 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <set field="result" from="posting.settled(begun.op)"/>
             <if condition="result"><return/></if>
+            <!-- a planned move from a place: the asset is still there (SOURCE_MOVED) -->
+            <if condition="checkSource &amp;&amp; ((asset.locationSeqId || null) != (fromLocationSeqId || null)
+                    || (asset.containerId || null) != (fromContainerId || null))">
+                <return error="true" message="SOURCE_MOVED: Asset ${assetId} is no longer where the move was planned from (${fromContainerId || fromLocationSeqId || 'no location'})"/>
+            </if>
             <!-- 3. the destination: the same facility, one owner in a container, open, and the status it gives -->
             <set field="target" from="posting.destination(userScope, asset.facilityId, {toLocationSeqId: toLocationSeqId,
                     toContainerId: toContainerId, toFacilityId: toFacilityId, ownerPartyId: asset.ownerPartyId})"/>
@@ -161,6 +172,42 @@ along with this software (see the LICENSE.md file). If not, see
                         toContainerId: target.containerId, fromStatusId: asset.statusId, statusId: statusAfter,
                         reservationsChecked: reservationsChecked, warnings: warnings, reason: reason || null,
                         workEffortId: workEffortId || null, assetReservationId: assetReservationId || null})"/>
+        </actions>
+    </service>
+    <service verb="move" noun="ProductStock" allow-remote="false">
+        <description>Move a quantity of a product from a location (fromLocationSeqId), a container (fromContainerId) or no
+            location of a facility to a location or a container, through move#Stock an asset at a time, the assets with most
+            available first, each under "operationKey/assetId" in its own transaction (ProductMoves.js). The plan (each asset
+            and its quantity) is fixed at the first run and kept under the operation key before any move, so a retry moves by
+            the same plan and each move answers its first result: the quantity moves once. A different request under the key
+            is OPERATION_KEY_CONFLICT. Requires STOCK_MOVE (PERMISSION_DENIED); refuses a facility outside the user's
+            (RECORD_UNAVAILABLE), no quantity (QUANTITY_INVALID), no destination (DESTINATION_REQUIRED) and no stock there
+            (NO_STOCK). An asset that cannot move is named with its reason in results.</description>
+        <in-parameters>
+            <parameter name="operationKey" required="true"/>
+            <parameter name="facilityId" required="true"/>
+            <parameter name="productId" required="true"/>
+            <parameter name="quantity" type="BigDecimal" required="true"/>
+            <parameter name="fromLocationSeqId"/>
+            <parameter name="fromContainerId"/>
+            <parameter name="assetPoolId"/>
+            <parameter name="lotId"/>
+            <parameter name="toLocationSeqId"/>
+            <parameter name="toContainerId"/>
+            <parameter name="reason"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="plan" type="List"><description>Each assetId and its quantity</description></parameter>
+            <parameter name="shortQuantity"><description>What the stock there did not cover</description></parameter>
+            <parameter name="results" type="List"><description>Per asset: key (the assetId), ok, resultCode and result, or
+                reasonCode and message</description></parameter>
+            <parameter name="movedCount" type="Integer"/>
+            <parameter name="failedCount" type="Integer"/>
+            <parameter name="alreadyApplied" type="Boolean"/>
+        </out-parameters>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/shipment/ProductMoves.js')
+                .moveProduct(context))</script>
         </actions>
     </service>
     <service verb="relocate" noun="Assets" allow-remote="false">
@@ -3391,6 +3438,40 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/Shipping.js')
                     .execute('shipReadiness', context)"/>
             <script>for (const field of Object.keys(answer)) context[field] = answer[field]</script>
+        </actions>
+    </service>
+    <service verb="schedule" noun="Shipment" allow-remote="false">
+        <description>A shipment from Input to Scheduled (Marble's Shipment Detail), at its lastUpdatedStamp (required;
+            STALE_REVISION). Requires one of SHIPMENT_PICK, SHIPMENT_PACK, SHIPMENT_SHIP or STOCK_RECEIVE (PERMISSION_DENIED);
+            refuses a shipment of a facility outside the user's (RECORD_UNAVAILABLE) and one not in Input (STATUS_FLOW).</description>
+        <in-parameters>
+            <parameter name="shipmentId" required="true"/>
+            <parameter name="lastUpdatedStamp" type="Timestamp" required="true"/>
+        </in-parameters>
+        <out-parameters><parameter name="statusId"/></out-parameters>
+        <actions>
+            <set field="statusId" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js')
+                    .schedule(context).statusId"/>
+        </actions>
+    </service>
+    <service verb="store" noun="ShipmentParty" allow-remote="false">
+        <description>A party in a role on a shipment (once), or with remove Y taken off it (Marble's Shipment Detail). Requires
+            one of SHIPMENT_PICK, SHIPMENT_PACK, SHIPMENT_SHIP or STOCK_RECEIVE; refuses a shipment of a facility outside the
+            user's (RECORD_UNAVAILABLE), a party or role that does not exist (PARTY_UNAVAILABLE, ROLE_INVALID) and a removal
+            of a row that is not there (PARTY_ROLE_UNAVAILABLE).</description>
+        <in-parameters>
+            <parameter name="shipmentId" required="true"/>
+            <parameter name="partyId" required="true"/>
+            <parameter name="roleTypeId" required="true"/>
+            <parameter name="remove"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="removed" type="Boolean"/>
+            <parameter name="alreadyAdded" type="Boolean"/>
+        </out-parameters>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js')
+                .storeParty(context))</script>
         </actions>
     </service>
     <service verb="unship" noun="Shipment" allow-remote="false">

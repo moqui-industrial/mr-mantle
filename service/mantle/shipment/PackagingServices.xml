@@ -37,7 +37,14 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="weightUomId"/>
             <parameter name="boxWeight" type="BigDecimal"/>
             <parameter name="maxWeight" type="BigDecimal"/>
+            <parameter name="pseudoId"/>
+            <parameter name="gatewayBoxId"/>
+            <parameter name="defaultGrossWeight" type="BigDecimal"/>
+            <parameter name="boxCapacity" type="BigDecimal"/>
+            <parameter name="capacityUomId"/>
             <parameter name="retire"/>
+            <parameter name="lastUpdatedStamp" type="Timestamp"><description>A change's (or a retirement's) stale guard,
+                required of a person: the version the caller read, refused when the type changed since (STALE_REVISION).</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="shipmentBoxTypeId"/>
@@ -57,10 +64,14 @@ along with this software (see the LICENSE.md file). If not, see
                 <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/Packing.js')
                     .requireBoxTypeOwned(shipmentBoxTypeId)</script>
             </if>
+            <if condition="existing &amp;&amp; ((lastUpdatedStamp == null &amp;&amp; lib.personCall())
+                    || (lastUpdatedStamp != null &amp;&amp; Number(lastUpdatedStamp) != Number(existing.lastUpdatedStamp)))">
+                <return error="true" message="STALE_REVISION: Box type ${shipmentBoxTypeId} changed; reload before saving"/>
+            </if>
             <if condition="!existing &amp;&amp; !(description &amp;&amp; String(description).trim())">
                 <return error="true" message="DESCRIPTION_REQUIRED: Describe the box type"/>
             </if>
-            <if condition="[boxLength, boxWidth, boxHeight, boxWeight, maxWeight]
+            <if condition="[boxLength, boxWidth, boxHeight, boxWeight, maxWeight, defaultGrossWeight, boxCapacity]
                     .some(value =&gt; value != null &amp;&amp; toDecimal(value).compare(0) &lt; 0)">
                 <return error="true" message="VALUE_INVALID: Dimensions and weights are not below zero"/>
             </if>
@@ -76,7 +87,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="values" from="Object.fromEntries([['description', description ? String(description).trim() : null],
                     ['dimensionUomId', dimensionUomId], ['boxLength', boxLength], ['boxWidth', boxWidth],
                     ['boxHeight', boxHeight], ['weightUomId', weightUomId], ['boxWeight', boxWeight],
-                    ['maxWeight', maxWeight]].filter(entry =&gt; entry[1] != null &amp;&amp; entry[1] !== ''))"/>
+                    ['maxWeight', maxWeight], ['pseudoId', pseudoId], ['gatewayBoxId', gatewayBoxId],
+                    ['defaultGrossWeight', defaultGrossWeight], ['boxCapacity', boxCapacity], ['capacityUomId', capacityUomId]]
+                    .filter(entry =&gt; entry[1] != null &amp;&amp; entry[1] !== ''))"/>
             <if condition="retire == 'Y'"><set field="values.thruDate" from="existing?.thruDate || ec.user.nowTimestamp"/></if>
             <if condition="retire == 'N'"><set field="values.thruDate" from="null"/></if>
             <if condition="existing"><then>

@@ -1276,6 +1276,39 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <service verb="cancel" noun="PaymentWithInvoices" allow-remote="false">
+        <description>The guarded form of cancel#PaymentAndInvoices (the payment's side of change#InvoiceState's
+            cancelWithPayments; InvoiceWorkflow.js): each invoice the payment is applied to or made for (forInvoiceId) is
+            cancelled with its payments through cancelWithPayments at its current revision, so each is checked as that
+            action is (the side's edit permission, the period of its date, ACCOUNTING_POSTED_EDIT where a posting is
+            reversed); a payment that pays no open invoice is cancelled, or voided once authorized or delivered
+            (ACCOUNTING_POSTED_EDIT when it is posted). Needs payment edit authority in the payment's organization, its
+            current lastUpdatedStamp (STALE_REVISION) and a reason (REASON_REQUIRED); refuses a payment that is not
+            proposed, promised, authorized or delivered (PAYMENT_STATE_INVALID). The same operationKey and request answers
+            the first result.</description>
+        <in-parameters>
+            <parameter name="paymentId" required="true"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="lastUpdatedStamp" type="Timestamp"/>
+            <parameter name="changeReason"/>
+            <parameter name="operationKey"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="paymentId"/>
+            <parameter name="statusId"/>
+            <parameter name="invoiceIds" type="List"/>
+            <parameter name="lastUpdatedStamp" type="Timestamp"/>
+            <parameter name="alreadyApplied" type="Boolean"/>
+        </out-parameters>
+        <actions>
+            <set field="workflow" value="component://mr-mantle/service/mantle/account/InvoiceWorkflow.js"/>
+            <set field="cancelled" from="ec.resource.script(workflow).execute('cancelPaymentWithInvoices', context)"/>
+            <set field="statusId" from="cancelled.statusId"/>
+            <set field="invoiceIds" from="cancelled.invoiceIds"/>
+            <set field="lastUpdatedStamp" from="cancelled.lastUpdatedStamp"/>
+            <set field="alreadyApplied" from="!!cancelled.alreadyApplied"/>
+        </actions>
+    </service>
     <service verb="void" noun="Payment">
         <description>Set to Void status if not already in Cancelled, Void or Declined. Un-apply from
             invoice if applied. May be called directly or through SECA rule on any of these statuses.</description>

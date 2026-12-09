@@ -51,7 +51,9 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.account.InvoiceServices.get#InvoiceTotal" in-map="{invoiceId:invoiceId}" out-map="context"/>
 
             <set field="editableStatusIds" from="['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived']"/>
-            <set field="invoiceEditable" from="editableStatusIds.includes(invoice.statusId)"/>
+            <!-- a draft with no posting that stands (a posted invoice is corrected with a linked credit) -->
+            <set field="invoiceEditable" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js')
+                .execute('editable', {invoiceId:invoiceId, statusId:invoice.statusId})"/>
             <set field="recordPaymentStatusIds" from="['InvoiceInProcess', 'InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked', 'InvoiceWriteOff', 'InvoiceReceived', 'InvoiceApproved']"/>
             <set field="canRecordPayments" from="recordPaymentStatusIds.includes(invoice.statusId) &amp;&amp; toDecimal(unpaidTotal ?? 0).compare(0) > 0"/>
 
@@ -753,7 +755,11 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="Invoice">
-        <description>Used to update all Invoice fields except statusId.</description>
+        <description>Used to update all Invoice fields except statusId, of a draft invoice with no posting that stands
+            (INVOICE_POSTED). Called by a person (a screen, REST), it needs the side's edit permission in an organization the
+            user works in (InvoiceWorkflow.js legacyEdit, as store#InvoiceDraft); a Mantle service calling it checks its own.
+            A lastUpdatedStamp given is the stale guard, as change#InvoiceState's: the version the caller read, refused when
+            the invoice changed since (STALE_REVISION).</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <auto-parameters entity-name="mantle.account.invoice.Invoice" include="nonpk">
@@ -765,9 +771,14 @@ along with this software (see the LICENSE.md file). If not, see
                 <exclude field-name="approvedSourceVersion"/>
                 <exclude field-name="isSelfApproved"/>
             </auto-parameters>
+            <parameter name="lastUpdatedStamp" type="Timestamp"/>
+            <parameter name="organizationPartyId"><description>The organization the user works for, of the invoice's two</description></parameter>
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
+            <if condition="invoice == null"><return error="true" message="INVOICE_UNAVAILABLE: Invoice ${invoiceId} not found"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('legacyEdit',
+                {invoiceId:invoiceId, organizationPartyId:organizationPartyId, lastUpdatedStamp:lastUpdatedStamp})</script>
             <if condition="!(['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived'].includes(invoice.statusId))">
                 <return error="true" message="Invoice ${invoiceId} is not in a status that allows change"/></if>
 
@@ -788,7 +799,9 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="InvoiceClosed">
-        <description>For finalized/etc invoices update certain fields</description>
+        <description>For finalized/etc invoices update certain fields (dates, term, references, description, message: those
+            an issued invoice may change). Called by a person, the side's edit permission in the user's organization, as
+            update#Invoice. A lastUpdatedStamp given is the stale guard, as update#Invoice's (STALE_REVISION).</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="dueDate" type="Timestamp"/>
@@ -799,8 +812,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="otherPartyOrderId"/>
             <parameter name="description"/>
             <parameter name="lastUpdatedStamp" type="Timestamp"/>
+            <parameter name="organizationPartyId"/>
         </in-parameters>
         <actions>
+            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
+            <if condition="invoice == null"><return error="true" message="INVOICE_UNAVAILABLE: Invoice ${invoiceId} not found"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('legacyEdit',
+                {invoiceId:invoiceId, organizationPartyId:organizationPartyId, lastUpdatedStamp:lastUpdatedStamp, closed:true})</script>
             <service-call name="update#mantle.account.invoice.Invoice" in-map="context" out-map="context"/>
         </actions>
     </service>
@@ -895,14 +913,21 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="create" noun="InvoiceItem">
+        <description>Add a line to a draft invoice. Called by a person (a screen, REST), it needs the side's edit permission
+            in an organization the user works in and refuses an invoice with a posting that stands (INVOICE_POSTED;
+            InvoiceWorkflow.js legacyEdit, as update#InvoiceItem); a Mantle service or a call with no user checks its own.</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <auto-parameters entity-name="mantle.account.invoice.InvoiceItem" include="nonpk">
                 <exclude field-name="invoiceItemSeqId"/><exclude field-name="isAdjustment"/></auto-parameters>
+            <parameter name="organizationPartyId"/>
         </in-parameters>
         <out-parameters><parameter name="invoiceItemSeqId"/></out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
+            <if condition="invoice == null"><return error="true" message="INVOICE_UNAVAILABLE: Invoice ${invoiceId} not found"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('legacyEdit',
+                {invoiceId:invoiceId, organizationPartyId:organizationPartyId, personOnly:true})</script>
             <if condition="!(['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived'].includes(invoice.statusId))">
                 <return error="true" message="Invoice ${invoiceId} is not in a status that allows change (In Process for receivables, Incoming or Received for payables)"/></if>
 
@@ -910,17 +935,30 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="InvoiceItem">
+        <description>Change an invoice line (an adjustment through update#InvoiceItemAdjustment, a line of an issued invoice
+            through update#InvoiceItemClosed). A draft's line of an invoice with a posting that stands is refused
+            (INVOICE_POSTED); called by a person, the side's edit permission in the user's organization, as update#Invoice. A
+            lastUpdatedStamp given is the line's version the caller read, refused when the line changed since
+            (STALE_REVISION), as store#InvoiceDraftItem's.</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="invoiceItemSeqId" required="true"/>
             <auto-parameters entity-name="mantle.account.invoice.InvoiceItem" include="nonpk">
                 <exclude field-name="isAdjustment"/></auto-parameters>
+            <parameter name="lastUpdatedStamp" type="Timestamp"/>
+            <parameter name="organizationPartyId"/>
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
             <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="invoiceItem"/>
             <if condition="invoiceItem == null">
                 <return error="true" message="Could not find Invoice Item with ID ${invoiceId}:${invoiceItemSeqId}"/></if>
+            <!-- the person's permission and organization; a draft's line only with no posting that stands -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('legacyEdit',
+                {invoiceId:invoiceId, organizationPartyId:organizationPartyId,
+                    closed:invoiceItem.isAdjustment == 'Y' || !['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived'].includes(invoice.statusId)})</script>
+            <if condition="lastUpdatedStamp != null">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js').revision(invoiceItem, lastUpdatedStamp)</script></if>
 
             <!-- if is an adjustment or Invoice.statusId outside of certain values call other services with different
                 constraints (rather than just returning an error) -->
@@ -934,26 +972,37 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="InvoiceItemClosed">
+        <description>An issued invoice's line: its description, the other party's product and its date. Called by a person,
+            the side's edit permission in the user's organization (InvoiceWorkflow.js legacyEdit, as update#InvoiceItem).</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="invoiceItemSeqId" required="true"/>
             <parameter name="description"/>
             <parameter name="otherPartyProductId"/>
             <parameter name="itemDate" type="Timestamp"/>
+            <parameter name="organizationPartyId"/>
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
+            <if condition="invoice == null"><return error="true" message="INVOICE_UNAVAILABLE: Invoice ${invoiceId} not found"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('legacyEdit',
+                {invoiceId:invoiceId, organizationPartyId:organizationPartyId, closed:true})</script>
             <service-call name="update#mantle.account.invoice.InvoiceItem" in-map="context" out-map="context"/>
         </actions>
     </service>
     <service verb="update" noun="InvoiceItemAdjustment">
+        <description>An adjustment line (reposted by its SECA). Called by a person, the side's edit permission in the user's
+            organization (InvoiceWorkflow.js legacyEdit, as update#InvoiceItem).</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="invoiceItemSeqId" required="true"/>
             <auto-parameters entity-name="mantle.account.invoice.InvoiceItem" include="nonpk">
                 <exclude field-name="isAdjustment"/></auto-parameters>
+            <parameter name="organizationPartyId"/>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('legacyEdit',
+                {invoiceId:invoiceId, organizationPartyId:organizationPartyId, closed:true})</script>
             <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="invoiceItem"/>
             <if condition="invoiceItem == null">
                 <return error="true" message="Could not find Invoice Item with ID ${invoiceId}:${invoiceItemSeqId}"/></if>
@@ -975,12 +1024,18 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="delete" noun="InvoiceItem">
+        <description>Remove a draft invoice's line, with its order billing. Called by a person, the checks of
+            create#InvoiceItem.</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="invoiceItemSeqId" required="true"/>
+            <parameter name="organizationPartyId"/>
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
+            <if condition="invoice == null"><return error="true" message="INVOICE_UNAVAILABLE: Invoice ${invoiceId} not found"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('legacyEdit',
+                {invoiceId:invoiceId, organizationPartyId:organizationPartyId, personOnly:true})</script>
             <if condition="!(['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived'].includes(invoice.statusId))">
                 <return error="true" message="Invoice ${invoiceId} is not in a status that allows change"/></if>
 
@@ -2332,6 +2387,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="InvoiceCreditMemo">
         <description>Create a Credit Memo type Invoice for the specified Invoice with reverse parties, item for amount specified, etc.
 
+            Without linkToOriginal, a person's call (a screen, REST) needs the original side's edit permission in an
+            organization the user works in, as the legacy edit services (InvoiceWorkflow.js legacyEdit).
+
             With linkToOriginal the credit is a finance credit linked to its original (creditForInvoiceId): the original
             must be issued and the user hold its side's edit permission (RECEIVABLE_EDIT or PAYABLE_EDIT) in the
             organization; the credits of an original stay within its total; the credit is a draft on the original's side (a
@@ -2367,6 +2425,11 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <set field="allocation" from="null"/>
+            <!-- an unlinked credit called by a person (a screen, REST): the side's edit permission in an organization the user
+                works in, for the original's organization (InvoiceWorkflow.js legacyEdit; a Mantle service checks its own) -->
+            <if condition="!linkToOriginal">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('legacyEdit',
+                    {invoiceId:originalInvoiceId, organizationPartyId:organizationPartyId || null, closed:true})</script></if>
             <if condition="linkToOriginal">
                 <set field="workflow" value="component://mr-mantle/service/mantle/account/InvoiceWorkflow.js"/>
                 <set field="scope" from="ec.resource.script(workflow).execute('scope',
@@ -3477,7 +3540,12 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="change" noun="InvoiceState" transaction="cache" allow-remote="false">
         <description>The guarded invoice status change over Mantle's status flow: finalize or approve (lines, a total that is
             not negative, a linked credit within its original, the single currency and approval preferences, and the posting
-            done), resume or cancel (not applied, not posted, a reason), receive, and sent (after send#Invoice). It refuses a
+            done), resume or cancel (not applied, not posted, a reason), receive, and sent (after send#Invoice). An
+            intercompany bill (the payable side of an invoice between two of the organizations, its seller's Finalized or
+            Sent) is approved from there, as the InvoicePayable flow allows (never received, which would put a posted
+            invoice back in a draft status): the approval checks the buying organization's posting, the approver (not its
+            drafter or a changer) and an open hold, and records the buyer's approval in its own fields
+            (payableApprovedByUserId, payableApprovedDate, payableIsSelfApproved), leaving the seller's. It refuses a
             stale revision (lastUpdatedStamp, or the sourceVersion reviewed), a closed period or an accounting lock on the
             invoice date, and a user without the side's edit permission (INVOICE_APPROVE to approve). The same operationKey
             and request answers the first result.</description>
@@ -4810,7 +4878,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="statusId" from="approved.statusId"/>
             <set field="payables" value="component://mr-mantle/service/mantle/account/Payables.js"/>
             <script>ec.resource.script(payables).execute('clearNotices', {topic:'BillApproval', invoiceId:invoiceId})</script>
-            <set field="isSelfApproved" from="approved.isSelfApproved"/>
+            <!-- an intercompany bill's own approval (its payable approval fields), else the bill's -->
+            <set field="isSelfApproved" from="approved.toPartyId == scope.organizationPartyId &amp;&amp; approved.payableApprovedByUserId
+                ? approved.payableIsSelfApproved : approved.isSelfApproved"/>
             <set field="lastUpdatedStamp" from="approved.lastUpdatedStamp"/>
         </actions>
     </service>

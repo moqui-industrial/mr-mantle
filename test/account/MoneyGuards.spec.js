@@ -1,0 +1,453 @@
+// Guarded money actions of mr-marble's MR Upgrade, round 2 (plan/MR-Upgrade.md §11). cancel#PaymentWithInvoices, the
+// guarded form of the legacy cancel#PaymentAndInvoices: a posted payment and the invoice it was made for are cancelled with a
+// reason at the payment's revision by a holder of payment edit and posted ledger edit authority, its replay answers the first
+// result, and a clerk without posted ledger edit, a user without payment edit and another organization's payment are refused.
+// cancel#PaymentWithInvoices also cancels a payment of no open invoice alone and refuses another organization's invoice and a
+// reconciled payment. An intercompany bill (the payable side of an invoice between two of the organizations, issued by its
+// seller) is approved straight from Finalized by the buying organization's approver, never received, its seller's approval
+// fields kept and the buyer's approval in the status's audit record; refused to the seller's approver, a third organization's
+// approver, a user without INVOICE_APPROVE, its drafter (self-approval), and for an organization its issue did not post.
+// The legacy invoice edits (update#Invoice, create#, update# and delete#InvoiceItem) check the side's permission and organization and refuse a
+// posted invoice. A settlement's effective date in a closed period is refused (preview#Settlement).
+// Run: ./moq test mr-mantle --spec MoneyGuards
+const settle = () => ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
+const I = "mantle.account.InvoiceServices."
+const row = invoiceId => settle().lib.one(settle().lib.invoiceEntity, {invoiceId})
+const paymentRow = paymentId => settle().lib.one("mantle.account.payment.Payment", {paymentId})
+let f, buyer, clerk, ledger, reader, buyClerk, buyApprover, buyReader, buySelf, outsider
+const outsiderOrg = "SPEC_MGD_C_ORG"
+spec({
+    setupSpec() {
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        f = settle().fixtures("SPEC_MGD")
+        buyer = settle().fixtures("SPEC_MGD_B")
+        const money = ["RECEIVABLE_EDIT", "RECEIVABLE_VIEW", "PAYMENT_VIEW", "PAYMENT_EDIT"]
+        clerk = settle().user(f, "CLERK", money)
+        ledger = settle().user(f, "LEDGER", money.concat(["ACCOUNTING_POSTED_EDIT"]))
+        reader = settle().user(f, "READER", ["RECEIVABLE_EDIT", "RECEIVABLE_VIEW", "PAYMENT_VIEW"])
+        buyClerk = settle().user(buyer, "AP", ["PAYABLE_EDIT", "PAYABLE_VIEW"])
+        buyApprover = settle().user(buyer, "APPROVE", ["INVOICE_APPROVE", "ACCOUNTING_VIEW", "PAYABLE_VIEW"])
+        buyReader = settle().user(buyer, "APREAD", ["PAYABLE_VIEW"])
+        buySelf = settle().user(buyer, "APSELF", ["INVOICE_APPROVE", "ACCOUNTING_VIEW", "PAYABLE_VIEW"])
+        // a third internal organization, with no accounting setup, and its approver
+        settle().call("create#mantle.party.Party", {partyId: outsiderOrg, partyTypeEnumId: "PtyOrganization"})
+        settle().call("create#mantle.party.Organization", {partyId: outsiderOrg, organizationName: "Spec third organization"})
+        settle().call("create#mantle.party.PartyRole", {partyId: outsiderOrg, roleTypeId: "OrgInternal"})
+        outsider = settle().user({org: outsiderOrg}, "APPROVE", [
+            "INVOICE_APPROVE",
+            "ACCOUNTING_VIEW",
+            "PAYABLE_VIEW",
+            "PAYABLE_EDIT"
+        ])
+    },
+    setup() {
+        ec.artifactExecution.disableAuthz()
+    },
+    cleanup() {
+        login("john.doe")
+    },
+    cleanupSpec() {
+        login("john.doe")
+        settle().base.cleanupLocks(f.org)
+        settle().base.cleanupLocks(buyer.org)
+    }
+})
+
+feature("a posted payment is cancelled with the invoice it pays by a reason, its revision and posted ledger authority", {
+    when() {
+        const invoiceId = settle().invoice(f, "100")
+        const paymentId = settle().payment(f, "40", "receivable", {forInvoiceId: invoiceId})
+        // another organization's payment
+        const otherPaymentId = settle().payment(buyer, "15")
+        const cancel = (extra = {}) =>
+            Object.assign(
+                {paymentId, lastUpdatedStamp: paymentRow(paymentId).lastUpdatedStamp, changeReason: "Paid in error"},
+                extra
+            )
+        const service = "mantle.account.PaymentServices.cancel#PaymentWithInvoices"
+        login(reader)
+        const readerRefused = settle().rejected(service, cancel())
+        login(clerk)
+        const clerkRefused = settle().rejected(service, cancel())
+        login(ledger)
+        const otherOrg = settle().rejected(service, {
+            paymentId: otherPaymentId,
+            organizationPartyId: buyer.org,
+            lastUpdatedStamp: paymentRow(otherPaymentId).lastUpdatedStamp,
+            changeReason: "Not ours"
+        })
+        const stale = settle().rejected(
+            service,
+            cancel({lastUpdatedStamp: Number(paymentRow(paymentId).lastUpdatedStamp) - 1000})
+        )
+        const noReason = settle().rejected(service, cancel({changeReason: " "}))
+        const first = cancel({operationKey: "spec-mgd-cancel"})
+        const cancelled = settle().call(service, first)
+        const replay = settle().call(service, first)
+        login("john.doe")
+        return {
+            readerRefused,
+            clerkRefused,
+            otherOrg,
+            stale,
+            noReason,
+            cancelled,
+            replay,
+            payment: paymentRow(paymentId).statusId,
+            invoice: row(invoiceId).statusId,
+            other: paymentRow(otherPaymentId).statusId
+        }
+    },
+    then({readerRefused, clerkRefused, otherOrg, stale, noReason, cancelled, replay, payment, invoice, other}) {
+        readerRefused.includes("PERMISSION_DENIED")
+        clerkRefused.includes("ACCOUNTING_POSTED_EDIT")
+        otherOrg.includes("ORGANIZATION_DENIED") && other == "PmntDelivered"
+        stale.includes("STALE_REVISION")
+        noReason.includes("REASON_REQUIRED")
+        cancelled.statusId == "PmntVoid" && cancelled.invoiceIds.length == 1
+        payment == "PmntVoid" && invoice == "InvoiceCancelled"
+        replay.alreadyApplied == true && replay.statusId == "PmntVoid"
+    }
+})
+
+// an invoice of the seller's to the organization, issued (posted for each organization with an accounting setup)
+function intercompanyInvoice(toPartyId, extra = {}) {
+    const made = settle().call(
+        "create#mantle.account.invoice.Invoice",
+        Object.assign(
+            {
+                invoiceTypeEnumId: "InvoiceSales",
+                fromPartyId: f.org,
+                toPartyId,
+                statusId: "InvoiceInProcess",
+                invoiceDate: f.timestamp,
+                accountingDate: f.day,
+                currencyUomId: "USD"
+            },
+            extra
+        )
+    )
+    settle().call("mantle.account.InvoiceServices.create#InvoiceItem", {
+        invoiceId: made.invoiceId,
+        quantity: "1",
+        amount: "70",
+        itemTypeEnumId: "ItemTimeEntry",
+        overrideGlAccountId: "412000000",
+        description: "Intercompany service"
+    })
+    settle().call("update#mantle.account.invoice.Invoice", {invoiceId: made.invoiceId, statusId: "InvoiceFinalized"})
+    return made.invoiceId
+}
+feature(
+    "an intercompany bill is approved by the buying organization from its seller's Finalized, keeping the seller's approval",
+    {
+        when() {
+            // the seller's approval on the one row, and a buyer's approver who drafted it (self-approval)
+            const invoiceId = intercompanyInvoice(buyer.org, {approvedByUserId: f.users.approve, draftedByUserId: buySelf})
+            const approve = key => ({
+                invoiceId,
+                organizationPartyId: buyer.org,
+                lastUpdatedStamp: row(invoiceId).lastUpdatedStamp,
+                operationKey: key
+            })
+            login(buyApprover)
+            const can = settle().call(I + "get#InvoiceCapabilities", {invoiceId, organizationPartyId: buyer.org}).capabilities
+            // the seller's own approver, on the buyer's side
+            login(f.users.approve)
+            const sellerClerk = settle().rejected(I + "approve#Payable", approve("spec-mgd-ic-1"))
+            login(outsider)
+            const thirdOrg = settle().rejected(I + "approve#Payable", approve("spec-mgd-ic-2"))
+            login(buyClerk)
+            const noApprove = settle().rejected(I + "approve#Payable", approve("spec-mgd-ic-3"))
+            const noReceive = settle().rejected(I + "request#PayableApproval", {
+                invoiceId,
+                organizationPartyId: buyer.org,
+                lastUpdatedStamp: row(invoiceId).lastUpdatedStamp
+            })
+            login(buySelf)
+            const selfApproval = settle().rejected(I + "approve#Payable", approve("spec-mgd-ic-4"))
+            login(buyApprover)
+            const approved = settle().call(I + "approve#Payable", approve("spec-mgd-ic-5"))
+            // the buyer's side reads its own approval, the seller's side the seller's
+            const buyerView = settle().call(I + "get#InvoiceFinanceDetail", {invoiceId, organizationPartyId: buyer.org}).invoice
+            login("john.doe")
+            const sellerView = settle().call(I + "get#InvoiceFinanceDetail", {invoiceId, organizationPartyId: f.org}).invoice
+            // where the buying organization allows self-approval, its drafter approves and it is recorded as self-approved
+            const own = intercompanyInvoice(buyer.org, {draftedByUserId: buySelf})
+            const allowSelf = flag =>
+                settle().call("update#mantle.ledger.config.PartyAcctgPreference", {
+                    organizationPartyId: buyer.org,
+                    allowAccountingSelfApproval: flag
+                })
+            allowSelf("Y")
+            login(buySelf)
+            let selfApproved
+            try {
+                selfApproved = settle().call(I + "approve#Payable", {
+                    invoiceId: own,
+                    organizationPartyId: buyer.org,
+                    lastUpdatedStamp: row(own).lastUpdatedStamp
+                })
+            } finally {
+                login("john.doe")
+                allowSelf("N")
+            }
+            // an organization with no accounting setup: its side was not posted when the seller issued it
+            const unposted = intercompanyInvoice(outsiderOrg)
+            login(outsider)
+            const notPosted = settle().rejected(I + "approve#Payable", {
+                invoiceId: unposted,
+                organizationPartyId: outsiderOrg,
+                lastUpdatedStamp: row(unposted).lastUpdatedStamp
+            })
+            login("john.doe")
+            const audit = settle().lib.rows("moqui.entity.EntityAuditLog", {
+                changedEntityName: "mantle.account.invoice.Invoice",
+                changedFieldName: "statusId",
+                pkPrimaryValue: invoiceId,
+                newValueText: "InvoiceApproved"
+            })
+            return {
+                can,
+                sellerClerk,
+                thirdOrg,
+                noApprove,
+                noReceive,
+                selfApproval,
+                approved,
+                notPosted,
+                invoice: row(invoiceId),
+                audit,
+                buyerView,
+                sellerView,
+                selfApproved,
+                ownRow: row(own)
+            }
+        },
+        then({
+            can,
+            sellerClerk,
+            thirdOrg,
+            noApprove,
+            noReceive,
+            selfApproval,
+            approved,
+            notPosted,
+            invoice,
+            audit,
+            buyerView,
+            sellerView,
+            selfApproved,
+            ownRow
+        }) {
+            can.intercompanyBill == true && can.canApprove == true && can.canReceive == false
+            sellerClerk.includes("ORGANIZATION_DENIED")
+            thirdOrg.includes("ORGANIZATION_DENIED")
+            noApprove.includes("PERMISSION_DENIED")
+            noReceive.includes("STATE_TRANSITION_INVALID")
+            selfApproval.includes("SELF_APPROVAL_DENIED")
+            approved.statusId == "InvoiceApproved" && invoice.statusId == "InvoiceApproved"
+            invoice.approvedByUserId == f.users.approve && invoice.isSelfApproved == null
+            invoice.payableApprovedByUserId == buyApprover && invoice.payableIsSelfApproved == "N"
+            approved.isSelfApproved == "N"
+            buyerView.approvedByUserId == buyApprover && sellerView.approvedByUserId == f.users.approve
+            selfApproved.isSelfApproved == "Y" && ownRow.payableIsSelfApproved == "Y" && ownRow.payableApprovedByUserId == buySelf
+            audit.some(log => log.changedByUserId == buyApprover)
+            notPosted.includes("INTERCOMPANY_NOT_POSTED")
+        }
+    }
+)
+
+feature("the legacy invoice edits check the side's permission and organization, and refuse a posted invoice", {
+    when() {
+        const draft = settle().base.draft(f)
+        const header = (user, extra = {}) => {
+            login(user)
+            return settle().rejected(
+                I + "update#Invoice",
+                Object.assign(
+                    {invoiceId: draft.invoiceId, description: "Edited", lastUpdatedStamp: row(draft.invoiceId).lastUpdatedStamp},
+                    extra
+                )
+            )
+        }
+        const nonHolder = header(f.users.read)
+        // a receivables clerk of another organization
+        const otherOrg = header(buyer.users.ar)
+        const holder = header(f.users.ar)
+        // a line added and removed: refused to a non-holder and to another organization's clerk, done by the holder
+        const line = (user, verb, extra) => {
+            login(user)
+            return settle().rejected(I + verb + "#InvoiceItem", Object.assign({invoiceId: draft.invoiceId}, extra))
+        }
+        const newLine = {itemTypeEnumId: "ItemTimeEntry", quantity: "1", amount: "5", description: "Extra"}
+        const addNonHolder = line(f.users.read, "create", newLine)
+        const addOtherOrg = line(buyer.users.ar, "create", newLine)
+        const added = line(f.users.ar, "create", newLine)
+        const extra = settle().lib.rows("mantle.account.invoice.InvoiceItem", {
+            invoiceId: draft.invoiceId,
+            description: "Extra"
+        })[0]
+        const removeKey = {invoiceItemSeqId: extra?.invoiceItemSeqId}
+        const removeNonHolder = line(f.users.read, "delete", removeKey)
+        const removeOtherOrg = line(buyer.users.ar, "delete", removeKey)
+        const removed = line(f.users.ar, "delete", removeKey)
+        const lineLeft = settle().lib.rows("mantle.account.invoice.InvoiceItem", {
+            invoiceId: draft.invoiceId,
+            description: "Extra"
+        })
+        // an issued, posted invoice put back in a draft status outside Mantle's rules: its lines are not edited
+        const posted = settle().invoice(f, "70")
+        settle().call("update#mantle.account.invoice.Invoice", {invoiceId: posted, statusId: "InvoiceReceived"})
+        const postedItem = settle().lib.rows("mantle.account.invoice.InvoiceItem", {invoiceId: posted})[0]
+        login(f.users.ar)
+        const postedLine = settle().rejected(I + "update#InvoiceItem", {
+            invoiceId: posted,
+            invoiceItemSeqId: postedItem.invoiceItemSeqId,
+            amount: "700",
+            lastUpdatedStamp: postedItem.lastUpdatedStamp
+        })
+        const postedAdd = settle().rejected(I + "create#InvoiceItem", Object.assign({invoiceId: posted}, newLine))
+        // an issued invoice's line and an unlinked credit of it: another organization's clerk and a non-holder refused
+        const issued = settle().invoice(f, "40")
+        const issuedLine = settle().lib.rows("mantle.account.invoice.InvoiceItem", {invoiceId: issued})[0]
+        const closedEdit = user => {
+            login(user)
+            return settle().rejected(I + "update#InvoiceItemClosed", {
+                invoiceId: issued,
+                invoiceItemSeqId: issuedLine.invoiceItemSeqId,
+                description: "Renamed"
+            })
+        }
+        const closedOtherOrg = closedEdit(buyer.users.ar)
+        const closedHolder = closedEdit(f.users.ar)
+        const credit = user => {
+            login(user)
+            return settle().rejected(I + "create#InvoiceCreditMemo", {originalInvoiceId: issued, amount: "5"})
+        }
+        const creditOtherOrg = credit(buyer.users.ar)
+        const creditNonHolder = credit(f.users.read)
+        login(f.users.ar)
+        const basic = settle().call(I + "get#InvoiceBasicInfo", {invoiceId: posted, activeOrgId: f.org})
+        login("john.doe")
+        return {
+            nonHolder,
+            otherOrg,
+            holder,
+            postedLine,
+            postedAdd,
+            closedOtherOrg,
+            closedHolder,
+            creditOtherOrg,
+            creditNonHolder,
+            editable: basic.invoiceEditable,
+            after: row(draft.invoiceId),
+            addNonHolder,
+            addOtherOrg,
+            added,
+            removeNonHolder,
+            removeOtherOrg,
+            removed,
+            lineLeft
+        }
+    },
+    then({
+        nonHolder,
+        otherOrg,
+        holder,
+        postedLine,
+        postedAdd,
+        closedOtherOrg,
+        closedHolder,
+        creditOtherOrg,
+        creditNonHolder,
+        editable,
+        after,
+        addNonHolder,
+        addOtherOrg,
+        added,
+        removeNonHolder,
+        removeOtherOrg,
+        removed,
+        lineLeft
+    }) {
+        addNonHolder.includes("PERMISSION_DENIED") && addOtherOrg.includes("ORGANIZATION_DENIED") && added == ""
+        removeNonHolder.includes("PERMISSION_DENIED") && removeOtherOrg.includes("ORGANIZATION_DENIED") && removed == ""
+        lineLeft.length == 0
+        postedAdd.includes("INVOICE_POSTED")
+        closedOtherOrg.includes("ORGANIZATION_DENIED") && closedHolder == ""
+        creditOtherOrg.includes("ORGANIZATION_DENIED") && creditNonHolder.includes("PERMISSION_DENIED")
+        nonHolder.includes("PERMISSION_DENIED")
+        otherOrg.includes("ORGANIZATION_DENIED")
+        holder == "" && after.description == "Edited"
+        postedLine.includes("INVOICE_POSTED")
+        editable == false
+    }
+})
+
+feature(
+    "a payment with no open invoice is cancelled alone; another organization's invoice and a reconciled payment are refused",
+    {
+        when() {
+            const service = "mantle.account.PaymentServices.cancel#PaymentWithInvoices"
+            const cancel = (paymentId, key) => ({
+                paymentId,
+                organizationPartyId: f.org,
+                lastUpdatedStamp: paymentRow(paymentId).lastUpdatedStamp,
+                changeReason: "Not owed",
+                operationKey: key
+            })
+            const alone = settle().payment(f, "25", "receivable", {statusId: "PmntPromised"})
+            const otherInvoice = settle().invoice(buyer, "30")
+            const forOther = settle().payment(f, "30", "receivable", {forInvoiceId: otherInvoice})
+            const reconciled = settle().payment(f, "35")
+            settle().call("update#mantle.account.payment.Payment", {paymentId: reconciled, reconcileStatusId: "PmtrRec"})
+            login(ledger)
+            const cancelled = settle().call(service, cancel(alone, "spec-mgd-alone"))
+            const otherRefused = settle().rejected(service, cancel(forOther, "spec-mgd-other"))
+            const reconciledRefused = settle().rejected(service, cancel(reconciled, "spec-mgd-rec"))
+            login("john.doe")
+            return {
+                cancelled,
+                otherRefused,
+                reconciledRefused,
+                other: row(otherInvoice).statusId,
+                forOther: paymentRow(forOther).statusId,
+                reconciled: paymentRow(reconciled).statusId
+            }
+        },
+        then({cancelled, otherRefused, reconciledRefused, other, forOther, reconciled}) {
+            cancelled.statusId == "PmntCancelled" && cancelled.invoiceIds.length == 0
+            otherRefused.includes("ORGANIZATION_DENIED") && other == "InvoiceFinalized" && forOther == "PmntDelivered"
+            reconciledRefused.includes("PAYMENT_RECONCILED") && reconciled == "PmntDelivered"
+        }
+    }
+)
+
+feature("a settlement dated in a closed period is refused", {
+    when() {
+        const lib = settle().lib
+        const invoiceId = settle().invoice(f, "20")
+        const paymentId = settle().payment(f, "20")
+        const k = settle().key
+        const now = Number(ec.user.nowTimestamp)
+        const year = lib
+            .rows("mantle.party.time.TimePeriod", {partyId: f.org, timePeriodTypeId: "FiscalYear"})
+            .find(row => lib.ms(row.fromDate) <= now && lib.ms(row.thruDate) >= now)
+        lib.call("update#mantle.party.time.TimePeriod", {timePeriodId: year.timePeriodId, isClosed: "Y"})
+        let refused = ""
+        try {
+            settle().review(f, [{sourceKey: k("payment", paymentId), targetKey: k("invoice", invoiceId), amount: "20"}])
+        } catch (error) {
+            refused = String(error.message || error)
+        } finally {
+            ec.message.clearErrors()
+            lib.call("update#mantle.party.time.TimePeriod", {timePeriodId: year.timePeriodId, isClosed: "N"})
+        }
+        return {refused}
+    },
+    then({refused}) {
+        refused.includes("PERIOD_CLOSED")
+    }
+})

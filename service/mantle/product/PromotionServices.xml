@@ -250,6 +250,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="promoCodeId"><description>The code chosen; its text must be promoCode. No fallback by id.</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a sales quote not yet placed is its own verbs' (SalesQuoteGuard.js; MR Upgrade round 2) -->
+            <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusalOf(orderId)"/>
+            <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
             <set field="openStatusIdList" from="['OrderPlaced', 'OrderProcessing', 'OrderApproved', 'OrderSent', 'OrderCompleted', 'OrderHold']"/>
 
             <!-- make sure code is valid -->
@@ -424,6 +427,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="promoCodeId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a sales quote not yet placed is its own verbs' (SalesQuoteGuard.js; MR Upgrade round 2) -->
+            <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusalOf(orderId)"/>
+            <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
             <service-call name="delete#mantle.order.OrderPromoCode" in-map="context"/>
 
             <!-- trigger promo re-apply -->

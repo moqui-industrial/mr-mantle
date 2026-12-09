@@ -56,6 +56,11 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="approvedDate" type="date-time" enable-audit-log="true"/>
         <field name="approvedSourceVersion" type="text-long" enable-audit-log="true"/>
         <field name="isSelfApproved" type="text-indicator" enable-audit-log="true"/>
+        <!-- an intercompany invoice's payable side (its buyer, the other internal organization) approves it on its own: the
+            approved fields above are its seller's (InvoiceWorkflow.js intercompanyBill) -->
+        <field name="payableApprovedByUserId" type="id" enable-audit-log="true"/>
+        <field name="payableApprovedDate" type="date-time" enable-audit-log="true"/>
+        <field name="payableIsSelfApproved" type="text-indicator" enable-audit-log="true"/>
         <field name="draftChangedByUserIds" type="text-long"><description>Each user who changed the draft's header or lines
             (store#InvoiceDraft, store#InvoiceDraftItem, delete#InvoiceDraftItem), comma separated: none of them approves it
             unless the organization allows self-approval (SEC-BOS-126)</description></field>

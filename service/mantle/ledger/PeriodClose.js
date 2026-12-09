@@ -808,7 +808,88 @@ function reopen(p) {
     return {closeRunId: run.closeRunId}
 }
 
-const operations = {checklist, standardCheck, close, reopen}
+// A fiscal year closed in one action: its open periods within (by parent period) in order, each month before the quarter it
+// ends and every period before the year, the year last; each through close (its own checklist, transaction and close run),
+// with the same reason. The first refusal stops the run: it is reported with the periods closed before it, and those stay
+// closed. A retry with the same operation key gives each period the key of its first close.
+function closeYear(p) {
+    const s = lib.organization(p, "fiscalClose")
+    const c = periodScope(p, "fiscalClose")
+    if (c.period.timePeriodTypeId !== "FiscalYear") denied("YEAR_REQUIRED", "Choose a fiscal year")
+    const reason = lib.reason(p)
+    const within = [],
+        seen = new Set([c.period.timePeriodId])
+    const walk = (parentPeriodId, depth) => {
+        for (const child of rows("mantle.party.time.TimePeriod", {parentPeriodId})) {
+            if (seen.has(child.timePeriodId)) continue
+            seen.add(child.timePeriodId)
+            within.push({period: child, depth})
+            walk(child.timePeriodId, depth + 1)
+        }
+    }
+    walk(c.period.timePeriodId, 1)
+    within.push({period: c.period, depth: 0})
+    const ordered = within
+        .filter(row => row.period.isClosed !== "Y")
+        .sort(
+            (a, b) =>
+                ms(a.period.thruDate) - ms(b.period.thruDate) ||
+                b.depth - a.depth ||
+                ms(a.period.fromDate) - ms(b.period.fromDate)
+        )
+    const results = []
+    for (const {period} of ordered) {
+        const parameters = {
+            organizationPartyId: s.organizationPartyId,
+            timePeriodId: period.timePeriodId,
+            changeReason: reason,
+            netIncomeGlAccountId: period.timePeriodId === c.period.timePeriodId ? p.netIncomeGlAccountId || null : null,
+            operationKey: p.operationKey ? "yc:" + lib.hash([p.operationKey, period.timePeriodId]).slice(0, 37) : null
+        }
+        let refusal = null,
+            out = null
+        ec.message.pushErrors()
+        try {
+            out = ec.service
+                .sync()
+                .name("mantle.ledger.CloseServices.close#Period")
+                .parameters(parameters)
+                .requireNewTransaction(true)
+                .call()
+            if (ec.message.hasError()) refusal = ec.message.errors.join(" ")
+        } catch (error) {
+            refusal = String(error?.message ?? error)
+        } finally {
+            ec.message.clearErrors()
+            ec.message.popErrors()
+        }
+        results.push({
+            timePeriodId: period.timePeriodId,
+            periodName: period.periodName || period.timePeriodId,
+            timePeriodTypeId: period.timePeriodTypeId,
+            closed: !refusal,
+            closeRunId: out?.closeRunId || null,
+            message: refusal || ""
+        })
+        if (refusal) break
+    }
+    const closedCount = results.filter(row => row.closed).length
+    const refused = results.find(row => !row.closed) || null
+    if (refused)
+        ec.message.addMessage(
+            "Year close stopped at " + refused.periodName + ": " + refused.message + " (" + closedCount + " closed before it)",
+            "warning"
+        )
+    return {
+        results,
+        closedCount,
+        complete: closedCount === ordered.length,
+        refusedTimePeriodId: refused?.timePeriodId || null,
+        refusal: refused?.message || null
+    }
+}
+
+const operations = {checklist, standardCheck, close, reopen, closeYear}
 ;({
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown period close operation " + op)

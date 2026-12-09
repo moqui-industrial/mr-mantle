@@ -54,6 +54,38 @@
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CatalogRecords.js').execute('storeRow',context))</script>
         </actions>
     </service>
+    <service verb="store" noun="CatalogMaster" allow-remote="false">
+        <description>Catalog master data (CatalogRecords.js storeMaster): kind category, feature or featureGroup makes or
+            changes the record (its lastUpdatedStamp, required on a change, the stale guard; a new one owned by ownerPartyId, else the
+            user's active organization); kind categoryRollup, categoryIdent, categoryFeatureGroup or groupFeature stores a
+            link (a thruDate ends it), operation delete removes a rollup or an identification. PRODUCT_CATALOG_EDIT over a
+            record of one of the user's organizations, PRODUCT_CATALOG_ADMIN over a shared one (_NA_); a link on its first
+            record's authority, its other record readable. Refuses another organization's record as a missing one
+            (CATALOG_RECORD_UNAVAILABLE), an owner outside the user's organizations (ORGANIZATION_DENIED) and a stale
+            change (STALE_REVISION).</description>
+        <in-parameters>
+            <parameter name="kind" required="true"/>
+            <parameter name="operation"/>
+            <auto-parameters entity-name="mantle.product.category.ProductCategory" include="all"/>
+            <auto-parameters entity-name="mantle.product.feature.ProductFeature" include="all"/>
+            <auto-parameters entity-name="mantle.product.feature.ProductFeatureGroup" include="all"/>
+            <auto-parameters entity-name="mantle.product.category.ProductCategoryRollup" include="all"/>
+            <auto-parameters entity-name="mantle.product.category.ProductCategoryIdent" include="all"/>
+            <auto-parameters entity-name="mantle.product.feature.ProductCategoryFeatGrpAppl" include="all"/>
+            <auto-parameters entity-name="mantle.product.feature.ProductFeatureGroupAppl" include="all"/>
+            <parameter name="lastUpdatedStamp" type="Timestamp"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="productCategoryId"/>
+            <parameter name="productFeatureId"/>
+            <parameter name="productFeatureGroupId"/>
+            <parameter name="productCategoryIdentId"/>
+            <parameter name="fromDate" type="Timestamp"/>
+        </out-parameters>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CatalogRecords.js').execute('storeMaster', context))</script>
+        </actions>
+    </service>
     <service verb="validate" noun="CatalogRow" allow-remote="false">
         <in-parameters>
             <auto-parameters entity-name="mantle.product.category.ProductCategoryMember" include="all"/>
