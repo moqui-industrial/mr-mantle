@@ -2,7 +2,7 @@
 // Detail's in-row pack): the warehouse pack permission (SHIPMENT_PACK) and a shipment leaving a facility of the user's
 // organizations; Mantle's own callers beneath it pass (EntityLib.personCall). A packer of the organization passes the guard (a
 // service product then packs nothing, with a message), a user without SHIPMENT_PACK and another organization's packer are
-// refused.
+// refused; pack#ShipmentItemSource of a source line the same.
 const org = "PSG_ORG",
     other = "PSG_OTHER"
 const since = "2000-01-01T00:00:00Z"
@@ -18,14 +18,18 @@ function as(username, action) {
         ec.artifactExecution.disableAuthz()
     }
 }
-function pack(username) {
+function pack(
+    username,
+    service = "pack#ShipmentProduct",
+    parameters = {shipmentId: "PSG_SHIP", productId: "PSG_SERVICE", quantity: 1}
+) {
     return as(username, () => {
         ec.message.pushErrors()
         try {
             ec.service
                 .sync()
-                .name("mantle.shipment.ShipmentServices.pack#ShipmentProduct")
-                .parameters({shipmentId: "PSG_SHIP", productId: "PSG_SERVICE", quantity: 1})
+                .name("mantle.shipment.ShipmentServices." + service)
+                .parameters(parameters)
                 .requireNewTransaction(true)
                 .call()
             return ec.message.hasError() ? ec.message.getErrorsString() : ""
@@ -95,6 +99,14 @@ spec({
             shipmentRouteSegmentSeqId: "01",
             originFacilityId: org + "_FAC"
         })
+        call("create#mantle.shipment.ShipmentItem", {shipmentId: "PSG_SHIP", productId: "PSG_SERVICE", quantity: 1})
+        call("create#mantle.shipment.ShipmentItemSource", {
+            shipmentItemSourceId: "PSG_SIS",
+            shipmentId: "PSG_SHIP",
+            productId: "PSG_SERVICE",
+            quantity: 1,
+            quantityNotHandled: 1
+        })
     }
 })
 
@@ -111,3 +123,20 @@ feature(
         }
     }
 )
+
+// the lower-level pack of one source line, which Marble's Items tab posts (packItemSource), is guarded the same way
+feature("pack#ShipmentItemSource refuses one without SHIPMENT_PACK and another organization's packer", {
+    when() {
+        const source = {shipmentItemSourceId: "PSG_SIS", quantity: 1}
+        return {
+            picker: pack("psg_picker", "pack#ShipmentItemSource", source),
+            outsider: pack("psg_other_packer", "pack#ShipmentItemSource", source),
+            missing: pack("psg_packer", "pack#ShipmentItemSource", {shipmentItemSourceId: "PSG_NO_SUCH", quantity: 1})
+        }
+    },
+    then({picker, outsider, missing}) {
+        picker.includes("PERMISSION_DENIED")
+        outsider.includes("RECORD_UNAVAILABLE")
+        missing.includes("RECORD_UNAVAILABLE")
+    }
+})

@@ -595,6 +595,35 @@ function apply(run, action, p, key, gate) {
 function isLegacyRun(run) {
     return blank(run.productBomId) && !find(LINE, {workEffortId: run.workEffortId}).count()
 }
+// update#LegacyRun: a legacy run's own fields (D6: its forms are the legacy screens'), in its organization (resourceRunOf):
+// name, description, dates and estimated hours (each kept when given empty) and status along the WorkEffort status flow;
+// never its facility, owner or BOM, which are its security key and its kind (FIELD_FIXED for a change of one).
+// PRODUCTION_PLAN or PRODUCTION_SUPERVISE.
+function updateLegacy(p) {
+    requireAny(["PRODUCTION_PLAN", "PRODUCTION_SUPERVISE"])
+    const {run} = resourceRunOf(posting.scope(), p.workEffortId, true)
+    if (!isLegacyRun(run))
+        denied("PRODUCTION_ORDER", "Run " + run.workEffortId + " is a work order; it changes through the work order lifecycle")
+    for (const field of ["facilityId", "ownerPartyId", "productBomId"])
+        if (p[field] !== undefined && p[field] !== null && String(p[field]) !== String(run[field] ?? ""))
+            denied("FIELD_FIXED", "A legacy run's " + field + " does not change")
+    const fields = {workEffortId: run.workEffortId}
+    for (const name of [
+        "workEffortName",
+        "description",
+        "estimatedStartDate",
+        "estimatedCompletionDate",
+        "estimatedWorkDuration"
+    ])
+        if (!blank(p[name])) fields[name] = p[name]
+    if (!blank(p.statusId) && p.statusId !== run.statusId) {
+        if (!one("moqui.basic.StatusFlowTransition", {statusFlowId: "Default", statusId: run.statusId, toStatusId: p.statusId}))
+            denied("STATUS_FLOW", "Run " + run.workEffortId + " cannot go from " + run.statusId + " to " + p.statusId)
+        fields.statusId = p.statusId
+    }
+    call("update#" + WORK, fields)
+    return {workEffortId: run.workEffortId, statusId: fields.statusId || run.statusId}
+}
 // get#RunKind: whether a production run is a legacy run, by the rule above, for the apps that show the two kinds apart (Marble's
 // Run screens); null for a missing record or one that is not a production run. Reads one run and counts its lines.
 function kind(p) {
@@ -1475,6 +1504,7 @@ const operationsTable = {
     storeParty,
     resources,
     kind,
+    updateLegacy,
     operations,
     pickList
 }

@@ -918,6 +918,30 @@ along with this software (see the LICENSE.md file). If not, see
                     .execute('storeParty', context)"/>
         </actions>
     </service>
+    <service verb="update" noun="LegacyRun" allow-remote="false">
+        <description>A legacy run's own fields, for the legacy screens that keep it (MR-Upgrade D6): its name, description, dates,
+            estimated hours (each kept when given empty) and status along the WorkEffort status flow (STATUS_FLOW). Its facility, owner and BOM never change
+            here (FIELD_FIXED): they are its organization and its kind. Requires PRODUCTION_PLAN or PRODUCTION_SUPERVISE; refuses
+            a run outside the user's organizations (its owner's, or with none its facility's: RECORD_UNAVAILABLE) and a work order
+            (PRODUCTION_ORDER).</description>
+        <in-parameters>
+            <parameter name="workEffortId" required="true"/>
+            <parameter name="workEffortName"/>
+            <parameter name="description"/>
+            <parameter name="estimatedStartDate" type="Timestamp"/>
+            <parameter name="estimatedCompletionDate" type="Timestamp"/>
+            <parameter name="estimatedWorkDuration" type="BigDecimal"/>
+            <parameter name="statusId"/>
+            <parameter name="facilityId"><description>Refused when it differs from the run's</description></parameter>
+            <parameter name="ownerPartyId"><description>Refused when it differs from the run's</description></parameter>
+            <parameter name="productBomId"><description>Refused when given</description></parameter>
+        </in-parameters>
+        <out-parameters><parameter name="statusId"/></out-parameters>
+        <actions>
+            <set field="statusId" from="ec.resource.script('component://mr-mantle/service/mantle/work/ProductionOrders.js')
+                    .execute('updateLegacy', context).statusId"/>
+        </actions>
+    </service>
     <service verb="get" noun="RunKind" allow-remote="false">
         <description>Whether a production run is a legacy run (MR-Upgrade D6): made by ManufacturingServices.create#ProductionRun,
             with no BOM and no run lines, so the work order lifecycle refuses it (LEGACY_RUN) and its own screens change it; a run

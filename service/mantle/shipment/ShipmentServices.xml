@@ -1243,6 +1243,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="forceAddToPackage" type="Boolean" default="true"><description>Add to new package if no shipmentPackageSeqId specified</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: SHIPMENT_PACK and the source line's shipment of a facility of the user's organizations
+                (ShipmentRecords.js requirePersonPackSource); pack#ShipmentProduct and Mantle's other callers beneath pass -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonPackSource(shipmentItemSourceId)</script>
             <entity-find-one entity-name="mantle.shipment.ShipmentItemSource" value-field="shipmentItemSource"/>
             <if condition="shipmentItemSource == null"><return error="true" message="Could not find ShipmentItemSource with ID ${shipmentItemSourceId}"/></if>
 

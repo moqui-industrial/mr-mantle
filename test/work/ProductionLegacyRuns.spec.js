@@ -2,7 +2,8 @@
 // create#ProductionRun, with no BOM and no run lines and no owner. The work order lifecycle refuses it (transition#ProductionOrder
 // LEGACY_RUN, and batch#ProductionAction names it failed with the code), its status unchanged; its equipment and people are
 // Mantle's (store#ProductionEquipment, store#ProductionParty, get#ProductionResources) in its facility's organization: a planner
-// there assigns its equipment and a person, another organization's planner is refused as not available.
+// there assigns its equipment and a person, another organization's planner is refused as not available. update#LegacyRun changes
+// its name in its facility's organization, never its facility or BOM (FIELD_FIXED), and refuses another organization's planner.
 const P = "mantle.work.ProductionServices."
 const org = "PLR_ORG",
     other = "PLR_OTHER"
@@ -154,5 +155,25 @@ feature("a legacy run's equipment and people are its facility organization's pla
         others.equipment.error.includes("RECORD_UNAVAILABLE")
         others.resources.error.includes("RECORD_UNAVAILABLE")
         owner == null
+    }
+})
+
+feature("update#LegacyRun renames a legacy run; its facility and BOM are fixed; another organization's planner is refused", {
+    when() {
+        const update = (username, fields) =>
+            as(username, () => invoke(P + "update#LegacyRun", Object.assign({workEffortId: state.runId}, fields)))
+        return {
+            renamed: update("plr_planner", {workEffortName: "Legacy spec run renamed"}),
+            moved: update("plr_planner", {facilityId: other + "_LINE"}),
+            bom: update("plr_planner", {productBomId: "PLR_ANY_BOM"}),
+            outsider: update("plr_other_planner", {workEffortName: "Renamed elsewhere"}),
+            after: run(state.runId)
+        }
+    },
+    then({renamed, moved, bom, outsider, after}) {
+        renamed.error == ""
+        moved.error.includes("FIELD_FIXED") && bom.error.includes("FIELD_FIXED")
+        outsider.error.includes("RECORD_UNAVAILABLE")
+        after.workEffortName == "Legacy spec run renamed" && after.facilityId == org + "_LINE" && after.productBomId == null
     }
 })

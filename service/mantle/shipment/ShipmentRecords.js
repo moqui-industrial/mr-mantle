@@ -58,4 +58,12 @@ function requirePersonPack(shipmentId) {
     posting.requirePermission("SHIPMENT_PACK")
     shipmentOf(shipmentId, false)
 }
-;({schedule, storeParty, requirePersonPack})
+// pack#ShipmentItemSource's check for a person's call: requirePersonPack for the shipment of the source line (a line not
+// found is refused as not available)
+function requirePersonPackSource(shipmentItemSourceId) {
+    if (!lib.personCall()) return
+    const source = blank(shipmentItemSourceId) ? null : one("mantle.shipment.ShipmentItemSource", {shipmentItemSourceId})
+    if (!source) denied("RECORD_UNAVAILABLE", "Shipment line " + (shipmentItemSourceId || "") + " is not available")
+    requirePersonPack(source.shipmentId)
+}
+;({schedule, storeParty, requirePersonPack, requirePersonPackSource})
