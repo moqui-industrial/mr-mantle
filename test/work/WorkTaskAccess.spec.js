@@ -408,18 +408,85 @@ feature("a new task and a task's parties by either rule: the projects rule or th
         const patForMia = errorOfAs("wta.pat", T, {workEffortName: "For Mia", ownerPartyId: parties.Mia})
         const nateForMia = made("wta.nate", {workEffortName: "Managed for Mia", ownerPartyId: parties.Mia})
         const olgaForMia = errorOfAs("wta.olga", T, {workEffortName: "Other organization", ownerPartyId: parties.Mia})
+        // an all-users project Pat sees and is not on, and Mia a client contact on it: neither adds a task to it
+        call("mantle.work.ProjectServices.create#Project", {
+            workEffortId: "WTAGEN",
+            workEffortName: "Task access open project",
+            visibilityEnumId: "WevGeneral",
+            ownerPartyId: "WTA_ORG",
+            statusId: "WeInProgress"
+        })
+        call("create#moqui.security.UserGroup", {userGroupId: "WTA_CLIENTS", description: "Spec client contacts"})
+        call("create#moqui.security.UserGroupPermission", {
+            userGroupId: "WTA_CLIENTS",
+            userPermissionId: "PROJECT_CLIENT",
+            fromDate: 0
+        })
+        const clientUser = users.Quinn
+        call("create#moqui.security.UserGroupMember", {userGroupId: "WTA_CLIENTS", userId: clientUser, fromDate: 0})
+        call("create#mantle.work.effort.WorkEffortParty", {
+            workEffortId: "WTAGEN",
+            partyId: parties.Quinn,
+            roleTypeId: "ClientManager",
+            fromDate: 0
+        })
+        const nonMember = errorOfAs("wta.pat", T, {rootWorkEffortId: "WTAGEN", workEffortName: "Seen, not on it"})
+        const client = errorOfAs("wta.quinn", T, {rootWorkEffortId: "WTAGEN", workEffortName: "A client's"})
+        call("delete#moqui.security.UserGroupMember", {userGroupId: "WTA_CLIENTS", userId: clientUser, fromDate: 0})
+        // someone else's task as the parent of a personal task
+        const otherParent = errorOfAs("wta.pat", T, {workEffortName: "Under Mia's", parentWorkEffortId: "WTAWG-1"})
+        const simpleUnder = errorOfAs("wta.pat", "mantle.work.TaskServices.create#SimpleTask", {
+            workEffortName: "Simple under Mia's",
+            ownerPartyId: parties.Pat,
+            parentWorkEffortId: "WTAWG-1"
+        })
+        // a viewer is no party of a task by watching it
+        const patWatcher = errorOfAs("wta.pat", A, {workEffortId: "WTAWG-1", partyId: parties.Pat, roleTypeId: "Watcher"})
         const patAdds = errorOfAs("wta.pat", A, {workEffortId: "WTAWG-1", partyId: parties.Quinn, roleTypeId: "Assignee"})
         const patOwnAdds = errorOfAs("wta.pat", A, {workEffortId: patOwn, partyId: parties.Quinn, roleTypeId: "Assignee"})
         const miaAdds = errorOfAs("wta.mia", A, {workEffortId: "WTAWG-1", partyId: parties.Pat, roleTypeId: "Assignee"})
-        return {patInProject, miaTask, patOwn, patForMia, nateForMia, olgaForMia, patAdds, patOwnAdds, miaAdds}
+        return {
+            patInProject,
+            miaTask,
+            patOwn,
+            patForMia,
+            nateForMia,
+            olgaForMia,
+            nonMember,
+            client,
+            otherParent,
+            simpleUnder,
+            patWatcher,
+            patAdds,
+            patOwnAdds,
+            miaAdds
+        }
     },
-    then({patInProject, miaTask, patOwn, patForMia, nateForMia, olgaForMia, patAdds, patOwnAdds, miaAdds}) {
+    then({
+        patInProject,
+        miaTask,
+        patOwn,
+        patForMia,
+        nateForMia,
+        olgaForMia,
+        nonMember,
+        client,
+        otherParent,
+        simpleUnder,
+        patWatcher,
+        patAdds,
+        patOwnAdds,
+        miaAdds
+    }) {
         patInProject.includes("PERMISSION_DENIED")
         miaTask == "WTAWG-9"
         we(patOwn).ownerPartyId == parties.Pat
         patForMia.includes("PERMISSION_DENIED")
         we(nateForMia).ownerPartyId == parties.Mia
         olgaForMia.includes("PERMISSION_DENIED")
+        nonMember.includes("PERMISSION_DENIED") && client.includes("PERMISSION_DENIED")
+        otherParent.includes("PERMISSION_DENIED") && simpleUnder.includes("PERMISSION_DENIED")
+        patWatcher.includes("PERMISSION_DENIED")
         patAdds.includes("You may not change task WTAWG-1")
         patOwnAdds == null
         miaAdds == null

@@ -48,8 +48,7 @@ function requireMoney() {
 /* A new task (create#Task) or a party added to a work item (add#WorkEffortParty), checked by either rule (mr-marble
  * plan/MR-Upgrade.md §11, the user's decision of Dec 9): the projects rule (ADMIN, or PROJECT_MANAGE in the organization of
  * a task of no project; in a project, one who works in it: get#ProjectAccess update, as get#TaskAccess app projects) or BOSS
- * Commons' rule (the task's owner or an assignee: get#TaskAccess app commons). A new task owned by or assigned to the user
- * passes by the Commons rule, in a project the user sees; a viewer of a task may add themself as its Watcher. A project's
+ * Commons' rule (the task's owner or an assignee: get#TaskAccess app commons); a new task as requireCreate says. A project's
  * parties are its managers' (get#ProjectAccess manage, as replace#WorkEffortParty). Mantle's own callers pass, as above. */
 const me = () => ec.user.userAccount?.partyId || null
 function quiet(name, parameters) {
@@ -88,22 +87,36 @@ function managesUnprojected(ownerPartyId) {
     const userOrgs = orgsOf(me())
     return !taskOrgs.length || taskOrgs.some(id => userOrgs.includes(id))
 }
-/* true when the user may create the task (p: create#Task's parameters); else an error is added and false is answered */
+/* true when the user may create the task (p: create#Task's or create#SimpleTask's parameters); else an error is added and
+ * false is answered. In a project, one who works in it (get#ProjectAccess update: a member or one who manages it, never a
+ * client contact, never in a closed project; BOSS Projects' quick add asks the same); of no project, a personal task (the
+ * user its owner or its assignee), or ADMIN or PROJECT_MANAGE in its owner's organization; under a parent, a task the user
+ * may change (get#TaskAccess, the projects or the Commons rule). */
 function requireCreate(p) {
     if (!ec.user.userId || ec.artifactExecution.authzDisabled() || mantleCaller()) return true
-    const self = me()
-    const own = !!self && (p.ownerPartyId === self || p.assignToPartyId === self)
-    if (p.rootWorkEffortId) {
-        const project = quiet("mantle.work.ProjectServices.get#ProjectAccess", {workEffortId: p.rootWorkEffortId, need: "none"})
-        if (project.canUpdate || (own && project.canView)) return true
-        ec.message.addError("PERMISSION_DENIED: You may not add a task to project " + p.rootWorkEffortId)
+    const refuse = message => {
+        ec.message.addError("PERMISSION_DENIED: " + message)
         return false
     }
-    if (own || managesUnprojected(p.ownerPartyId)) return true
-    ec.message.addError(
-        "PERMISSION_DENIED: A task of no project is made by its owner or assignee, or by one who manages projects"
-    )
-    return false
+    if (p.parentWorkEffortId) {
+        const access = app =>
+            quiet("mantle.work.TaskServices.get#TaskAccess", {workEffortId: p.parentWorkEffortId, need: "check", app})
+        if (!access("projects").canUpdate && !access("commons").canUpdate)
+            return refuse("You may not add a task under " + p.parentWorkEffortId)
+    }
+    if (p.rootWorkEffortId) {
+        const project = quiet("mantle.work.ProjectServices.get#ProjectAccess", {workEffortId: p.rootWorkEffortId, need: "none"})
+        if (project.canUpdate) return true
+        // a closed project's work is read only, as get#TaskAccess answers it (PROJECT_CLOSED)
+        if (project.canView && project.project?.statusId === "WeClosed") {
+            ec.message.addError("PROJECT_CLOSED: The project is closed; reopen it before changing its work or plan")
+            return false
+        }
+        return refuse("You may not add a task to project " + p.rootWorkEffortId)
+    }
+    const self = me()
+    if ((!!self && (p.ownerPartyId === self || p.assignToPartyId === self)) || managesUnprojected(p.ownerPartyId)) return true
+    return refuse("A task of no project is made by its owner or assignee, or by one who manages projects")
 }
 /* true when the user may add the party (p: add#WorkEffortParty's parameters); else an error is added and false is answered */
 function requirePartyAdd(p) {
@@ -122,14 +135,38 @@ function requirePartyAdd(p) {
             .call()
         return !ec.message.hasError()
     }
-    if (row.workEffortTypeEnumId !== "WetTask") return true
+    if (row.workEffortTypeEnumId !== "WetTask") return requireOtherKind(row)
     const access = app => quiet("mantle.work.TaskServices.get#TaskAccess", {workEffortId: row.workEffortId, need: "check", app})
-    const projects = access("projects")
-    if (projects.canUpdate) return true
-    const commons = access("commons")
-    if (commons.canUpdate) return true
-    if (p.roleTypeId === "Watcher" && p.partyId && p.partyId === me() && (projects.visible || commons.visible)) return true
+    if (access("projects").canUpdate || access("commons").canUpdate) return true
     ec.message.addError("PERMISSION_DENIED: You may not change task " + row.workEffortId)
+    return false
+}
+/* another kind of work effort: one of a project (a milestone, a project's event) by one who works in the project
+ * (get#ProjectAccess update); an event of no project by its owner, a party already on it or ADMIN; another kind is its own
+ * services' to check. A watcher follows a task (CommunicationServices.follow#Record), not as one of its parties, which
+ * would read as entitlement (get#VisibleProjectInfo, a checklist's task party). */
+function requireOtherKind(row) {
+    const root = row.rootWorkEffortId
+        ? ec.entity.find("mantle.work.effort.WorkEffort").condition("workEffortId", row.rootWorkEffortId).disableAuthz().one()
+        : null
+    if (root?.workEffortTypeEnumId === "WetProject") {
+        const project = quiet("mantle.work.ProjectServices.get#ProjectAccess", {workEffortId: root.workEffortId, need: "none"})
+        if (project.canUpdate) return true
+        ec.message.addError("PERMISSION_DENIED: You may not change project " + root.workEffortId + "'s work")
+        return false
+    }
+    if (row.workEffortTypeEnumId !== "WetEvent") return true
+    const self = me()
+    const onIt =
+        !!self &&
+        (row.ownerPartyId === self ||
+            ec.entity
+                .find("mantle.work.effort.WorkEffortParty")
+                .condition({workEffortId: row.workEffortId, partyId: self})
+                .disableAuthz()
+                .count() > 0)
+    if (onIt || ec.user.isInGroup("ADMIN")) return true
+    ec.message.addError("PERMISSION_DENIED: You may not change event " + row.workEffortId)
     return false
 }
 ;({mantleCaller, requireChange, requireMoney, requireCreate, requirePartyAdd})

@@ -306,8 +306,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="add" noun="WorkEffortParty">
         <description>Adds Party to WorkEffort if no WorkEffortParty already exists for the workEffortId, partyId, and roleTypeId and filtered by fromDate/thruDate.
             Called by a person (not through another Mantle service), a task's party by either rule (WorkAccess.js
-            requirePartyAdd: the projects rule or BOSS Commons', the owner or an assignee; a viewer adds themself as a
-            Watcher) and a project's by one who manages it.</description>
+            requirePartyAdd: the projects rule or BOSS Commons', the owner or an assignee), a project's by one who manages it,
+            a project's milestone or event by one who works in the project, an event of no project by its owner or a party on
+            it. A watcher follows a task through CommunicationServices.follow#Record instead.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="partyId" required="true"/>
