@@ -14,6 +14,151 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
 
+    <!-- ========== Access ========== -->
+
+    <service verb="get" noun="TaskAccess" allow-remote="false">
+        <description>Moved from IronStone's ironstone.commons.TaskServices (MR-Upgrade §6.14, mr-marble's plan), which calls it here.
+            Whether the current user may see and change a task: found (a WetTask), visible (get#RecordLinkInfo with
+            checkOnly), the user's current roles on it (not declined or unassigned), isOwner, isAssignee, isWatcher (the Watcher
+            role or a RecordFollower row) and canUpdate (owner or assignee; never in a closed project or for a production run's operation, F38, which is not found in Projects; a maintenance work order and its steps are not
+            found at all, MANAGED_WORK naming the work order to open in Maintenance, impl-maintenance P3). need: check answers without an error, view adds
+            "not available" when it is not found or not visible, update adds an error also when the user may not change it.</description>
+        <in-parameters>
+            <parameter name="workEffortId" required="true"/>
+            <parameter name="need" default-value="view"/>
+            <parameter name="app" default-value="commons"><description>commons, or projects: IronStone Projects' rule (design-projects.md
+                §1.1): an item of a project the user sees (mantle.work.ProjectServices.get#VisibleProjectInfo; a Restricted or
+                Confidential one for its parties and the project's managers) is visible, besides the Commons rule; and its owner,
+                its assignees, the project's team (a current role on the project other than a client's) and ADMIN may change it,
+                its project's managers (and a holder of PROJECT_MANAGE who sees it) manage it too (canManage).</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="found" type="Boolean"/>
+            <parameter name="visible" type="Boolean"/>
+            <parameter name="workEffort" type="Map"/>
+            <parameter name="roleList" type="List"/>
+            <parameter name="isOwner" type="Boolean"/>
+            <parameter name="isAssignee" type="Boolean"/>
+            <parameter name="isWatcher" type="Boolean"/>
+            <parameter name="isParty" type="Boolean"/>
+            <parameter name="canUpdate" type="Boolean"/>
+            <parameter name="isMember" type="Boolean"><description>projects: on the item's project's team</description></parameter>
+            <parameter name="canManage" type="Boolean"><description>projects: a manager of the item's project</description></parameter>
+        </out-parameters>
+        <actions><script><![CDATA[
+            found = false; visible = false; workEffort = null; roleList = []
+            isOwner = false; isAssignee = false; isWatcher = false; isParty = false; canUpdate = false; isMember = false; canManage = false
+            const notAvailable = () => ec.resource.expand('Task ${workEffortId} is not available', '', {workEffortId: workEffortId})
+            const row = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
+            if (row == null || row.workEffortTypeEnumId !== 'WetTask') {
+                if (need !== 'check') ec.message.addError(notAvailable())
+                return
+            }
+            // a confidential issue's task (Smithy) that the user is no Owner of is as a task that does not exist, whatever the role
+            // on its project and for its own parties too (check#TaskHidden; get#VisibleProjectInfo hiddenItemIds); not shown
+            // when the check gives no answer
+            let shown = false
+            ec.message.pushErrors()
+            try {
+                const hiddenOut = ec.service.sync().name('mantle.smithy.SmithyIssueServices.check#TaskHidden').parameters({workEffortId: String(workEffortId)}).call()
+                shown = !ec.message.hasError() && !!hiddenOut && hiddenOut.hidden === false
+            } catch (err) { shown = false } finally { ec.message.clearErrors(); ec.message.popErrors() }
+            if (!shown) {
+                if (need !== 'check') ec.message.addError(notAvailable())
+                return
+            }
+            // a production run's operation (a WetTask whose root or parent is a WepProductionRun, impl-manufacturing F38) is
+            // shop-floor work, changed only through Manufacturing's production services: no work item in Projects, and
+            // read only in Commons
+            const productionRun = (id) => !!id && ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', id)
+                    .selectField('purposeEnumId').disableAuthz().one()?.purposeEnumId === 'WepProductionRun'
+            const production = row.purposeEnumId === 'WepProductionRun' || productionRun(row.rootWorkEffortId)
+                    || (row.parentWorkEffortId !== row.rootWorkEffortId && productionRun(row.parentWorkEffortId))
+            if (production && app === 'projects') {
+                if (need !== 'check') ec.message.addError(notAvailable())
+                return
+            }
+            // a maintenance work order and its steps (managed work, impl-maintenance P3) are no task here: they are worked from
+            // their work order in Maintenance, and the generic task services refuse them (MANAGED_WORK)
+            if (ec.resource.script('component://mr-mantle/service/mantle/work/WorkProcesses.js').managedIds([workEffortId]).length) {
+                if (need !== 'check') ec.message.addError(ec.resource.expand('MANAGED_WORK: Work ${workEffortId} is a maintenance work order\'s; open it in Maintenance (/qapps/Maintenance/WorkOrders/WorkOrderDetail?workEffortId=${rootId})', '',
+                        {workEffortId: workEffortId, rootId: row.rootWorkEffortId || workEffortId}))
+                return
+            }
+            found = true
+            // Projects: the project's visibility first (get#VisibleProjectInfo, impl-projects.md F1)
+            let projectVisible = false
+            let projectInfo = null
+            if (app === 'projects' && row.rootWorkEffortId) {
+                projectInfo = ec.service.sync().name('mantle.work.ProjectServices.get#VisibleProjectInfo').call() || {}
+                const ids = (name) => Array.from(projectInfo[name] || [])
+                projectVisible = !!projectInfo.allProjects || (ids('visibleProjectIds').includes(row.rootWorkEffortId)
+                        && (!['WevRestricted', 'WevConfidential'].includes(row.visibilityEnumId) || ids('managedProjectIds').includes(row.rootWorkEffortId)
+                            || ids('restrictedItemIds').includes(workEffortId)))
+                // a client contact: an item shared with it only (impl-projects.md P10)
+                if (projectInfo.itemVisibilityIds && !ids('itemVisibilityIds').includes(row.visibilityEnumId)) projectVisible = false
+            }
+            const info = projectVisible ? {recordVisible: true} : ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo').parameters({
+                recordEntityName: 'mantle.work.effort.WorkEffort', recordId: workEffortId, checkOnly: true}).call()
+            if (ec.message.hasError()) return
+            visible = info?.recordVisible === true
+            if (!visible) {
+                ec.logger.info(`Task ${workEffortId} is not visible to user ${ec.user.userId}: ${info?.notVisibleReason || ''}`)
+                if (need !== 'check') ec.message.addError(notAvailable())
+                return
+            }
+            workEffort = row.getMap()
+            const partyId = ec.user.userAccount?.partyId || null
+            const cf = ec.entity.conditionFactory
+            if (partyId) {
+                for (const wep of ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', workEffortId).condition('partyId', partyId)
+                        .condition(cf.makeConditionDate('fromDate', 'thruDate', null))
+                        .condition(cf.makeCondition('statusId', 'not-in', ['WeptDeclined', 'WeptUnassigned'], true)).list()) {
+                    if (!roleList.includes(wep.roleTypeId)) roleList.push(wep.roleTypeId)
+                }
+            }
+            isOwner = !!partyId && row.ownerPartyId === partyId
+            isAssignee = roleList.includes('Assignee')
+            isParty = roleList.length > 0
+            isWatcher = roleList.includes('Watcher') || ec.entity.find('mantle.party.communication.RecordFollower')
+                    .condition('recordEntityName', 'mantle.work.effort.WorkEffort').condition('recordId', workEffortId)
+                    .condition('userId', ec.user.userId).count() > 0
+            canUpdate = isOwner || isAssignee
+            if (app === 'projects' && row.rootWorkEffortId) {
+                if (!projectInfo) projectInfo = ec.service.sync().name('mantle.work.ProjectServices.get#VisibleProjectInfo').call() || {}
+                const clientRoles = ['Customer', 'CustomerBillTo', 'ClientManager', 'ClientBilling']
+                isMember = !!partyId && ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', row.rootWorkEffortId)
+                        .condition('partyId', partyId).condition(cf.makeConditionDate('fromDate', 'thruDate', null))
+                        .condition(cf.makeCondition('roleTypeId', 'not-in', clientRoles)).count() > 0
+                canManage = !!projectInfo.allProjects || Array.from(projectInfo.managedProjectIds || []).includes(row.rootWorkEffortId)
+                        || (projectVisible && ec.user.hasPermission('PROJECT_MANAGE'))
+                canUpdate = canUpdate || isMember || canManage || roleList.includes('Manager')
+                // a client contact changes nothing (impl-projects.md P10; P10b opens its messages)
+                if (projectInfo.isClient) {
+                    isMember = false; canManage = false; canUpdate = false
+                    // and no cost of it (design-projects.md §1.1)
+                    for (const field of ['actualCost', 'actualClientCost', 'totalClientCostAllowed', 'costUomId']) delete workEffort[field]
+                }
+            }
+            const closedProject = row.rootWorkEffortId && ec.entity.find('mantle.work.effort.WorkEffort')
+                    .condition('workEffortId', row.rootWorkEffortId).one()?.statusId === 'WeClosed'
+            if (closedProject) canUpdate = false
+            if (production) {
+                canUpdate = false
+                // and no cost of it: the task roll-up writes the operation's cost at pay rates (F36)
+                for (const field of ['actualCost', 'actualClientCost', 'totalClientCostAllowed', 'costUomId']) delete workEffort[field]
+                if (need === 'update') ec.message.addError(ec.resource.expand('Operation ${workEffortId} is production work: record it on the shop floor in Manufacturing', '', {workEffortId: workEffortId}))
+                return
+            }
+            if (need === 'update' && closedProject) {
+                ec.message.addError(ec.l10n.localize('PROJECT_CLOSED: The project is closed; reopen it before changing its work or plan'))
+                return
+            }
+            if (need === 'update' && !canUpdate)
+                ec.message.addError(ec.resource.expand('You may not change task ${workEffortId}', '', {workEffortId: workEffortId}))
+        ]]></script></actions>
+    </service>
+
     <service verb="get" noun="MyTasks">
         <description>The current user's open tasks (assigned to their party, not complete, closed or cancelled), by priority:
             what a developer's tools show as "my tasks", such as Dev AIDE's task panel on another instance. A protected People task
@@ -252,7 +397,8 @@ along with this software (see the LICENSE.md file). If not, see
             (else it becomes a top-level task there; a parentWorkEffortId given with it must be in the new project), and the
             memberships of the subtree in the old project's milestones, releases, sprints and components end. A parent given is a
             task (PARENT_NOT_TASK). A user (authorization on) moves a task only into a project (WetProject) they see
-            (get#VisibleProjectInfo, PROJECT_UNAVAILABLE); a root of another kind is not checked here.</description>
+            (get#VisibleProjectInfo, PROJECT_UNAVAILABLE); a root of another kind is not checked here. A user (authorization on, not
+            through another Mantle service) changes only a task they may update (get#TaskAccess; WorkAccess.js).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
@@ -266,6 +412,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <!-- who may change it (WorkAccess.js: get#TaskAccess, a project's get#ProjectAccess; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
             <!-- a task's parent is a task (impl-people follow-up 2: never a goal, an event, a project or a milestone) -->
             <if condition="parentWorkEffortId">
                 <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="parentTask" disable-authz="true">
@@ -531,7 +679,8 @@ along with this software (see the LICENSE.md file). If not, see
             end of toWorkEffortId and the start of workEffortId (WorkEffortAssoc WeatDependsOn, whose direction is fixed this way).
             Refused: an item depending on itself, on one of its ancestors or descendants (a parent's span holds its sub-items), a
             dependency that closes a loop (toWorkEffortId already depends on workEffortId, at any remove), a negative lag, and a
-            work item or plan item not found. A dependency already there takes the new lag (created false).</description>
+            work item or plan item not found. A dependency already there takes the new lag (created false). A user (authorization on,
+            not through another Mantle service) changes only the dependencies of a task they may update (get#TaskAccess; WorkAccess.js).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="toWorkEffortId" required="true"/>
@@ -542,6 +691,8 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen"
                     in-map="{workEffortId:workEffortId, targetWorkEffortId:toWorkEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <!-- who may change it (WorkAccess.js: get#TaskAccess, a project's get#ProjectAccess; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
             <!-- impl-maintenance P6 (F110): managed work (a work order's tree, a procedure and its steps) keeps its own
                 dependencies and time; its own services change them -->
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortIdList:[workEffortId, toWorkEffortId]}"/>
@@ -594,7 +745,8 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
     <service verb="remove" noun="TaskDependency">
-        <description>Ends the dependency of workEffortId on toWorkEffortId (thruDate now); removed false when there was none.</description>
+        <description>Ends the dependency of workEffortId on toWorkEffortId (thruDate now); removed false when there was none. A user
+            (authorization on, not through another Mantle service) changes only a task they may update (get#TaskAccess).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="toWorkEffortId" required="true"/>
@@ -603,6 +755,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <!-- who may change it (WorkAccess.js: get#TaskAccess, a project's get#ProjectAccess; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
             <!-- impl-maintenance P6 (F110): managed work (a work order's tree, a procedure and its steps) keeps its own
                 dependencies and time; its own services change them -->
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortIdList:[workEffortId, toWorkEffortId]}"/>
@@ -827,7 +981,8 @@ along with this software (see the LICENSE.md file). If not, see
             with WorkEffortDevelopment's In Review and In Testing): a move the flow has not is refused with the framework's
             message. Complete takes the resolution given, else Completed, and the actual completion date; Cancelled the
             resolution given, else Won't Complete; going back to an open status from Complete, Closed or Cancelled clears them.
-            The update#WorkEffort it makes runs the status rules (recurring tasks, the dates).</description>
+            The update#WorkEffort it makes runs the status rules (recurring tasks, the dates). A user (authorization on, not through
+            another Mantle service) changes only a task they may update (get#TaskAccess; WorkAccess.js).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="statusId" required="true"/>
@@ -837,6 +992,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <!-- who may change it (WorkAccess.js: get#TaskAccess, a project's get#ProjectAccess; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
             <service-call name="mantle.work.TaskServices.get#TaskStatusFlow" in-map="{workEffortId:workEffortId}" out-map="flow"/>
@@ -889,6 +1046,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <!-- who may change it (WorkAccess.js: get#TaskAccess; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
             <script><![CDATA[
             const find = (id) => id ? ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', id).one() : null
             const task = find(workEffortId)

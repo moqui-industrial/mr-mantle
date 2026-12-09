@@ -361,6 +361,9 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="replace" noun="WorkEffortParty">
+        <description>The party in a role of a work effort: the others in that role end, newPartyId is added unless already there. A
+            user (authorization on, not through another Mantle service) changes a task they may update (TaskServices.get#TaskAccess)
+            and a project they manage (ProjectServices.get#ProjectAccess); see WorkAccess.js.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="roleTypeId" required="true"/>
@@ -370,6 +373,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <!-- who may change it (WorkAccess.js: get#TaskAccess, a project's get#ProjectAccess; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
             <service-call name="mantle.smithy.SmithyIssueServices.check#TaskParty" in-map="{workEffortId:workEffortId, partyId:newPartyId}" disable-authz="true"/>

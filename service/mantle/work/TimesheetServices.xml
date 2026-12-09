@@ -1386,18 +1386,47 @@ const days = Array.from(dayList || []).map(String)
 
     <!-- ========== The timer ========== -->
 
+    <service verb="get" noun="TimerAccess" allow-remote="false">
+        <description>Whether the user may read and stop another person's timer (get#Timer, stop#Timer): ADMIN, an approver of the
+            person's timesheet this week (get#TimesheetAccess isApprover), or a holder of TIMESHEET_APPROVE who works for the
+            organization whose timesheet policy is the person's, the person working for it too (get#AnyApproverScope, the scope of the
+            policy any, SEC-BOS-97, whatever the policy says). A person's own timer is always theirs. Never an error.</description>
+        <in-parameters><parameter name="partyId" required="true"/></in-parameters>
+        <out-parameters><parameter name="canAct" type="Boolean"/></out-parameters>
+        <actions><script><![CDATA[
+            canAct = false
+            const me = ec.user.userAccount?.partyId || null
+            if (!me) return
+            if (partyId === me || ec.user.isInGroup('ADMIN')) { canAct = true; return }
+            ec.message.pushErrors()
+            try {
+                if (ec.service.sync().name('mantle.work.TimesheetServices.get#TimesheetAccess').parameters({partyId: partyId}).call()?.isApprover) { canAct = true; return }
+                if (!ec.user.hasPermission('TIMESHEET_APPROVE')) return
+                const org = ec.service.sync().name('mantle.work.TimesheetServices.get#TimesheetPolicy').parameters({partyId: partyId}).call()?.organizationPartyId
+                if (!org) return
+                const scope = ec.service.sync().name('mantle.work.TimesheetServices.get#AnyApproverScope').parameters({organizationPartyId: org}).call() || {}
+                canAct = Array.from(scope.workerPartyIds || []).includes(partyId) && Array.from(scope.approverStaffPartyIds || []).includes(me)
+            } finally {
+                if (ec.message.hasError()) canAct = false
+                ec.message.clearErrors()
+                ec.message.popErrors()
+            }
+        ]]></script></actions>
+    </service>
+
     <service verb="get" noun="Timer">
         <description>The user's running timer (a time entry with a start and no end), or null: {timeEntryId, workEffortId,
             workEffortName, rootWorkEffortId, projectName, fromDate (millis), comments, elapsedMinutes}. With several running (made
             before the one-timer rule) the latest.</description>
-        <in-parameters><parameter name="partyId"><description>Default the user's party; another's only for ADMIN or with authz off</description></parameter></in-parameters>
+        <in-parameters><parameter name="partyId"><description>Default the user's party; another's for one who may act for them (get#TimerAccess) or with authz off</description></parameter></in-parameters>
         <out-parameters><parameter name="timer" type="Map"/></out-parameters>
         <actions><script><![CDATA[
             timer = null
             const me = ec.user.userAccount?.partyId || null
             const person = partyId || me
             if (!person) return
-            if (person !== me && !ec.artifactExecution.authzDisabled() && !ec.user.isInGroup('ADMIN')) return
+            if (person !== me && !ec.artifactExecution.authzDisabled() && !ec.service.sync().name('mantle.work.TimesheetServices.get#TimerAccess')
+                    .parameters({partyId: person}).call()?.canAct) return
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
                 const entry = Array.from(ec.entity.find('mantle.work.time.TimeEntry').condition('partyId', person).condition('thruDate', 'is-null', null)
@@ -1456,7 +1485,8 @@ const days = Array.from(dayList || []).map(String)
     </service>
 
     <service verb="stop" noun="Timer">
-        <description>Stops the user's running timer (timeEntryId, else the running one) now: the entry ends and store#TimeEntry
+        <description>Stops the user's running timer (timeEntryId, else the running one; another person's for one who may act for
+            them, get#TimerAccess) now: the entry ends and store#TimeEntry
             counts its hours and rates. A timer stopped within a minute of its start is removed (discarded).</description>
         <in-parameters><parameter name="timeEntryId"/></in-parameters>
         <out-parameters>
@@ -1474,7 +1504,8 @@ const days = Array.from(dayList || []).map(String)
             else entry = Array.from(ec.entity.find('mantle.work.time.TimeEntry').condition('partyId', me || '_NA_').condition('thruDate', 'is-null', null)
                     .condition('fromDate', 'is-not-null', null).orderBy('-fromDate').limit(1).disableAuthz().list())[0]
             if (!entry || entry.thruDate != null || entry.fromDate == null) { ec.message.addError(L('No timer is running')); return }
-            if (entry.partyId !== me && !ec.artifactExecution.authzDisabled() && !ec.user.isInGroup('ADMIN')) { ec.message.addError(L('That timer is not yours')); return }
+            if (entry.partyId !== me && !ec.artifactExecution.authzDisabled() && !ec.service.sync().name('mantle.work.TimesheetServices.get#TimerAccess')
+                    .parameters({partyId: entry.partyId}).call()?.canAct) { ec.message.addError(L('That timer is not yours')); return }
             timeEntryId = entry.timeEntryId
             const nowMs = Number(String(ec.user.nowTimestamp))
             if (nowMs - Number(String(entry.fromDate)) < 60000) {

@@ -17,7 +17,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="RateAmount">
         <description>Creates a RateAmount, its time period unit defaulted (each for a piece rate, else hour). A worker pay rate
             (RaprVendor) of a person who is an employee now (mantle.humanres.EmploymentServices.get#PayRateAccess) is the
-            employee's pay: only with PAYROLL_EDIT, refused without it, and never the caller's own (SELF_APPROVAL, SEC-BOS-114). A labor costing rate (RaprCost) only for finance
+            employee's pay: only with PAYROLL_EDIT, refused without it, and never the caller's own (SELF_APPROVAL, SEC-BOS-114). A client
+            billing rate (RaprClient) or a contractor's worker rate only for one who manages money (TIME_ENTRY_RATE or ADMIN,
+            mantle.work.ProjectBillingServices.check#Money), when a user asks for it (not through another Mantle service). A labor costing rate (RaprCost) only for finance
             administration of its organization, or of every organization for a shared one (store#CostingRate's scope). A client
             billing or worker pay rate of no project keeps organizationPartyId, the organization whose time it applies to
             (SEC-BOS-101; empty for a rate shared by every organization), which the caller checks (Projects' store#Rate); one of a
@@ -47,6 +49,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="payAccess.employeePartyIds?.includes(partyId) &amp;&amp; partyId == ec.user.userAccount?.partyId">
                     <return error="true" message="SELF_APPROVAL: Your own pay rate is set by another payroll editor"/></if>
             </if>
+            <!-- a client billing rate and a contractor's worker rate are money: one who manages it (check#Money, WorkAccess.js;
+                MR-Upgrade §6.1), when a user asks for it -->
+            <if condition="ratePurposeEnumId == 'RaprClient' || (ratePurposeEnumId == 'RaprVendor' &amp;&amp; !(partyId &amp;&amp; payAccess?.employeePartyIds?.includes(partyId)))">
+                <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireMoney()"><return/></if></if>
             <!-- a labor costing rate (RaprCost) is finance administration's, of an organization in its scope or shared (store#CostingRate,
                 impl-people P10: PERMISSION_DENIED, ORGANIZATION_DENIED); the rates of the other purposes carry no organization -->
             <if condition="ratePurposeEnumId == 'RaprCost'">
@@ -62,7 +68,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="update" noun="RateAmount">
         <description>Limited update of RateAmount record: its dates and amount. A worker pay rate (RaprVendor) of a person who is
             an employee now (mantle.humanres.EmploymentServices.get#PayRateAccess) only with PAYROLL_EDIT, refused without it, and
-            never the caller's own (SELF_APPROVAL, SEC-BOS-114).</description>
+            never the caller's own (SELF_APPROVAL, SEC-BOS-114); a client billing or contractor's rate only for one who manages money
+            (check#Money), as create#RateAmount.</description>
         <in-parameters>
             <parameter name="rateAmountId" required="true"/>
             <parameter name="fromDate" type="Timestamp"/>
@@ -81,6 +88,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="payAccess.employeePartyIds?.includes(rate.partyId) &amp;&amp; rate.partyId == ec.user.userAccount?.partyId">
                     <return error="true" message="SELF_APPROVAL: Your own pay rate is set by another payroll editor"/></if>
             </if>
+            <if condition="rate?.ratePurposeEnumId == 'RaprClient' || (rate?.ratePurposeEnumId == 'RaprVendor' &amp;&amp; !(rate.partyId &amp;&amp; payAccess?.employeePartyIds?.includes(rate.partyId)))">
+                <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireMoney()"><return/></if></if>
             <if condition="rate?.ratePurposeEnumId == 'RaprCost'">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/CostingRates.js').execute('checkWrite', {organizationPartyId: rate.organizationPartyId || null})</script></if>
             <service-call name="update#mantle.humanres.rate.RateAmount" in-map="context" out-map="context"/>

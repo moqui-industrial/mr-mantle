@@ -1,0 +1,349 @@
+// Who may change a task or a project, and see a project's money, through Mantle (mr-marble plan/MR-Upgrade.md §6.1 and §6.14):
+// get#TaskAccess, get#ProjectAccess, check#Money, check#RateAccess and create#ProjectInvoice moved here from IronStone; the
+// generic task writes (set#TaskStatus, update#Task, add#TaskDependency, replace#WorkEffortParty) ask them of a user with
+// authorization on (WorkAccess.js); PROJECT_VIEW_ALL shows every project of the user's organizations, PROJECT_MANAGE manages the
+// projects the user sees; another person's timer is read and stopped by a timesheet approver of their organization
+// (get#TimerAccess). New spec, no Groovy original.
+const effectiveTime = Date.now()
+const dayMillis = 86400000
+const users = {}
+const parties = {}
+
+spec({
+    stepwise: true,
+    setupSpec() {
+        login("john.doe")
+        ec.user.setEffectiveTime(effectiveTime)
+    },
+    setup() {
+        ec.artifactExecution.disableAuthz()
+    },
+    cleanup() {
+        ec.artifactExecution.enableAuthz()
+        login("john.doe")
+    }
+})
+
+function errorOf(name, params) {
+    try {
+        call(name, params)
+    } catch (e) {
+        ec.message.clearErrors()
+        return String(e.message)
+    }
+    return null
+}
+const we = id => ec.entity.find("mantle.work.effort.WorkEffort").condition("workEffortId", id).one()
+// as the user, authorization on, with Mantle's work services granted as an app would grant them
+function as(username, run) {
+    login(username, "moqui1!!")
+    ec.artifactExecution.enableAuthz()
+    try {
+        return run()
+    } finally {
+        ec.artifactExecution.disableAuthz()
+        login("john.doe")
+    }
+}
+function errorOfAs(username, name, params) {
+    return as(username, () => errorOf(name, params))
+}
+
+feature("two organizations, a Work group project with a member, and a group holding the project and money permissions", {
+    when() {
+        const past = effectiveTime - dayMillis
+        for (const [orgId, name] of [
+            ["WTA_ORG", "Task Access Works"],
+            ["WTA_ORG2", "Task Access Other"]
+        ]) {
+            call("create#mantle.party.Party", {partyId: orgId, partyTypeEnumId: "PtyOrganization", ownerPartyId: "_NA_"})
+            call("create#mantle.party.Organization", {partyId: orgId, organizationName: name})
+            call("create#mantle.party.PartyRole", {partyId: orgId, roleTypeId: "OrgInternal"})
+        }
+        // Mia on the project; Nate and Pat employees not on it, Nate holding the permissions; Olga of the other organization,
+        // holding them too
+        for (const [first, orgId] of [
+            ["Mia", "WTA_ORG"],
+            ["Nate", "WTA_ORG"],
+            ["Pat", "WTA_ORG"],
+            ["Olga", "WTA_ORG2"]
+        ]) {
+            const username = `wta.${first.toLowerCase()}`
+            const partyId = call("mantle.party.PartyServices.create#Person", {firstName: first, lastName: "Access"}).partyId
+            users[first] = call("mantle.party.PartyServices.create#PartyUserAccount", {
+                partyId,
+                emailAddress: `${username}@example.com`,
+                username,
+                newPassword: "moqui1!!",
+                newPasswordVerify: "moqui1!!"
+            }).userId
+            parties[first] = partyId
+            call("create#mantle.party.PartyRelationship", {
+                relationshipTypeEnumId: "PrtEmployee",
+                fromPartyId: partyId,
+                fromRoleTypeId: "Employee",
+                toPartyId: orgId,
+                toRoleTypeId: "OrgInternal",
+                fromDate: past
+            })
+        }
+        call("mantle.work.ProjectServices.create#Project", {
+            workEffortId: "WTAWG",
+            workEffortName: "Task access project",
+            visibilityEnumId: "WevWorkGroup",
+            ownerPartyId: "WTA_ORG",
+            statusId: "WeInProgress",
+            assignToPartyId: parties.Mia,
+            assignRoleTypeId: "Worker"
+        })
+        for (const [workEffortId, workEffortName] of [
+            ["WTAWG-1", "First task"],
+            ["WTAWG-2", "Second task"]
+        ])
+            call("mantle.work.TaskServices.create#Task", {
+                rootWorkEffortId: "WTAWG",
+                workEffortId,
+                workEffortName,
+                statusId: "WeInPlanning"
+            })
+        // the group: the project and money permissions, and Mantle's work services as an app grants them
+        call("create#moqui.security.UserGroup", {userGroupId: "WTA_MANAGERS", description: "Spec project managers"})
+        for (const userPermissionId of ["PROJECT_VIEW_ALL", "PROJECT_MANAGE", "TIMESHEET_APPROVE", "TIME_ENTRY_RATE"])
+            call("create#moqui.security.UserGroupPermission", {userGroupId: "WTA_MANAGERS", userPermissionId, fromDate: 0})
+        call("create#moqui.security.UserGroup", {userGroupId: "WTA_CALLERS", description: "Spec work service callers"})
+        for (const first of ["Nate", "Olga"])
+            call("create#moqui.security.UserGroupMember", {userGroupId: "WTA_MANAGERS", userId: users[first], fromDate: 0})
+        for (const first of ["Mia", "Nate", "Pat", "Olga"])
+            call("create#moqui.security.UserGroupMember", {userGroupId: "WTA_CALLERS", userId: users[first], fromDate: 0})
+        call("create#moqui.security.ArtifactGroup", {artifactGroupId: "WTA_SERVICES", description: "Spec work services"})
+        call("create#moqui.security.ArtifactGroupMember", {
+            artifactGroupId: "WTA_SERVICES",
+            artifactName: "mantle\\.work\\..*",
+            artifactTypeEnumId: "AT_SERVICE",
+            nameIsPattern: "Y",
+            inheritAuthz: "Y"
+        })
+        call("create#moqui.security.ArtifactAuthz", {
+            artifactAuthzId: "WTA_AUTHZ",
+            userGroupId: "WTA_CALLERS",
+            artifactGroupId: "WTA_SERVICES",
+            authzTypeEnumId: "AUTHZT_ALWAYS",
+            authzActionEnumId: "AUTHZA_ALL"
+        })
+        return {project: we("WTAWG")}
+    },
+    then({project}) {
+        project.visibilityEnumId == "WevWorkGroup"
+    }
+})
+
+feature(
+    "PROJECT_VIEW_ALL shows a Work group project to its holder in the project's organization, not to one without it nor to another organization's",
+    {
+        when() {
+            const sees = first =>
+                as(`wta.${first.toLowerCase()}`, () => {
+                    const info = call("mantle.work.ProjectServices.get#VisibleProjectInfo", {})
+                    return {all: info.allProjects, visible: Array.from(info.visibleProjectIds || []).includes("WTAWG")}
+                })
+            return {mia: sees("Mia"), nate: sees("Nate"), pat: sees("Pat"), olga: sees("Olga")}
+        },
+        then({mia, nate, pat, olga}) {
+            mia.visible == true
+            nate.visible == true
+            nate.all == false
+            pat.visible == false
+            olga.visible == false
+        }
+    }
+)
+
+feature(
+    "a task's status: its project's member and a holder of PROJECT_MANAGE who sees it change it, one not on the project is refused",
+    {
+        when() {
+            const access = first =>
+                as(`wta.${first.toLowerCase()}`, () =>
+                    call("mantle.work.TaskServices.get#TaskAccess", {workEffortId: "WTAWG-1", need: "check", app: "projects"})
+                )
+            const pat = errorOfAs("wta.pat", "mantle.work.TaskServices.set#TaskStatus", {
+                workEffortId: "WTAWG-1",
+                statusId: "WeInProgress"
+            })
+            const patUpdate = errorOfAs("wta.pat", "mantle.work.TaskServices.update#Task", {workEffortId: "WTAWG-1", priority: 2})
+            const olga = errorOfAs("wta.olga", "mantle.work.TaskServices.set#TaskStatus", {
+                workEffortId: "WTAWG-1",
+                statusId: "WeInProgress"
+            })
+            const afterRefused = we("WTAWG-1").statusId
+            const mia = errorOfAs("wta.mia", "mantle.work.TaskServices.set#TaskStatus", {
+                workEffortId: "WTAWG-1",
+                statusId: "WeInProgress"
+            })
+            const nate = errorOfAs("wta.nate", "mantle.work.TaskServices.set#TaskStatus", {
+                workEffortId: "WTAWG-2",
+                statusId: "WeInProgress"
+            })
+            return {
+                miaAccess: access("Mia"),
+                nateAccess: access("Nate"),
+                patAccess: access("Pat"),
+                pat,
+                patUpdate,
+                olga,
+                afterRefused,
+                mia,
+                nate,
+                first: we("WTAWG-1"),
+                second: we("WTAWG-2")
+            }
+        },
+        then({miaAccess, nateAccess, patAccess, pat, patUpdate, olga, afterRefused, mia, nate, first, second}) {
+            miaAccess.canUpdate == true
+            miaAccess.isMember == true
+            miaAccess.canManage == false
+            nateAccess.canUpdate == true
+            nateAccess.canManage == true
+            patAccess.canUpdate == false
+            // seen as a record (get#RecordLinkInfo, no entity filter in a spec), not changed
+            pat.includes("You may not change task WTAWG-1")
+            patUpdate.includes("You may not change task WTAWG-1")
+            olga.includes("You may not change task WTAWG-1")
+            afterRefused == "WeInPlanning"
+            mia == null
+            nate == null
+            first.statusId == "WeInProgress"
+            second.statusId == "WeInProgress"
+        }
+    }
+)
+
+feature("a project's parties are changed by its managers; a task's dependencies by one who may change the task", {
+    when() {
+        const mia = errorOfAs("wta.mia", "mantle.work.WorkEffortServices.replace#WorkEffortParty", {
+            workEffortId: "WTAWG",
+            roleTypeId: "ProjectManager",
+            newPartyId: parties.Mia
+        })
+        const nate = errorOfAs("wta.nate", "mantle.work.WorkEffortServices.replace#WorkEffortParty", {
+            workEffortId: "WTAWG",
+            roleTypeId: "ProjectManager",
+            newPartyId: parties.Nate
+        })
+        const pat = errorOfAs("wta.pat", "mantle.work.TaskServices.add#TaskDependency", {
+            workEffortId: "WTAWG-2",
+            toWorkEffortId: "WTAWG-1"
+        })
+        const miaDepends = errorOfAs("wta.mia", "mantle.work.TaskServices.add#TaskDependency", {
+            workEffortId: "WTAWG-2",
+            toWorkEffortId: "WTAWG-1"
+        })
+        const managers = Array.from(
+            ec.entity
+                .find("mantle.work.effort.WorkEffortParty")
+                .condition("workEffortId", "WTAWG")
+                .condition("roleTypeId", "ProjectManager")
+                .conditionDate("fromDate", "thruDate", null)
+                .list()
+        ).map(row => row.partyId)
+        const dependencies = ec.entity
+            .find("mantle.work.effort.WorkEffortAssoc")
+            .condition("workEffortId", "WTAWG-2")
+            .condition("workEffortAssocTypeEnumId", "WeatDependsOn")
+            .count()
+        return {mia, nate, pat, miaDepends, managers, dependencies}
+    },
+    then({mia, nate, pat, miaDepends, managers, dependencies}) {
+        mia.includes("Only the managers of WTAWG change that")
+        nate == null
+        managers == [parties.Nate]
+        pat.includes("You may not change task WTAWG-2")
+        miaDepends == null
+        dependencies == 1
+    }
+})
+
+feature(
+    "another person's timer: a timesheet approver of their organization stops it; a colleague without it and another organization's approver are refused",
+    {
+        when() {
+            const timeEntryId = as(
+                "wta.mia",
+                () => call("mantle.work.TimesheetServices.start#Timer", {workEffortId: "WTAWG-1"}).timeEntryId
+            )
+            const canAct = first =>
+                as(
+                    `wta.${first.toLowerCase()}`,
+                    () => call("mantle.work.TimesheetServices.get#TimerAccess", {partyId: parties.Mia}).canAct
+                )
+            const read = first =>
+                as(
+                    `wta.${first.toLowerCase()}`,
+                    () => call("mantle.work.TimesheetServices.get#Timer", {partyId: parties.Mia}).timer
+                )
+            const pat = errorOfAs("wta.pat", "mantle.work.TimesheetServices.stop#Timer", {timeEntryId})
+            const olga = errorOfAs("wta.olga", "mantle.work.TimesheetServices.stop#Timer", {timeEntryId})
+            const patRead = read("Pat"),
+                nateRead = read("Nate")
+            const nate = errorOfAs("wta.nate", "mantle.work.TimesheetServices.stop#Timer", {timeEntryId})
+            const entry = ec.entity.find("mantle.work.time.TimeEntry").condition("timeEntryId", timeEntryId).one()
+            return {
+                timeEntryId,
+                nateCan: canAct("Nate"),
+                patCan: canAct("Pat"),
+                olgaCan: canAct("Olga"),
+                pat,
+                olga,
+                patRead,
+                nateRead,
+                nate,
+                entry
+            }
+        },
+        then({timeEntryId, nateCan, patCan, olgaCan, pat, olga, patRead, nateRead, nate, entry}) {
+            timeEntryId != null
+            nateCan == true
+            patCan == false
+            olgaCan == false
+            pat.includes("That timer is not yours")
+            olga.includes("That timer is not yours")
+            patRead == null
+            nateRead.timeEntryId == timeEntryId
+            nate == null
+            // stopped within a minute of its start: discarded
+            entry == null
+        }
+    }
+)
+
+feature(
+    "a project's money: check#Money and check#RateAccess for a holder of TIME_ENTRY_RATE; create#ProjectInvoice refused to one without it",
+    {
+        when() {
+            const money = first =>
+                as(
+                    `wta.${first.toLowerCase()}`,
+                    () => call("mantle.work.ProjectBillingServices.check#Money", {need: "none"}).managesMoney
+                )
+            const rates = as("wta.nate", () => call("mantle.work.ProjectBillingServices.check#RateAccess", {need: "none"}))
+            const patRates = errorOfAs("wta.pat", "mantle.work.ProjectBillingServices.check#RateAccess", {})
+            const patInvoice = errorOfAs("wta.mia", "mantle.work.ProjectBillingServices.create#ProjectInvoice", {
+                workEffortId: "WTAWG"
+            })
+            const nateInvoice = errorOfAs("wta.nate", "mantle.work.ProjectBillingServices.create#ProjectInvoice", {
+                workEffortId: "WTAWG"
+            })
+            return {nate: money("Nate"), pat: money("Pat"), rates, patRates, patInvoice, nateInvoice}
+        },
+        then({nate, pat, rates, patRates, patInvoice, nateInvoice}) {
+            nate == true
+            pat == false
+            rates.client == true
+            rates.worker == true
+            patRates.includes("Rates are for those who manage money or payroll")
+            patInvoice.includes("Only those who manage money see billing")
+            // past the money and project checks: nothing to bill
+            nateInvoice.includes("The project has no billable time to invoice")
+        }
+    }
+)
