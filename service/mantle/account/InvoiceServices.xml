@@ -3764,6 +3764,38 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="budgetUnavailableReason" from="null"/>
         </actions>
     </service>
+    <service verb="get" noun="InvoiceCapabilities" allow-remote="false">
+        <description>What the user may do with an invoice, by the rules its services apply (InvoiceWorkflow.js capabilities:
+            edit, approve, finalize, send, credit, apply, cancel, resume, reverse), with the revision a change posts back
+            (lastUpdatedStamp, and sourceVersion for a reviewed change), its organization, side and stored totals: the header
+            of get#InvoiceFinanceDetail without its lists, for a record screen that reads those itself. Needs a read of the
+            invoice (ACCOUNTING_VIEW, or the side's VIEW permission) in the organization the user works in.</description>
+        <in-parameters>
+            <parameter name="invoiceId" required="true"/>
+            <parameter name="organizationPartyId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="organizationPartyId"/>
+            <parameter name="receivable" type="Boolean"/>
+            <parameter name="statusId"/>
+            <parameter name="lastUpdatedStamp" type="Timestamp"/>
+            <parameter name="sourceVersion"/>
+            <parameter name="totals" type="Map"/>
+            <parameter name="capabilities" type="Map"/>
+        </out-parameters>
+        <actions>
+            <set field="workflow" value="component://mr-mantle/service/mantle/account/InvoiceWorkflow.js"/>
+            <set field="scope" from="ec.resource.script(workflow).execute('scope',
+                {invoiceId:invoiceId, organizationPartyId:organizationPartyId, version:true, capabilities:true})"/>
+            <set field="organizationPartyId" from="scope.organizationPartyId"/>
+            <set field="receivable" from="!!scope.receivable"/>
+            <set field="statusId" from="scope.invoice.statusId"/>
+            <set field="lastUpdatedStamp" from="scope.invoice.lastUpdatedStamp"/>
+            <set field="sourceVersion" from="scope.sourceVersion"/>
+            <set field="totals" from="scope.totals"/>
+            <set field="capabilities" from="scope.capabilities"/>
+        </actions>
+    </service>
     <service verb="reverse" noun="DraftInvoice" allow-remote="false">
         <description>Turn a negative customer invoice draft into a customer credit: each line keeps the outgoing sales account
             it would post to, then reverse#Invoice swaps the parties and negates the amounts, and the credit stays a
