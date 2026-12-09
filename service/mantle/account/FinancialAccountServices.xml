@@ -205,8 +205,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="update" noun="FinancialAccount">
         <description>An account's fields and its status (by its status flow). Called by a person (a screen, REST), it needs
             payment edit in the account's organization (check#FinancialAccountAccess edit), and its organization does not
-            change; a Mantle service calling it and a call with no user check their own. A lastUpdatedStamp given is the
-            stale guard: the version the caller read, refused when the account changed since (STALE_REVISION).</description>
+            change; a Mantle service calling it and a call with no user check their own. lastUpdatedStamp is the stale guard,
+            required of a person: the version the caller read, refused when the account changed since (STALE_REVISION).</description>
         <in-parameters>
             <parameter name="finAccountId" required="true"/>
             <auto-parameters entity-name="mantle.account.financial.FinancialAccount" include="nonpk">
@@ -225,7 +225,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="organizationPartyId &amp;&amp; organizationPartyId != financialAccount.organizationPartyId">
                     <return error="true" message="ORGANIZATION_FIXED: A financial account stays in its organization"/></if>
             </if>
-            <if condition="lastUpdatedStamp != null &amp;&amp; Number(lastUpdatedStamp) != Number(financialAccount.lastUpdatedStamp)">
+            <!-- the stale guard: required of a person, checked when given -->
+            <if condition="(lastUpdatedStamp == null &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
+                    || (lastUpdatedStamp != null &amp;&amp; Number(lastUpdatedStamp) != Number(financialAccount.lastUpdatedStamp))">
                 <return error="true" message="STALE_REVISION: The financial account changed; reload before saving"/></if>
             <!-- if needed adjust availableBalance -->
             <if condition="negativeBalanceLimit != null &amp;&amp; !toDecimal(negativeBalanceLimit).eq(financialAccount.negativeBalanceLimit ?? 0)">
@@ -241,8 +243,17 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="finAccountId"/></out-parameters>
         <actions>
+            <!-- a person's call (REST): payment edit in the organization, as create#FinancialAccount, and only an account of it
+                (its create, called from here, would read as Mantle's own) -->
+            <set field="personGetOrCreate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"/>
+            <if condition="personGetOrCreate">
+                <service-call name="mantle.account.FinancialAccountServices.check#FinancialAccountAccess"
+                        in-map="{organizationPartyId:organizationPartyId, need:'edit'}"/>
+                <if condition="ec.message.hasError()"><return/></if>
+            </if>
             <entity-find entity-name="mantle.account.financial.FinancialAccount" list="finAccountList">
-                <econdition field-name="ownerPartyId"/><econdition field-name="finAccountTypeId"/></entity-find>
+                <econdition field-name="ownerPartyId"/><econdition field-name="finAccountTypeId"/>
+                <econdition field-name="organizationPartyId" ignore="!personGetOrCreate"/></entity-find>
             <if condition="(finAccountList?.length > 0)"><then>
                 <set field="finAccountId" from="finAccountList[0].finAccountId"/>
             </then><else>

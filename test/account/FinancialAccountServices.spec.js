@@ -39,7 +39,9 @@ feature("create financial accounts, and get or create finds the same one", {
                 organizationPartyId: orgId, ownerPartyId: ownerId, currencyUomId: "USD" }).finAccountId
         otherAccountId = call("mantle.account.FinancialAccountServices.create#FinancialAccount", { finAccountTypeId: "DepositAccount", finAccountName: "Deposit B",
                 organizationPartyId: orgId, ownerPartyId: ownerId, currencyUomId: "USD" }).finAccountId
-        call("mantle.account.FinancialAccountServices.update#FinancialAccount", { finAccountId, finAccountName: "Credit A renamed" })
+        // a person's update posts the revision read (its stale guard)
+        call("mantle.account.FinancialAccountServices.update#FinancialAccount", { finAccountId, finAccountName: "Credit A renamed",
+                lastUpdatedStamp: account(finAccountId).lastUpdatedStamp })
         const same = call("mantle.account.FinancialAccountServices.getOrCreate#FinancialAccount", { finAccountTypeId: "CustomerCredit", organizationPartyId: orgId, ownerPartyId: ownerId })
         return { same, a: account(finAccountId) }
     },

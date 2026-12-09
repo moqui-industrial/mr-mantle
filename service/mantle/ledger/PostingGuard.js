@@ -536,8 +536,20 @@ function requirePersonPost(acctgTransId) {
     const tx = one(T, {acctgTransId})
     if (!tx) return
     const manual = !!tx.reverseOfAcctgTransId || !sourceFields.some(field => tx[field])
-    const need = manual || lib.access().capabilities.glPost ? "glPost" : "admin"
+    // GL posting when the transaction is manual or the user holds it; else (a source document's) the administration
+    const needsGlPost = manual || lib.access().capabilities.glPost
+    const need = needsGlPost ? "glPost" : "admin"
     lib.record({kind: "journals", recordId: acctgTransId, organizationPartyId: tx.organizationPartyId}, need)
+}
+// A person's posted-ledger tool on a transaction (move#AcctgTransEntry): the transaction of an organization the user works
+// for (ACCOUNTING_ALL_ORGANIZATIONS, ADMIN's, every one), besides the tool's own ACCOUNTING_POSTED_EDIT.
+function requirePersonOrganization(acctgTransId) {
+    if (!lib.lib.personCall() || lib.lib.access.has("ACCOUNTING_ALL_ORGANIZATIONS")) return
+    const tx = one(T, {acctgTransId})
+    if (!tx) return
+    const org = lib.call("mantle.party.PartyServices.get#PartyOrganizationInfo")
+    if (!Array.from(org.userOrgIds || []).includes(tx.organizationPartyId))
+        lib.denied("ORGANIZATION_DENIED", "Accounting organization is not available")
 }
 function completed(acctgTransId) {
     const tx = one(T, {acctgTransId})
@@ -567,6 +579,7 @@ function completed(acctgTransId) {
     check,
     requirePostedEdit,
     requirePersonPost,
+    requirePersonOrganization,
     completed,
     fiscal,
     scopes,

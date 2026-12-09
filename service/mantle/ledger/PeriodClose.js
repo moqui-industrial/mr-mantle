@@ -874,7 +874,19 @@ function closeYear(p) {
         if (refusal) break
     }
     const closedCount = results.filter(row => row.closed).length
-    return {results, closedCount, complete: closedCount === ordered.length}
+    const refused = results.find(row => !row.closed) || null
+    if (refused)
+        ec.message.addMessage(
+            "Year close stopped at " + refused.periodName + ": " + refused.message + " (" + closedCount + " closed before it)",
+            "warning"
+        )
+    return {
+        results,
+        closedCount,
+        complete: closedCount === ordered.length,
+        refusedTimePeriodId: refused?.timePeriodId || null,
+        refusal: refused?.message || null
+    }
 }
 
 const operations = {checklist, standardCheck, close, reopen, closeYear}

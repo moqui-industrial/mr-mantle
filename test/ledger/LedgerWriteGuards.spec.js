@@ -7,7 +7,7 @@
 // Run: ./moq test mr-mantle --spec LedgerWriteGuards
 const settle = () => ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
 const L = "mantle.ledger.LedgerServices."
-let f, other, poster, clerk, otherPoster, banker
+let f, other, poster, clerk, otherPoster, banker, otherBanker
 function draft(org, timestamp, description = "Guarded draft") {
     const made = settle().call(L + "create#AcctgTrans", {
         acctgTransTypeEnumId: "AttInternal",
@@ -33,6 +33,7 @@ spec({
         clerk = settle().user(f, "CLERK", ["ACCOUNTING_VIEW", "PAYMENT_VIEW"])
         otherPoster = settle().user(other, "GL", ["ACCOUNTING_VIEW", "ACCOUNTING_GL_POST", "PAYMENT_VIEW", "PAYMENT_EDIT"])
         banker = settle().user(f, "BANK", ["ACCOUNTING_VIEW", "BANK_RECONCILE"])
+        otherBanker = settle().user(other, "BANK", ["ACCOUNTING_VIEW", "BANK_RECONCILE", "FISCAL_CLOSE"])
     },
     setup() {
         ec.artifactExecution.disableAuthz()
@@ -108,6 +109,11 @@ feature("a financial account is made and changed by payment edit in its organiza
         }
         login(clerk)
         const clerkCreate = settle().rejected(F + "create#FinancialAccount", account)
+        const clerkGetOrCreate = settle().rejected(F + "getOrCreate#FinancialAccount", {
+            organizationPartyId: f.org,
+            ownerPartyId: f.customer,
+            finAccountTypeId: "GiftCertificate"
+        })
         login(poster)
         const {finAccountId} = settle().call(F + "create#FinancialAccount", account)
         const stamp = () => row("mantle.account.financial.FinancialAccount", {finAccountId}).lastUpdatedStamp
@@ -125,10 +131,16 @@ feature("a financial account is made and changed by payment edit in its organiza
         login(poster)
         settle().call(F + "update#FinancialAccount", {finAccountId, statusId: "FaManFrozen", lastUpdatedStamp: stamp()})
         login("john.doe")
-        return {clerkCreate, stale, otherOrg, after: row("mantle.account.financial.FinancialAccount", {finAccountId})}
+        return {
+            clerkCreate,
+            clerkGetOrCreate,
+            stale,
+            otherOrg,
+            after: row("mantle.account.financial.FinancialAccount", {finAccountId})
+        }
     },
-    then({clerkCreate, stale, otherOrg, after}) {
-        clerkCreate.includes("PERMISSION_DENIED")
+    then({clerkCreate, clerkGetOrCreate, stale, otherOrg, after}) {
+        clerkCreate.includes("PERMISSION_DENIED") && clerkGetOrCreate.includes("PERMISSION_DENIED")
         stale.includes("STALE_REVISION")
         otherOrg.includes("ORGANIZATION_DENIED") || otherOrg.includes("FINANCIAL_ACCOUNT_UNAVAILABLE")
         after.statusId == "FaManFrozen" && after.finAccountName == "Spec card"
@@ -159,15 +171,18 @@ feature("a bank line is set not to reconcile and back by bank reconciliation in 
         login(poster)
         const refused = settle().rejected(R + "noReconcile#PaymentMethodTrans", Object.assign({noReconcileReason: "Fee"}, line))
         const unrefused = settle().rejected(R + "unreconcile#PaymentMethodTrans", line)
+        login(otherBanker)
+        const otherOrg = settle().rejected(R + "noReconcile#PaymentMethodTrans", Object.assign({noReconcileReason: "Fee"}, line))
         login(banker)
         settle().call(R + "noReconcile#PaymentMethodTrans", Object.assign({noReconcileReason: "Fee"}, line))
         const marked = row("mantle.account.method.PaymentMethodTrans", line).noReconcile
         settle().call(R + "unreconcile#PaymentMethodTrans", line)
         login("john.doe")
-        return {refused, unrefused, marked, after: row("mantle.account.method.PaymentMethodTrans", line).noReconcile}
+        return {refused, unrefused, otherOrg, marked, after: row("mantle.account.method.PaymentMethodTrans", line).noReconcile}
     },
-    then({refused, unrefused, marked, after}) {
+    then({refused, unrefused, otherOrg, marked, after}) {
         refused.includes("PERMISSION_DENIED")
+        otherOrg.includes("ORGANIZATION") || otherOrg.includes("UNAVAILABLE") || otherOrg.includes("DENIED")
         unrefused.includes("PERMISSION_DENIED")
         marked == "Y" && after == "N"
     }
@@ -199,6 +214,8 @@ feature("a fiscal year closes in one action, months first and the year last, sto
         const open = draft(f.org, ec.l10n.parseTimestamp("2022-03-15 12:00:00", "yyyy-MM-dd HH:mm:ss"), "Unposted in the year")
         const C = "mantle.ledger.CloseServices.close#Year"
         const p = {organizationPartyId: f.org, timePeriodId: year, changeReason: "Year end", operationKey: "spec-lwg-year"}
+        login(otherBanker)
+        const otherOrg = settle().rejected(C, p)
         login(clerk)
         const clerkRefused = settle().rejected(C, p)
         login(poster)
@@ -212,6 +229,7 @@ feature("a fiscal year closes in one action, months first and the year last, sto
         login("john.doe")
         const closed = id => row("mantle.party.time.TimePeriod", {timePeriodId: id}).isClosed
         return {
+            otherOrg,
             clerkRefused,
             noReason,
             monthRefused,
@@ -223,13 +241,14 @@ feature("a fiscal year closes in one action, months first and the year last, sto
             closed: [january, rest, year].map(closed)
         }
     },
-    then({clerkRefused, noReason, monthRefused, first, second, year, january, rest, closed}) {
+    then({otherOrg, clerkRefused, noReason, monthRefused, first, second, year, january, rest, closed}) {
+        otherOrg.includes("ORGANIZATION_DENIED") || otherOrg.includes("UNAVAILABLE")
         clerkRefused.includes("PERMISSION_DENIED")
         noReason.includes("CHANGE_REASON_REQUIRED")
         monthRefused.includes("YEAR_REQUIRED")
         first.results.length == 2 && first.results[0].timePeriodId == january && first.results[0].closed
         first.results[1].timePeriodId == rest && !first.results[1].closed && first.results[1].message.includes("CLOSE_BLOCKED")
-        first.complete == false && first.closedCount == 1
+        first.complete == false && first.closedCount == 1 && first.refusedTimePeriodId == rest
         second.results.map(r => r.timePeriodId).join(",") == [rest, year].join(",") && second.complete
         closed.join(",") == "Y,Y,Y"
     }
