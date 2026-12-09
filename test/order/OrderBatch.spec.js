@@ -374,3 +374,25 @@ feature("a price its caller gives with its own source keeps that source and name
         item.priceSource == "award" && item.isModifiedPrice == "Y" && item.priceOverrideUserId == null
     }
 })
+
+feature("a person's edit is manual whatever source it posts, and needs its reason", {
+    when() {
+        const update = parameters =>
+            as(
+                holder,
+                "mantle.order.OrderServices.update#OrderItem",
+                Object.assign(
+                    {orderId: ORDERS.done, orderItemSeqId: "01", requireInventory: false, requirePriceReason: true},
+                    parameters
+                )
+            )
+        const noReason = update({unitAmount: 8, priceSource: "store-price"})
+        const posted = update({unitAmount: 8, priceSource: "store-price", priceOverrideReason: "spec posted source"})
+        return {noReason, posted, item: itemOf(ORDERS.done)}
+    },
+    then({noReason, posted, item}) {
+        noReason.error.includes("PRICE_REASON_REQUIRED")
+        posted.error == "" && item.priceSource == "manual" && item.priceOverrideUserId == prefix + "_HOLDER"
+        item.priceOverrideReason == "spec posted source"
+    }
+})

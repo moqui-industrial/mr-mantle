@@ -317,7 +317,8 @@ General Order Placement and eCommerce Usage
         <description>Update an order item. A product line with no unitAmount is priced by the order's resolver
             (get#OrderProductPrice) and records where its price came from (priceSource, calculatedUnitAmount; the entered
             price's reason, user and date cleared); useCalculatedPrice true takes it back to the calculated price so. An entered
-            unitAmount that changes the line's price keeps the caller's priceSource when it gives one (a store's, a sourcing
+            unitAmount that changes the line's price keeps the caller's priceSource when it gives one and is not a person's
+            edit (requirePriceReason, always manual) (a store's, a sourcing
             award's, an order change's) and is otherwise a manual price (isModifiedPrice Y, priceSource manual, the user and
             date, priceOverrideReason, kept as the unitAmount audit row's change reason); with requirePriceReason true (a
             screen where a person enters prices) one without a reason is refused (PRICE_REASON_REQUIRED). An unchanged price
@@ -416,7 +417,8 @@ General Order Placement and eCommerce Usage
                     <if condition="priceChanged"><then>
                         <!-- a price its caller gives with its own source (a store's, a sourcing award's, a change's) keeps it;
                             one with none is a person's entered price: manual, with who entered it, when and why -->
-                        <set field="priceSource" from="priceSource || 'manual'"/>
+                        <!-- a person's edit (requirePriceReason) is always manual, whatever source it posts -->
+                        <set field="priceSource" from="requirePriceReason ? 'manual' : (priceSource || 'manual')"/>
                         <set field="isModifiedPrice" value="Y"/>
                         <if condition="priceSource == 'manual'"><then>
                             <set field="priceOverrideReason" from="priceOverrideReason ? String(priceOverrideReason).trim() || null : null"/>
