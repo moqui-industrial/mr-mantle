@@ -387,6 +387,7 @@ function followItem(rfq, requestItemSeqId) {
                 orderId: invitation.orderId,
                 orderItemSeqId: line.orderItemSeqId,
                 unitAmount: line.unitAmount ?? 0,
+                priceSource: "supplier-quote",
                 quantity: item.quantity,
                 quantityUomId: item.quantityUomId,
                 requiredByDate: item.requiredByDate,
@@ -929,7 +930,11 @@ function storeQuoteItem(p) {
     if (Object.keys(values).length)
         call(
             "mantle.order.OrderServices.update#OrderItem",
-            Object.assign({orderId: po.orderId, orderItemSeqId: line.orderItemSeqId}, values, reasonsOf(values, p.changeReason))
+            Object.assign(
+                {orderId: po.orderId, orderItemSeqId: line.orderItemSeqId, priceSource: "supplier-quote"},
+                values,
+                reasonsOf(values, p.changeReason)
+            )
         )
     return {orderId: po.orderId, orderItemSeqId: line.orderItemSeqId}
 }
