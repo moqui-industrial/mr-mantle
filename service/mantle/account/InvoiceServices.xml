@@ -705,7 +705,8 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="Invoice">
-        <description>Used to update all Invoice fields except statusId.</description>
+        <description>Used to update all Invoice fields except statusId. A lastUpdatedStamp given is the stale guard, as
+            change#InvoiceState's: the version the caller read, refused when the invoice changed since (STALE_REVISION).</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <auto-parameters entity-name="mantle.account.invoice.Invoice" include="nonpk">
@@ -717,9 +718,13 @@ along with this software (see the LICENSE.md file). If not, see
                 <exclude field-name="approvedSourceVersion"/>
                 <exclude field-name="isSelfApproved"/>
             </auto-parameters>
+            <parameter name="lastUpdatedStamp" type="Timestamp"/>
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
+            <if condition="invoice == null"><return error="true" message="INVOICE_UNAVAILABLE: Invoice ${invoiceId} not found"/></if>
+            <if condition="lastUpdatedStamp != null">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js').revision(invoice, lastUpdatedStamp)</script></if>
             <if condition="!(['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived'].includes(invoice.statusId))">
                 <return error="true" message="Invoice ${invoiceId} is not in a status that allows change"/></if>
 
@@ -740,7 +745,8 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="InvoiceClosed">
-        <description>For finalized/etc invoices update certain fields</description>
+        <description>For finalized/etc invoices update certain fields. A lastUpdatedStamp given is the stale guard, as
+            update#Invoice's (STALE_REVISION).</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="dueDate" type="Timestamp"/>
@@ -753,6 +759,11 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="lastUpdatedStamp" type="Timestamp"/>
         </in-parameters>
         <actions>
+            <if condition="lastUpdatedStamp != null">
+                <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
+                <if condition="invoice == null"><return error="true" message="INVOICE_UNAVAILABLE: Invoice ${invoiceId} not found"/></if>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js').revision(invoice, lastUpdatedStamp)</script>
+            </if>
             <service-call name="update#mantle.account.invoice.Invoice" in-map="context" out-map="context"/>
         </actions>
     </service>
@@ -862,17 +873,23 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="InvoiceItem">
+        <description>Change an invoice line (an adjustment through update#InvoiceItemAdjustment, a line of an issued invoice
+            through update#InvoiceItemClosed). A lastUpdatedStamp given is the line's version the caller read, refused when
+            the line changed since (STALE_REVISION), as store#InvoiceDraftItem's.</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="invoiceItemSeqId" required="true"/>
             <auto-parameters entity-name="mantle.account.invoice.InvoiceItem" include="nonpk">
                 <exclude field-name="isAdjustment"/></auto-parameters>
+            <parameter name="lastUpdatedStamp" type="Timestamp"/>
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
             <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="invoiceItem"/>
             <if condition="invoiceItem == null">
                 <return error="true" message="Could not find Invoice Item with ID ${invoiceId}:${invoiceItemSeqId}"/></if>
+            <if condition="lastUpdatedStamp != null &amp;&amp; Number(invoiceItem.lastUpdatedStamp) != Number(lastUpdatedStamp)">
+                <return error="true" message="STALE_REVISION: Invoice line ${invoiceItemSeqId} changed; reload before saving"/></if>
 
             <!-- if is an adjustment or Invoice.statusId outside of certain values call other services with different
                 constraints (rather than just returning an error) -->
@@ -3429,7 +3446,10 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="change" noun="InvoiceState" transaction="cache" allow-remote="false">
         <description>The guarded invoice status change over Mantle's status flow: finalize or approve (lines, a total that is
             not negative, a linked credit within its original, the single currency and approval preferences, and the posting
-            done), resume or cancel (not applied, not posted, a reason), receive, and sent (after send#Invoice). It refuses a
+            done), resume or cancel (not applied, not posted, a reason), receive, and sent (after send#Invoice). An
+            intercompany bill (the payable side of an invoice between two of the organizations, its seller's Finalized or
+            Sent) is received and approved from there, as the InvoicePayable flow allows: the approval checks the approver
+            and an open hold, its postings being made when the seller issued it. It refuses a
             stale revision (lastUpdatedStamp, or the sourceVersion reviewed), a closed period or an accounting lock on the
             invoice date, and a user without the side's edit permission (INVOICE_APPROVE to approve). The same operationKey
             and request answers the first result.</description>
@@ -4618,9 +4638,11 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="request" noun="PayableApproval" allow-remote="false">
-        <description>Send a reviewed bill for approval: an incoming bill with lines is received (change#InvoiceState) and
-            the BillApproval notification goes to the organization's users who may approve it (INVOICE_APPROVE). Refuses a receivable, a bill that is not
-            incoming and a stale lastUpdatedStamp. Needs PAYABLE_EDIT in the organization.</description>
+        <description>Send a reviewed bill for approval: an incoming bill with lines, or an intercompany bill its seller has
+            issued (the payable side of an invoice between two of the organizations, Finalized or Sent), is received
+            (change#InvoiceState) and the BillApproval notification goes to the organization's users who may approve it
+            (INVOICE_APPROVE). Refuses a receivable, any other bill and a stale lastUpdatedStamp. Needs PAYABLE_EDIT in the
+            organization.</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="organizationPartyId"/>
@@ -4636,8 +4658,9 @@ along with this software (see the LICENSE.md file). If not, see
                 organizationPartyId:organizationPartyId})"/>
             <if condition="scope.receivable">
                 <return error="true" message="PAYABLE_ONLY: Only a bill is sent for approval"/></if>
-            <if condition="scope.record.statusId != 'InvoiceIncoming'">
-                <return error="true" message="STATE_TRANSITION_INVALID: Only an incoming bill is sent for approval"/></if>
+            <if condition="scope.record.statusId != 'InvoiceIncoming' &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js')
+                    .execute('intercompany', {scope:scope})">
+                <return error="true" message="STATE_TRANSITION_INVALID: Only an incoming bill or an issued intercompany bill is sent for approval"/></if>
             <entity-find-count entity-name="mantle.account.invoice.InvoiceItem" count-field="lineCount" disable-authz="true">
                 <econdition field-name="invoiceId"/></entity-find-count>
             <if condition="!lineCount"><return error="true" message="INVOICE_EMPTY: A bill needs at least one line"/></if>
