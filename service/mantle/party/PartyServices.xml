@@ -537,7 +537,10 @@ along with this software (see the LICENSE.md file). If not, see
             and may be useful in other contexts.
 
             This service gets data that is meant to be used in filterMap fields of moqui.security.EntityFilterSet
-            records so returns results limited to the organizations a user is directly related to.
+            records so returns results limited to the organizations a user is directly related to. filterFacilityIds are the
+            facilities of filterOrgIds: those they own and, below them, those with no owner of their own (a facility's
+            organization is its nearest owning ancestor's, FacilityScope.js), for a filter of stock by where it is (Marble
+            ERP's asset filter: an asset its organization owns or one in its facilities, as StockScope.js assetAllowed).
         </description>
         <out-parameters>
             <parameter name="userOrgList" type="List"><parameter name="userOrg" type="Map">
@@ -548,6 +551,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="activeOrg" type="Map"><auto-parameters entity-name="mantle.party.PartyDetail"/></parameter>
 
             <parameter name="filterOrgIds" type="List"><parameter name="userOrgId"/></parameter>
+            <parameter name="filterFacilityIds" type="List"><parameter name="facilityId"/></parameter>
         </out-parameters>
         <actions>
             <set field="partyId" from="ec.user.userAccount?.partyId"/>
@@ -557,10 +561,12 @@ along with this software (see the LICENSE.md file). If not, see
                 <script>
                     ec.user.context.userOrgIds = []
                     ec.user.context.filterOrgIds = []
+                    ec.user.context.filterFacilityIds = []
                     ec.user.context.activeOrgId = null
                 </script>
                 <set field="userOrgIds" from="[]"/>
                 <set field="filterOrgIds" from="[]"/>
+                <set field="filterFacilityIds" from="[]"/>
                 <log level="warn" message="Cannot setup#UserOrganizationInfo, no user with partyId logged in"/>
                 <return/>
             </if>
@@ -569,11 +575,25 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.party.PartyServices.get#PartyOrganizationInfo" out-map="context" in-map="{partyId:partyId}"/>
 
             <!-- set userOrgIds, filterOrgIds, and activeOrgId in user context -->
-            <script>
+            <!-- the facilities of filterOrgIds: owned, then the owner-less ones below them (a facility tree deeper than 12 is
+                taken to be a cycle, as FacilityScope.js takes it) -->
+            <script><![CDATA[
+                const facilityIds = new Set()
+                const orgIds = Array.from(filterOrgIds || [])
+                let frontier = orgIds.length ? Array.from(ec.entity.find('mantle.facility.Facility').condition('ownerPartyId', 'in', orgIds)
+                    .selectField('facilityId').disableAuthz().list()).map(row => row.facilityId) : []
+                for (let depth = 0; frontier.length && depth < 12; depth++) {
+                    frontier.forEach(id => facilityIds.add(id))
+                    frontier = Array.from(ec.entity.find('mantle.facility.Facility').condition('parentFacilityId', 'in', frontier)
+                        .condition('ownerPartyId', null).selectField('facilityId').disableAuthz().list())
+                        .map(row => row.facilityId).filter(id => !facilityIds.has(id))
+                }
+                filterFacilityIds = Array.from(facilityIds).sort()
                 ec.user.context.userOrgIds = userOrgIds
                 ec.user.context.filterOrgIds = filterOrgIds
+                ec.user.context.filterFacilityIds = filterFacilityIds
                 ec.user.context.activeOrgId = activeOrgId
-            </script>
+            ]]></script>
 
             <!-- get userOrgList with userOrgIds -->
             <entity-find entity-name="mantle.party.PartyDetail" list="userOrgList">
