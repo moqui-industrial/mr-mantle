@@ -13,8 +13,8 @@ along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
 <!-- An organization's suppliers: the supplier profile (SupplierProfile, effective-dated) with its finance fields
-    (SUPPLIER_TERMS_EDIT) and buying fields (SUPPLIER_PROFILE_EDIT), a new supplier, its buyer and category
-    (SupplierProfile.js), and a supplier's finance with the organization. -->
+    (SUPPLIER_TERMS_EDIT) and buying fields (SUPPLIER_PROFILE_EDIT), a new supplier with the duplicates it is checked against
+    first, its buyer and category (SupplierProfile.js), and a supplier's finance with the organization. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="store" noun="SupplierProfile" allow-remote="false">
@@ -83,6 +83,30 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="partyId" from="created.partyId"/>
             <set field="supplierProfileId" from="created.supplierProfileId"/>
             <set field="approvalStatusId" from="created.approvalStatusId"/>
+        </actions>
+    </service>
+    <service verb="find" noun="SupplierDuplicates" allow-remote="false">
+        <description>The suppliers a new supplier may duplicate, which a caller of create#Supplier shows first (MR-Upgrade
+            §6.14, from IronStone's Purchasing): by its organization name, or its person's first and last name, ignoring case,
+            its external ID or its email; at most ten. Among the suppliers of the organization given (checked as create#Supplier
+            checks it), else of the user's organizations (the active one when chosen; every one for a system administrator), and
+            the shared ones (_NA_); never a hidden supplier, an internal organization or another user's private contact.
+            Requires SUPPLIER_PROFILE_EDIT (PERMISSION_DENIED), and the organization when given (ORGANIZATION_DENIED).</description>
+        <in-parameters>
+            <parameter name="organizationPartyId"/>
+            <parameter name="organizationName"/>
+            <parameter name="firstName"/>
+            <parameter name="lastName"/>
+            <parameter name="externalId"/>
+            <parameter name="emailAddress"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="duplicateRows" type="List"><description>partyId, pseudoId, supplierName and emailText of
+                each</description></parameter>
+        </out-parameters>
+        <actions>
+            <set field="module" value="component://mr-mantle/service/mantle/party/SupplierProfile.js"/>
+            <set field="duplicateRows" from="ec.resource.script(module).execute('duplicates', context).duplicateRows"/>
         </actions>
     </service>
     <service verb="store" noun="SupplierBuyer" allow-remote="false">

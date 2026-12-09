@@ -6,6 +6,7 @@
 const workflowLib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const policyModule = ec.resource.script("component://mr-mantle/service/mantle/order/PurchasePolicy.js")
+const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const {find, one, rows, call, denied, access, ms} = lib
 
 const PROFILE = "mantle.party.supplier.SupplierProfile"
@@ -284,7 +285,118 @@ function setCategory(p) {
     return {changed: inEffect.length > 0}
 }
 
-const operations = {store, create, storeBuyer, setCategory}
+// find#SupplierDuplicates (MR-Upgrade §6.14, from IronStone's Purchasing): the suppliers a new one may duplicate, by its
+// organization name, its person's first and last name (each ignoring case), its external ID or its email, at most ten. The
+// suppliers looked in are the Supplier-role parties owned by the user's organizations (the one given, else the active one,
+// else all of the user's; every organization for a system administrator) or shared (_NA_), never hidden, an internal
+// organization or another user's private contact. A search before a create, so it needs the create's authority.
+const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
+function supplierOwners(organizationPartyId) {
+    if (!blank(organizationPartyId)) return [workflowLib.organization(organizationPartyId, "SUPPLIER_PROFILE_EDIT", false)]
+    if (!access.has("SUPPLIER_PROFILE_EDIT")) denied("PERMISSION_DENIED", "SUPPLIER_PROFILE_EDIT authority is required")
+    return facilityScope.requestScope().organizationPartyIds
+}
+function supplierFind(owners) {
+    const factory = ec.entity.conditionFactory
+    let query = find("mantle.party.PartyDetailAndRole", {roleTypeId: "Supplier"})
+        .condition(
+            factory.makeCondition(
+                [factory.makeCondition("disabled", "is-null", null), factory.makeCondition("disabled", "equals", "N")],
+                "or"
+            )
+        )
+        .condition(
+            factory.makeCondition(
+                [
+                    factory.makeCondition("privateOwnerUserId", "is-null", null),
+                    factory.makeCondition("privateOwnerUserId", "equals", ec.user.userId || "_NA_")
+                ],
+                "or"
+            )
+        )
+    if (owners) query = query.condition("ownerPartyId", "in", ["_NA_"].concat(owners))
+    return query
+}
+function partyName(partyId) {
+    const organization = one("mantle.party.Organization", {partyId})
+    if (organization?.organizationName) return organization.organizationName
+    const person = one("mantle.party.Person", {partyId})
+    return (person ? [person.firstName, person.lastName].filter(Boolean).join(" ") : "") || partyId
+}
+// the party's primary email, else its first
+function emailOf(partyId) {
+    const at = ms(ec.user.nowTimestamp)
+    const mechs = rows("mantle.party.contact.PartyContactMech", {partyId})
+        .filter(row => current(row, at))
+        .sort((a, b) => (b.contactMechPurposeId === "EmailPrimary") - (a.contactMechPurposeId === "EmailPrimary"))
+    for (const row of mechs) {
+        const mech = one("mantle.party.contact.ContactMech", {contactMechId: row.contactMechId})
+        if (mech?.contactMechTypeEnumId === "CmtEmailAddress") return mech.infoString || ""
+    }
+    return ""
+}
+function duplicates(p) {
+    const owners = supplierOwners(p.organizationPartyId)
+    const factory = ec.entity.conditionFactory
+    const internal = partyId => !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+    const conditions = []
+    const name = String(p.organizationName || "").trim()
+    if (name) conditions.push(factory.makeCondition("organizationName", "like", likeText(name)).ignoreCase())
+    if (!blank(p.firstName) && !blank(p.lastName))
+        conditions.push(
+            factory.makeCondition(
+                [
+                    factory.makeCondition("firstName", "like", likeText(String(p.firstName).trim())).ignoreCase(),
+                    factory.makeCondition("lastName", "like", likeText(String(p.lastName).trim())).ignoreCase()
+                ],
+                "and"
+            )
+        )
+    if (!blank(p.externalId)) conditions.push(factory.makeCondition("externalId", "equals", String(p.externalId).trim()))
+    const found = new Set()
+    if (conditions.length)
+        for (const row of supplierFind(owners)
+            .condition(factory.makeCondition(conditions, "or"))
+            .selectField("partyId")
+            .distinct(true)
+            .limit(20)
+            .list())
+            if (found.size < 10 && !internal(row.partyId)) found.add(row.partyId)
+    if (!blank(p.emailAddress) && found.size < 10) {
+        const mechIds = Array.from(
+            find("mantle.party.contact.ContactMech", {contactMechTypeEnumId: "CmtEmailAddress"})
+                .condition(factory.makeCondition("infoString", "equals", String(p.emailAddress).trim()).ignoreCase())
+                .limit(20)
+                .list()
+        ).map(row => row.contactMechId)
+        const partyIds = mechIds.length
+            ? Array.from(
+                  new Set(
+                      Array.from(
+                          find("mantle.party.contact.PartyContactMech").condition("contactMechId", "in", mechIds).list()
+                      ).map(row => row.partyId)
+                  )
+              )
+            : []
+        if (partyIds.length)
+            for (const row of supplierFind(owners)
+                .condition("partyId", "in", partyIds)
+                .selectField("partyId")
+                .distinct(true)
+                .list())
+                if (found.size < 10 && !internal(row.partyId)) found.add(row.partyId)
+    }
+    return {
+        duplicateRows: Array.from(found).map(partyId => ({
+            partyId,
+            pseudoId: one("mantle.party.Party", {partyId})?.pseudoId || partyId,
+            supplierName: partyName(partyId),
+            emailText: emailOf(partyId)
+        }))
+    }
+}
+
+const operations = {store, create, storeBuyer, setCategory, duplicates}
 ;({
     // a purchase approval decision's status change (PurchaseApprovals.js decideSupplier, which checked PURCHASE_APPROVE)
     storeDecision: p => store(p, true),
