@@ -178,3 +178,59 @@ feature("a product's quantity over two assets moves once when the request is sen
         moved == 4 && left == 1
     }
 })
+
+feature("a retry of a product move after a partial failure moves no asset from where it went since (SOURCE_MOVED)", {
+    when() {
+        const call = settle().call
+        call("create#mantle.facility.FacilityLocation", {
+            facilityId: "SPEC_SSG_WH",
+            locationSeqId: "SSG-X1",
+            locationTypeEnumId: "FltPick"
+        })
+        // the second asset fails the first run (equipment is not stock), then becomes stock and moves elsewhere
+        for (const [assetId, quantity, assetTypeEnumId] of [
+            ["SPEC_SSG_RT1", 3, "AstTpInventory"],
+            ["SPEC_SSG_RT2", 2, "AstTpEquipment"]
+        ])
+            call("create#mantle.product.asset.Asset", {
+                assetId,
+                assetTypeEnumId,
+                statusId: "AstAvailable",
+                productId: "SPEC_SSG_MV",
+                ownerPartyId: f.org,
+                facilityId: "SPEC_SSG_WH",
+                locationSeqId: "SSG-P1",
+                hasQuantity: "Y",
+                quantityOnHandTotal: quantity,
+                availableToPromiseTotal: quantity
+            })
+        const move = {
+            operationKey: "spec-ssg-retry",
+            facilityId: "SPEC_SSG_WH",
+            productId: "SPEC_SSG_MV",
+            quantity: 5,
+            fromLocationSeqId: "SSG-P1",
+            toLocationSeqId: "SSG-B1"
+        }
+        const M = "mantle.shipment.WarehouseTaskServices.move#ProductStock"
+        login(mover)
+        const first = settle().call(M, move)
+        login("john.doe")
+        call("update#mantle.product.asset.Asset", {
+            assetId: "SPEC_SSG_RT2",
+            assetTypeEnumId: "AstTpInventory",
+            locationSeqId: "SSG-X1"
+        })
+        login(mover)
+        const retry = settle().call(M, move)
+        login("john.doe")
+        const asset = id => settle().lib.one("mantle.product.asset.Asset", {assetId: id})
+        return {first, retry, moved: asset("SPEC_SSG_RT2")}
+    },
+    then({first, retry, moved}) {
+        first.movedCount == 1 && first.failedCount == 1
+        retry.alreadyApplied == true
+        retry.results.find(r => r.key == "SPEC_SSG_RT2").reasonCode == "SOURCE_MOVED"
+        moved.locationSeqId == "SSG-X1" && toDecimal(moved.quantityOnHandTotal).toNumber() == 2
+    }
+})

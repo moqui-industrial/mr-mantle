@@ -2,7 +2,9 @@
 // product moved from a location (or a container, or no location) of a facility to a location or a container, through
 // move#Stock an asset at a time. The plan, which assets and how much of each, is fixed at the first run and kept under
 // the operation key in a transaction of its own before any move: a retry, or a run broken off, moves by the same plan,
-// each asset under "<operationKey>/<assetId>", so each move answers its first result and the quantity moves once.
+// each asset under "<operationKey>/<assetId>", so each move answers its first result and the quantity moves once. Each row
+// keeps its planned source (location, container): an asset moved elsewhere since is refused (SOURCE_MOVED), not taken from
+// where it is now.
 // CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
@@ -42,7 +44,13 @@ function moveProduct(p) {
         for (const asset of Array.from(query.list())) {
             if (left.compare(0) <= 0) break
             const take = left.compare(asset.quantityOnHandTotal) < 0 ? left : toDecimal(asset.quantityOnHandTotal)
-            plan.push({assetId: asset.assetId, quantity: String(take.toNumber())})
+            // the planned source too: a retry after a partial failure moves from there or not at all (SOURCE_MOVED)
+            plan.push({
+                assetId: asset.assetId,
+                quantity: String(take.toNumber()),
+                fromLocationSeqId: asset.locationSeqId || null,
+                fromContainerId: asset.containerId || null
+            })
             left = left.subtract(take)
         }
         if (!plan.length) denied("NO_STOCK", "No stock of " + p.productId + " there to move")
@@ -65,7 +73,10 @@ function moveProduct(p) {
             quantity: row.quantity,
             toLocationSeqId: p.toLocationSeqId || null,
             toContainerId: p.toContainerId || null,
-            reason: p.reason || null
+            reason: p.reason || null,
+            checkSource: true,
+            fromLocationSeqId: row.fromLocationSeqId || null,
+            fromContainerId: row.fromContainerId || null
         })
     )
     return {

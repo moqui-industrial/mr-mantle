@@ -100,6 +100,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="toFacilityId"><description>Given only to refuse another facility.</description></parameter>
             <parameter name="reason"/>
             <parameter name="workEffortId"/>
+            <parameter name="checkSource" type="Boolean" default="false"><description>With fromLocationSeqId and
+                fromContainerId (each empty for none): the place the caller planned to move from; an asset no longer there
+                is refused (SOURCE_MOVED) unless this is a retry, which answers the first move (move#ProductStock's
+                plan).</description></parameter>
+            <parameter name="fromLocationSeqId"/>
+            <parameter name="fromContainerId"/>
             <parameter name="assetReservationId"><description>A reservation on the asset that moves with the quantity (a
                 pick-face move of reserved stock, PickLocationMoves; impl-warehouse P11); another asset's is
                 RECORD_UNAVAILABLE.</description></parameter>
@@ -135,6 +141,11 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <set field="result" from="posting.settled(begun.op)"/>
             <if condition="result"><return/></if>
+            <!-- a planned move from a place: the asset is still there (SOURCE_MOVED) -->
+            <if condition="checkSource &amp;&amp; ((asset.locationSeqId || null) != (fromLocationSeqId || null)
+                    || (asset.containerId || null) != (fromContainerId || null))">
+                <return error="true" message="SOURCE_MOVED: Asset ${assetId} is no longer where the move was planned from (${fromContainerId || fromLocationSeqId || 'no location'})"/>
+            </if>
             <!-- 3. the destination: the same facility, one owner in a container, open, and the status it gives -->
             <set field="target" from="posting.destination(userScope, asset.facilityId, {toLocationSeqId: toLocationSeqId,
                     toContainerId: toContainerId, toFacilityId: toFacilityId, ownerPartyId: asset.ownerPartyId})"/>
