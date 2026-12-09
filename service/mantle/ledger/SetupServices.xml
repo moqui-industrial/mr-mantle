@@ -139,6 +139,16 @@ along with this software (see the LICENSE.md file). If not, see
                     <script>policy.currency(preferenceValues[currencyField])</script>
                 </if>
             </iterate>
+            <!-- the payroll pay periods are payroll period types, the tax fields enumerations of their own types -->
+            <set field="invalidReference" from="Object.entries({taxClassificationEnumId:'TaxClassification', taxFormEnumId:'TaxForm',
+                    employerClassEnumId:'EmployerClassification', payrollTaxFormEnumId:'PayrollTaxForm'})
+                .find(([field, enumTypeId]) =&gt; preferenceValues[field] &amp;&amp; policy.one('moqui.basic.Enumeration',
+                    {enumId:preferenceValues[field]})?.enumTypeId !== enumTypeId)?.[0] ?? ['hourlyTimePeriodTypeId', 'salaryTimePeriodTypeId']
+                .find((field) =&gt; preferenceValues[field] &amp;&amp; policy.one('mantle.party.time.TimePeriodType',
+                    {timePeriodTypeId:preferenceValues[field]})?.periodPurposeEnumId !== 'Payroll')"/>
+            <if condition="invalidReference">
+                <return error="true" message="PREFERENCE_VALUE_INVALID: Choose a valid value for ${invalidReference}"/>
+            </if>
             <entity-find-count entity-name="mantle.ledger.transaction.AcctgTrans" count-field="postedCount" disable-authz="true">
                 <econdition field-name="organizationPartyId" from="scope.organizationPartyId"/>
                 <econdition field-name="isPosted" value="Y"/>

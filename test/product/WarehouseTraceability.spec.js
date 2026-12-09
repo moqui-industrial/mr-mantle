@@ -461,6 +461,67 @@ feature("a lot and a container are created with their authority, refusing duplic
         noMove.includes("STOCK_MOVE")
     }
 })
+feature("a container's own fields change and an unplaced one is placed, a placed one only moves, with its authority", {
+    when() {
+        call("create#mantle.product.asset.Container", {containerId: "TRC_OTHER_BIN", facilityId: otherWh, description: "Theirs"})
+        const placed = as("trc.clerk", () => attempt(A + "create#Container", {facilityId: wh, locationSeqId: "PICK1"}))
+        const loose = as("trc.clerk", () => attempt(A + "create#Container", {facilityId: wh}))
+        return {
+            described: as(
+                "trc.clerk",
+                () =>
+                    attempt(A + "update#Container", {
+                        containerId: placed.containerId,
+                        description: "Bin A",
+                        serialNumber: "TRC-BIN-A"
+                    }).error
+            ),
+            moveRefused: as(
+                "trc.clerk",
+                () => attempt(A + "update#Container", {containerId: placed.containerId, locationSeqId: "NOPE"}).error
+            ),
+            duplicate: as(
+                "trc.clerk",
+                () => attempt(A + "update#Container", {containerId: loose.containerId, serialNumber: "TRC-BIN-A"}).error
+            ),
+            placedLoose: as(
+                "trc.clerk",
+                () => attempt(A + "update#Container", {containerId: loose.containerId, locationSeqId: "PICK1"}).error
+            ),
+            reader: as(
+                "trc.reader",
+                () => attempt(A + "update#Container", {containerId: loose.containerId, description: "x"}).error
+            ),
+            // a field left out keeps its value
+            kept: as(
+                "trc.clerk",
+                () => attempt(A + "update#Container", {containerId: placed.containerId, description: "Bin B"}).error
+            ),
+            others: as(
+                "trc.clerk",
+                () => attempt(A + "update#Container", {containerId: "TRC_OTHER_BIN", description: "Mine"}).error
+            ),
+            placedId: placed.containerId,
+            looseId: loose.containerId
+        }
+    },
+    then({described, moveRefused, duplicate, placedLoose, reader, kept, others, placedId, looseId}) {
+        kept == ""
+        one("mantle.product.asset.Container", {containerId: placedId}).description == "Bin B"
+        one("mantle.product.asset.Container", {containerId: placedId}).serialNumber == "TRC-BIN-A"
+        others.includes("RECORD_UNAVAILABLE")
+        one("mantle.product.asset.Container", {containerId: "TRC_OTHER_BIN"}).description == "Theirs"
+        described == ""
+        one("mantle.product.asset.Container", {containerId: placedId}).locationSeqId == "PICK1"
+        moveRefused.includes("USE_MOVE")
+        duplicate.includes("SERIAL_DUPLICATE")
+        placedLoose == ""
+        one("mantle.product.asset.Container", {containerId: looseId}).locationSeqId == "PICK1"
+        reader.includes("STOCK_MOVE")
+        one("mantle.product.asset.Container", {containerId: looseId}).description == null
+    }
+})
+
 feature("stock totals count on hand by status and what shipped transfers still carry to the facility", {
     when() {
         ec.artifactExecution.disableAuthz()

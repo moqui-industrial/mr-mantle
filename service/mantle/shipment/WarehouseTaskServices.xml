@@ -213,6 +213,125 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- ===== stock status: hold, release a hold, quarantine (Marble ERP's Find Asset and Asset Detail) ===== -->
+    <service verb="change" noun="StockStatus" allow-remote="false">
+        <description>Hold available stock (AstOnHold), release a hold (AstAvailable), or quarantine available or held stock
+            (AstQuarantine), the whole asset where it is, by its status flow; the reason is kept by the audit log with the status
+            and is required to hold or quarantine. A quarantined asset is released only by an inspection's disposition
+            (Quality.js dispose#Inspection), so any change from AstQuarantine is HELD_STOCK; another status (equipment's, a
+            promised, defective or morgue asset) is STATUS_INVALID, and the status it already has SAME_STATUS. Reservations on
+            stock that is no longer available are checked again, so the orders are re-reserved on available stock (Mantle's
+            AssetStatusNotAvailableReservations). A retry with the same operation key and request answers the first change
+            (alreadyApplied); a different request under the key is OPERATION_KEY_CONFLICT. Requires STOCK_ADJUST
+            (PERMISSION_DENIED); refuses an asset outside the user's facilities (RECORD_UNAVAILABLE), equipment (NOT_STOCK),
+            nothing on hand (NO_STOCK), a target status that is not one of the three (STATUS_INVALID), no reason
+            (REASON_REQUIRED) and, with expectedLastUpdatedStamp, an asset changed since it was read (RECORD_CHANGED).</description>
+        <in-parameters>
+            <parameter name="operationKey" required="true"/>
+            <parameter name="assetId" required="true"/>
+            <parameter name="statusId" required="true"><description>AstOnHold, AstAvailable or AstQuarantine</description>
+            </parameter>
+            <parameter name="reason"/>
+            <parameter name="expectedLastUpdatedStamp" type="Timestamp"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="result" type="Map"><description>resultCode STATUS_CHANGED, assetId, productId, facilityId,
+                fromStatusId, statusId, reason, and the operation fields.</description></parameter>
+        </out-parameters>
+        <actions>
+            <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/StockPosting.js')"/>
+            <!-- 1. permission and operation key: a retry answers the first change before any other check -->
+            <set field="begun" from="posting.begin(context, 'StockStatus', 'STOCK_ADJUST', ['assetId', 'statusId', 'reason'])"/>
+            <if condition="begun.previous">
+                <set field="result" from="begun.previous"/>
+                <return/>
+            </if>
+            <set field="changeable" from="['AstAvailable', 'AstOnHold', 'AstQuarantine']"/>
+            <if condition="!changeable.includes(statusId)">
+                <return error="true" message="STATUS_INVALID: Stock is held, released or quarantined, not set to ${statusId}"/>
+            </if>
+            <set field="reason" from="reason ? String(reason).trim() : null"/>
+            <if condition="!reason &amp;&amp; statusId != 'AstAvailable'">
+                <return error="true" message="REASON_REQUIRED: Give the reason the stock is held"/>
+            </if>
+            <!-- 2. the asset, locked, in the user's facilities; then the operation once more -->
+            <set field="userScope" from="posting.scope()"/>
+            <set field="asset" from="posting.stock(userScope, assetId, null)"/>
+            <set field="home" from="posting.facility(userScope, asset.facilityId)"/>
+            <set field="result" from="posting.settled(begun.op)"/>
+            <if condition="result"><return/></if>
+            <script><![CDATA[
+                const ms = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').ms
+                changed = expectedLastUpdatedStamp != null && ms(asset.lastUpdatedStamp) !== ms(expectedLastUpdatedStamp)
+            ]]></script>
+            <if condition="changed">
+                <return error="true" message="RECORD_CHANGED: Asset ${assetId} was changed by someone else; open it again"/>
+            </if>
+            <!-- 3. the status: from available or held only; held stock is released by its inspection -->
+            <if condition="asset.statusId == statusId">
+                <return error="true" message="SAME_STATUS: Asset ${assetId} is already ${statusId}"/>
+            </if>
+            <if condition="posting.heldStatuses.includes(asset.statusId)">
+                <return error="true"
+                        message="HELD_STOCK: Asset ${assetId} is quarantined; only an inspection's disposition releases it"/>
+            </if>
+            <if condition="!['AstAvailable', 'AstOnHold'].includes(asset.statusId)">
+                <return error="true" message="STATUS_INVALID: Asset ${assetId} is ${asset.statusId}, not available or on hold"/>
+            </if>
+            <!-- 4. Mantle's write (its status flow checked, the reason kept with the audited status); its
+                AssetStatusNotAvailableReservations re-reserves what the asset no longer makes available -->
+            <service-call name="update#mantle.product.asset.Asset" disable-authz="true"
+                    in-map="{assetId:assetId, statusId:statusId, statusId_changeReason:reason}"/>
+            <set field="result" from="posting.complete(begun.op, home.ownerPartyId, 'mantle.product.asset.Asset', assetId,
+                    {resultCode: 'STATUS_CHANGED', assetId: assetId, productId: asset.productId, facilityId: asset.facilityId,
+                        fromStatusId: asset.statusId, statusId: statusId, reason: reason})"/>
+        </actions>
+    </service>
+    <service verb="change" noun="StockStatuses" allow-remote="false">
+        <description>change#StockStatus for each of the given assets, each in its own transaction under the operation
+            "operationKey/assetId", so an asset that cannot change is named with its reason and the others change. The batch
+            is an operation too (StockStatusBatch): a retry answers the first batch's results, and a different request under
+            the key is OPERATION_KEY_CONFLICT. Refuses the whole batch only without STOCK_ADJUST (PERMISSION_DENIED) or with
+            no asset.</description>
+        <in-parameters>
+            <parameter name="operationKey" required="true"/>
+            <parameter name="assetIds" type="List" required="true"/>
+            <parameter name="statusId" required="true"/>
+            <parameter name="reason"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="results" type="List"><description>Per asset: key (the assetId), ok, resultCode and result
+                (change#StockStatus's answer), or reasonCode and message.</description></parameter>
+            <parameter name="changedCount" type="Integer"/>
+            <parameter name="failedCount" type="Integer"/>
+        </out-parameters>
+        <actions>
+            <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/StockPosting.js')"/>
+            <set field="rows" from="[...new Set(Array.from(assetIds || []).map(id =&gt; String(id).trim()).filter(Boolean))]
+                    .sort()"/>
+            <set field="batchRequest" from="{assetIds: rows, statusId: statusId, reason: reason, operationKey: operationKey}"/>
+            <set field="begun" from="posting.begin(batchRequest, 'StockStatusBatch', 'STOCK_ADJUST', ['assetIds', 'statusId',
+                    'reason'])"/>
+            <if condition="begun.previous">
+                <set field="results" from="begun.previous.results"/>
+                <set field="changedCount" from="begun.previous.changedCount"/>
+                <set field="failedCount" from="begun.previous.failedCount"/>
+                <return/>
+            </if>
+            <if condition="!rows.length">
+                <return error="true" message="ASSETS_REQUIRED: Choose the assets to change"/>
+            </if>
+            <set field="answer" from="posting.batch(context, rows, id =&gt; id,
+                    'mantle.shipment.WarehouseTaskServices.change#StockStatus', id =&gt; ({assetId: id, statusId: statusId,
+                        reason: reason}))"/>
+            <set field="results" from="answer.results"/>
+            <set field="changedCount" from="answer.okCount"/>
+            <set field="failedCount" from="answer.failedCount"/>
+            <script>posting.complete(begun.op, null, null, null, {resultCode: 'STATUS_CHANGED', results: results,
+                changedCount: changedCount, failedCount: failedCount})</script>
+        </actions>
+    </service>
+
     <!-- ===== containers (F9: attaching or detaching never moves stock; a container moves with its contents) ===== -->
     <service verb="attach" noun="AssetToContainer" allow-remote="false">
         <description>Put an asset, or part of it, into a container where both are: through move#Asset at the container's own
