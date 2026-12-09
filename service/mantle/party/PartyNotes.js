@@ -9,10 +9,10 @@
 // anyone who reads the party, at the call's time and as the user, and changed or removed by its author or a holder of
 // RECORD_NOTE_ADMIN (NOTE_UNAVAILABLE otherwise, as for a missing note).
 //
-// A role is removed by a holder of the edit permission of its kind: a customer's or a sales account's roles
-// (SALES_ACCOUNT_EDIT), a supplier's or a vendor's (SUPPLIER_PROFILE_EDIT), any other (CONTACT_ADMIN, party
-// administration); an internal organization's role and any role of an internal organization are a system administrator's
-// (ROLE_PROTECTED). CC0 plus patent grant.
+// A role is added (ensure#PartyRole, a person's call) or removed by a holder of the edit permission of its kind: employment's
+// (Employee, Contractor, Applicant, Worker: PEOPLE_HR_EDIT), a customer's or a sales account's (SALES_ACCOUNT_EDIT), a
+// supplier's or a vendor's (SUPPLIER_PROFILE_EDIT), any other (CONTACT_ADMIN, party administration); OrgInternal and any
+// role of an internal organization are a system administrator's (ROLE_PROTECTED). CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {one, rows, call, denied, ms, access} = lib
 
@@ -29,7 +29,10 @@ const customerRoles = [
     "Account",
     "Prospect"
 ]
+// the roles of employment (People's hire#Employee and its contracts, recruiting): People's HR edit
+const hrRoles = ["Employee", "Contractor", "Applicant", "Worker"]
 function roleKind(roleTypeId) {
+    if (hrRoles.includes(roleTypeId)) return "PEOPLE_HR_EDIT"
     if (customerRoles.includes(roleTypeId) || roleTypeId.startsWith("Customer")) return "SALES_ACCOUNT_EDIT"
     if (roleTypeId.startsWith("Supplier") || roleTypeId.startsWith("Vendor")) return "SUPPLIER_PROFILE_EDIT"
     return "CONTACT_ADMIN"
@@ -86,21 +89,71 @@ function deleteNote(p) {
     return {}
 }
 
-function removeRole(p) {
-    const party = readable(p.partyId)
-    const roleTypeId = text(p.roleTypeId)
-    if (!roleTypeId || !one("mantle.party.PartyRole", {partyId: party.partyId, roleTypeId}))
-        denied("PARTY_ROLE_UNAVAILABLE", "The party is not in that role")
+// Whether the user may add or remove the role on the party (refuses otherwise): a party the user reads; an internal
+// organization's roles, and OrgInternal on any party, a system administrator's (ROLE_PROTECTED); else the permission of the
+// role's kind.
+function requireRole(partyId, roleTypeId) {
+    const party = readable(partyId)
+    const role = text(roleTypeId)
+    if (!role || !one("mantle.party.RoleType", {roleTypeId: role})) denied("ROLE_INVALID", "Choose a role")
     const admin = !!(access.systemAdmin && access.systemAdmin())
-    if (!admin && (roleTypeId === "OrgInternal" || internal(party.partyId)))
+    if (!admin && (role === "OrgInternal" || internal(party.partyId)))
         denied("ROLE_PROTECTED", "An internal organization's roles are a system administrator's")
-    const permission = roleKind(roleTypeId)
-    if (!access.has(permission)) denied("PERMISSION_DENIED", "Removing the role needs " + permission)
+    const permission = roleKind(role)
+    if (!access.has(permission)) denied("PERMISSION_DENIED", "Changing the " + role + " role needs " + permission)
+    return {party, roleTypeId: role}
+}
+// ensure#PartyRole as a person calls it (a screen, REST); Mantle's own callers (a hire, an onboarding, a new supplier)
+// and a call with no user pass (EntityLib.personCall).
+function requireAddRole(p) {
+    if (!lib.personCall()) return {}
+    requireRole(p.partyId, p.roleTypeId)
+    return {}
+}
+function removeRole(p) {
+    const {party, roleTypeId} = requireRole(p.partyId, p.roleTypeId)
+    if (!one("mantle.party.PartyRole", {partyId: party.partyId, roleTypeId}))
+        denied("PARTY_ROLE_UNAVAILABLE", "The party is not in that role")
     call("delete#mantle.party.PartyRole", {partyId: party.partyId, roleTypeId})
     return {}
 }
 
-const entry = {createNote, updateNote, deleteNote, removeRole}
+// remove#PartySetting: a setting of a party the user reads, removed by party administration (CONTACT_ADMIN)
+function removeSetting(p) {
+    const party = readable(p.partyId)
+    if (!access.has("CONTACT_ADMIN")) denied("PERMISSION_DENIED", "Removing a party's setting needs CONTACT_ADMIN")
+    const key = {partyId: party.partyId, partySettingTypeId: text(p.partySettingTypeId)}
+    if (!key.partySettingTypeId || !one("mantle.party.PartySetting", key))
+        denied("SETTING_UNAVAILABLE", "The party has no such setting")
+    call("delete#mantle.party.PartySetting", key)
+    return {}
+}
+// set#VendorRepresentative: a vendor's representative (a PrtRepresentative relationship from a person, Manager, to the
+// vendor), the current one ended now; SUPPLIER_PROFILE_EDIT on a vendor the user reads
+function setRepresentative(p) {
+    const party = readable(p.partyId)
+    if (!access.has("SUPPLIER_PROFILE_EDIT")) denied("PERMISSION_DENIED", "A vendor's representative needs SUPPLIER_PROFILE_EDIT")
+    const repPartyId = text(p.repPartyId)
+    if (!repPartyId || !one("mantle.party.Party", {partyId: repPartyId})) denied("PARTY_UNAVAILABLE", "Choose an existing party")
+    const now = ec.user.nowTimestamp
+    for (const row of rows("mantle.party.PartyRelationship", {
+        relationshipTypeEnumId: "PrtRepresentative",
+        toPartyId: party.partyId
+    }))
+        if ((ms(row.fromDate) ?? 0) <= ms(now) && (row.thruDate == null || ms(row.thruDate) > ms(now)))
+            call("update#mantle.party.PartyRelationship", {partyRelationshipId: row.partyRelationshipId, thruDate: now})
+    const made = call("create#mantle.party.PartyRelationship", {
+        relationshipTypeEnumId: "PrtRepresentative",
+        fromPartyId: repPartyId,
+        fromRoleTypeId: "Manager",
+        toPartyId: party.partyId,
+        toRoleTypeId: "Vendor",
+        fromDate: now
+    })
+    return {partyRelationshipId: made.partyRelationshipId}
+}
+
+const entry = {createNote, updateNote, deleteNote, removeRole, requireAddRole, removeSetting, setRepresentative}
 ;({
     readable,
     execute: (op, parameters) => {

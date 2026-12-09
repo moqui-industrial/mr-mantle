@@ -1314,8 +1314,12 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="ensure" noun="PartyRole">
+        <description>The party in the role. Called by a person (a screen, REST), the role's kind's permission on a party the
+            user reads (PartyNotes.js requireRole, as remove#PartyRole); Mantle's own callers (a hire, an onboarding, a new
+            supplier) and a call with no user pass.</description>
         <in-parameters><parameter name="partyId" required="true"/><parameter name="roleTypeId" required="true"/></in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('requireAddRole', context)</script>
             <entity-find-one entity-name="mantle.party.PartyRole" value-field="partyRole"/>
             <if condition="!partyRole"><service-call name="create#mantle.party.PartyRole"
                     in-map="{partyId:partyId, roleTypeId:roleTypeId}"/></if>
@@ -1324,13 +1328,31 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="remove" noun="PartyRole" allow-remote="false">
         <description>Remove a role of a party the user reads (PartyNotes.js: not another user's private contact, owned by one of
-            the user's organizations or shared), by a holder of the edit permission of its kind: a customer's or sales account's
-            (SALES_ACCOUNT_EDIT), a supplier's or vendor's (SUPPLIER_PROFILE_EDIT), another (CONTACT_ADMIN). An internal
-            organization's roles are a system administrator's (ROLE_PROTECTED); another party answers PARTY_UNAVAILABLE, a role
-            it does not have PARTY_ROLE_UNAVAILABLE.</description>
+            the user's organizations or shared), by a holder of the edit permission of its kind: employment's (PEOPLE_HR_EDIT), a
+            customer's or sales account's (SALES_ACCOUNT_EDIT), a supplier's or vendor's (SUPPLIER_PROFILE_EDIT), another
+            (CONTACT_ADMIN). OrgInternal and an internal organization's roles are a system administrator's (ROLE_PROTECTED);
+            another party answers PARTY_UNAVAILABLE, a role it does not have PARTY_ROLE_UNAVAILABLE.</description>
         <in-parameters><parameter name="partyId" required="true"/><parameter name="roleTypeId" required="true"/></in-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('removeRole', context)</script>
+        </actions>
+    </service>
+    <service verb="remove" noun="PartySetting" allow-remote="false">
+        <description>Remove a setting of a party the user reads (PartyNotes.js), by party administration (CONTACT_ADMIN);
+            SETTING_UNAVAILABLE when it has none.</description>
+        <in-parameters><parameter name="partyId" required="true"/><parameter name="partySettingTypeId" required="true"/></in-parameters>
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('removeSetting', context)</script>
+        </actions>
+    </service>
+    <service verb="set" noun="VendorRepresentative" allow-remote="false">
+        <description>A vendor's representative: a PrtRepresentative relationship from the person (Manager) to the vendor
+            (Vendor) from now, the current one ended now. SUPPLIER_PROFILE_EDIT on a vendor the user reads (PartyNotes.js).</description>
+        <in-parameters><parameter name="partyId" required="true"/><parameter name="repPartyId" required="true"/></in-parameters>
+        <out-parameters><parameter name="partyRelationshipId"/></out-parameters>
+        <actions>
+            <set field="partyRelationshipId" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js')
+                    .execute('setRepresentative', context).partyRelationshipId"/>
         </actions>
     </service>
     <service verb="create" noun="PartyNote" allow-remote="false">

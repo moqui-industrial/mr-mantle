@@ -6,7 +6,7 @@
 // Run: ./moq test mr-mantle --spec PartyNotes
 const settle = () => ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
 const P = "mantle.party.PartyServices."
-let f, other, clerk, colleague, noteAdmin, sales, otherSales
+let f, other, clerk, colleague, noteAdmin, sales, otherSales, directory
 const PARTY = "SPEC_PNT_PARTY"
 const rows = (entity, conditions) => settle().lib.rows(entity, conditions)
 spec({
@@ -20,6 +20,7 @@ spec({
         noteAdmin = settle().user(f, "NADMIN", ["RECORD_NOTE_ADMIN"])
         sales = settle().user(f, "SALES", ["SALES_ACCOUNT_EDIT"])
         otherSales = settle().user(other, "SALES", ["SALES_ACCOUNT_EDIT"])
+        directory = settle().user(f, "DIR", ["CONTACT_ADMIN"])
         const call = settle().call
         call("create#mantle.party.Party", {partyId: PARTY, partyTypeEnumId: "PtyOrganization", ownerPartyId: f.org})
         call("create#mantle.party.Organization", {partyId: PARTY, organizationName: "Spec Pnt Widgets"})
@@ -110,5 +111,34 @@ feature("a new customer's duplicates are the organization's customers, never ano
         found.map(r => r.partyId).join(",") == "SPEC_PNT_CUST"
         otherFound.length == 0
         clerkRefused.includes("PERMISSION_DENIED")
+    }
+})
+
+feature("a role is added and removed by its kind's permission: employment's by HR, OrgInternal never by a person", {
+    when() {
+        const P2 = "mantle.party.PartyServices."
+        const call = settle().call
+        call("create#mantle.party.Party", {partyId: "SPEC_PNT_STAFF", partyTypeEnumId: "PtyPerson", ownerPartyId: f.org})
+        call("create#mantle.party.PartyRole", {partyId: "SPEC_PNT_STAFF", roleTypeId: "Employee"})
+        login(directory)
+        const stripEmployee = settle().rejected(P2 + "remove#PartyRole", {partyId: "SPEC_PNT_STAFF", roleTypeId: "Employee"})
+        const addEmployee = settle().rejected(P2 + "ensure#PartyRole", {partyId: PARTY, roleTypeId: "Employee"})
+        const addInternal = settle().rejected(P2 + "ensure#PartyRole", {partyId: PARTY, roleTypeId: "OrgInternal"})
+        login(sales)
+        call(P2 + "ensure#PartyRole", {partyId: PARTY, roleTypeId: "Customer"})
+        login("john.doe")
+        return {
+            stripEmployee,
+            addEmployee,
+            addInternal,
+            roles: rows("mantle.party.PartyRole", {partyId: PARTY})
+                .map(r => r.roleTypeId)
+                .sort()
+        }
+    },
+    then({stripEmployee, addEmployee, addInternal, roles}) {
+        stripEmployee.includes("PEOPLE_HR_EDIT") && addEmployee.includes("PEOPLE_HR_EDIT")
+        addInternal.includes("ROLE_PROTECTED")
+        roles.includes("Customer") && !roles.includes("OrgInternal") && !roles.includes("Employee")
     }
 })
