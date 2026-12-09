@@ -589,6 +589,27 @@ function apply(run, action, p, key, gate) {
     })
 }
 // transition#ProductionOrder: the action (or the move to toStatusId) on the run, locked, at its expected revision.
+// A legacy run (MR-Upgrade D6): made by ManufacturingServices.create#ProductionRun with its consume and produce products,
+// never from a method: no BOM and no run lines. Its status is the legacy screens' own; the lifecycle here refuses it, as
+// its issues would post to cost of goods sold and it has no lines, operations or revision to gate.
+function isLegacyRun(run) {
+    return blank(run.productBomId) && !find(LINE, {workEffortId: run.workEffortId}).count()
+}
+// The run of the equipment and people services, with the organization they act in: a production order's owner; a legacy
+// run's owner, or with none (one made before runs took their facility's organization) its facility's organization
+// (FacilityScope.facilityOrganization). Refused as not available outside the user's organizations.
+function resourceRunOf(userScope, workEffortId, lock = false) {
+    const run = blank(workEffortId) ? null : find(WORK, {workEffortId}).forUpdate(lock).one()
+    if (run && run.purposeEnumId === "WepProductionRun" && !run.ownerPartyId && isLegacyRun(run)) {
+        const facility = run.facilityId ? one(FACILITY, {facilityId: run.facilityId}) : null
+        const organizationPartyId = facility ? facilityScope.facilityOrganization(facility) : null
+        if (!facilityScope.owns(userScope, organizationPartyId))
+            denied("RECORD_UNAVAILABLE", "Production run " + workEffortId + " is not available")
+        return {run, organizationPartyId}
+    }
+    const found = production().runOf(userScope, workEffortId, lock)
+    return {run: found, organizationPartyId: found.ownerPartyId}
+}
 function transition(p) {
     const begun = posting.begin(
         p,
@@ -609,9 +630,17 @@ function transition(p) {
     )
     if (begun.previous) return begun.previous
     const userScope = posting.scope()
-    const run = production().runOf(userScope, p.workEffortId, true)
+    // a legacy run is found in its organization (resourceRunOf) and refused by name
+    const {run} = resourceRunOf(userScope, p.workEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
+    if (isLegacyRun(run))
+        denied(
+            "LEGACY_RUN",
+            "Run " +
+                run.workEffortId +
+                " is a legacy run (no BOM, no lines): its status is changed on its own page, not by the work order lifecycle"
+        )
     const action = str(p.action) || (blank(p.toStatusId) ? null : actionFor(run, p.toStatusId))
     if (!action) denied("ACTION_REQUIRED", "Choose what to do with work order " + run.workEffortId)
     // close is the cost close's (post#CostClose, PRODUCTION_COST_POST), never a production user's
@@ -1071,7 +1100,7 @@ function storeEquipment(p) {
     ])
     if (begun.previous) return begun.previous
     const userScope = posting.scope()
-    const run = production().runOf(userScope, p.workEffortId, true)
+    const {run, organizationPartyId} = resourceRunOf(userScope, p.workEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
     if (!openStatuses.includes(run.statusId))
@@ -1079,7 +1108,7 @@ function storeEquipment(p) {
     requireRevision(run, p.expectedRevision)
     const asset = blank(p.assetId) ? null : one(ASSET, {assetId: p.assetId})
     const home = asset?.facilityId ? one(FACILITY, {facilityId: asset.facilityId}) : null
-    if (!asset || !home || !facilityScope.owns(userScope, home.ownerPartyId) || home.ownerPartyId !== run.ownerPartyId)
+    if (!asset || !home || !facilityScope.owns(userScope, home.ownerPartyId) || home.ownerPartyId !== organizationPartyId)
         denied("RECORD_UNAVAILABLE", "Equipment " + (p.assetId || "") + " is not available")
     if (stockTypes.includes(asset.assetTypeEnumId))
         denied("EQUIPMENT_INVALID", "Asset " + asset.assetId + " is stock, not equipment")
@@ -1130,7 +1159,7 @@ function storeEquipment(p) {
         resultCode = "ASSIGNED"
     }
     call("update#" + WORK, {workEffortId: run.workEffortId, productionRevision: revisionOf(run) + 1})
-    return posting.complete(begun.op, run.ownerPartyId, WORK, run.workEffortId, {
+    return posting.complete(begun.op, organizationPartyId, WORK, run.workEffortId, {
         resultCode,
         workEffortId: run.workEffortId,
         assetId: asset.assetId,
@@ -1171,7 +1200,7 @@ function storeParty(p) {
     )
     if (begun.previous) return begun.previous
     const userScope = posting.scope()
-    const run = production().runOf(userScope, p.workEffortId, true)
+    const {run, organizationPartyId} = resourceRunOf(userScope, p.workEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
     if (!openStatuses.includes(run.statusId))
@@ -1184,7 +1213,7 @@ function storeParty(p) {
     const person = blank(p.partyId) ? null : one("mantle.party.Person", {partyId: p.partyId})
     const member =
         person &&
-        rows("mantle.party.PartyRelationship", {fromPartyId: person.partyId, toPartyId: run.ownerPartyId}).some(
+        rows("mantle.party.PartyRelationship", {fromPartyId: person.partyId, toPartyId: organizationPartyId}).some(
             row => ["PrtEmployee", "PrtAgent"].includes(row.relationshipTypeEnumId) && lib.active(row)
         )
     if (!member) denied("PARTY_UNAVAILABLE", "Person " + (p.partyId || "") + " is not available for this work order")
@@ -1208,7 +1237,7 @@ function storeParty(p) {
             )
     }
     call("update#" + WORK, {workEffortId: run.workEffortId, productionRevision: revisionOf(run) + 1})
-    return posting.complete(begun.op, run.ownerPartyId, WORK, run.workEffortId, {
+    return posting.complete(begun.op, organizationPartyId, WORK, run.workEffortId, {
         resultCode: yes(p.remove) ? "REMOVED" : "ASSIGNED",
         workEffortId: run.workEffortId,
         partyId: person.partyId,
@@ -1220,7 +1249,7 @@ function storeParty(p) {
 // The run's equipment and people, for Overview.
 function resources(p) {
     requireAny(["PRODUCTION_VIEW"])
-    const run = production().runOf(posting.scope(), p.workEffortId)
+    const {run} = resourceRunOf(posting.scope(), p.workEffortId)
     const now = ec.user.nowTimestamp
     const equipmentRows = rows(ASSIGN, {workEffortId: run.workEffortId})
         .sort((a, b) => lib.ms(b.fromDate) - lib.ms(a.fromDate))
