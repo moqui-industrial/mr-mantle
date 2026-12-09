@@ -310,6 +310,8 @@ function apply(p) {
 const entry = {apply, item}
 ;({
     operations,
+    // the edit permission of an order's direction, for the order's other writes (OrderNotes.js)
+    requireEdit,
     execute: (op, parameters) => {
         if (!entry[op]) throw new Error("Unknown order batch operation " + op)
         return entry[op](parameters)

@@ -1608,6 +1608,78 @@ General Order Placement and eCommerce Usage
         </actions>
     </service>
 
+    <!-- An order's notes and its parts' other parties (OrderNotes.js; mr-marble plan/MR-Upgrade.md §11, round 2): checked as
+        the order verbs are, the order's organization (ORDER_UNAVAILABLE for another's, as for a missing order) and the edit
+        permission of its direction (SALES_ORDER_EDIT on a sales part, PURCHASE_ORDER_EDIT on a purchase part) -->
+    <service verb="create" noun="OrderNote" allow-remote="false">
+        <description>A note on an order by the user (its author), at the time of the call. Refuses an empty note
+            (NOTE_REQUIRED), another organization's order (ORDER_UNAVAILABLE) and a user without the edit permission of the
+            order's direction (PERMISSION_DENIED).</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="noteText"/>
+            <parameter name="internalNote"><description>Y for a note the customer never sees; N when not given</description></parameter>
+        </in-parameters>
+        <out-parameters><parameter name="noteDate" type="Timestamp"/></out-parameters>
+        <actions>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').execute('createNote', context)"/>
+            <set field="noteDate" from="out.noteDate"/>
+        </actions>
+    </service>
+    <service verb="update" noun="OrderNote" allow-remote="false">
+        <description>Change a note's text (and internalNote when given): by its author or a holder of RECORD_NOTE_ADMIN
+            (NOTE_UNAVAILABLE otherwise, as for a missing note), with the order's checks of create#OrderNote.</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="noteDate" type="Timestamp" required="true"/>
+            <parameter name="noteText"/>
+            <parameter name="internalNote"/>
+        </in-parameters>
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').execute('updateNote', context)</script>
+        </actions>
+    </service>
+    <service verb="delete" noun="OrderNote" allow-remote="false">
+        <description>Remove a note: by its author or a holder of RECORD_NOTE_ADMIN, with the order's checks of
+            create#OrderNote.</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="noteDate" type="Timestamp" required="true"/>
+        </in-parameters>
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').execute('deleteNote', context)</script>
+        </actions>
+    </service>
+    <service verb="add" noun="OrderPartParty" allow-remote="false">
+        <description>Another party of an order part in a role (OrderPartParty): an existing party (PARTY_UNAVAILABLE) and role
+            type (ROLE_INVALID); one already in that role is answered alreadyAdded. The order's organization and the edit
+            permission of the part's direction, as create#OrderNote.</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="orderPartSeqId" required="true"/>
+            <parameter name="partyId" required="true"/>
+            <parameter name="roleTypeId" required="true"/>
+        </in-parameters>
+        <out-parameters><parameter name="alreadyAdded" type="Boolean"/></out-parameters>
+        <actions>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').execute('addPartParty', context)"/>
+            <set field="alreadyAdded" from="out.alreadyAdded"/>
+        </actions>
+    </service>
+    <service verb="remove" noun="OrderPartParty" allow-remote="false">
+        <description>Remove a party's role on an order part (PARTY_ROLE_UNAVAILABLE when it has none), with the checks of
+            add#OrderPartParty.</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="orderPartSeqId" required="true"/>
+            <parameter name="partyId" required="true"/>
+            <parameter name="roleTypeId" required="true"/>
+        </in-parameters>
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').execute('removePartParty', context)</script>
+        </actions>
+    </service>
+
     <service verb="autoApprove" noun="OrdersDelayed" authenticate="anonymous-all">
         <description>ServiceJob service (see default jobName 'autoApprove_OrdersDelayed') to try auto-approval for Placed orders in ProductStore with
             autoApproveDelay; can setup for specific store or all stores</description>
