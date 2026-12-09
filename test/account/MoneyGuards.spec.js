@@ -7,7 +7,7 @@
 // seller) is approved straight from Finalized by the buying organization's approver, never received, its seller's approval
 // fields kept and the buyer's approval in the status's audit record; refused to the seller's approver, a third organization's
 // approver, a user without INVOICE_APPROVE, its drafter (self-approval), and for an organization its issue did not post.
-// The legacy invoice edits (update#Invoice, update#InvoiceItem) check the side's permission and organization and refuse a
+// The legacy invoice edits (update#Invoice, create#, update# and delete#InvoiceItem) check the side's permission and organization and refuse a
 // posted invoice. A settlement's effective date in a closed period is refused (preview#Settlement).
 // Run: ./moq test mr-mantle --spec MoneyGuards
 const settle = () => ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
@@ -230,22 +230,78 @@ feature("the legacy invoice edits check the side's permission and organization, 
         // a receivables clerk of another organization
         const otherOrg = header(buyer.users.ar)
         const holder = header(f.users.ar)
+        // a line added and removed: refused to a non-holder and to another organization's clerk, done by the holder
+        const line = (user, verb, extra) => {
+            login(user)
+            return settle().rejected(I + verb + "#InvoiceItem", Object.assign({invoiceId: draft.invoiceId}, extra))
+        }
+        const newLine = {itemTypeEnumId: "ItemTimeEntry", quantity: "1", amount: "5", description: "Extra"}
+        const addNonHolder = line(f.users.read, "create", newLine)
+        const addOtherOrg = line(buyer.users.ar, "create", newLine)
+        const added = line(f.users.ar, "create", newLine)
+        const extra = settle().lib.rows("mantle.account.invoice.InvoiceItem", {
+            invoiceId: draft.invoiceId,
+            description: "Extra"
+        })[0]
+        const removeKey = {invoiceItemSeqId: extra?.invoiceItemSeqId}
+        const removeNonHolder = line(f.users.read, "delete", removeKey)
+        const removeOtherOrg = line(buyer.users.ar, "delete", removeKey)
+        const removed = line(f.users.ar, "delete", removeKey)
+        const lineLeft = settle().lib.rows("mantle.account.invoice.InvoiceItem", {
+            invoiceId: draft.invoiceId,
+            description: "Extra"
+        })
         // an issued, posted invoice put back in a draft status outside Mantle's rules: its lines are not edited
         const posted = settle().invoice(f, "70")
         settle().call("update#mantle.account.invoice.Invoice", {invoiceId: posted, statusId: "InvoiceReceived"})
-        const line = settle().lib.rows("mantle.account.invoice.InvoiceItem", {invoiceId: posted})[0]
+        const postedItem = settle().lib.rows("mantle.account.invoice.InvoiceItem", {invoiceId: posted})[0]
         login(f.users.ar)
         const postedLine = settle().rejected(I + "update#InvoiceItem", {
             invoiceId: posted,
-            invoiceItemSeqId: line.invoiceItemSeqId,
+            invoiceItemSeqId: postedItem.invoiceItemSeqId,
             amount: "700",
-            lastUpdatedStamp: line.lastUpdatedStamp
+            lastUpdatedStamp: postedItem.lastUpdatedStamp
         })
+        const postedAdd = settle().rejected(I + "create#InvoiceItem", Object.assign({invoiceId: posted}, newLine))
         const basic = settle().call(I + "get#InvoiceBasicInfo", {invoiceId: posted, activeOrgId: f.org})
         login("john.doe")
-        return {nonHolder, otherOrg, holder, postedLine, editable: basic.invoiceEditable, after: row(draft.invoiceId)}
+        return {
+            nonHolder,
+            otherOrg,
+            holder,
+            postedLine,
+            postedAdd,
+            editable: basic.invoiceEditable,
+            after: row(draft.invoiceId),
+            addNonHolder,
+            addOtherOrg,
+            added,
+            removeNonHolder,
+            removeOtherOrg,
+            removed,
+            lineLeft
+        }
     },
-    then({nonHolder, otherOrg, holder, postedLine, editable, after}) {
+    then({
+        nonHolder,
+        otherOrg,
+        holder,
+        postedLine,
+        postedAdd,
+        editable,
+        after,
+        addNonHolder,
+        addOtherOrg,
+        added,
+        removeNonHolder,
+        removeOtherOrg,
+        removed,
+        lineLeft
+    }) {
+        addNonHolder.includes("PERMISSION_DENIED") && addOtherOrg.includes("ORGANIZATION_DENIED") && added == ""
+        removeNonHolder.includes("PERMISSION_DENIED") && removeOtherOrg.includes("ORGANIZATION_DENIED") && removed == ""
+        lineLeft.length == 0
+        postedAdd.includes("INVOICE_POSTED")
         nonHolder.includes("PERMISSION_DENIED")
         otherOrg.includes("ORGANIZATION_DENIED")
         holder == "" && after.description == "Edited"

@@ -865,14 +865,21 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="create" noun="InvoiceItem">
+        <description>Add a line to a draft invoice. Called by a person (a screen, REST), it needs the side's edit permission
+            in an organization the user works in and refuses an invoice with a posting that stands (INVOICE_POSTED;
+            InvoiceWorkflow.js legacyEdit, as update#InvoiceItem); a Mantle service or a call with no user checks its own.</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <auto-parameters entity-name="mantle.account.invoice.InvoiceItem" include="nonpk">
                 <exclude field-name="invoiceItemSeqId"/><exclude field-name="isAdjustment"/></auto-parameters>
+            <parameter name="organizationPartyId"/>
         </in-parameters>
         <out-parameters><parameter name="invoiceItemSeqId"/></out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
+            <if condition="invoice == null"><return error="true" message="INVOICE_UNAVAILABLE: Invoice ${invoiceId} not found"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('legacyEdit',
+                {invoiceId:invoiceId, organizationPartyId:organizationPartyId, personOnly:true})</script>
             <if condition="!(['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived'].includes(invoice.statusId))">
                 <return error="true" message="Invoice ${invoiceId} is not in a status that allows change (In Process for receivables, Incoming or Received for payables)"/></if>
 
@@ -958,12 +965,18 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="delete" noun="InvoiceItem">
+        <description>Remove a draft invoice's line, with its order billing. Called by a person, the checks of
+            create#InvoiceItem.</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="invoiceItemSeqId" required="true"/>
+            <parameter name="organizationPartyId"/>
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
+            <if condition="invoice == null"><return error="true" message="INVOICE_UNAVAILABLE: Invoice ${invoiceId} not found"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('legacyEdit',
+                {invoiceId:invoiceId, organizationPartyId:organizationPartyId, personOnly:true})</script>
             <if condition="!(['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived'].includes(invoice.statusId))">
                 <return error="true" message="Invoice ${invoiceId} is not in a status that allows change"/></if>
 

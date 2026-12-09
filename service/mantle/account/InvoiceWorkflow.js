@@ -37,18 +37,20 @@ function livePosting(invoiceId, organizationPartyId = null) {
     const conditions = Object.assign({invoiceId, isPosted: "Y"}, organizationPartyId ? {organizationPartyId} : {})
     return rows(T, conditions).some(row => !row.reverseOfAcctgTransId && !row.reversedByAcctgTransId)
 }
-// The legacy edit services (update#Invoice, update#InvoiceClosed, update#InvoiceItem) as a person calls them (a screen,
-// REST): the side's edit permission in an organization the user works in (lib.writeInvoice, as store#InvoiceDraft* check),
-// and, unless closed (update#InvoiceClosed's fields), a draft with no posting that stands. A call from another Mantle
-// service is that service's to check, as PostingGuard.requirePostedEdit reads the stack.
+// The legacy edit services (update#Invoice, update#InvoiceClosed, update#InvoiceItem, create# and delete#InvoiceItem) as a
+// person calls them (a screen, REST): the side's edit permission in an organization the user works in (lib.writeInvoice,
+// as store#InvoiceDraft* check), and, unless closed (update#InvoiceClosed's fields, an issued invoice's line), a draft with
+// no posting that stands. A call from another Mantle service is that service's to check, as PostingGuard.requirePostedEdit
+// reads the stack, and so is a call with no user (a data load, a job: holdScopeRefusal's rule); with personOnly (create#
+// and delete#InvoiceItem, which Mantle's own services call on invoices of every kind) such a call skips the posting check too.
 function legacyEdit(p) {
     const beneath = Array.from(ec.artifactExecution.getStackArray() || [])
         .filter(frame => frame.typeEnumId === "AT_SERVICE")
         .slice(1)
-    if (!beneath.some(frame => String(frame.name).startsWith("mantle.")))
-        lib.writeInvoice({invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId || null})
+    const person = !!ec.user.userId && !beneath.some(frame => String(frame.name).startsWith("mantle."))
+    if (person) lib.writeInvoice({invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId || null})
     if (p.lastUpdatedStamp != null) lib.revision(one(I, {invoiceId: p.invoiceId}), p.lastUpdatedStamp)
-    if (!p.closed && livePosting(p.invoiceId))
+    if (!p.closed && (person || !p.personOnly) && livePosting(p.invoiceId))
         denied("INVOICE_POSTED", "Invoice " + p.invoiceId + " is posted; correct it with a linked credit")
     return {}
 }
