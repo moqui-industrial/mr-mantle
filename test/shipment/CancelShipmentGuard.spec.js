@@ -1,6 +1,7 @@
 // cancel#Shipment for a person's call (a screen, REST, an app's service; mr-marble plan/impl-r2-val-a.md): one of the
-// warehouse permissions of a shipment's work and a shipment of a facility of the user's organizations, and SHIPMENT_UNSHIP
-// for a shipped one, since cancelling it un-ships it (its packing undone, its stock back, its invoices cancelled). Mantle's
+// warehouse permissions of a shipment's work and a shipment of a facility of the user's organizations; SHIPMENT_PACK or
+// SHIPMENT_SHIP for a packed one, and SHIPMENT_UNSHIP too for a shipped one, since cancelling it un-ships it (its packing
+// undone, its stock back, its invoices cancelled). Mantle's
 // own callers beneath it pass (EntityLib.personCall; the order and return flows cancel shipments that way).
 const org = "CSG_ORG",
     other = "CSG_OTHER"
@@ -88,11 +89,13 @@ spec({
         organization(org)
         organization(other)
         user("CSG_PICKER", org, ["SHIPMENT_PICK"])
-        user("CSG_UNSHIPPER", org, ["SHIPMENT_PICK", "SHIPMENT_UNSHIP"])
+        user("CSG_UNSHIPPER", org, ["SHIPMENT_SHIP", "SHIPMENT_UNSHIP"])
+        user("CSG_PACKER", org, ["SHIPMENT_PACK"])
         user("CSG_NOBODY", org, ["SALES_VIEW"])
         user("CSG_OTHER_PICKER", other, ["SHIPMENT_PICK"])
         shipment("CSG_SCHED", "ShipScheduled")
         shipment("CSG_SHIPPED", "ShipShipped")
+        shipment("CSG_PACKED", "ShipPacked")
     }
 })
 
@@ -120,5 +123,17 @@ feature("a shipped shipment is cancelled only with SHIPMENT_UNSHIP", {
     then({picker, afterPicker, unshipper, after}) {
         picker.includes("SHIPMENT_UNSHIP") && afterPicker == "ShipShipped"
         unshipper == "" && after == "ShipCancelled"
+    }
+})
+
+feature("a packed shipment is cancelled with SHIPMENT_PACK or SHIPMENT_SHIP, not by a picker", {
+    when() {
+        const picker = cancel("csg_picker", "CSG_PACKED")
+        const afterPicker = statusOf("CSG_PACKED")
+        return {picker, afterPicker, packer: cancel("csg_packer", "CSG_PACKED"), after: statusOf("CSG_PACKED")}
+    },
+    then({picker, afterPicker, packer, after}) {
+        picker.includes("SHIPMENT_PACK") && afterPicker == "ShipPacked"
+        packer == "" && after == "ShipCancelled"
     }
 })

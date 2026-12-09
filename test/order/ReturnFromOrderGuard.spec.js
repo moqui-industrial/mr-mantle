@@ -51,14 +51,14 @@ function user(partyId, organizationPartyId, permissions) {
 }
 
 // create#ReturnFromOrder as the user: its errors, "" when it passes
-function fromOrder(username, orderId) {
+function fromOrder(username, orderId, facilityId = null) {
     return as(username, () => {
         ec.message.pushErrors()
         try {
             ec.service
                 .sync()
                 .name("mantle.order.ReturnServices.create#ReturnFromOrder")
-                .parameters({orderId, orderPartSeqId: "01"})
+                .parameters(Object.assign({orderId, orderPartSeqId: "01"}, facilityId ? {facilityId} : {}))
                 .requireNewTransaction(true)
                 .call()
             return ec.message.hasError() ? ec.message.getErrorsString() : ""
@@ -81,10 +81,22 @@ function outsider(partyId) {
     call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization"})
     call("create#mantle.party.Organization", {partyId, organizationName: partyId})
 }
-function order(orderId, vendorPartyId, customerPartyId) {
+function order(orderId, vendorPartyId, customerPartyId, facilityId = null) {
     const statusId = "OrderApproved"
     call("create#mantle.order.OrderHeader", {orderId, statusId, currencyUomId: "USD", entryDate: ec.user.nowTimestamp})
-    call("create#mantle.order.OrderPart", {orderId, orderPartSeqId: "01", statusId, vendorPartyId, customerPartyId})
+    call("create#mantle.order.OrderPart", {orderId, orderPartSeqId: "01", statusId, vendorPartyId, customerPartyId, facilityId})
+}
+// a person customer with a sign-in and no permission
+function shopper(partyId) {
+    call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyPerson"})
+    call("create#mantle.party.Person", {partyId, firstName: partyId})
+    call("create#moqui.security.UserAccount", {
+        userId: partyId,
+        username: partyId.toLowerCase(),
+        partyId,
+        currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+        passwordHashType: "SHA"
+    })
 }
 
 spec({
@@ -100,6 +112,13 @@ spec({
         user("RFG_NOBODY", org, ["SALES_VIEW"])
         user("RFG_OTHER_RETURNS", other, ["RETURN_AUTHORIZE"])
         order("RFG_SALE", org, "RFG_CUST")
+        user("RFG_RECEIVER", org, ["STOCK_RECEIVE"])
+        user("RFG_OTHER_RECEIVER", other, ["STOCK_RECEIVE"])
+        order("RFG_SHIPPED", org, "RFG_CUST", org + "_FAC")
+        shopper("RFG_SHOPPER")
+        shopper("RFG_SHOPPER2")
+        order("RFG_MINE", org, "RFG_SHOPPER")
+        order("RFG_THEIRS", org, "RFG_SHOPPER2")
         order("RFG_BUY", "RFG_SUP", org)
     }
 })
@@ -134,5 +153,40 @@ feature("a supplier return from a purchase needs RETURN_AUTHORIZE", {
     then({support, afterSupport, returns, after}) {
         support.includes("RETURN_AUTHORIZE") && afterSupport == 0
         returns == "" && after == 1
+    }
+})
+
+feature("the customer returns its own order; another customer's order is refused", {
+    when() {
+        const theirs = fromOrder("rfg_shopper", "RFG_THEIRS")
+        return {
+            theirs,
+            theirsMade: returnsOf(org, "RFG_SHOPPER2"),
+            mine: fromOrder("rfg_shopper", "RFG_MINE"),
+            mineMade: returnsOf(org, "RFG_SHOPPER")
+        }
+    },
+    then({theirs, theirsMade, mine, mineMade}) {
+        ;(theirs.includes("PERMISSION_DENIED") || theirs.includes("RECORD_UNAVAILABLE")) && theirsMade == 0
+        mine == "" && mineMade == 1
+    }
+})
+
+// BOSS Warehouse's New Return: a receiver (STOCK_RECEIVE) takes back a sale into a facility of its organization the part
+// shipped from or its vendor owns; another organization's receiver is refused
+feature("a receiver of the order's facility makes the customer return; another organization's receiver is refused", {
+    when() {
+        const elsewhere = fromOrder("rfg_other_receiver", "RFG_SHIPPED", other + "_FAC")
+        const afterElsewhere = returnsOf(org, "RFG_CUST")
+        return {
+            elsewhere,
+            afterElsewhere,
+            receiver: fromOrder("rfg_receiver", "RFG_SHIPPED", org + "_FAC"),
+            after: returnsOf(org, "RFG_CUST")
+        }
+    },
+    then({elsewhere, afterElsewhere, receiver, after}) {
+        elsewhere.includes("RECORD_UNAVAILABLE")
+        receiver == "" && after == afterElsewhere + 1
     }
 })

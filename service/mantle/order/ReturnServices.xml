@@ -169,9 +169,10 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="returnId"/></out-parameters>
         <actions>
-            <!-- a person's call: the side's return permission and the order's organization one of the user's
-                (ReturnHeaders.js requirePersonFromOrder); Mantle's own callers beneath pass -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonFromOrder(orderId, orderPartSeqId)</script>
+            <!-- a person's call: the side's return permission and the order's organization one of the user's, a receiver
+                of the receiving facility, or the order's customer (ReturnHeaders.js requirePersonFromOrder); Mantle's own
+                callers beneath pass -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonFromOrder(orderId, orderPartSeqId, facilityId)</script>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
             <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart"/>
             <if condition="!orderPart"><return error="true" message="Could not find Order Part [${orderId}:${orderPartSeqId}]"/></if>

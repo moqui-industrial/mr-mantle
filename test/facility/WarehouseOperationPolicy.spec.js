@@ -551,6 +551,20 @@ feature("a manager keeps a pool with dated members; the preview names reservatio
                 productStoreId: "WOP_STORE",
                 changeReason: "Store share"
             })
+            // an app's Add (addOnly) of a member already in the pool is refused, not taken as a change
+            const storeAgain = invoke(AP + "store#AssetPoolStore", {
+                assetPoolId: poolId,
+                productStoreId: "WOP_STORE",
+                addOnly: true,
+                changeReason: "Again"
+            })
+            const partyAgain = invoke(AP + "store#AssetPoolParty", {
+                assetPoolId: poolId,
+                partyId: "WOP_CUSTOMER",
+                roleTypeId: "Vendor",
+                addOnly: true,
+                changeReason: "Again"
+            })
             const otherStore = invoke(AP + "store#AssetPoolStore", {
                 assetPoolId: poolId,
                 productStoreId: "WOP_OTHER_STORE",
@@ -607,10 +621,44 @@ feature("a manager keeps a pool with dated members; the preview names reservatio
             }
             const list = call(AP + "find#AssetPools", {term: "wop-pool"})
             const otherReader = as("wop_reader", () => invoke(AP + "get#AssetPool", {assetPoolId: poolId}))
-            return {created, duplicate, party, store, otherStore, badRole, past, planner, before, ended, after, list, otherReader}
+            return {
+                created,
+                duplicate,
+                party,
+                store,
+                storeAgain,
+                partyAgain,
+                otherStore,
+                badRole,
+                past,
+                planner,
+                before,
+                ended,
+                after,
+                list,
+                otherReader
+            }
         })
     },
-    then({created, duplicate, party, store, otherStore, badRole, past, planner, before, ended, after, list, otherReader}) {
+    then({
+        created,
+        duplicate,
+        party,
+        store,
+        storeAgain,
+        partyAgain,
+        otherStore,
+        badRole,
+        past,
+        planner,
+        before,
+        ended,
+        after,
+        list,
+        otherReader
+    }) {
+        storeAgain.error.includes("MEMBER_EXISTS")
+        partyAgain.error.includes("MEMBER_EXISTS") && partyAgain.error.includes("as Customer")
         created.error == ""
         duplicate.error.includes("already exists")
         party.error == ""

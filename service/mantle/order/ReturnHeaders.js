@@ -84,26 +84,48 @@ function update(p) {
 }
 
 // create#ReturnFromOrder's check for a person's call (a screen, REST, an app's service; EntityLib.personCall), by the part's
-// side: a customer return (its vendor internal, its customer not) takes the customer return permissions of
-// ReturnPolicies.js (SUPPORT_CASE_EDIT or RETURN_AUTHORIZE) and the vendor as one of the user's organizations; a supplier
-// return (its customer internal, its vendor not), or a part between two internal organizations, takes RETURN_AUTHORIZE, as
-// authorize#SupplierReturn does, and its customer (else its vendor) as one of the user's organizations. A part not found and
-// another organization's are refused alike (RECORD_UNAVAILABLE). The order's customer asking to return its own order passes,
-// and so do Mantle's own callers beneath.
-function requirePersonFromOrder(orderId, orderPartSeqId) {
+// side. A customer return (its vendor internal, its customer not) passes for:
+// - the customer returning its own order (the legacy self-service request, ReturnToResponseBasicFlow);
+// - a holder of ReturnPolicies.js's customer return permissions (SUPPORT_CASE_EDIT or RETURN_AUTHORIZE) with the vendor one
+//   of the user's organizations;
+// - a receiver (STOCK_RECEIVE) of the receiving facility (the call's, else the part's), a facility of the user's
+//   organizations that the part shipped from or the vendor owns: BOSS Warehouse's New Return.
+// A supplier return (its customer internal, its vendor not), or a part between two internal organizations, takes
+// RETURN_AUTHORIZE, as authorize#SupplierReturn does, and its customer (else its vendor) as one of the user's organizations.
+// A part not found, another customer's order and another organization's are refused alike (RECORD_UNAVAILABLE). Mantle's
+// own callers beneath pass.
+function requirePersonFromOrder(orderId, orderPartSeqId, facilityId) {
     if (!lib.personCall()) return
     const part = blank(orderId) || blank(orderPartSeqId) ? null : one("mantle.order.OrderPart", {orderId, orderPartSeqId})
-    const vendorInternal = isInternal(part?.vendorPartyId)
-    const customerInternal = isInternal(part?.customerPartyId)
-    const customerSide = vendorInternal && !customerInternal
-    // the customer asking to return its own order (the legacy self-service request, ReturnToResponseBasicFlow) passes
-    if (customerSide && ec.user.userAccount?.partyId && ec.user.userAccount.partyId === part.customerPartyId) return
-    const permissions = customerSide ? ["SUPPORT_CASE_EDIT", "RETURN_AUTHORIZE"] : ["RETURN_AUTHORIZE"]
-    if (!permissions.some(permission => access.has(permission)))
-        denied("PERMISSION_DENIED", permissions.join(" or ") + " is required")
-    const organizationPartyId = customerSide ? part.vendorPartyId : customerInternal ? part.customerPartyId : part?.vendorPartyId
-    if (!part || !isInternal(organizationPartyId) || !facilityScope.owns(facilityScope.scope(), organizationPartyId))
+    const unavailable = () =>
         denied("RECORD_UNAVAILABLE", "Order part " + (orderId || "") + ":" + (orderPartSeqId || "") + " is not available")
+    if (!part) unavailable()
+    const vendorInternal = isInternal(part.vendorPartyId)
+    const customerInternal = isInternal(part.customerPartyId)
+    const customerSide = vendorInternal && !customerInternal
+    const userScope = facilityScope.scope()
+    if (customerSide) {
+        const userPartyId = ec.user.userAccount?.partyId || null
+        if (userPartyId && userPartyId === part.customerPartyId) return
+        const returnsHolder = ["SUPPORT_CASE_EDIT", "RETURN_AUTHORIZE"].some(permission => access.has(permission))
+        if (returnsHolder && facilityScope.owns(userScope, part.vendorPartyId)) return
+        if (access.has("STOCK_RECEIVE")) {
+            const receivingId = text(facilityId) || part.facilityId
+            const receiving = receivingId ? one("mantle.facility.Facility", {facilityId: receivingId}) : null
+            if (
+                receiving &&
+                facilityScope.owns(userScope, receiving.ownerPartyId) &&
+                (receiving.facilityId === part.facilityId || receiving.ownerPartyId === part.vendorPartyId)
+            )
+                return
+        }
+        if (!returnsHolder && !access.has("STOCK_RECEIVE"))
+            denied("PERMISSION_DENIED", "SUPPORT_CASE_EDIT, RETURN_AUTHORIZE or STOCK_RECEIVE is required")
+        unavailable()
+    }
+    if (!access.has("RETURN_AUTHORIZE")) denied("PERMISSION_DENIED", "RETURN_AUTHORIZE is required")
+    const organizationPartyId = customerInternal ? part.customerPartyId : part.vendorPartyId
+    if (!isInternal(organizationPartyId) || !facilityScope.owns(userScope, organizationPartyId)) unavailable()
 }
 
 const operations = {update}

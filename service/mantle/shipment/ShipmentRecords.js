@@ -76,13 +76,16 @@ function requirePersonPackIssuance(assetIssuanceId) {
     requirePersonPack(issuance.shipmentId)
 }
 // cancel#Shipment's check for a person's call: one of the warehouse permissions of a shipment's work and a shipment of a
-// facility of the user's organizations; a shipped one also SHIPMENT_UNSHIP, since cancelling it un-ships it (its packing
-// undone, its stock back, its invoices cancelled), which unship#Shipment keeps for that permission. Mantle's own callers
+// facility of the user's organizations (its first origin, else its last destination; a drop shipment, which passes through
+// no facility of ours, is refused to a person and cancelled by Mantle's own order and return services). A packed shipment,
+// whose cancel unpacks it and cancels an outgoing one's invoices, takes SHIPMENT_PACK or SHIPMENT_SHIP; a shipped one also
+// SHIPMENT_UNSHIP, since cancelling it un-ships it, which unship#Shipment keeps for that permission. Mantle's own callers
 // beneath (an order's or a return's cancel, receiving) pass.
 function requirePersonCancel(shipmentId) {
     if (!lib.personCall()) return
     posting.requirePermission(WORK)
     const shipment = shipmentOf(shipmentId, false)
     if (shipment.statusId === "ShipShipped") posting.requirePermission("SHIPMENT_UNSHIP")
+    if (["ShipPacked", "ShipShipped"].includes(shipment.statusId)) posting.requirePermission(["SHIPMENT_PACK", "SHIPMENT_SHIP"])
 }
 ;({schedule, storeParty, requirePersonPack, requirePersonPackSource, requirePersonPackIssuance, requirePersonCancel})
