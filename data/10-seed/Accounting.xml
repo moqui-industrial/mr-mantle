@@ -29,6 +29,17 @@
         bundle makes for itself: ADMIN's alone (SEC-BOS-06) -->
     <moqui.security.UserPermission userPermissionId="ACCOUNTING_SELF_APPROVAL" description="Allow accounting self approval"/>
     <moqui.security.UserGroupPermission userGroupId="ADMIN" userPermissionId="ACCOUNTING_SELF_APPROVAL" fromDate="0"/>
+    <!-- Edit the posted ledger (mr-marble's MR-Upgrade D12): un-post (unpost#AcctgTrans), re-post (repost#Invoice,
+        repost#AllInvoices, repost#PaymentAndApplications), force post into a closed period (post#AcctgTrans forcePost, with
+        GL_POST_CLOSED), edit a posted transaction (update#AcctgTransPosted) and move an entry (move#AcctgTransEntry), each
+        when a person or an app's service asks for it (PostingGuard.js requirePostedEdit); Mantle's own services that do one
+        of these as part of their work need nothing more. Deleting a transaction is in the description for the screens that
+        offer it after an un-post: delete#AcctgTrans itself refuses a posted transaction and needs no permission. No finance
+        bundle holds it: ADMIN's, and an application's full-access group's (Marble ERP's MarbleErpFull). Seed, so a database
+        made before it gets ADMIN's grant with the check. -->
+    <moqui.security.UserPermission userPermissionId="ACCOUNTING_POSTED_EDIT"
+            description="Edit posted ledger: un-post, re-post, force post, edit a posted transaction, move an entry, delete a transaction"/>
+    <moqui.security.UserGroupPermission userGroupId="ADMIN" userPermissionId="ACCOUNTING_POSTED_EDIT" fromDate="0"/>
     <moqui.security.UserPermission userPermissionId="BANK_RECONCILE" description="Bank Reconcile"/>
     <moqui.security.UserPermission userPermissionId="BUDGET_APPROVE" description="Budget Approve"/>
     <moqui.security.UserPermission userPermissionId="BUDGET_EDIT" description="Budget Edit"/>

@@ -820,6 +820,7 @@ along with this software (see the LICENSE.md file). If not, see
             Deletes existing and posts new.</description>
         <in-parameters><parameter name="paymentId" required="true"/></in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePostedEdit('Re-posting a payment')</script>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
             <if condition="payment == null"><return error="true" message="Could not find Payment with ID ${paymentId}"/></if>
             <if condition="!(['PmntDelivered', 'PmntConfirmed'].includes(payment.statusId))">
