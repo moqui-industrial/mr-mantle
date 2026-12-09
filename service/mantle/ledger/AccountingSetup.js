@@ -41,7 +41,14 @@ const preferenceFields = [
     "documentLocale",
     "documentFooter",
     "invoiceEmailTemplateId",
-    "rateProviderServiceName"
+    "rateProviderServiceName",
+    // payroll periods and tax classification (Marble's Accounting Preferences)
+    "hourlyTimePeriodTypeId",
+    "salaryTimePeriodTypeId",
+    "taxClassificationEnumId",
+    "taxFormEnumId",
+    "employerClassEnumId",
+    "payrollTaxFormEnumId"
 ]
 const mappingEntity = descriptor => (descriptor[0].includes(".") ? descriptor[0] : C + descriptor[0])
 const mappings = {

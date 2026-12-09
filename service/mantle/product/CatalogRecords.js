@@ -43,7 +43,7 @@ function settings(p) {
     return {settings: out}
 }
 const masterFields =
-    "productName,pseudoId,description,comments,productTypeEnumId,productClassEnumId,assetTypeEnumId,assetClassEnumId,amountUomId,amountFixed,amountRequire,salesAllowed,purchaseAllowed,salesIntroductionDate,salesDiscontinuationDate,salesDiscWhenNotAvail,supportDiscontinuationDate,requireInventory,chargeShipping,taxable,returnable,originGeoId,storageTypeEnumId"
+    "productName,pseudoId,description,comments,productTypeEnumId,productClassEnumId,assetTypeEnumId,assetClassEnumId,amountUomId,amountFixed,amountRequire,salesAllowed,purchaseAllowed,salesIntroductionDate,salesDiscontinuationDate,salesDiscWhenNotAvail,supportDiscontinuationDate,requireInventory,chargeShipping,taxable,returnable,originGeoId,storageTypeEnumId,signatureRequiredEnumId,shippingInsuranceReqd"
 const defaults = {
     defaultProductTypeEnumId: "PtAsset",
     defaultAmountUomId: "OTH_ea",
@@ -95,11 +95,17 @@ function prepareProduct(p) {
         "requireInventory",
         "chargeShipping",
         "taxable",
-        "returnable"
+        "returnable",
+        "shippingInsuranceReqd"
     ])
         if (data[key] != null && !["Y", "N"].includes(data[key])) throw new Error("Choose Yes or No for " + key)
     if (data.storageTypeEnumId && one("moqui.basic.Enumeration", {enumId: data.storageTypeEnumId})?.enumTypeId !== "StorageType")
         throw new Error("Choose a valid storage type")
+    if (
+        data.signatureRequiredEnumId &&
+        one("moqui.basic.Enumeration", {enumId: data.signatureRequiredEnumId})?.enumTypeId !== "SignatureRequired"
+    )
+        throw new Error("Choose a valid signature requirement")
     if (old && ["productTypeEnumId", "amountUomId"].some(k => data[k] !== old[k])) {
         if (
             old.statusId !== "PrdDraft" ||
@@ -445,7 +451,84 @@ function ensureRow(p) {
     }
     return storeRow(p)
 }
-function execute(op, p) {
-    return {storeProduct, storeRow, ensureRow}[op](p)
+// The product lifecycle (moved from IronStone BOSS, MR-Upgrade §6.14). A product with no status is Active, or Discontinued
+// once its sales discontinuation date has passed; a draft is activated only when the catalog checks find no error.
+const lifecycleMoves = {
+    PrdDraft: ["PrdActive"],
+    PrdActive: ["PrdDiscontinued"],
+    PrdDiscontinued: ["PrdActive", "PrdObsolete"],
+    PrdObsolete: []
 }
-;({execute, settings, masterFields, kinds, prepareProduct, prepareRow})
+const activationChecks = ["requiredFields", "identifiers", "conversions", "kitCycles"]
+function effectiveStatus(product) {
+    if (product.statusId) return product.statusId
+    const ended = ms(product.salesDiscontinuationDate)
+    return ended != null && ended <= ms(ec.user.nowTimestamp) ? "PrdDiscontinued" : "PrdActive"
+}
+function lockProduct(productId) {
+    find("moqui.basic.EnumerationType", {enumTypeId: "ProductFeatureType"}).forUpdate(true).one()
+    return find(P + "Product", {productId})
+        .forUpdate(true)
+        .one()
+}
+function transitionStatus(p) {
+    record(p.productId, "catalogEdit")
+    lockProduct(p.productId)
+    const before = effectiveStatus(one(P + "Product", {productId: p.productId}))
+    if (p.expectedStatusId && p.expectedStatusId !== before) throw new Error("Product status changed; reload before moving it")
+    if (!(lifecycleMoves[before] || []).includes(p.statusId))
+        throw new Error("Product status transition " + before + " → " + p.statusId + " is not allowed")
+    if (p.statusId === "PrdActive") {
+        const checked = call("mantle.product.CatalogCheckServices.validate#Catalog", {
+            productIds: [p.productId],
+            includeInactive: true,
+            checkIds: activationChecks
+        })
+        const failures = Array.from(checked.issueRows || []).filter(row => row.severity === "error")
+        if (failures.length) throw new Error("Cannot activate product: " + failures.map(row => row.evidence).join("; "))
+    }
+    call("update#" + P + "Product", {productId: p.productId, statusId: p.statusId})
+    return {productId: p.productId, statusId: p.statusId}
+}
+// A draft nothing uses: no order, invoice, shipment, asset, production, request or agreement line, and no association either
+// way. Its own rows go with it.
+const productUses = [
+    "mantle.order.OrderItem",
+    "mantle.account.invoice.InvoiceItem",
+    "mantle.shipment.ShipmentItem",
+    "mantle.product.asset.Asset",
+    "mantle.work.effort.WorkEffortProduct",
+    "mantle.request.RequestItem",
+    "mantle.party.agreement.AgreementItem"
+]
+const draftOwnRows = [
+    P + "ProductUomDimension",
+    P + "ProductOtherIdentification",
+    P + "maintenance.ProductMaintenance",
+    P + "maintenance.ProductMeter"
+]
+function deleteUnusedDraft(p) {
+    record(p.productId, "catalogEdit")
+    const product = find(P + "Product", {productId: p.productId})
+        .forUpdate(true)
+        .one()
+    if (product.statusId !== "PrdDraft") throw new Error(ec.l10n.localize("Only unused drafts may be deleted"))
+    for (const entity of productUses)
+        if (find(entity, {productId: p.productId}).count() > 0) throw new Error("Product is used by " + entity)
+    if (
+        find(P + "ProductAssoc", {toProductId: p.productId}).count() ||
+        find(P + "ProductAssoc", {productId: p.productId}).count()
+    )
+        throw new Error(ec.l10n.localize("Remove product relationships before deleting an unused draft"))
+    for (const entity of draftOwnRows) {
+        const keys = Object.keys(ec.entity.makeValue(entity).getPrimaryKeys())
+        for (const row of list(entity, {productId: p.productId})) call("delete#" + entity, fields(map(row), keys.join(",")))
+    }
+    call("mantle.product.ProductServices.delete#Product", {productId: p.productId})
+    if (one(P + "Product", {productId: p.productId})) throw new Error("Product is used and was not deleted")
+    return {productId: p.productId}
+}
+function execute(op, p) {
+    return {storeProduct, storeRow, ensureRow, transitionStatus, deleteUnusedDraft}[op](p)
+}
+;({execute, settings, masterFields, kinds, prepareProduct, prepareRow, effectiveStatus})

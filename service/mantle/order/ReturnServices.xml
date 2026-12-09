@@ -107,6 +107,37 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <service verb="update" noun="ReturnHeader" allow-remote="false">
+        <description>A return's header details while it is Created, Requested or Approved (RETURN_CLOSED otherwise), at the
+            revision the page showed when given (lastUpdatedStamp; STALE_REVISION): the warehouse, which must be the return's
+            organization's (FACILITY_UNAVAILABLE), the customer's credit account on a customer return (ACCOUNT_UNAVAILABLE), the
+            other party's address and phone in effect (CONTACT_UNAVAILABLE), a shipment method (VALUE_INVALID) and the customer's
+            reference. A field given empty is cleared, one not given is kept; nothing changes when nothing differs. The return
+            is one of the user's organizations' (the vendor of a customer return, the customer of a supplier return;
+            RECORD_UNAVAILABLE). Needs RETURN_AUTHORIZE, or SUPPORT_CASE_EDIT for a customer return. ReturnHeaders.js.</description>
+        <in-parameters>
+            <parameter name="returnId" required="true"/>
+            <parameter name="lastUpdatedStamp"><description>The return's lastUpdatedStamp as shown, in milliseconds or as a
+                date</description></parameter>
+            <parameter name="facilityId"/>
+            <parameter name="finAccountId"/>
+            <parameter name="postalContactMechId"/>
+            <parameter name="telecomContactMechId"/>
+            <parameter name="shipmentMethodEnumId"/>
+            <parameter name="customerReference"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="changed" type="Boolean"/>
+            <parameter name="lastUpdatedStamp" type="Timestamp"/>
+        </out-parameters>
+        <actions>
+            <set field="module" value="component://mr-mantle/service/mantle/order/ReturnHeaders.js"/>
+            <set field="updated" from="ec.resource.script(module).execute('update', context)"/>
+            <set field="changed" from="updated.changed"/>
+            <set field="lastUpdatedStamp" from="updated.lastUpdatedStamp"/>
+        </actions>
+    </service>
+
     <!-- ============================================ -->
     <!-- ========== Create Return Services ========== -->
     <!-- ============================================ -->
