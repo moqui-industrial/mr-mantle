@@ -572,7 +572,9 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="post" noun="AcctgTrans">
         <description>Posts an Accounting Transaction (AcctgTrans) after verifying it is ready for posting (with
-            verify#AcctgTrans service).</description>
+            verify#AcctgTrans service). Called by a person (a screen, REST) to post, not to verify, it needs GL posting
+            authority (ACCOUNTING_GL_POST) in the transaction's organization (PostingGuard.js requirePersonPost); a Mantle
+            service calling it, and a call with no user, check their own.</description>
         <in-parameters>
             <parameter name="acctgTransId" required="true"/>
             <parameter name="verifyOnly" type="Boolean" default="false"/>
@@ -593,6 +595,9 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <if condition="forcePost"><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePostedEdit('Force posting')</script></if>
+            <!-- a person's post (a screen, REST; not a verify): GL posting in the transaction's organization
+                (PostingGuard.requirePersonPost) -->
+            <if condition="!verifyOnly"><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePersonPost(acctgTransId)</script></if>
             <!-- base-currency posting (AC-19): a transaction in another currency than its organization's base currency is
                 converted first, so the guard and the GL summaries see the base currency; one with no rate is left as it is
                 (refused by the guard, else held in the error journal below) -->
@@ -972,6 +977,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="acctgTransId" required="true"/>
         </out-parameters>
         <actions>
+            <!-- a person's reversal (REST, a script): GL posting in the transaction's organization (PostingGuard.requirePersonPost);
+                Mantle's reverting services pass -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePersonPost(acctgTransId)</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js')
                 .assertMutable({acctgTransId:acctgTransId})</script>
             <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="acctgTrans" for-update="true"/>
@@ -1067,6 +1075,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePostedEdit('Moving a posted entry')</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePersonOrganization(acctgTransId)</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js')
                 .assertMutable({acctgTransId:acctgTransId})</script>
             <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="acctgTrans"/>

@@ -227,6 +227,23 @@ function requireOpen(load) {
     if (closedLoad.includes(load.statusId))
         denied("LOAD_CLOSED", "Picklist " + load.workEffortId + " is " + load.statusId + " and can no longer change")
 }
+// change#ShipmentLoadStatus: a load's status along the WorkEffort status flow (the entity's own check, and
+// check#ShipmentLoadStatusChange's SECA for the shipments of a completed, closed or cancelled load), at the version the
+// caller read.
+function changeStatus(p) {
+    posting.requirePermission(PERMISSION)
+    const userScope = posting.scope()
+    const {load} = loadOf(userScope, p.workEffortId)
+    if (p.lastUpdatedStamp == null || lib.ms(load.lastUpdatedStamp) !== lib.ms(p.lastUpdatedStamp))
+        denied("STALE_REVISION", "Picklist " + load.workEffortId + " changed; reload before changing its status")
+    if (blank(p.statusId) || one("moqui.basic.StatusItem", {statusId: p.statusId})?.statusTypeId !== "WorkEffort")
+        denied("STATUS_INVALID", "Choose a picklist status")
+    if (p.statusId === load.statusId) return {statusId: load.statusId}
+    if (!one("moqui.basic.StatusFlowTransition", {statusFlowId: "Default", statusId: load.statusId, toStatusId: p.statusId}))
+        denied("STATUS_FLOW", "Picklist " + load.workEffortId + " cannot go from " + load.statusId + " to " + p.statusId)
+    call("update#" + LOAD, {workEffortId: load.workEffortId, statusId: p.statusId})
+    return {statusId: p.statusId}
+}
 // store#ShipmentLoad: a new manual load of a facility of the user's organizations, or an open load's name, dates and
 // description.
 function storeLoad(p) {
@@ -364,6 +381,20 @@ function storeAssignment(p) {
         return Object.assign({workEffortId: load.workEffortId, ended: false}, done)
     }
     if (kind !== "equipment") denied("ACTION_INVALID", "Assign a person or equipment")
+    // an equipment assignment's comments (PicklistDetail's LoadEquipment)
+    if (p.comments !== undefined && !blank(p.fromDate)) {
+        const found = rows("mantle.work.effort.WorkEffortAssetAssign", {workEffortId: load.workEffortId, assetId: p.assetId}).find(
+            row => lib.ms(row.fromDate) === lib.ms(p.fromDate)
+        )
+        if (!found) denied("ASSIGNMENT_REQUIRED", "That assignment is not on picklist " + load.workEffortId)
+        call("update#mantle.work.effort.WorkEffortAssetAssign", {
+            workEffortId: found.workEffortId,
+            assetId: found.assetId,
+            fromDate: found.fromDate,
+            comments: blank(p.comments) ? null : String(p.comments)
+        })
+        return {workEffortId: load.workEffortId, ended: false}
+    }
     const asset = blank(p.assetId) ? null : one("mantle.product.asset.Asset", {assetId: p.assetId})
     if (!asset || asset.facilityId !== facility.facilityId || posting.stockTypes.includes(asset.assetTypeEnumId || "AstTpInventory") ||
         ["AstDeactivated", "AstDelivered"].includes(asset.statusId) || asset.actualEndOfLife)
@@ -397,6 +428,7 @@ function storeAssignment(p) {
     preview,
     createGroup,
     storeLoad,
+    changeStatus,
     editMember,
     storeAssignment
 })

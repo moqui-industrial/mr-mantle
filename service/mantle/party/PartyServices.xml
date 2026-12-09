@@ -1314,11 +1314,97 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="ensure" noun="PartyRole">
+        <description>The party in the role. Called by a person (a screen, REST), the role's kind's permission on a party the
+            user reads (PartyNotes.js requireRole, as remove#PartyRole); Mantle's own callers (a hire, an onboarding, a new
+            supplier) and a call with no user pass.</description>
         <in-parameters><parameter name="partyId" required="true"/><parameter name="roleTypeId" required="true"/></in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('requireAddRole', context)</script>
             <entity-find-one entity-name="mantle.party.PartyRole" value-field="partyRole"/>
             <if condition="!partyRole"><service-call name="create#mantle.party.PartyRole"
                     in-map="{partyId:partyId, roleTypeId:roleTypeId}"/></if>
+        </actions>
+    </service>
+
+    <service verb="remove" noun="PartyRole" allow-remote="false">
+        <description>Remove a role of a party the user reads (PartyNotes.js: not another user's private contact, owned by one of
+            the user's organizations or shared), by a holder of the edit permission of its kind (PartyNotes.js roleKinds:
+            PEOPLE_HR_EDIT, SALES_ACCOUNT_EDIT, SALES_TEAM_MANAGE, SUPPLIER_PROFILE_EDIT, SHIPPING_CARRIER_EDIT, CONTACT_ADMIN for
+            a directory's contact roles). OrgInternal, an internal organization's roles and any role not listed (the Org*
+            roles, OrgAccountingTemplate) are a system administrator's (ROLE_PROTECTED);
+            another party answers PARTY_UNAVAILABLE, a role it does not have PARTY_ROLE_UNAVAILABLE.</description>
+        <in-parameters><parameter name="partyId" required="true"/><parameter name="roleTypeId" required="true"/></in-parameters>
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('removeRole', context)</script>
+        </actions>
+    </service>
+    <service verb="remove" noun="PartySetting" allow-remote="false">
+        <description>Remove a setting of a party the user reads (PartyNotes.js), by party administration (CONTACT_ADMIN);
+            SETTING_UNAVAILABLE when it has none.</description>
+        <in-parameters><parameter name="partyId" required="true"/><parameter name="partySettingTypeId" required="true"/></in-parameters>
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('removeSetting', context)</script>
+        </actions>
+    </service>
+    <service verb="set" noun="VendorRepresentative" allow-remote="false">
+        <description>A vendor's representative: a PrtRepresentative relationship from the person (Manager) to the vendor
+            (Vendor) from now, the current one ended now. SUPPLIER_PROFILE_EDIT on a vendor the user reads (PartyNotes.js).</description>
+        <in-parameters><parameter name="partyId" required="true"/><parameter name="repPartyId" required="true"/></in-parameters>
+        <out-parameters><parameter name="partyRelationshipId"/></out-parameters>
+        <actions>
+            <set field="partyRelationshipId" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js')
+                    .execute('setRepresentative', context).partyRelationshipId"/>
+        </actions>
+    </service>
+    <service verb="create" noun="PartyNote" allow-remote="false">
+        <description>A note on a party the user reads (as remove#PartyRole reads it; PARTY_UNAVAILABLE otherwise), as the user
+            and at the call's time (a note in the same millisecond takes the next one). Refuses an empty note
+            (NOTE_REQUIRED).</description>
+        <in-parameters><parameter name="partyId" required="true"/><parameter name="noteText"/></in-parameters>
+        <out-parameters><parameter name="noteDate" type="Timestamp"/></out-parameters>
+        <actions>
+            <set field="noteDate" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('createNote', context).noteDate"/>
+        </actions>
+    </service>
+    <service verb="update" noun="PartyNote" allow-remote="false">
+        <description>Change a party's note: by its author or a holder of RECORD_NOTE_ADMIN, on a party the user reads
+            (NOTE_UNAVAILABLE for another's note or a missing one). Refuses an empty note (NOTE_REQUIRED).</description>
+        <in-parameters>
+            <parameter name="partyId" required="true"/><parameter name="noteDate" required="true"/><parameter name="noteText"/>
+        </in-parameters>
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('updateNote', context)</script>
+        </actions>
+    </service>
+    <service verb="delete" noun="PartyNote" allow-remote="false">
+        <description>Remove a party's note: by its author or a holder of RECORD_NOTE_ADMIN, as update#PartyNote.</description>
+        <in-parameters><parameter name="partyId" required="true"/><parameter name="noteDate" required="true"/></in-parameters>
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('deleteNote', context)</script>
+        </actions>
+    </service>
+    <service verb="find" noun="CustomerDuplicates" allow-remote="false">
+        <description>The customers and sales accounts a new customer may duplicate, which a caller of a customer create shows
+            first (as find#SupplierDuplicates for suppliers, SupplierProfile.js duplicates): by its organization name, or its
+            person's first and last name, ignoring case, its external ID or its email; at most ten; among the customers of the
+            organization given, else of the user's organizations, and the shared ones; never a hidden one, an internal
+            organization or another user's private contact. Requires SALES_ACCOUNT_EDIT (PERMISSION_DENIED), and the
+            organization when given (ORGANIZATION_DENIED).</description>
+        <in-parameters>
+            <parameter name="organizationPartyId"/>
+            <parameter name="organizationName"/>
+            <parameter name="firstName"/>
+            <parameter name="lastName"/>
+            <parameter name="externalId"/>
+            <parameter name="emailAddress"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="duplicateRows" type="List"><description>partyId, pseudoId, supplierName (the party's name) and
+                emailText of each</description></parameter>
+        </out-parameters>
+        <actions>
+            <set field="duplicateRows" from="ec.resource.script('component://mr-mantle/service/mantle/party/SupplierProfile.js')
+                    .execute('duplicates', Object.assign({}, context, {customers:true})).duplicateRows"/>
         </actions>
     </service>
 

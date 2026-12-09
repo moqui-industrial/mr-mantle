@@ -1577,10 +1577,12 @@ along with this software (see the LICENSE.md file). If not, see
             never another organization's (SEC-BOS-97).
 
             The find: partyId, rootWorkEffortId (the project's entries and its items'), workEffortId (one item), noWorkItem,
-            clientPartyId, workTypeEnumId, billable (Y or N), clientInvoiced and workerInvoiced (Y or N), sheetStatus (open:
+            clientPartyId, workTypeEnumId, facilityId, emplPositionClassId, rateTypeEnumId, hasModifiedRates (Y or N), billable (Y
+            or N), clientInvoiced and workerInvoiced (Y or N), sheetStatus (open:
             In-Process or none, returned, submitted, approved, locked: submitted or approved), fromDate and thruDate (an entry
-            whose fromDate is in the period), text (in the comments), timeEntryIds. orderByField one of fromDate, hours, partyId,
-            workEffortId (with - for descending; default -fromDate).
+            whose fromDate is in the period), text (in the comments), timeEntryIds. orderByField one of fromDate, thruDate, hours,
+            breakHours, pieceCount, partyId, workEffortId, clientPartyId, facilityId, workTypeEnumId, emplPositionClassId,
+            rateTypeEnumId, hasModifiedRates, comments, invoiceId, vendorInvoiceId (with - for descending; default -fromDate).
 
             A row: {timeEntryId, partyId, personName, workEffortId, workEffortName, workEffortTypeEnumId, rootWorkEffortId,
             projectName, fromDate and thruDate (millis), running, hours, breakHours, workTypeEnumId, workTypeLabel, rateTypeEnumId,
@@ -1602,6 +1604,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="noWorkItem" type="Boolean" default="false"/>
             <parameter name="clientPartyId"/>
             <parameter name="workTypeEnumId"/>
+            <parameter name="facilityId"/>
+            <parameter name="emplPositionClassId"/>
+            <parameter name="rateTypeEnumId"/>
+            <parameter name="hasModifiedRates"><description>Y or N</description></parameter>
             <parameter name="billable"/>
             <parameter name="clientInvoiced"/>
             <parameter name="workerInvoiced"/>
@@ -1687,6 +1693,13 @@ along with this software (see the LICENSE.md file). If not, see
                 if (noWorkItem) conds.push(cf.makeCondition('workEffortId', 'is-null', null))
                 if (clientPartyId) conds.push(cf.makeCondition('clientPartyId', 'equals', clientPartyId))
                 if (workTypeEnumId) conds.push(cf.makeCondition('workTypeEnumId', 'equals', workTypeEnumId))
+                // Party Time's filters (mr-marble): the facility, the position class, the rate type and whether its rates were changed by hand
+                if (facilityId) conds.push(cf.makeCondition('facilityId', 'equals', facilityId))
+                if (emplPositionClassId) conds.push(cf.makeCondition('emplPositionClassId', 'equals', emplPositionClassId))
+                if (rateTypeEnumId) conds.push(cf.makeCondition('rateTypeEnumId', 'equals', rateTypeEnumId))
+                if (hasModifiedRates === 'Y') conds.push(cf.makeCondition('hasModifiedRates', 'equals', 'Y'))
+                if (hasModifiedRates === 'N') conds.push(cf.makeCondition([cf.makeCondition('hasModifiedRates', 'is-null', null),
+                        cf.makeCondition('hasModifiedRates', 'equals', 'N')], 'or'))
                 if (billable === 'Y') conds.push(cf.makeCondition('rateTypeEnumId', 'not-equals', 'RatpNoCharge', true))
                 if (billable === 'N') conds.push(cf.makeCondition('rateTypeEnumId', 'equals', 'RatpNoCharge'))
                 if (clientInvoiced === 'Y') conds.push(cf.makeCondition('invoiceId', 'is-not-null', null))
@@ -1722,7 +1735,10 @@ along with this software (see the LICENSE.md file). If not, see
                 const view = 'mantle.work.time.TimeEntryAndWorkEffort'
                 const findOf = () => { const find = ec.entity.find(view); return where ? find.condition(where) : find }
                 rowCount = findOf().count()
-                const orders = {fromDate: 'fromDate', hours: 'hours', partyId: 'partyId', workEffortId: 'workEffortId'}
+                const orders = {fromDate: 'fromDate', thruDate: 'thruDate', hours: 'hours', breakHours: 'breakHours', pieceCount: 'pieceCount',
+                    partyId: 'partyId', workEffortId: 'workEffortId', clientPartyId: 'clientPartyId', facilityId: 'facilityId',
+                    workTypeEnumId: 'workTypeEnumId', emplPositionClassId: 'emplPositionClassId', rateTypeEnumId: 'rateTypeEnumId',
+                    hasModifiedRates: 'hasModifiedRates', comments: 'comments', invoiceId: 'invoiceId', vendorInvoiceId: 'vendorInvoiceId'}
                 const wanted = String(orderByField || '-fromDate')
                 const desc = wanted.startsWith('-')
                 const orderField = orders[wanted.replace(/^[-+]/, '')] || 'fromDate'

@@ -528,7 +528,140 @@ function deleteUnusedDraft(p) {
     if (one(P + "Product", {productId: p.productId})) throw new Error("Product is used and was not deleted")
     return {productId: p.productId}
 }
+// Catalog master data (store#CatalogMaster; mr-marble plan/MR-Upgrade.md §11 Catalog): categories, features and feature
+// groups, and their links: a category's rollups, identifications and feature groups, a feature group's features. Catalog
+// edit authority (PRODUCT_CATALOG_EDIT) over the owner: a record of one of the user's organizations, or a shared one (_NA_ or
+// no owner) with catalog administration (PRODUCT_CATALOG_ADMIN); another organization's answers as a missing one. A link is
+// written on its first record's authority (a rollup's and an identification's category, a category's feature group's
+// category, a group's feature's group) with its other record readable; a rollup also on its parent's, so a shared parent's
+// tree changes only with catalog administration. An edit of a record takes its lastUpdatedStamp as
+// the stale guard (STALE_REVISION). A link's thruDate ends it; delete is for a rollup and an identification.
+const masters = {
+    category: {
+        entity: P + "category.ProductCategory",
+        id: "productCategoryId",
+        fields: "pseudoId,productCategoryTypeEnumId,categoryName,description,ownerPartyId"
+    },
+    feature: {
+        entity: P + "feature.ProductFeature",
+        id: "productFeatureId",
+        fields:
+            "productFeatureTypeEnumId,description,numberSpecified,numberUomId,defaultAmount,defaultSequenceNum,abbrev,idCode," +
+            "ownerPartyId,numberPerPallet,perPalletTier,tiersPerPallet"
+    },
+    featureGroup: {entity: P + "feature.ProductFeatureGroup", id: "productFeatureGroupId", fields: "description,ownerPartyId"}
+}
+const links = {
+    categoryRollup: {
+        entity: P + "category.ProductCategoryRollup",
+        first: ["category", "productCategoryId"],
+        other: ["category", "parentProductCategoryId"],
+        keys: "productCategoryId,parentProductCategoryId,fromDate",
+        fields: "thruDate,sequenceNum",
+        deletable: true,
+        // a parent's children are its tree: a shared parent's change needs catalog administration as the child's does
+        otherWrite: true
+    },
+    categoryIdent: {
+        entity: P + "category.ProductCategoryIdent",
+        first: ["category", "productCategoryId"],
+        id: "productCategoryIdentId",
+        fields: "identTypeEnumId,productStoreId,marketSegmentId,idValue",
+        deletable: true
+    },
+    categoryFeatureGroup: {
+        entity: P + "feature.ProductCategoryFeatGrpAppl",
+        first: ["category", "productCategoryId"],
+        other: ["featureGroup", "productFeatureGroupId"],
+        keys: "productCategoryId,productFeatureGroupId,fromDate",
+        fields: "thruDate,applTypeEnumId"
+    },
+    groupFeature: {
+        entity: P + "feature.ProductFeatureGroupAppl",
+        first: ["featureGroup", "productFeatureGroupId"],
+        other: ["feature", "productFeatureId"],
+        keys: "productFeatureGroupId,productFeatureId,fromDate",
+        fields: "thruDate,sequenceNum"
+    }
+}
+const shared = owner => !owner || owner === "_NA_"
+const blank = value => value == null || String(value).trim() === ""
+function masterRecord(kind, id, s, write) {
+    const spec = masters[kind]
+    const r = id ? one(spec.entity, {[spec.id]: id}) : null
+    if (!r || (!s.systemAdmin && !s.ownerPartyIds.includes(r.ownerPartyId || "_NA_")))
+        throw new Error("CATALOG_RECORD_UNAVAILABLE: Catalog record " + (id || "") + " is not available")
+    if (write && shared(r.ownerPartyId) && !s.admin && !s.systemAdmin)
+        throw new Error("PERMISSION_DENIED: A shared catalog record changes with catalog administration (PRODUCT_CATALOG_ADMIN)")
+    return r
+}
+function ownerAllowed(owner, s) {
+    if (shared(owner)) {
+        if (!s.admin && !s.systemAdmin)
+            throw new Error("PERMISSION_DENIED: A shared catalog record needs catalog administration (PRODUCT_CATALOG_ADMIN)")
+    } else if (!s.systemAdmin && !s.ownerPartyIds.includes(owner))
+        throw new Error("ORGANIZATION_DENIED: Catalog organization is not available")
+}
+function storeMaster(p) {
+    const s = policy().scope({}, "edit")
+    const kind = String(p.kind || "")
+    if (masters[kind]) {
+        const spec = masters[kind]
+        const data = fields(p, spec.fields)
+        const id = p[spec.id]
+        const old = id ? one(spec.entity, {[spec.id]: id}) : null
+        if (old) {
+            masterRecord(kind, id, s, true)
+            if (p.lastUpdatedStamp == null || ms(old.lastUpdatedStamp) !== ms(p.lastUpdatedStamp))
+                throw new Error("STALE_REVISION: The record changed; reload before saving")
+            if ("ownerPartyId" in data && data.ownerPartyId !== old.ownerPartyId) ownerAllowed(data.ownerPartyId, s)
+            call("update#" + spec.entity, Object.assign({[spec.id]: id}, data))
+            return {[spec.id]: id}
+        }
+        if (p.operation === "update") throw new Error("CATALOG_RECORD_UNAVAILABLE: Catalog record " + id + " is not available")
+        if (!data.ownerPartyId) data.ownerPartyId = s.organizationPartyId || "_NA_"
+        ownerAllowed(data.ownerPartyId, s)
+        if (kind === "category" && blank(data.categoryName)) throw new Error("NAME_REQUIRED: Name the category")
+        if (kind === "feature" && (blank(data.description) || blank(data.productFeatureTypeEnumId)))
+            throw new Error("FEATURE_REQUIRED: Give the feature's type and description")
+        const made = call("create#" + spec.entity, Object.assign(id ? {[spec.id]: id} : {}, data))
+        return {[spec.id]: made[spec.id] || id}
+    }
+    const spec = links[kind]
+    if (!spec) throw new Error("Unknown catalog master kind " + kind)
+    masterRecord(spec.first[0], p[spec.first[1]], s, true)
+    if (spec.other) masterRecord(spec.other[0], p[spec.other[1]], s, !!spec.otherWrite)
+    if (spec.id) {
+        const id = p[spec.id]
+        const old = id ? one(spec.entity, {[spec.id]: id}) : null
+        if (id && (!old || old[spec.first[1]] !== p[spec.first[1]]))
+            throw new Error("CATALOG_RECORD_UNAVAILABLE: The identification is not available")
+        if (p.operation === "delete") {
+            if (!old) throw new Error("CATALOG_RECORD_UNAVAILABLE: The identification is not available")
+            call("delete#" + spec.entity, {[spec.id]: id})
+            return {[spec.id]: id}
+        }
+        const data = Object.assign(fields(p, spec.fields), {[spec.first[1]]: p[spec.first[1]]})
+        if (old) {
+            call("update#" + spec.entity, Object.assign({[spec.id]: id}, data))
+            return {[spec.id]: id}
+        }
+        return {[spec.id]: call("create#" + spec.entity, data)[spec.id]}
+    }
+    const key = fields(p, spec.keys)
+    if (p.operation === "delete") {
+        if (!spec.deletable) throw new Error("A " + kind + " link ends by its thru date")
+        if (!key.fromDate || !one(spec.entity, key)) throw new Error("CATALOG_RECORD_UNAVAILABLE: The link is not available")
+        call("delete#" + spec.entity, key)
+        return {fromDate: key.fromDate}
+    }
+    if (!key.fromDate) key.fromDate = ec.user.nowTimestamp
+    const data = Object.assign({}, key, fields(p, spec.fields))
+    if (ms(data.thruDate) != null && ms(data.thruDate) <= ms(data.fromDate)) throw new Error("End must follow start")
+    call((one(spec.entity, key) ? "update#" : "create#") + spec.entity, data)
+    return {fromDate: key.fromDate}
+}
 function execute(op, p) {
-    return {storeProduct, storeRow, ensureRow, transitionStatus, deleteUnusedDraft}[op](p)
+    return {storeProduct, storeRow, ensureRow, transitionStatus, deleteUnusedDraft, storeMaster}[op](p)
 }
 ;({execute, settings, masterFields, kinds, prepareProduct, prepareRow, effectiveStatus})
