@@ -1570,7 +1570,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>
             The time entries the user may see, narrowed, sorted and paged, for TimeEntries and ProjectTime (design-projects.md §8;
             no entity filter covers TimeEntry, impl-projects.md F1). A person's time is seen by the person, the managers of the
-            projects it is on (ProjectManager or Manager: the entries on the project and its items), the person's line managers
+            projects it is on (ProjectManager or Manager: the entries on the project and its items; a holder of PROJECT_MANAGE, of
+            the projects it sees, get#VisibleProjectInfo), the person's line managers
             (PrtManager), and everyone's by ADMIN; when the user's timesheet policy has approvers any, a holder of TIMESHEET_APPROVE
             sees too the time of the people of that policy's organization (TimesheetServices.get#AnyApproverScope workerPartyIds),
             never another organization's (SEC-BOS-97).
@@ -1660,7 +1661,9 @@ along with this software (see the LICENSE.md file). If not, see
                     if (!me) { pageIndex = 0; pageSize = size; pageMaxIndex = 0; pageRangeLow = 0; pageRangeHigh = 0; return }
                     seen.push(cf.makeCondition('partyId', 'equals', me))
                     if (anyWorkers.length) seen.push(cf.makeCondition('partyId', 'in', anyWorkers))
-                    const managed = Array.from(vis.managedProjectIds || [])
+                    // a holder of PROJECT_MANAGE manages the projects it sees (ProjectServices.get#ProjectAccess)
+                    const managed = Array.from(new Set(Array.from(vis.managedProjectIds || [])
+                            .concat(ec.user.hasPermission('PROJECT_MANAGE') ? Array.from(vis.visibleProjectIds || []) : [])))
                     if (managed.length) {
                         seen.push(cf.makeCondition('rootWorkEffortId', 'in', managed))
                         seen.push(cf.makeCondition('workEffortId', 'in', managed))
