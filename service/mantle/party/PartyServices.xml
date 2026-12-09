@@ -1328,9 +1328,10 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="remove" noun="PartyRole" allow-remote="false">
         <description>Remove a role of a party the user reads (PartyNotes.js: not another user's private contact, owned by one of
-            the user's organizations or shared), by a holder of the edit permission of its kind: employment's (PEOPLE_HR_EDIT), a
-            customer's or sales account's (SALES_ACCOUNT_EDIT), a supplier's or vendor's (SUPPLIER_PROFILE_EDIT), another
-            (CONTACT_ADMIN). OrgInternal and an internal organization's roles are a system administrator's (ROLE_PROTECTED);
+            the user's organizations or shared), by a holder of the edit permission of its kind (PartyNotes.js roleKinds:
+            PEOPLE_HR_EDIT, SALES_ACCOUNT_EDIT, SALES_TEAM_MANAGE, SUPPLIER_PROFILE_EDIT, SHIPPING_CARRIER_EDIT, CONTACT_ADMIN for
+            a directory's contact roles). OrgInternal, an internal organization's roles and any role not listed (the Org*
+            roles, OrgAccountingTemplate) are a system administrator's (ROLE_PROTECTED);
             another party answers PARTY_UNAVAILABLE, a role it does not have PARTY_ROLE_UNAVAILABLE.</description>
         <in-parameters><parameter name="partyId" required="true"/><parameter name="roleTypeId" required="true"/></in-parameters>
         <actions>

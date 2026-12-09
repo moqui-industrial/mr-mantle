@@ -9,10 +9,11 @@
 // anyone who reads the party, at the call's time and as the user, and changed or removed by its author or a holder of
 // RECORD_NOTE_ADMIN (NOTE_UNAVAILABLE otherwise, as for a missing note).
 //
-// A role is added (ensure#PartyRole, a person's call) or removed by a holder of the edit permission of its kind: employment's
-// (Employee, Contractor, Applicant, Worker: PEOPLE_HR_EDIT), a customer's or a sales account's (SALES_ACCOUNT_EDIT), a
-// supplier's or a vendor's (SUPPLIER_PROFILE_EDIT), any other (CONTACT_ADMIN, party administration); OrgInternal and any
-// role of an internal organization are a system administrator's (ROLE_PROTECTED). CC0 plus patent grant.
+// A role is added (ensure#PartyRole, a person's call) or removed by a holder of the edit permission of its kind (roleKinds:
+// employment's PEOPLE_HR_EDIT, a customer's or sales account's SALES_ACCOUNT_EDIT, a sales team's SALES_TEAM_MANAGE, a
+// supplier's or vendor's SUPPLIER_PROFILE_EDIT, a carrier's SHIPPING_CARRIER_EDIT, a directory contact's CONTACT_ADMIN);
+// OrgInternal, any role of an internal organization and any role not listed (the other Org* roles, OrgAccountingTemplate,
+// a system role) are a system administrator's (ROLE_PROTECTED). CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {one, rows, call, denied, ms, access} = lib
 
@@ -20,22 +21,62 @@ const NOTE = "mantle.party.PartyNote"
 const blank = value => value == null || String(value).trim() === ""
 const text = value => (blank(value) ? null : String(value).trim())
 
-const customerRoles = [
-    "Customer",
-    "CustomerBillTo",
-    "CustomerShipTo",
-    "CustomerPlacing",
-    "CustomerDeliveryTo",
-    "Account",
-    "Prospect"
-]
-// the roles of employment (People's hire#Employee and its contracts, recruiting): People's HR edit
-const hrRoles = ["Employee", "Contractor", "Applicant", "Worker"]
+// The permission that adds or removes a role, by its kind; a role not listed (OrgDepartment, OrgTeam, the other Org*
+// roles, OrgAccountingTemplate, a system role) is a system administrator's alone.
+const roleKinds = {
+    // employment (People's hire#Employee, contracts, recruiting)
+    PEOPLE_HR_EDIT: ["Employee", "Contractor", "Applicant", "Worker"],
+    // a customer's and a sales account's
+    SALES_ACCOUNT_EDIT: [
+        "Customer",
+        "CustomerBillTo",
+        "CustomerEndUser",
+        "CustomerPlacing",
+        "CustomerShipFrom",
+        "CustomerShipTo",
+        "Account",
+        "AccountLead",
+        "Prospect",
+        "Consumer"
+    ],
+    // a sales team (Sales' team settings)
+    SALES_TEAM_MANAGE: ["SalesTeam"],
+    // a supplier's and a vendor's
+    SUPPLIER_PROFILE_EDIT: [
+        "Supplier",
+        "SupplierAgent",
+        "Vendor",
+        "VendorBillFrom",
+        "VendorPickUpFrom",
+        "VendorShipFrom",
+        "VendorShipTo",
+        "Manufacturer",
+        "Distributor"
+    ],
+    // a carrier (Carriers' setup)
+    SHIPPING_CARRIER_EDIT: ["Carrier"],
+    // a directory's contacts
+    CONTACT_ADMIN: [
+        "Contact",
+        "Agent",
+        "Affiliate",
+        "Competitor",
+        "Partner",
+        "FamilyMember",
+        "Spouse",
+        "Referrer",
+        "Sponsor",
+        "Visitor",
+        "TechContact",
+        "Shareholder",
+        "InternetSp",
+        "HostingProvider",
+        "Delegate"
+    ]
+}
 function roleKind(roleTypeId) {
-    if (hrRoles.includes(roleTypeId)) return "PEOPLE_HR_EDIT"
-    if (customerRoles.includes(roleTypeId) || roleTypeId.startsWith("Customer")) return "SALES_ACCOUNT_EDIT"
-    if (roleTypeId.startsWith("Supplier") || roleTypeId.startsWith("Vendor")) return "SUPPLIER_PROFILE_EDIT"
-    return "CONTACT_ADMIN"
+    for (const [permission, roles] of Object.entries(roleKinds)) if (roles.includes(roleTypeId)) return permission
+    return null
 }
 const internal = partyId => !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 
@@ -99,7 +140,9 @@ function requireRole(partyId, roleTypeId) {
     const admin = !!(access.systemAdmin && access.systemAdmin())
     if (!admin && (role === "OrgInternal" || internal(party.partyId)))
         denied("ROLE_PROTECTED", "An internal organization's roles are a system administrator's")
+    if (admin) return {party, roleTypeId: role}
     const permission = roleKind(role)
+    if (!permission) denied("ROLE_PROTECTED", "The " + role + " role is a system administrator's to change")
     if (!access.has(permission)) denied("PERMISSION_DENIED", "Changing the " + role + " role needs " + permission)
     return {party, roleTypeId: role}
 }

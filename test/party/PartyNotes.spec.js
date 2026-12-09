@@ -124,6 +124,9 @@ feature("a role is added and removed by its kind's permission: employment's by H
         const stripEmployee = settle().rejected(P2 + "remove#PartyRole", {partyId: "SPEC_PNT_STAFF", roleTypeId: "Employee"})
         const addEmployee = settle().rejected(P2 + "ensure#PartyRole", {partyId: PARTY, roleTypeId: "Employee"})
         const addInternal = settle().rejected(P2 + "ensure#PartyRole", {partyId: PARTY, roleTypeId: "OrgInternal"})
+        const addTeam = settle().rejected(P2 + "ensure#PartyRole", {partyId: PARTY, roleTypeId: "OrgTeam"})
+        const addUnknown = settle().rejected(P2 + "ensure#PartyRole", {partyId: PARTY, roleTypeId: "SysAdmin"})
+        call(P2 + "ensure#PartyRole", {partyId: PARTY, roleTypeId: "Contact"})
         login(sales)
         call(P2 + "ensure#PartyRole", {partyId: PARTY, roleTypeId: "Customer"})
         login("john.doe")
@@ -131,14 +134,17 @@ feature("a role is added and removed by its kind's permission: employment's by H
             stripEmployee,
             addEmployee,
             addInternal,
+            addTeam,
+            addUnknown,
             roles: rows("mantle.party.PartyRole", {partyId: PARTY})
                 .map(r => r.roleTypeId)
                 .sort()
         }
     },
-    then({stripEmployee, addEmployee, addInternal, roles}) {
+    then({stripEmployee, addEmployee, addInternal, addTeam, addUnknown, roles}) {
         stripEmployee.includes("PEOPLE_HR_EDIT") && addEmployee.includes("PEOPLE_HR_EDIT")
         addInternal.includes("ROLE_PROTECTED")
-        roles.includes("Customer") && !roles.includes("OrgInternal") && !roles.includes("Employee")
+        addTeam.includes("ROLE_PROTECTED") && addUnknown.includes("ROLE_PROTECTED")
+        roles.includes("Customer") && roles.includes("Contact") && !roles.includes("OrgInternal") && !roles.includes("Employee")
     }
 })
