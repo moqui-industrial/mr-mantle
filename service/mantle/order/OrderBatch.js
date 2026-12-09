@@ -215,6 +215,9 @@ function item(p) {
     if (refusal) denied(codeOf(refusal) || "ORDER_UNAVAILABLE", plainText(refusal))
     if (!blank(p.orderRevision) && Number(p.orderRevision) !== revisionOf(order))
         denied("REVISION_CHANGED", "Order " + orderId + " changed; its current revision is " + revisionOf(order))
+    // a sales quote not yet placed is the quote verbs' (SalesQuoteGuard.js): no batch operation acts on it
+    if (ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuoteGuard.js").unplacedQuote(order))
+        denied("QUOTE_VERB_REQUIRED", "it is a quote: propose, send, accept or withdraw it as a quote")
     const statusId = part ? part.statusId : order.statusId
     if (!operation.from.includes(statusId)) denied("STATUS_INVALID", "it is " + statusText(statusId))
     const targets = part ? [part] : parts

@@ -28,6 +28,9 @@ const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sal
 const {find, one, rows, denied, call, ms} = lib
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
 const confirmations = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderConfirmations.js")
+// the native status steps of a quote's verbs, which the generic verbs refuse outside them (SalesQuoteGuard.js)
+const asQuoteVerb = (orderId, work) =>
+    ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuoteGuard.js").asQuoteVerb(orderId, work)
 
 const ORDER = "mantle.order.OrderHeader"
 const PART = "mantle.order.OrderPart"
@@ -489,7 +492,7 @@ function proposeQuote(p) {
     if (from != null && from > thru) denied("VALIDITY_INVALID", "Valid through must be after valid from")
     refreshTax(quote)
     approvals().requireApproved(userScope, quote)
-    call("mantle.order.OrderServices.propose#Order", {orderId: order.orderId})
+    asQuoteVerb(order.orderId, () => call("mantle.order.OrderServices.propose#Order", {orderId: order.orderId}))
     const after = one(ORDER, {orderId: order.orderId})
     return {orderId: after.orderId, statusId: after.statusId, orderRevision: revisionOf(after)}
 }
@@ -996,7 +999,7 @@ function respondTo(quote, p, actor) {
         // follow-up 5: a quote made before its seller had a default facility ships from it once accepted
         approvals().applyDefaultFacility(order.orderId)
         // every placement goes through place#Order (impl-sales §2; Marketing's attribution sees it)
-        call("mantle.order.OrderServices.place#Order", {orderId: order.orderId})
+        asQuoteVerb(order.orderId, () => call("mantle.order.OrderServices.place#Order", {orderId: order.orderId}))
         // P11: the seller's option to approve an accepted net-terms order as the system while its approval setting is off, through
         // approve#Order and its credit check (a credit hold makes the outcome held; F60)
         ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrders.js").approveAccepted(order.orderId)
@@ -1063,7 +1066,9 @@ function reviseQuote(p) {
     endIssues(order, ends.revised, text(p.reason))
     // P13: the customer's links of the earlier offer end with it
     revokeLinks(order.orderId)
-    call("mantle.order.OrderServices.update#OrderStatus", {orderId: order.orderId, statusId: "OrderBeingChanged"})
+    asQuoteVerb(order.orderId, () =>
+        call("mantle.order.OrderServices.update#OrderStatus", {orderId: order.orderId, statusId: "OrderBeingChanged"})
+    )
     call("mantle.order.OrderServices.increment#OrderRevision", {orderId: order.orderId, revisionKind: "commercial"})
     const after = one(ORDER, {orderId: order.orderId})
     return {orderId: after.orderId, statusId: after.statusId, orderRevision: revisionOf(after)}
