@@ -317,7 +317,8 @@ General Order Placement and eCommerce Usage
         <description>Update an order item. A product line with no unitAmount is priced by the order's resolver
             (get#OrderProductPrice) and records where its price came from (priceSource, calculatedUnitAmount; the entered
             price's reason, user and date cleared); useCalculatedPrice true takes it back to the calculated price so. An entered
-            unitAmount that changes the line's price is a manual price (isModifiedPrice Y, priceSource manual, the user and
+            unitAmount that changes the line's price keeps the caller's priceSource when it gives one (a store's, a sourcing
+            award's, an order change's) and is otherwise a manual price (isModifiedPrice Y, priceSource manual, the user and
             date, priceOverrideReason, kept as the unitAmount audit row's change reason); with requirePriceReason true (a
             screen where a person enters prices) one without a reason is refused (PRICE_REASON_REQUIRED). An unchanged price
             keeps its provenance. With expectedOrderRevision an order whose revision moved since it was read is refused
@@ -340,7 +341,7 @@ General Order Placement and eCommerce Usage
             <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem" for-update="true"/>
             <if condition="orderItem == null"><return error="true" message="ORDER_ITEM_UNAVAILABLE: Order ${orderId} item ${orderItemSeqId} not found"/></if>
             <if condition="expectedOrderRevision != null">
-                <entity-find-one entity-name="mantle.order.OrderHeader" value-field="revisionHeader"/>
+                <entity-find-one entity-name="mantle.order.OrderHeader" value-field="revisionHeader" for-update="true"/>
                 <if condition="Number(revisionHeader?.orderRevision ?? 1) != Number(expectedOrderRevision)">
                     <return error="true" message="REVISION_CHANGED: Order ${orderId} changed; its current revision is ${revisionHeader?.orderRevision ?? 1}"/></if>
             </if>
@@ -413,16 +414,19 @@ General Order Placement and eCommerce Usage
                 </then><else>
                     <set field="priceChanged" from="orderItem.unitAmount == null || !toDecimal(unitAmount).eq(orderItem.unitAmount)"/>
                     <if condition="priceChanged"><then>
-                        <!-- an entered price: manual, with who entered it, when and why -->
-                        <set field="priceOverrideReason" from="priceOverrideReason ? String(priceOverrideReason).trim() || null : null"/>
-                        <if condition="requirePriceReason &amp;&amp; !priceOverrideReason">
-                            <return error="true" message="PRICE_REASON_REQUIRED: Give the reason for the entered price of item ${orderItemSeqId}"/></if>
+                        <!-- a price its caller gives with its own source (a store's, a sourcing award's, a change's) keeps it;
+                            one with none is a person's entered price: manual, with who entered it, when and why -->
+                        <set field="priceSource" from="priceSource || 'manual'"/>
                         <set field="isModifiedPrice" value="Y"/>
-                        <set field="priceSource" value="manual"/>
-                        <set field="priceOverrideUserId" from="ec.user.userId"/>
-                        <set field="priceOverrideDate" from="ec.user.nowTimestamp"/>
-                        <if condition="priceOverrideReason &amp;&amp; !unitAmount_changeReason">
-                            <set field="unitAmount_changeReason" from="priceOverrideReason"/></if>
+                        <if condition="priceSource == 'manual'"><then>
+                            <set field="priceOverrideReason" from="priceOverrideReason ? String(priceOverrideReason).trim() || null : null"/>
+                            <if condition="requirePriceReason &amp;&amp; !priceOverrideReason">
+                                <return error="true" message="PRICE_REASON_REQUIRED: Give the reason for the entered price of item ${orderItemSeqId}"/></if>
+                            <set field="priceOverrideUserId" from="ec.user.userId"/>
+                            <set field="priceOverrideDate" from="ec.user.nowTimestamp"/>
+                            <if condition="priceOverrideReason &amp;&amp; !unitAmount_changeReason">
+                                <set field="unitAmount_changeReason" from="priceOverrideReason"/></if>
+                        </then></if>
                     </then><else>
                         <!-- the same price: its provenance stays as it is -->
                         <set field="isModifiedPrice" from="orderItem.isModifiedPrice || 'Y'"/>
@@ -1535,17 +1539,21 @@ General Order Placement and eCommerce Usage
     <service verb="apply" noun="OrderBatch" allow-remote="false">
         <description>Apply one status operation to each order part chosen (orderKeys: "orderId", "orderId:orderPartSeqId",
             either with "@orderRevision" for the stale guard), each on its own through apply#OrderBatchItem in a transaction
-            of its own, so a refusal is named with its reason and the rest go on: approve (approve#Order, whose credit check may
-            hold it instead: outcome held), place (place#Order), hold (hold#Order with the type and comment), release (each
-            open hold reason of the part, release#OrderHold, a Credit one through CreditServices.release#CreditHold, with the
-            comment), send (a purchase order marked Sent), complete (complete#OrderPart) and close (cancel#OrderPart). The
-            permissions are the operation's, as apply#SalesOrderBatch's verbs check theirs: approve and hold as approve#Order
-            and hold#Order check them, release as the hold type names it, and place, send, complete and close the order's edit
-            permission by direction (SALES_ORDER_EDIT on a sales part, PURCHASE_ORDER_EDIT on a purchase part, either on a part
-            between two internal organizations). Refuses an unknown operation (OPERATION_INVALID), no operation key
-            (OPERATION_KEY_REQUIRED), no order (SELECTION_REQUIRED), a hold without its type or comment (HOLD_TYPE_REQUIRED,
-            COMMENT_REQUIRED) and a release without its comment (COMMENT_REQUIRED). The same operation key answers the first
-            result (alreadyApplied).</description>
+            of its own, so a refusal is named with its reason and the rest go on: approve (by purpose: a placed order of Sales'
+            purposes through SalesOrderServices.approve#SalesOrder, else approve#Order, whose credit check may hold it instead:
+            outcome held), uncomplete (approve#Order from Completed), place (by purpose: a direct sales order draft through
+            place#SalesOrder, a draft purchase order through PurchaseServices.place#PurchaseOrder, else place#Order),
+            unapprove (back to Placed), hold (hold#Order with a Manual, Change or Purchase type and a comment; a Credit or
+            Payment hold is its owner service's, HOLD_TYPE_INVALID), release (the Manual, Change and Purchase reasons of the
+            part, release#OrderHold, with the comment; a Credit or Payment hold is released on the order, HOLD_TYPE_DENIED when
+            it is the only one), send (a purchase order marked Sent), complete (complete#OrderPart) and close (cancel#OrderPart,
+            cancel#Order for the whole order). The permissions are the operation's, as apply#SalesOrderBatch's verbs check
+            theirs: approve and hold as their services check them, release as the hold type names it, and place, unapprove,
+            send, complete and close the order's edit permission by direction (SALES_ORDER_EDIT on a sales part,
+            PURCHASE_ORDER_EDIT on a purchase part, either on a part between two internal organizations). Refuses an unknown
+            operation (OPERATION_INVALID), no operation key (OPERATION_KEY_REQUIRED), no order (SELECTION_REQUIRED), a hold
+            without its type or comment (HOLD_TYPE_REQUIRED, HOLD_TYPE_INVALID, COMMENT_REQUIRED) and a release without its
+            comment (COMMENT_REQUIRED). The same operation key answers the first result (alreadyApplied).</description>
         <in-parameters>
             <parameter name="operation" required="true"><description>approve, place, hold, release, send, complete or close</description></parameter>
             <parameter name="orderKeys" type="List" required="true"/>
@@ -1582,6 +1590,8 @@ General Order Placement and eCommerce Usage
             <parameter name="holdTypeEnumId"/>
             <parameter name="holdComment"/>
             <parameter name="releaseComment"/>
+            <parameter name="operationKey"><description>For a purpose-bound approval (approve#SalesOrder), the order's key is
+                derived from it</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="statusId"/>

@@ -63,7 +63,7 @@ function user(partyId, permissions) {
     return partyId.toLowerCase()
 }
 // an order of one part and one line in the status: a sale of the organization, or a purchase from the supplier
-function order(orderId, statusId, {vendor = org, purchase = false} = {}) {
+function order(orderId, statusId, {vendor = org, purchase = false, noLine = false} = {}) {
     call("create#mantle.order.OrderHeader", {
         orderId,
         statusId,
@@ -78,15 +78,16 @@ function order(orderId, statusId, {vendor = org, purchase = false} = {}) {
         vendorPartyId: purchase ? supplier : vendor,
         customerPartyId: purchase ? org : customer
     })
-    call("create#mantle.order.OrderItem", {
-        orderId,
-        orderItemSeqId: "01",
-        orderPartSeqId: "01",
-        itemTypeEnumId: "ItemProduct",
-        productId: product,
-        quantity: 2,
-        unitAmount: 5
-    })
+    if (!noLine)
+        call("create#mantle.order.OrderItem", {
+            orderId,
+            orderItemSeqId: "01",
+            orderPartSeqId: "01",
+            itemTypeEnumId: "ItemProduct",
+            productId: product,
+            quantity: 2,
+            unitAmount: 5
+        })
 }
 const ORDERS = {
     placed: prefix + "_PLACED",
@@ -95,7 +96,9 @@ const ORDERS = {
     held: prefix + "_HELD",
     po: prefix + "_PO",
     close: prefix + "_CLOSE",
-    open: prefix + "_OPEN"
+    open: prefix + "_OPEN",
+    two: prefix + "_TWO",
+    poDraft: prefix + "_PO_DRAFT"
 }
 const statusOf = orderId =>
     ec.entity.find("mantle.order.OrderPart").condition({orderId, orderPartSeqId: "01"}).disableAuthz().one().statusId
@@ -135,6 +138,30 @@ spec({
         order(ORDERS.po, "OrderApproved", {purchase: true})
         order(ORDERS.close, "OrderApproved")
         order(ORDERS.open, "OrderOpen")
+        order(ORDERS.poDraft, "OrderOpen", {purchase: true, noLine: true})
+        // an order of two held parts: a Manual reason on each, and a Credit reason on the first
+        order(ORDERS.two, "OrderHold")
+        call("create#mantle.order.OrderPart", {
+            orderId: ORDERS.two,
+            orderPartSeqId: "02",
+            statusId: "OrderHold",
+            vendorPartyId: org,
+            customerPartyId: customer
+        })
+        for (const [id, part, type] of [
+            ["M1", "01", "OhtManual"],
+            ["M2", "02", "OhtManual"],
+            ["C1", "01", "OhtCredit"]
+        ])
+            call("create#mantle.order.OrderHoldReason", {
+                orderHoldReasonId: prefix + "_" + id,
+                orderId: ORDERS.two,
+                orderPartSeqId: part,
+                holdTypeEnumId: type,
+                holdComment: "spec " + id,
+                returnStatusId: "OrderPlaced",
+                placedDate: ec.user.nowTimestamp
+            })
     }
 })
 
@@ -279,3 +306,71 @@ feature(
         }
     }
 )
+
+feature(
+    "a Credit hold is no person's: the batch and its item refuse it; a part's release leaves the other part's and the Credit reason",
+    {
+        when() {
+            const batch = as(reader, "mantle.order.OrderServices.apply#OrderBatch", {
+                operation: "hold",
+                orderKeys: [ORDERS.placed],
+                holdTypeEnumId: "OhtCredit",
+                holdComment: "spec credit",
+                operationKey: prefix + "-credit-batch"
+            })
+            const direct = as(reader, "mantle.order.OrderServices.apply#OrderBatchItem", {
+                operation: "hold",
+                orderId: ORDERS.placed,
+                holdTypeEnumId: "OhtPayment",
+                holdComment: "spec payment"
+            })
+            const creditReasons = ec.entity
+                .find("mantle.order.OrderHoldReason")
+                .condition({orderId: ORDERS.placed})
+                .disableAuthz()
+                .count()
+            const release = as(holder, "mantle.order.OrderServices.apply#OrderBatch", {
+                operation: "release",
+                orderKeys: [ORDERS.two + ":01"],
+                releaseComment: "spec release of part 01",
+                operationKey: prefix + "-release-part"
+            })
+            const released = id =>
+                !!ec.entity
+                    .find("mantle.order.OrderHoldReason")
+                    .condition({orderHoldReasonId: prefix + "_" + id})
+                    .disableAuthz()
+                    .one().releasedDate
+            const place = as(holder, "mantle.order.OrderServices.apply#OrderBatch", {
+                operation: "place",
+                orderKeys: [ORDERS.poDraft],
+                operationKey: prefix + "-place-po"
+            })
+            return {batch, direct, creditReasons, release, m1: released("M1"), m2: released("M2"), c1: released("C1"), place}
+        },
+        then({batch, direct, creditReasons, release, m1, m2, c1, place}) {
+            batch.error.includes("HOLD_TYPE_INVALID") && direct.error.includes("HOLD_TYPE_INVALID") && creditReasons == 0
+            resultOf(release, ORDERS.two).ok == true && resultOf(release, ORDERS.two).message.includes("Credit")
+            m1 && !m2 && !c1
+            // a draft purchase order is placed through place#PurchaseOrder, which refuses one with no line
+            resultOf(place, ORDERS.poDraft).reasonCode == "ORDER_EMPTY"
+        }
+    }
+)
+
+feature("a price its caller gives with its own source keeps that source and names no person", {
+    when() {
+        const out = as(holder, "mantle.order.OrderServices.update#OrderItem", {
+            orderId: ORDERS.done,
+            orderItemSeqId: "01",
+            unitAmount: 6,
+            priceSource: "award",
+            requireInventory: false
+        })
+        return {out, item: itemOf(ORDERS.done)}
+    },
+    then({out, item}) {
+        out.error == "" && toDecimal(item.unitAmount).toNumber() == 6
+        item.priceSource == "award" && item.isModifiedPrice == "Y" && item.priceOverrideUserId == null
+    }
+})

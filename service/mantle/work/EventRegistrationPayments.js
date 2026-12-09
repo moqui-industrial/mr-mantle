@@ -179,6 +179,7 @@ function orderOf(reservation, policy, held) {
                     orderId,
                     orderItemSeqId: line.orderItemSeqId,
                     unitAmount: price.price,
+                    priceSource: "product-price",
                     quantity: 1
                 })
             continue

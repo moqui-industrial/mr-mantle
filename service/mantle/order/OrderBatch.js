@@ -44,68 +44,122 @@ function requireEdit(orderId, parts) {
             denied("PERMISSION_DENIED", permissions.join(" or ") + " is required to change order " + orderId)
     }
 }
-// The open hold reasons of the part (with the order's own, which hold every part), or of the whole order.
-function openHolds(orderId, orderPartSeqId) {
+// The open hold reasons of a part: its own, and the order's own (no part) only when the order has that one part, whose they
+// are then; of the whole order, every one.
+function openHolds(orderId, orderPartSeqId, singlePart) {
     return rows(HOLD, {orderId}).filter(
-        row => !row.releasedDate && (!orderPartSeqId || !row.orderPartSeqId || row.orderPartSeqId === orderPartSeqId)
+        row =>
+            !row.releasedDate && (!orderPartSeqId || row.orderPartSeqId === orderPartSeqId || (!row.orderPartSeqId && singlePart))
     )
 }
+// The hold types a user places (hold#Order checks each one's permission): a Credit hold is the credit policy's and a Payment
+// hold the payment reconciliation's (CreditServices, ShopCheckoutServices), never a person's through the batch, whose
+// hold#Order call would skip the permission and the organization checks those owners make
+const personHolds = ["OhtManual", "OhtChange", "OhtPurchase"]
+// the reasons the batch releases: a Credit hold is released on the order, one at a time with its decision and expiry
+// (release#CreditHold), a Payment hold by treasury
+const batchReleases = ["OhtManual", "OhtChange", "OhtPurchase"]
+const SALES_ORDERS = "mantle.order.SalesOrderServices."
+const PURCHASES = "mantle.order.PurchaseServices."
+// a part's or a whole order's operation key for a purpose-bound verb, from the caller's
+const itemKey = (p, orderId) => (blank(p.operationKey) ? null : (String(p.operationKey) + "-" + orderId).slice(-40))
 
 // ===== the operations: the statuses each starts from (a part's, or the order's when no part is named) and what it does =====
+// ctx: {orderId, orderPartSeqId (null for the whole order), order, whole (the whole order: no part named, or its only one),
+// purchase (every part a purchase part)}. Place and Approve go by the order's purpose, as Order Detail's do: a direct sales
+// order draft through place#SalesOrder, a draft purchase order through place#PurchaseOrder, a placed order of Sales' purposes
+// through approve#SalesOrder; any other order, or one part of several, through the generic verbs.
 const operations = {
     approve: {
         from: ["OrderPlaced", "OrderProcessing", "OrderHold"],
-        run: ({orderId, orderPartSeqId}) => {
+        run: (ctx, p) => {
+            const {orderId, orderPartSeqId, order, whole} = ctx
+            if (
+                whole &&
+                order.statusId === "OrderPlaced" &&
+                ["OrpSalesOrder", "OrpSalesQuote"].includes(order.orderPurposeEnumId)
+            ) {
+                const out = call(SALES_ORDERS + "approve#SalesOrder", {
+                    orderId,
+                    orderRevision: blank(p.orderRevision) ? revisionOf(order) : p.orderRevision,
+                    operationKey: itemKey(p, orderId)
+                })
+                return out.outcome === "held" || out.creditHeld
+                    ? {outcome: "held", message: plainText(out.creditWarning) || "held for credit"}
+                    : {outcome: "approved", message: plainText(out.creditWarning) || ""}
+            }
             const out = call(SERVICES + "approve#Order", {orderId, orderPartSeqId})
             return out.creditHeld
                 ? {outcome: "held", message: plainText(out.creditWarning) || "held for credit"}
                 : {outcome: "approved", message: plainText(out.creditWarning) || ""}
         }
     },
+    // back to Approved from Completed (Order Detail's Uncomplete), checked as approve#Order checks an approval
+    uncomplete: {
+        from: ["OrderCompleted"],
+        run: ({orderId, orderPartSeqId}) => {
+            call(SERVICES + "approve#Order", {orderId, orderPartSeqId})
+            return {outcome: "approved"}
+        }
+    },
     place: {
         from: ["OrderOpen", "OrderProposed", "OrderBeingChanged", "OrderHold"],
         edit: true,
-        run: ({orderId, orderPartSeqId}) => {
+        run: (ctx, p) => {
+            const {orderId, orderPartSeqId, order, whole, purchase, singlePart} = ctx
             // a held part placed past its reasons would leave them open on a placed order: release it instead
-            if (openHolds(orderId, orderPartSeqId).length)
+            if (openHolds(orderId, orderPartSeqId, singlePart).length)
                 denied("ORDER_HOLD_OPEN", "Order " + orderId + " is on hold; release its hold instead")
+            if (whole && order.statusId === "OrderOpen" && order.orderPurposeEnumId === "OrpSalesOrder") {
+                call(SALES_ORDERS + "place#SalesOrder", {
+                    orderId,
+                    orderRevision: blank(p.orderRevision) ? revisionOf(order) : p.orderRevision
+                })
+                return {outcome: "placed"}
+            }
+            if (whole && order.statusId === "OrderOpen" && purchase && !order.orderPurposeEnumId) {
+                const out = call(PURCHASES + "place#PurchaseOrder", {orderId})
+                return {outcome: "placed", message: out.supplierResult === "Warn" ? plainText(out.supplierMessage) : ""}
+            }
+            call(SERVICES + "place#Order", {orderId, orderPartSeqId, requireInventory: false})
+            return {outcome: "placed"}
+        }
+    },
+    // back to Placed from Approved (Order Detail's Un-approve), by who may change the order
+    unapprove: {
+        from: ["OrderApproved"],
+        edit: true,
+        run: ({orderId, orderPartSeqId}) => {
             call(SERVICES + "place#Order", {orderId, orderPartSeqId, requireInventory: false})
             return {outcome: "placed"}
         }
     },
     hold: {
         // a sent purchase order is un-sent by hold#Order first
-        from: ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderSent"],
+        from: ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderSent", "OrderHold"],
         run: ({orderId, orderPartSeqId}, p) => {
-            const out = call(SERVICES + "hold#Order", {
-                orderId,
-                orderPartSeqId,
-                holdTypeEnumId: text(p.holdTypeEnumId),
-                holdComment: text(p.holdComment)
-            })
+            const holdTypeEnumId = text(p.holdTypeEnumId)
+            if (!personHolds.includes(holdTypeEnumId)) denied("HOLD_TYPE_INVALID", "Choose a Manual, Change or Purchase hold")
+            const holdComment = text(p.holdComment)
+            if (!holdComment) denied("COMMENT_REQUIRED", "Give the reason for the hold")
+            const out = call(SERVICES + "hold#Order", {orderId, orderPartSeqId, holdTypeEnumId, holdComment})
             return {outcome: out.alreadyHeld ? "alreadyHeld" : "held"}
         }
     },
     release: {
         from: ["OrderHold"],
-        run: ({orderId, orderPartSeqId}, p) => {
+        run: ({orderId, orderPartSeqId, singlePart}, p) => {
             const comment = text(p.releaseComment)
             if (!comment) denied("COMMENT_REQUIRED", "Give the reason for the release")
-            if (!openHolds(orderId, orderPartSeqId).length) denied("NOTHING_HELD", "no hold is open on it")
-            // each reason read again before its release: a credit release releases the part's Credit reason itself
-            let reason
-            while ((reason = openHolds(orderId, orderPartSeqId)[0])) {
-                if (reason.holdTypeEnumId === "OhtCredit")
-                    call("mantle.account.CreditServices.release#CreditHold", {
-                        orderId,
-                        orderPartSeqId: reason.orderPartSeqId || null,
-                        reason: comment
-                    })
-                else call(SERVICES + "release#OrderHold", {orderHoldReasonId: reason.orderHoldReasonId, releaseComment: comment})
-                const after = one(HOLD, {orderHoldReasonId: reason.orderHoldReasonId})
-                if (!after?.releasedDate) denied("HOLD_NOT_RELEASED", "its " + enumText(reason.holdTypeEnumId) + " hold stays")
-            }
-            return {outcome: "released"}
+            const open = openHolds(orderId, orderPartSeqId, singlePart)
+            if (!open.length) denied("NOTHING_HELD", "no hold is open on it")
+            const releasable = open.filter(row => batchReleases.includes(row.holdTypeEnumId))
+            const kept = open.filter(row => !batchReleases.includes(row.holdTypeEnumId)).map(row => enumText(row.holdTypeEnumId))
+            if (!releasable.length)
+                denied("HOLD_TYPE_DENIED", "its " + kept.join(", ") + " hold is released on the order, not from a list")
+            for (const reason of releasable)
+                call(SERVICES + "release#OrderHold", {orderHoldReasonId: reason.orderHoldReasonId, releaseComment: comment})
+            return {outcome: "released", message: kept.length ? "its " + kept.join(", ") + " hold stays" : ""}
         }
     },
     send: {
@@ -127,10 +181,10 @@ const operations = {
         }
     },
     close: {
-        from: ["OrderOpen", "OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold"],
+        from: ["OrderOpen", "OrderProposed", "OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold"],
         edit: true,
-        run: ({orderId, orderPartSeqId}) => {
-            if (orderPartSeqId) call(SERVICES + "cancel#OrderPart", {orderId, orderPartSeqId})
+        run: ({orderId, orderPartSeqId, whole}) => {
+            if (orderPartSeqId && !whole) call(SERVICES + "cancel#OrderPart", {orderId, orderPartSeqId})
             else call(SERVICES + "cancel#Order", {orderId})
             return {outcome: "closed"}
         }
@@ -138,7 +192,8 @@ const operations = {
 }
 function operationOf(name) {
     const operation = operations[text(name)]
-    if (!operation) denied("OPERATION_INVALID", "Choose approve, place, hold, release, send, complete or close")
+    if (!operation)
+        denied("OPERATION_INVALID", "Choose approve, uncomplete, place, unapprove, hold, release, send, complete or close")
     return operation
 }
 
@@ -165,7 +220,15 @@ function item(p) {
     const targets = part ? [part] : parts
     if (operation.purchaseOnly && !targets.every(isPurchasePart)) denied("NOT_PURCHASE", "not a purchase order")
     if (operation.edit) requireEdit(orderId, targets)
-    const out = operation.run({orderId, orderPartSeqId: part ? orderPartSeqId : null}, p)
+    const ctx = {
+        orderId,
+        orderPartSeqId: part ? orderPartSeqId : null,
+        order,
+        singlePart: parts.length === 1,
+        whole: !text(p.orderPartSeqId) || parts.length === 1,
+        purchase: targets.every(isPurchasePart)
+    }
+    const out = operation.run(ctx, p)
     const after = part ? one(PART, {orderId, orderPartSeqId}) : one(ORDER, {orderId})
     return {statusId: after.statusId, outcome: out.outcome, message: out.message || ""}
 }
@@ -192,6 +255,8 @@ function apply(p) {
     const keys = keysOf(p.orderKeys)
     if (!keys.length) denied("SELECTION_REQUIRED", "Choose the orders")
     if (name === "hold" && !text(p.holdTypeEnumId)) denied("HOLD_TYPE_REQUIRED", "Choose the hold type")
+    if (name === "hold" && !personHolds.includes(text(p.holdTypeEnumId)))
+        denied("HOLD_TYPE_INVALID", "Choose a Manual, Change or Purchase hold")
     if (name === "hold" && !text(p.holdComment)) denied("COMMENT_REQUIRED", "Give the reason for the hold")
     if (name === "release" && !text(p.releaseComment)) denied("COMMENT_REQUIRED", "Give the reason for the release")
     const op = lib.operation(p, "OrderBatch", null, {
@@ -214,7 +279,8 @@ function apply(p) {
                 orderRevision,
                 holdTypeEnumId: p.holdTypeEnumId,
                 holdComment: p.holdComment,
-                releaseComment: p.releaseComment
+                releaseComment: p.releaseComment,
+                operationKey: p.operationKey
             })
             results.push(
                 Object.assign(row, {
