@@ -513,7 +513,9 @@ function refuseLocked(p) {
 // transaction and move an entry, when a person asks for one: from a screen, a REST call, a script, or a service of an app or an
 // agent that wraps the tool. Only a Mantle service (mantle.*) beneath the tool's own frame on the artifact stack makes the call
 // Mantle's own work, which needs nothing more: an invoice adjustment's re-post, an asset re-post, a maintenance issue's return
-// un-post and delete as their rules say. Deleting a transaction is not a tool: delete#AcctgTrans refuses a posted one itself.
+// un-post and delete as their rules say. The rule trusts the name's prefix: a service another component defines under its own
+// service/mantle/ directory counts as Mantle's too, so the guard is only as strong as what is installed. Deleting a transaction
+// is not a tool: delete#AcctgTrans refuses a posted one itself.
 function requirePostedEdit(operation) {
     const beneath = Array.from(ec.artifactExecution.getStackArray() || [])
         .filter(frame => frame.typeEnumId === "AT_SERVICE")
