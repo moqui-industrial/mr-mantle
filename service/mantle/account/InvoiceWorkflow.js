@@ -17,8 +17,11 @@ const stateActions = {
 }
 
 // An intercompany bill: the payable side of an invoice between two internal organizations (the organization is its
-// customer), once its seller has issued it (Finalized or Sent). The InvoicePayable flow receives and approves it from there;
-// its postings for both organizations are made when the seller issues it, so its approval posts nothing more.
+// customer), once its seller has issued it (Finalized or Sent). Its postings for both organizations are made when the seller
+// issues it, so the buyer approves it straight from there (the InvoicePayable flow's Approve) and the approval posts nothing
+// more; it is never received, which would put an issued, posted invoice back in a draft status and clear the seller's due
+// schedule. The one Invoice row keeps the seller's approval fields: the buyer's approval is the status change's audit record
+// (statusId is audit-logged: who, when and the reason), not the approval fields.
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 function intercompanyBill(found) {
     const record = found.record
@@ -28,6 +31,26 @@ function intercompanyBill(found) {
         isInternal(record.fromPartyId) &&
         ["InvoiceFinalized", "InvoiceSent"].includes(record.statusId)
     )
+}
+// A posting of the invoice that stands (posted, neither a reversal nor reversed), of one organization or any.
+function livePosting(invoiceId, organizationPartyId = null) {
+    const conditions = Object.assign({invoiceId, isPosted: "Y"}, organizationPartyId ? {organizationPartyId} : {})
+    return rows(T, conditions).some(row => !row.reverseOfAcctgTransId && !row.reversedByAcctgTransId)
+}
+// The legacy edit services (update#Invoice, update#InvoiceClosed, update#InvoiceItem) as a person calls them (a screen,
+// REST): the side's edit permission in an organization the user works in (lib.writeInvoice, as store#InvoiceDraft* check),
+// and, unless closed (update#InvoiceClosed's fields), a draft with no posting that stands. A call from another Mantle
+// service is that service's to check, as PostingGuard.requirePostedEdit reads the stack.
+function legacyEdit(p) {
+    const beneath = Array.from(ec.artifactExecution.getStackArray() || [])
+        .filter(frame => frame.typeEnumId === "AT_SERVICE")
+        .slice(1)
+    if (!beneath.some(frame => String(frame.name).startsWith("mantle.")))
+        lib.writeInvoice({invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId || null})
+    if (p.lastUpdatedStamp != null) lib.revision(one(I, {invoiceId: p.invoiceId}), p.lastUpdatedStamp)
+    if (!p.closed && livePosting(p.invoiceId))
+        denied("INVOICE_POSTED", "Invoice " + p.invoiceId + " is posted; correct it with a linked credit")
+    return {}
 }
 function isPosted(invoiceId) {
     return find(T, {invoiceId, isPosted: "Y"}).count() > 0
@@ -124,8 +147,8 @@ function capabilities(found, totals) {
         canDraftEdit: canEdit && draft && !posted,
         approvalRequired,
         canApprove: (draft || intercompany) && !approveRefusal,
-        // a bill sent for approval: an incoming one, or an intercompany bill its seller issued
-        canReceive: canEdit && ((record.statusId === "InvoiceIncoming" && !posted) || intercompany),
+        // a bill sent for approval (an incoming one)
+        canReceive: canEdit && record.statusId === "InvoiceIncoming" && !posted,
         intercompanyBill: intercompany,
         // why the user may not approve the draft, in their words, for the action shown disabled
         approveRefusal,
@@ -244,8 +267,8 @@ const transitions = {
     resume: reopen,
     cancel: reopen,
     receive: scope => {
-        if (scope.record.statusId !== "InvoiceIncoming" && !intercompanyBill(scope))
-            denied("STATE_TRANSITION_INVALID", "Only an incoming invoice or an issued intercompany bill can be received")
+        if (scope.record.statusId !== "InvoiceIncoming")
+            denied("STATE_TRANSITION_INVALID", "Only an incoming invoice can be received")
         return "InvoiceReceived"
     },
     sent: scope => {
@@ -297,10 +320,20 @@ function reinstate(scope, p) {
 }
 function issue(scope, p, preference, action) {
     const record = scope.record
-    // an intercompany bill is approved as issued by its seller: not on hold, by an approver who did not draft or change it
+    // an intercompany bill is approved as issued by its seller: posted for the buying organization, not on hold, by an
+    // approver who did not draft or change it; the seller's approval fields stay as they are
     if (action === "approve" && intercompanyBill(scope)) {
+        if (!livePosting(record.invoiceId, scope.organizationPartyId))
+            denied(
+                "INTERCOMPANY_NOT_POSTED",
+                "The seller's issue posted nothing for " +
+                    scope.organizationPartyId +
+                    "; its accounting setup (PartyAcctgPreference) is needed before it approves the bill"
+            )
         lib.requireNotHeld(record.invoiceId)
-        approve(scope, preference)
+        lib.requirePermission("INVOICE_APPROVE")
+        const refusal = selfApprovalRefusal(record, preference)
+        if (refusal) denied("SELF_APPROVAL_DENIED", refusal)
         return "InvoiceApproved"
     }
     if (!draftStatuses.includes(record.statusId)) denied("STATE_TRANSITION_INVALID", "This invoice cannot be finalized now")
@@ -377,7 +410,12 @@ function changeState(p) {
     call("update#" + I, {
         invoiceId: record.invoiceId,
         statusId: target,
-        statusId_changeReason: p.changeReason || "Invoice " + action
+        // an intercompany bill's approval is this audit record of its status, the seller's approval fields kept
+        statusId_changeReason:
+            p.changeReason ||
+            (target === "InvoiceApproved" && intercompanyBill(scope)
+                ? "Intercompany bill approved for " + scope.organizationPartyId
+                : "Invoice " + action)
     })
     if (action === "approve" || action === "finalize") requirePosting(scope)
     if (action === "cancelWithPayments") endPayments(record.invoiceId, p.changeReason)
@@ -426,6 +464,15 @@ function cancelPaymentWithInvoices(p) {
     if (!reason) denied("REASON_REQUIRED", "Give a reason for cancelling the payment")
     if (!cancellablePayments.includes(record.statusId))
         denied("PAYMENT_STATE_INVALID", "Only a proposed, promised, authorized or delivered payment is cancelled or voided")
+    // the payment lifecycle's own refusals of a cancel or void (PaymentLifecycle stateNormalized, unapplyNormalized and
+    // PaymentWorkflow paymentCapabilities' canVoid): a refund, a transfer or another workflow's payment, a payment with a
+    // gateway's instruction, a reconciled one
+    if (record.refundForPaymentId || record.paymentTypeEnumId !== "PtInvoicePayment" || payment.tradeExcluded)
+        denied("PAYMENT_SLICE_UNAVAILABLE", "This payment uses a later lifecycle workflow")
+    if (find("mantle.account.method.PaymentGatewayResponse", {paymentId: record.paymentId}).count() > 0)
+        denied("GATEWAY_PAYMENT_MANAGED", "Existing provider instructions require the gateway workflow")
+    if (record.reconcileStatusId && record.reconcileStatusId !== "PmtrNot")
+        denied("PAYMENT_RECONCILED", "A reconciled payment needs a reconciliation correction first")
     const invoiceIds = new Set(record.forInvoiceId ? [record.forInvoiceId] : [])
     for (const row of rows("mantle.account.payment.PaymentApplication", {paymentId: record.paymentId}))
         if (row.invoiceId) invoiceIds.add(row.invoiceId)
@@ -852,8 +899,9 @@ function batch(p) {
 
 const operations = {
     scope,
-    // whether the invoice of a scope (lib.invoice's) is an issued intercompany bill on its payable side
-    intercompany: p => intercompanyBill(p.scope),
+    legacyEdit,
+    // whether an invoice is a draft with no posting that stands (get#InvoiceBasicInfo's invoiceEditable)
+    editable: p => draftStatuses.includes(p.statusId) && !livePosting(p.invoiceId),
     organization,
     permissions,
     check,

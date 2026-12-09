@@ -1608,13 +1608,14 @@ General Order Placement and eCommerce Usage
         </actions>
     </service>
 
-    <!-- An order's notes and its parts' other parties (OrderNotes.js; mr-marble plan/MR-Upgrade.md §11, round 2): checked as
-        the order verbs are, the order's organization (ORDER_UNAVAILABLE for another's, as for a missing order) and the edit
-        permission of its direction (SALES_ORDER_EDIT on a sales part, PURCHASE_ORDER_EDIT on a purchase part) -->
+    <!-- An order's notes and its parts' other parties (OrderNotes.js; mr-marble plan/MR-Upgrade.md §11, round 2): the order's
+        organization (ORDER_UNAVAILABLE for another's, as for a missing order); a note's change by its author or
+        RECORD_NOTE_ADMIN, as the other record notes; a part's parties also the edit permission of its direction
+        (SALES_ORDER_EDIT on a sales part, PURCHASE_ORDER_EDIT on a purchase part) -->
     <service verb="create" noun="OrderNote" allow-remote="false">
-        <description>A note on an order by the user (its author), at the time of the call. Refuses an empty note
-            (NOTE_REQUIRED), another organization's order (ORDER_UNAVAILABLE) and a user without the edit permission of the
-            order's direction (PERMISSION_DENIED).</description>
+        <description>A note on an order by the user (its author), at the time of the call, by anyone who works for the
+            order's organization (as add#StoreOrderNote and the other record notes). Refuses an empty note (NOTE_REQUIRED)
+            and another organization's order (ORDER_UNAVAILABLE).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="noteText"/>
@@ -1652,8 +1653,8 @@ General Order Placement and eCommerce Usage
     </service>
     <service verb="add" noun="OrderPartParty" allow-remote="false">
         <description>Another party of an order part in a role (OrderPartParty): an existing party (PARTY_UNAVAILABLE) and role
-            type (ROLE_INVALID); one already in that role is answered alreadyAdded. The order's organization and the edit
-            permission of the part's direction, as create#OrderNote.</description>
+            type (ROLE_INVALID); one already in that role is answered alreadyAdded. The order's organization, as
+            create#OrderNote, and the edit permission of the part's direction (PERMISSION_DENIED).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId" required="true"/>

@@ -1,8 +1,8 @@
 // An order's notes and its parts' other parties (OrderServices create#, update#, delete#OrderNote, add# and
-// remove#OrderPartParty; mr-marble plan/MR-Upgrade.md §11, round 2), checked as the order verbs are: a holder of the edit
-// permission of the order's direction writes them, a user without it is refused, and another organization's order answers
-// as a missing one; a note is changed and removed by its author only, and an empty one is refused; a party is added to a
-// part once and removed while it is there.
+// remove#OrderPartParty; mr-marble plan/MR-Upgrade.md §11, round 2): a note is written by anyone of the order's organization
+// (another organization's order, and a user of another organization, answered as a missing order), changed and removed by
+// its author or a holder of RECORD_NOTE_ADMIN, and an empty one is refused; a party is added to a part once by a holder of
+// the edit permission of the part's direction (the other direction's holder refused) and removed while it is there.
 // Standalone: spec-local organizations, users and orders.
 const prefix = "ONOTE"
 const org = prefix + "_ORG"
@@ -39,8 +39,8 @@ function party(partyId, roleTypeId, typeId = "PtyOrganization") {
     else call("create#mantle.party.Person", {partyId, firstName: partyId, lastName: "Spec"})
     if (roleTypeId) call("create#mantle.party.PartyRole", {partyId, roleTypeId})
 }
-// a user of the organization holding the permissions
-function user(partyId, permissions) {
+// a user of the organization (or of another) holding the permissions
+function user(partyId, permissions, ofOrg = org) {
     call("create#moqui.security.UserGroup", {userGroupId: partyId + "_G"})
     for (const userPermissionId of permissions)
         call("create#moqui.security.UserGroupPermission", {userGroupId: partyId + "_G", userPermissionId, fromDate: 0})
@@ -55,7 +55,7 @@ function user(partyId, permissions) {
     call("create#moqui.security.UserGroupMember", {userId: partyId, userGroupId: partyId + "_G", fromDate: 0})
     call("create#mantle.party.PartyRelationship", {
         fromPartyId: partyId,
-        toPartyId: org,
+        toPartyId: ofOrg,
         relationshipTypeEnumId: "PrtAgent",
         toRoleTypeId: "OrgInternal",
         fromDate: 0
@@ -86,7 +86,7 @@ const partyRow = orderId =>
         .condition({orderId, orderPartSeqId: "01", partyId: contact, roleTypeId: "CustomerPlacing"})
         .disableAuthz()
         .one()
-let seller, colleague, buyer
+let seller, colleague, buyer, noteAdmin, outsider
 
 spec({
     setupSpec() {
@@ -100,31 +100,69 @@ spec({
         seller = user(prefix + "_SELLER", ["SALES_ORDER_EDIT"])
         colleague = user(prefix + "_COLLEAGUE", ["SALES_ORDER_EDIT"])
         buyer = user(prefix + "_BUYER", ["PURCHASE_ORDER_EDIT"])
+        noteAdmin = user(prefix + "_NOTEADMIN", ["RECORD_NOTE_ADMIN"])
+        outsider = user(prefix + "_OUTSIDER", ["SALES_ORDER_EDIT"], otherOrg)
         order(SALE, org, customer)
         order(PURCHASE, supplier, org)
         order(OTHER, otherOrg, customer)
     }
 })
 
-feature("a note is written by a holder of the order's edit permission and changed or removed by its author only", {
+feature("a note is written by anyone of the order's organization and changed or removed by its author or a note admin", {
     when() {
         const written = as(seller, S + "create#OrderNote", {orderId: SALE, noteText: "ONOTE call before shipping"})
         const empty = as(seller, S + "create#OrderNote", {orderId: SALE, noteText: " "})
-        const noPermission = as(buyer, S + "create#OrderNote", {orderId: SALE, noteText: "ONOTE buyer"})
         const otherOrder = as(seller, S + "create#OrderNote", {orderId: OTHER, noteText: "ONOTE other"})
+        const outsiderNote = as(outsider, S + "create#OrderNote", {orderId: SALE, noteText: "ONOTE outsider"})
         const noteDate = notesOf(SALE)[0]?.noteDate
+        // a colleague of another side writes a note of their own; a note admin changes it
+        const buyerNote = as(buyer, S + "create#OrderNote", {orderId: SALE, noteText: "ONOTE buyer"})
+        const adminChange = as(noteAdmin, S + "update#OrderNote", {
+            orderId: SALE,
+            noteDate: buyerNote.noteDate,
+            noteText: "ONOTE buyer, corrected"
+        })
+        const buyerText = notesOf(SALE).find(row => row.userId === prefix + "_BUYER")?.noteText
+        as(noteAdmin, S + "delete#OrderNote", {orderId: SALE, noteDate: buyerNote.noteDate})
         const notAuthor = as(colleague, S + "update#OrderNote", {orderId: SALE, noteDate, noteText: "ONOTE changed by another"})
         const changed = as(seller, S + "update#OrderNote", {orderId: SALE, noteDate, noteText: "ONOTE call on Monday"})
         const afterChange = notesOf(SALE).map(row => row.noteText)
         const notAuthorDelete = as(colleague, S + "delete#OrderNote", {orderId: SALE, noteDate})
         const deleted = as(seller, S + "delete#OrderNote", {orderId: SALE, noteDate})
-        return {written, empty, noPermission, otherOrder, notAuthor, changed, afterChange, notAuthorDelete, deleted}
+        return {
+            written,
+            empty,
+            otherOrder,
+            outsiderNote,
+            buyerNote,
+            adminChange,
+            buyerText,
+            notAuthor,
+            changed,
+            afterChange,
+            notAuthorDelete,
+            deleted
+        }
     },
-    then({written, empty, noPermission, otherOrder, notAuthor, changed, afterChange, notAuthorDelete, deleted}) {
+    then({
+        written,
+        empty,
+        otherOrder,
+        outsiderNote,
+        buyerNote,
+        adminChange,
+        buyerText,
+        notAuthor,
+        changed,
+        afterChange,
+        notAuthorDelete,
+        deleted
+    }) {
         written.error == "" && written.noteDate != null
         empty.error.includes("NOTE_REQUIRED")
-        noPermission.error.includes("PERMISSION_DENIED")
         otherOrder.error.includes("ORDER_UNAVAILABLE") && notesOf(OTHER).length == 0
+        outsiderNote.error.includes("ORDER_UNAVAILABLE")
+        buyerNote.error == "" && adminChange.error == "" && buyerText == "ONOTE buyer, corrected"
         notAuthor.error.includes("NOTE_UNAVAILABLE")
         changed.error == "" && afterChange.length == 1 && afterChange[0] == "ONOTE call on Monday"
         notAuthorDelete.error.includes("NOTE_UNAVAILABLE")

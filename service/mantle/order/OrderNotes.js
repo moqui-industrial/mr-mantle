@@ -1,10 +1,11 @@
 // An order's notes and its parts' other parties (OrderServices create#, update#, delete#OrderNote, add# and
-// remove#OrderPartParty; mr-marble plan/MR-Upgrade.md §11, round 2): the writes Order Detail made directly, checked as the
-// order verbs check: the order's organization (PurchaseOrders.js holdScopeRefusal, as hold#Order's and
-// apply#OrderBatchItem's: another organization's order answers as a missing one, ORDER_UNAVAILABLE) and the edit
-// permission of the order's direction (OrderBatch.js requireEdit: SALES_ORDER_EDIT on a sales part, PURCHASE_ORDER_EDIT on
-// a purchase part, either on a part between two internal organizations). A note is changed or removed by its author or a
-// holder of RECORD_NOTE_ADMIN (as a party's and a request's notes).
+// remove#OrderPartParty; mr-marble plan/MR-Upgrade.md §11, round 2): the writes Order Detail made directly. Each checks
+// the order's organization (PurchaseOrders.js holdScopeRefusal, as hold#Order's and apply#OrderBatchItem's: another
+// organization's order answers as a missing one, ORDER_UNAVAILABLE). A note, as the other record notes (a store order's
+// add#StoreOrderNote, a party's and a request's notes, BOSS's log#Note), is written by anyone who works for the order's
+// organization and changed or removed by its author or a holder of RECORD_NOTE_ADMIN. A part's parties change the order, so
+// they also need the edit permission of its direction (OrderBatch.js requireEdit: SALES_ORDER_EDIT on a sales part,
+// PURCHASE_ORDER_EDIT on a purchase part, either on a part between two internal organizations).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const purchaseOrders = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrders.js")
 const orderBatch = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderBatch.js")
@@ -18,15 +19,15 @@ const blank = value => value == null || String(value).trim() === ""
 const text = value => (blank(value) ? null : String(value).trim())
 const unwrapped = message => String(message ?? "").replace(/^[A-Z][A-Z0-9_]+:\s*/, "")
 
-// The order (or its part) the user may change: found, of the user's organizations, and the direction's edit permission.
-function changeable(orderId, orderPartSeqId = null) {
+// The order (or its part) of the user's organizations; with edit, also the direction's edit permission.
+function inScope(orderId, orderPartSeqId = null, edit = false) {
     const unavailable = () => denied("ORDER_UNAVAILABLE", "Order " + (orderId || "") + " not found")
     if (blank(orderId) || !one("mantle.order.OrderHeader", {orderId})) unavailable()
     const parts = rows(PART, {orderId}).filter(part => blank(orderPartSeqId) || part.orderPartSeqId === orderPartSeqId)
     if (!parts.length) unavailable()
     const refusal = purchaseOrders().holdScopeRefusal(orderId, orderPartSeqId, null)
     if (refusal) denied("ORDER_UNAVAILABLE", unwrapped(refusal))
-    orderBatch().requireEdit(orderId, parts)
+    if (edit) orderBatch().requireEdit(orderId, parts)
     return parts
 }
 // A note of the order, by its author or a holder of RECORD_NOTE_ADMIN; the same answer for a missing note and another's.
@@ -41,7 +42,7 @@ function ownNote(p) {
 const internalOf = value => (value == null ? null : value === true || value === "Y" || value === "true" ? "Y" : "N")
 
 function createNote(p) {
-    changeable(p.orderId)
+    inScope(p.orderId)
     const noteText = text(p.noteText)
     if (!noteText) denied("NOTE_REQUIRED", "Write the note")
     // the note's key is the order and the time: a second note in the same millisecond takes the next one
@@ -58,7 +59,7 @@ function createNote(p) {
     return {noteDate: time}
 }
 function updateNote(p) {
-    changeable(p.orderId)
+    inScope(p.orderId)
     const note = ownNote(p)
     const noteText = text(p.noteText)
     if (!noteText) denied("NOTE_REQUIRED", "Write the note")
@@ -68,7 +69,7 @@ function updateNote(p) {
     return {noteDate: note.noteDate}
 }
 function deleteNote(p) {
-    changeable(p.orderId)
+    inScope(p.orderId)
     const note = ownNote(p)
     call("delete#" + NOTE, {orderId: note.orderId, noteDate: note.noteDate})
     return {}
@@ -77,7 +78,7 @@ function deleteNote(p) {
 // Another party of an order part in a role (a contact, a ship-to, an agent): an existing party and role type, once.
 function addPartParty(p) {
     if (blank(p.orderPartSeqId)) denied("ORDER_PART_REQUIRED", "Choose the order part")
-    changeable(p.orderId, p.orderPartSeqId)
+    inScope(p.orderId, p.orderPartSeqId, true)
     const partyId = text(p.partyId),
         roleTypeId = text(p.roleTypeId)
     if (!partyId || !one("mantle.party.Party", {partyId})) denied("PARTY_UNAVAILABLE", "Choose an existing party")
@@ -89,7 +90,7 @@ function addPartParty(p) {
 }
 function removePartParty(p) {
     if (blank(p.orderPartSeqId)) denied("ORDER_PART_REQUIRED", "Choose the order part")
-    changeable(p.orderId, p.orderPartSeqId)
+    inScope(p.orderId, p.orderPartSeqId, true)
     const key = {orderId: p.orderId, orderPartSeqId: p.orderPartSeqId, partyId: text(p.partyId), roleTypeId: text(p.roleTypeId)}
     if (!key.partyId || !key.roleTypeId || !one(PART_PARTY, key))
         denied("PARTY_ROLE_UNAVAILABLE", "The party is not in that role on the order part")
