@@ -16,6 +16,52 @@ const stateActions = {
     InvoiceSent: "sent"
 }
 
+// An intercompany bill: the payable side of an invoice between two internal organizations (the organization is its
+// customer), once its seller has issued it (Finalized or Sent). Its postings for both organizations are made when the seller
+// issues it, so the buyer approves it straight from there (the InvoicePayable flow's Approve) and the approval posts nothing
+// more; it is never received, which would put an issued, posted invoice back in a draft status and clear the seller's due
+// schedule. The one Invoice row keeps the seller's approval fields (approvedByUserId, approvedDate, isSelfApproved); the
+// buyer's approval has its own (payableApprovedByUserId, payableApprovedDate, payableIsSelfApproved), which a read of the
+// payable side shows as its approval (scope).
+const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+// The payable side of an invoice between two internal organizations, whatever its status: its approval is the
+// payable approval fields.
+function payableSide(found) {
+    const record = found.record
+    return !found.receivable && record.toPartyId === found.organizationPartyId && isInternal(record.fromPartyId)
+}
+function intercompanyBill(found) {
+    const record = found.record
+    return (
+        !found.receivable &&
+        record.toPartyId === found.organizationPartyId &&
+        isInternal(record.fromPartyId) &&
+        ["InvoiceFinalized", "InvoiceSent"].includes(record.statusId)
+    )
+}
+// A posting of the invoice that stands (posted, neither a reversal nor reversed), of one organization or any.
+function livePosting(invoiceId, organizationPartyId = null) {
+    const conditions = Object.assign({invoiceId, isPosted: "Y"}, organizationPartyId ? {organizationPartyId} : {})
+    return rows(T, conditions).some(row => !row.reverseOfAcctgTransId && !row.reversedByAcctgTransId)
+}
+// The legacy edit services (update#Invoice, update#InvoiceClosed, update#InvoiceItem, update#InvoiceItemClosed,
+// update#InvoiceItemAdjustment, create# and delete#InvoiceItem, an unlinked create#InvoiceCreditMemo's original) as a
+// person calls them (a screen, REST): the side's edit permission in an organization the user works in (lib.writeInvoice,
+// as store#InvoiceDraft* check), and, unless closed (update#InvoiceClosed's fields, an issued invoice's line), a draft with
+// no posting that stands. A call from another Mantle service is that service's to check, as PostingGuard.requirePostedEdit
+// reads the stack, and so is a call with no user (a data load, a job: holdScopeRefusal's rule); with personOnly (create#
+// and delete#InvoiceItem, which Mantle's own services call on invoices of every kind) such a call skips the posting check too.
+function legacyEdit(p) {
+    const beneath = Array.from(ec.artifactExecution.getStackArray() || [])
+        .filter(frame => frame.typeEnumId === "AT_SERVICE")
+        .slice(1)
+    const person = !!ec.user.userId && !beneath.some(frame => String(frame.name).startsWith("mantle."))
+    if (person) lib.writeInvoice({invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId || null})
+    if (p.lastUpdatedStamp != null) lib.revision(one(I, {invoiceId: p.invoiceId}), p.lastUpdatedStamp)
+    if (!p.closed && (person || !p.personOnly) && livePosting(p.invoiceId))
+        denied("INVOICE_POSTED", "Invoice " + p.invoiceId + " is posted; correct it with a linked credit")
+    return {}
+}
 function isPosted(invoiceId) {
     return find(T, {invoiceId, isPosted: "Y"}).count() > 0
 }
@@ -73,8 +119,16 @@ function scope(p) {
     }
     const names = lib.partyNames([record.fromPartyId, record.toPartyId])
     const status = one("moqui.basic.StatusItem", {statusId: record.statusId})
+    // the payable side of an intercompany invoice shows its own approval, not its seller's
+    const shown = payableSide(found)
+        ? Object.assign(lib.map(record), {
+              approvedByUserId: record.payableApprovedByUserId || null,
+              approvedDate: record.payableApprovedDate || null,
+              isSelfApproved: record.payableIsSelfApproved || null
+          })
+        : record
     const result = {
-        invoice: Object.assign(lib.invoiceDisplay(record), {
+        invoice: Object.assign(lib.invoiceDisplay(shown), {
             fromName: names[record.fromPartyId] || "",
             toName: names[record.toPartyId] || "",
             statusDescription: status?.description || record.statusId
@@ -94,13 +148,14 @@ function capabilities(found, totals) {
     const record = found.record
     const canEdit = has(found.permission)
     const draft = draftStatuses.includes(record.statusId)
-    const preference = draft ? lib.policy.preference(found.organizationPartyId) : null
+    const intercompany = intercompanyBill(found)
+    const preference = draft || intercompany ? lib.policy.preference(found.organizationPartyId) : null
     const approvalRequired =
         draft &&
         (!found.receivable || preference.invoiceApprovalRequired === "Y" || creditNeedsApprover(found)) &&
         !approvedNow(record)
     const canFinalize = canEdit && draft && !approvalRequired
-    const approveRefusal = draft ? approvalRefusal(record, preference) : null
+    const approveRefusal = draft || intercompany ? approvalRefusal(record, preference) : null
     const posted = isPosted(record.invoiceId)
     const issued = !draft && record.statusId !== "InvoiceCancelled"
     const canChangeExistingState =
@@ -109,7 +164,10 @@ function capabilities(found, totals) {
         canReadLedger: lib.access.systemAdmin() || ["ACCOUNTING_VIEW", "ACCOUNTING_GL_POST", "ACCOUNTING_ADMIN"].some(has),
         canDraftEdit: canEdit && draft && !posted,
         approvalRequired,
-        canApprove: draft && !approveRefusal,
+        canApprove: (draft || intercompany) && !approveRefusal,
+        // a bill sent for approval (an incoming one)
+        canReceive: canEdit && record.statusId === "InvoiceIncoming" && !posted,
+        intercompanyBill: intercompany,
         // why the user may not approve the draft, in their words, for the action shown disabled
         approveRefusal,
         canFinalize,
@@ -280,6 +338,28 @@ function reinstate(scope, p) {
 }
 function issue(scope, p, preference, action) {
     const record = scope.record
+    // an intercompany bill is approved as issued by its seller: posted for the buying organization, not on hold, by an
+    // approver who did not draft or change it; the seller's approval fields stay as they are
+    if (action === "approve" && intercompanyBill(scope)) {
+        if (!livePosting(record.invoiceId, scope.organizationPartyId))
+            denied(
+                "INTERCOMPANY_NOT_POSTED",
+                "The seller's issue posted nothing for " +
+                    scope.organizationPartyId +
+                    "; its accounting setup (PartyAcctgPreference) is needed before it approves the bill"
+            )
+        lib.requireNotHeld(record.invoiceId)
+        lib.requirePermission("INVOICE_APPROVE")
+        const refusal = selfApprovalRefusal(record, preference)
+        if (refusal) denied("SELF_APPROVAL_DENIED", refusal)
+        call("update#" + I, {
+            invoiceId: record.invoiceId,
+            payableApprovedByUserId: ec.user.userId,
+            payableApprovedDate: ec.user.nowTimestamp,
+            payableIsSelfApproved: changedByCurrentUser(record) ? "Y" : "N"
+        })
+        return "InvoiceApproved"
+    }
     if (!draftStatuses.includes(record.statusId)) denied("STATE_TRANSITION_INVALID", "This invoice cannot be finalized now")
     if (!scope.receivable) lib.requireNotHeld(record.invoiceId)
     // People P15 (design-people §9, design-accounting §5 ExpensePosting): an employee's expense claim is approved for payment only
@@ -354,7 +434,11 @@ function changeState(p) {
     call("update#" + I, {
         invoiceId: record.invoiceId,
         statusId: target,
-        statusId_changeReason: p.changeReason || "Invoice " + action
+        statusId_changeReason:
+            p.changeReason ||
+            (target === "InvoiceApproved" && intercompanyBill(scope)
+                ? "Intercompany bill approved for " + scope.organizationPartyId
+                : "Invoice " + action)
     })
     if (action === "approve" || action === "finalize") requirePosting(scope)
     if (action === "cancelWithPayments") endPayments(record.invoiceId, p.changeReason)
@@ -379,6 +463,73 @@ function changeState(p) {
         alreadyApplied: false
     }
     if (operation) lib.complete(operation, I, record.invoiceId, result)
+    return result
+}
+
+// Cancel or void a payment with the invoices it pays (the legacy cancel#PaymentAndInvoices, guarded; the payment's side of
+// change#InvoiceState's cancelWithPayments): the payment's organization and payment edit authority (PaymentWorkflow's
+// paymentScope), its revision (lastUpdatedStamp) and a reason. Each invoice it is applied to or made for (forInvoiceId) is
+// cancelled with its payments, this one among them, as cancelWithPayments does it, at the invoice's current revision: the
+// side's edit permission, the period of its date, and ACCOUNTING_POSTED_EDIT where a posting is reversed. A payment that
+// pays no invoice still open is cancelled, or voided once authorized or delivered (ACCOUNTING_POSTED_EDIT when posted).
+const cancellablePayments = ["PmntProposed", "PmntPromised", "PmntAuthorized", "PmntDelivered"]
+function cancelPaymentWithInvoices(p) {
+    const P = "mantle.account.payment.Payment"
+    const paymentWorkflow = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentWorkflow.js")
+    const payment = paymentWorkflow.paymentScope(p, true, true)
+    const record = payment.record
+    const reason = String(p.changeReason || "").trim()
+    const request = {paymentId: record.paymentId, organizationPartyId: payment.organizationPartyId, changeReason: reason}
+    const operation = p.operationKey && lib.operation(p, "PaymentCancel", payment.organizationPartyId, request)
+    if (operation?.old) return lib.previous(operation)
+    if (p.lastUpdatedStamp == null || lib.ms(record.lastUpdatedStamp) !== lib.ms(p.lastUpdatedStamp))
+        denied("STALE_REVISION", "The payment changed; reload before cancelling it")
+    if (!reason) denied("REASON_REQUIRED", "Give a reason for cancelling the payment")
+    if (!cancellablePayments.includes(record.statusId))
+        denied("PAYMENT_STATE_INVALID", "Only a proposed, promised, authorized or delivered payment is cancelled or voided")
+    // the payment lifecycle's own refusals of a cancel or void (PaymentLifecycle stateNormalized, unapplyNormalized and
+    // PaymentWorkflow paymentCapabilities' canVoid): a refund, a transfer or another workflow's payment, a payment with a
+    // gateway's instruction, a reconciled one
+    if (record.refundForPaymentId || record.paymentTypeEnumId !== "PtInvoicePayment" || payment.tradeExcluded)
+        denied("PAYMENT_SLICE_UNAVAILABLE", "This payment uses a later lifecycle workflow")
+    if (find("mantle.account.method.PaymentGatewayResponse", {paymentId: record.paymentId}).count() > 0)
+        denied("GATEWAY_PAYMENT_MANAGED", "Existing provider instructions require the gateway workflow")
+    if (record.reconcileStatusId && record.reconcileStatusId !== "PmtrNot")
+        denied("PAYMENT_RECONCILED", "A reconciled payment needs a reconciliation correction first")
+    const invoiceIds = new Set(record.forInvoiceId ? [record.forInvoiceId] : [])
+    for (const row of rows("mantle.account.payment.PaymentApplication", {paymentId: record.paymentId}))
+        if (row.invoiceId) invoiceIds.add(row.invoiceId)
+    const cancelled = []
+    for (const invoiceId of [...invoiceIds].sort()) {
+        const invoice = one(I, {invoiceId})
+        if (!invoice || invoice.statusId === "InvoiceCancelled") continue
+        changeState({
+            invoiceId,
+            organizationPartyId: payment.organizationPartyId,
+            action: "cancelWithPayments",
+            lastUpdatedStamp: invoice.lastUpdatedStamp,
+            changeReason: reason
+        })
+        cancelled.push(invoiceId)
+    }
+    const after = one(P, {paymentId: record.paymentId})
+    if (!["PmntCancelled", "PmntVoid", "PmntDeclined"].includes(after.statusId)) {
+        if (find(T, {paymentId: record.paymentId, isPosted: "Y"}).count() > 0) guard.requirePostedEdit("Voiding a posted payment")
+        call("update#" + P, {
+            paymentId: record.paymentId,
+            statusId: ["PmntProposed", "PmntPromised"].includes(after.statusId) ? "PmntCancelled" : "PmntVoid",
+            statusId_changeReason: reason
+        })
+    }
+    const saved = one(P, {paymentId: record.paymentId})
+    const result = {
+        paymentId: record.paymentId,
+        statusId: saved.statusId,
+        invoiceIds: cancelled,
+        lastUpdatedStamp: saved.lastUpdatedStamp,
+        alreadyApplied: false
+    }
+    if (operation) lib.complete(operation, P, record.paymentId, result)
     return result
 }
 
@@ -771,11 +922,15 @@ function batch(p) {
 
 const operations = {
     scope,
+    legacyEdit,
+    // whether an invoice is a draft with no posting that stands (get#InvoiceBasicInfo's invoiceEditable)
+    editable: p => draftStatuses.includes(p.statusId) && !livePosting(p.invoiceId),
     organization,
     permissions,
     check,
     recordChange,
     changeState,
+    cancelPaymentWithInvoices,
     creditLines,
     applyCredit,
     receivables,

@@ -39,17 +39,27 @@ feature("set up an internal org, a customer, and a sales invoice with two items"
     then({ total }) { n(total.invoiceTotal) == 110 },
 })
 
-feature("edit the invoice and its items", {
+const itemOf = (seqId) => ec.entity.find("mantle.account.invoice.InvoiceItem").condition({ invoiceId, invoiceItemSeqId: seqId }).one()
+feature("edit the invoice and its items, each refused at a version older than the stored one (the stale guard)", {
     when() {
-        call("mantle.account.InvoiceServices.update#Invoice", { invoiceId, description: "Edited Invoice", referenceNumber: "REF-1" })
-        call("mantle.account.InvoiceServices.update#InvoiceItem", { invoiceId, invoiceItemSeqId: itemSeqId, quantity: 3 })
+        // the version the page read: a header or a line changed since is refused (MR Upgrade §11, round 2)
+        const staleHeader = errorOf("mantle.account.InvoiceServices.update#Invoice", { invoiceId, description: "Stale",
+            lastUpdatedStamp: Number(invoice(invoiceId).lastUpdatedStamp) - 1000 })
+        call("mantle.account.InvoiceServices.update#Invoice", { invoiceId, description: "Edited Invoice", referenceNumber: "REF-1",
+            lastUpdatedStamp: invoice(invoiceId).lastUpdatedStamp })
+        const staleLine = errorOf("mantle.account.InvoiceServices.update#InvoiceItem", { invoiceId, invoiceItemSeqId: itemSeqId,
+            quantity: 9, lastUpdatedStamp: Number(itemOf(itemSeqId).lastUpdatedStamp) - 1000 })
+        call("mantle.account.InvoiceServices.update#InvoiceItem", { invoiceId, invoiceItemSeqId: itemSeqId, quantity: 3,
+            lastUpdatedStamp: itemOf(itemSeqId).lastUpdatedStamp })
         const extraSeqId = call("mantle.account.InvoiceServices.create#InvoiceItem", { invoiceId, itemTypeEnumId: "ItemDiscount", quantity: 1, amount: -5, description: "Discount" }).invoiceItemSeqId
         call("mantle.account.InvoiceServices.delete#InvoiceItem", { invoiceId, invoiceItemSeqId: extraSeqId })
         const total = call("mantle.account.InvoiceServices.get#InvoiceTotal", { invoiceId })
         const items = ec.entity.find("mantle.account.invoice.InvoiceItem").condition("invoiceId", invoiceId).list()
-        return { total, header: invoice(invoiceId), items }
+        return { total, header: invoice(invoiceId), items, staleHeader, staleLine }
     },
-    then({ total, header, items }) {
+    then({ total, header, items, staleHeader, staleLine }) {
+        staleHeader.includes("STALE_REVISION")
+        staleLine.includes("STALE_REVISION")
         header.description == "Edited Invoice"
         header.referenceNumber == "REF-1"
         items.length == 2
