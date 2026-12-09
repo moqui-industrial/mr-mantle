@@ -531,6 +531,21 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="created" from="stored.created"/>
         </actions>
     </service>
+    <service verb="change" noun="ShipmentLoadStatus" allow-remote="false">
+        <description>A picklist's status along the WorkEffort status flow (STATUS_FLOW), with check#ShipmentLoadStatusChange
+            for its shipments. Requires SHIPMENT_LOAD_EDIT; refuses a load outside the user's facilities (RECORD_UNAVAILABLE)
+            and, with lastUpdatedStamp, a load changed since (STALE_REVISION).</description>
+        <in-parameters>
+            <parameter name="workEffortId" required="true"/>
+            <parameter name="statusId" required="true"/>
+            <parameter name="lastUpdatedStamp" type="Timestamp"/>
+        </in-parameters>
+        <out-parameters><parameter name="statusId"/></out-parameters>
+        <actions>
+            <set field="statusId" from="ec.resource.script('component://mr-mantle/service/mantle/work/ShipmentLoads.js')
+                    .changeStatus(context).statusId"/>
+        </actions>
+    </service>
     <service verb="edit" noun="ShipmentLoadMember" allow-remote="false">
         <description>PicklistDetail's LoadShipments: memberAction addOrder (an order part of the load's facility, approved,
             not held and not on a load: add#OrderPartToShipmentLoad), addShipment (an open shipment leaving the facility, not

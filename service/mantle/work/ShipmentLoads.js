@@ -227,6 +227,23 @@ function requireOpen(load) {
     if (closedLoad.includes(load.statusId))
         denied("LOAD_CLOSED", "Picklist " + load.workEffortId + " is " + load.statusId + " and can no longer change")
 }
+// change#ShipmentLoadStatus: a load's status along the WorkEffort status flow (the entity's own check, and
+// check#ShipmentLoadStatusChange's SECA for the shipments of a completed, closed or cancelled load), at the version the
+// caller read.
+function changeStatus(p) {
+    posting.requirePermission(PERMISSION)
+    const userScope = posting.scope()
+    const {load} = loadOf(userScope, p.workEffortId)
+    if (p.lastUpdatedStamp != null && lib.ms(load.lastUpdatedStamp) !== lib.ms(p.lastUpdatedStamp))
+        denied("STALE_REVISION", "Picklist " + load.workEffortId + " changed; reload before changing its status")
+    if (blank(p.statusId) || one("moqui.basic.StatusItem", {statusId: p.statusId})?.statusTypeId !== "WorkEffort")
+        denied("STATUS_INVALID", "Choose a picklist status")
+    if (p.statusId === load.statusId) return {statusId: load.statusId}
+    if (!one("moqui.basic.StatusFlowTransition", {statusFlowId: "Default", statusId: load.statusId, toStatusId: p.statusId}))
+        denied("STATUS_FLOW", "Picklist " + load.workEffortId + " cannot go from " + load.statusId + " to " + p.statusId)
+    call("update#" + LOAD, {workEffortId: load.workEffortId, statusId: p.statusId})
+    return {statusId: p.statusId}
+}
 // store#ShipmentLoad: a new manual load of a facility of the user's organizations, or an open load's name, dates and
 // description.
 function storeLoad(p) {
@@ -397,6 +414,7 @@ function storeAssignment(p) {
     preview,
     createGroup,
     storeLoad,
+    changeStatus,
     editMember,
     storeAssignment
 })
