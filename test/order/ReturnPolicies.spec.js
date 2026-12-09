@@ -570,9 +570,46 @@ feature("a return's header changes at its revision within its organization: stal
         const foreignFacility = run(users.authorizer, U, {returnId, facilityId: prefix + "_OTHER_WH"})
         const foreignAddress = run(users.authorizer, U, {returnId, postalContactMechId: prefix + "_ORG_ADDR"})
         const closed = run(users.authorizer, U, {returnId: ids.exceptionReturn, customerReference: "late"})
-        return {nonHolder, changed, after, stale, foreignFacility, foreignAddress, closed}
+        // the address shown, since ended, does not block a change of another field; only a changed field is checked
+        login("john.doe")
+        svc("update#mantle.party.contact.PartyContactMech", {
+            partyId: customer,
+            contactMechId: prefix + "_CUST_ADDR",
+            contactMechPurposeId: "PostalShippingDest",
+            fromDate: 0,
+            thruDate: ec.user.nowTimestamp
+        })
+        const besideEnded = run(users.authorizer, U, {
+            returnId,
+            postalContactMechId: prefix + "_CUST_ADDR",
+            shipmentMethodEnumId: "ShMthGround"
+        })
+        // another organization's return is not found, for a holder and a non-holder alike
+        login("john.doe")
+        const otherReturnId = svc("mantle.order.ReturnServices.create#Return", {
+            vendorPartyId: prefix + "_OTHER",
+            customerPartyId: customer
+        }).returnId
+        const otherHolder = run(users.authorizer, U, {returnId: otherReturnId, customerReference: "probe"})
+        const otherNonHolder = run(users.manager, U, {returnId: otherReturnId, customerReference: "probe"})
+        return {
+            nonHolder,
+            changed,
+            after,
+            stale,
+            foreignFacility,
+            foreignAddress,
+            closed,
+            besideEnded,
+            otherHolder,
+            otherNonHolder
+        }
     },
-    then({nonHolder, changed, after, stale, foreignFacility, foreignAddress, closed}) {
+    then({nonHolder, changed, after, stale, foreignFacility, foreignAddress, closed, besideEnded, otherHolder, otherNonHolder}) {
+        besideEnded.error == ""
+        besideEnded.changed == true
+        code(otherHolder) == "RECORD_UNAVAILABLE"
+        code(otherNonHolder) == "RECORD_UNAVAILABLE"
         code(nonHolder) == "PERMISSION_DENIED"
         changed.error == ""
         changed.changed == true

@@ -358,6 +358,23 @@ feature("a new supplier's duplicates are the organization's and shared suppliers
         svc("create#mantle.party.Party", {partyId: person, partyTypeEnumId: "PtyPerson", ownerPartyId: org})
         svc("create#mantle.party.Person", {partyId: person, firstName: "Ada", lastName: "Policyspec"})
         svc("create#mantle.party.PartyRole", {partyId: person, roleTypeId: "Supplier"})
+        // a hidden supplier, another user's private contact and an internal organization in the Supplier role: never candidates
+        const hidden = prefix + "_HIDDEN",
+            privateContact = prefix + "_PRIVATE",
+            internalSupplier = prefix + "_INTERNAL"
+        for (const [partyId, name, values] of [
+            [hidden, "Policy Spec Hidden Supplier", {disabled: "Y"}],
+            [privateContact, "Policy Spec Private Supplier", {privateOwnerUserId: users.admin}],
+            [internalSupplier, "Policy Spec Internal Supplier", {}]
+        ]) {
+            svc(
+                "create#mantle.party.Party",
+                Object.assign({partyId, partyTypeEnumId: "PtyOrganization", ownerPartyId: org}, values)
+            )
+            svc("create#mantle.party.Organization", {partyId, organizationName: name})
+            svc("create#mantle.party.PartyRole", {partyId, roleTypeId: "Supplier"})
+        }
+        svc("create#mantle.party.PartyRole", {partyId: internalSupplier, roleTypeId: "OrgInternal"})
         svc("update#mantle.party.Party", {partyId: supplier, externalId: prefix + "-EXT"})
         svc("mantle.party.ContactServices.create#EmailAddress", {
             partyId: blocked,
@@ -393,6 +410,7 @@ feature("a new supplier's duplicates are the organization's and shared suppliers
         return {
             shared,
             person,
+            excluded: [hidden, privateContact, internalSupplier],
             byName: found(users.buyer, {organizationName: "policy spec"}),
             byPerson: found(users.buyer, {firstName: "ada", lastName: "POLICYSPEC"}),
             byExternalId: found(users.buyer, {externalId: prefix + "-EXT"}),
@@ -403,9 +421,22 @@ feature("a new supplier's duplicates are the organization's and shared suppliers
             otherOrganizationRefused: asBuyer({organizationPartyId: otherOrg, organizationName: "policy spec"})
         }
     },
-    then({shared, person, byName, byPerson, byExternalId, byEmail, inOrganization, none, noneRefused, otherOrganizationRefused}) {
+    then({
+        shared,
+        person,
+        excluded,
+        byName,
+        byPerson,
+        byExternalId,
+        byEmail,
+        inOrganization,
+        none,
+        noneRefused,
+        otherOrganizationRefused
+    }) {
         byName.includes(supplier) && byName.includes(blocked) && byName.includes(shared)
         !byName.includes(otherSupplier)
+        excluded.every(partyId => !byName.includes(partyId))
         byPerson == [person]
         byExternalId == [supplier]
         byEmail == [blocked]

@@ -31,10 +31,11 @@ function scopedReturn(returnId) {
     if (!header) unavailable()
     const customerReturn = isInternal(header.vendorPartyId) && !isInternal(header.customerPartyId)
     const organizationPartyId = customerReturn ? header.vendorPartyId : header.customerPartyId
+    // the organization first, so a user without the permission learns nothing of another organization's return
+    if (!isInternal(organizationPartyId) || !facilityScope.owns(facilityScope.scope(), organizationPartyId)) unavailable()
     const permissions = customerReturn ? ["RETURN_AUTHORIZE", "SUPPORT_CASE_EDIT"] : ["RETURN_AUTHORIZE"]
     if (!permissions.some(permission => access.has(permission)))
         denied("PERMISSION_DENIED", permissions.join(" or ") + " is required")
-    if (!isInternal(organizationPartyId) || !facilityScope.owns(facilityScope.scope(), organizationPartyId)) unavailable()
     return {
         header,
         customerReturn,
@@ -74,9 +75,10 @@ function update(p) {
     const values = {}
     for (const field of fields.filter(field => given(p, field))) values[field] = text(p[field])
     if (values.customerReference) values.customerReference = values.customerReference.substring(0, 255)
-    validate(scope, values)
+    // only what changes is checked: a field as it was (an address since ended, say) does not block another's change
     const changed = Object.keys(values).filter(field => (header[field] ?? null) !== values[field])
     if (!changed.length) return {changed: false, lastUpdatedStamp: header.lastUpdatedStamp}
+    validate(scope, Object.fromEntries(changed.map(field => [field, values[field]])))
     call("update#" + HEADER, Object.assign({returnId: header.returnId}, Object.fromEntries(changed.map(f => [f, values[f]]))))
     return {changed: true, lastUpdatedStamp: one(HEADER, {returnId: header.returnId}).lastUpdatedStamp}
 }
