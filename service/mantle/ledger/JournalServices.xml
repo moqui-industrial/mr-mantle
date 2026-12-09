@@ -244,12 +244,13 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="store" noun="Batch" allow-remote="false">
-        <description>Create or rename an unposted journal batch of the organization. Refuses a user without GL posting, a
-            posted batch and a stale revision.</description>
+        <description>Create, rename or retype an unposted journal batch of the organization. Refuses a user without GL
+            posting, a posted batch, a type that is not a GlJournalType and a stale revision.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="glJournalId"/>
             <parameter name="glJournalName"/>
+            <parameter name="glJournalTypeEnumId"/>
             <parameter name="lastUpdatedStamp" type="Timestamp"/>
         </in-parameters>
         <out-parameters>

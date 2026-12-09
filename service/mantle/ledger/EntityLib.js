@@ -27,6 +27,17 @@ const selectedOption = (options, term) => {
     return exact.length ? exact : options
 }
 const hash = value => ec.user.singleUseCodeHash(JSON.stringify(value))
+// Whether the running service is a person's call (a screen, REST, a script, an app's service): a user, and no Mantle
+// service (mantle.*) beneath its own frame on the artifact stack. A Mantle service calling it checks its own, and a call
+// with no user (a data load, a job) is the system's (InvoiceWorkflow.js legacyEdit, PostingGuard.requirePostedEdit). Ask
+// it from the service's own actions, never from a service it calls, whose frame would be the one beneath.
+function personCall() {
+    if (!ec.user.userId) return false
+    const beneath = Array.from(ec.artifactExecution.getStackArray() || [])
+        .filter(frame => frame.typeEnumId === "AT_SERVICE")
+        .slice(1)
+    return !beneath.some(frame => String(frame.name).startsWith("mantle."))
+}
 // A refusal a caller tests by its code: the message starts with the code (callers read "CODE: message" from a service's
 // errors) and error.reason holds it. It is marked a refusal (moquiRefusal), not a fault, so a web answer with it is a 4xx
 // a client does not retry (mr-moqui MD5-5), and it has no moquiErrorKind of its own: a catch that maps a refusal without
@@ -261,6 +272,7 @@ function previous(op) {
     pick,
     selectedOption,
     hash,
+    personCall,
     denied,
     reasonCode,
     check,

@@ -163,6 +163,9 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="create" noun="FinancialAccount">
+        <description>Called by a person (a screen, REST), it needs payment edit in the organization
+            (check#FinancialAccountAccess edit); a Mantle service calling it (an order's, a payment's) and a call with no
+            user check their own.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.account.financial.FinancialAccount" include="nonpk">
                 <exclude field-name="actualBalance"/><exclude field-name="availableBalance"/>
@@ -178,6 +181,11 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="finAccountId"/></out-parameters>
         <actions>
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <service-call name="mantle.account.FinancialAccountServices.check#FinancialAccountAccess"
+                        in-map="{organizationPartyId:organizationPartyId, need:'edit'}"/>
+                <if condition="ec.message.hasError()"><return/></if>
+            </if>
             <if condition="!isRefundable">
                 <entity-find-one entity-name="mantle.account.financial.FinancialAccountType" value-field="financialAccountType"/>
                 <set field="isRefundable" from="financialAccountType?.isRefundable"/>
@@ -195,13 +203,30 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="FinancialAccount">
+        <description>An account's fields and its status (by its status flow). Called by a person (a screen, REST), it needs
+            payment edit in the account's organization (check#FinancialAccountAccess edit), and its organization does not
+            change; a Mantle service calling it and a call with no user check their own. A lastUpdatedStamp given is the
+            stale guard: the version the caller read, refused when the account changed since (STALE_REVISION).</description>
         <in-parameters>
             <parameter name="finAccountId" required="true"/>
             <auto-parameters entity-name="mantle.account.financial.FinancialAccount" include="nonpk">
                 <exclude field-name="actualBalance"/><exclude field-name="availableBalance"/></auto-parameters>
+            <parameter name="lastUpdatedStamp" type="Timestamp"/>
         </in-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.account.financial.FinancialAccount" value-field="financialAccount"/>
+            <entity-find-one entity-name="mantle.account.financial.FinancialAccount" value-field="financialAccount"
+                    for-update="true"/>
+            <if condition="financialAccount == null">
+                <return error="true" message="FINANCIAL_ACCOUNT_UNAVAILABLE: The financial account is not available"/></if>
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <service-call name="mantle.account.FinancialAccountServices.check#FinancialAccountAccess"
+                        in-map="{finAccountId:finAccountId, need:'edit'}"/>
+                <if condition="ec.message.hasError()"><return/></if>
+                <if condition="organizationPartyId &amp;&amp; organizationPartyId != financialAccount.organizationPartyId">
+                    <return error="true" message="ORGANIZATION_FIXED: A financial account stays in its organization"/></if>
+            </if>
+            <if condition="lastUpdatedStamp != null &amp;&amp; Number(lastUpdatedStamp) != Number(financialAccount.lastUpdatedStamp)">
+                <return error="true" message="STALE_REVISION: The financial account changed; reload before saving"/></if>
             <!-- if needed adjust availableBalance -->
             <if condition="negativeBalanceLimit != null &amp;&amp; !toDecimal(negativeBalanceLimit).eq(financialAccount.negativeBalanceLimit ?? 0)">
                 <set field="availableBalance" from="toDecimal(financialAccount.availableBalance ?? 0).add(toDecimal(negativeBalanceLimit).subtract(financialAccount.negativeBalanceLimit ?? 0))"/></if>

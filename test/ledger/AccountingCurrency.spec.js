@@ -247,6 +247,8 @@ feature("with no rate a finance user's posting is refused, and with the guard of
                 debitCreditFlag,
                 amount: "50"
             })
+        // posted as Mantle's own posting would (a person's post needs GL posting authority, which the administrator lacks)
+        login("john.doe")
         call("mantle.ledger.LedgerServices.post#AcctgTrans", {acctgTransId: heldId})
         return {
             denied,

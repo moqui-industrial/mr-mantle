@@ -217,6 +217,34 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="alreadyApplied" from="!!closed.alreadyApplied"/>
         </actions>
     </service>
+    <service verb="close" noun="Year" allow-remote="false" transaction="ignore">
+        <description>Close an organization's fiscal year in one action (FISCAL_CLOSE, a reason): its open periods within
+            it in order, each month before the quarter it ends and the year last, each through close#Period in a
+            transaction of its own (its checklist, its close run, the year's closing entries). Stops at the first refusal
+            and reports it with the periods closed before it, which stay closed. Refuses a period that is not a fiscal
+            year and a year of another organization. A retry with the same operation key answers each period's first
+            close.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId"/>
+            <parameter name="timePeriodId" required="true"/>
+            <parameter name="changeReason"/>
+            <parameter name="netIncomeGlAccountId"/>
+            <parameter name="operationKey"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="results" type="List"><description>Each period tried, in order: timePeriodId, periodName,
+                timePeriodTypeId, closed, closeRunId, message (the refusal)</description></parameter>
+            <parameter name="closedCount" type="Integer"/>
+            <parameter name="complete" type="Boolean"/>
+        </out-parameters>
+        <actions>
+            <set field="closedYear" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/PeriodClose.js')
+                    .execute('closeYear', context)"/>
+            <set field="results" from="closedYear.results"/>
+            <set field="closedCount" from="closedYear.closedCount"/>
+            <set field="complete" from="closedYear.complete"/>
+        </actions>
+    </service>
     <service verb="reopen" noun="Period" allow-remote="false">
         <description>Reopen a closed fiscal period with a reason (FISCAL_REOPEN), through Mantle's
             reopen#FinancialTimePeriod, which refuses while the next or the parent period is closed. The period's close

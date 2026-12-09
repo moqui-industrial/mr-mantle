@@ -525,6 +525,20 @@ function requirePostedEdit(operation) {
         .script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
         .denied("PERMISSION_DENIED", operation + " needs posted ledger edit authority (ACCOUNTING_POSTED_EDIT)")
 }
+// A person's post#AcctgTrans (Edit Transaction's force post, Find Transaction's selected Post, REST), whatever the state of
+// the posting guard: in the transaction's organization, GL posting authority (ACCOUNTING_GL_POST) for a manual transaction
+// or a reversal, and for a source document's transaction (one held in the error journal, posted again) GL posting or the
+// finance administration (ACCOUNTING_ADMIN) there, as check reads a manual posting. Mantle's own posting services (a
+// document's posting, a close, a journal entry's post#Entry) and a call with no user pass (EntityLib.personCall); ask it
+// from post#AcctgTrans's own actions.
+function requirePersonPost(acctgTransId) {
+    if (!lib.lib.personCall()) return
+    const tx = one(T, {acctgTransId})
+    if (!tx) return
+    const manual = !!tx.reverseOfAcctgTransId || !sourceFields.some(field => tx[field])
+    const need = manual || lib.access().capabilities.glPost ? "glPost" : "admin"
+    lib.record({kind: "journals", recordId: acctgTransId, organizationPartyId: tx.organizationPartyId}, need)
+}
 function completed(acctgTransId) {
     const tx = one(T, {acctgTransId})
     if (!tx || preference(tx.organizationPartyId).postingGuardEnabled !== "Y" || tx.isPosted !== "Y") return
@@ -552,6 +566,7 @@ function completed(acctgTransId) {
     refuseLocked,
     check,
     requirePostedEdit,
+    requirePersonPost,
     completed,
     fiscal,
     scopes,
