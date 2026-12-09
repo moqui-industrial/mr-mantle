@@ -179,6 +179,43 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(out)</script>
         </actions>
     </service>
+    <service verb="submit" noun="ExpenseInvoice" allow-remote="false">
+        <description>A person's own expense invoice submitted or cancelled (Marble's My Account, MR-Upgrade D5): an expense claim
+            (an invoice with an ExpenseClaim) through submit#Claim, or decide#Claim with cancel, whose rules apply; a project expense
+            invoice of no claim (create#ProjectExpenseInvoice without expenseClaim, a contractor's) by the person it is from while it
+            is a draft (Incoming): submit to Received with a total above zero (TOTAL_REQUIRED), cancel to Cancelled. A user's own
+            draft needs no PAYABLE_EDIT (request#PayableApproval's), which a claimant does not hold; finance takes it from Received.
+            Refuses another's invoice (RECORD_UNAVAILABLE) and one no longer a draft (INVOICE_LOCKED).</description>
+        <in-parameters>
+            <parameter name="invoiceId" required="true"/>
+            <parameter name="action" default-value="submit"><description>submit or cancel</description></parameter>
+        </in-parameters>
+        <out-parameters><parameter name="statusId"/></out-parameters>
+        <actions><script><![CDATA[
+            const L = (text) => ec.l10n.localize(text)
+            if (!['submit', 'cancel'].includes(action)) { ec.message.addError(L('ACTION_INVALID: Submit or cancel')); return }
+            const invoice = ec.entity.find('mantle.account.invoice.Invoice').condition('invoiceId', invoiceId).disableAuthz().one()
+            const me = ec.user.userAccount?.partyId || null
+            const isClaim = !!invoice && ec.entity.find('mantle.humanres.expense.ExpenseClaim').condition('invoiceId', invoiceId).disableAuthz().count() > 0
+            if (isClaim) {
+                if (action === 'submit') ec.service.sync().name('mantle.humanres.ExpenseServices.submit#Claim').parameters({invoiceId}).call()
+                else ec.service.sync().name('mantle.humanres.ExpenseServices.decide#Claim').parameters({invoiceId, decision: 'cancel'}).call()
+                statusId = ec.entity.find('mantle.account.invoice.Invoice').condition('invoiceId', invoiceId).disableAuthz().one()?.statusId
+                return
+            }
+            if (!invoice || !me || invoice.fromPartyId !== me) {
+                ec.message.addError(ec.resource.expand(L('RECORD_UNAVAILABLE: Invoice ${invoiceId} is not available'), '', {invoiceId})); return }
+            if (invoice.statusId !== 'InvoiceIncoming') {
+                ec.message.addError(ec.resource.expand(L('INVOICE_LOCKED: Invoice ${invoiceId} is no longer a draft'), '', {invoiceId})); return }
+            if (action === 'submit') {
+                const total = ec.service.sync().name('mantle.account.InvoiceServices.get#InvoiceTotal').parameters({invoiceId}).call()?.invoiceTotal
+                if (total == null || toDecimal(total).compare(toDecimal(0)) <= 0) { ec.message.addError(L('TOTAL_REQUIRED: Add the expenses before you submit the invoice')); return }
+            }
+            statusId = action === 'submit' ? 'InvoiceReceived' : 'InvoiceCancelled'
+            ec.service.sync().name('update#mantle.account.invoice.Invoice').parameters({invoiceId, statusId}).disableAuthz().call()
+        ]]></script></actions>
+    </service>
+
     <service verb="submit" noun="Claim" allow-remote="false">
         <description>A draft (or returned) claim sent for business approval by the claimant or a holder of PEOPLE_EXPENSE_MANAGE: it has lines
             (LINES_REQUIRED), none waiting for review (LINES_TO_REVIEW), each with an amount (AMOUNT_INVALID); its invoice is received
