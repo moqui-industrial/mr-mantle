@@ -560,10 +560,17 @@ feature("the payroll periods and tax classification are saved with the preferenc
             changeReason: "Spec payroll and tax",
             lastUpdatedStamp: before.lastUpdatedStamp
         })
+        const wrongType = refused("store#Preferences", {
+            organizationPartyId: org,
+            settings: {taxFormEnumId: "TxcCCorp", hourlyTimePeriodTypeId: "FiscalMonth"},
+            changeReason: "Spec wrong types",
+            lastUpdatedStamp: one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org}).lastUpdatedStamp
+        })
         login("john.doe")
-        return {saved, after: one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org})}
+        return {saved, wrongType, after: one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org})}
     },
-    then({saved, after}) {
+    then({saved, wrongType, after}) {
+        wrongType.includes("PREFERENCE_VALUE_INVALID")
         after.hourlyTimePeriodTypeId == "PayrollWeek"
         after.taxFormEnumId == "TxfUsIrs1065"
         saved.settings.taxFormEnumId == "TxfUsIrs1065"

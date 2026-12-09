@@ -201,15 +201,47 @@ feature("update#Budget changes the header with the revision it was read at; an a
             description: "A reader's name",
             lastUpdatedStamp: current.lastUpdatedStamp
         })
+        // a draft moves to another period of the organization, unless it has amounts on its period's months
         login(users.gl)
-        return {stale, moved, reader, budget: one("mantle.other.budget.Budget", {budgetId})}
+        const quarterId = rows("mantle.party.time.TimePeriod", {partyId: org, timePeriodTypeId: "FiscalQuarter"})[0].timePeriodId
+        const plainId = budgets("create#Budget", {timePeriodId: yearId, description: "Movable draft"}).budgetId
+        budgets("update#Budget", {
+            budgetId: plainId,
+            timePeriodId: quarterId,
+            lastUpdatedStamp: one("mantle.other.budget.Budget", {budgetId: plainId}).lastUpdatedStamp
+        })
+        const spreadId = budgets("create#Budget", {timePeriodId: yearId, subTimePeriodTypeId: "FiscalMonth"}).budgetId
+        budgets("store#BudgetItemsSubPeriods", {budgetId: spreadId, glAccountId: controlAccount, amountMain: 120})
+        const spreadMove = refused("mantle.other.BudgetServices.update#Budget", {
+            budgetId: spreadId,
+            timePeriodId: quarterId,
+            lastUpdatedStamp: one("mantle.other.budget.Budget", {budgetId: spreadId}).lastUpdatedStamp
+        })
+        const badType = refused("mantle.other.BudgetServices.update#Budget", {
+            budgetId: plainId,
+            budgetTypeEnumId: "PtyOrganization",
+            lastUpdatedStamp: one("mantle.other.budget.Budget", {budgetId: plainId}).lastUpdatedStamp
+        })
+        return {
+            stale,
+            moved,
+            reader,
+            spreadMove,
+            badType,
+            budget: one("mantle.other.budget.Budget", {budgetId}),
+            plain: one("mantle.other.budget.Budget", {budgetId: plainId}),
+            quarterId
+        }
     },
-    then({stale, moved, reader, budget}) {
+    then({stale, moved, reader, spreadMove, badType, budget, plain, quarterId}) {
         stale.includes("STALE_REVISION")
         moved.includes("STATE_TRANSITION_INVALID")
         reader.includes("PERMISSION_DENIED")
         budget.description == "Operating budget, renamed"
         budget.timePeriodId == yearId
+        plain.timePeriodId == quarterId
+        spreadMove.includes("SUB_PERIOD_ITEMS")
+        badType.includes("BUDGET_TYPE_INVALID")
     }
 })
 
@@ -817,6 +849,11 @@ feature("budget writers need BUDGET_EDIT in the budget's organization, and the c
             glAccountId: controlAccount,
             amount: 5
         })
+        const foreignHeader = refused("mantle.other.BudgetServices.update#Budget", {
+            budgetId: otherBudgetId,
+            description: "Another organization's",
+            lastUpdatedStamp: one("mantle.other.budget.Budget", {budgetId: otherBudgetId}).lastUpdatedStamp
+        })
         // an item written around revise#Budget (as an entity write) does not reach the control
         login("john.doe")
         const item = rows("mantle.other.budget.BudgetItem", {budgetId, glAccountId: controlAccount})[0]
@@ -825,11 +862,12 @@ feature("budget writers need BUDGET_EDIT in the budget's organization, and the c
         const preview = budgets("check#Budget", {organizationPartyId: org, glAccountId: controlAccount, amount: 1}).checkList[0]
         login("john.doe")
         svc("update#mantle.other.budget.BudgetItem", {budgetId, budgetItemSeqId: item.budgetItemSeqId, amount: item.amount})
-        return {readerCreate, foreignItem, preview}
+        return {readerCreate, foreignItem, foreignHeader, preview}
     },
-    then({readerCreate, foreignItem, preview}) {
+    then({readerCreate, foreignItem, foreignHeader, preview}) {
         readerCreate.includes("PERMISSION_DENIED")
         foreignItem.includes("ORGANIZATION_DENIED")
+        foreignHeader.includes("ORGANIZATION_DENIED")
         n(preview.budgetAmount) == 1000
     }
 })

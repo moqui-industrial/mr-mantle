@@ -512,8 +512,9 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="update" noun="Budget" allow-remote="false">
         <description>Change a budget's description, comments and type, and a draft's period to another of its organization.
-            Refuses a closed or cancelled budget, a stale revision (lastUpdatedStamp), a period of another organization and
-            a period change of a budget that is not a draft. Needs BUDGET_EDIT in the budget's organization.</description>
+            Refuses a closed or cancelled budget, a stale revision (lastUpdatedStamp), a type that is not a BudgetType, a
+            period of another organization, a period change of a budget that is not a draft and one of a budget with amounts
+            on its period's sub periods (SUB_PERIOD_ITEMS). Needs BUDGET_EDIT in the budget's organization.</description>
         <in-parameters>
             <parameter name="budgetId" required="true"/>
             <parameter name="description"/>
