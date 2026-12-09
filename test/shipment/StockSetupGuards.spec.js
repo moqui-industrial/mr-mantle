@@ -4,7 +4,7 @@
 // keeps its code, gross weight and capacity. Spec-local organizations, facilities and users.
 // Run: ./moq test mr-mantle --spec StockSetupGuards
 const settle = () => ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
-let f, other, loader, plain, otherLoader, editor
+let f, other, loader, plain, otherLoader, editor, mover
 const one = (entity, key) => settle().lib.one(entity, key)
 spec({
     setupSpec() {
@@ -23,6 +23,7 @@ spec({
         plain = settle().user(f, "PLAIN", ["SHIPMENT_PICK"])
         otherLoader = settle().user(other, "LOAD", ["SHIPMENT_LOAD_EDIT"])
         editor = settle().user(f, "EDIT", ["FACILITY_EDIT", "SHIPPING_CARRIER_EDIT"])
+        mover = settle().user(f, "MOVE", ["STOCK_MOVE"])
     },
     setup() {
         ec.artifactExecution.disableAuthz()
@@ -114,5 +115,66 @@ feature("a location, a box type and a carrier's method change at the version the
         staleBox.includes("STALE_REVISION") && staleMethod.includes("STALE_REVISION")
         box.description == "Spec carton large" && box.pseudoId == "SPEC-CARTON" && box.gatewayBoxId == "spec_box"
         box.defaultGrossWeight == 2 && box.boxCapacity == 10
+    }
+})
+
+feature("a product's quantity over two assets moves once when the request is sent twice (move#ProductStock)", {
+    when() {
+        const call = settle().call
+        for (const locationSeqId of ["SSG-P1", "SSG-B1"])
+            call("create#mantle.facility.FacilityLocation", {
+                facilityId: "SPEC_SSG_WH",
+                locationSeqId,
+                locationTypeEnumId: "FltPick"
+            })
+        call("create#mantle.product.Product", {
+            productId: "SPEC_SSG_MV",
+            productName: "Spec move",
+            productTypeEnumId: "PtAsset",
+            assetTypeEnumId: "AstTpInventory",
+            amountUomId: "OTH_ea",
+            ownerPartyId: f.org
+        })
+        for (const [assetId, quantity] of [
+            ["SPEC_SSG_MV1", 3],
+            ["SPEC_SSG_MV2", 2]
+        ])
+            call("create#mantle.product.asset.Asset", {
+                assetId,
+                assetTypeEnumId: "AstTpInventory",
+                statusId: "AstAvailable",
+                productId: "SPEC_SSG_MV",
+                ownerPartyId: f.org,
+                facilityId: "SPEC_SSG_WH",
+                locationSeqId: "SSG-P1",
+                hasQuantity: "Y",
+                quantityOnHandTotal: quantity,
+                availableToPromiseTotal: quantity
+            })
+        const move = {
+            operationKey: "spec-ssg-move",
+            facilityId: "SPEC_SSG_WH",
+            productId: "SPEC_SSG_MV",
+            quantity: 4,
+            fromLocationSeqId: "SSG-P1",
+            toLocationSeqId: "SSG-B1"
+        }
+        const M = "mantle.shipment.WarehouseTaskServices.move#ProductStock"
+        login(plain)
+        const refused = settle().rejected(M, move)
+        login(mover)
+        const first = settle().call(M, move)
+        const again = settle().call(M, move)
+        login("john.doe")
+        const at = locationSeqId =>
+            settle()
+                .lib.rows("mantle.product.asset.Asset", {productId: "SPEC_SSG_MV", locationSeqId})
+                .reduce((sum, row) => sum + toDecimal(row.quantityOnHandTotal ?? 0).toNumber(), 0)
+        return {refused, first, again, moved: at("SSG-B1"), left: at("SSG-P1")}
+    },
+    then({refused, first, again, moved, left}) {
+        refused.includes("PERMISSION_DENIED")
+        first.movedCount == 2 && again.alreadyApplied == true
+        moved == 4 && left == 1
     }
 })
