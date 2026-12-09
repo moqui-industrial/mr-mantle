@@ -169,7 +169,30 @@ feature(
             const selfApproval = settle().rejected(I + "approve#Payable", approve("spec-mgd-ic-4"))
             login(buyApprover)
             const approved = settle().call(I + "approve#Payable", approve("spec-mgd-ic-5"))
+            // the buyer's side reads its own approval, the seller's side the seller's
+            const buyerView = settle().call(I + "get#InvoiceFinanceDetail", {invoiceId, organizationPartyId: buyer.org}).invoice
             login("john.doe")
+            const sellerView = settle().call(I + "get#InvoiceFinanceDetail", {invoiceId, organizationPartyId: f.org}).invoice
+            // where the buying organization allows self-approval, its drafter approves and it is recorded as self-approved
+            const own = intercompanyInvoice(buyer.org, {draftedByUserId: buySelf})
+            const allowSelf = flag =>
+                settle().call("update#mantle.ledger.config.PartyAcctgPreference", {
+                    organizationPartyId: buyer.org,
+                    allowAccountingSelfApproval: flag
+                })
+            allowSelf("Y")
+            login(buySelf)
+            let selfApproved
+            try {
+                selfApproved = settle().call(I + "approve#Payable", {
+                    invoiceId: own,
+                    organizationPartyId: buyer.org,
+                    lastUpdatedStamp: row(own).lastUpdatedStamp
+                })
+            } finally {
+                login("john.doe")
+                allowSelf("N")
+            }
             // an organization with no accounting setup: its side was not posted when the seller issued it
             const unposted = intercompanyInvoice(outsiderOrg)
             login(outsider)
@@ -195,10 +218,29 @@ feature(
                 approved,
                 notPosted,
                 invoice: row(invoiceId),
-                audit
+                audit,
+                buyerView,
+                sellerView,
+                selfApproved,
+                ownRow: row(own)
             }
         },
-        then({can, sellerClerk, thirdOrg, noApprove, noReceive, selfApproval, approved, notPosted, invoice, audit}) {
+        then({
+            can,
+            sellerClerk,
+            thirdOrg,
+            noApprove,
+            noReceive,
+            selfApproval,
+            approved,
+            notPosted,
+            invoice,
+            audit,
+            buyerView,
+            sellerView,
+            selfApproved,
+            ownRow
+        }) {
             can.intercompanyBill == true && can.canApprove == true && can.canReceive == false
             sellerClerk.includes("ORGANIZATION_DENIED")
             thirdOrg.includes("ORGANIZATION_DENIED")
@@ -207,6 +249,10 @@ feature(
             selfApproval.includes("SELF_APPROVAL_DENIED")
             approved.statusId == "InvoiceApproved" && invoice.statusId == "InvoiceApproved"
             invoice.approvedByUserId == f.users.approve && invoice.isSelfApproved == null
+            invoice.payableApprovedByUserId == buyApprover && invoice.payableIsSelfApproved == "N"
+            approved.isSelfApproved == "N"
+            buyerView.approvedByUserId == buyApprover && sellerView.approvedByUserId == f.users.approve
+            selfApproved.isSelfApproved == "Y" && ownRow.payableIsSelfApproved == "Y" && ownRow.payableApprovedByUserId == buySelf
             audit.some(log => log.changedByUserId == buyApprover)
             notPosted.includes("INTERCOMPANY_NOT_POSTED")
         }
@@ -263,6 +309,26 @@ feature("the legacy invoice edits check the side's permission and organization, 
             lastUpdatedStamp: postedItem.lastUpdatedStamp
         })
         const postedAdd = settle().rejected(I + "create#InvoiceItem", Object.assign({invoiceId: posted}, newLine))
+        // an issued invoice's line and an unlinked credit of it: another organization's clerk and a non-holder refused
+        const issued = settle().invoice(f, "40")
+        const issuedLine = settle().lib.rows("mantle.account.invoice.InvoiceItem", {invoiceId: issued})[0]
+        const closedEdit = user => {
+            login(user)
+            return settle().rejected(I + "update#InvoiceItemClosed", {
+                invoiceId: issued,
+                invoiceItemSeqId: issuedLine.invoiceItemSeqId,
+                description: "Renamed"
+            })
+        }
+        const closedOtherOrg = closedEdit(buyer.users.ar)
+        const closedHolder = closedEdit(f.users.ar)
+        const credit = user => {
+            login(user)
+            return settle().rejected(I + "create#InvoiceCreditMemo", {originalInvoiceId: issued, amount: "5"})
+        }
+        const creditOtherOrg = credit(buyer.users.ar)
+        const creditNonHolder = credit(f.users.read)
+        login(f.users.ar)
         const basic = settle().call(I + "get#InvoiceBasicInfo", {invoiceId: posted, activeOrgId: f.org})
         login("john.doe")
         return {
@@ -271,6 +337,10 @@ feature("the legacy invoice edits check the side's permission and organization, 
             holder,
             postedLine,
             postedAdd,
+            closedOtherOrg,
+            closedHolder,
+            creditOtherOrg,
+            creditNonHolder,
             editable: basic.invoiceEditable,
             after: row(draft.invoiceId),
             addNonHolder,
@@ -288,6 +358,10 @@ feature("the legacy invoice edits check the side's permission and organization, 
         holder,
         postedLine,
         postedAdd,
+        closedOtherOrg,
+        closedHolder,
+        creditOtherOrg,
+        creditNonHolder,
         editable,
         after,
         addNonHolder,
@@ -302,6 +376,8 @@ feature("the legacy invoice edits check the side's permission and organization, 
         removeNonHolder.includes("PERMISSION_DENIED") && removeOtherOrg.includes("ORGANIZATION_DENIED") && removed == ""
         lineLeft.length == 0
         postedAdd.includes("INVOICE_POSTED")
+        closedOtherOrg.includes("ORGANIZATION_DENIED") && closedHolder == ""
+        creditOtherOrg.includes("ORGANIZATION_DENIED") && creditNonHolder.includes("PERMISSION_DENIED")
         nonHolder.includes("PERMISSION_DENIED")
         otherOrg.includes("ORGANIZATION_DENIED")
         holder == "" && after.description == "Edited"

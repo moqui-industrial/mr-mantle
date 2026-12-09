@@ -20,9 +20,16 @@ const stateActions = {
 // customer), once its seller has issued it (Finalized or Sent). Its postings for both organizations are made when the seller
 // issues it, so the buyer approves it straight from there (the InvoicePayable flow's Approve) and the approval posts nothing
 // more; it is never received, which would put an issued, posted invoice back in a draft status and clear the seller's due
-// schedule. The one Invoice row keeps the seller's approval fields: the buyer's approval is the status change's audit record
-// (statusId is audit-logged: who, when and the reason), not the approval fields.
+// schedule. The one Invoice row keeps the seller's approval fields (approvedByUserId, approvedDate, isSelfApproved); the
+// buyer's approval has its own (payableApprovedByUserId, payableApprovedDate, payableIsSelfApproved), which a read of the
+// payable side shows as its approval (scope).
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+// The payable side of an invoice between two internal organizations, whatever its status: its approval is the
+// payable approval fields.
+function payableSide(found) {
+    const record = found.record
+    return !found.receivable && record.toPartyId === found.organizationPartyId && isInternal(record.fromPartyId)
+}
 function intercompanyBill(found) {
     const record = found.record
     return (
@@ -37,7 +44,8 @@ function livePosting(invoiceId, organizationPartyId = null) {
     const conditions = Object.assign({invoiceId, isPosted: "Y"}, organizationPartyId ? {organizationPartyId} : {})
     return rows(T, conditions).some(row => !row.reverseOfAcctgTransId && !row.reversedByAcctgTransId)
 }
-// The legacy edit services (update#Invoice, update#InvoiceClosed, update#InvoiceItem, create# and delete#InvoiceItem) as a
+// The legacy edit services (update#Invoice, update#InvoiceClosed, update#InvoiceItem, update#InvoiceItemClosed,
+// update#InvoiceItemAdjustment, create# and delete#InvoiceItem, an unlinked create#InvoiceCreditMemo's original) as a
 // person calls them (a screen, REST): the side's edit permission in an organization the user works in (lib.writeInvoice,
 // as store#InvoiceDraft* check), and, unless closed (update#InvoiceClosed's fields, an issued invoice's line), a draft with
 // no posting that stands. A call from another Mantle service is that service's to check, as PostingGuard.requirePostedEdit
@@ -111,8 +119,16 @@ function scope(p) {
     }
     const names = lib.partyNames([record.fromPartyId, record.toPartyId])
     const status = one("moqui.basic.StatusItem", {statusId: record.statusId})
+    // the payable side of an intercompany invoice shows its own approval, not its seller's
+    const shown = payableSide(found)
+        ? Object.assign(lib.map(record), {
+              approvedByUserId: record.payableApprovedByUserId || null,
+              approvedDate: record.payableApprovedDate || null,
+              isSelfApproved: record.payableIsSelfApproved || null
+          })
+        : record
     const result = {
-        invoice: Object.assign(lib.invoiceDisplay(record), {
+        invoice: Object.assign(lib.invoiceDisplay(shown), {
             fromName: names[record.fromPartyId] || "",
             toName: names[record.toPartyId] || "",
             statusDescription: status?.description || record.statusId
@@ -336,6 +352,12 @@ function issue(scope, p, preference, action) {
         lib.requirePermission("INVOICE_APPROVE")
         const refusal = selfApprovalRefusal(record, preference)
         if (refusal) denied("SELF_APPROVAL_DENIED", refusal)
+        call("update#" + I, {
+            invoiceId: record.invoiceId,
+            payableApprovedByUserId: ec.user.userId,
+            payableApprovedDate: ec.user.nowTimestamp,
+            payableIsSelfApproved: changedByCurrentUser(record) ? "Y" : "N"
+        })
         return "InvoiceApproved"
     }
     if (!draftStatuses.includes(record.statusId)) denied("STATE_TRANSITION_INVALID", "This invoice cannot be finalized now")
@@ -412,7 +434,6 @@ function changeState(p) {
     call("update#" + I, {
         invoiceId: record.invoiceId,
         statusId: target,
-        // an intercompany bill's approval is this audit record of its status, the seller's approval fields kept
         statusId_changeReason:
             p.changeReason ||
             (target === "InvoiceApproved" && intercompanyBill(scope)
