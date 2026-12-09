@@ -291,14 +291,15 @@ function setCategory(p) {
 // else all of the user's; every organization for a system administrator) or shared (_NA_), never hidden, an internal
 // organization or another user's private contact. A search before a create, so it needs the create's authority.
 const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
-function supplierOwners(organizationPartyId) {
-    if (!blank(organizationPartyId)) return [workflowLib.organization(organizationPartyId, "SUPPLIER_PROFILE_EDIT", false)]
-    if (!access.has("SUPPLIER_PROFILE_EDIT")) denied("PERMISSION_DENIED", "SUPPLIER_PROFILE_EDIT authority is required")
+function supplierOwners(organizationPartyId, permission = "SUPPLIER_PROFILE_EDIT") {
+    if (!blank(organizationPartyId)) return [workflowLib.organization(organizationPartyId, permission, false)]
+    if (!access.has(permission)) denied("PERMISSION_DENIED", permission + " authority is required")
     return facilityScope.requestScope().organizationPartyIds
 }
-function supplierFind(owners) {
+function supplierFind(owners, roleTypeIds = ["Supplier"]) {
     const factory = ec.entity.conditionFactory
-    let query = find("mantle.party.PartyDetailAndRole", {roleTypeId: "Supplier"})
+    let query = find("mantle.party.PartyDetailAndRole")
+        .condition("roleTypeId", "in", roleTypeIds)
         .condition(
             factory.makeCondition(
                 [factory.makeCondition("disabled", "is-null", null), factory.makeCondition("disabled", "equals", "N")],
@@ -335,8 +336,12 @@ function emailOf(partyId) {
     }
     return ""
 }
+// The parties a new one may duplicate: suppliers (find#SupplierDuplicates, SUPPLIER_PROFILE_EDIT), or with customers set
+// customers and sales accounts (find#CustomerDuplicates, SALES_ACCOUNT_EDIT), by the same matches and scope.
 function duplicates(p) {
-    const owners = supplierOwners(p.organizationPartyId)
+    const roleTypeIds = p.customers ? ["Customer", "Account"] : ["Supplier"]
+    const owners = supplierOwners(p.organizationPartyId, p.customers ? "SALES_ACCOUNT_EDIT" : "SUPPLIER_PROFILE_EDIT")
+    const supplierFindOf = owners => supplierFind(owners, roleTypeIds)
     const factory = ec.entity.conditionFactory
     const internal = partyId => !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
     const conditions = []
@@ -355,7 +360,7 @@ function duplicates(p) {
     if (!blank(p.externalId)) conditions.push(factory.makeCondition("externalId", "equals", String(p.externalId).trim()))
     const found = new Set()
     if (conditions.length)
-        for (const row of supplierFind(owners)
+        for (const row of supplierFindOf(owners)
             .condition(factory.makeCondition(conditions, "or"))
             .selectField("partyId")
             .distinct(true)
@@ -379,7 +384,7 @@ function duplicates(p) {
               )
             : []
         if (partyIds.length)
-            for (const row of supplierFind(owners)
+            for (const row of supplierFindOf(owners)
                 .condition("partyId", "in", partyIds)
                 .selectField("partyId")
                 .distinct(true)

@@ -1322,6 +1322,69 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <service verb="remove" noun="PartyRole" allow-remote="false">
+        <description>Remove a role of a party the user reads (PartyNotes.js: not another user's private contact, owned by one of
+            the user's organizations or shared), by a holder of the edit permission of its kind: a customer's or sales account's
+            (SALES_ACCOUNT_EDIT), a supplier's or vendor's (SUPPLIER_PROFILE_EDIT), another (CONTACT_ADMIN). An internal
+            organization's roles are a system administrator's (ROLE_PROTECTED); another party answers PARTY_UNAVAILABLE, a role
+            it does not have PARTY_ROLE_UNAVAILABLE.</description>
+        <in-parameters><parameter name="partyId" required="true"/><parameter name="roleTypeId" required="true"/></in-parameters>
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('removeRole', context)</script>
+        </actions>
+    </service>
+    <service verb="create" noun="PartyNote" allow-remote="false">
+        <description>A note on a party the user reads (as remove#PartyRole reads it; PARTY_UNAVAILABLE otherwise), as the user
+            and at the call's time (a note in the same millisecond takes the next one). Refuses an empty note
+            (NOTE_REQUIRED).</description>
+        <in-parameters><parameter name="partyId" required="true"/><parameter name="noteText"/></in-parameters>
+        <out-parameters><parameter name="noteDate" type="Timestamp"/></out-parameters>
+        <actions>
+            <set field="noteDate" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('createNote', context).noteDate"/>
+        </actions>
+    </service>
+    <service verb="update" noun="PartyNote" allow-remote="false">
+        <description>Change a party's note: by its author or a holder of RECORD_NOTE_ADMIN, on a party the user reads
+            (NOTE_UNAVAILABLE for another's note or a missing one). Refuses an empty note (NOTE_REQUIRED).</description>
+        <in-parameters>
+            <parameter name="partyId" required="true"/><parameter name="noteDate" required="true"/><parameter name="noteText"/>
+        </in-parameters>
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('updateNote', context)</script>
+        </actions>
+    </service>
+    <service verb="delete" noun="PartyNote" allow-remote="false">
+        <description>Remove a party's note: by its author or a holder of RECORD_NOTE_ADMIN, as update#PartyNote.</description>
+        <in-parameters><parameter name="partyId" required="true"/><parameter name="noteDate" required="true"/></in-parameters>
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('deleteNote', context)</script>
+        </actions>
+    </service>
+    <service verb="find" noun="CustomerDuplicates" allow-remote="false">
+        <description>The customers and sales accounts a new customer may duplicate, which a caller of a customer create shows
+            first (as find#SupplierDuplicates for suppliers, SupplierProfile.js duplicates): by its organization name, or its
+            person's first and last name, ignoring case, its external ID or its email; at most ten; among the customers of the
+            organization given, else of the user's organizations, and the shared ones; never a hidden one, an internal
+            organization or another user's private contact. Requires SALES_ACCOUNT_EDIT (PERMISSION_DENIED), and the
+            organization when given (ORGANIZATION_DENIED).</description>
+        <in-parameters>
+            <parameter name="organizationPartyId"/>
+            <parameter name="organizationName"/>
+            <parameter name="firstName"/>
+            <parameter name="lastName"/>
+            <parameter name="externalId"/>
+            <parameter name="emailAddress"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="duplicateRows" type="List"><description>partyId, pseudoId, supplierName (the party's name) and
+                emailText of each</description></parameter>
+        </out-parameters>
+        <actions>
+            <set field="duplicateRows" from="ec.resource.script('component://mr-mantle/service/mantle/party/SupplierProfile.js')
+                    .execute('duplicates', Object.assign({}, context, {customers:true})).duplicateRows"/>
+        </actions>
+    </service>
+
     <service verb="set" noun="PartyClassification">
         <in-parameters>
             <parameter name="partyId" required="true"/>
