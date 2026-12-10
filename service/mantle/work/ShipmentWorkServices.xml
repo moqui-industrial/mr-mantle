@@ -534,11 +534,13 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="change" noun="ShipmentLoadStatus" allow-remote="false">
         <description>A picklist's status along the WorkEffort status flow (STATUS_FLOW), with check#ShipmentLoadStatusChange
             for its shipments, at the load's lastUpdatedStamp the caller read (required; STALE_REVISION). Requires
-            SHIPMENT_LOAD_EDIT; refuses a load outside the user's facilities (RECORD_UNAVAILABLE).</description>
+            SHIPMENT_LOAD_EDIT; refuses a load outside the user's facilities (RECORD_UNAVAILABLE). A reason, when given, is kept
+            with the audited status.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="statusId" required="true"/>
             <parameter name="lastUpdatedStamp" type="Timestamp" required="true"/>
+            <parameter name="reason"><description>Why, kept with the audited status (WorkEffort.statusId)</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="statusId"/></out-parameters>
         <actions>

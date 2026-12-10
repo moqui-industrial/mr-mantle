@@ -33,7 +33,7 @@ function scopedReturn(returnId) {
     const organizationPartyId = customerReturn ? header.vendorPartyId : header.customerPartyId
     // the organization first, so a user without the permission learns nothing of another organization's return
     if (!isInternal(organizationPartyId) || !facilityScope.owns(facilityScope.scope(), organizationPartyId)) unavailable()
-    const permissions = customerReturn ? ["RETURN_AUTHORIZE", "SUPPORT_CASE_EDIT"] : ["RETURN_AUTHORIZE"]
+    const permissions = customerReturn ? ["RETURN_AUTHORIZE", "SUPPORT_CASE_EDIT"] : ["SUPPLIER_RETURN_AUTHORIZE"]
     if (!permissions.some(permission => access.has(permission)))
         denied("PERMISSION_DENIED", permissions.join(" or ") + " is required")
     return {
@@ -83,10 +83,115 @@ function update(p) {
     return {changed: true, lastUpdatedStamp: one(HEADER, {returnId: header.returnId}).lastUpdatedStamp}
 }
 
+// create#ReturnFromOrder's check for a person's call (a screen, REST, an app's service; EntityLib.personCall), by the part's
+// side. A customer return (its vendor internal, its customer not) passes for:
+// - the customer returning its own order (the legacy self-service request, ReturnToResponseBasicFlow);
+// - a holder of ReturnPolicies.js's customer return permissions (SUPPORT_CASE_EDIT or RETURN_AUTHORIZE) with the vendor one
+//   of the user's organizations;
+// - a receiver (STOCK_RECEIVE) of the receiving facility (the call's, else the part's), a facility of the user's
+//   organizations that the part shipped from or the vendor owns: BOSS Warehouse's New Return.
+// A supplier return (its customer internal, its vendor not), or a part between two internal organizations, takes
+// SUPPLIER_RETURN_AUTHORIZE, as authorize#SupplierReturn does, and its customer (else its vendor) as one of the user's organizations.
+// A part not found, another customer's order and another organization's are refused alike (RECORD_UNAVAILABLE). Mantle's
+// own callers beneath pass.
+function requirePersonFromOrder(orderId, orderPartSeqId, facilityId) {
+    if (!lib.personCall()) return
+    const part = blank(orderId) || blank(orderPartSeqId) ? null : one("mantle.order.OrderPart", {orderId, orderPartSeqId})
+    const unavailable = () =>
+        denied("RECORD_UNAVAILABLE", "Order part " + (orderId || "") + ":" + (orderPartSeqId || "") + " is not available")
+    if (!part) unavailable()
+    const vendorInternal = isInternal(part.vendorPartyId)
+    const customerInternal = isInternal(part.customerPartyId)
+    const customerSide = vendorInternal && !customerInternal
+    const userScope = facilityScope.scope()
+    if (customerSide) {
+        const userPartyId = ec.user.userAccount?.partyId || null
+        if (userPartyId && userPartyId === part.customerPartyId) return
+        const returnsHolder = ["SUPPORT_CASE_EDIT", "RETURN_AUTHORIZE"].some(permission => access.has(permission))
+        if (returnsHolder && facilityScope.owns(userScope, part.vendorPartyId)) return
+        if (access.has("STOCK_RECEIVE")) {
+            const receivingId = text(facilityId) || part.facilityId
+            const receiving = receivingId ? one("mantle.facility.Facility", {facilityId: receivingId}) : null
+            if (
+                receiving &&
+                facilityScope.owns(userScope, receiving.ownerPartyId) &&
+                (receiving.facilityId === part.facilityId || receiving.ownerPartyId === part.vendorPartyId)
+            )
+                return
+        }
+        if (!returnsHolder && !access.has("STOCK_RECEIVE"))
+            denied("PERMISSION_DENIED", "SUPPORT_CASE_EDIT, RETURN_AUTHORIZE or STOCK_RECEIVE is required")
+        unavailable()
+    }
+    if (!access.has("SUPPLIER_RETURN_AUTHORIZE")) denied("PERMISSION_DENIED", "SUPPLIER_RETURN_AUTHORIZE is required")
+    const organizationPartyId = customerInternal ? part.customerPartyId : part.vendorPartyId
+    if (!isInternal(organizationPartyId) || !facilityScope.owns(userScope, organizationPartyId)) unavailable()
+}
+
+// Whether the user authorizes returns of the return's side: RETURN_AUTHORIZE a customer return's (its vendor internal, its
+// customer not), SUPPLIER_RETURN_AUTHORIZE any other's (a supplier return, or one between internal organizations); the
+// legacy item services ask it of an item past Requested (ReturnServices.xml)
+function authorizes(returnHeader) {
+    const customerReturn = !!returnHeader && isInternal(returnHeader.vendorPartyId) && !isInternal(returnHeader.customerPartyId)
+    return access.has(customerReturn ? "RETURN_AUTHORIZE" : "SUPPLIER_RETURN_AUTHORIZE")
+}
+
+// The legacy status services' check for a person's call (request#Return, approve#Return, cancel#Return: a screen's or REST's),
+// by the return's side, with its organization one of the user's. A supplier return (or one between internal organizations,
+// as authorizes reads it) takes SUPPLIER_RETURN_AUTHORIZE in its customer organization; while open (Created or Requested)
+// its request and cancel also take PURCHASE_ORDER_EDIT, the buyer's (BOSS Purchasing's Cancel before authorization). A
+// customer return's cancel is cancel#CustomerReturn's (CUSTOMER_RETURN); its approve takes RETURN_AUTHORIZE in its vendor
+// organization; its request is its customer's own, or takes the entry permissions (SUPPORT_CASE_EDIT or RETURN_AUTHORIZE) in
+// the vendor organization, or a receiver's or quality disposer's (STOCK_RECEIVE, QUALITY_DISPOSE) in the return's facility of
+// the user's organizations (BOSS Warehouse's Submit). A missing return and another organization's are refused alike (RECORD_UNAVAILABLE). Mantle's own
+// callers beneath (authorize#Return, authorize#SupplierReturn, cancel#CustomerReturn) pass.
+function requirePersonStatus(returnId, action) {
+    if (!lib.personCall()) return
+    const header = blank(returnId) ? null : one(HEADER, {returnId})
+    const unavailable = () => denied("RECORD_UNAVAILABLE", "Return " + (returnId || "") + " is not available")
+    if (!header) unavailable()
+    const userScope = facilityScope.scope()
+    const has = permissions => permissions.some(permission => access.has(permission))
+    const require = permissions => {
+        if (!has(permissions)) denied("PERMISSION_DENIED", permissions.join(" or ") + " is required")
+    }
+    const customerReturn = isInternal(header.vendorPartyId) && !isInternal(header.customerPartyId)
+    const open = ["ReturnCreated", "ReturnRequested"].includes(header.statusId)
+    if (!customerReturn) {
+        require(
+            open && action !== "approve" ? ["SUPPLIER_RETURN_AUTHORIZE", "PURCHASE_ORDER_EDIT"] : ["SUPPLIER_RETURN_AUTHORIZE"]
+        )
+        const organizationPartyId = isInternal(header.customerPartyId) ? header.customerPartyId : header.vendorPartyId
+        if (!facilityScope.owns(userScope, organizationPartyId)) unavailable()
+        return
+    }
+    // the customer asking for its own return (the legacy self-service request, ReturnToResponseBasicFlow)
+    const userPartyId = ec.user.userAccount?.partyId || null
+    if (action === "request" && userPartyId && userPartyId === header.customerPartyId) return
+    if (action === "cancel")
+        denied("CUSTOMER_RETURN", "Return " + returnId + " is a customer return; cancel it through cancel#CustomerReturn")
+    if (action === "approve") {
+        require(["RETURN_AUTHORIZE"])
+        if (!facilityScope.owns(userScope, header.vendorPartyId)) unavailable()
+        return
+    }
+    if (has(["SUPPORT_CASE_EDIT", "RETURN_AUTHORIZE"]) && facilityScope.owns(userScope, header.vendorPartyId)) return
+    if (has(["STOCK_RECEIVE", "QUALITY_DISPOSE"])) {
+        const facility = header.facilityId ? one("mantle.facility.Facility", {facilityId: header.facilityId}) : null
+        if (facility && facilityScope.owns(userScope, facility.ownerPartyId)) return
+        unavailable()
+    }
+    require(["SUPPORT_CASE_EDIT", "RETURN_AUTHORIZE", "STOCK_RECEIVE", "QUALITY_DISPOSE"])
+    unavailable()
+}
+
 const operations = {update}
 ;({
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown return header operation " + op)
         return operations[op](parameters)
-    }
+    },
+    requirePersonFromOrder,
+    requirePersonStatus,
+    authorizes
 })

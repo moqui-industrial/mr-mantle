@@ -19,14 +19,14 @@ along with this software (see the LICENSE.md file). If not, see
     the content it sent. An organization with PartyAcctgPreference.orderConfirmationOnPlace Y has it stored when an order is
     placed (store#PlacedOrderConfirmation, OrderReturn.secas.xml); the flag is off by default, so Mantle's placement path is
     unchanged, and an order with none is rendered as of its placed time by the first store or resend (F55). A resend whose
-    send fails is cancelled (cancel#FailedConfirmationSend, entity/OrderConfirmation.eecas.xml). Each service requires SUPPORT_CASE_EDIT or ORDER_APPROVE and an
+    send fails is cancelled (cancel#FailedConfirmationSend, entity/OrderConfirmation.eecas.xml). Each service requires SUPPORT_CASE_EDIT, ORDER_APPROVE or SALES_ORDER_APPROVE and an
     order of the user's organizations. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="get" noun="OrderConfirmationPrint" allow-remote="false">
         <description>A placed sales order's confirmation as placed (HTML for html-print or a PDF): its lines as of the placed
             time from the audit log (product, quantity, unit price, required date), the customer, seller, reference and
-            ship-to, and the total. Stores nothing. Requires SUPPORT_CASE_EDIT or ORDER_APPROVE, and PRICE_VIEW, ACCOUNTING_VIEW or
-            ORDER_APPROVE for its amounts (PERMISSION_DENIED); refuses an order that is missing, not a sales order or not of the
+            ship-to, and the total. Stores nothing. Requires SUPPORT_CASE_EDIT, ORDER_APPROVE or SALES_ORDER_APPROVE, and PRICE_VIEW, ACCOUNTING_VIEW,
+            ORDER_APPROVE or SALES_ORDER_APPROVE for its amounts (PERMISSION_DENIED); refuses an order that is missing, not a sales order or not of the
             user's organizations (RECORD_UNAVAILABLE), one not placed (ORDER_NOT_PLACED), and one whose lines may have been
             deleted since it was placed (ORDER_CHANGED_SINCE_PLACED: a store order with a line created after placement, or a
             line number created again), which the audit log cannot rebuild.</description>

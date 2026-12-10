@@ -241,7 +241,9 @@ function changeStatus(p) {
     if (p.statusId === load.statusId) return {statusId: load.statusId}
     if (!one("moqui.basic.StatusFlowTransition", {statusFlowId: "Default", statusId: load.statusId, toStatusId: p.statusId}))
         denied("STATUS_FLOW", "Picklist " + load.workEffortId + " cannot go from " + load.statusId + " to " + p.statusId)
-    call("update#" + LOAD, {workEffortId: load.workEffortId, statusId: p.statusId})
+    const changes = {workEffortId: load.workEffortId, statusId: p.statusId}
+    if (!blank(p.reason)) changes.statusId_changeReason = String(p.reason).trim()
+    call("update#" + LOAD, changes)
     return {statusId: p.statusId}
 }
 // store#ShipmentLoad: a new manual load of a facility of the user's organizations, or an open load's name, dates and

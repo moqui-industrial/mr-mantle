@@ -272,7 +272,7 @@
         <mantle.party.PartyContent partyContentTypeEnumId="PcntPaymentSignaturePrimary"
                 contentLocation="component://webroot/screen/webroot/images/LincolnSignature.png"/>
 
-        <paymentMethods paymentMethodId="ZIRET_BA" paymentMethodTypeEnumId="PmtBankAccount"
+        <paymentMethods paymentMethodId="ZIRET_BA" paymentMethodTypeEnumId="PmtBankAccount" currencyUomId="USD"
                 ownerPartyId="ORG_ZIZI_RETAIL" fromDate="1265184000000" description="Demo Bank Account"
                 postalContactMechId="ORG_ZIZI_RTL_PA" telecomContactMechId="ORG_ZIZI_RTL_PT"
                 companyNameOnAccount="Ziziwork Retail">
@@ -411,7 +411,7 @@
                 firstNameOnAccount="JOE Q" lastNameOnAccount="PUBLIC" companyNameOnAccount="JOE'S DISTRIBUTING">
             <creditCard creditCardTypeEnumId="CctVisa" cardNumber="4111111111111111" expireDate="08/2020"/>
         </paymentMethods>
-        <paymentMethods paymentMethodId="JoeDistBa" paymentMethodTypeEnumId="PmtBankAccount"
+        <paymentMethods paymentMethodId="JoeDistBa" paymentMethodTypeEnumId="PmtBankAccount" currencyUomId="USD"
                 ownerPartyId="JoeDist" fromDate="1265184000000" description="ZBank Account 54321"
                 postalContactMechId="JoeDistAddr" telecomContactMechId="JoeDistTeln"
                 firstNameOnAccount="JOE Q" lastNameOnAccount="PUBLIC" companyNameOnAccount="JOE'S DISTRIBUTING">
@@ -440,7 +440,7 @@
     <mantle.party.contact.PartyContactMech partyId="ZiddlemanInc" contactMechId="ZiddlemanIncTeln"
             contactMechPurposeId="PhonePayment" fromDate="1265184000000"/>
 
-    <paymentMethods paymentMethodId="ZiddlemanInc_BA" paymentMethodTypeEnumId="PmtBankAccount"
+    <paymentMethods paymentMethodId="ZiddlemanInc_BA" paymentMethodTypeEnumId="PmtBankAccount" currencyUomId="USD"
             ownerPartyId="ZiddlemanInc" fromDate="1265184000000" description="Demo Ziddleman Bank Account"
             postalContactMechId="ZiddlemanIncAddr" telecomContactMechId="ZiddlemanIncTeln"
             companyNameOnAccount="Ziddleman &amp; Sons Suppliers">

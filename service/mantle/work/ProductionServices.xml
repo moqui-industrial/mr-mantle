@@ -770,7 +770,8 @@ along with this software (see the LICENSE.md file). If not, see
             quantities; a release refuses an operation template that is not published (TEMPLATE_UNAVAILABLE); unrelease and
             cancel count the run's inspections as facts. requestStaged (PRODUCTION_PLAN) asks the supervisors to approve a staged release
             of a short draft (ProductionStagedRelease); approveStaged (PRODUCTION_SUPERVISE) approves it at the next revision.
-            Refuses a run outside the user's organizations (RECORD_UNAVAILABLE), no revision (REVISION_REQUIRED) or a changed
+            Refuses a run outside the user's organizations (RECORD_UNAVAILABLE), a legacy run (no BOM and no run lines, made
+            by ManufacturingServices.create#ProductionRun: LEGACY_RUN, MR-Upgrade D6), no revision (REVISION_REQUIRED) or a changed
             one (REVISION_CHANGED), an action from another status (STATUS_INVALID, RUN_NOT_DRAFT), a generic transition such as
             In Planning to Complete (TRANSITION_INVALID), a missing reason (REASON_REQUIRED) or an inactive reason code
             (REASON_INVALID), and a user without the action's permission (PERMISSION_DENIED).</description>
@@ -808,7 +809,7 @@ along with this software (see the LICENSE.md file). If not, see
             transition#ProductionOrder in its own transaction under "operationKey/workEffortId", at the revision given for
             it in expectedRevisions or its current one, so a retry answers the runs already done. A result per run: outcome
             success, blocked (SHORTAGE, METHOD_CHANGED, RUN_HAS_FACTS, RUN_STARTED, or a completion's QUANTITIES_UNRECONCILED,
-            OUTPUT_HELD, LOSS_PENDING, MATERIAL_UNISSUED, OPERATION_OPEN) or failed, with its reason code
+            OUTPUT_HELD, LOSS_PENDING, MATERIAL_UNISSUED, OPERATION_OPEN) or failed (a legacy run among them: LEGACY_RUN), with its reason code
             and message; one failure does not stop the others. Requires PRODUCTION_PLAN or PRODUCTION_SUPERVISE; each run
             checks its action's own permission.</description>
         <in-parameters>
@@ -862,7 +863,8 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="store" noun="ProductionEquipment" allow-remote="false">
-        <description>Assign equipment to an open run, or end its assignment (design-manufacturing Overview Equipment): a
+        <description>Assign equipment to an open run, or end its assignment (design-manufacturing Overview Equipment); a
+            legacy run too, in its owner's organization or, with none, its facility's (MR-Upgrade D6): a
             WorkEffortAssetAssign row from the given or estimated start to the given or estimated due date, Assigned; end
             ends the current one now (a future one at its start). The revision counts up. Requires PRODUCTION_PLAN; refuses a
             run outside the user's organizations (RECORD_UNAVAILABLE), a run done or cancelled (RUN_CLOSED), a changed revision
@@ -891,7 +893,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="store" noun="ProductionParty" allow-remote="false">
         <description>The guarded assignment of a run's people (design-manufacturing Overview People): a supervisor (Manager)
-            or operator (Assignee) who is a person of the run's organization, through
+            or operator (Assignee) who is a person of the run's organization (a legacy run's with no owner: its facility's),
+            through
             mantle.work.WorkEffortServices.add#WorkEffortParty, or with remove their removal through remove#WorkEffortParty.
             An operator lacking a skill the run's operations require is assigned with a warning (the start checks it, P10).
             An assignment grants no stock, cost or release permission. The revision counts up. Requires PRODUCTION_PLAN or
@@ -915,8 +918,45 @@ along with this software (see the LICENSE.md file). If not, see
                     .execute('storeParty', context)"/>
         </actions>
     </service>
+    <service verb="update" noun="LegacyRun" allow-remote="false">
+        <description>A legacy run's own fields, for the legacy screens that keep it (MR-Upgrade D6): its name, description, dates,
+            estimated hours (each kept when given empty) and status along the WorkEffort status flow (STATUS_FLOW). Its facility, owner and BOM never change
+            here (FIELD_FIXED): they are its organization and its kind. Requires PRODUCTION_PLAN or PRODUCTION_SUPERVISE; refuses
+            a run outside the user's organizations (its owner's, or with none its facility's: RECORD_UNAVAILABLE) and a work order
+            (PRODUCTION_ORDER).</description>
+        <in-parameters>
+            <parameter name="workEffortId" required="true"/>
+            <parameter name="workEffortName"/>
+            <parameter name="description"/>
+            <parameter name="estimatedStartDate" type="Timestamp"/>
+            <parameter name="estimatedCompletionDate" type="Timestamp"/>
+            <parameter name="estimatedWorkDuration" type="BigDecimal"/>
+            <parameter name="statusId"/>
+            <parameter name="facilityId"><description>Refused when it differs from the run's</description></parameter>
+            <parameter name="ownerPartyId"><description>Refused when it differs from the run's</description></parameter>
+            <parameter name="productBomId"><description>Refused when given</description></parameter>
+        </in-parameters>
+        <out-parameters><parameter name="statusId"/></out-parameters>
+        <actions>
+            <set field="statusId" from="ec.resource.script('component://mr-mantle/service/mantle/work/ProductionOrders.js')
+                    .execute('updateLegacy', context).statusId"/>
+        </actions>
+    </service>
+    <service verb="get" noun="RunKind" allow-remote="false">
+        <description>Whether a production run is a legacy run (MR-Upgrade D6): made by ManufacturingServices.create#ProductionRun,
+            with no BOM and no run lines, so the work order lifecycle refuses it (LEGACY_RUN) and its own screens change it; a run
+            with a BOM or with lines (a subcontract's work order) is a work order. Null for a record that is not a production
+            run. Reads only, the one rule apps show the two kinds by.</description>
+        <in-parameters><parameter name="workEffortId" required="true"/></in-parameters>
+        <out-parameters><parameter name="legacyRun" type="Boolean"/></out-parameters>
+        <actions>
+            <set field="legacyRun" from="ec.resource.script('component://mr-mantle/service/mantle/work/ProductionOrders.js')
+                    .execute('kind', context).legacyRun"/>
+        </actions>
+    </service>
     <service verb="get" noun="ProductionResources" allow-remote="false">
-        <description>A run's equipment assignments and its supervisors and operators, current and ended, for Overview.
+        <description>A run's equipment assignments and its supervisors and operators, current and ended, for Overview; a
+            legacy run with no owner is scoped by its facility's organization.
             Requires PRODUCTION_VIEW; refuses a run outside the user's organizations (RECORD_UNAVAILABLE).</description>
         <in-parameters><parameter name="workEffortId" required="true"/></in-parameters>
         <out-parameters>
