@@ -503,3 +503,37 @@ feature("match#Contact gives the matched party's plain name and its id apart, an
         row.matchedPseudoId == match.matchedPseudoId
     },
 })
+
+feature("the duplicate scan, run as the job runs it (no user), checks a party flagged Y again and clears the flag when its duplicate is gone", {
+    when() {
+        at(9)
+        const vesper1 = person("Vesper", "Quorrindale", { roleTypeId: "Customer" })
+        const vesper2 = person("Vesper", "Quorrindale", { roleTypeId: "Customer" })
+        for (const partyId of [vesper1, vesper2])
+            call("mantle.party.ContactServices.create#EmailAddress", { partyId, emailAddress: "vesper@quorrindale.example", contactMechPurposeId: "EmailPrimary" })
+        duplicatesOf(vesper1)
+        const flagged = partyOf(vesper1).hasDuplicates
+        // the duplicate is gone (disabled, as a merge or delete leaves it); the flag stays Y, last checked two days ago
+        call("update#mantle.party.Party", { partyId: vesper2, disabled: "Y" })
+        call("update#mantle.party.Party", { partyId: vesper1, hasDuplicates: "Y", lastDupCheckDate: effectiveTime - 2 * dayMillis })
+        // as the job runs: no user, artifact authorization on (the scan's checks run async, find#PartyDuplicates calling the
+        // read-only find#PartyDuplicateMatches, anonymous-view)
+        ec.user.logoutUser()
+        const userDuringScan = ec.user.userId ?? null
+        ec.artifactExecution.enableAuthz()
+        try {
+            call("mantle.party.DuplicateServices.check#AllPartyDuplicates", {})
+        } finally {
+            ec.artifactExecution.disableAuthz()
+            login("john.doe")
+        }
+        const scanned = partyOf(vesper1)
+        return { flagged, userDuringScan, has: scanned.hasDuplicates, rechecked: scanned.lastDupCheckDate > effectiveTime - dayMillis }
+    },
+    then({ flagged, userDuringScan, has, rechecked }) {
+        flagged == "Y"
+        userDuringScan == null
+        has == "N"
+        rechecked == true
+    },
+})

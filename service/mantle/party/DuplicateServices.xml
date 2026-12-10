@@ -74,9 +74,9 @@ along with this software (see the LICENSE.md file). If not, see
             if (nameOut?.matchList?.length) hasDuplicates = true
         ]]></script></actions>
     </service>
-    <service verb="find" noun="PartyDuplicates" authenticate="anonymous-all"><!-- called async in job check#AllPartyDuplicates -->
-        <description>The parties that may be duplicates of a party, each with what matched, and the hasDuplicates and
-            lastDupCheckDate flags of the party and those it matched set again. Reasons, each a matchType on the record:
+    <service verb="find" noun="PartyDuplicateMatches" authenticate="anonymous-view"><!-- read only: Marble's Find Duplicates renders it; find#PartyDuplicates sets the flags from it -->
+        <description>The parties that may be duplicates of a party, each with what matched; read only (find#PartyDuplicates
+            runs it and sets the hasDuplicates and lastDupCheckDate flags of the party and those it matched). Reasons, each a matchType on the record:
             identification (the same id of the same type), email, birthDate (the same birthday, first and last name), phone
             (with the same first name or organization name), address (likewise) and name (a similar name, find#PartyNameMatches,
             with its nameScore). Personal contacts are left out, as the party and as a match, and so are disabled parties and the
@@ -213,6 +213,28 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="matchParty == null || 'Y' === matchParty.disabled || matchParty.privateOwnerUserId">
                     <script>delete matchingInfoByPartyId[matchPartyId]</script></if>
             </iterate>
+
+        </actions>
+    </service>
+
+    <service verb="find" noun="PartyDuplicates" authenticate="anonymous-all"><!-- called async in job check#AllPartyDuplicates -->
+        <description>The parties that may be duplicates of a party, each with what matched (find#PartyDuplicateMatches), and
+            the hasDuplicates and lastDupCheckDate flags of the party and those it matched set again; a personal contact, or a
+            party not found, has no flags set. This writes: a page lists the matches with find#PartyDuplicateMatches and sets
+            the flags with this from a transition (Marble's Find Duplicates, Check again).</description>
+        <in-parameters><parameter name="partyId" required="true"/></in-parameters>
+        <out-parameters>
+            <parameter name="matchingInfoByPartyId" type="Map"><description>As find#PartyDuplicateMatches returns it.</description></parameter>
+        </out-parameters>
+        <actions>
+            <!-- the matches (read only); an error leaves the flags as they were -->
+            <service-call name="mantle.party.DuplicateServices.find#PartyDuplicateMatches" in-map="{partyId:partyId}"
+                    out-map="matchOut" out-map-add-to-existing="false"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <set field="matchingInfoByPartyId" from="matchOut?.matchingInfoByPartyId ?? {}"/>
+            <!-- personal contacts (privateOwnerUserId) are left out of the duplicate scan: no flags for one -->
+            <entity-find-one entity-name="mantle.party.Party" value-field="party"/>
+            <if condition="party == null || party.privateOwnerUserId"><return/></if>
 
             <set field="dupPartyIds" from="Object.keys(matchingInfoByPartyId)"/>
             <!-- in id order: checks of two matching parties run at once on the job workers, and each updates both rows, so
@@ -695,11 +717,11 @@ along with this software (see the LICENSE.md file). If not, see
                 partiesChecked = 0
                 const cf = ec.entity.conditionFactory
                 // read through the find's iterator, a batch of parties at a time, so a big database is not held whole;
-                // personal contacts (privateOwnerUserId) are left out of the duplicate scan
+                // personal contacts (privateOwnerUserId) are left out of the duplicate scan; a party flagged hasDuplicates Y
+                // is checked again too (not checked in the last day), so a stale flag clears
                 const parties = ec.entity.find("mantle.party.Party")
                         .condition(cf.makeCondition("privateOwnerUserId", "equals", null))
                         .condition(cf.makeActionConditionDirect("disabled", "equals", null, "N", null, false, false, true, "false"))
-                        .condition(cf.makeActionConditionDirect("hasDuplicates", "equals", null, "N", null, false, false, true, "false"))
                         .condition(cf.makeActionConditionDirect("lastDupCheckDate", "less", String(oneDayAgo), null, null, false, false, true, "false"))
                         .selectField("partyId").iterator()
                 // check in batches of parallel async calls; a party whose check fails is logged and the rest are checked
@@ -707,9 +729,12 @@ along with this software (see the LICENSE.md file). If not, see
                 const checkBatch = (partyIdList) => {
                     const futureList = []
                     for (const checkPartyId of partyIdList) {
-                        // party may have already been checked since the original query
-                        const curParty = ec.entity.find("mantle.party.Party").condition("partyId", checkPartyId).one()
-                        if (curParty == null || curParty.hasDuplicates === "Y") continue
+                        // party may have already been checked since the original query (as the match of another party): the
+                        // same last-check condition as the query, read again
+                        const curParty = ec.entity.find("mantle.party.Party").condition("partyId", checkPartyId)
+                                .condition(cf.makeActionConditionDirect("lastDupCheckDate", "less", String(oneDayAgo), null, null, false, false, true, "false"))
+                                .selectField("partyId").one()
+                        if (curParty == null) continue
                         futureList.push({partyId: checkPartyId, future: ec.service.async().name("mantle.party.DuplicateServices.find#PartyDuplicates")
                                 .parameters({partyId:checkPartyId}).callFuture()})
                     }
