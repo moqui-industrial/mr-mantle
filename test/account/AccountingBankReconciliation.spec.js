@@ -814,9 +814,10 @@ feature("Match automatically takes a payment by reference only at its amount and
     }
 })
 
-// A person's bank line (typed, or a statement uploaded) needs bank reconciliation in the bank account's organization: a
-// party administrator (Marble's Setup: contacts, no bank authority) and another organization's banker are refused
-feature("a person adds a bank line or uploads a statement only with bank reconciliation in the bank's organization", {
+// A person's bank line (typed; an upload has the same check, an import its own) and Auto Match need bank reconciliation in
+// the bank account's organization: a party administrator (Marble's Setup: contacts, no bank authority) and another
+// organization's banker are refused
+feature("a person adds a bank line or matches the lines only with bank reconciliation in the bank's organization", {
     when() {
         const h = settlementFixtures()
         const other = "SPEC_BANK_OTHER_ORG"
@@ -840,18 +841,19 @@ feature("a person adds a bank line or uploads a statement only with bank reconci
                 login("john.doe")
             }
         }
-        const bai = {paymentMethodId: f.bankId, baiString: "01,SPEC,SPEC,260101,0000,1,,,2/"}
         return {
             banker: as(f.users.banker, "create#PaymentMethodTrans", typed("PERSON-BANKER")),
             contacts: as(contacts, "create#PaymentMethodTrans", typed("PERSON-CONTACTS")),
             otherBanker: as(otherBanker, "create#PaymentMethodTrans", typed("PERSON-OTHER")),
-            contactsImport: as(contacts, "mantle.ext.account.BaiServices.import#BaiVersion2", bai),
+            contactsMatch: as(contacts, "match#PaymentMethodTransUnmatched", {paymentMethodId: f.bankId}),
+            otherMatch: as(otherBanker, "match#PaymentMethodTransUnmatched", {paymentMethodId: f.bankId}),
             lines: ["PERSON-CONTACTS", "PERSON-OTHER"].filter(fitId => line(f.bankId, fitId)).length
         }
     },
-    then({banker, contacts, otherBanker, contactsImport, lines}) {
+    then({banker, contacts, otherBanker, contactsMatch, otherMatch, lines}) {
         banker == ""
-        contacts != "" && otherBanker != "" && contactsImport != ""
+        contacts != "" && otherBanker != ""
+        contactsMatch != "" && otherMatch != ""
         lines == 0
     }
 })

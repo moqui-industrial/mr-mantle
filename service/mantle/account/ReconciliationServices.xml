@@ -25,6 +25,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="lookBackDays" type="Integer" default="7"/>
         </in-parameters>
         <actions>
+            <!-- a person's call (a screen, REST) needs bank reconciliation in the bank account's organization (check#BankAccess
+                reconcile); a Mantle service calling it, and a job or a data load, check their own (EntityLib.js personCall) -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <service-call name="mantle.account.ReconciliationServices.check#BankAccess"
+                        in-map="{paymentMethodId:paymentMethodId, need:'reconcile'}"/>
+                <if condition="ec.message.hasError()"><return/></if>
+            </if>
             <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod"/>
 
             <entity-find entity-name="mantle.account.method.PaymentMethodTrans" list="bankAccountTransList">
@@ -356,6 +363,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="fitId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's call (a screen, REST) needs bank reconciliation in the bank account's organization (check#BankAccess
+                reconcile); a Mantle service calling it, and a job or a data load, check their own (EntityLib.js personCall) -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <service-call name="mantle.account.ReconciliationServices.check#BankAccess"
+                        in-map="{paymentMethodId:paymentMethodId, need:'reconcile'}"/>
+                <if condition="ec.message.hasError()"><return/></if>
+            </if>
             <service-call name="mantle.account.PaymentServices.create#Payment" in-map="context" out-map="context"/>
 
             <service-call name="mantle.account.ReconciliationServices.reconcile#PaymentMethodTrans" in-map="context"/>
