@@ -1,14 +1,14 @@
-// A sales order's confirmation as placed (design-customer-service §4 OrderDetail; impl-customer-service §2, §4, P3, F29,
-// F55; OrderConfirmationServices.xml). Sales orders have no commercial revision (F55), so the version a customer was sent is
-// the order as placed: its lines read back from the audit log as of the placed time (product, quantity and unit price are
-// audit-logged on create and update), rendered to a PDF and stored once as the order's OrderContent of type
-// OctOrderConfirmation: at placement for an organization with orderConfirmationOnPlace (off by default), else by the first
-// store or resend, rendered as of the order's placed time; and
-// every later resend attaches the stored PDF, never a new render. A resend goes to a checked recipient (an email of the
-// order's customer or of a current contact or employee of it) as a mail client draft of an account the user may send from,
-// through send#EmailDraft, filed on the order, and is recorded as an OrderEmailMessage naming the recipient's party and the
-// stored content it sent; the message keeps the address and its result. The same operation key answers the first result.
-// Each service checks SUPPORT_CASE_EDIT or ORDER_APPROVE and the order's selling organization (get#PartyOrganizationInfo).
+// A sales order's confirmation as placed (design-customer-service §4 OrderDetail; impl-customer-service §2, §4, P3, F29, F55;
+// OrderConfirmationServices.xml). Sales orders have no commercial revision (F55), so the version a customer was sent is the order
+// as placed: its lines read back from the audit log as of the placed time (product, quantity and unit price are audit-logged on
+// create and update), rendered to a PDF and stored once as the order's OrderContent of type OctOrderConfirmation: at placement
+// for an organization with orderConfirmationOnPlace (off by default), else by the first store or resend, rendered as of the
+// order's placed time; and every later resend attaches the stored PDF, never a new render. A resend goes to a checked recipient
+// (an email of the order's customer or of a current contact or employee of it) as a mail client draft of an account the user may
+// send from, through send#EmailDraft, filed on the order, and is recorded as an OrderEmailMessage naming the recipient's party
+// and the stored content it sent; the message keeps the address and its result. The same operation key answers the first result.
+// Each service checks SUPPORT_CASE_EDIT, ORDER_APPROVE or SALES_ORDER_APPROVE (a sales order's approver) and the order's selling
+// organization (get#PartyOrganizationInfo).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const {find, one, rows, call, denied, access, ms} = lib
@@ -19,9 +19,9 @@ const ORDER = "mantle.order.OrderHeader",
     CONTENT = "mantle.order.OrderContent",
     EMAIL = "mantle.order.OrderEmailMessage"
 const contentType = "OctOrderConfirmation"
-const permissions = ["SUPPORT_CASE_EDIT", "ORDER_APPROVE"]
+const permissions = ["SUPPORT_CASE_EDIT", "ORDER_APPROVE", "SALES_ORDER_APPROVE"]
 // who reads the print's prices and total (§2: an amount the user may not read is not in the answer)
-const amountPermissions = ["PRICE_VIEW", "ACCOUNTING_VIEW", "ORDER_APPROVE"]
+const amountPermissions = ["PRICE_VIEW", "ACCOUNTING_VIEW", "ORDER_APPROVE", "SALES_ORDER_APPROVE"]
 const contactRelationships = ["PrtContact", "PrtEmployee", "PrtRepresentative"]
 const emailPattern = /^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/
 

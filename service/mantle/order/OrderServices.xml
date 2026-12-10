@@ -1310,8 +1310,9 @@ General Order Placement and eCommerce Usage
         </actions>
     </service>
     <service verb="approve" noun="Order" transaction="cache">
-        <description>For manual order approval, by direction (X4; impl-purchasing P3, F33): a sales or internal part requires
-            ORDER_APPROVE; a purchase part (an internal organization buying from a party that is not one) whose buying
+        <description>For manual order approval, by direction (X4; impl-purchasing P3, F33): a sales part requires
+            SALES_ORDER_APPROVE or ORDER_APPROVE, an internal part ORDER_APPROVE or either side's (PurchaseOrders.js
+            approvePermissions); a purchase part (an internal organization buying from a party that is not one) whose buying
             organization's policy has the approval gate on requires PURCHASE_ORDER_APPROVE and an approval decision for the
             order's revision (PurchaseServices.decide#PurchaseApproval; PURCHASE_APPROVAL_REQUIRED), and with the gate off
             (the default) PURCHASE_ORDER_APPROVE or ORDER_APPROVE, as before. An order (or the part given) with an open
@@ -1323,7 +1324,7 @@ General Order Placement and eCommerce Usage
             before. Sales' direction (impl-sales P11, §4 Nov 11, F11): a sales part whose seller's SalesPolicy has the approval setting
             on (orderApprovalRequired) needs SALES_ORDER_APPROVE in the approver's sales scope and a current Sales decision of each
             order rule it meets (SALES_APPROVAL_REQUIRED; mantle.order.SalesOrderServices.approve#SalesOrder records them), not
-            ORDER_APPROVE; with the setting off, its default, ORDER_APPROVE as before. Pre-approval warnings never refuse a person's
+            ORDER_APPROVE; with the setting off, its default, SALES_ORDER_APPROVE or ORDER_APPROVE. Pre-approval warnings never refuse a person's
             approval (this service does not call check#OrderPreApprove). Refuses an order (or the part given) in a status the
             Default flow does not approve from (STATUS_INVALID: Open, Proposed, Being changed, Cancelled...); one approved
             already passes as before.</description>
@@ -1506,7 +1507,8 @@ General Order Placement and eCommerce Usage
         <description>Release one hold reason with a comment, recording who released it and when. The order (or the reason's
             part) returns from OrderHold to the reason's return status only when no other reason is open on it (on that part,
             or on the whole order), so one app's release never releases another's hold; a part's release touches only that
-            part. Needs the permission the reason's type names (enumCode); refuses a released reason (HOLD_ALREADY_RELEASED)
+            part. Needs the permission the reason's type names (enumCode), or for a Manual reason the approver of its part's side
+            (SALES_ORDER_APPROVE on a sales part, PURCHASE_ORDER_APPROVE on a purchase part); refuses a released reason (HOLD_ALREADY_RELEASED)
             and a release without a comment. The order's organization (impl-sales P11, Customer Service F78, F12): a Manual,
             Change or Purchase reason is released only by a user who works for the order's organization (HOLD_UNAVAILABLE
             otherwise, as for a missing reason); a Credit or Payment reason's owner service checks it (release#CreditHold does), and
@@ -1526,7 +1528,9 @@ General Order Placement and eCommerce Usage
             <if condition="reason == null"><return error="true" message="HOLD_UNAVAILABLE: The hold is not available"/></if>
             <entity-find-one entity-name="moqui.basic.Enumeration" value-field="holdType" disable-authz="true">
                 <field-map field-name="enumId" from="reason.holdTypeEnumId"/></entity-find-one>
-            <if condition="!ec.user.hasPermission(holdType.enumCode)">
+            <!-- a Manual reason also by the approver of its part's side (PurchaseOrders.js manualHoldAllowed) -->
+            <if condition="!ec.user.hasPermission(holdType.enumCode) &amp;&amp; !(reason.holdTypeEnumId == 'OhtManual'
+                    &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseOrders.js').manualHoldAllowed(reason.orderId, reason.orderPartSeqId || null))">
                 <return error="true" message="PERMISSION_DENIED: ${holdType.enumCode} authority is required"/></if>
             <set field="orderId" from="reason.orderId"/>
             <set field="orderPartSeqId" from="reason.orderPartSeqId || null"/>

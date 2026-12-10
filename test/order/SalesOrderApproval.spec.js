@@ -1,13 +1,14 @@
-// A sales order's approval under the seller's approval setting (impl-sales P11, §4 Nov 11 and Nov 13, F11, F12, F52, F60; design-sales
-// §1.1, §6 OrderDetail; mantle.order.OrderServices approve#Order and autoApprove#Order, mantle.order.SalesOrderServices): with the
-// setting on, ORDER_APPROVE alone is refused a sales part and SALES_ORDER_APPROVE in the seller's scope admitted, a purchase part and a
-// seller with the setting off approving as before; with it on a store order and a storeless order with a covering authorization both
-// stay placed, their payment authorized, an order rule's decision is needed and recorded by approve#SalesOrder, and a pre-approval
-// warning is shown and refuses nothing; with it off a store order auto-approves as before; a batch approval credit-holds the order over
-// its customer's limit and approves the rest; another organization's hold is not released, nor a Credit hold in Sales; an accepted
-// net-terms quote under the seller's option is approved through approve#Order and held by the credit check. Standalone:
-// SalesQuoteIssueFixtures (A with the setting on, B and C off) and spec-local users, a store, a supplier and credit policies.
-// Run: ./moq test mr-mantle --spec SalesOrderApproval
+// A sales order's approval under the seller's approval setting (impl-sales P11, §4 Nov 11 and Nov 13, F11, F12, F52, F60;
+// design-sales §1.1, §6 OrderDetail; mantle.order.OrderServices approve#Order and autoApprove#Order,
+// mantle.order.SalesOrderServices): with the setting on, ORDER_APPROVE alone is refused a sales part and SALES_ORDER_APPROVE in
+// the seller's scope admitted, a purchase part approving as before and a seller with the setting off approved by ORDER_APPROVE or
+// SALES_ORDER_APPROVE (the approver by side); with it on a store order and a storeless order with a covering authorization both
+// stay placed, their payment authorized, an order rule's decision is needed and recorded by approve#SalesOrder, and a
+// pre-approval warning is shown and refuses nothing; with it off a store order auto-approves as before; a batch approval
+// credit-holds the order over its customer's limit and approves the rest; another organization's hold is not released, nor a
+// Credit hold in Sales; an accepted net-terms quote under the seller's option is approved through approve#Order and held by the
+// credit check. Standalone: SalesQuoteIssueFixtures (A with the setting on, B and C off) and spec-local users, a store, a
+// supplier and credit policies. Run: ./moq test mr-mantle --spec SalesOrderApproval
 const fx = ec.resource.script("component://mr-mantle/test/order/SalesQuoteIssueFixtures.js")
 const {call, system, as, make, one, revision, status, key} = fx
 const orders = "mantle.order.SalesOrderServices."
@@ -169,12 +170,14 @@ spec({
 })
 
 feature(
-    "with the setting on ORDER_APPROVE alone is refused a sales part and SALES_ORDER_APPROVE admitted; off, and a purchase part, as before",
+    "with the setting on ORDER_APPROVE alone is refused a sales part and SALES_ORDER_APPROVE admitted; off, either approves it; a purchase part as before",
     {
         when() {
             const gated = placedOrder(f.orgA, f.accounts.a)
             f.gated = gated
             const open = placedOrder(f.orgB, f.accounts.b)
+            // with the setting off a sales part's approver by side (SALES_ORDER_APPROVE) approves it as ORDER_APPROVE does
+            const openToo = placedOrder(f.orgB, f.accounts.b)
             const approve = (username, orderId) => native(username, "mantle.order.OrderServices.approve#Order", {orderId})
             const purchase = system(() => {
                 const created = call("mantle.order.OrderServices.create#Order", {
@@ -219,8 +222,9 @@ feature(
                 gatedBySalesApprover: approve(users.salesApprover, gated),
                 gatedStatus: status(gated),
                 openBySalesApprover: approve(users.salesApprover, open),
-                openByOrderApprover: approve(users.orderApprover, open),
+                openByOrderApprover: approve(users.orderApprover, openToo),
                 openStatus: status(open),
+                openTooStatus: status(openToo),
                 purchaseByOrderApprover: approve(users.orderApprover, purchase),
                 purchaseStatus: status(purchase)
             }
@@ -233,8 +237,8 @@ feature(
             r.gatedByOrderApprover.includes("PERMISSION_DENIED: SALES_ORDER_APPROVE")
             r.gatedByOtherScope.includes("ORGANIZATION_DENIED")
             r.gatedBySalesApprover == "" && r.gatedStatus == "OrderApproved"
-            r.openBySalesApprover.includes("Order Approve permission required")
-            r.openByOrderApprover == "" && r.openStatus == "OrderApproved"
+            r.openBySalesApprover == "" && r.openStatus == "OrderApproved"
+            r.openByOrderApprover == "" && r.openTooStatus == "OrderApproved"
             r.purchaseByOrderApprover == "" && r.purchaseStatus == "OrderApproved"
         }
     }

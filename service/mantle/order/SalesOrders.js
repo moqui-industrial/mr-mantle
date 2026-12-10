@@ -250,12 +250,11 @@ function updateFacility(p) {
     return {orderId, facilityId, orderRevision: revisionOf(one(ORDER, {orderId}))}
 }
 
-// ===== approve#SalesOrder =====
-// The approval of a placed sales order the caller sees, at the revision they read: SALES_ORDER_APPROVE where the seller's setting is
-// on, ORDER_APPROVE elsewhere (PERMISSION_DENIED); each order rule it meets decided by the caller (an OrderDecision of purpose
-// SapOrder; SELF_APPROVAL for its owner, who entered or placed it, unless the rule allows it; APPROVER_INVALID outside its group);
-// then approve#Order, whose credit check may hold it (outcome held). Pre-approval warnings refuse nothing. The same operation key
-// answers the first result.
+// ===== approve#SalesOrder ===== The approval of a placed sales order the caller sees, at the revision they read:
+// SALES_ORDER_APPROVE where the seller's setting is on, SALES_ORDER_APPROVE or ORDER_APPROVE elsewhere (PERMISSION_DENIED); each
+// order rule it meets decided by the caller (an OrderDecision of purpose SapOrder; SELF_APPROVAL for its owner, who entered or
+// placed it, unless the rule allows it; APPROVER_INVALID outside its group); then approve#Order, whose credit check may hold it
+// (outcome held). Pre-approval warnings refuse nothing. The same operation key answers the first result.
 function approveOrder(p) {
     const userScope = salesAccess.scope()
     // a retry answers the first result even once the approval took the order out of the approver's sight (the key is the caller's)
@@ -267,10 +266,18 @@ function approveOrder(p) {
     const so = salesAccess.orderOf(userScope, text(p.orderId))
     if (!so) denied("RECORD_UNAVAILABLE", "Order " + (p.orderId || "") + " is not available")
     const gated = gatedParts(so.parts).length > 0
-    if (gated ? !userScope.capabilities.orderApprove : !ec.user.hasPermission("ORDER_APPROVE"))
+    // with the setting on SALES_ORDER_APPROVE, else it or ORDER_APPROVE (the approver by side, PurchaseOrders.js
+    // approvePermissions)
+    if (
+        gated
+            ? !userScope.capabilities.orderApprove
+            : !userScope.capabilities.orderApprove && !ec.user.hasPermission("ORDER_APPROVE")
+    )
         denied(
             "PERMISSION_DENIED",
-            (gated ? "SALES_ORDER_APPROVE" : "ORDER_APPROVE") + " is required to approve order " + so.order.orderId
+            (gated ? "SALES_ORDER_APPROVE" : "SALES_ORDER_APPROVE or ORDER_APPROVE") +
+                " is required to approve order " +
+                so.order.orderId
         )
     const order = find(ORDER, {orderId: so.order.orderId}).forUpdate(true).one()
     if (order.statusId !== "OrderPlaced")
@@ -287,9 +294,9 @@ function approveOrder(p) {
     return Object.assign(result, {alreadyApplied: false})
 }
 
-// ===== holds =====
-// hold#SalesOrder: a Manual or a Change hold of an order the caller sees (hold#Order checks the type's permission: ORDER_APPROVE for
-// Manual, ORDER_CHANGE_HOLD_RELEASE or SALES_ORDER_CHANGE for Change); Sales never places a Credit, Purchase or Payment hold.
+// ===== holds ===== hold#SalesOrder: a Manual or a Change hold of an order the caller sees (hold#Order checks the type's
+// permission: ORDER_APPROVE or SALES_ORDER_APPROVE for Manual, ORDER_CHANGE_HOLD_RELEASE or SALES_ORDER_CHANGE for Change); Sales
+// never places a Credit, Purchase or Payment hold.
 function holdOrder(p) {
     const userScope = salesAccess.scope()
     const so = salesAccess.requireOrder(userScope, text(p.orderId))
@@ -752,7 +759,9 @@ function getOrder(p) {
                 comment: row.holdComment || "",
                 placedText: lib.dateText(row.placedDate),
                 canRelease:
-                    salesHolds.includes(row.holdTypeEnumId) && !!holdType?.enumCode && ec.user.hasPermission(holdType.enumCode)
+                    salesHolds.includes(row.holdTypeEnumId) &&
+                    ((!!holdType?.enumCode && ec.user.hasPermission(holdType.enumCode)) ||
+                        (row.holdTypeEnumId === "OhtManual" && !!userScope.capabilities.orderApprove))
             }
         })
     const waiting = ["OrderPlaced", "OrderHold"].includes(order.statusId)
@@ -761,7 +770,9 @@ function getOrder(p) {
     const gated = gatedParts(so.parts).length > 0
     const canApprove =
         order.statusId === "OrderPlaced" &&
-        (gated ? !!userScope.capabilities.orderApprove : ec.user.hasPermission("ORDER_APPROVE")) &&
+        (gated
+            ? !!userScope.capabilities.orderApprove
+            : !!userScope.capabilities.orderApprove || ec.user.hasPermission("ORDER_APPROVE")) &&
         Array.from(approval?.requirements || []).every(row => row.state === "approved" || row.canDecide)
     const shipments = shipmentIds.map(shipmentId => {
         const shipment = one("mantle.shipment.Shipment", {shipmentId})
@@ -795,7 +806,9 @@ function getOrder(p) {
     const canChangeHold = ec.user.hasPermission("ORDER_CHANGE_HOLD_RELEASE") || ec.user.hasPermission("SALES_ORDER_CHANGE")
     const holdTypes = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold"].includes(order.statusId)
         ? [
-              ec.user.hasPermission("ORDER_APPROVE") ? {value: "OhtManual", label: L("Manual")} : null,
+              ec.user.hasPermission("ORDER_APPROVE") || userScope.capabilities.orderApprove
+                  ? {value: "OhtManual", label: L("Manual")}
+                  : null,
               canChangeHold ? {value: "OhtChange", label: L("Change")} : null
           ].filter(Boolean)
         : []
