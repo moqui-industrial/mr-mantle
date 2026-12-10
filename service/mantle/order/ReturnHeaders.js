@@ -33,7 +33,7 @@ function scopedReturn(returnId) {
     const organizationPartyId = customerReturn ? header.vendorPartyId : header.customerPartyId
     // the organization first, so a user without the permission learns nothing of another organization's return
     if (!isInternal(organizationPartyId) || !facilityScope.owns(facilityScope.scope(), organizationPartyId)) unavailable()
-    const permissions = customerReturn ? ["RETURN_AUTHORIZE", "SUPPORT_CASE_EDIT"] : ["RETURN_AUTHORIZE"]
+    const permissions = customerReturn ? ["RETURN_AUTHORIZE", "SUPPORT_CASE_EDIT"] : ["SUPPLIER_RETURN_AUTHORIZE"]
     if (!permissions.some(permission => access.has(permission)))
         denied("PERMISSION_DENIED", permissions.join(" or ") + " is required")
     return {
@@ -91,7 +91,7 @@ function update(p) {
 // - a receiver (STOCK_RECEIVE) of the receiving facility (the call's, else the part's), a facility of the user's
 //   organizations that the part shipped from or the vendor owns: BOSS Warehouse's New Return.
 // A supplier return (its customer internal, its vendor not), or a part between two internal organizations, takes
-// RETURN_AUTHORIZE, as authorize#SupplierReturn does, and its customer (else its vendor) as one of the user's organizations.
+// SUPPLIER_RETURN_AUTHORIZE, as authorize#SupplierReturn does, and its customer (else its vendor) as one of the user's organizations.
 // A part not found, another customer's order and another organization's are refused alike (RECORD_UNAVAILABLE). Mantle's
 // own callers beneath pass.
 function requirePersonFromOrder(orderId, orderPartSeqId, facilityId) {
@@ -123,9 +123,17 @@ function requirePersonFromOrder(orderId, orderPartSeqId, facilityId) {
             denied("PERMISSION_DENIED", "SUPPORT_CASE_EDIT, RETURN_AUTHORIZE or STOCK_RECEIVE is required")
         unavailable()
     }
-    if (!access.has("RETURN_AUTHORIZE")) denied("PERMISSION_DENIED", "RETURN_AUTHORIZE is required")
+    if (!access.has("SUPPLIER_RETURN_AUTHORIZE")) denied("PERMISSION_DENIED", "SUPPLIER_RETURN_AUTHORIZE is required")
     const organizationPartyId = customerInternal ? part.customerPartyId : part.vendorPartyId
     if (!isInternal(organizationPartyId) || !facilityScope.owns(userScope, organizationPartyId)) unavailable()
+}
+
+// Whether the user authorizes returns of the return's side: RETURN_AUTHORIZE a customer return's (its vendor internal, its
+// customer not), SUPPLIER_RETURN_AUTHORIZE any other's (a supplier return, or one between internal organizations); the
+// legacy item services ask it of an item past Requested (ReturnServices.xml)
+function authorizes(returnHeader) {
+    const customerReturn = !!returnHeader && isInternal(returnHeader.vendorPartyId) && !isInternal(returnHeader.customerPartyId)
+    return access.has(customerReturn ? "RETURN_AUTHORIZE" : "SUPPLIER_RETURN_AUTHORIZE")
 }
 
 const operations = {update}
@@ -134,5 +142,6 @@ const operations = {update}
         if (!operations[op]) throw new Error("Unknown return header operation " + op)
         return operations[op](parameters)
     },
-    requirePersonFromOrder
+    requirePersonFromOrder,
+    authorizes
 })

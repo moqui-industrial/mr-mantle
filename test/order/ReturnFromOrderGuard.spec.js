@@ -1,6 +1,6 @@
 // create#ReturnFromOrder for a person's call (a screen, REST, an app's service; mr-marble plan/impl-r2-val-a.md), by the
 // part's side: a customer return needs SUPPORT_CASE_EDIT or RETURN_AUTHORIZE (ReturnPolicies.js's), a supplier return
-// RETURN_AUTHORIZE (authorize#SupplierReturn's), and the order's organization one of the user's (RECORD_UNAVAILABLE
+// SUPPLIER_RETURN_AUTHORIZE (authorize#SupplierReturn's), and the order's organization one of the user's (RECORD_UNAVAILABLE
 // otherwise). Mantle's own callers beneath it pass (EntityLib.personCall); the return flows call it as an administrator.
 const org = "RFG_ORG",
     other = "RFG_OTHER"
@@ -108,6 +108,7 @@ spec({
         outsider("RFG_CUST")
         outsider("RFG_SUP")
         user("RFG_RETURNS", org, ["RETURN_AUTHORIZE"])
+        user("RFG_BUYER", org, ["SUPPLIER_RETURN_AUTHORIZE"])
         user("RFG_SUPPORT", org, ["SUPPORT_CASE_EDIT"])
         user("RFG_NOBODY", org, ["SALES_VIEW"])
         user("RFG_OTHER_RETURNS", other, ["RETURN_AUTHORIZE"])
@@ -144,15 +145,24 @@ feature("a customer return from a sale: its return permission in the order's org
     }
 })
 
-feature("a supplier return from a purchase needs RETURN_AUTHORIZE", {
+feature("a supplier return needs SUPPLIER_RETURN_AUTHORIZE, which a customer return does not take", {
     when() {
-        const support = fromOrder("rfg_support", "RFG_BUY")
-        const afterSupport = returnsOf("RFG_SUP", org)
-        return {support, afterSupport, returns: fromOrder("rfg_returns", "RFG_BUY"), after: returnsOf("RFG_SUP", org)}
+        const customerSide = fromOrder("rfg_returns", "RFG_BUY")
+        const afterCustomerSide = returnsOf("RFG_SUP", org)
+        // the buyer's permission is refused a customer return
+        const buyerOnSale = fromOrder("rfg_buyer", "RFG_SALE")
+        return {
+            customerSide,
+            afterCustomerSide,
+            buyerOnSale,
+            buyer: fromOrder("rfg_buyer", "RFG_BUY"),
+            after: returnsOf("RFG_SUP", org)
+        }
     },
-    then({support, afterSupport, returns, after}) {
-        support.includes("RETURN_AUTHORIZE") && afterSupport == 0
-        returns == "" && after == 1
+    then({customerSide, afterCustomerSide, buyerOnSale, buyer, after}) {
+        customerSide.includes("SUPPLIER_RETURN_AUTHORIZE") && afterCustomerSide == 0
+        buyerOnSale.includes("PERMISSION_DENIED")
+        buyer == "" && after == 1
     }
 })
 

@@ -1,6 +1,7 @@
-// Purchasing's supplier returns (impl-purchasing P8; design-purchasing §9 ReturnDetail): a buyer holding RETURN_AUTHORIZE
+// Purchasing's supplier returns (impl-purchasing P8; design-purchasing §9 ReturnDetail): a buyer holding SUPPLIER_RETURN_AUTHORIZE
 // authorizes a supplier return of their organization with the supplier's RMA, which makes its outbound shipment, and records
-// a later RMA number; a return with no items, another organization's and a user without the permission are refused. A
+// a later RMA number; a return with no items, another organization's and a user without the permission (a customer return's
+// authorizer, RETURN_AUTHORIZE, among them) are refused. A
 // replacement (PURCHASE_ORDER_EDIT) of an authorized return is a purchase order from the supplier at no price, approved, with
 // its expected receipt, linked from the return item, never more than the item leaves open; a retry answers the first. Mantle's
 // own response processing at authorization orders nothing for a supplier return, so the replacement is this service's. With
@@ -173,10 +174,11 @@ spec({
         party(otherOrg, "Purchase returns other organization", "OrgInternal")
         party(supplier, "Purchase returns supplier", "Supplier")
         svc("create#mantle.facility.Facility", {facilityId: facility, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: org})
-        user("buyer", ["PURCHASE_ORDER_EDIT", "RETURN_AUTHORIZE"])
+        user("buyer", ["PURCHASE_ORDER_EDIT", "SUPPLIER_RETURN_AUTHORIZE"])
+        user("customerReturns", ["PURCHASE_ORDER_EDIT", "RETURN_AUTHORIZE"])
         user("editor", ["PURCHASE_ORDER_EDIT"])
         user("reader", ["PURCHASE_APPROVE"])
-        user("other", ["PURCHASE_ORDER_EDIT", "RETURN_AUTHORIZE"], otherOrg)
+        user("other", ["PURCHASE_ORDER_EDIT", "SUPPLIER_RETURN_AUTHORIZE"], otherOrg)
         // the bill match of returned stock (F-P8-4): the warehouse sends back, AP takes in, matches and settles
         user("warehouse", ["STOCK_ISSUE", "SHIPMENT_SHIP"])
         user("ap", ["PAYABLE_EDIT", "PAYABLE_VIEW", "PAYABLE_IMPORT", "INVOICE_MATCH"])
@@ -234,6 +236,10 @@ feature("a buyer authorizes a supplier return with the supplier's RMA; the refus
         })
         const editor = as("editor", R + "authorize#SupplierReturn", {returnId: ids.returnId, supplierRmaId: "RMA-1"})
         const other = as("other", R + "authorize#SupplierReturn", {returnId: ids.returnId, supplierRmaId: "RMA-1"})
+        const customerSide = as("customerReturns", R + "authorize#SupplierReturn", {
+            returnId: ids.returnId,
+            supplierRmaId: "RMA-1"
+        })
         const empty = as("buyer", R + "authorize#SupplierReturn", {returnId: ids.emptyReturnId})
         const authorized = as("buyer", R + "authorize#SupplierReturn", {returnId: ids.returnId, supplierRmaId: "RMA-1"})
         const again = as("buyer", R + "authorize#SupplierReturn", {returnId: ids.returnId, supplierRmaId: "RMA-1"})
@@ -244,11 +250,12 @@ feature("a buyer authorizes a supplier return with the supplier's RMA; the refus
         const shipment = authorized.result?.shipmentId
             ? one("mantle.shipment.Shipment", {shipmentId: authorized.result.shipmentId})
             : null
-        return {added, editor, other, empty, authorized, again, recorded, header, shipment}
+        return {added, editor, other, customerSide, empty, authorized, again, recorded, header, shipment}
     },
-    then({added, editor, other, empty, authorized, again, recorded, header, shipment}) {
+    then({added, editor, other, customerSide, empty, authorized, again, recorded, header, shipment}) {
         added.error == ""
         editor.error.includes("PERMISSION_DENIED")
+        customerSide.error.includes("SUPPLIER_RETURN_AUTHORIZE")
         other.error.includes("RECORD_UNAVAILABLE")
         empty.error.includes("RETURN_EMPTY")
         authorized.error == ""

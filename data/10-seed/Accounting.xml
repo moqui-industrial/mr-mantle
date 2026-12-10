@@ -66,6 +66,13 @@
     <moqui.security.UserPermission userPermissionId="RECEIVABLE_EDIT" description="Receivable Edit"/>
     <moqui.security.UserPermission userPermissionId="RECEIVABLE_VIEW" description="Receivable View"/>
     <moqui.security.UserPermission userPermissionId="RETURN_CREDIT_APPROVE" description="Return Credit Approve"/>
+    <!-- A supplier return's authorization (authorize#SupplierReturn, a person's create#ReturnFromOrder of a purchase, the
+        items of a supplier return past Requested): the buyer's, apart from RETURN_AUTHORIZE, which is a customer return's
+        alone (the user's call of Dec 9, 2026, mr-marble plan/MR-Upgrade.md §11). Seed, so a database made before it gets
+        ADMIN's grant with the check; an application's group that authorized supplier returns with RETURN_AUTHORIZE is given
+        it (docs/Upgrading.md). -->
+    <moqui.security.UserPermission userPermissionId="SUPPLIER_RETURN_AUTHORIZE" description="Supplier Return Authorize"/>
+    <moqui.security.UserGroupPermission userGroupId="ADMIN" userPermissionId="SUPPLIER_RETURN_AUTHORIZE" fromDate="0"/>
     <!-- Warehouse's receipt permission, which WarehouseTaskServices.receive#ReturnItems checks -->
     <moqui.security.UserPermission userPermissionId="STOCK_RECEIVE" description="Stock Receive"/>
     <moqui.security.UserPermission userPermissionId="SUPPLIER_TERMS_EDIT" description="Supplier Terms Edit"/>
