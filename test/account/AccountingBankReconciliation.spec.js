@@ -813,3 +813,47 @@ feature("Match automatically takes a payment by reference only at its amount and
         exact == big
     }
 })
+
+// A person's bank line (typed; an upload has the same check, an import its own) and Auto Match need bank reconciliation in
+// the bank account's organization: a party administrator (Marble's Setup: contacts, no bank authority) and another
+// organization's banker are refused
+feature("a person adds a bank line or matches the lines only with bank reconciliation in the bank's organization", {
+    when() {
+        const h = settlementFixtures()
+        const other = "SPEC_BANK_OTHER_ORG"
+        h.call("create#mantle.party.Party", {partyId: other, partyTypeEnumId: "PtyOrganization"})
+        h.call("create#mantle.party.Organization", {partyId: other, organizationName: "Spec bank other organization"})
+        h.call("create#mantle.party.PartyRole", {partyId: other, roleTypeId: "OrgInternal"})
+        const otherBanker = h.user({org: other}, "OBANKER", ["BANK_RECONCILE", "PAYMENT_VIEW", "PAYMENT_EDIT"])
+        const contacts = h.user(f, "CONTACTS", ["CONTACT_ADMIN", "PARTY_LOCATION_EDIT"])
+        const typed = fitId => ({
+            paymentMethodId: f.bankId,
+            fitId,
+            postedDate: f.timestamp,
+            transAmount: "12.00",
+            transType: "PMTT_CREDIT"
+        })
+        const as = (userId, name, p) => {
+            login(userId)
+            try {
+                return rejected(name, p)
+            } finally {
+                login("john.doe")
+            }
+        }
+        return {
+            banker: as(f.users.banker, "create#PaymentMethodTrans", typed("PERSON-BANKER")),
+            contacts: as(contacts, "create#PaymentMethodTrans", typed("PERSON-CONTACTS")),
+            otherBanker: as(otherBanker, "create#PaymentMethodTrans", typed("PERSON-OTHER")),
+            contactsMatch: as(contacts, "match#PaymentMethodTransUnmatched", {paymentMethodId: f.bankId}),
+            otherMatch: as(otherBanker, "match#PaymentMethodTransUnmatched", {paymentMethodId: f.bankId}),
+            lines: ["PERSON-CONTACTS", "PERSON-OTHER"].filter(fitId => line(f.bankId, fitId)).length
+        }
+    },
+    then({banker, contacts, otherBanker, contactsMatch, otherMatch, lines}) {
+        banker == ""
+        contacts != "" && otherBanker != ""
+        contactsMatch != "" && otherMatch != ""
+        lines == 0
+    }
+})
