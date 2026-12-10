@@ -440,7 +440,10 @@ along with this software (see the LICENSE.md file). If not, see
             first; marking it again records who decided and when anew), then checks both again (find#PartyDuplicates), so their
             hasDuplicates flags no longer count each other and the scan leaves the pair out. Each party must be one the user may
             see: another user's personal contact is "not found", and the user's own personal contact is not in the duplicate
-            scan at all. A disabled (merged or deleted) party cannot be marked.
+            scan at all. A disabled (merged or deleted) party cannot be marked. Who may decide (PartyMerge.js guardNotDuplicate; MR-Upgrade
+            §6.5 C): a call with no user, a contact administrator (CONTACT_ADMIN), or a Sales manager or administrator the merge guards
+            admit for the pair (admittedBy sales, either way round); anyone else, authorization disabled or not, is refused
+            (PERMISSION_DENIED).
         </description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
@@ -457,6 +460,8 @@ along with this software (see the LICENSE.md file). If not, see
                 if (party.privateOwnerUserId) { ec.message.addError(`Party ${id} is a personal contact, which the duplicate scan leaves out`); return }
                 if (party.disabled === 'Y') { ec.message.addError(`Party ${id} is disabled`); return }
             }
+            // who may decide (PartyMerge.js guardNotDuplicate): the system, a contact administrator, or a Sales merger of the pair
+            ec.resource.script('component://mr-mantle/service/mantle/party/PartyMerge.js').guardNotDuplicate(partyId, otherPartyId)
             const [lowId, highId] = partyId < otherPartyId ? [partyId, otherPartyId] : [otherPartyId, partyId]
             const now = ec.user.nowTimestamp
             const existing = ec.entity.find('mantle.party.PartyNotDuplicate').condition('partyId', lowId).condition('otherPartyId', highId).one()
@@ -479,7 +484,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="unmark" noun="PartyNotDuplicate">
         <description>Removes the decision that two parties are not duplicates (either order) and checks both again
             (find#PartyDuplicates), so the pair may be found again. Each party must be one the user may see, as for
-            mark#PartyNotDuplicate.</description>
+            mark#PartyNotDuplicate; and the user must be one who may decide, as there (PERMISSION_DENIED otherwise).</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
             <parameter name="otherPartyId" required="true"/>
@@ -494,6 +499,8 @@ along with this software (see the LICENSE.md file). If not, see
                 if (party == null || (party.privateOwnerUserId && party.privateOwnerUserId !== userId)) { ec.message.addError(`Party ${id} not found`); return }
                 parties.push(party)
             }
+            // who may undo it: as for mark#PartyNotDuplicate (PartyMerge.js guardNotDuplicate)
+            ec.resource.script('component://mr-mantle/service/mantle/party/PartyMerge.js').guardNotDuplicate(partyId, otherPartyId)
             const [lowId, highId] = partyId < otherPartyId ? [partyId, otherPartyId] : [otherPartyId, partyId]
             const existing = ec.entity.find('mantle.party.PartyNotDuplicate').condition('partyId', lowId).condition('otherPartyId', highId).one()
             if (existing == null) return
@@ -626,7 +633,8 @@ along with this software (see the LICENSE.md file). If not, see
             ]]></script>
             <set field="postalAddressList" from="[]"/>
             <if condition="toPartyId"><then>
-                <entity-find entity-name="mantle.party.contact.PartyContactMechPostalAddressOnly" list="existingList">
+                <!-- with the contact mechanism, whose trust level the condition below reads -->
+                <entity-find entity-name="mantle.party.contact.PartyContactMechPostalAddress" list="existingList">
                     <date-filter/><econdition field-name="partyId" from="toPartyId"/>
                     <econdition field-name="address1" operator="like" from="address1" ignore-case="true"/>
                     <econdition field-name="unitNumber" operator="like" from="unitNumber" ignore-if-empty="true"/>
@@ -778,16 +786,21 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="check" noun="PartyMerge" read-only="true">
         <description>Whether the caller may merge fromPartyId into toPartyId, as merge#Parties' guards would decide, without failing
             (mantle/party/PartyMerge.js; impl-sales P3, X15): allowed, how the caller is admitted (system, contactAdmin, owner,
-            sales) and, when refused, the reason code and message. Commons' Compare asks it before it offers a merge.</description>
+            sales) and, when refused, the reason code and message. Commons' Compare asks it before it offers a merge. With it, whether
+            the caller may mark the pair not duplicates or undo it (notDuplicateAllowed), which Marble's Find Duplicates asks.</description>
         <in-parameters><parameter name="toPartyId" required="true"/><parameter name="fromPartyId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="allowed" type="Boolean"/>
             <parameter name="admittedBy"/>
             <parameter name="reasonCode"/>
             <parameter name="message"/>
+            <parameter name="notDuplicateAllowed" type="Boolean"><description>Whether the caller may mark the two parties not
+                duplicates, or undo it (mark# and unmark#PartyNotDuplicate; PartyMerge.js guardNotDuplicate), whether or not they may
+                be merged</description></parameter>
         </out-parameters>
         <actions>
             <set field="found" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyMerge.js').check(toPartyId, fromPartyId)"/>
+            <set field="notDuplicateAllowed" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyMerge.js').mayDecideNotDuplicate(toPartyId, fromPartyId)"/>
             <set field="allowed" from="found.allowed"/>
             <set field="admittedBy" from="found.admittedBy"/>
             <set field="reasonCode" from="found.reasonCode"/>
