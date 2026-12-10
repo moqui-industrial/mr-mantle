@@ -582,7 +582,8 @@ feature(
     "Sales' approver approves a sales order and not a purchase order; Purchasing's holds and releases one; the gate decides ORDER_APPROVE",
     {
         given() {
-            state.salesApprover = user("SALESAPPROVE", ["SALES_ORDER_APPROVE"])
+            // SALES_ORDER_APPROVE in the organization's sales scope (SALES_VIEW gives the scope)
+            state.salesApprover = user("SALESAPPROVE", ["SALES_ORDER_APPROVE", "SALES_VIEW"])
             policy({approvalGateEnabled: "N"})
         },
         when() {
@@ -605,6 +606,8 @@ feature(
             const lib = ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrders.js")
             const part = one("mantle.order.OrderPart", {orderId, orderPartSeqId: "01"})
             const gateOff = Array.from(lib.approvePermissions(part))
+            // a part of an internal seller with no customer yet is a sales part, as its edit is: not Purchasing's to approve
+            const noCustomer = Array.from(lib.approvePermissions({vendorPartyId: org}))
             policy({approvalGateEnabled: "Y"})
             const gateOn = Array.from(lib.approvePermissions(part))
             policy({approvalGateEnabled: "N"})
@@ -626,6 +629,7 @@ feature(
             })
             const salesApprove = run(state.salesApprover, O + "approve#Order", {orderId: salesOrderId})
             return {
+                noCustomer,
                 gateOff,
                 gateOn,
                 salesOnPurchase,
@@ -637,8 +641,20 @@ feature(
                 orderId
             }
         },
-        then({gateOff, gateOn, salesOnPurchase, salesHold, purchaseHold, purchaseRelease, salesApprove, salesOrderId, orderId}) {
+        then({
+            noCustomer,
+            gateOff,
+            gateOn,
+            salesOnPurchase,
+            salesHold,
+            purchaseHold,
+            purchaseRelease,
+            salesApprove,
+            salesOrderId,
+            orderId
+        }) {
             gateOff.includes("PURCHASE_ORDER_APPROVE") && gateOff.includes("ORDER_APPROVE")
+            noCustomer.includes("SALES_ORDER_APPROVE") && !noCustomer.includes("PURCHASE_ORDER_APPROVE")
             gateOn == ["PURCHASE_ORDER_APPROVE"]
             salesOnPurchase.error.includes("Order Approve permission required")
             salesHold.error.includes("PERMISSION_DENIED")

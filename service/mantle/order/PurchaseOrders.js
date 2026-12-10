@@ -21,6 +21,7 @@ const requests = () => ec.resource.script("component://mr-mantle/service/mantle/
 const agreements = () => ec.resource.script("component://mr-mantle/service/mantle/party/PurchaseAgreements.js")
 // Sales P11: the seller's approval setting on approve#Order's sales parts (SalesOrders.js)
 const salesOrders = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrders.js")
+const salesAccess = () => ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
 const {find, one, rows, call, denied, access, ms} = lib
 
 const ORDER = "mantle.order.OrderHeader",
@@ -437,25 +438,49 @@ function approvalWarnings(orderId) {
             " needs a purchase approval decision"
     ]
 }
-// The permissions that approve a part, by its direction and its organization's approval setting (X4, F33; mr-marble round 2,
-// the approver by side): a sales part whose seller's approval setting is on SALES_ORDER_APPROVE (and a Sales decision of its
-// rules, gateRefusal), any other sales part SALES_ORDER_APPROVE or ORDER_APPROVE; a purchase part whose buyer's approval gate is
-// on PURCHASE_ORDER_APPROVE (and a current decision), with the gate off PURCHASE_ORDER_APPROVE or ORDER_APPROVE; a part between
-// two internal organizations, or neither, ORDER_APPROVE or either side's. An app offers Approve to who holds one of them.
+// A part's side, sorted as its edit is (OrderBatch.js editPermissions): an internal vendor and a customer that is not internal (or
+// none yet) a sales part, an internal customer and a vendor that is not (or none yet) a purchase part, any other (both internal,
+// or neither) an internal part. A part with one internal party and the other not chosen yet is that party's side, never internal.
+function sideOf(part) {
+    const vendorInternal = isInternal(part?.vendorPartyId),
+        customerInternal = isInternal(part?.customerPartyId)
+    return vendorInternal && !customerInternal ? "sales" : customerInternal && !vendorInternal ? "purchase" : "internal"
+}
+// Sales' approver of a part: SALES_ORDER_APPROVE in a sales scope that covers the part's seller (SalesAccess.js
+// capabilities.orderApprove and covers), as approve#SalesOrder and a gated approve#Order take it
+function salesApprover(part) {
+    const userScope = salesAccess().scope()
+    return !!userScope.capabilities.orderApprove && salesAccess().covers(userScope, part?.vendorPartyId)
+}
+// The permissions that approve a part, by its side and its organization's approval setting (X4, F33; mr-marble round 2, the
+// approver by side): a sales part whose seller's approval setting is on SALES_ORDER_APPROVE (and a Sales decision of its rules,
+// gateRefusal), any other sales part SALES_ORDER_APPROVE or ORDER_APPROVE; a purchase part whose buyer's approval gate is on
+// PURCHASE_ORDER_APPROVE (and a current decision), with the gate off PURCHASE_ORDER_APPROVE or ORDER_APPROVE; an internal part
+// any of the three. SALES_ORDER_APPROVE counts only in the seller's sales scope (mayApprovePart).
 function approvePermissions(part) {
-    if (isPurchasePart(part))
+    const side = sideOf(part)
+    if (side === "purchase")
         return gateOn(part.customerPartyId) ? ["PURCHASE_ORDER_APPROVE"] : ["PURCHASE_ORDER_APPROVE", "ORDER_APPROVE"]
-    if (salesOrders().isSalesPart(part))
+    if (side === "sales")
         return salesOrders().gatedParts([part]).length ? ["SALES_ORDER_APPROVE"] : ["SALES_ORDER_APPROVE", "ORDER_APPROVE"]
     return ["ORDER_APPROVE", "SALES_ORDER_APPROVE", "PURCHASE_ORDER_APPROVE"]
 }
-const holdsAny = permissions => permissions.some(permission => ec.user.hasPermission(permission))
-// The approver of a part's side, who also places and releases its Manual hold: SALES_ORDER_APPROVE on a sales part,
-// PURCHASE_ORDER_APPROVE on a purchase part, either on another (ORDER_APPROVE, the Manual type's own permission, on any)
+// Whether the user approves the part by its permissions (approvePermissions), SALES_ORDER_APPROVE in the seller's sales scope; a
+// gated sales part also needs its rules decided (gateRefusal), a gated purchase part a current decision. An app offers Approve on
+// it.
+function mayApprovePart(part) {
+    return approvePermissions(part).some(permission =>
+        permission === "SALES_ORDER_APPROVE" ? salesApprover(part) : ec.user.hasPermission(permission)
+    )
+}
+// The approver of a part's side, who also places and releases its Manual hold: SALES_ORDER_APPROVE in the seller's sales scope on
+// a sales part, PURCHASE_ORDER_APPROVE on a purchase part, either on an internal part (ORDER_APPROVE, the Manual type's own
+// permission, on any)
 function sideApprover(part) {
-    if (isPurchasePart(part)) return ec.user.hasPermission("PURCHASE_ORDER_APPROVE")
-    if (salesOrders().isSalesPart(part)) return ec.user.hasPermission("SALES_ORDER_APPROVE")
-    return holdsAny(["SALES_ORDER_APPROVE", "PURCHASE_ORDER_APPROVE"])
+    const side = sideOf(part)
+    if (side === "purchase") return ec.user.hasPermission("PURCHASE_ORDER_APPROVE")
+    if (side === "sales") return salesApprover(part)
+    return ec.user.hasPermission("PURCHASE_ORDER_APPROVE") || salesApprover(part)
 }
 // Whether the user places and releases a Manual hold on the order (or the part): ORDER_APPROVE, or the approver of each part's
 // side
@@ -465,7 +490,8 @@ function manualHoldAllowed(orderId, orderPartSeqId) {
     return parts.length > 0 && parts.every(sideApprover)
 }
 // approve#Order's direction check (X4, F33): null when the user may approve the order (or the part), else the refusal. A
-// sales part needs SALES_ORDER_APPROVE or ORDER_APPROVE, an internal part ORDER_APPROVE or either side's (approvePermissions).
+// sales part needs SALES_ORDER_APPROVE in its seller's sales scope or ORDER_APPROVE, an internal part ORDER_APPROVE or either
+// side's (mayApprovePart).
 // A purchase part of an organization with the approval gate on needs PURCHASE_ORDER_APPROVE and a current decision; with the
 // gate off (Mantle's default) PURCHASE_ORDER_APPROVE or ORDER_APPROVE, so no ORDER_APPROVE holder is refused a purchase order
 // they approve today.
@@ -483,7 +509,7 @@ function approveRefusal(orderId, orderPartSeqId) {
     }
     const ungated = parts.filter(part => !purchase.includes(part) && !salesGate.includes(part))
     const ungatedAllowed = parts.length
-        ? ungated.every(part => holdsAny(approvePermissions(part))) || salesOrders().systemApproval(orderId)
+        ? ungated.every(mayApprovePart) || salesOrders().systemApproval(orderId)
         : ec.user.hasPermission("ORDER_APPROVE")
     if (!ungatedAllowed) return "Order Approve permission required"
     if (!purchase.length) return null
@@ -662,6 +688,7 @@ const operations = {create, update, storeItem, removeItem, place, cancel, clone,
     approvalWarnings,
     approveRefusal,
     approvePermissions,
+    mayApprovePart,
     manualHoldAllowed,
     holdAllowed,
     holdScopeRefusal,
