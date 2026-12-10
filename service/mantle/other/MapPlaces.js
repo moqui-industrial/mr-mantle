@@ -555,9 +555,9 @@ function assetTarget(who, assetId) {
 // nothing here.
 // - A sales part (an internal vendor, an outside customer): Sales' order scope (SalesAccess.js orderOf: an order assigned to the
 //   caller or a team of theirs, the organization's every one for SALES_TEAM_VIEW, an approver's or a change operator's own
-//   reach); Customer Service's (SUPPORT_CASE_EDIT or ORDER_APPROVE in the selling organization, as OrderConfirmations.js);
-//   Commerce's (COMMERCE_ORDER_VIEW for an order of the caller's stores, StoreOperations.js storeOrder); receivables
-//   (RECEIVABLE_VIEW or ACCOUNTING_ADMIN in the vendor, AccountingPolicy.js access).
+//   reach); Customer Service's (SUPPORT_CASE_EDIT, ORDER_APPROVE or SALES_ORDER_APPROVE in the selling organization, as
+//   OrderConfirmations.js); Commerce's (COMMERCE_ORDER_VIEW for an order of the caller's stores, StoreOperations.js storeOrder);
+//   receivables (RECEIVABLE_VIEW or ACCOUNTING_ADMIN in the vendor, AccountingPolicy.js access).
 // - A purchase part (an internal customer, an outside vendor): a purchasing read (PurchasePolicy.js readPermissions) in the
 //   buying organization; payables (PAYABLE_VIEW or ACCOUNTING_ADMIN in the customer).
 // - Fulfillment, either kind: a picking, packing, shipping or stock permission (FULFILLMENT_READ) with the part's facility in the
@@ -573,7 +573,7 @@ const PURCHASE_READ = [
     "PURCHASE_ORDER_APPROVE",
     "SUPPLIER_PROFILE_EDIT"
 ]
-const SERVICE_READ = ["SUPPORT_CASE_EDIT", "ORDER_APPROVE"]
+const SERVICE_READ = ["SUPPORT_CASE_EDIT", "ORDER_APPROVE", "SALES_ORDER_APPROVE"]
 const FULFILLMENT_READ = ["SHIPMENT_PICK", "SHIPMENT_PACK", "SHIPMENT_SHIP", "SHIPMENT_LOAD_EDIT", "STOCK_ISSUE", "STOCK_RECEIVE"]
 const SALES_READ = ["SALES_VIEW", "SALES_TEAM_VIEW", "SALES_REPORT_VIEW"]
 const TRANSACTION_ORDERS = 5

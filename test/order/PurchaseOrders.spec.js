@@ -574,3 +574,95 @@ feature("cancel refuses without a reason and cancels with one; clone makes a new
         cancelled.statusId == "OrderCancelled"
     }
 })
+
+// the approver by side (mr-marble round 2, impl-r2-browser): SALES_ORDER_APPROVE approves a sales part and is refused a purchase
+// order and its Manual hold; PURCHASE_ORDER_APPROVE places and releases a purchase order's Manual hold; approvePermissions reads
+// the buying organization's gate as approve#Order does (ORDER_APPROVE with the gate off, not with it on)
+feature(
+    "Sales' approver approves a sales order and not a purchase order; Purchasing's holds and releases one; the gate decides ORDER_APPROVE",
+    {
+        given() {
+            // SALES_ORDER_APPROVE in the organization's sales scope (SALES_VIEW gives the scope)
+            state.salesApprover = user("SALESAPPROVE", ["SALES_ORDER_APPROVE", "SALES_VIEW"])
+            policy({approvalGateEnabled: "N"})
+        },
+        when() {
+            const salesOrderId = prefix + "_SO"
+            call("create#mantle.order.OrderHeader", {
+                orderId: salesOrderId,
+                statusId: "OrderPlaced",
+                currencyUomId: "USD",
+                entryDate: ec.user.nowTimestamp,
+                orderRevision: 1
+            })
+            call("create#mantle.order.OrderPart", {
+                orderId: salesOrderId,
+                orderPartSeqId: "01",
+                statusId: "OrderPlaced",
+                vendorPartyId: org,
+                customerPartyId: supplier
+            })
+            const orderId = placedOrder(state.buyer)
+            const lib = ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrders.js")
+            const part = one("mantle.order.OrderPart", {orderId, orderPartSeqId: "01"})
+            const gateOff = Array.from(lib.approvePermissions(part))
+            // a part of an internal seller with no customer yet is a sales part, as its edit is: not Purchasing's to approve
+            const noCustomer = Array.from(lib.approvePermissions({vendorPartyId: org}))
+            policy({approvalGateEnabled: "Y"})
+            const gateOn = Array.from(lib.approvePermissions(part))
+            policy({approvalGateEnabled: "N"})
+            const salesOnPurchase = run(state.salesApprover, O + "approve#Order", {orderId})
+            const salesHold = run(state.salesApprover, O + "hold#Order", {
+                orderId,
+                holdTypeEnumId: "OhtManual",
+                holdComment: "Spec"
+            })
+            const purchaseHold = run(state.approver, O + "hold#Order", {
+                orderId,
+                holdTypeEnumId: "OhtManual",
+                holdComment: "Spec side"
+            })
+            const reason = rows("mantle.order.OrderHoldReason", {orderId}).find(row => !row.releasedDate)
+            const purchaseRelease = run(state.approver, O + "release#OrderHold", {
+                orderHoldReasonId: reason?.orderHoldReasonId,
+                releaseComment: "Spec side release"
+            })
+            const salesApprove = run(state.salesApprover, O + "approve#Order", {orderId: salesOrderId})
+            return {
+                noCustomer,
+                gateOff,
+                gateOn,
+                salesOnPurchase,
+                salesHold,
+                purchaseHold,
+                purchaseRelease,
+                salesApprove,
+                salesOrderId,
+                orderId
+            }
+        },
+        then({
+            noCustomer,
+            gateOff,
+            gateOn,
+            salesOnPurchase,
+            salesHold,
+            purchaseHold,
+            purchaseRelease,
+            salesApprove,
+            salesOrderId,
+            orderId
+        }) {
+            gateOff.includes("PURCHASE_ORDER_APPROVE") && gateOff.includes("ORDER_APPROVE")
+            noCustomer.includes("SALES_ORDER_APPROVE") && !noCustomer.includes("PURCHASE_ORDER_APPROVE")
+            gateOn == ["PURCHASE_ORDER_APPROVE"]
+            salesOnPurchase.error.includes("Order Approve permission required")
+            salesHold.error.includes("PERMISSION_DENIED")
+            purchaseHold.error == ""
+            purchaseRelease.error == ""
+            statusOf(orderId) == "OrderPlaced"
+            salesApprove.error == ""
+            statusOf(salesOrderId) == "OrderApproved"
+        }
+    }
+)
