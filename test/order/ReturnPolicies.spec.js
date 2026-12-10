@@ -132,6 +132,8 @@ spec({
             })
         user("agent", ["SUPPORT_CASE_EDIT"])
         user("authorizer", ["RETURN_AUTHORIZE"])
+        // a buyer: a supplier return's authorizer, refused a customer return's authorization
+        user("buyer", ["SUPPLIER_RETURN_AUTHORIZE"])
         user("receivable", ["RETURN_AUTHORIZE", "RECEIVABLE_EDIT"])
         user("creditor", ["RETURN_AUTHORIZE", "RECEIVABLE_EDIT", "INVOICE_APPROVE"])
         user("manager", ["RETURN_EXCEPTION_APPROVE"])
@@ -165,15 +167,21 @@ feature("with no policy a return is manual review, and its authorization needs a
             returnId: ids.manualReturn,
             reason: "x"
         })
+        const buyerAuthorize = run(users.buyer, P + "authorize#Return", {
+            operationKey: key(),
+            returnId: ids.manualReturn,
+            reason: "x"
+        })
         return {
             evaluated,
             submitted,
             noReason,
             agentAuthorize,
+            buyerAuthorize,
             header: one("mantle.order.return.ReturnHeader", {returnId: ids.manualReturn})
         }
     },
-    then({evaluated, submitted, noReason, agentAuthorize, header}) {
+    then({evaluated, submitted, noReason, agentAuthorize, buyerAuthorize, header}) {
         evaluated.outcome == "ManualReview"
         evaluated.lineRows.find(row => row.productId == productA).eligibleQuantity == "4"
         submitted.error == ""
@@ -183,6 +191,7 @@ feature("with no policy a return is manual review, and its authorization needs a
         header.customerReference == "JQ-RMA-1"
         code(noReason) == "REASON_REQUIRED"
         code(agentAuthorize) == "PERMISSION_DENIED"
+        code(buyerAuthorize) == "PERMISSION_DENIED"
     }
 })
 
@@ -407,15 +416,23 @@ feature("an exception: the reason the policy does not allow, approved through th
             message: {sourceRevision: submitted.sourceRevision}
         })
         // the agent who entered the return and asked for the exception, made an approver too, may not approve it (SEC-BAP-112)
-        svc("create#moqui.security.UserGroupPermission", {userGroupId: users.agent, userPermissionId: "RETURN_EXCEPTION_APPROVE", fromDate: 0})
+        svc("create#moqui.security.UserGroupPermission", {
+            userGroupId: users.agent,
+            userPermissionId: "RETURN_EXCEPTION_APPROVE",
+            fromDate: 0
+        })
         const selfApproved = run(users.agent, P + "approve#ReturnException", {
             recordEntityName: "mantle.order.return.ReturnHeader",
             recordId: submitted.returnId,
             message: {sourceRevision: submitted.sourceRevision}
         })
         // a team of one manager: where the organization's ServicePolicy allows it (returnExceptionSelfApproval), they approve
-        svc("create#mantle.request.support.ServicePolicy", {servicePolicyId: prefix + "_SP", organizationPartyId: org,
-            fromDate: 0, returnExceptionSelfApproval: "Y"})
+        svc("create#mantle.request.support.ServicePolicy", {
+            servicePolicyId: prefix + "_SP",
+            organizationPartyId: org,
+            fromDate: 0,
+            returnExceptionSelfApproval: "Y"
+        })
         const selfAllowed = run(users.agent, P + "approve#ReturnException", {
             recordEntityName: "mantle.order.return.ReturnHeader",
             recordId: submitted.returnId,

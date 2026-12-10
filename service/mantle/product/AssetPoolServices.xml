@@ -99,6 +99,8 @@ along with this software (see the LICENSE.md file). If not, see
                 ignored)</description></parameter>
             <parameter name="clearThruDate" type="Boolean"><description>Remove a scheduled end; an empty thruDate keeps
                 it</description></parameter>
+            <parameter name="addOnly" type="Boolean"><description>An add only: a member in effect or scheduled is refused
+                (MEMBER_EXISTS) instead of changed</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="pool" type="Map"/>
@@ -123,6 +125,8 @@ along with this software (see the LICENSE.md file). If not, see
                 ignored)</description></parameter>
             <parameter name="clearThruDate" type="Boolean"><description>Remove a scheduled end; an empty thruDate keeps
                 it</description></parameter>
+            <parameter name="addOnly" type="Boolean"><description>An add only: a member in effect or scheduled is refused
+                (MEMBER_EXISTS) instead of changed</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="pool" type="Map"/>

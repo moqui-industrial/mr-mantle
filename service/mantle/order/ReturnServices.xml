@@ -114,7 +114,8 @@ along with this software (see the LICENSE.md file). If not, see
             other party's address and phone in effect (CONTACT_UNAVAILABLE), a shipment method (VALUE_INVALID) and the customer's
             reference. A field given empty is cleared, one not given is kept; nothing changes when nothing differs. The return
             is one of the user's organizations' (the vendor of a customer return, the customer of a supplier return;
-            RECORD_UNAVAILABLE). Needs RETURN_AUTHORIZE, or SUPPORT_CASE_EDIT for a customer return. ReturnHeaders.js.</description>
+            RECORD_UNAVAILABLE). Needs RETURN_AUTHORIZE or SUPPORT_CASE_EDIT for a customer return, SUPPLIER_RETURN_AUTHORIZE for a
+            supplier return. ReturnHeaders.js.</description>
         <in-parameters>
             <parameter name="returnId" required="true"/>
             <parameter name="lastUpdatedStamp"><description>The return's lastUpdatedStamp as shown, in milliseconds or as a
@@ -169,6 +170,10 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="returnId"/></out-parameters>
         <actions>
+            <!-- a person's call: the side's return permission and the order's organization one of the user's, a receiver
+                of the receiving facility, or the order's customer (ReturnHeaders.js requirePersonFromOrder); Mantle's own
+                callers beneath pass -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonFromOrder(orderId, orderPartSeqId, facilityId)</script>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
             <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart"/>
             <if condition="!orderPart"><return error="true" message="Could not find Order Part [${orderId}:${orderPartSeqId}]"/></if>
@@ -384,7 +389,7 @@ along with this software (see the LICENSE.md file). If not, see
             shipped of it (QUANTITY_EXCEEDS_SHIPPED), less what is already returned. The line's order
             part is the return's customer's and organization's (ORDER_MISMATCH, the same as for a missing line: SEC-BAP-93); a
             cancelled, completed or manual-response return takes none, and one past Requested, whose new item is born approved,
-            takes one only from a return authorizer (RETURN_AUTHORIZE; RETURN_NOT_OPEN). The new item takes the return's status;
+            takes one only from an authorizer of the return's side (RETURN_AUTHORIZE, SUPPLIER_RETURN_AUTHORIZE; RETURN_NOT_OPEN). The new item takes the return's status;
             a statusId given is taken only from a return authorizer (RETURN_NOT_OPEN otherwise).</description>
         <in-parameters>
             <parameter name="returnId" required="true"/>
@@ -422,10 +427,10 @@ along with this software (see the LICENSE.md file). If not, see
                     || orderPart.vendorPartyId != returnHeader.vendorPartyId">
                 <return error="true" message="ORDER_MISMATCH: Could not find Order Item ${orderId}:${orderItemSeqId} of this return's customer and organization"/></if>
             <if condition="!['ReturnCreated', 'ReturnRequested'].includes(returnHeader.statusId) &amp;&amp; ec.user.userId
-                    &amp;&amp; !ec.user.hasPermission('RETURN_AUTHORIZE')">
+                    &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').authorizes(returnHeader)">
                 <return error="true" message="RETURN_NOT_OPEN: Return ${returnId} is ${returnHeader.status?.description}; only a return authorizer adds an item to it"/></if>
             <!-- the new item's status is the return's; a caller names another only as a return authorizer (SEC-BAP-93) -->
-            <if condition="statusId &amp;&amp; ec.user.userId &amp;&amp; !ec.user.hasPermission('RETURN_AUTHORIZE')">
+            <if condition="statusId &amp;&amp; ec.user.userId &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').authorizes(returnHeader)">
                 <return error="true" message="RETURN_NOT_OPEN: Only a return authorizer gives a new return item its status"/></if>
 
             <service-call name="mantle.order.ReturnServices.calculate#OrderItemReturnable" in-map="context" out-map="context"/>
@@ -582,11 +587,19 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="request" noun="Return">
         <implements service="mantle.order.ReturnServices.change#ReturnStatusInterface"/>
-        <actions><service-call name="mantle.order.ReturnServices.update#ReturnStatus" out-map="context" in-map="Object.assign({}, context, {statusId:'ReturnRequested'})"/></actions>
+        <actions>
+            <!-- a person's call: the return's side's permission in its organization (ReturnHeaders.js requirePersonStatus) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonStatus(returnId, 'request')</script>
+            <service-call name="mantle.order.ReturnServices.update#ReturnStatus" out-map="context" in-map="Object.assign({}, context, {statusId:'ReturnRequested'})"/>
+        </actions>
     </service>
     <service verb="approve" noun="Return">
         <implements service="mantle.order.ReturnServices.change#ReturnStatusInterface"/>
-        <actions><service-call name="mantle.order.ReturnServices.update#ReturnStatus" out-map="context" in-map="Object.assign({}, context, {statusId:'ReturnApproved'})"/></actions>
+        <actions>
+            <!-- a person's call: the return's side's permission in its organization (ReturnHeaders.js requirePersonStatus) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonStatus(returnId, 'approve')</script>
+            <service-call name="mantle.order.ReturnServices.update#ReturnStatus" out-map="context" in-map="Object.assign({}, context, {statusId:'ReturnApproved'})"/>
+        </actions>
     </service>
 
     <service verb="receive" noun="ReturnShipmentItems">
@@ -1214,11 +1227,14 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="cancel" noun="Return">
-        <description>Try to cancel all items, if all items cancelled then cancel header otherwise return error</description>
+        <description>Try to cancel all items, if all items cancelled then cancel header otherwise return error. A person's call
+            (a screen, REST) cancels a supplier return only (SUPPLIER_RETURN_AUTHORIZE, or PURCHASE_ORDER_EDIT while open, in
+            its organization); a customer return is cancel#CustomerReturn's (CUSTOMER_RETURN). ReturnHeaders.js.</description>
         <in-parameters><parameter name="returnId" required="true"/></in-parameters>
         <out-parameters><parameter name="statusId"/><parameter name="oldStatusId"/>
             <parameter name="statusChanged" type="Boolean"/></out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonStatus(returnId, 'cancel')</script>
             <entity-find-one entity-name="mantle.order.return.ReturnHeader" value-field="returnHeader"/>
             <if condition="returnHeader.statusId == 'ReturnCancelled'">
                 <set field="statusId" value="ReturnCancelled"/><set field="oldStatusId" value="ReturnCancelled"/>
@@ -1315,7 +1331,7 @@ along with this software (see the LICENSE.md file). If not, see
                     toDecimal(returnQuantity).compare(toDecimal(returnItem.returnQuantity ?? 0)) &gt; 0">
                 <entity-find-one entity-name="mantle.order.return.ReturnHeader" value-field="returnHeader"/>
                 <if condition="!['ReturnCreated', 'ReturnRequested'].includes(returnHeader.statusId) &amp;&amp; ec.user.userId
-                        &amp;&amp; !ec.user.hasPermission('RETURN_AUTHORIZE')">
+                        &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').authorizes(returnHeader)">
                     <return error="true" message="RETURN_NOT_OPEN: Return ${returnId} is ${returnHeader.status?.description}; only a return authorizer raises an item's quantity"/></if>
                 <service-call name="mantle.order.ReturnServices.calculate#OrderItemReturnable" out-map="returnable"
                         in-map="{orderId:returnItem.orderId, orderItemSeqId:returnItem.orderItemSeqId}"/>
@@ -1877,7 +1893,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="ReturnContent">
         <description>A file of a return (ReturnContent, the record files of get#RecordLinkInfo): the row, and the uploaded
             file saved through save#ReturnContentFile. Needs one of the permissions that work a return (STOCK_RECEIVE,
-            QUALITY_DISPOSE, RETURN_AUTHORIZE, PURCHASE_ORDER_EDIT, RECEIVABLE_EDIT, PAYABLE_EDIT; PERMISSION_DENIED) and the
+            QUALITY_DISPOSE, RETURN_AUTHORIZE, SUPPLIER_RETURN_AUTHORIZE, PURCHASE_ORDER_EDIT, RECEIVABLE_EDIT, PAYABLE_EDIT; PERMISSION_DENIED) and the
             return's vendor or customer in the user's organizations (FacilityScope.js; RECORD_UNAVAILABLE).</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.order.return.ReturnContent" include="nonpk">
@@ -1890,7 +1906,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script><![CDATA[
                 const lib = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                 const facilityScope = ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityScope.js')
-                const works = ['STOCK_RECEIVE', 'QUALITY_DISPOSE', 'RETURN_AUTHORIZE', 'PURCHASE_ORDER_EDIT', 'RECEIVABLE_EDIT',
+                const works = ['STOCK_RECEIVE', 'QUALITY_DISPOSE', 'RETURN_AUTHORIZE', 'SUPPLIER_RETURN_AUTHORIZE', 'PURCHASE_ORDER_EDIT', 'RECEIVABLE_EDIT',
                     'PAYABLE_EDIT']
                 if (!works.some(lib.access.has))
                     lib.denied('PERMISSION_DENIED', 'A return permission is required to add its files')
@@ -1938,7 +1954,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The buyer's authorization of a supplier return (design-purchasing ReturnDetail, crosscut §3.18 Purchasing
             row): a created or requested return with items is approved (approve#Return, whose ReturnApprovedProcess makes the
             ShpTpPurchaseReturn shipment) with the supplier's RMA number (ReturnHeader.supplierRmaId); on a return already
-            authorized it records a new RMA number only (RMA_RECORDED) or answers ALREADY_AUTHORIZED. Requires RETURN_AUTHORIZE
+            authorized it records a new RMA number only (RMA_RECORDED) or answers ALREADY_AUTHORIZED. Requires SUPPLIER_RETURN_AUTHORIZE
             (PERMISSION_DENIED); refuses a return outside the user's organizations (RECORD_UNAVAILABLE), a customer return
             (NOT_SUPPLIER_RETURN), a cancelled or completed one (RETURN_CLOSED) and one with no items (RETURN_EMPTY).</description>
         <in-parameters>

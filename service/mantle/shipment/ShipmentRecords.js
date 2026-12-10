@@ -1,5 +1,5 @@
 // A shipment's header writes of Marble's Shipment Detail (mr-marble plan/MR-Upgrade.md §11 Stock and shipping): its schedule
-// (schedule#Shipment) and its other parties (store#ShipmentParty), and a person's pack#ShipmentProduct. The shipment is one
+// (schedule#Shipment) and its other parties (store#ShipmentParty), and a person's pack#ShipmentProduct and cancel#Shipment. The shipment is one
 // of a facility of the user's organizations (its first origin, else its last destination, as unship#Shipment reads it); the
 // user holds one of the warehouse permissions of a shipment's work. CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -75,4 +75,17 @@ function requirePersonPackIssuance(assetIssuanceId) {
         denied("RECORD_UNAVAILABLE", "Issuance " + (assetIssuanceId || "") + " is not available")
     requirePersonPack(issuance.shipmentId)
 }
-;({schedule, storeParty, requirePersonPack, requirePersonPackSource, requirePersonPackIssuance})
+// cancel#Shipment's check for a person's call: one of the warehouse permissions of a shipment's work and a shipment of a
+// facility of the user's organizations (its first origin, else its last destination; a drop shipment, which passes through
+// no facility of ours, is refused to a person and cancelled by Mantle's own order and return services). A packed shipment,
+// whose cancel unpacks it and cancels an outgoing one's invoices, takes SHIPMENT_PACK or SHIPMENT_SHIP; a shipped one also
+// SHIPMENT_UNSHIP, since cancelling it un-ships it, which unship#Shipment keeps for that permission. Mantle's own callers
+// beneath (an order's or a return's cancel, receiving) pass.
+function requirePersonCancel(shipmentId) {
+    if (!lib.personCall()) return
+    posting.requirePermission(WORK)
+    const shipment = shipmentOf(shipmentId, false)
+    if (shipment.statusId === "ShipShipped") posting.requirePermission("SHIPMENT_UNSHIP")
+    if (["ShipPacked", "ShipShipped"].includes(shipment.statusId)) posting.requirePermission(["SHIPMENT_PACK", "SHIPMENT_SHIP"])
+}
+;({schedule, storeParty, requirePersonPack, requirePersonPackSource, requirePersonPackIssuance, requirePersonCancel})

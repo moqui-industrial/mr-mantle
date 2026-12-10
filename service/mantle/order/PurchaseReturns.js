@@ -54,11 +54,11 @@ function settledOf(returnId, item) {
         .add(dec(item.replacedQuantity))
 }
 
-// authorize#SupplierReturn: the buyer's authorization (RETURN_AUTHORIZE) of a created or requested supplier return with items,
+// authorize#SupplierReturn: the buyer's authorization (SUPPLIER_RETURN_AUTHORIZE) of a created or requested supplier return with items,
 // with the supplier's RMA number; Mantle's approve#Return then makes the outbound shipment (ReturnApprovedProcess). On an
 // authorized return it records the supplier's RMA only.
 function authorize(p) {
-    posting.requirePermission("RETURN_AUTHORIZE")
+    posting.requirePermission("SUPPLIER_RETURN_AUTHORIZE")
     const userScope = posting.scope()
     const header = supplierReturn(userScope, p.returnId)
     const rma = blank(p.supplierRmaId) ? null : String(p.supplierRmaId).trim()

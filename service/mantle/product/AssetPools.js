@@ -177,6 +177,17 @@ function storeMember(p, kind) {
         key.productStoreId = store.productStoreId
     }
     const old = find(entity, key).forUpdate(true).one()
+    // addOnly: an add, refused for a member in effect or scheduled (an app's Add, which would otherwise change the
+    // member's role or dates without saying so)
+    const flagged = value => value === true || value === "true" || value === "Y"
+    if (flagged(p.addOnly) && old && (blank(old.thruDate) || ms(old.thruDate) > ms(ec.user.nowTimestamp)))
+        denied(
+            "MEMBER_EXISTS",
+            (kind === "party" ? "Party " + key.partyId : "Store " + key.productStoreId) +
+                " is already in pool " +
+                (found.pseudoId || found.assetPoolId) +
+                (kind === "party" && old.roleTypeId ? " as " + old.roleTypeId : "")
+        )
     Object.assign(values, memberDates(p, old))
     audit(Object.keys(values), why)
     call((old ? "update#" : "create#") + entity, Object.assign({}, key, values))

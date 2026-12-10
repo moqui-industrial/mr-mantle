@@ -124,7 +124,8 @@ feature("return the shipment: returnable items, display info, item edits and can
         const second = call("mantle.order.ReturnServices.add#OrderItemToReturn", { returnId, orderId, orderItemSeqId: itemSeqId, returnQuantity: 1, returnReasonEnumId: "RrsnDefective", returnResponseEnumId: "RrspRefund" }).returnItemSeqId
         call("mantle.order.ReturnServices.cancel#ReturnItem", { returnId, returnItemSeqId: second })
         call("mantle.order.ReturnServices.delete#ReturnItem", { returnId, returnItemSeqId: second })
-        const cancelled = call("mantle.order.ReturnServices.cancel#Return", { returnId })
+        // a customer return is cancelled through cancel#CustomerReturn: a person's cancel#Return takes a supplier return only
+        const cancelled = call("mantle.order.ReturnPolicyServices.cancel#CustomerReturn", { returnId, reason: "Spec cancel" })
         return { items, open, display, cancelled }
     },
     then({ items, open, display, cancelled }) {
