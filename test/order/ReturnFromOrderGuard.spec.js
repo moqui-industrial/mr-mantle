@@ -51,6 +51,31 @@ function user(partyId, organizationPartyId, permissions) {
 }
 
 // create#ReturnFromOrder as the user: its errors, "" when it passes
+// a legacy status service (request#, approve#, cancel#Return) as the user: its errors, "" when it passes
+function legacy(username, verb, returnId) {
+    return as(username, () => {
+        ec.message.pushErrors()
+        try {
+            ec.service
+                .sync()
+                .name("mantle.order.ReturnServices." + verb + "#Return")
+                .parameters({returnId})
+                .requireNewTransaction(true)
+                .call()
+            return ec.message.hasError() ? ec.message.getErrorsString() : ""
+        } catch (error) {
+            return String(error.message || error)
+        } finally {
+            ec.message.clearErrors()
+            ec.message.popErrors()
+        }
+    })
+}
+const statusOf = returnId =>
+    ec.entity.find("mantle.order.return.ReturnHeader").condition("returnId", returnId).disableAuthz().useCache(false).one()
+        .statusId
+// returns made by the administrator (as Mantle's flows do), for the legacy status services' features
+const legacyReturns = {}
 function fromOrder(username, orderId, facilityId = null) {
     return as(username, () => {
         ec.message.pushErrors()
@@ -120,6 +145,19 @@ spec({
         shopper("RFG_SHOPPER2")
         order("RFG_MINE", org, "RFG_SHOPPER")
         order("RFG_THEIRS", org, "RFG_SHOPPER2")
+        user("RFG_OTHER_BUYER", other, ["SUPPLIER_RETURN_AUTHORIZE"])
+        outsider("RFG_CUST2")
+        outsider("RFG_SUP2")
+        order("RFG_SALE2", org, "RFG_CUST2", org + "_FAC")
+        order("RFG_BUY2", "RFG_SUP2", org)
+        const made = orderId =>
+            ec.service
+                .sync()
+                .name("mantle.order.ReturnServices.create#ReturnFromOrder")
+                .parameters({orderId, orderPartSeqId: "01"})
+                .call().returnId
+        for (const key of ["supplierCancel", "supplierApprove", "supplierRequest"]) legacyReturns[key] = made("RFG_BUY2")
+        for (const key of ["customerCancel", "customerApprove", "customerRequest"]) legacyReturns[key] = made("RFG_SALE2")
         order("RFG_BUY", "RFG_SUP", org)
     }
 })
@@ -198,5 +236,77 @@ feature("a receiver of the order's facility makes the customer return; another o
     then({elsewhere, afterElsewhere, receiver, after}) {
         elsewhere.includes("RECORD_UNAVAILABLE")
         receiver == "" && after == afterElsewhere + 1
+    }
+})
+
+// the legacy status services, by the return's side (ReturnHeaders.js requirePersonStatus): a supplier return's
+// SUPPLIER_RETURN_AUTHORIZE in its organization; a customer return's cancel is cancel#CustomerReturn's
+feature(
+    "cancel#Return: a supplier return by its buyer, not by a customer return's authorizer or another organization; a customer return refused",
+    {
+        when() {
+            const r = legacyReturns
+            const returns = legacy("rfg_returns", "cancel", r.supplierCancel)
+            const elsewhere = legacy("rfg_other_buyer", "cancel", r.supplierCancel)
+            const customer = legacy("rfg_returns", "cancel", r.customerCancel)
+            const afterRefusals = [statusOf(r.supplierCancel), statusOf(r.customerCancel)]
+            return {
+                returns,
+                elsewhere,
+                customer,
+                afterRefusals,
+                buyer: legacy("rfg_buyer", "cancel", r.supplierCancel),
+                after: statusOf(r.supplierCancel)
+            }
+        },
+        then({returns, elsewhere, customer, afterRefusals, buyer, after}) {
+            returns.includes("PERMISSION_DENIED")
+            elsewhere.includes("RECORD_UNAVAILABLE")
+            customer.includes("CUSTOMER_RETURN")
+            !afterRefusals.includes("ReturnCancelled")
+            buyer == "" && after == "ReturnCancelled"
+        }
+    }
+)
+
+feature("approve#Return by side: a supplier return by its buyer, a customer return by its authorizer, each refused the other", {
+    when() {
+        const r = legacyReturns
+        const buyerOnCustomer = legacy("rfg_buyer", "approve", r.customerApprove)
+        const returnsOnSupplier = legacy("rfg_returns", "approve", r.supplierApprove)
+        return {
+            buyerOnCustomer,
+            returnsOnSupplier,
+            buyer: legacy("rfg_buyer", "approve", r.supplierApprove),
+            returns: legacy("rfg_returns", "approve", r.customerApprove),
+            statuses: [statusOf(r.supplierApprove), statusOf(r.customerApprove)]
+        }
+    },
+    then({buyerOnCustomer, returnsOnSupplier, buyer, returns, statuses}) {
+        buyerOnCustomer.includes("RETURN_AUTHORIZE") && !buyerOnCustomer.includes("SUPPLIER_RETURN_AUTHORIZE")
+        returnsOnSupplier.includes("SUPPLIER_RETURN_AUTHORIZE")
+        buyer == "" && returns == ""
+        statuses.every(status => status == "ReturnApproved")
+    }
+})
+
+feature("request#Return: a supplier return by its buyer; a customer return by a receiver of its facility, not by a buyer", {
+    when() {
+        const r = legacyReturns
+        const buyerOnCustomer = legacy("rfg_buyer", "request", r.customerRequest)
+        const returnsOnSupplier = legacy("rfg_returns", "request", r.supplierRequest)
+        return {
+            buyerOnCustomer,
+            returnsOnSupplier,
+            buyer: legacy("rfg_buyer", "request", r.supplierRequest),
+            receiver: legacy("rfg_receiver", "request", r.customerRequest),
+            statuses: [statusOf(r.supplierRequest), statusOf(r.customerRequest)]
+        }
+    },
+    then({buyerOnCustomer, returnsOnSupplier, buyer, receiver, statuses}) {
+        buyerOnCustomer.includes("PERMISSION_DENIED")
+        returnsOnSupplier.includes("PERMISSION_DENIED")
+        buyer == "" && receiver == ""
+        statuses.every(status => status == "ReturnRequested")
     }
 })

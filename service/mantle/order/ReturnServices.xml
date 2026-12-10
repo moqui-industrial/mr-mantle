@@ -587,11 +587,19 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="request" noun="Return">
         <implements service="mantle.order.ReturnServices.change#ReturnStatusInterface"/>
-        <actions><service-call name="mantle.order.ReturnServices.update#ReturnStatus" out-map="context" in-map="Object.assign({}, context, {statusId:'ReturnRequested'})"/></actions>
+        <actions>
+            <!-- a person's call: the return's side's permission in its organization (ReturnHeaders.js requirePersonStatus) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonStatus(returnId, 'request')</script>
+            <service-call name="mantle.order.ReturnServices.update#ReturnStatus" out-map="context" in-map="Object.assign({}, context, {statusId:'ReturnRequested'})"/>
+        </actions>
     </service>
     <service verb="approve" noun="Return">
         <implements service="mantle.order.ReturnServices.change#ReturnStatusInterface"/>
-        <actions><service-call name="mantle.order.ReturnServices.update#ReturnStatus" out-map="context" in-map="Object.assign({}, context, {statusId:'ReturnApproved'})"/></actions>
+        <actions>
+            <!-- a person's call: the return's side's permission in its organization (ReturnHeaders.js requirePersonStatus) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonStatus(returnId, 'approve')</script>
+            <service-call name="mantle.order.ReturnServices.update#ReturnStatus" out-map="context" in-map="Object.assign({}, context, {statusId:'ReturnApproved'})"/>
+        </actions>
     </service>
 
     <service verb="receive" noun="ReturnShipmentItems">
@@ -1219,11 +1227,14 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="cancel" noun="Return">
-        <description>Try to cancel all items, if all items cancelled then cancel header otherwise return error</description>
+        <description>Try to cancel all items, if all items cancelled then cancel header otherwise return error. A person's call
+            (a screen, REST) cancels a supplier return only (SUPPLIER_RETURN_AUTHORIZE, or PURCHASE_ORDER_EDIT while open, in
+            its organization); a customer return is cancel#CustomerReturn's (CUSTOMER_RETURN). ReturnHeaders.js.</description>
         <in-parameters><parameter name="returnId" required="true"/></in-parameters>
         <out-parameters><parameter name="statusId"/><parameter name="oldStatusId"/>
             <parameter name="statusChanged" type="Boolean"/></out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonStatus(returnId, 'cancel')</script>
             <entity-find-one entity-name="mantle.order.return.ReturnHeader" value-field="returnHeader"/>
             <if condition="returnHeader.statusId == 'ReturnCancelled'">
                 <set field="statusId" value="ReturnCancelled"/><set field="oldStatusId" value="ReturnCancelled"/>
