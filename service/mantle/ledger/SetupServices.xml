@@ -280,7 +280,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Save one posting mapping of a kind for the organization from mapping, audit logged. Refuses a user
             without finance administration, an unknown kind, a missing key, an account that is not an active posting
             account assigned to the organization, an invalid assignment, an asset, product, category or party outside
-            the organization and a stale revision.</description>
+            the organization, an asset mapping's receipt or issuance transaction type that is not an accounting transaction
+            type and a stale revision.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="mappingKind"/>
