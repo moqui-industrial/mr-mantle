@@ -114,9 +114,10 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A new store, when productStoreId is empty: of one of the user's organizations, named, its currency and
             locale from the organization (its base currency and document locale) unless given, with a facility from now when
             one is given, and no site mount. Or a change of a store's name, organization (not once it has orders,
-            STORE_HAS_ORDERS), currency, locale, sales channel, approval delay, tax gateway, the order defaults and the email
-            domain. A change of a policy field needs its reason (REASON_REQUIRED), kept in the audit log with the user; a stale
-            expectedLastUpdatedStamp is refused (STALE_REVISION). The reservation fields are Warehouse's
+            STORE_HAS_ORDERS), currency, locale, sales channel, approval delay, tax gateway, the order defaults, the email
+            domain, and the shipping labels, carrier method, insurance threshold, profile path, wiki space and message remote
+            (each value checked). A change of a policy field needs its reason (REASON_REQUIRED), kept in the audit log with
+            the user; a stale expectedLastUpdatedStamp is refused (STALE_REVISION). The reservation fields are Warehouse's
             (update#StoreReservation). A store-limited staff member does not start stores (STORE_LIMITED).</description>
         <in-parameters>
             <parameter name="productStoreId"/>
@@ -133,6 +134,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="defaultDisableShippingCalc"/>
             <parameter name="defaultDisableTaxCalc"/>
             <parameter name="storeDomain"/>
+            <parameter name="markupOrderShipLabels"/>
+            <parameter name="markupShipmentShipLabels"/>
+            <parameter name="shipmentAnyCarrierMethod"/>
+            <parameter name="insurancePackageThreshold" type="BigDecimal"/>
+            <parameter name="profileUrlPath"/>
+            <parameter name="wikiSpaceId"/>
+            <parameter name="systemMessageRemoteId"/>
             <parameter name="facilityId"><description>For a new store: a facility of its organization, bound from now</description></parameter>
             <parameter name="changeReason"/>
         </in-parameters>

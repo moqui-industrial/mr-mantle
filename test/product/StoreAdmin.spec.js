@@ -486,6 +486,30 @@ feature(
     }
 )
 
+// the shipping, profile, wiki and remote settings, which Marble's Edit Product Store wrote directly (mr-marble MR-Upgrade
+// §11 Catalog), go through store#Store with their values checked
+feature("a store's shipping labels, insurance threshold, profile path and wiki space are saved with their values checked", {
+    when() {
+        const badWiki = run(users.manager, A + "store#Store", {productStoreId: ids.second, wikiSpaceId: prefix + "_NO_SPACE"})
+        const badThreshold = run(users.manager, A + "store#Store", {productStoreId: ids.second, insurancePackageThreshold: -1})
+        const saved = run(users.manager, A + "store#Store", {
+            productStoreId: ids.second,
+            markupOrderShipLabels: "Y",
+            insurancePackageThreshold: 250,
+            profileUrlPath: "/account/profile"
+        })
+        const readerRefused = run(users.reader, A + "store#Store", {productStoreId: ids.second, profileUrlPath: "/x"})
+        return {badWiki, badThreshold, saved, readerRefused, store: list(S + "ProductStore", {productStoreId: ids.second})[0]}
+    },
+    then({badWiki, badThreshold, saved, readerRefused, store}) {
+        code(badWiki) == "VALUE_INVALID" && code(badThreshold) == "VALUE_INVALID"
+        saved.error == ""
+        code(readerRefused) == "PERMISSION_DENIED"
+        store.markupOrderShipLabels == "Y" && store.profileUrlPath == "/account/profile"
+        String(store.insurancePackageThreshold).startsWith("250")
+    }
+})
+
 feature("readiness names what a new store is missing, a facility only warns, and the PASS form answers the checks by name", {
     when() {
         const created = run(users.manager, A + "store#Store", {storeName: "Store admin ready", organizationPartyId: orgA})

@@ -31,8 +31,19 @@ const policyFields = {
     autoApproveDelay: "Approval delay",
     taxGatewayConfigId: "Tax gateway"
 }
-const indicatorFields = ["requireCustomerRole", "defaultDisablePromotions", "defaultDisableShippingCalc", "defaultDisableTaxCalc"]
-const storeFields = ["storeName", ...Object.keys(policyFields), ...indicatorFields, "storeDomain"]
+const indicatorFields = [
+    "requireCustomerRole",
+    "defaultDisablePromotions",
+    "defaultDisableShippingCalc",
+    "defaultDisableTaxCalc",
+    "markupOrderShipLabels",
+    "markupShipmentShipLabels",
+    "shipmentAnyCarrierMethod"
+]
+// the shipping, profile, wiki and remote settings (mr-marble plan/MR-Upgrade.md §11 Catalog: Edit Product Store wrote them
+// directly)
+const settingFields = ["insurancePackageThreshold", "profileUrlPath", "wikiSpaceId", "systemMessageRemoteId"]
+const storeFields = ["storeName", ...Object.keys(policyFields), ...indicatorFields, "storeDomain", ...settingFields]
 const historyLabels = Object.assign({storeName: "Name"}, policyFields, {
     inventoryFacilityId: "Inventory facility",
     reservationOrderEnumId: "Reservation order",
@@ -603,6 +614,20 @@ function checkStoreValues(changes) {
     for (const field of indicatorFields)
         if (changes[field] != null && changes[field] !== "" && !["Y", "N"].includes(changes[field]))
             denied("VALUE_INVALID", "Choose Yes or No for " + field)
+    if (changes.insurancePackageThreshold != null && changes.insurancePackageThreshold !== "") {
+        const threshold = Number(String(changes.insurancePackageThreshold).replace(/,/g, ""))
+        if (!Number.isFinite(threshold) || threshold < 0)
+            denied("VALUE_INVALID", "The insurance threshold is an amount of 0 or more")
+    }
+    if (changes.profileUrlPath && !/^\/?[A-Za-z0-9._~\/-]*$/.test(changes.profileUrlPath))
+        denied("VALUE_INVALID", "The profile path is a path such as /account/profile")
+    if (changes.wikiSpaceId && !one("moqui.resource.wiki.WikiSpace", {wikiSpaceId: changes.wikiSpaceId}))
+        denied("VALUE_INVALID", "Choose a wiki space")
+    if (
+        changes.systemMessageRemoteId &&
+        !one("moqui.service.message.SystemMessageRemote", {systemMessageRemoteId: changes.systemMessageRemoteId})
+    )
+        denied("VALUE_INVALID", "Choose a system message remote")
     if (changes.storeDomain && !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i.test(changes.storeDomain))
         denied("VALUE_INVALID", "The store domain is a host name such as shop.example.com")
 }
