@@ -1587,10 +1587,13 @@ feature("chart accounts, assignments, classifications and periods are kept throu
         })
         const classes = native("AccountServices.get#Classifications", { organizationPartyId: org, glAccountId: created })
         const periods = native("AccountServices.ensure#Periods", { organizationPartyId: org })
+        // nothing more to make, and a day long before the earliest period: none made, each with its reason (MNY-UI-006)
+        const again = native("AccountServices.ensure#Periods", { organizationPartyId: org })
+        const early = native("AccountServices.ensure#Periods", { organizationPartyId: org, basisDate: "2015-06-15" })
         const read = native("AccountingServices.get#Record", { kind: "accounts", recordId: created, organizationPartyId: org })
-        return { created, renamed, cycle, badCode, usedCode, assigned, backwards, neither, classes, periods, read }
+        return { created, renamed, cycle, badCode, usedCode, assigned, backwards, neither, classes, periods, again, early, read }
     },
-    then({ created, renamed, cycle, badCode, usedCode, assigned, backwards, neither, classes, periods, read }) {
+    then({ created, renamed, cycle, badCode, usedCode, assigned, backwards, neither, classes, periods, again, early, read }) {
         usedCode.includes("ACCOUNT_CODE_IN_USE") && usedCode.includes("199901")
         renamed.glAccountId == created
         assigned.glAccountId == created
@@ -1602,6 +1605,8 @@ feature("chart accounts, assignments, classifications and periods are kept throu
         classes.categoryRows.filter((row) => !row.thruDate).length == 1
         classes.groupRows.map((row) => row.glAccountGroupId) == ["FIN_SPEC_GROUP"]
         periods.complete == true
+        again.createdCount == 0 && String(again.noneReason).includes("there already")
+        early.createdCount == 0 && String(early.noneReason).includes("earliest period starts")
         read.record.accountName == "Native spec account renamed"
         read.record.costCenterRequired == "Y"
         read.record.assignmentOrganizationPartyId == org

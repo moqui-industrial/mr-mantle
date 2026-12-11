@@ -74,6 +74,21 @@ feature("invoice detail omits ledger authority fields for AR while reporting rea
         read.ledgerRows.length > 0
     }
 })
+// lookup#ById (a shell's id search, record cards) finds an invoice only for a reader of it, as its screens do: an edit
+// permission alone opens nothing, so none of the invoice's values reach the edit-only user (mr-marble SHL-UI-001)
+feature("lookup by id finds the invoice for a receivables reader and nothing for an edit-only user", {
+    when() {
+        login(f.users.ar)
+        const reader = helper().call("mantle.GeneralServices.lookup#ById", {lookupId: invoiceId})
+        login(f.users.edit)
+        const editOnly = helper().call("mantle.GeneralServices.lookup#ById", {lookupId: invoiceId})
+        return {reader, editOnly}
+    },
+    then({reader, editOnly}) {
+        reader.invoiceId == invoiceId && reader.invoice?.invoiceId == invoiceId
+        editOnly.invoiceId == null && editOnly.invoice == null
+    }
+})
 feature("active organization selection narrows an otherwise authorized child for AR and finance administrators", {
     when() {
         const child = helper().fixtures("NATIVE_AR_CHILD")

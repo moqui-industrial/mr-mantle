@@ -187,20 +187,46 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="ensure" noun="Periods" allow-remote="false">
-        <description>Generate the organization's missing fiscal periods through the next year (check#NextFiscalTimePeriods).
-            Refuses a user without GL posting in the organization.</description>
+        <description>Generate the organization's missing fiscal periods through the next year (check#NextFiscalTimePeriods),
+            answering how many were made and, when none, why: the periods of the day are there already, its year is
+            closed, or the day is before the period just before the earliest (mr-marble plan/ui-review-money.md
+            MNY-UI-006). Refuses a user without GL posting in the organization.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="basisDate" type="Date"/>
         </in-parameters>
         <out-parameters>
             <parameter name="complete" type="Boolean"/>
+            <parameter name="createdCount" type="Integer"/>
+            <parameter name="noneReason"><description>Why nothing was made, in the user's words; empty when periods were made</description></parameter>
         </out-parameters>
         <actions>
             <set field="scope" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js')
                     .organization(context, 'glPost')"/>
+            <script><![CDATA[
+                periodsBefore = ec.entity.find('mantle.party.time.TimePeriod').condition('partyId', scope.organizationPartyId)
+                    .condition('timePeriodTypeId', 'in', ['FiscalYear', 'FiscalQuarter', 'FiscalMonth']).disableAuthz().count()
+            ]]></script>
             <service-call name="mantle.ledger.LedgerServices.check#NextFiscalTimePeriods" disable-authz="true"
                     in-map="{organizationPartyId:scope.organizationPartyId, basisDate:basisDate}"/>
+            <script><![CDATA[
+                const periodFind = () => ec.entity.find('mantle.party.time.TimePeriod').condition('partyId', scope.organizationPartyId)
+                    .condition('timePeriodTypeId', 'in', ['FiscalYear', 'FiscalQuarter', 'FiscalMonth']).disableAuthz()
+                createdCount = Number(periodFind().count()) - Number(periodsBefore)
+                noneReason = null
+                if (createdCount <= 0) {
+                    createdCount = 0
+                    const day = basisDate ? ec.l10n.format(basisDate, 'yyyy-MM-dd') : ec.l10n.format(ec.user.nowTimestamp, 'yyyy-MM-dd')
+                    const text = (value) => ec.l10n.format(value, 'yyyy-MM-dd')
+                    const covering = Array.from(periodFind().list()).filter((row) => text(row.fromDate) <= day && text(row.thruDate) >= day)
+                    const earliest = periodFind().orderBy('fromDate').limit(1).list()[0] ?? null
+                    if (covering.some((row) => row.isClosed == 'Y')) noneReason = `The fiscal year of ${day} is closed`
+                    else if (covering.length) noneReason = `The periods of ${day} and the next year are there already`
+                    else if (earliest && day < text(earliest.fromDate))
+                        noneReason = `The earliest period starts ${text(earliest.fromDate)}: periods are made from there on, and for the period just before it, not for ${day}`
+                    else noneReason = `No period was made for ${day}`
+                }
+            ]]></script>
             <set field="complete" from="true"/>
         </actions>
     </service>

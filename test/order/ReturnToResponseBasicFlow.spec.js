@@ -283,6 +283,18 @@ feature("validate Customer Credit Financial Account Trans", {
     },
 })
 
+// the return's display names the card refund apart from the deposit to Joe's credit account (mr-marble MNY-UI-004)
+feature("the return's display keeps the credit account deposit apart from the refund", {
+    when() {
+        const display = call("mantle.order.ReturnServices.get#ReturnDisplayInfo", { returnId })
+        return { refunds: Array.from(display.refundPaymentIdSet ?? []), credits: Array.from(display.creditPaymentIdSet ?? []) }
+    },
+    then({ refunds, credits }) {
+        refunds.includes("55701") && !refunds.includes("55700")
+        credits.includes("55700") && !credits.includes("55701")
+    },
+})
+
 feature("ship Replacement Order", {
     when() {
 

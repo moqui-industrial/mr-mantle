@@ -60,6 +60,9 @@ feature("an outgoing check is numbered at delivery and its document needs treasu
         const h = helper()
         login(f.users.treasury)
         const paymentId = h.delivered(f, {cashDirection: "outgoing", paymentInstrumentEnumId: "PiCompanyCheck", amount: "15"}),
+            // the check number is its reference: a typed one is not kept, and none is asked for (mr-marble MNY-UI-007)
+            unreferenced = h.draft(f, {cashDirection: "outgoing", paymentInstrumentEnumId: "PiCompanyCheck", amount: "16"}),
+            delivery = h.confirm(h.preview(f, unreferenced, "deliver", {referenceNumber: ""})),
             check = h.native("get#PaymentOutput", {organizationPartyId: f.org, paymentId, outputType: "check"}),
             treasuryView = h.detail(f, paymentId)
         login(f.users.paymentView)
@@ -73,10 +76,14 @@ feature("an outgoing check is numbered at delivery and its document needs treasu
             readerView,
             refused,
             receipt,
-            number: h.lib.one("mantle.account.method.BankAccountCheck", {paymentMethodId: f.methodId, paymentId: paymentId})
+            number: h.lib.one("mantle.account.method.BankAccountCheck", {paymentMethodId: f.methodId, paymentId: paymentId}),
+            payment: h.lib.one("mantle.account.payment.Payment", {paymentId}),
+            unreferencedPayment: h.lib.one("mantle.account.payment.Payment", {paymentId: unreferenced})
         }
     },
-    then({check, treasuryView, readerView, refused, receipt, number}) {
+    then({check, treasuryView, readerView, refused, receipt, number, payment, unreferencedPayment}) {
+        payment.paymentRefNum == String(number.checkNumber)
+        unreferencedPayment.statusId == "PmntDelivered" && !!unreferencedPayment.paymentRefNum
         check.outputType == "check"
         check.summary.checkNumber == String(number.checkNumber)
         treasuryView.capabilities.canPrintCheck == true

@@ -36,7 +36,11 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="receivingShipmentIdSet" type="Set"><parameter name="receivingShipmentId"/></parameter>
             <parameter name="shippingShipmentIdSet" type="Set"><parameter name="shippingShipmentId"/></parameter>
 
-            <parameter name="refundPaymentIdSet" type="Set"><parameter name="refundPaymentId"/></parameter>
+            <parameter name="refundPaymentIdSet" type="Set"><description>The payments that paid money back (a refund)</description>
+                <parameter name="refundPaymentId"/></parameter>
+            <parameter name="creditPaymentIdSet" type="Set"><description>The payments that put the amount on the customer's credit
+                account instead (a financial account deposit), which a return's items also name as refundPaymentId</description>
+                <parameter name="creditPaymentId"/></parameter>
             <parameter name="returnItemBillingList" type="List"><parameter name="returnItemBilling" type="Map"/></parameter>
             <parameter name="creditMemoIdSet" type="Set"><parameter name="invoiceId"/></parameter>
         </out-parameters>
@@ -70,6 +74,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="replacementOrderIdSet" from="[]"/>
             <set field="purchaseOrderIdSet" from="[]"/>
             <set field="refundPaymentIdSet" from="[]"/>
+            <set field="creditPaymentIdSet" from="[]"/>
             <entity-find entity-name="mantle.order.return.ReturnItem" list="returnItemList">
                 <econdition field-name="returnId"/></entity-find>
             <script>
@@ -81,12 +86,17 @@ along with this software (see the LICENSE.md file). If not, see
                     } else {
                         addId(purchaseOrderIdSet, returnItem.orderId)
                     }
-                    addId(refundPaymentIdSet, returnItem.refundPaymentId)
+                    if (!returnItem.refundPaymentId) continue
+                    // a deposit to the customer's credit account is not money paid back (mr-marble MNY-UI-004)
+                    const credited = !!returnItem.finAccountTransId || ec.entity.find('mantle.account.payment.Payment')
+                        .condition('paymentId', returnItem.refundPaymentId).one()?.paymentInstrumentEnumId === 'PiFinancialAccount'
+                    addId(credited ? creditPaymentIdSet : refundPaymentIdSet, returnItem.refundPaymentId)
                 }
                 salesOrderIdSet.sort()
                 replacementOrderIdSet.sort()
                 purchaseOrderIdSet.sort()
                 refundPaymentIdSet.sort()
+                creditPaymentIdSet.sort()
             </script>
 
             <set field="receivingShipmentIdSet" from="[]"/>
@@ -154,6 +164,9 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="returnId"/></out-parameters>
         <actions>
+            <!-- a person's call: the return's side in its organization, its customer's own made open, or a receiver in a
+                facility of the return's organization (ReturnHeaders.js requirePersonWrite) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWrite({vendorPartyId, customerPartyId, statusId: statusId || null, facilityId: facilityId || null}, {customerOwn: true, isNew: true})</script>
             <set field="visitId" from="ec.user.visitId"/>
             <service-call name="create#mantle.order.return.ReturnHeader" in-map="context" out-map="context"/>
         </actions>
@@ -409,6 +422,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="returnItemSeqId"/></out-parameters>
         <actions>
+            <!-- a person's call: the return's side, its customer's own while open, or a receiver (requirePersonWrite) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWriteOf(returnId, {customerOwn: true})</script>
             <entity-find-one entity-name="mantle.order.return.ReturnHeader" value-field="returnHeader"/>
             <if condition="['ReturnCancelled', 'ReturnCompleted', 'ReturnManResp'].includes(returnHeader.statusId)">
                 <return error="true" message="Cannot add items to return in status ${returnHeader.status?.description}"/></if>
@@ -568,12 +583,14 @@ along with this software (see the LICENSE.md file). If not, see
                     <field-map field-name="statusId" from="returnHeader.statusId"/></entity-find-one>
                 <entity-find-one entity-name="moqui.basic.StatusItem" value-field="statusItem">
                     <field-map field-name="statusId"/></entity-find-one>
-                <if condition="statusItem.sequenceNum &lt; curStatusItem.sequenceNum"><return/></if>
-
                 <entity-find entity-name="moqui.basic.StatusFlowTransition" list="transitionList">
                     <econdition field-name="statusId" from="returnHeader.statusId"/>
                     <econdition field-name="toStatusId" from="statusId"/>
                 </entity-find>
+                <!-- never to an earlier status unless the flow goes there: Manual Response Required goes on to Completed,
+                    which sorts before it (11 and 10), so a return settled after a manual response stayed in it (mr-marble
+                    plan/ui-review-money.md MNY-UI-003) -->
+                <if condition="statusItem.sequenceNum &lt; curStatusItem.sequenceNum &amp;&amp; transitionList.length == 0"><return/></if>
                 <if condition="transitionList.length == 0">
                     <log level="warn" message="In checkUpdate#ReturnHeaderStatus return ${returnId} tried to change from status ${returnHeader.statusId} to ${statusId} which has no transition, not updating ReturnHeader.statusId"/>
                     <return/>
@@ -651,6 +668,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="returnId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: the return's side or a receiver (ReturnHeaders.js requirePersonWrite) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWriteOf(returnId)</script>
             <!-- find and cancel return shipment -->
             <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="shipmentItemSourceList">
                 <econdition field-name="returnId"/></entity-find>
@@ -764,6 +783,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="replacementOrderIds" type="List"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: the return's side or a receiver (ReturnHeaders.js requirePersonWrite) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWriteOf(returnId)</script>
             <service-call name="mantle.order.ReturnServices.get#ReturnSettlementMode" out-map="settlementMode"
                     in-map="{returnId:returnId}"/>
             <if condition="settlementMode.settlementRequired">
@@ -1324,6 +1345,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <exclude field-name="itemTypeEnumId"/></auto-parameters>
         </in-parameters>
         <actions>
+            <!-- a person's call: the return's side, its customer's own while open, or a receiver (ReturnHeaders.js requirePersonWrite) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWriteOf(returnId, {customerOwn: true})</script>
             <entity-find-one entity-name="mantle.order.return.ReturnItem" value-field="returnItem"/>
             <if condition="returnItem == null"><return error="true" message="Return item ${returnId}:${returnItemSeqId} not found"/></if>
             <!-- a raised quantity of an order line's item meets add#OrderItemToReturn's checks again (SEC-BAP-93): the return still
@@ -1378,6 +1401,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="returnItemSeqId" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's call: the return's side, its customer's own while open, or a receiver (ReturnHeaders.js requirePersonWrite) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWriteOf(returnId, {customerOwn: true})</script>
             <entity-find-one entity-name="mantle.order.return.ReturnItem" value-field="returnItem"/>
             <if condition="returnItem == null"><return error="true" message="Return item ${returnId}:${returnItemSeqId} not found"/></if>
             <if condition="!(['ReturnCreated', 'ReturnRequested', 'ReturnCancelled'].includes(returnItem.statusId))">
@@ -1419,6 +1444,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentRouteSegmentSeqId"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: the return's side or a receiver (ReturnHeaders.js requirePersonWrite) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWriteOf(returnId)</script>
             <entity-find-one entity-name="mantle.order.return.ReturnHeader" value-field="returnHeader"/>
 
             <!-- is this an outgoing Shipment (use ShpTpPurchaseReturn) or incoming (use ShpTpSalesReturn) order based on internal org? -->

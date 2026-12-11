@@ -202,3 +202,48 @@ feature("a reviewed bulk change rounds to the currency, replaces each pinned row
         applied.results[0].successorProductPriceId == retry.results[0].successorProductPriceId
     }
 })
+
+// the bulk preview makes Apply's checks: a price already followed by a scheduled one fails on the day that one starts
+// (mr-marble SET-UI-004), and with several organizations and none chosen or active the organization is asked for, not
+// guessed (SET-UI-003)
+feature("a bulk preview fails a row already changing that day and asks for the organization when it would guess", {
+    when() {
+        product("P5_SCHED")
+        const source = price("P5_SCHED", {price: 20}),
+            changeAt = new Date(time + 180000).toISOString(),
+            scheduled = invoke(S + "replace#ProductPrice", {
+                productPriceId: source.productPriceId,
+                price: 21,
+                effectiveDate: changeAt,
+                changeReason: "Scheduled change"
+            })
+        const request = extra =>
+            invoke(
+                S + "preview#PriceChanges",
+                Object.assign(
+                    {
+                        productIds: ["P5_SCHED"],
+                        direction: "sales",
+                        percentChange: 5,
+                        effectiveDate: changeAt,
+                        changeReason: "Bulk review on the scheduled day"
+                    },
+                    extra
+                )
+            )
+        const sameDay = request({organizationPartyId: "ORG_ZIZI_SERVICES"})
+        const activeOrgId = ec.user.context.activeOrgId
+        ec.user.context.activeOrgId = null
+        const scope = call(P + "ProductServices.get#CatalogOwnerScope")
+        const noOrganization = request({})
+        ec.user.context.activeOrgId = activeOrgId
+        return {scheduled, sameDay, organizations: Array.from(scope.organizationPartyIds || []).length, noOrganization}
+    },
+    then({scheduled, sameDay, organizations, noOrganization}) {
+        scheduled.error == ""
+        sameDay.readyCount == 0
+        sameDay.previewRows.some(row => row.result == "failed" && String(row.error).includes("already changes on"))
+        organizations > 1
+        noOrganization.error.includes("ORGANIZATION_REQUIRED")
+    }
+})

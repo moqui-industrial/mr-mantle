@@ -64,8 +64,12 @@ function scopedRows(productId, p) {
         .slice(0, 100)
 }
 function previewChanges(p) {
-    const scope = call(P + "ProductServices.get#CatalogOwnerScope"),
-        org = p.organizationPartyId || scope.activeOrganizationPartyId || scope.organizationPartyIds[0],
+    const scope = call(P + "ProductServices.get#CatalogOwnerScope")
+    // prices are reviewed one organization at a time: the one asked for or the user's active one, else the user's only
+    // one; with several and none chosen it is asked for, not guessed (mr-marble SET-UI-003)
+    if (!p.organizationPartyId && !scope.activeOrganizationPartyId && Array.from(scope.organizationPartyIds || []).length > 1)
+        throw new Error("ORGANIZATION_REQUIRED: Choose an organization: prices are reviewed one organization at a time")
+    const org = p.organizationPartyId || scope.activeOrganizationPartyId || scope.organizationPartyIds[0],
         direction = p.direction || "sales"
     if (!["sales", "purchase"].includes(direction)) throw new Error("Choose a sales or supplier direction")
     if (
@@ -77,6 +81,8 @@ function previewChanges(p) {
     if (!p.effectiveDate || ms(p.effectiveDate) < ms(ec.user.nowTimestamp))
         throw new Error("Choose an effective date now or later")
     if (!String(p.changeReason || "").trim()) throw new Error("Give a reason for the reviewed change")
+    const orgParty = one("mantle.party.PartyDetail", {partyId: org})
+    const orgName = orgParty ? ec.resource.expand("PartyNameTemplate", "", orgParty) : org
     let selected = ids(p.productPriceIds)
     const results = []
     if (!selected.length)
@@ -89,7 +95,11 @@ function previewChanges(p) {
             }
             selected.push(...found.map(row => row.productPriceId))
             if (!found.length)
-                results.push({productId, result: "failed", error: "No readable effective price matches this product and scope"})
+                results.push({
+                    productId,
+                    result: "failed",
+                    error: "No readable effective price of " + orgName + " matches this product and scope"
+                })
         }
     selected = ids(selected)
     if ((!selected.length && !results.length) || selected.length > 1000) throw new Error("Select between 1 and 1000 price rows")
@@ -103,6 +113,9 @@ function previewChanges(p) {
                 rowOrg = rowDirection === "purchase" ? old.customerPartyId : old.vendorPartyId
             if ((rowDirection !== "public" && rowDirection !== direction) || rowOrg !== org)
                 throw new Error("Price row is outside the reviewed scope")
+            // the check Apply's replace makes: a row already followed by a scheduled price fails here, not at Apply
+            const refusal = pricePolicy.successorRefusal(old, p.effectiveDate)
+            if (refusal) throw new Error(refusal)
             for (const field of [
                 "priceTypeEnumId",
                 "pricePurposeEnumId",

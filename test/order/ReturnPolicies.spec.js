@@ -5,7 +5,8 @@
 // responseImmediate N unless the policy and the settlement authority allow it, the RMA stored, the decision, a retry, a stale
 // revision); an exception approved through the topic's handler at the message's revision (none and stale refused); a remainder
 // closed; a cancel before any effect cancelling the return shipment (F22) and refused after receipt; the RMA link's record kind;
-// a return's header changed at its revision within its organization (update#ReturnHeader).
+// a return's header changed at its revision within its organization (update#ReturnHeader); the legacy writes (create#Return,
+// the item services, the return shipment) a person's call makes only as the return's side.
 // Standalone: spec-local organization, customer, stock and users, artifact authorization disabled (the rules are the services'
 // own checks). Run: ./moq test mr-mantle --spec ReturnPolicies
 const helper = () => ec.resource.script("component://mr-mantle/test/ledger/AccountingReceivablesFixtures.js")
@@ -138,6 +139,18 @@ spec({
         user("creditor", ["RETURN_AUTHORIZE", "RECEIVABLE_EDIT", "INVOICE_APPROVE"])
         user("manager", ["RETURN_EXCEPTION_APPROVE"])
         user("admin", ["RETURN_POLICY_EDIT"])
+        // who settles returns (Marble's Money: receivables and payables) and makes none
+        user("accounts", ["RECEIVABLE_EDIT", "PAYABLE_EDIT"])
+        // a receiver of the organization's warehouse (BOSS Warehouse), and the customer's own account (the legacy self-service)
+        user("receiver", ["STOCK_RECEIVE"])
+        svc("create#moqui.security.UserAccount", {
+            userId: prefix + "_CUSTOMER",
+            username: prefix + "_CUSTOMER",
+            partyId: customer,
+            currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+            passwordHashType: "SHA",
+            timeZone: ec.user.userAccount?.timeZone || "America/Chicago"
+        })
         ids.orderId = sale([
             [productA, 4, 20],
             [productB, 2, 10]
@@ -639,3 +652,106 @@ feature("a return's header changes at its revision within its organization: stal
         code(closed) == "RETURN_CLOSED"
     }
 })
+
+// Mantle's legacy return writes, which asked no one, are the return's side's for a person's call (ReturnHeaders.js
+// requirePersonWrite): a receivables and payables editor makes and changes no return, a customer return's authorizer and a
+// supplier return's buyer each their own side's, and another organization's return is not found
+feature(
+    "a return's legacy writes are its side's: create#Return, an item and the return shipment refused to whoever only settles",
+    {
+        when() {
+            const R = "mantle.order.ReturnServices."
+            const supplier = prefix + "_SUPP"
+            if (!one("mantle.party.Party", {partyId: supplier})) party(supplier, "Return policy supplier", "Supplier")
+            if (!one("mantle.party.Party", {partyId: prefix + "_OTHER"}))
+                party(prefix + "_OTHER", "Return policy other organization", "OrgInternal")
+            const customerReturn = {vendorPartyId: org, customerPartyId: customer, facilityId: facility}
+            const accountsCreate = run(users.accounts, R + "create#Return", customerReturn)
+            const buyerCreate = run(users.buyer, R + "create#Return", customerReturn)
+            const created = run(users.authorizer, R + "create#Return", customerReturn)
+            const supplierCreated = run(users.buyer, R + "create#Return", {vendorPartyId: supplier, customerPartyId: org})
+            const foreign = run(users.authorizer, R + "create#Return", {
+                vendorPartyId: prefix + "_OTHER",
+                customerPartyId: customer
+            })
+            const accountsShipment = run(users.accounts, R + "create#ReturnShipment", {returnId: created.returnId})
+            const accountsResponses = run(users.accounts, R + "process#ReturnItemResponses", {returnId: supplierCreated.returnId})
+            return {accountsCreate, buyerCreate, created, supplierCreated, foreign, accountsShipment, accountsResponses}
+        },
+        then({accountsCreate, buyerCreate, created, supplierCreated, foreign, accountsShipment, accountsResponses}) {
+            code(accountsCreate) == "PERMISSION_DENIED" && !accountsCreate.returnId
+            code(buyerCreate) == "PERMISSION_DENIED"
+            created.error == "" && !!created.returnId
+            supplierCreated.error == "" && !!supplierCreated.returnId
+            code(foreign) == "RECORD_UNAVAILABLE"
+            code(accountsShipment) == "PERMISSION_DENIED"
+            code(accountsResponses) == "PERMISSION_DENIED"
+        }
+    }
+)
+
+// the receiver's branch, as BOSS Warehouse calls it: a new return of the facility's own organization, an item and the return
+// shipment on it; a new return for another organization through its own facility refused, and another organization's
+// return not found; the customer's own write on a return no longer open refused
+feature(
+    "a return's legacy writes by a receiver of its facility, within the facility's organization; the customer's own only while open",
+    {
+        when() {
+            const R = "mantle.order.ReturnServices."
+            const other = prefix + "_OTHER",
+                otherFacility = prefix + "_OTHER_WH"
+            if (!one("mantle.facility.Facility", {facilityId: otherFacility}))
+                svc("create#mantle.facility.Facility", {
+                    facilityId: otherFacility,
+                    facilityTypeEnumId: "FcTpWarehouse",
+                    ownerPartyId: other
+                })
+            const orderId = sale([[productA, 1, 20]])
+            const created = run(users.receiver, R + "create#Return", {
+                vendorPartyId: org,
+                customerPartyId: customer,
+                facilityId: facility
+            })
+            const added = run(users.receiver, R + "add#OrderItemToReturn", {
+                returnId: created.returnId,
+                orderId,
+                orderItemSeqId: itemSeq(orderId, productA),
+                returnQuantity: 1,
+                returnReasonEnumId: "RrsnDefective",
+                returnResponseEnumId: "RrspCredit"
+            })
+            const forOther = run(users.receiver, R + "create#Return", {
+                vendorPartyId: other,
+                customerPartyId: customer,
+                facilityId: facility
+            })
+            const otherReturnId = svc(R + "create#Return", {
+                vendorPartyId: other,
+                customerPartyId: customer,
+                facilityId: otherFacility
+            }).returnId
+            const otherShipment = run(users.receiver, R + "create#ReturnShipment", {returnId: otherReturnId})
+            // approved as approve#Return leaves its rows; the customer's own change of a line refused, the receiver's shipment made
+            for (const row of [
+                ec.entity.find("mantle.order.return.ReturnHeader").condition("returnId", created.returnId).one(),
+                ...Array.from(ec.entity.find("mantle.order.return.ReturnItem").condition("returnId", created.returnId).list())
+            ])
+                row.set("statusId", "ReturnApproved").update()
+            const customerChange = run(prefix + "_CUSTOMER", R + "update#ReturnItem", {
+                returnId: created.returnId,
+                returnItemSeqId: added.returnItemSeqId,
+                returnReasonEnumId: "RrsnDidNotWant"
+            })
+            const shipped = run(users.receiver, R + "create#ReturnShipment", {returnId: created.returnId})
+            return {created, added, forOther, otherShipment, customerChange, shipped}
+        },
+        then({created, added, forOther, otherShipment, customerChange, shipped}) {
+            created.error == "" && !!created.returnId
+            added.error == "" && !!added.returnItemSeqId
+            code(forOther) == "RECORD_UNAVAILABLE"
+            code(otherShipment) == "RECORD_UNAVAILABLE"
+            code(customerChange) == "PERMISSION_DENIED"
+            shipped.error == "" && !!shipped.shipmentId
+        }
+    }
+)

@@ -582,6 +582,11 @@ function paymentTotals(record, applicationRows) {
         appliedTotal = applicationRows.reduce((sum, row) => sum.add(row.amountApplied || 0), toDecimal(0))
     return {amount, appliedTotal, unappliedTotal: amount.subtract(appliedTotal), currencyUomId: record.amountUomId}
 }
+// An outgoing company or certified check: delivery gives it the bank account's next check number, which is its reference
+// (assign#BankAccountCheckNumber), so a typed reference is neither asked for nor kept (mr-marble MNY-UI-007).
+function numberedCheck(cashDirection, record) {
+    return cashDirection === "outgoing" && ["PiCompanyCheck", "PiCertifiedCheck"].includes(record?.paymentInstrumentEnumId)
+}
 function paymentCapabilities(scope, applicationRows = [], posted = false) {
     const r = scope.record,
         draft = r && ["PmntProposed", "PmntPromised"].includes(r.statusId),
@@ -634,6 +639,8 @@ function paymentCapabilities(scope, applicationRows = [], posted = false) {
             !scope.hasPriorFinancialHistory &&
             !scope.hasGatewayInstruction
         ),
+        // delivery numbers the check, its reference (numberedCheck)
+        checkNumberedOnDelivery: numberedCheck(scope.cashDirection, r),
         canManualDeliver: Boolean(
             canWrite &&
             supported &&
@@ -1195,6 +1202,7 @@ const paymentDetail = paymentDetailRead
     sideCondition,
     paymentTotals,
     paymentCapabilities,
+    numberedCheck,
     paymentProjection,
     payments,
     methodVersion,
