@@ -1,8 +1,77 @@
 // Catalog record writers enforce native permissions and owner scope for every caller.
 const P = "mantle.product.",
     policy = () => ec.resource.script("component://mr-mantle/service/mantle/product/CatalogPolicy.js")
-// the associations the catalog row writer keeps: substitutes, and the spare parts of an equipment model
+// the associations the catalog row writer keeps: substitutes, the spare parts of an equipment model, and the merchandising
+// relations (accessory, add-on, cross-, up- and down-sell, requires, incompatible and the like), which carry no structure.
+// A variant, a BOM, a kit component, packaging, a configuration and the manufacturing links have editors of their own.
 const substituteAndPartTypes = ["PatEquivalent", "PatReplacement", "PatSparePart"]
+const merchandisingTypes = [
+    "PatAccessory",
+    "PatAddOn",
+    "PatAlsoBought",
+    "PatCrossSell",
+    "PatDownSell",
+    "PatUpsell",
+    "PatIncompatible",
+    "PatRequires",
+    "PatRefurbished",
+    "PatRepairService",
+    "PatRevision"
+]
+const rowAssocTypes = substituteAndPartTypes.concat(merchandisingTypes)
+// What a removed row would leave pointing at nothing: a meter or a maintenance default in use is ended by its product's
+// change, not removed
+const rowUses = {
+    meter: [
+        [P + "maintenance.ProductMaintenance", "intervalProductMeterId"],
+        [P + "maintenance.AssetMeter", "productMeterId"],
+        [P + "maintenance.AssetMaintenance", "intervalProductMeterId"],
+        ["mantle.work.maintenance.MaintenanceScheduleTerm", "productMeterId"],
+        ["mantle.work.measurement.Measurement", "productMeterId"]
+    ],
+    maintenance: [
+        [P + "maintenance.AssetMaintenance", "productMaintenanceId"],
+        ["mantle.work.maintenance.MaintenanceSchedule", "productMaintenanceId"]
+    ]
+}
+// store#CatalogRow operation delete: a product's identification, other identification, unit dimension, meter or maintenance
+// default removed, with the product's catalog edit authority, the row on that product, and the reason in the audit log; a
+// meter or maintenance default only of equipment and only when nothing uses it (ROW_USED)
+function deleteRow(p, product) {
+    const why = p.changeReason || "Catalog row removed"
+    let entity, keys
+    if (p.kind === "identifier") {
+        entity = P + "ProductIdentification"
+        keys = {productId: p.productId, productIdTypeEnumId: p.productIdTypeEnumId}
+    } else if (p.kind === "otherIdentifier") {
+        entity = P + "ProductOtherIdentification"
+        keys = {productOtherIdentId: p.productOtherIdentId}
+    } else if (["dimension", "meter", "maintenance"].includes(p.kind)) {
+        entity = kinds[p.kind].entity
+        keys = {[kinds[p.kind].id]: p[kinds[p.kind].id]}
+    } else throw new Error("A " + p.kind + " row ends by its thru date")
+    if (Object.values(keys).some(v => v == null || v === "")) throw new Error("ROW_UNAVAILABLE: Row is not on this product")
+    const old = one(entity, keys)
+    if (!old || old.productId !== p.productId) throw new Error("ROW_UNAVAILABLE: Row is not on this product")
+    if (["meter", "maintenance"].includes(p.kind)) {
+        if (product.assetTypeEnumId !== "AstTpEquipment") throw new Error("Equipment templates require an equipment product")
+        const id = keys[kinds[p.kind].id]
+        for (const [use, field] of rowUses[p.kind])
+            if (find(use, {[field]: id}).count())
+                throw new Error("ROW_USED: This " + p.kind + " is used by " + use + " and stays")
+    }
+    const before = map(old)
+    call("delete#" + entity, keys)
+    ec.resource.script("component://mr-mantle/service/mantle/product/MethodPolicy.js").recordAudit(
+        entity,
+        keys,
+        Object.keys(before).filter(k => !["lastUpdatedStamp"].includes(k) && !(k in keys)),
+        before,
+        {},
+        why
+    )
+    return {productId: p.productId}
+}
 const find = (n, p = {}) => policy().find(n, p),
     one = (n, p) => policy().one(n, p),
     list = (n, p = {}) => policy().rows(n, p),
@@ -189,6 +258,7 @@ function maintenanceTemplate(data) {
 }
 function storeRow(p) {
     const product = record(p.productId, "catalogEdit")
+    if (p.operation === "delete") return deleteRow(p, product)
     if (["category", "feature"].includes(p.kind) && !p.operation) {
         find("moqui.basic.EnumerationType", {enumTypeId: "ProductFeatureType"}).forUpdate(true).one()
         find(P + "Product", {productId: p.productId})
@@ -259,7 +329,7 @@ function storeRow(p) {
     }
     if (p.kind === "association") {
         // a substitute, or a spare part an equipment model uses in its maintenance (PatSparePart, impl-maintenance P2)
-        if (!substituteAndPartTypes.includes(data.productAssocTypeEnumId))
+        if (!rowAssocTypes.includes(data.productAssocTypeEnumId))
             throw new Error("Use the dedicated kit, variant, BOM or packaging editor for this association")
         record(data.toProductId)
         if (data.toProductId === p.productId) throw new Error("A product cannot substitute for itself")
@@ -360,7 +430,7 @@ function prepareRow(p) {
     }
     if (p.kind === "association") {
         // a substitute, or a spare part an equipment model uses in its maintenance (PatSparePart, impl-maintenance P2)
-        if (!substituteAndPartTypes.includes(data.productAssocTypeEnumId))
+        if (!rowAssocTypes.includes(data.productAssocTypeEnumId))
             throw new Error("Use the dedicated kit, variant, BOM or packaging editor for this association")
         record(data.toProductId)
         if (data.toProductId === p.productId) throw new Error("A product cannot substitute for itself")
@@ -532,10 +602,11 @@ function deleteUnusedDraft(p) {
 // groups, and their links: a category's rollups, identifications and feature groups, a feature group's features. Catalog
 // edit authority (PRODUCT_CATALOG_EDIT) over the owner: a record of one of the user's organizations, or a shared one (_NA_ or
 // no owner) with catalog administration (PRODUCT_CATALOG_ADMIN); another organization's answers as a missing one. A link is
-// written on its first record's authority (a rollup's and an identification's category, a category's feature group's
-// category, a group's feature's group) with its other record readable; a rollup also on its parent's, so a shared parent's
-// tree changes only with catalog administration. An edit of a record takes its lastUpdatedStamp as
-// the stale guard (STALE_REVISION). A link's thruDate ends it; delete is for a rollup and an identification.
+// written on its first record's authority (an identification's category, a category's feature group's category, a group's
+// feature's group) with its other record readable; a rollup is the category tree's (CategoryTree.js storeParent and
+// expireParent: edit authority over both categories, so a shared parent's tree changes only with catalog administration,
+// and the cycle check). An edit of a record takes its lastUpdatedStamp as the stale guard (STALE_REVISION). A link's
+// thruDate ends it; delete is for an identification, and for a rollup that has not started.
 const masters = {
     category: {
         entity: P + "category.ProductCategory",
@@ -552,22 +623,11 @@ const masters = {
     featureGroup: {entity: P + "feature.ProductFeatureGroup", id: "productFeatureGroupId", fields: "description,ownerPartyId"}
 }
 const links = {
-    categoryRollup: {
-        entity: P + "category.ProductCategoryRollup",
-        first: ["category", "productCategoryId"],
-        other: ["category", "parentProductCategoryId"],
-        keys: "productCategoryId,parentProductCategoryId,fromDate",
-        fields: "thruDate,sequenceNum",
-        deletable: true,
-        // a parent's children are its tree: a shared parent's change needs catalog administration as the child's does
-        otherWrite: true
-    },
     categoryIdent: {
         entity: P + "category.ProductCategoryIdent",
         first: ["category", "productCategoryId"],
         id: "productCategoryIdentId",
-        fields: "identTypeEnumId,productStoreId,marketSegmentId,idValue",
-        deletable: true
+        fields: "identTypeEnumId,productStoreId,marketSegmentId,idValue"
     },
     categoryFeatureGroup: {
         entity: P + "feature.ProductCategoryFeatGrpAppl",
@@ -627,10 +687,18 @@ function storeMaster(p) {
         const made = call("create#" + spec.entity, Object.assign(id ? {[spec.id]: id} : {}, data))
         return {[spec.id]: made[spec.id] || id}
     }
+    // a rollup is the category tree's (CategoryTree.js): both categories' edit authority, the cycle, overlap and dates checks
+    if (kind === "categoryRollup") {
+        const tree = ec.resource.script("component://mr-mantle/service/mantle/product/CategoryTree.js")
+        const edge = fields(p, "productCategoryId,parentProductCategoryId,fromDate,thruDate,sequenceNum")
+        return p.operation === "delete"
+            ? tree.expireParent(Object.assign(edge, {operation: "delete"}), s)
+            : tree.storeParent(edge, s)
+    }
     const spec = links[kind]
     if (!spec) throw new Error("Unknown catalog master kind " + kind)
     masterRecord(spec.first[0], p[spec.first[1]], s, true)
-    if (spec.other) masterRecord(spec.other[0], p[spec.other[1]], s, !!spec.otherWrite)
+    if (spec.other) masterRecord(spec.other[0], p[spec.other[1]], s, false)
     if (spec.id) {
         const id = p[spec.id]
         const old = id ? one(spec.entity, {[spec.id]: id}) : null

@@ -31,8 +31,19 @@ const policyFields = {
     autoApproveDelay: "Approval delay",
     taxGatewayConfigId: "Tax gateway"
 }
-const indicatorFields = ["requireCustomerRole", "defaultDisablePromotions", "defaultDisableShippingCalc", "defaultDisableTaxCalc"]
-const storeFields = ["storeName", ...Object.keys(policyFields), ...indicatorFields, "storeDomain"]
+const indicatorFields = [
+    "requireCustomerRole",
+    "defaultDisablePromotions",
+    "defaultDisableShippingCalc",
+    "defaultDisableTaxCalc",
+    "markupOrderShipLabels",
+    "markupShipmentShipLabels",
+    "shipmentAnyCarrierMethod"
+]
+// the shipping, profile, wiki and remote settings (mr-marble plan/MR-Upgrade.md §11 Catalog: Edit Product Store wrote them
+// directly)
+const settingFields = ["insurancePackageThreshold", "profileUrlPath", "wikiSpaceId", "systemMessageRemoteId"]
+const storeFields = ["storeName", ...Object.keys(policyFields), ...indicatorFields, "storeDomain", ...settingFields]
 const historyLabels = Object.assign({storeName: "Name"}, policyFields, {
     inventoryFacilityId: "Inventory facility",
     reservationOrderEnumId: "Reservation order",
@@ -603,6 +614,21 @@ function checkStoreValues(changes) {
     for (const field of indicatorFields)
         if (changes[field] != null && changes[field] !== "" && !["Y", "N"].includes(changes[field]))
             denied("VALUE_INVALID", "Choose Yes or No for " + field)
+    if (changes.insurancePackageThreshold != null && changes.insurancePackageThreshold !== "") {
+        const threshold = Number(String(changes.insurancePackageThreshold).replace(/,/g, ""))
+        if (!Number.isFinite(threshold) || threshold < 0)
+            denied("VALUE_INVALID", "The insurance threshold is an amount of 0 or more")
+    }
+    // a path on the store's domain, or an http(s) address (the email layout links either)
+    if (changes.profileUrlPath && !/^(https?:\/\/[^\s"'<>]+|\/?[A-Za-z0-9._~\/-]*)$/.test(changes.profileUrlPath))
+        denied("VALUE_INVALID", "The profile path is a path such as /account/profile or an http(s) address")
+    if (changes.wikiSpaceId && !one("moqui.resource.wiki.WikiSpace", {wikiSpaceId: changes.wikiSpaceId}))
+        denied("VALUE_INVALID", "Choose a wiki space")
+    if (
+        changes.systemMessageRemoteId &&
+        !one("moqui.service.message.SystemMessageRemote", {systemMessageRemoteId: changes.systemMessageRemoteId})
+    )
+        denied("VALUE_INVALID", "Choose a system message remote")
     if (changes.storeDomain && !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i.test(changes.storeDomain))
         denied("VALUE_INVALID", "The store domain is a host name such as shop.example.com")
 }
@@ -638,9 +664,12 @@ function storeStore(p) {
     }
     const store = storeOf(s, p.productStoreId, true)
     stale(p, store)
-    checkStoreValues(changes)
     const changed = Object.keys(changes).filter(field => String(changes[field] ?? "") !== String(store[field] ?? ""))
     if (!changed.length) return {productStoreId: store.productStoreId, created: false}
+    // only what changes is checked, so a value saved before a check existed does not block the store's other changes
+    const checked = Object.fromEntries(changed.map(field => [field, changes[field]]))
+    checkStoreValues(checked)
+    Object.assign(changes, checked)
     if (changed.includes("organizationPartyId")) {
         organizationOf(s, changes.organizationPartyId)
         if (find("mantle.order.OrderHeader", {productStoreId: store.productStoreId}).count())

@@ -119,15 +119,19 @@ feature("a category's rollup and feature group and a group's feature link on the
             productCategoryId: child,
             productFeatureGroupId: otherGroup.productFeatureGroupId
         })
-        settle().call(S, {
+        // a rollup is the category tree's (CategoryTree.js): an effective one ends rather than goes, and no cycle
+        const effectiveDelete = settle().rejected(S, {
             kind: "categoryRollup",
             operation: "delete",
             productCategoryId: child,
             parentProductCategoryId: parent,
             fromDate: rollup.fromDate
         })
+        const cycle = settle().rejected(S, {kind: "categoryRollup", productCategoryId: parent, parentProductCategoryId: child})
         login("john.doe")
         return {
+            effectiveDelete,
+            cycle,
             underShared,
             otherLink,
             theirGroup,
@@ -137,11 +141,13 @@ feature("a category's rollup and feature group and a group's feature link on the
             ident: one("mantle.product.category.ProductCategoryIdent", {productCategoryIdentId: ident.productCategoryIdentId})
         }
     },
-    then({underShared, otherLink, theirGroup, rollups, groupFeatures, categoryGroups, ident}) {
+    then({effectiveDelete, cycle, underShared, otherLink, theirGroup, rollups, groupFeatures, categoryGroups, ident}) {
+        effectiveDelete.includes("EDGE_EFFECTIVE")
+        cycle.includes("CATEGORY_CYCLE")
         underShared.includes("PRODUCT_CATALOG_ADMIN")
         otherLink.includes("CATALOG_RECORD_UNAVAILABLE")
         theirGroup.includes("CATALOG_RECORD_UNAVAILABLE")
-        rollups.length == 0
+        rollups.length == 1
         groupFeatures.length == 1 && categoryGroups.length == 1
         ident.idValue == "spec-child"
     }
