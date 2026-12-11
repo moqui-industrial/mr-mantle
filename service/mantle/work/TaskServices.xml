@@ -1174,7 +1174,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="add" noun="TaskLabel">
         <description>Applies a label (a WorkEffortCategory of type WcatLabel) to a task (WorkEffortCategoryAppl); a label it has
-            already is left as it is.</description>
+            already is left as it is. A user (authorization on, not through another Mantle service) labels only a task they may update
+            (get#TaskAccess; WorkAccess.js).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="workEffortCategoryId" required="true"/>
@@ -1182,6 +1183,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <!-- who may change it (WorkAccess.js: get#TaskAccess by its project's rule; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
             <entity-find-one entity-name="mantle.work.effort.WorkEffortCategory" value-field="label"/>
             <if condition="label == null || label.categoryTypeEnumId != 'WcatLabel'">
                 <return error="true" message="${workEffortCategoryId} is not a label"/></if>
@@ -1193,7 +1196,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="remove" noun="TaskLabel">
-        <description>Takes a label off a task.</description>
+        <description>Takes a label off a task, for one who may update it (as add#TaskLabel).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="workEffortCategoryId" required="true"/>
@@ -1201,6 +1204,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <!-- who may change it (WorkAccess.js: get#TaskAccess by its project's rule; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
             <entity-find-one entity-name="mantle.work.effort.WorkEffortCategoryAppl" value-field="appl"/>
             <if condition="appl != null"><entity-delete value-field="appl"/></if>
         </actions>
@@ -1301,7 +1306,8 @@ along with this software (see the LICENSE.md file). If not, see
             (FREQ=MONTHLY;BYMONTHDAY=1), on the task's WorkEffortRecurrence, which makes it the series; recurFromCompletion Y
             counts the next dates from the day one is completed rather than from its due date. An instance of a series sets
             the rule of its series. An empty rule stops the repeating (the rule is removed; the items made stay). A task
-            needs a due date (or a start) to repeat.</description>
+            needs a due date (or a start) to repeat. A user (authorization on, not through another Mantle service) sets it only on a
+            task they may update (get#TaskAccess; WorkAccess.js).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="rrule"/>
@@ -1312,6 +1318,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <!-- who may change it (WorkAccess.js: get#TaskAccess by its project's rule; Mantle's own callers pass) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
             <script><![CDATA[

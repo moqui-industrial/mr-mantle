@@ -29,6 +29,12 @@
         </actions>
     </service>
     <service verb="store" noun="CatalogRow" allow-remote="false">
+        <description>A product's row (CatalogRecords.js storeRow) by kind: category, feature, dimension, party, association
+            (substitutes, spare parts and the merchandising relations; the structural types have editors of their own), kit,
+            identifier, otherIdentifier, meter or maintenance, with catalog edit authority over the product's owner. Operation
+            expire ends a dated row now; operation delete removes an identification, other identification, unit dimension,
+            meter or maintenance default of the product (ROW_UNAVAILABLE otherwise), the reason (changeReason) in the audit
+            log, a meter or maintenance default only of equipment and only while nothing uses it (ROW_USED).</description>
         <in-parameters><parameter name="changeReason"/>
             <auto-parameters entity-name="mantle.product.category.ProductCategoryMember" include="all" />
             <auto-parameters entity-name="mantle.product.feature.ProductFeatureAppl" include="all" />
@@ -58,9 +64,11 @@
         <description>Catalog master data (CatalogRecords.js storeMaster): kind category, feature or featureGroup makes or
             changes the record (its lastUpdatedStamp, required on a change, the stale guard; a new one owned by ownerPartyId, else the
             user's active organization); kind categoryRollup, categoryIdent, categoryFeatureGroup or groupFeature stores a
-            link (a thruDate ends it), operation delete removes a rollup or an identification. PRODUCT_CATALOG_EDIT over a
+            link (a thruDate ends it), operation delete removes an identification, or a rollup that has not started. A rollup
+            is store#CategoryParent's and expire#CategoryParent's (the cycle check). PRODUCT_CATALOG_EDIT over a
             record of one of the user's organizations, PRODUCT_CATALOG_ADMIN over a shared one (_NA_); a link on its first
-            record's authority, its other record readable. Refuses another organization's record as a missing one
+            record's authority, its other record readable; a rollup on both categories' (a shared parent's with
+            PRODUCT_CATALOG_ADMIN), with store#CategoryParent's checks. Refuses another organization's record as a missing one
             (CATALOG_RECORD_UNAVAILABLE), an owner outside the user's organizations (ORGANIZATION_DENIED) and a stale
             change (STALE_REVISION).</description>
         <in-parameters>
@@ -134,6 +142,92 @@
         </out-parameters>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CatalogRecords.js').execute('deleteUnusedDraft',context))</script>
+        </actions>
+    </service>
+    <service verb="store" noun="CategoryParent" allow-remote="false">
+        <description>A category's parent edge (CategoryTree.js storeParent): a new edge from fromDate (now when not given), or
+            the edge of that fromDate changed (its thruDate and sequenceNum, each kept when not given). Catalog edit authority
+            over both categories (a shared one with PRODUCT_CATALOG_ADMIN); another organization's category answers as missing
+            (CATALOG_RECORD_UNAVAILABLE). Refuses an edge that would make a category its own ancestor while the edges overlap
+            in time (CATEGORY_CYCLE), one overlapping another edge of the same pair (EDGE_OVERLAP) and an end not after its
+            start (DATE_RANGE).</description>
+        <in-parameters>
+            <parameter name="productCategoryId" required="true"/>
+            <parameter name="parentProductCategoryId" required="true"/>
+            <parameter name="fromDate" type="Timestamp"/>
+            <parameter name="thruDate" type="Timestamp"/>
+            <parameter name="sequenceNum" type="Long"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="productCategoryId"/>
+            <parameter name="parentProductCategoryId"/>
+            <parameter name="fromDate" type="Timestamp"/>
+        </out-parameters>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CategoryTree.js').execute('storeParent',context))</script>
+        </actions>
+    </service>
+    <service verb="move" noun="CategoryParent" allow-remote="false">
+        <description>Move one placement of a category (CategoryTree.js move): the edge to originalParentProductCategoryId of
+            fromDate (none for a root) ends at effectiveDate (now when not given) and an edge to the new parent
+            (parentProductCategoryId, else the last category of parentOccurrenceId; none for a root) starts then, the
+            category's other parents unchanged; under the same parent, previousSiblingId (an occurrence, empty for the first)
+            places it among its siblings by sequenceNum, renumbering them when there is no gap. occurrenceId,
+            parentOccurrenceId and previousSiblingId are tree paths as the caller saw them (a URI-encoded JSON list of
+            [productCategoryId, the edge's fromDate in epoch millis]): a path that changed since is refused
+            (OCCURRENCE_CHANGED), as is an edge that changed or is not effective at asOfDate (EDGE_CHANGED,
+            EDGE_NOT_EFFECTIVE). The new edge passes store#CategoryParent's checks (CATEGORY_CYCLE); the authority is catalog
+            edit over the category and its old and new parents.</description>
+        <in-parameters>
+            <parameter name="productCategoryId" required="true"/>
+            <parameter name="parentProductCategoryId"/>
+            <parameter name="originalParentProductCategoryId"/>
+            <parameter name="occurrenceId"/>
+            <parameter name="parentOccurrenceId"/>
+            <parameter name="fromDate" type="Timestamp"/>
+            <parameter name="previousSiblingId"/>
+            <parameter name="effectiveDate" type="Timestamp"/>
+            <parameter name="asOfDate" type="Timestamp"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="productCategoryId"/>
+            <parameter name="parentProductCategoryId"/>
+        </out-parameters>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CategoryTree.js').execute('move',context))</script>
+        </actions>
+    </service>
+    <service verb="expire" noun="CategoryParent" allow-remote="false">
+        <description>End a category's effective parent edge now (CategoryTree.js expireParent), or with operation delete remove
+            one that has not started (an effective one is ended, EDGE_EFFECTIVE). Catalog edit authority over both
+            categories.</description>
+        <in-parameters>
+            <parameter name="productCategoryId" required="true"/>
+            <parameter name="parentProductCategoryId" required="true"/>
+            <parameter name="fromDate" type="Timestamp" required="true"/>
+            <parameter name="operation"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="productCategoryId"/>
+            <parameter name="fromDate" type="Timestamp"/>
+        </out-parameters>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CategoryTree.js').execute('expireParent',context))</script>
+        </actions>
+    </service>
+    <service verb="delete" noun="UnusedCategory" allow-remote="false">
+        <description>Delete a category nothing uses (CategoryTree.js deleteUnused): no member, parent or child edge, store,
+            feed, content, identification, party, feature group, price rule, order line, GL account, tax, putaway, count,
+            match, approval or return policy, inspection, interest, knowledge source, forecast or need names it, ended rows
+            included; else CATEGORY_USED naming the first. Catalog edit authority over the category.</description>
+        <in-parameters>
+            <parameter name="productCategoryId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="productCategoryId"/>
+        </out-parameters>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CategoryTree.js').execute('deleteUnused',context))</script>
         </actions>
     </service>
     <service verb="ensure" noun="CatalogAssignment" allow-remote="false">

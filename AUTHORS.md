@@ -30,6 +30,8 @@ Make that commit from the GitHub account that submits your pull requests. A pull
 best, or it can be the first commit of your first pull request. Each mr-* repository has its own AUTHORS.md: sign it
 in each repository you contribute to. The statements cover "any and all copyright interest in this software", so a
 signature added later covers your earlier commits too.
+The [Git History Authors](#git-history-authors) section at the bottom joins the addresses of your commits to your
+username for the release audit; a maintainer adds yours there when git does not show it.
 
 We do not merge code from an account that has not signed. We may still take the ideas from such a pull request, but
 not its code: the change is written again, with AI assistance as most of MR Moqui is, and the pull request is closed
@@ -134,3 +136,47 @@ Signed by git commit adding my legal name and git username:
 - Written in 2020-2021 by Amir Anjomshoaa - amiranjom
 - Written in 2022 by Guru Dharam Singh Khalsa - pandor4u
 
+## Git History Authors
+
+How the names and addresses in this repository's git history map to the GitHub usernames of the signatures above, read
+by the release audit (`./moq release-audit`, [Contributions](https://github.com/moqui/mr-moqui/blob/master/docs/dev/Contributions.md#at-a-release)).
+These lines are not signatures. Each line is an address or a quoted "Name", then a username, `ai` for an AI tool, or
+`bot <username>` for a bot that person runs. A GitHub noreply address needs no line, and the people and tools in
+mr-moqui's AUTHORS.md block need none here.
+
+```text
+# address or "Name"                      username, ai, or bot <operator>
+# from mantle-udm and mantle-usl
+a.urrea@indigolab.co                       indigolabco
+admin@antwebsystems.com                    hansbak
+andreyev.oleg@gmail.com                    onadreyev
+anton2k@gmail.com                          akhiar
+ar.anjomshoaa@gmail.com                    amiranjom
+arzangkasiri@gmail.com                     akasiri
+badger@gitter.im                           bot jonesde   # a README badge pull request, merged by jonesde
+christian.carlow@gmail.com                 ccarlow
+chunlinyao@gmail.com                       chunlinyao
+daniel@danieltaylor.co.nz                  danieltaylor-nz
+deepak.dixit@hotwax.co                     dixitdeepak
+donhuvy@outlook.com                        donhuvy
+doogie@brainfood.com                       eigood
+iahave@yahoo.ca                            iaha
+james@macbook.local                        jmcdl         # James McDonell, by his address in mr-marble
+jens@hardings.cl                           jenshp
+jhp@moit.cl                                jenshp
+john@watson-net.com                        jotson
+lovingersean01@gmail.com                   smlovin2
+mark@sssonline.com                         mphaney
+sam@sh81.com                               samhamilton
+seanlovinger@Seans-MacBook-Pro.local       smlovin2
+shendepu@hotmail.com                       shendepu
+sib@sssonline.com                          sbessire
+slovinger@sssonline.com                    smlovin2
+taher@pythys.com                           pythys
+weizzboy@qq.com                            WillWei1983
+zhangw@shinetechchina.com                  zhangwei1979
+zhangw@shinetechsoftware.com               zhangwei1979
+zhangwei1979@outlook.com                   zhangwei1979
+"willwei"                                  ktdynamic     # the address of its one commit is 123456
+# no GitHub account found: Marco Grossi <mag@magware.solutions>, Swapnil M Mane <swapnil.mane@hotwaxsystems.com>
+```

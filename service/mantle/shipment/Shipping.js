@@ -1037,12 +1037,18 @@ function packageDelivery(p) {
     if (delivered > lib.ms(ec.user.nowTimestamp) + 60000) denied("DATE_INVALID", "A delivery cannot be in the future")
     const shipped = sh.segments[0]?.actualStartDate ? lib.ms(sh.segments[0].actualStartDate) : null
     if (shipped != null && delivered < shipped) denied("DATE_INVALID", "A delivery cannot be before the shipment shipped")
-    const packages = packagesAsked(sh, p.shipmentPackageSeqId)
-    const routeSegs = rows(ROUTE_SEG, {shipmentId: sh.shipmentId}).filter(row =>
-        packages.some(item => item.shipmentPackageSeqId === row.shipmentPackageSeqId)
+    const asked = packagesAsked(sh, p.shipmentPackageSeqId)
+    const askedSegs = rows(ROUTE_SEG, {shipmentId: sh.shipmentId}).filter(row =>
+        asked.some(item => item.shipmentPackageSeqId === row.shipmentPackageSeqId)
     )
-    if (routeSegs.length && routeSegs.every(row => row.trackingStatusEnumId === "ShTsDelivered"))
+    if (askedSegs.length && askedSegs.every(row => row.trackingStatusEnumId === "ShTsDelivered"))
         denied("ALREADY_DELIVERED", "The package is already delivered")
+    // every package: those not delivered yet, so a package delivered before keeps its own date and evidence
+    const deliveredBefore = seq =>
+        askedSegs.some(row => row.shipmentPackageSeqId === seq) &&
+        askedSegs.filter(row => row.shipmentPackageSeqId === seq).every(row => row.trackingStatusEnumId === "ShTsDelivered")
+    const packages = blank(p.shipmentPackageSeqId) ? asked.filter(row => !deliveredBefore(row.shipmentPackageSeqId)) : asked
+    const routeSegs = askedSegs.filter(row => packages.some(item => item.shipmentPackageSeqId === row.shipmentPackageSeqId))
     for (const packageRow of packages) {
         const segmentRows = routeSegs.filter(row => row.shipmentPackageSeqId === packageRow.shipmentPackageSeqId)
         const targets = segmentRows.length

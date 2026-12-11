@@ -1,6 +1,7 @@
 // submit#ExpenseInvoice (humanres/ExpenseServices.xml; mr-marble plan/MR-Upgrade.md D5): a project expense invoice of no claim is
 // submitted or cancelled by the person it is from while it is a draft; an empty one is refused, another's is not available and a
-// submitted one no longer changes. New spec, no Groovy original.
+// submitted one no longer changes; store#ExpenseInvoice and store#ExpenseInvoiceItem (mr-marble §6.12 C, My Account's description
+// and lines through Mantle) change only the person's own draft and its expense lines. New spec, no Groovy original.
 const EXPENSE = "mantle.humanres.ExpenseServices.submit#ExpenseInvoice"
 const parties = {}
 const users = {}
@@ -36,6 +37,8 @@ const as = (first, run) => {
         login("john.doe")
     }
 }
+const STORE = "mantle.humanres.ExpenseServices.store#ExpenseInvoice",
+    STORE_LINE = "mantle.humanres.ExpenseServices.store#ExpenseInvoiceItem"
 const statusOf = invoiceId => ec.entity.find("mantle.account.invoice.Invoice").condition("invoiceId", invoiceId).one().statusId
 
 feature("a contractor's own expense invoice: empty refused, submitted, then locked; another's not available; a draft cancelled", {
@@ -98,3 +101,223 @@ feature("a contractor's own expense invoice: empty refused, submitted, then lock
         emptyStatus == "InvoiceCancelled"
     }
 })
+
+feature(
+    "a contractor's own draft: its description and expense lines through Mantle, nobody else's, no other line, none once sent",
+    {
+        when() {
+            const invoiceId = call("mantle.account.InvoiceServices.create#ProjectExpenseInvoice", {
+                fromPartyId: parties.Cora,
+                toPartyId: "EIS_VENDOR"
+            }).invoiceId
+            // a worker's time line, as create#ProjectInvoiceItems bills it
+            call("create#mantle.account.invoice.InvoiceItem", {
+                invoiceId,
+                invoiceItemSeqId: "50",
+                itemTypeEnumId: "ItemTimeEntry",
+                quantity: 2,
+                amount: 40
+            })
+            const described = as("Cora", () => errorOf(STORE, {invoiceId, description: "Site visit"}))
+            const otherDescribed = as("Dale", () => errorOf(STORE, {invoiceId, description: "Not mine"}))
+            const added = as("Cora", () =>
+                call(STORE_LINE, {invoiceId, itemTypeEnumId: "ItemExpTravAir", description: "Fare", quantity: 1, amount: 30})
+            )
+            const wrongType = as("Cora", () =>
+                errorOf(STORE_LINE, {invoiceId, itemTypeEnumId: "ItemProduct", description: "Widget", amount: 5})
+            )
+            const timeChanged = as("Cora", () => errorOf(STORE_LINE, {invoiceId, invoiceItemSeqId: "50", amount: 1}))
+            const otherLine = as("Dale", () => errorOf(STORE_LINE, {invoiceId, description: "Mine?", amount: 5}))
+            const changed = as("Cora", () =>
+                errorOf(STORE_LINE, {invoiceId, invoiceItemSeqId: added.invoiceItemSeqId, amount: 35})
+            )
+            const line = ec.entity
+                .find("mantle.account.invoice.InvoiceItem")
+                .condition({invoiceId, invoiceItemSeqId: added.invoiceItemSeqId})
+                .one()
+            const sentLocked = as("Cora", () =>
+                errorOf(STORE, {
+                    invoiceId: ec.entity
+                        .find("mantle.account.invoice.Invoice")
+                        .condition({fromPartyId: parties.Cora, statusId: "InvoiceReceived"})
+                        .one().invoiceId,
+                    description: "After"
+                })
+            )
+            const removed = as("Cora", () =>
+                errorOf(STORE_LINE, {invoiceId, invoiceItemSeqId: added.invoiceItemSeqId, remove: true})
+            )
+            const lines = ec.entity.find("mantle.account.invoice.InvoiceItem").condition("invoiceId", invoiceId).count()
+            const invoice = ec.entity.find("mantle.account.invoice.Invoice").condition("invoiceId", invoiceId).one()
+            return {
+                described,
+                otherDescribed,
+                added,
+                wrongType,
+                timeChanged,
+                otherLine,
+                changed,
+                line,
+                sentLocked,
+                removed,
+                lines,
+                invoice
+            }
+        },
+        then({
+            described,
+            otherDescribed,
+            added,
+            wrongType,
+            timeChanged,
+            otherLine,
+            changed,
+            line,
+            sentLocked,
+            removed,
+            lines,
+            invoice
+        }) {
+            described == null
+            invoice.description == "Site visit"
+            otherDescribed.includes("RECORD_UNAVAILABLE")
+            !!added.invoiceItemSeqId
+            wrongType.includes("EXPENSE_TYPE_INVALID")
+            timeChanged.includes("LINE_NOT_EXPENSE")
+            otherLine.includes("RECORD_UNAVAILABLE")
+            changed == null
+            Number(String(line.amount)) == 35
+            sentLocked.includes("INVOICE_LOCKED")
+            removed == null
+            lines == 1
+        }
+    }
+)
+
+feature(
+    "an expense claim's description and lines go through the claim's services: stale, another's, a page as receipt refused; its tax kept",
+    {
+        when() {
+            call("create#mantle.party.Party", {
+                partyId: "EIS_EMPLOYER",
+                partyTypeEnumId: "PtyOrganization",
+                ownerPartyId: "EIS_EMPLOYER"
+            })
+            call("create#mantle.party.Organization", {partyId: "EIS_EMPLOYER", organizationName: "Expense Submit Employer"})
+            call("create#mantle.party.PartyRole", {partyId: "EIS_EMPLOYER", roleTypeId: "OrgInternal"})
+            call("mantle.ledger.LedgerServices.init#PartyAccountingConfiguration", {
+                organizationPartyId: "EIS_EMPLOYER",
+                sourcePartyId: "DefaultSettings",
+                baseCurrencyUomId: "USD"
+            })
+            call("mantle.humanres.EmploymentServices.create#Employment", {
+                fromPartyId: parties.Cora,
+                toPartyId: "EIS_EMPLOYER",
+                fromDate: "2001-01-01T00:00:00Z"
+            })
+            call("create#moqui.security.UserGroup", {userGroupId: "EIS_SELF", description: "Expense submit spec: self-service"})
+            call("create#moqui.security.UserGroupPermission", {
+                userGroupId: "EIS_SELF",
+                userPermissionId: "PEOPLE_SELF_SERVICE",
+                fromDate: "2001-01-01T00:00:00Z"
+            })
+            for (const first of ["Cora", "Dale"]) {
+                const userId = ec.entity.find("moqui.security.UserAccount").condition("username", users[first]).one().userId
+                call("create#moqui.security.UserGroupMember", {userGroupId: "EIS_SELF", userId, fromDate: "2001-01-01T00:00:00Z"})
+            }
+            const invoiceId = as(
+                "Cora",
+                () =>
+                    call("mantle.account.InvoiceServices.create#ProjectExpenseInvoice", {
+                        expenseClaim: true,
+                        fromPartyId: parties.Cora,
+                        purpose: "Spec trip"
+                    }).invoiceId
+            )
+            const stale = as("Cora", () => errorOf(STORE, {invoiceId, description: "Stale", revision: "1"}))
+            const described = as("Cora", () => errorOf(STORE, {invoiceId, description: "Spec trip to the plant"}))
+            const otherDescribed = as("Dale", () => errorOf(STORE, {invoiceId, description: "Not mine"}))
+            const added = as("Cora", () =>
+                call(STORE_LINE, {
+                    invoiceId,
+                    itemTypeEnumId: "ItemExpTravMealsEnt",
+                    description: "Lunch",
+                    itemDate: "2026-03-02",
+                    amount: 50,
+                    taxAmount: 5
+                })
+            )
+            const seq = added.invoiceItemSeqId
+            const taxOf = () =>
+                ec.entity.find("mantle.humanres.expense.ExpenseClaimItem").condition({invoiceId, invoiceItemSeqId: seq}).one()
+                    ?.taxAmount
+            // My Account (store#ExpenseInvoiceItem) sends no tax: the line's stays; store#ClaimItem's empty tax clears it
+            const kept = as("Cora", () => errorOf(STORE_LINE, {invoiceId, invoiceItemSeqId: seq, amount: 60}))
+            const keptTax = taxOf()
+            const cleared = as("Cora", () =>
+                errorOf("mantle.humanres.ExpenseServices.store#ClaimItem", {invoiceId, invoiceItemSeqId: seq, taxAmount: null})
+            )
+            const clearedTax = taxOf()
+            const page = as("Cora", () =>
+                errorOf(STORE_LINE, {
+                    invoiceId,
+                    invoiceItemSeqId: seq,
+                    receiptFile: {fileName: "receipt.html", contentType: "text/plain", size: 20}
+                })
+            )
+            const otherLine = as("Dale", () => errorOf(STORE_LINE, {invoiceId, invoiceItemSeqId: seq, amount: 1}))
+            // a receipt is a claim line's: a contractor's draft is refused one
+            const draft = call("mantle.account.InvoiceServices.create#ProjectExpenseInvoice", {
+                fromPartyId: parties.Cora,
+                toPartyId: "EIS_VENDOR"
+            }).invoiceId
+            const contractorReceipt = as("Cora", () =>
+                errorOf(STORE_LINE, {
+                    invoiceId: draft,
+                    description: "Fare",
+                    amount: 5,
+                    receiptFile: {fileName: "r.pdf", size: 20}
+                })
+            )
+            const invoice = ec.entity.find("mantle.account.invoice.Invoice").condition("invoiceId", invoiceId).one()
+            return {
+                stale,
+                described,
+                otherDescribed,
+                kept,
+                keptTax,
+                cleared,
+                clearedTax,
+                page,
+                otherLine,
+                contractorReceipt,
+                invoice
+            }
+        },
+        then({
+            stale,
+            described,
+            otherDescribed,
+            kept,
+            keptTax,
+            cleared,
+            clearedTax,
+            page,
+            otherLine,
+            contractorReceipt,
+            invoice
+        }) {
+            stale.includes("REVISION_CHANGED")
+            described == null
+            invoice.description == "Spec trip to the plant"
+            otherDescribed.includes("RECORD_UNAVAILABLE")
+            kept == null
+            Number(String(keptTax)) == 5
+            cleared == null
+            clearedTax == null
+            page.includes("RECEIPT_INVALID")
+            otherLine.includes("RECORD_UNAVAILABLE")
+            contractorReceipt.includes("RECEIPT_CLAIM_ONLY")
+        }
+    }
+)

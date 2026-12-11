@@ -22,6 +22,7 @@
 //   moves live registrations instead of refusing them; any other caller's claimRegistration is ignored.
 // Refusals carry reason codes (EntityLib.js denied). merge#Parties moves what it may (ExternalAccessContact, agreements and their
 // parties, an opportunity's account and parties) after these checks.
+// Who may decide that two parties are not duplicates, or undo it (mark# and unmark#PartyNotDuplicate), is guardNotDuplicate's, below.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {one, denied} = lib
 const access = lib.access
@@ -48,8 +49,8 @@ function salesParty(userScope, partyId) {
     return !!sales.accountOf(userScope, partyId) || sales.contactAccounts(userScope, partyId).length > 0
 }
 // How the caller is admitted, or PERMISSION_DENIED.
-function admits(to, from) {
-    if (!ec.user.userId || ec.artifactExecution.authzDisabled()) return {by: "system"}
+function admits(to, from, options = {}) {
+    if (!ec.user.userId || (!options.asUser && ec.artifactExecution.authzDisabled())) return {by: "system"}
     if (access.has("CONTACT_ADMIN")) return {by: "contactAdmin"}
     const userId = ec.user.userId
     if (from.privateOwnerUserId === userId && (!to.privateOwnerUserId || to.privateOwnerUserId === userId)) return {by: "owner"}
@@ -168,4 +169,44 @@ function check(toPartyId, fromPartyId) {
     }
 }
 
-;({guard, check})
+// Who may decide that two parties are not duplicates, or undo the decision (DuplicateServices mark#PartyNotDuplicate and
+// unmark#PartyNotDuplicate; Marble's Find Duplicates, MR-Upgrade §6.5 C; the rule BOSS Commons' mark#NotDuplicate applies, kept
+// here so every caller meets it): a call with no user (the system's own code), a contact administrator (CONTACT_ADMIN), or a
+// merger the guards above admit as Sales for the pair, either way round (two accounts of their organization they could merge).
+// Anyone else is refused, a caller with authorization disabled too: the decision is recorded as the user's (decidedByUserId), so a
+// Sales manager is admitted as the user they are, whether or not authorization is disabled (salesDecides).
+function guardNotDuplicate(partyId, otherPartyId) {
+    if (!ec.user.userId) return {admittedBy: "system"}
+    if (access.has("CONTACT_ADMIN")) return {admittedBy: "contactAdmin"}
+    if (salesDecides(partyId, otherPartyId) || salesDecides(otherPartyId, partyId)) return {admittedBy: "sales"}
+    denied(
+        "PERMISSION_DENIED",
+        "Only a contact administrator, or a Sales manager for their organization's accounts, decides that two parties are not duplicates"
+    )
+}
+// Whether the merge guards admit the user as Sales for merging fromPartyId into toPartyId and the merge rules pass, as check does
+// but as the user even with authorization disabled.
+function salesDecides(toPartyId, fromPartyId) {
+    try {
+        const {to, from} = partiesOf(toPartyId, fromPartyId)
+        const admitted = admits(to, from, {asUser: true})
+        if (admitted.by !== "sales") return false
+        rules(to, from, admitted)
+        return true
+    } catch (error) {
+        if (!lib.reasonCode(error)) throw error
+        return false
+    }
+}
+// check#PartyMerge's notDuplicateAllowed: guardNotDuplicate without failing.
+function mayDecideNotDuplicate(partyId, otherPartyId) {
+    try {
+        guardNotDuplicate(partyId, otherPartyId)
+        return true
+    } catch (error) {
+        if (!lib.reasonCode(error)) throw error
+        return false
+    }
+}
+
+;({guard, check, guardNotDuplicate, mayDecideNotDuplicate})

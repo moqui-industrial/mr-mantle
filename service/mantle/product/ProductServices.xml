@@ -637,13 +637,18 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- no productId and createIfMissing=true? create one... -->
             <if condition="!productId &amp;&amp; createIfMissing">
+                <!-- a person's call (REST GET products/{id}/variants) creates within create#VariantProducts' checks: catalog
+                    edit over the base's owner, its variant policy, the features and categories the user reads -->
+                <set field="guarded" from="ec.resource.script('component://mr-mantle/service/mantle/product/Variants.js').guard({productId:baseProductId}, true)"/>
                 <entity-find-one entity-name="mantle.product.Product" value-field="product">
                     <field-map field-name="productId" from="baseProductId"/></entity-find-one>
                 <entity-find entity-name="mantle.product.feature.ProductFeature" list="featureList">
                     <econdition field-name="productFeatureId" operator="in" from="productFeatureIdSet"/></entity-find>
                 <service-call name="mantle.product.ProductServices.create#VariantProduct" out-map="context"
                         in-map="{product:product, productTypeEnumId:productTypeEnumId, assetClassEnumId:assetClassEnumId,
-                            assetTypeEnumId:assetTypeEnumId, featureList:featureList}"/>
+                            assetTypeEnumId:assetTypeEnumId, featureList:featureList, copyFields:guarded.copyFields ?? null,
+                            allowedFeatureIds:guarded.allowedFeatureIds ?? null, allowedCategoryIds:guarded.allowedCategoryIds ?? null,
+                            policyStamp:guarded.policyStamp ?? null}"/>
             </if>
         </actions>
     </service>

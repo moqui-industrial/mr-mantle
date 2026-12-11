@@ -687,10 +687,13 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="ProjectStats">
         <description>A project's numbers against its caps. projectDanger: the actual client cost past the client budget, or the
             actual and remaining hours past the estimate (only when the project has an estimate: a project with time and no estimate
-            is not in danger, impl-projects.md F70); projectWarning: less of the estimate done than of the client budget used.</description>
+            is not in danger, impl-projects.md F70); projectWarning: less of the estimate done than of the client budget used. With
+            withTaskCounts false the tasks are not counted (a list that counts its page's tasks itself, mr-marble's Find Project), and
+            with workEffort given the project is not read again: then it reads nothing.</description>
         <in-parameters>
             <parameter name="workEffort" type="Map"/>
             <parameter name="workEffortId"/>
+            <parameter name="withTaskCounts" type="Boolean" default="true"/>
         </in-parameters>
         <out-parameters>
             <parameter name="actualProfit" type="BigDecimal"/>
@@ -768,6 +771,8 @@ along with this software (see the LICENSE.md file). If not, see
                 projectWarning = estimatedCompleteOverBudget
             ]]></script>
 
+            <set field="taskCountByStatusMap" from="{}"/>
+            <if condition="!withTaskCounts"><return/></if>
             <entity-find-count entity-name="mantle.work.effort.WorkEffort" count-field="taskCount">
                 <econdition field-name="rootWorkEffortId" from="workEffort.workEffortId"/>
                 <econdition field-name="workEffortTypeEnumId" value="WetTask"/>

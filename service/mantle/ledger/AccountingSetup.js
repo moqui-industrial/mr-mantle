@@ -80,7 +80,9 @@ const mappings = {
             "lossGlAccountId",
             "shrinkageGlAccountId",
             "foundGlAccountId",
-            "scrapGlAccountId"
+            "scrapGlAccountId",
+            "receiptTransTypeEnumId",
+            "issuanceTransTypeEnumId"
         ]
     ],
     financialType: ["FinancialAccountTypeGlAccount", ["finAccountTypeId"], ["glAccountId"]],
@@ -379,6 +381,10 @@ function storeMapping(p) {
     }
     if (p.mappingKind === "asset" && !values.assetTypeEnumId && !values.assetId)
         throw new Error("Choose an asset type or an owned asset")
+    // an asset's receipt and issuance post as accounting transaction types of their own, when given
+    for (const field of ["receiptTransTypeEnumId", "issuanceTransTypeEnumId"])
+        if (values[field] && one("moqui.basic.Enumeration", {enumId: values[field]})?.enumTypeId !== "AcctgTransType")
+            throw new Error("PREFERENCE_VALUE_INVALID: Choose an accounting transaction type for " + field)
     if (p.mappingKind === "maintenance") maintenanceMapping(s.organizationPartyId, values)
     if (values.partyId) lib.counterparty(values.partyId)
     if (values.assetId && one("mantle.product.asset.Asset", {assetId: values.assetId})?.ownerPartyId !== s.organizationPartyId)

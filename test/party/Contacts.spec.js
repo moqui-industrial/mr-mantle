@@ -308,6 +308,94 @@ feature("not a duplicate: never another user's personal contact, nor one party w
     },
 })
 
+feature("not a duplicate is a contact administrator's decision (or a Sales merger's of the pair): Erin, neither, may not mark a pair nor undo one, and nothing changes", {
+    when() {
+        const fresh = person("Halcyon", "Quillfeather")
+        const [lowId, highId] = halcyon1 < halcyon2 ? [halcyon1, halcyon2] : [halcyon2, halcyon1]
+        const erin = as("ctc.erin", () => ({
+            mark: errorOf("mantle.party.DuplicateServices.mark#PartyNotDuplicate", { partyId: halcyon1, otherPartyId: fresh, comments: "Not mine to say" }),
+            unmark: errorOf("mantle.party.DuplicateServices.unmark#PartyNotDuplicate", { partyId: halcyon1, otherPartyId: halcyon2 }),
+            allowed: call("mantle.party.DuplicateServices.check#PartyMerge", { toPartyId: halcyon1, fromPartyId: fresh }).notDuplicateAllowed,
+        }))
+        const john = call("mantle.party.DuplicateServices.check#PartyMerge", { toPartyId: halcyon1, fromPartyId: fresh }).notDuplicateAllowed
+        return { erin, john, kept: countOf("mantle.party.PartyNotDuplicate", { partyId: lowId, otherPartyId: highId }),
+            fresh: countOf("mantle.party.PartyNotDuplicate", { partyId: fresh }) + countOf("mantle.party.PartyNotDuplicate", { otherPartyId: fresh }) }
+    },
+    then({ erin, john, kept, fresh }) {
+        erin.mark.includes("PERMISSION_DENIED")
+        erin.unmark.includes("PERMISSION_DENIED")
+        erin.allowed == false
+        john == true
+        kept == 1
+        fresh == 0
+    },
+})
+
+feature("not a duplicate by a Sales manager: of two accounts of their organization they mark the pair and undo it (authorization disabled, as this spec runs); another organization's Sales manager is refused both", {
+    when() {
+        const orgA = "CTC_SALES_ORG_A", orgB = "CTC_SALES_ORG_B"
+        for (const [partyId, organizationName] of [[orgA, "Contacts Sales A"], [orgB, "Contacts Sales B"]]) {
+            call("create#mantle.party.Party", { partyId, partyTypeEnumId: "PtyOrganization", ownerPartyId: partyId })
+            call("create#mantle.party.Organization", { partyId, organizationName })
+            call("create#mantle.party.PartyRole", { partyId, roleTypeId: "OrgInternal" })
+        }
+        // a Sales manager (SALES_ACCOUNT_EDIT with SALES_TEAM_MANAGE), agent of the organization
+        const manager = (username, organizationPartyId) => {
+            const partyId = person("Sales", username)
+            const userId = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId, emailAddress: username + "@example.com",
+                    username, newPassword: "moqui1!!", newPasswordVerify: "moqui1!!" }).userId
+            call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtAgent", fromPartyId: partyId, toPartyId: organizationPartyId,
+                    toRoleTypeId: "OrgInternal", fromDate: 0 })
+            const userGroupId = username.toUpperCase().replace(/\./g, "_")
+            call("create#moqui.security.UserGroup", { userGroupId, description: "Contacts spec " + username })
+            for (const userPermissionId of ["SALES_VIEW", "SALES_TEAM_VIEW", "SALES_ACCOUNT_EDIT", "SALES_TEAM_MANAGE"])
+                call("create#moqui.security.UserGroupPermission", { userGroupId, userPermissionId, fromDate: 0 })
+            call("create#moqui.security.UserGroupMember", { userGroupId, userId, fromDate: 0 })
+            return userId
+        }
+        const managerA = manager("ctc.sales.a", orgA)
+        manager("ctc.sales.b", orgB)
+        // two accounts of the first organization
+        const accountOf = (partyId, organizationName) => {
+            call("create#mantle.party.Party", { partyId, partyTypeEnumId: "PtyOrganization", ownerPartyId: orgA })
+            call("create#mantle.party.Organization", { partyId, organizationName })
+            for (const roleTypeId of ["Account", "Customer"]) call("create#mantle.party.PartyRole", { partyId, roleTypeId })
+            return partyId
+        }
+        const keep = accountOf("CTC_SALES_ACC_1", "Brightmere Holdings")
+        const other = accountOf("CTC_SALES_ACC_2", "Brightmere Holdings Inc")
+        const pair = { partyId: keep, otherPartyId: other }
+        const decided = () => ec.entity.find("mantle.party.PartyNotDuplicate").condition({ partyId: keep, otherPartyId: other }).useCache(false).one()
+        const checkOf = () => call("mantle.party.DuplicateServices.check#PartyMerge", { toPartyId: keep, fromPartyId: other })
+        const b = { allowed: as("ctc.sales.b", () => checkOf().notDuplicateAllowed) }
+        const a = as("ctc.sales.a", () => {
+            const checked = checkOf()
+            return { allowed: checked.notDuplicateAllowed, mark: errorOf("mantle.party.DuplicateServices.mark#PartyNotDuplicate",
+                    Object.assign({ comments: "Two companies of one family" }, pair)) }
+        })
+        const marked = decided()
+        // the other organization's manager may not undo it, nor decide it anew
+        b.unmark = as("ctc.sales.b", () => errorOf("mantle.party.DuplicateServices.unmark#PartyNotDuplicate", pair))
+        b.mark = as("ctc.sales.b", () => errorOf("mantle.party.DuplicateServices.mark#PartyNotDuplicate", Object.assign({ comments: "Mine now" }, pair)))
+        const kept = decided()
+        a.unmark = as("ctc.sales.a", () => errorOf("mantle.party.DuplicateServices.unmark#PartyNotDuplicate", pair))
+        return { managerA, a, b, marked, kept, after: decided() }
+    },
+    then({ managerA, a, b, marked, kept, after }) {
+        a.allowed == true
+        a.mark == null
+        marked.decidedByUserId == managerA
+        marked.comments == "Two companies of one family"
+        b.allowed == false
+        b.unmark.includes("PERMISSION_DENIED")
+        b.mark.includes("PERMISSION_DENIED")
+        kept.decidedByUserId == managerA
+        kept.comments == "Two companies of one family"
+        a.unmark == null
+        after == null
+    },
+})
+
 feature("delete#Contact: Erin removes her personal contact with nothing referring to it, and one with a message is disabled and leaves her book", {
     when() {
         at(5)
@@ -413,5 +501,39 @@ feature("match#Contact gives the matched party's plain name and its id apart, an
         row.matchedPartyId == odessaId
         row.matchedName == "Odessa Wrexlow"
         row.matchedPseudoId == match.matchedPseudoId
+    },
+})
+
+feature("the duplicate scan, run as the job runs it (no user), checks a party flagged Y again and clears the flag when its duplicate is gone", {
+    when() {
+        at(9)
+        const vesper1 = person("Vesper", "Quorrindale", { roleTypeId: "Customer" })
+        const vesper2 = person("Vesper", "Quorrindale", { roleTypeId: "Customer" })
+        for (const partyId of [vesper1, vesper2])
+            call("mantle.party.ContactServices.create#EmailAddress", { partyId, emailAddress: "vesper@quorrindale.example", contactMechPurposeId: "EmailPrimary" })
+        duplicatesOf(vesper1)
+        const flagged = partyOf(vesper1).hasDuplicates
+        // the duplicate is gone (disabled, as a merge or delete leaves it); the flag stays Y, last checked two days ago
+        call("update#mantle.party.Party", { partyId: vesper2, disabled: "Y" })
+        call("update#mantle.party.Party", { partyId: vesper1, hasDuplicates: "Y", lastDupCheckDate: effectiveTime - 2 * dayMillis })
+        // as the job runs: no user, artifact authorization on (the scan's checks run async, find#PartyDuplicates calling the
+        // read-only find#PartyDuplicateMatches, anonymous-view)
+        ec.user.logoutUser()
+        const userDuringScan = ec.user.userId ?? null
+        ec.artifactExecution.enableAuthz()
+        try {
+            call("mantle.party.DuplicateServices.check#AllPartyDuplicates", {})
+        } finally {
+            ec.artifactExecution.disableAuthz()
+            login("john.doe")
+        }
+        const scanned = partyOf(vesper1)
+        return { flagged, userDuringScan, has: scanned.hasDuplicates, rechecked: scanned.lastDupCheckDate > effectiveTime - dayMillis }
+    },
+    then({ flagged, userDuringScan, has, rechecked }) {
+        flagged == "Y"
+        userDuringScan == null
+        has == "N"
+        rechecked == true
     },
 })
