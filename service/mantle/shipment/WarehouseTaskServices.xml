@@ -3373,7 +3373,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="record" noun="PackageDelivery" allow-remote="false">
         <description>RecordDelivery (design PackageTracking, WH-POST): a shipped package's delivery recorded by hand when no
             carrier event exists, with who received it or the evidence: its tracking status Delivered (with the date, the
-            recipient, the note and who recorded it) on its route segments through update#ShipmentPackageRouteSeg, so Mantle's
+            recipient, the note and who recorded it) on its route segments through update#ShipmentPackageRouteSeg (every package:
+            those not delivered yet, so one delivered before keeps its own date and evidence), so Mantle's
             ShipmentPackageDeliveredCheckShipment delivers the shipment once every package is (and ShipmentDeliveredSentEmail
             sends the store's email). Requires SHIPMENT_SHIP; refuses a shipment outside the user's facilities
             (RECORD_UNAVAILABLE), not shipped (NOT_SHIPPED) or delivered (ALREADY_DELIVERED), no recipient and no note
