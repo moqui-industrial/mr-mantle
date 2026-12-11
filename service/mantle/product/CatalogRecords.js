@@ -629,6 +629,14 @@ function storeMaster(p) {
     }
     const spec = links[kind]
     if (!spec) throw new Error("Unknown catalog master kind " + kind)
+    // a rollup is the category tree's: its cycle, overlap and dates checks are CategoryTree.js's
+    if (kind === "categoryRollup") {
+        const tree = ec.resource.script("component://mr-mantle/service/mantle/product/CategoryTree.js")
+        const edge = fields(p, "productCategoryId,parentProductCategoryId,fromDate,thruDate,sequenceNum")
+        return p.operation === "delete"
+            ? tree.expireParent(Object.assign(edge, {operation: "delete"}), s)
+            : tree.storeParent(edge, s)
+    }
     masterRecord(spec.first[0], p[spec.first[1]], s, true)
     if (spec.other) masterRecord(spec.other[0], p[spec.other[1]], s, !!spec.otherWrite)
     if (spec.id) {
