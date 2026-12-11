@@ -646,7 +646,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="RefundPayment">
         <description>Create a refund Payment based on an original. If the status of the refund is Delivered applies new refund
             Payment to the Payment it was a refund for. Refuses an amount over what is left of the original after its other
-            refunds, pending ones included (all but cancelled, void and declined).</description>
+            refunds, pending ones included (all but cancelled, void and declined), and an internal transfer, the organization
+            paying itself (REFUND_UNAVAILABLE, as get#PaymentRefundSummary answers it).</description>
         <in-parameters>
             <parameter name="paymentId" required="true"><description>The ID of the original Payment</description></parameter>
             <auto-parameters entity-name="mantle.account.payment.Payment" include="nonpk">
@@ -674,6 +675,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <field-map field-name="paymentId" from="refundForPaymentId"/></entity-find-one>
             <if condition="!(['PmntDelivered', 'PmntConfirmed'].includes(refundForPayment.statusId))">
                 <return message="Payment must be in Delivered or Confirmed status"/></if>
+            <if condition="refundForPayment.paymentTypeEnumId == 'PtInternalTransfer'">
+                <return error="true" message="REFUND_UNAVAILABLE: Payment ${refundForPaymentId} is an internal transfer between the organization's own accounts, which is not refunded"/></if>
 
             <service-call name="mantle.account.PaymentServices.get#PaymentTotals" in-map="{paymentId:refundForPaymentId}" out-map="refundForTotalOut"/>
             <if condition="amount == null || toDecimal(amount).isZero()"><set field="amount" from="refundForTotalOut.unappliedTotal"/></if>

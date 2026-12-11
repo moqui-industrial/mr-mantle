@@ -199,3 +199,28 @@ feature("a completed refund keeps its application to the original until the refu
         toDecimal(after.refundableAmount).eq(60)
     }
 })
+
+// An internal transfer is the organization paying itself: create#RefundPayment refuses to refund it (REFUND_UNAVAILABLE, as
+// get#PaymentRefundSummary answers), and makes no payment.
+feature("an internal transfer is not refunded", {
+    when() {
+        const h = helper()
+        const transfer = h.call("create#mantle.account.payment.Payment", {
+            paymentTypeEnumId: "PtInternalTransfer",
+            statusId: "PmntDelivered",
+            fromPartyId: f.org,
+            toPartyId: f.org,
+            paymentMethodId: f.methodId,
+            amount: "40",
+            amountUomId: "USD",
+            effectiveDate: f.timestamp
+        }).paymentId
+        login(f.users.treasury)
+        const refused = h.rejected("create#RefundPayment", {paymentId: transfer, amount: "10", statusId: "PmntPromised"})
+        return {refused, refunds: h.count("mantle.account.payment.Payment", {refundForPaymentId: transfer})}
+    },
+    then({refused, refunds}) {
+        refused.includes("REFUND_UNAVAILABLE")
+        refunds == 0
+    }
+})
