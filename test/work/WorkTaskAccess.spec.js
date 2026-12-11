@@ -1,6 +1,6 @@
 // Who may change a task or a project, and see a project's money, through Mantle (mr-marble plan/MR-Upgrade.md §6.1 and §6.14):
 // get#TaskAccess, get#ProjectAccess, check#Money, check#RateAccess and create#ProjectInvoice moved here from IronStone; the
-// generic task writes (set#TaskStatus, update#Task, add#TaskDependency, replace#WorkEffortParty) ask them of a user with
+// generic task writes (set#TaskStatus, update#Task, add#TaskDependency, the labels, the repeat rule, replace#WorkEffortParty) ask them of a user with
 // authorization on (WorkAccess.js); PROJECT_VIEW_ALL shows every project of the user's organizations, PROJECT_MANAGE manages the
 // projects the user sees; another person's timer is read and stopped by a timesheet approver of their organization
 // (get#TimerAccess). New spec, no Groovy original.
@@ -261,6 +261,40 @@ feature("a project's parties are changed by its managers; a task's dependencies 
         pat.includes("You may not change task WTAWG-2")
         miaDepends == null
         dependencies == 1
+    }
+})
+
+feature("a task's labels and repeat rule by one who may change the task (add#, remove#TaskLabel, set#TaskRecurrence)", {
+    when() {
+        const label = call("mantle.work.TaskServices.create#Label", {description: "WTA urgent"}).workEffortCategoryId
+        call("update#mantle.work.effort.WorkEffort", {
+            workEffortId: "WTAWG-2",
+            estimatedCompletionDate: new Date(effectiveTime + 7 * dayMillis)
+        })
+        const applied = () =>
+            ec.entity
+                .find("mantle.work.effort.WorkEffortCategoryAppl")
+                .condition({workEffortId: "WTAWG-2", workEffortCategoryId: label})
+                .count()
+        const T = "mantle.work.TaskServices."
+        const patLabel = errorOfAs("wta.pat", T + "add#TaskLabel", {workEffortId: "WTAWG-2", workEffortCategoryId: label})
+        const miaLabel = errorOfAs("wta.mia", T + "add#TaskLabel", {workEffortId: "WTAWG-2", workEffortCategoryId: label})
+        const labelled = applied()
+        const patRemove = errorOfAs("wta.pat", T + "remove#TaskLabel", {workEffortId: "WTAWG-2", workEffortCategoryId: label})
+        const patRepeat = errorOfAs("wta.pat", T + "set#TaskRecurrence", {workEffortId: "WTAWG-2", rrule: "FREQ=WEEKLY"})
+        const miaRepeat = errorOfAs("wta.mia", T + "set#TaskRecurrence", {workEffortId: "WTAWG-2", rrule: "FREQ=WEEKLY"})
+        const rule = ec.entity.find("mantle.work.effort.WorkEffortRecurrence").condition("workEffortId", "WTAWG-2").one()
+        return {patLabel, miaLabel, labelled, patRemove, after: applied(), patRepeat, miaRepeat, rule}
+    },
+    then({patLabel, miaLabel, labelled, patRemove, after, patRepeat, miaRepeat, rule}) {
+        patLabel.includes("You may not change task WTAWG-2")
+        miaLabel == null
+        labelled == 1
+        patRemove.includes("You may not change task WTAWG-2")
+        after == 1
+        patRepeat.includes("You may not change task WTAWG-2")
+        miaRepeat == null
+        rule.rrule == "FREQ=WEEKLY"
     }
 })
 
