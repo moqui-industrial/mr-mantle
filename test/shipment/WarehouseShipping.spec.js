@@ -511,10 +511,10 @@ feature("a method with no gateway ships with a manual tracking code and cost, an
             recipientName: "Front desk"
         })
         const afterFirst = shipmentOf(sh.shipmentId).statusId
+        // every package: the one not delivered yet, the first keeping its own evidence
         const secondBox = run("wsh_shipper", T + "record#PackageDelivery", {
             operationKey: key(),
             shipmentId: sh.shipmentId,
-            shipmentPackageSeqId: routeSegs(sh.shipmentId)[1].shipmentPackageSeqId,
             note: "Left at the loading dock, photo on file"
         })
         return {
@@ -565,6 +565,9 @@ feature("a method with no gateway ships with a manual tracking code and cost, an
         afterFirst == "ShipShipped"
         secondBox.result.shipmentDelivered == true
         segs.every(row => row.trackingStatusEnumId == "ShTsDelivered" && row.deliveryRecordedByUserId == "WSH_SHIPPER")
+        secondBox.result.packages.length == 1
+        segs[0].deliveryRecipientName == "Front desk" && segs[0].deliveryNote == null
+        segs[1].deliveryNote == "Left at the loading dock, photo on file"
         status == "ShipDelivered"
     }
 })
