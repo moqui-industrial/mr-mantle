@@ -154,9 +154,9 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="returnId"/></out-parameters>
         <actions>
-            <!-- a person's call: the return's side in its organization, or a receiver in its facility (ReturnHeaders.js
-                requirePersonWrite) -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWrite({vendorPartyId, customerPartyId, statusId: null, facilityId: facilityId || null}, {customerOwn: true})</script>
+            <!-- a person's call: the return's side in its organization, its customer's own made open, or a receiver in a
+                facility of the return's organization (ReturnHeaders.js requirePersonWrite) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWrite({vendorPartyId, customerPartyId, statusId: statusId || null, facilityId: facilityId || null}, {customerOwn: true, isNew: true})</script>
             <set field="visitId" from="ec.user.visitId"/>
             <service-call name="create#mantle.order.return.ReturnHeader" in-map="context" out-map="context"/>
         </actions>
@@ -1333,7 +1333,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <exclude field-name="itemTypeEnumId"/></auto-parameters>
         </in-parameters>
         <actions>
-            <!-- a person's call: the return's side, its customer's own, or a receiver (ReturnHeaders.js requirePersonWrite) -->
+            <!-- a person's call: the return's side, its customer's own while open, or a receiver (ReturnHeaders.js requirePersonWrite) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWriteOf(returnId, {customerOwn: true})</script>
             <entity-find-one entity-name="mantle.order.return.ReturnItem" value-field="returnItem"/>
             <if condition="returnItem == null"><return error="true" message="Return item ${returnId}:${returnItemSeqId} not found"/></if>
@@ -1389,7 +1389,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="returnItemSeqId" required="true"/>
         </in-parameters>
         <actions>
-            <!-- a person's call: the return's side, its customer's own, or a receiver (ReturnHeaders.js requirePersonWrite) -->
+            <!-- a person's call: the return's side, its customer's own while open, or a receiver (ReturnHeaders.js requirePersonWrite) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWriteOf(returnId, {customerOwn: true})</script>
             <entity-find-one entity-name="mantle.order.return.ReturnItem" value-field="returnItem"/>
             <if condition="returnItem == null"><return error="true" message="Return item ${returnId}:${returnItemSeqId} not found"/></if>

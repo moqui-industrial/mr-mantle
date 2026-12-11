@@ -141,6 +141,16 @@ spec({
         user("admin", ["RETURN_POLICY_EDIT"])
         // who settles returns (Marble's Money: receivables and payables) and makes none
         user("accounts", ["RECEIVABLE_EDIT", "PAYABLE_EDIT"])
+        // a receiver of the organization's warehouse (BOSS Warehouse), and the customer's own account (the legacy self-service)
+        user("receiver", ["STOCK_RECEIVE"])
+        svc("create#moqui.security.UserAccount", {
+            userId: prefix + "_CUSTOMER",
+            username: prefix + "_CUSTOMER",
+            partyId: customer,
+            currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+            passwordHashType: "SHA",
+            timeZone: ec.user.userAccount?.timeZone || "America/Chicago"
+        })
         ids.orderId = sale([
             [productA, 4, 20],
             [productB, 2, 10]
@@ -676,6 +686,72 @@ feature(
             code(foreign) == "RECORD_UNAVAILABLE"
             code(accountsShipment) == "PERMISSION_DENIED"
             code(accountsResponses) == "PERMISSION_DENIED"
+        }
+    }
+)
+
+// the receiver's branch, as BOSS Warehouse calls it: a new return of the facility's own organization, an item and the return
+// shipment on it; a new return for another organization through its own facility refused, and another organization's
+// return not found; the customer's own write on a return no longer open refused
+feature(
+    "a return's legacy writes by a receiver of its facility, within the facility's organization; the customer's own only while open",
+    {
+        when() {
+            const R = "mantle.order.ReturnServices."
+            const other = prefix + "_OTHER",
+                otherFacility = prefix + "_OTHER_WH"
+            if (!one("mantle.facility.Facility", {facilityId: otherFacility}))
+                svc("create#mantle.facility.Facility", {
+                    facilityId: otherFacility,
+                    facilityTypeEnumId: "FcTpWarehouse",
+                    ownerPartyId: other
+                })
+            const orderId = sale([[productA, 1, 20]])
+            const created = run(users.receiver, R + "create#Return", {
+                vendorPartyId: org,
+                customerPartyId: customer,
+                facilityId: facility
+            })
+            const added = run(users.receiver, R + "add#OrderItemToReturn", {
+                returnId: created.returnId,
+                orderId,
+                orderItemSeqId: itemSeq(orderId, productA),
+                returnQuantity: 1,
+                returnReasonEnumId: "RrsnDefective",
+                returnResponseEnumId: "RrspCredit"
+            })
+            const forOther = run(users.receiver, R + "create#Return", {
+                vendorPartyId: other,
+                customerPartyId: customer,
+                facilityId: facility
+            })
+            const otherReturnId = svc(R + "create#Return", {
+                vendorPartyId: other,
+                customerPartyId: customer,
+                facilityId: otherFacility
+            }).returnId
+            const otherShipment = run(users.receiver, R + "create#ReturnShipment", {returnId: otherReturnId})
+            // approved as approve#Return leaves its rows; the customer's own change of a line refused, the receiver's shipment made
+            for (const row of [
+                ec.entity.find("mantle.order.return.ReturnHeader").condition("returnId", created.returnId).one(),
+                ...Array.from(ec.entity.find("mantle.order.return.ReturnItem").condition("returnId", created.returnId).list())
+            ])
+                row.set("statusId", "ReturnApproved").update()
+            const customerChange = run(prefix + "_CUSTOMER", R + "update#ReturnItem", {
+                returnId: created.returnId,
+                returnItemSeqId: added.returnItemSeqId,
+                returnReasonEnumId: "RrsnDidNotWant"
+            })
+            const shipped = run(users.receiver, R + "create#ReturnShipment", {returnId: created.returnId})
+            return {created, added, forOther, otherShipment, customerChange, shipped}
+        },
+        then({created, added, forOther, otherShipment, customerChange, shipped}) {
+            created.error == "" && !!created.returnId
+            added.error == "" && !!added.returnItemSeqId
+            code(forOther) == "RECORD_UNAVAILABLE"
+            code(otherShipment) == "RECORD_UNAVAILABLE"
+            code(customerChange) == "PERMISSION_DENIED"
+            shipped.error == "" && !!shipped.shipmentId
         }
     }
 )

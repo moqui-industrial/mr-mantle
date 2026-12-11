@@ -188,37 +188,52 @@ function requirePersonStatus(returnId, action) {
 // The legacy write services' check for a person's call (create#Return, update#ReturnItem, delete#ReturnItem,
 // add#OrderItemToReturn, process#ReturnItemResponses, receive#ReturnWithoutShipment, create#ReturnShipment: a screen's or
 // REST's), by the return's side, as requirePersonStatus reads it. A customer return (its vendor internal, its customer not)
-// takes the entry permissions (SUPPORT_CASE_EDIT or RETURN_AUTHORIZE) in its vendor organization, or, where customerOwn,
-// is its customer's own (the legacy self-service return and its lines, ReturnToResponseBasicFlow). Any other (a supplier
-// return, or one between internal organizations) takes SUPPLIER_RETURN_AUTHORIZE, or while open PURCHASE_ORDER_EDIT, in its
-// customer organization (else its vendor). Either side also takes a receiver's or quality disposer's (STOCK_RECEIVE,
-// QUALITY_DISPOSE) in the return's facility of the user's organizations (BOSS Warehouse's new return, items and return
-// shipment). So a user who only settles (Marble's Money: receivables and payables) or reads makes and changes no return. A
-// header not yet made is given by its vendor, customer and facility (create#Return). Another organization's return is refused
-// as not found (RECORD_UNAVAILABLE). Mantle's own callers beneath (returnAndResell#Shipment, the approval and receipt rules,
-// save#ReturnItem, a delete's children) and a call with no user pass.
+// takes the entry permissions (SUPPORT_CASE_EDIT or RETURN_AUTHORIZE) in its vendor organization, or, where customerOwn, is
+// its customer's own while it is open (Created or Requested; a new one made in one of those): the legacy self-service return
+// and its lines (ReturnToResponseBasicFlow). Any other (a supplier return, or one between internal organizations) takes
+// SUPPLIER_RETURN_AUTHORIZE, or while open PURCHASE_ORDER_EDIT, in its customer organization (else its vendor). Either side
+// also takes a receiver's or quality disposer's (STOCK_RECEIVE, QUALITY_DISPOSE) in the return's facility of the user's
+// organizations (BOSS Warehouse's new return, items and return shipment); a new return made so is the facility's own
+// organization's (a customer return's vendor, a supplier return's customer), so a receiver makes none for another. So a user
+// who only settles (Marble's Money: receivables and payables) or reads makes and changes no return. A header not yet made
+// (options.isNew) is given by its vendor, customer, status and facility (create#Return). Another organization's return is
+// refused as not found (RECORD_UNAVAILABLE). Mantle's own callers beneath (returnAndResell#Shipment, the approval and
+// receipt rules, save#ReturnItem, a delete's children) and a call with no user pass.
 function requirePersonWrite(header, options = {}) {
     if (!lib.personCall()) return
-    const unavailable = () => denied("RECORD_UNAVAILABLE", "Return " + (header?.returnId || "") + " is not available")
+    const unavailable = () =>
+        denied(
+            "RECORD_UNAVAILABLE",
+            header?.returnId ? "Return " + header.returnId + " is not available" : "This return is not available"
+        )
     if (!header) unavailable()
     const userScope = facilityScope.scope()
     const has = permissions => permissions.some(permission => access.has(permission))
     const customerReturn = isInternal(header.vendorPartyId) && !isInternal(header.customerPartyId)
-    const open = !header.statusId || ["ReturnCreated", "ReturnRequested"].includes(header.statusId)
+    const organizationPartyId = customerReturn
+        ? header.vendorPartyId
+        : isInternal(header.customerPartyId)
+          ? header.customerPartyId
+          : header.vendorPartyId
+    const open = (options.isNew && !header.statusId) || ["ReturnCreated", "ReturnRequested"].includes(header.statusId)
     let sidePermissions
     if (customerReturn) {
         const userPartyId = ec.user.userAccount?.partyId || null
-        if (options.customerOwn && userPartyId && userPartyId === header.customerPartyId) return
+        if (options.customerOwn && open && userPartyId && userPartyId === header.customerPartyId) return
         sidePermissions = ["SUPPORT_CASE_EDIT", "RETURN_AUTHORIZE"]
-        if (has(sidePermissions) && facilityScope.owns(userScope, header.vendorPartyId)) return
     } else {
         sidePermissions = open ? ["SUPPLIER_RETURN_AUTHORIZE", "PURCHASE_ORDER_EDIT"] : ["SUPPLIER_RETURN_AUTHORIZE"]
-        const organizationPartyId = isInternal(header.customerPartyId) ? header.customerPartyId : header.vendorPartyId
-        if (has(sidePermissions) && facilityScope.owns(userScope, organizationPartyId)) return
     }
+    if (has(sidePermissions) && facilityScope.owns(userScope, organizationPartyId)) return
     const facilityId = options.facilityId || header.facilityId
     if (has(["STOCK_RECEIVE", "QUALITY_DISPOSE"])) {
-        if (facilityId && facilityScope.ownsFacility(userScope, facilityId)) return
+        const facilityOwner = facilityId ? facilityScope.facilityOrganization(facilityId) : null
+        if (
+            facilityOwner &&
+            facilityScope.owns(userScope, facilityOwner) &&
+            (!options.isNew || facilityOwner === organizationPartyId)
+        )
+            return
         unavailable()
     }
     if (!has(sidePermissions)) denied("PERMISSION_DENIED", sidePermissions.join(" or ") + " is required")
