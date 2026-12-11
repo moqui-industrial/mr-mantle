@@ -263,9 +263,18 @@ function guard(p, write) {
         return !!r && s.ownerPartyIds.includes(r.ownerPartyId || "_NA_")
     }
     const given = p.allowedFeatureIds == null ? null : new Set(ids(p.allowedFeatureIds))
-    const allowedFeatureIds = features(Object.assign({}, p, {allowedFeatureIds: null}))
+    // the selectable features (the product's and its categories' groups) and the base's standard ones, which a variant
+    // copies (copyStandardFeatures), each the user reads
+    const candidates = features(Object.assign({}, p, {allowedFeatureIds: null}))
         .map(f => f.productFeatureId)
-        .filter(id => (!given || given.has(id)) && readable(F + "ProductFeature", "productFeatureId", id))
+        .concat(
+            rows(F + "ProductFeatureAppl", {productId: p.productId, applTypeEnumId: "PfatStandard"})
+                .filter(effectiveNow)
+                .map(a => a.productFeatureId)
+        )
+    const allowedFeatureIds = [...new Set(candidates)].filter(
+        id => (!given || given.has(id)) && readable(F + "ProductFeature", "productFeatureId", id)
+    )
     const allowedCategoryIds = rows(P + "category.ProductCategoryMember", {productId: p.productId})
         .filter(effectiveNow)
         .map(m => m.productCategoryId)
@@ -564,4 +573,4 @@ function execute(op, p) {
         if (!was) ec.artifactExecution.enableAuthz()
     }
 }
-;({execute, safeCopy})
+;({execute, safeCopy, guard})

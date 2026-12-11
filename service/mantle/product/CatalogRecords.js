@@ -602,10 +602,11 @@ function deleteUnusedDraft(p) {
 // groups, and their links: a category's rollups, identifications and feature groups, a feature group's features. Catalog
 // edit authority (PRODUCT_CATALOG_EDIT) over the owner: a record of one of the user's organizations, or a shared one (_NA_ or
 // no owner) with catalog administration (PRODUCT_CATALOG_ADMIN); another organization's answers as a missing one. A link is
-// written on its first record's authority (a rollup's and an identification's category, a category's feature group's
-// category, a group's feature's group) with its other record readable; a rollup also on its parent's, so a shared parent's
-// tree changes only with catalog administration. An edit of a record takes its lastUpdatedStamp as
-// the stale guard (STALE_REVISION). A link's thruDate ends it; delete is for a rollup and an identification.
+// written on its first record's authority (an identification's category, a category's feature group's category, a group's
+// feature's group) with its other record readable; a rollup is the category tree's (CategoryTree.js storeParent and
+// expireParent: edit authority over both categories, so a shared parent's tree changes only with catalog administration,
+// and the cycle check). An edit of a record takes its lastUpdatedStamp as the stale guard (STALE_REVISION). A link's
+// thruDate ends it; delete is for an identification, and for a rollup that has not started.
 const masters = {
     category: {
         entity: P + "category.ProductCategory",
@@ -622,22 +623,11 @@ const masters = {
     featureGroup: {entity: P + "feature.ProductFeatureGroup", id: "productFeatureGroupId", fields: "description,ownerPartyId"}
 }
 const links = {
-    categoryRollup: {
-        entity: P + "category.ProductCategoryRollup",
-        first: ["category", "productCategoryId"],
-        other: ["category", "parentProductCategoryId"],
-        keys: "productCategoryId,parentProductCategoryId,fromDate",
-        fields: "thruDate,sequenceNum",
-        deletable: true,
-        // a parent's children are its tree: a shared parent's change needs catalog administration as the child's does
-        otherWrite: true
-    },
     categoryIdent: {
         entity: P + "category.ProductCategoryIdent",
         first: ["category", "productCategoryId"],
         id: "productCategoryIdentId",
-        fields: "identTypeEnumId,productStoreId,marketSegmentId,idValue",
-        deletable: true
+        fields: "identTypeEnumId,productStoreId,marketSegmentId,idValue"
     },
     categoryFeatureGroup: {
         entity: P + "feature.ProductCategoryFeatGrpAppl",
@@ -697,9 +687,7 @@ function storeMaster(p) {
         const made = call("create#" + spec.entity, Object.assign(id ? {[spec.id]: id} : {}, data))
         return {[spec.id]: made[spec.id] || id}
     }
-    const spec = links[kind]
-    if (!spec) throw new Error("Unknown catalog master kind " + kind)
-    // a rollup is the category tree's: its cycle, overlap and dates checks are CategoryTree.js's
+    // a rollup is the category tree's (CategoryTree.js): both categories' edit authority, the cycle, overlap and dates checks
     if (kind === "categoryRollup") {
         const tree = ec.resource.script("component://mr-mantle/service/mantle/product/CategoryTree.js")
         const edge = fields(p, "productCategoryId,parentProductCategoryId,fromDate,thruDate,sequenceNum")
@@ -707,8 +695,10 @@ function storeMaster(p) {
             ? tree.expireParent(Object.assign(edge, {operation: "delete"}), s)
             : tree.storeParent(edge, s)
     }
+    const spec = links[kind]
+    if (!spec) throw new Error("Unknown catalog master kind " + kind)
     masterRecord(spec.first[0], p[spec.first[1]], s, true)
-    if (spec.other) masterRecord(spec.other[0], p[spec.other[1]], s, !!spec.otherWrite)
+    if (spec.other) masterRecord(spec.other[0], p[spec.other[1]], s, false)
     if (spec.id) {
         const id = p[spec.id]
         const old = id ? one(spec.entity, {[spec.id]: id}) : null

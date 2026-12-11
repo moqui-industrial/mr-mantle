@@ -619,8 +619,9 @@ function checkStoreValues(changes) {
         if (!Number.isFinite(threshold) || threshold < 0)
             denied("VALUE_INVALID", "The insurance threshold is an amount of 0 or more")
     }
-    if (changes.profileUrlPath && !/^\/?[A-Za-z0-9._~\/-]*$/.test(changes.profileUrlPath))
-        denied("VALUE_INVALID", "The profile path is a path such as /account/profile")
+    // a path on the store's domain, or an http(s) address (the email layout links either)
+    if (changes.profileUrlPath && !/^(https?:\/\/[^\s"'<>]+|\/?[A-Za-z0-9._~\/-]*)$/.test(changes.profileUrlPath))
+        denied("VALUE_INVALID", "The profile path is a path such as /account/profile or an http(s) address")
     if (changes.wikiSpaceId && !one("moqui.resource.wiki.WikiSpace", {wikiSpaceId: changes.wikiSpaceId}))
         denied("VALUE_INVALID", "Choose a wiki space")
     if (
@@ -663,9 +664,12 @@ function storeStore(p) {
     }
     const store = storeOf(s, p.productStoreId, true)
     stale(p, store)
-    checkStoreValues(changes)
     const changed = Object.keys(changes).filter(field => String(changes[field] ?? "") !== String(store[field] ?? ""))
     if (!changed.length) return {productStoreId: store.productStoreId, created: false}
+    // only what changes is checked, so a value saved before a check existed does not block the store's other changes
+    const checked = Object.fromEntries(changed.map(field => [field, changes[field]]))
+    checkStoreValues(checked)
+    Object.assign(changes, checked)
     if (changed.includes("organizationPartyId")) {
         organizationOf(s, changes.organizationPartyId)
         if (find("mantle.order.OrderHeader", {productStoreId: store.productStoreId}).count())

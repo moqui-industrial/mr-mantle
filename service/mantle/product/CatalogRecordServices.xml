@@ -29,6 +29,12 @@
         </actions>
     </service>
     <service verb="store" noun="CatalogRow" allow-remote="false">
+        <description>A product's row (CatalogRecords.js storeRow) by kind: category, feature, dimension, party, association
+            (substitutes, spare parts and the merchandising relations; the structural types have editors of their own), kit,
+            identifier, otherIdentifier, meter or maintenance, with catalog edit authority over the product's owner. Operation
+            expire ends a dated row now; operation delete removes an identification, other identification, unit dimension,
+            meter or maintenance default of the product (ROW_UNAVAILABLE otherwise), the reason (changeReason) in the audit
+            log, a meter or maintenance default only of equipment and only while nothing uses it (ROW_USED).</description>
         <in-parameters><parameter name="changeReason"/>
             <auto-parameters entity-name="mantle.product.category.ProductCategoryMember" include="all" />
             <auto-parameters entity-name="mantle.product.feature.ProductFeatureAppl" include="all" />
@@ -61,7 +67,8 @@
             link (a thruDate ends it), operation delete removes an identification, or a rollup that has not started. A rollup
             is store#CategoryParent's and expire#CategoryParent's (the cycle check). PRODUCT_CATALOG_EDIT over a
             record of one of the user's organizations, PRODUCT_CATALOG_ADMIN over a shared one (_NA_); a link on its first
-            record's authority, its other record readable. Refuses another organization's record as a missing one
+            record's authority, its other record readable; a rollup on both categories' (a shared parent's with
+            PRODUCT_CATALOG_ADMIN), with store#CategoryParent's checks. Refuses another organization's record as a missing one
             (CATALOG_RECORD_UNAVAILABLE), an owner outside the user's organizations (ORGANIZATION_DENIED) and a stale
             change (STALE_REVISION).</description>
         <in-parameters>
