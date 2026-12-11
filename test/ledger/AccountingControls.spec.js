@@ -1032,6 +1032,43 @@ feature(
         },
     },
 )
+// Marble's Org Settings › Asset Types (MR-Upgrade §6.11 C): an asset mapping's receipt and issuance transaction types are its
+// own fields, kept by store#PostingDefault, and one that is not an accounting transaction type is refused
+feature(
+    "an asset mapping keeps its receipt and issuance transaction types and refuses another kind of value",
+    {
+        when() {
+            const mapping = (receiptTransTypeEnumId) => ({
+                organizationPartyId: org,
+                mappingKind: "asset",
+                mapping: {
+                    assetTypeEnumId: "AstTpInventory",
+                    assetGlAccountId: cash,
+                    receiptTransTypeEnumId,
+                    issuanceTransTypeEnumId: "AttInventoryIssuance",
+                },
+                changeReason: "Asset transaction types",
+            })
+            native("SetupServices.store#PostingDefault", mapping("AttInventoryReceipt"))
+            const stored = lib()
+                .rows("mantle.ledger.config.AssetTypeGlAccount", {
+                    organizationPartyId: org,
+                    assetTypeEnumId: "AstTpInventory",
+                })
+                .find((row) => row.receiptTransTypeEnumId)
+            const invalid = rejected(
+                "SetupServices.store#PostingDefault",
+                mapping("GatInventoryRevaluation"),
+            )
+            return { stored, invalid }
+        },
+        then({ stored, invalid }) {
+            stored.receiptTransTypeEnumId == "AttInventoryReceipt"
+            stored.issuanceTransTypeEnumId == "AttInventoryIssuance"
+            invalid.includes("PREFERENCE_VALUE_INVALID")
+        },
+    },
+)
 feature(
     "a closed fiscal parent refuses a reversal atomically despite a soft exception",
     {
