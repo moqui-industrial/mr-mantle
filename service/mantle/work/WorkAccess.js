@@ -1,5 +1,6 @@
 /* Who may change a work item through Mantle's generic task services (MR-Upgrade §6.1 and §6.14 in mr-marble's plan):
- * set#TaskStatus, update#Task, move#Task, add#TaskDependency, remove#TaskDependency and replace#WorkEffortParty ask
+ * set#TaskStatus, update#Task, move#Task, add#TaskDependency, remove#TaskDependency, add#TaskLabel, remove#TaskLabel,
+ * set#TaskRecurrence and replace#WorkEffortParty ask
  * requireChange first. A task is
  * changed by one who may update it (mantle.work.TaskServices.get#TaskAccess, by the rule of its project when it has one), a
  * project's parties by one who manages it (mantle.work.ProjectServices.get#ProjectAccess need manage); a work effort of

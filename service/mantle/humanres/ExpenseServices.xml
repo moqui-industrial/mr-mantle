@@ -244,7 +244,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="store" noun="ExpenseInvoiceItem" allow-remote="false">
         <description>A line of a person's own expense invoice added (no invoiceItemSeqId), changed or removed (remove): an expense claim's
-            through store#ClaimItem, with its receipt file and store#ClaimItem's refusals; a project expense invoice of no claim by the
+            through store#ClaimItem, with its receipt file and store#ClaimItem's refusals, the line's tax kept (this service's callers
+            do not show it; store#ClaimItem's empty tax clears it); a project expense invoice of no claim by the
             person it is from while a draft (Incoming), an expense line only (an ItemExpense-family type, EXPENSE_TYPE_INVALID; a line of
             another kind, such as a worker's time, LINE_NOT_EXPENSE): the description (DESCRIPTION_REQUIRED), the day (DATE_FUTURE),
             the quantity (1 by default, QUANTITY_INVALID) and the amount (AMOUNT_INVALID, CURRENCY_PRECISION); a receipt is a claim

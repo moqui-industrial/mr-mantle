@@ -66,12 +66,18 @@ feature("project parties, teams, tasks and milestones", {
 feature("project statistics and milestone summaries", {
     when() {
         const stats = call("mantle.work.ProjectServices.get#ProjectStats", { workEffortId: rootId })
+        // the project given and no task counts (a list that counts its page's tasks itself)
+        const project = ec.entity.find("mantle.work.effort.WorkEffort").condition("workEffortId", rootId).one()
+        const bare = call("mantle.work.ProjectServices.get#ProjectStats", { workEffort: project, withTaskCounts: false })
         const summary = call("mantle.work.ProjectServices.get#ProjectMilestoneSummary", { workEffortId: rootId })
         const childStats = call("mantle.work.ProjectServices.get#WorkEffortChildStats", { workEffortId: rootId })
-        return { stats, summary, childStats }
+        return { stats, bare, summary, childStats }
     },
-    then({ stats, summary, childStats }) {
+    then({ stats, bare, summary, childStats }) {
         stats != null
+        stats.taskCount > 0
+        bare.taskCount == null
+        bare.projectDanger == stats.projectDanger
         summary.milestoneStatsList.length >= 1
         summary.milestoneStatsList[0].workEffortId == "WPS-MS-1"
         childStats.childStatsList.length >= 1

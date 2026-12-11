@@ -1844,7 +1844,19 @@ function storeExpenseInvoice(p) {
     return {invoiceId: invoice.invoiceId}
 }
 function storeExpenseInvoiceItem(p) {
-    if (isClaim(p.invoiceId)) return storeClaimItem(p)
+    // a claim line through store#ClaimItem; its tax, which this service's callers (My Account) do not show, is kept: an empty tax
+    // clears it there, as BOSS's line form sends it
+    if (isClaim(p.invoiceId)) {
+        const seqId = text(p.invoiceItemSeqId)
+        const prior =
+            seqId && p.taxAmount == null ? one(CLAIM_ITEM, {invoiceId: text(p.invoiceId), invoiceItemSeqId: seqId}) : null
+        const fields = ["invoiceId", "invoiceItemSeqId", "itemTypeEnumId", "description", "itemDate", "quantity", "amount"]
+        const given = Object.fromEntries(
+            fields.concat(["taxAmount", "merchantName", "receiptFile", "remove"]).map(name => [name, p[name] ?? null])
+        )
+        if (prior?.taxAmount != null) given.taxAmount = prior.taxAmount
+        return storeClaimItem(given)
+    }
     const invoice = ownDraftInvoice(p.invoiceId)
     let seqId = text(p.invoiceItemSeqId) || null
     const existing = seqId ? one(LINE, {invoiceId: invoice.invoiceId, invoiceItemSeqId: seqId}) : null
