@@ -228,6 +228,51 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <service verb="store" noun="ExpenseInvoice" allow-remote="false">
+        <description>A person's own expense invoice's description (mr-marble's My Account, MR-Upgrade §6.12 C): an expense claim through
+            store#Claim, whose rules apply (revision refuses a stale write); a project expense invoice of no claim by the person it is
+            from while a draft (Incoming). Refuses another's invoice (RECORD_UNAVAILABLE) and one no longer a draft (INVOICE_LOCKED).</description>
+        <in-parameters>
+            <parameter name="invoiceId" required="true"/>
+            <parameter name="description" allow-html="none"/>
+            <parameter name="revision"/>
+        </in-parameters>
+        <out-parameters><parameter name="invoiceId"/></out-parameters>
+        <actions>
+            <set field="invoiceId" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Expense.js').execute('storeExpenseInvoice', context).invoiceId"/>
+        </actions>
+    </service>
+    <service verb="store" noun="ExpenseInvoiceItem" allow-remote="false">
+        <description>A line of a person's own expense invoice added (no invoiceItemSeqId), changed or removed (remove): an expense claim's
+            through store#ClaimItem, with its receipt file and store#ClaimItem's refusals; a project expense invoice of no claim by the
+            person it is from while a draft (Incoming), an expense line only (an ItemExpense-family type, EXPENSE_TYPE_INVALID; a line of
+            another kind, such as a worker's time, LINE_NOT_EXPENSE): the description (DESCRIPTION_REQUIRED), the day (DATE_FUTURE),
+            the quantity (1 by default, QUANTITY_INVALID) and the amount (AMOUNT_INVALID, CURRENCY_PRECISION); a receipt is a claim
+            line's (RECEIPT_CLAIM_ONLY). Refuses another's invoice (RECORD_UNAVAILABLE) and one no longer a draft (INVOICE_LOCKED).</description>
+        <in-parameters>
+            <parameter name="invoiceId" required="true"/>
+            <parameter name="invoiceItemSeqId"/>
+            <parameter name="itemTypeEnumId"/>
+            <parameter name="description" allow-html="none"/>
+            <parameter name="itemDate" type="Timestamp"/>
+            <parameter name="quantity" type="BigDecimal"/>
+            <parameter name="amount" type="BigDecimal"/>
+            <parameter name="taxAmount" type="BigDecimal"/>
+            <parameter name="merchantName" allow-html="none"/>
+            <parameter name="receiptFile" type="FileItem"/>
+            <parameter name="remove" type="Boolean"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="invoiceId"/>
+            <parameter name="invoiceItemSeqId"/>
+            <parameter name="removed" type="Boolean"/>
+        </out-parameters>
+        <actions>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Expense.js').execute('storeExpenseInvoiceItem', context)"/>
+            <script>ec.context.putAll(out)</script>
+        </actions>
+    </service>
+
     <service verb="submit" noun="Claim" allow-remote="false">
         <description>A draft (or returned) claim sent for business approval by the claimant or a holder of PEOPLE_EXPENSE_MANAGE: it has lines
             (LINES_REQUIRED), none waiting for review (LINES_TO_REVIEW), each with an amount (AMOUNT_INVALID); its invoice is received

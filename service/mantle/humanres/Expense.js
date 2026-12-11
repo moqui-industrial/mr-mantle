@@ -1466,11 +1466,8 @@ function advanceStagesOf(advances) {
             ])
         )
         const recoveries = idsIn(ADVANCE_APPLICATION, "employeeAdvanceId", advanceIds)
-        const credited = idsIn(
-            APPLICATION,
-            "invoiceId",
-            unique(recoveries.map(row => row.creditInvoiceId).filter(Boolean)),
-            q => q.condition("toInvoiceId", "is-not-null", null)
+        const credited = idsIn(APPLICATION, "invoiceId", unique(recoveries.map(row => row.creditInvoiceId).filter(Boolean)), q =>
+            q.condition("toInvoiceId", "is-not-null", null)
         )
         const sources = idsIn("mantle.humanres.payroll.PayrollInputSource", "sourceId", advanceIds, q =>
             q.condition({sourceEntityName: ADVANCE}).condition("activeSourceKey", "is-not-null", null)
@@ -1819,7 +1816,69 @@ function claimRecordAccess(p) {
         return {recordVisible: false}
     }
 }
+// ===== a person's own expense invoice (mr-marble's My Account, MR-Upgrade §6.12 C) =====
+// An expense claim goes through storeClaim and storeClaimItem, whose rules apply (the claimant or HR, a draft or returned claim,
+// the receipt on its line). A project expense invoice of no claim (a contractor's, create#ProjectExpenseInvoice without
+// expenseClaim) is changed by the person it is from while it is a draft (Incoming): its description, and its expense lines
+// (an ItemExpense-family type, a description, a positive quantity and amount to the currency's precision, a day not in the
+// future); a line of another kind (the time a worker invoice bills) is not changed here (LINE_NOT_EXPENSE), and a receipt is a
+// claim line's (RECEIPT_CLAIM_ONLY). Another's invoice is refused as missing (RECORD_UNAVAILABLE), one no longer a draft
+// INVOICE_LOCKED.
+const isClaim = invoiceId => !!text(invoiceId) && find(CLAIM, {invoiceId: text(invoiceId)}).count() > 0
+function ownDraftInvoice(invoiceId) {
+    const invoice = text(invoiceId) ? one(INVOICE, {invoiceId: text(invoiceId)}) : null
+    const me = ec.user.userAccount?.partyId || null
+    if (!invoice || !me || invoice.fromPartyId !== me)
+        denied("RECORD_UNAVAILABLE", "Invoice " + text(invoiceId) + " is not available")
+    if (invoice.statusId !== "InvoiceIncoming") denied("INVOICE_LOCKED", "Invoice " + invoice.invoiceId + " is no longer a draft")
+    return invoice
+}
+function expenseLineType(itemTypeEnumId) {
+    const row = text(itemTypeEnumId) ? one("moqui.basic.Enumeration", {enumId: text(itemTypeEnumId)}) : null
+    return !!row && row.enumTypeId === "ItemType" && (row.enumId === "ItemExpense" || row.parentEnumId === "ItemExpense")
+}
+function storeExpenseInvoice(p) {
+    if (isClaim(p.invoiceId)) return storeClaim({invoiceId: p.invoiceId, description: p.description, revision: p.revision})
+    const invoice = ownDraftInvoice(p.invoiceId)
+    if (p.description != null) call("update#" + INVOICE, {invoiceId: invoice.invoiceId, description: text(p.description) || null})
+    return {invoiceId: invoice.invoiceId}
+}
+function storeExpenseInvoiceItem(p) {
+    if (isClaim(p.invoiceId)) return storeClaimItem(p)
+    const invoice = ownDraftInvoice(p.invoiceId)
+    let seqId = text(p.invoiceItemSeqId) || null
+    const existing = seqId ? one(LINE, {invoiceId: invoice.invoiceId, invoiceItemSeqId: seqId}) : null
+    if (seqId && !existing) denied("RECORD_UNAVAILABLE", "Line " + seqId + " is not available")
+    if (existing && !expenseLineType(existing.itemTypeEnumId))
+        denied("LINE_NOT_EXPENSE", "Line " + seqId + " is not an expense; it changes where it was made")
+    if (truthy(p.remove)) {
+        if (!existing) denied("RECORD_UNAVAILABLE", "Choose the line to remove")
+        call("delete#" + LINE, {invoiceId: invoice.invoiceId, invoiceItemSeqId: seqId})
+        return {invoiceId: invoice.invoiceId, invoiceItemSeqId: seqId, removed: true}
+    }
+    if (p.receiptFile && (p.receiptFile.fileName || p.receiptFile.name))
+        denied("RECEIPT_CLAIM_ONLY", "A receipt is kept on an expense claim's line")
+    const itemTypeEnumId = text(p.itemTypeEnumId) || existing?.itemTypeEnumId || "ItemExpense"
+    if (!expenseLineType(itemTypeEnumId)) denied("EXPENSE_TYPE_INVALID", "Choose an expense type")
+    const description = p.description != null ? text(p.description) : text(existing?.description)
+    if (!description) denied("DESCRIPTION_REQUIRED", "Say what the expense was")
+    const quantity = p.quantity == null || p.quantity === "" ? decimalOf(existing?.quantity ?? 1) : decimalOf(p.quantity)
+    if (quantity.compare(0) <= 0) denied("QUANTITY_INVALID", "The quantity is more than nothing")
+    const amount = lib.amount(p.amount == null || p.amount === "" ? existing?.amount : p.amount, invoice.currencyUomId || null)
+    const itemDate = p.itemDate || existing?.itemDate || ec.user.nowTimestamp
+    if (ms(itemDate) > nowMs() + 24 * 3600 * 1000) denied("DATE_FUTURE", "An expense is of today or an earlier day")
+    const values = {invoiceId: invoice.invoiceId, itemTypeEnumId, description, quantity, amount, itemDate}
+    if (existing) call("update#" + LINE, Object.assign({invoiceItemSeqId: seqId}, values))
+    else {
+        seqId = nextSeqId(invoice.invoiceId)
+        call("create#" + LINE, Object.assign({invoiceItemSeqId: seqId}, values))
+    }
+    return {invoiceId: invoice.invoiceId, invoiceItemSeqId: seqId, removed: false}
+}
+
 const operations = {
+    storeExpenseInvoice,
+    storeExpenseInvoiceItem,
     claimRecordAccess,
     createClaim,
     storeClaim,
