@@ -2295,6 +2295,53 @@ along with this software (see the LICENSE.md file). If not, see
                     created.shipmentId, Object.assign({resultCode: 'CREATED'}, created))"/>
         </actions>
     </service>
+    <service verb="get" noun="TransferLines" allow-remote="false">
+        <description>A transfer's lines as its legs count them (Transfers.js lineOf, each total from its own rows): each line's
+            quantity, what was issued at the origin and what a subcontract dispatch moved (sent), what was received (accepted and
+            rejected), what is in transit and what is left to send; for a screen that offers the legs. Reads only. Requires
+            STOCK_MOVE, STOCK_ISSUE, STOCK_RECEIVE or SHIPMENT_SHIP (PERMISSION_DENIED); refuses a transfer neither of whose
+            ends is among the user's facilities (RECORD_UNAVAILABLE) and a shipment that is not a transfer
+            (NOT_TRANSFER).</description>
+        <in-parameters>
+            <parameter name="shipmentId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="lines" type="List"><description>shipmentItemSourceId, productId, quantity, issued, moved, sent,
+                accepted, rejected, received, inTransit, toSend (numbers as text)</description></parameter>
+            <parameter name="statusId"/>
+            <parameter name="open" type="Boolean"><description>Sending and shipping are still open (Input, Scheduled or
+                Picked).</description></parameter>
+        </out-parameters>
+        <actions>
+            <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/StockPosting.js')"/>
+            <set field="transfers" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/Transfers.js')"/>
+            <script><![CDATA[
+                posting.requirePermission(['STOCK_MOVE', 'STOCK_ISSUE', 'STOCK_RECEIVE', 'SHIPMENT_SHIP'])
+                const userScope = posting.scope()
+                // the origin's side, else the destination's: either end among the user's facilities shows the transfer
+                let tr = null
+                for (const side of ['origin', 'destination']) {
+                    try {
+                        tr = transfers.transferOf(userScope, shipmentId, side, false)
+                        break
+                    } catch (error) {
+                        if (error?.reason !== 'RECORD_UNAVAILABLE') throw error
+                    }
+                }
+                const lib = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                if (!tr) lib.denied('RECORD_UNAVAILABLE', 'Transfer ' + shipmentId + ' is not available')
+                const text = transfers.text
+                lines = transfers.linesOf(shipmentId).map(line => ({
+                    shipmentItemSourceId: line.source.shipmentItemSourceId, productId: line.source.productId,
+                    quantity: text(line.quantity), issued: text(line.issued), moved: text(line.moved),
+                    sent: text(line.issued.add(line.moved)), accepted: text(line.accepted), rejected: text(line.rejected),
+                    received: text(line.accepted.add(line.rejected)), inTransit: text(line.inTransit), toSend: text(line.toSend)
+                }))
+                statusId = tr.shipment.statusId
+                open = transfers.openStatuses.includes(statusId)
+            ]]></script>
+        </actions>
+    </service>
     <service verb="issue" noun="TransferStock" allow-remote="false">
         <description>Send stock on a transfer line at its origin: the named asset (else the stock the line's guarded picks
             took, across as many of those assets as the quantity needs) issued to the line through

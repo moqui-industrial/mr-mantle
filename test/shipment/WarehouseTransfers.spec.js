@@ -444,6 +444,10 @@ feature("components dispatched to a vendor-custody facility by move stay the org
             shipmentItemSourceId: state.lineA, assetId: state.dear, toLocationSeqId: "PICK1"})
         const firstMove = run("wtr_mover", T + "dispatch#SubcontractStock", {operationKey: key(), shipmentId,
             shipmentItemSourceId: lineId, assetId: state.component, quantity: 3, toLocationSeqId: "PICK1"})
+        // the lines as a screen reads them: what was moved counts as sent (get#TransferLines)
+        const linesRead = run("wtr_mover", T + "get#TransferLines", {shipmentId})
+        const linesOutsider = run("wtr_outsider", T + "get#TransferLines", {shipmentId})
+        const linesPlanner = run("wtr_planner", T + "get#TransferLines", {shipmentId})
         const secondMove = run("wtr_mover", T + "dispatch#SubcontractStock", {operationKey: key(), shipmentId,
             shipmentItemSourceId: lineId, assetId: state.component, quantity: 2, toLocationSeqId: "PICK1"})
         const atVendor = rows("mantle.product.asset.Asset", {productId: "WTR_COMP", facilityId: vendor})
@@ -454,13 +458,18 @@ feature("components dispatched to a vendor-custody facility by move stay the org
             shipmentItemSourceId: back.result?.lines?.[0]?.shipmentItemSourceId, assetId: atVendor[0]?.assetId,
             toLocationSeqId: "PICK1"})
         return {notCustody, notService, shortMove, shortShip, created, plainTransfer, firstMove, secondMove, atVendor, back,
-            returned, shortShipment: one("mantle.shipment.Shipment", {shipmentId: short.result?.shipmentId || "-"}),
+            returned, linesRead, linesOutsider, linesPlanner, shortShipment: one("mantle.shipment.Shipment", {shipmentId: short.result?.shipmentId || "-"}),
             shipment: one("mantle.shipment.Shipment", {shipmentId}),
             vendorAfter: rows("mantle.product.asset.Asset", {productId: "WTR_COMP", facilityId: vendor}),
             postings: rows("mantle.product.issuance.AssetIssuance", {shipmentId}).length}
     },
     then({notCustody, notService, shortMove, shortShip, shortShipment, created, plainTransfer, firstMove, secondMove, atVendor,
-        back, returned, shipment, vendorAfter, postings}) {
+        back, returned, shipment, vendorAfter, postings, linesRead, linesOutsider, linesPlanner}) {
+        linesRead.error === "" && linesRead.open === true && linesRead.lines.length === 1
+        linesRead.lines[0].moved === "3" && linesRead.lines[0].issued === "0" && linesRead.lines[0].sent === "3"
+        linesRead.lines[0].toSend === "2" && linesRead.lines[0].inTransit === "0"
+        linesOutsider.error.includes("RECORD_UNAVAILABLE")
+        linesPlanner.error.includes("PERMISSION_DENIED")
         notCustody.error.includes("NOT_CUSTODY")
         notService.error.includes("NOT_SERVICE")
         shortMove.error === "" && shortShip.error === "" && shortShip.result.delivered === true
