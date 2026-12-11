@@ -1196,6 +1196,10 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="pack" noun="ShipmentProduct">
+        <description>Packs a quantity of a product into the shipment's package, across the product's item sources with something
+            left to pack; what is more than is left comes back as quantityRemaining (a scan packs its rest as assembly
+            components), or with refuseExcess is refused before anything is packed (QUANTITY_EXCEEDS_UNPACKED: a person's
+            typed quantity, mr-marble plan/ui-review-stock.md STK-UI-003).</description>
         <in-parameters>
             <parameter name="productId" required="true"/>
             <parameter name="shipmentId" required="true"/>
@@ -1203,6 +1207,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="quantity" type="BigDecimal" required="true"/>
             <parameter name="packDate" type="Timestamp" default="ec.user.nowTimestamp"/>
             <parameter name="assetId"><description>Specify to pack a certain asset, may or may not be reserved.</description></parameter>
+            <parameter name="refuseExcess" type="Boolean" default="false"><description>Refuse a quantity over what is left to pack
+                instead of packing what is left</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="quantityRemaining" type="BigDecimal"/>
@@ -1219,6 +1225,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="shipmentId"/><econdition field-name="productId"/>
                 <econdition field-name="quantityNotHandled" operator="not-equals" from="toDecimal(0)"/>
             </entity-find>
+            <if condition="refuseExcess">
+                <set field="quantityLeft" from="Array.from(shipmentItemSourceList).reduce((sum, row) =&gt; sum.add(toDecimal(row.quantityNotHandled ?? 0)), toDecimal(0))"/>
+                <if condition="toDecimal(quantity).compare(quantityLeft) &gt; 0"><return error="true"
+                        message="QUANTITY_EXCEEDS_UNPACKED: Only ${ec.l10n.format(quantityLeft, '#,##0.###')} of ${product.productName || productId} left to pack on shipment ${shipmentId}"/></if>
+            </if>
             <set field="quantityRemaining" from="toDecimal(quantity)"/>
             <iterate list="shipmentItemSourceList" entry="shipmentItemSource">
                 <set field="quantityToPack" from="toDecimal(shipmentItemSource.quantityNotHandled ?? 0).compare(quantityRemaining) &gt; 0 ?

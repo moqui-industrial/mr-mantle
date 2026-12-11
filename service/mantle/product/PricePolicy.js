@@ -312,6 +312,24 @@ function store(p) {
     return {productPriceId: old?.productPriceId || saved.productPriceId}
 }
 
+// Why a successor of the price row old may not start at effectiveDate, or null when it may: now or later, after the
+// row starts and before it ends. A row already followed by a scheduled price ends where that one starts (its thruDate),
+// so a change on or after that day is the scheduled price's to change (replace refuses it; the batch preview says so
+// before Apply, mr-marble SET-UI-004).
+function successorRefusal(old, effectiveDate) {
+    const at = ms(effectiveDate),
+        end = ms(old.thruDate)
+    if (!Number.isFinite(at) || at < ms(ec.user.nowTimestamp) || at <= ms(old.fromDate))
+        return "Successor must start now or later, within the source interval"
+    if (end != null && at >= end)
+        return (
+            "The price already changes on " +
+            ec.l10n.format(old.thruDate, "yyyy-MM-dd") +
+            "; choose an earlier date or change the price that starts then"
+        )
+    return null
+}
+
 function replace(p) {
     let old = fresh(p)
     if (!old) throw new Error("Choose the source price")
@@ -319,9 +337,8 @@ function replace(p) {
     lock(old)
     old = fresh(p)
     const at = ms(p.effectiveDate),
-        end = ms(old.thruDate)
-    if (!Number.isFinite(at) || at < ms(ec.user.nowTimestamp) || at <= ms(old.fromDate) || (end != null && at >= end))
-        throw new Error("Successor must start now or later, within the source interval")
+        refusal = successorRefusal(old, p.effectiveDate)
+    if (refusal) throw new Error(refusal)
     if (!String(p.changeReason || "").trim()) throw new Error("Give a reason for the price change")
     const next = Object.assign(map(old), {
         productPriceId: null,
@@ -434,4 +451,4 @@ function execute(op, p) {
         earlierScopesVisible
     }[op](p)
 }
-;({execute, direction, overlaps})
+;({execute, direction, overlaps, successorRefusal})

@@ -228,6 +228,14 @@ feature("ship Sales Order", {
                 { orderId: cartOrderId, orderPartSeqId: cartOrderPartSeqId, createPackage: true })
         const shipmentId = shipResult.shipmentId, shipmentPackageSeqId = shipResult.shipmentPackageSeqId
 
+        // a typed quantity over what is left (1 of DEMO_1_1) is refused with refuseExcess, nothing packed (mr-marble STK-UI-003)
+        let excess = ""
+        try {
+            call("mantle.shipment.ShipmentServices.pack#ShipmentProduct",
+                    { productId: "DEMO_1_1", quantity: 2, shipmentId, shipmentPackageSeqId, refuseExcess: true })
+        } catch (e) { excess = String(e.message || e) }
+        excess += ec.message.getErrorsString()
+        ec.message.clearErrors()
         call("mantle.shipment.ShipmentServices.pack#ShipmentProduct",
                 { productId: "DEMO_1_1", quantity: 1, shipmentId, shipmentPackageSeqId })
         // partial fill, 4 of 5
@@ -253,7 +261,7 @@ feature("ship Sales Order", {
         call("mantle.shipment.ShipmentServices.ship#Shipment", { shipmentId })
 
         // NOTE: this has sequenced IDs so is sensitive to run order!
-        return { dataCheckErrors: check(`<entity-facade-xml>
+        return { excess, dataCheckErrors: check(`<entity-facade-xml>
             <!-- Shipment created -->
             <mantle.shipment.Shipment shipmentId="${shipResult.shipmentId}" shipmentTypeEnumId="ShpTpSales"
                 statusId="ShipShipped" fromPartyId="ORG_ZIZI_RETAIL" toPartyId="CustJqp"/>
@@ -288,7 +296,8 @@ feature("ship Sales Order", {
                 shipmentRouteSegmentSeqId="01"/>
         </entity-facade-xml>`) }
     },
-    then({ dataCheckErrors }) {
+    then({ excess, dataCheckErrors }) {
+        excess.includes("QUANTITY_EXCEEDS_UNPACKED")
         dataCheckErrors.length == 0
     },
 })

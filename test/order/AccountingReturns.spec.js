@@ -971,3 +971,36 @@ feature("with invoice approval required the credit memo is approved by its settl
         memo.statusId != "InvoiceInProcess"
     }
 })
+
+// a return's header follows its items through checkUpdate#ReturnHeaderStatus: never to an earlier status unless its flow
+// goes there, so Manual Response Required (sorted after Completed) completes when its items are settled (mr-marble
+// MNY-UI-003), and Received does not go back to Requested
+feature("a return in Manual Response Required completes with its items; Received does not go back to Requested", {
+    when() {
+        login("john.doe")
+        const header = (returnId, statusId, itemStatusId) => {
+            svc("create#mantle.order.return.ReturnHeader", {returnId, statusId, fromPartyId: customer, toPartyId: org})
+            svc("create#mantle.order.return.ReturnItem", {returnId, returnItemSeqId: "01", statusId: itemStatusId, returnQuantity: 1})
+        }
+        header(prefix + "_MANRESP", "ReturnManResp", "ReturnCompleted")
+        header(prefix + "_RECEIVED", "ReturnReceived", "ReturnRequested")
+        svc(R + "checkUpdate#ReturnHeaderStatus", {
+            returnId: prefix + "_MANRESP",
+            statusId: "ReturnCompleted",
+            itemStatusIds: ["ReturnCompleted", "ReturnCancelled"]
+        })
+        svc(R + "checkUpdate#ReturnHeaderStatus", {
+            returnId: prefix + "_RECEIVED",
+            statusId: "ReturnRequested",
+            itemStatusIds: ["ReturnRequested"]
+        })
+        return {
+            completed: one("mantle.order.return.ReturnHeader", {returnId: prefix + "_MANRESP"}).statusId,
+            received: one("mantle.order.return.ReturnHeader", {returnId: prefix + "_RECEIVED"}).statusId
+        }
+    },
+    then({completed, received}) {
+        completed == "ReturnCompleted"
+        received == "ReturnReceived"
+    }
+})

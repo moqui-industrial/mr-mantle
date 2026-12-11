@@ -489,6 +489,8 @@ function cashEvidence(scope, transactions, lock = false) {
         ])
     )
 }
+// an outgoing check's number is its reference (PaymentWorkflow.js numberedCheck)
+const numberedCheck = (cashDirection, record) => workflow.numberedCheck(cashDirection, record)
 function stateNormalized(p, lock = false) {
     if (p.action === "void") return unapplyNormalized(p, lock, true)
     const scope = paymentScope(p, true, lock),
@@ -513,7 +515,8 @@ function stateNormalized(p, lock = false) {
         denied("PAYMENT_STATE_ACTION_UNAVAILABLE", "This payment action is not available")
     const path = statusPath(before, actionStatus[action])
     if (!path) denied("PAYMENT_STATE_INVALID", "The payment is not in a state for this action")
-    if (["deliver", "confirm"].includes(action) && (!referenceNumber || !reason))
+    const checkNumbered = action === "deliver" && numberedCheck(scope.cashDirection, r)
+    if (["deliver", "confirm"].includes(action) && ((!referenceNumber && !checkNumbered) || !reason))
         denied("PAYMENT_EVIDENCE_REQUIRED", "Enter a human payment reference and reason")
     if (referenceNumber.length > 60 || reason.length > 4000)
         denied("PAYMENT_EVIDENCE_INVALID", "The reference or reason is too long")
@@ -756,18 +759,15 @@ function changeState(p) {
         path = statusPath(before, n.payload.after.statusId)
     if (!path) denied("PAYMENT_STATE_INVALID", "The payment is not in a state for this action")
     // An outgoing check gets its number before delivery, so the posting and the issued check carry it.
-    if (
-        action === "deliver" &&
-        n.scope.cashDirection === "outgoing" &&
-        ["PiCompanyCheck", "PiCertifiedCheck"].includes(record.paymentInstrumentEnumId)
-    ) {
+    const checkNumbered = action === "deliver" && numberedCheck(n.scope.cashDirection, record)
+    if (checkNumbered) {
         const existingCheck = one("mantle.account.method.BankAccountCheck", {paymentId})
         if (existingCheck && existingCheck.paymentMethodId !== record.paymentMethodId)
             denied("CHECK_NUMBER_CONFLICT", "The existing check number belongs to a different bank account")
         if (!existingCheck) call("mantle.account.PaymentServices.assign#BankAccountCheckNumber", {paymentId})
     }
     const fields = {}
-    if (n.request.referenceNumber) fields.paymentRefNum = n.request.referenceNumber
+    if (n.request.referenceNumber && !checkNumbered) fields.paymentRefNum = n.request.referenceNumber
     if (action === "confirm") fields.settlementDate = n.request.settlementDate
     // Each step is a status change through update#Payment; delivery posts through the PaymentGlPost SECA.
     for (const statusId of path) updatePayment(paymentId, Object.assign({}, fields, {statusId}))

@@ -226,6 +226,22 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="acctgTrans">
                 <field-map field-name="acctgTransId" from="lookupId"/></entity-find-one>
             <if condition="acctgTrans != null"><set field="acctgTransId" from="acctgTrans.acctgTransId"/></if>
+
+            <!-- an invoice, payment or ledger transaction only for a user who may read it, by the rule of its own screens
+                (AccountingPolicy.js record: the side's or the ledger's view permission in one of the user's organizations);
+                for anyone else it is not found, its values never leave the server (mr-marble plan/ui-review-shell.md
+                SHL-UI-001). A call with no user (a job) reads as before. -->
+            <script><![CDATA[
+                if (ec.user.userId && (invoice != null || payment != null || acctgTrans != null)) {
+                    const policy = ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js')
+                    const readable = (kinds, recordId) => kinds.some((kind) => {
+                        try { policy.record({kind, recordId}); return true } catch (err) { if (!err?.reason) throw err; return false }
+                    })
+                    if (invoice != null && !readable(['invoices', 'bills'], invoice.invoiceId)) { invoice = null; invoiceId = null }
+                    if (payment != null && !readable(['payments'], payment.paymentId)) { payment = null; paymentId = null }
+                    if (acctgTrans != null && !readable(['journals'], acctgTrans.acctgTransId)) { acctgTrans = null; acctgTransId = null }
+                }
+            ]]></script>
         </actions>
     </service>
 
