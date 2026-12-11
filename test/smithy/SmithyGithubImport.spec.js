@@ -495,6 +495,10 @@ feature("a claim needs a GitHub sign-in of the placeholder's host, in a site the
         }
         linkAs("SGI_GITHUB")
         const notMember = claim()
+        // the non-member's sign-in recorded its proof (SmithyGithubLink), and joining the site claims on it after the commit,
+        // asynchronously (SmithyClaimOnMembership, its own rule): without the proof no claim races the checks below, and the
+        // claim here comes only from the last sign-in
+        ec.entity.find("mantle.smithy.SmithyGithubLink").condition("userId", "SGI_ALICE").disableAuthz().deleteAll()
         lib.make("mantle.public.PublicSiteParty", {
             siteId: SITE,
             partyId: "SGI_ALICE",
