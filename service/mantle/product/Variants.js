@@ -232,7 +232,65 @@ function inspect(s, selected, p) {
         chosen: ordered
     }
 }
+// A person's call (EntityLib.personCall: a screen, REST, an app's service) builds variants within the user's catalog
+// authority (mr-marble plan/MR-Upgrade.md §6.6 C; the checks of BOSS's Products variant builder): catalog read over the
+// base product's owner to preview and edit to create (another organization's product answers as missing, a shared one is
+// changed by a system administrator), the owner's variant policy (its copy allowlist, category copying, its batch limit),
+// the features and categories the user reads, and a preview's existing combinations only those the user reads. Feature
+// extras are price data, left out of a preview without price read (PRICE_VIEW or PRICE_EDIT). A Mantle service's call and
+// the system's pass as they come.
+function guard(p, write) {
+    if (!ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").personCall()) return p
+    const policy = ec.resource.script("component://mr-mantle/service/mantle/product/CatalogPolicy.js")
+    const s = policy.scope({}, write ? "edit" : "read"),
+        b = policy.product(p.productId, s, write),
+        owner = b.ownerPartyId,
+        settings = ec.resource.script("component://mr-mantle/service/mantle/product/CatalogSettings.js")
+    const cfg =
+        !owner || owner === "_NA_"
+            ? {fromDate: null, settings: {batchLimit: 1000, copyFields: settings.defaultCopyFields, copyCategoryMembers: false}}
+            : settings.execute("variantSettings", {organizationPartyId: owner})
+    const copyFields = p.copyFields == null ? Array.from(cfg.settings.copyFields) : ids(p.copyFields)
+    if (copyFields.some(f => !Array.from(cfg.settings.copyFields).includes(f)))
+        throw new Error("COPY_FIELD_DENIED: A requested field is outside the organization's variant copy allowlist")
+    const copyCategoryMembers =
+        p.copyCategoryMembers === true || p.copyCategoryMembers === "true" || p.copyCategoryMembers === "Y"
+    if (copyCategoryMembers && !cfg.settings.copyCategoryMembers)
+        throw new Error("CATEGORY_COPY_DENIED: Category copying is not enabled by the organization's variant policy")
+    const readable = (entity, field, id) => {
+        if (s.systemAdmin) return true
+        const r = one(entity, {[field]: id})
+        return !!r && s.ownerPartyIds.includes(r.ownerPartyId || "_NA_")
+    }
+    const given = p.allowedFeatureIds == null ? null : new Set(ids(p.allowedFeatureIds))
+    const allowedFeatureIds = features(Object.assign({}, p, {allowedFeatureIds: null}))
+        .map(f => f.productFeatureId)
+        .filter(id => (!given || given.has(id)) && readable(F + "ProductFeature", "productFeatureId", id))
+    const allowedCategoryIds = rows(P + "category.ProductCategoryMember", {productId: p.productId})
+        .filter(effectiveNow)
+        .map(m => m.productCategoryId)
+        .filter(
+            id =>
+                (p.allowedCategoryIds == null || ids(p.allowedCategoryIds).includes(id)) &&
+                readable(P + "category.ProductCategory", "productCategoryId", id)
+        )
+    const limit = Number(cfg.settings.batchLimit || 1000)
+    return Object.assign({}, p, {
+        copyFields,
+        copyCategoryMembers,
+        allowedFeatureIds,
+        allowedCategoryIds,
+        policyStamp: String(cfg.fromDate || ""),
+        interactiveLimit: Math.min(Number(p.interactiveLimit || limit), limit),
+        personScope: s
+    })
+}
+function priceRead() {
+    const access = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
+    return access.has("PRICE_VIEW") || access.has("PRICE_EDIT") || ec.user.isInGroup("ADMIN")
+}
 function preview(p) {
+    p = guard(p, false)
     const s = schema(p),
         pageSize = Math.max(1, Math.min(100, Number(p.pageSize || 50))),
         pageIndex = Math.max(0, Math.min(Math.max(0, Math.ceil(s.total / pageSize) - 1), Number(p.pageIndex || 0))),
@@ -242,7 +300,7 @@ function preview(p) {
         delete r.chosen
         result.push(r)
     }
-    return {
+    const out = {
         rows: result,
         totalCount: s.total,
         pageIndex,
@@ -271,6 +329,22 @@ function preview(p) {
         ),
         copyFields: s.copy
     }
+    if (p.personScope) {
+        const scope = p.personScope
+        for (const r of out.rows) {
+            const existing = r.existingProductId ? one(P + "Product", {productId: r.existingProductId}) : null
+            if (existing && !scope.systemAdmin && !scope.ownerPartyIds.includes(existing.ownerPartyId || "_NA_")) {
+                r.existingProductId = null
+                r.allowed = false
+                r.reason = "Existing combination is not available"
+            }
+        }
+        if (!priceRead()) {
+            for (const r of out.rows) delete r.featureExtra
+            for (const a of out.featureTypeInfoList) for (const f of a.featureInfoList) delete f.amount
+        }
+    }
+    return out
 }
 function createOne(p) {
     const b = p.product || base(p),
@@ -358,12 +432,13 @@ function createOne(p) {
     return {productId: data.productId, featureKey: r.featureKey, result: "created"}
 }
 function create(p) {
+    p = guard(p, true)
     const s = schema(p),
         selected = p.selectedFeatureSets == null ? null : Array.from(p.selectedFeatureSets),
         count = selected ? selected.length : s.total
     if (p.previewRevision && p.previewRevision !== s.revision)
         throw new Error("Variant preview changed; preview again before generating")
-    if (selected && count > Number(p.interactiveLimit || 1000))
+    if ((selected || p.personScope) && count > Number(p.interactiveLimit || 1000))
         throw new Error("Selection exceeds the interactive limit; submit a durable batch")
     const result = [],
         seen = new Set()
@@ -377,7 +452,7 @@ function create(p) {
             let creator = ec.service
                 .sync()
                 .name(PS + "create#VariantProduct")
-                .parameters(Object.assign({}, p, {product: s.b, productFeatureIds: ids(set)}))
+                .parameters(Object.assign({}, p, {product: s.b, productFeatureIds: ids(set), personScope: null}))
             if (selected) creator = creator.requireNewTransaction(true)
             const out = creator.call() || {}
             if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
