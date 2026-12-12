@@ -8,7 +8,7 @@
 // setting, hold#Order's and release#OrderHold's by hold type, release#CreditHold's CREDIT_HOLD_RELEASE).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const purchaseOrders = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrders.js")
-const {one, rows, denied, call, probe, reasonCode} = lib
+const {one, rows, denied, probe, reasonCode} = lib
 
 const ORDER = "mantle.order.OrderHeader"
 const PART = "mantle.order.OrderPart"
@@ -25,6 +25,18 @@ const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.d
 const unwrapped = message => String(message ?? "").replace(/^(Error:\s*)+/, "")
 const plainText = message => unwrapped(message).replace(/^[A-Z][A-Z0-9_]+:\s*/, "")
 const codeOf = error => error?.reason || reasonCode({message: unwrapped(error?.message ?? error)})
+// A verb's service, its refusal once: the service left it in the messages and the call throws it again, which read as two errors.
+// A fault, a sign-in or an authorization refusal goes on as it is.
+function call(name, parameters) {
+    try {
+        return lib.call(name, parameters)
+    } catch (error) {
+        const code = codeOf(error)
+        if (!code || error.moquiErrorKind || ec.message.isFault(error)) throw error
+        ec.message.clearErrors()
+        denied(code, plainText(error.message))
+    }
+}
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 const isPurchasePart = part => isInternal(part.customerPartyId) && !!part.vendorPartyId && !isInternal(part.vendorPartyId)
 
@@ -166,9 +178,22 @@ const operations = {
         from: ["OrderApproved"],
         purchaseOnly: true,
         edit: true,
-        run: ({orderId, orderPartSeqId}) => {
-            call(SERVICES + "update#OrderStatus", {orderId, orderPartSeqId, statusId: "OrderSent"})
-            return {outcome: "sent"}
+        // emailed to its supplier with the PDF (send#PurchaseOrder), which makes it Sent once an address is sent to; one that
+        // reached nobody is refused and stays Approved
+        run: ({orderId}, p) => {
+            const out = call(SERVICES + "send#PurchaseOrder", {
+                orderId,
+                orderRevision: blank(p.orderRevision) ? null : p.orderRevision,
+                operationKey: itemKey(p, orderId)
+            })
+            const recipients = Array.from(out.recipientResults || [])
+            const failed = recipients.filter(row => row.status === "failed").map(row => row.recipient)
+            if (out.statusId !== "OrderSent") denied("SEND_FAILED", "the email to " + failed.join(", ") + " did not go")
+            const reached = recipients.filter(row => row.status !== "failed").map(row => row.recipient)
+            return {
+                outcome: "sent",
+                message: "to " + reached.join(", ") + (failed.length ? "; not to " + failed.join(", ") + ", which failed" : "")
+            }
         }
     },
     complete: {

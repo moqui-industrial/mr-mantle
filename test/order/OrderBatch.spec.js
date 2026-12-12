@@ -1,7 +1,8 @@
 // The generic order batch (OrderServices.apply#OrderBatch, mr-marble plan/MR-Upgrade.md §6.14) and an order line's price
 // provenance (update#OrderItem). The batch acts on each order part chosen on its own, with a result for each: a status it
 // does not start from, another organization's order (answered as missing), a stale revision and a sales order's Send are
-// refused by name while the rest go on; the edit permission of an operation is checked (a holder of SALES_ORDER_EDIT closes, a
+// refused by name while the rest go on; a purchase order's Send emails its supplier (send#PurchaseOrder), and one with no address
+// stays Approved; the edit permission of an operation is checked (a holder of SALES_ORDER_EDIT closes, a
 // user without it is refused); a hold takes its type and comment, a held order is not placed past its hold, a release returns
 // it and it is then approved; the operation key answers the first result. A line's entered price takes its reason when the
 // caller asks for one, records who entered it, keeps it while the price stays, and goes back to the calculated price with its
@@ -14,6 +15,7 @@ const customer = prefix + "_CUST"
 const supplier = prefix + "_SUPP"
 const product = prefix + "_PROD"
 const since = 0
+const capture = ec.factory.getTool("MailCapture")
 
 const call = (name, parameters) => ec.service.sync().name(name).parameters(parameters).disableAuthz().call() || {}
 // a call as a user in its own transaction, with the error it gave ("" when none)
@@ -62,8 +64,20 @@ function user(partyId, permissions) {
     })
     return partyId.toLowerCase()
 }
+function email(partyId, infoString) {
+    const {contactMechId} = call("create#mantle.party.contact.ContactMech", {
+        contactMechTypeEnumId: "CmtEmailAddress",
+        infoString
+    })
+    call("create#mantle.party.contact.PartyContactMech", {
+        partyId,
+        contactMechId,
+        contactMechPurposeId: "EmailOrder",
+        fromDate: since
+    })
+}
 // an order of one part and one line in the status: a sale of the organization, or a purchase from the supplier
-function order(orderId, statusId, {vendor = org, purchase = false, noLine = false} = {}) {
+function order(orderId, statusId, {vendor = org, purchase = false, from = supplier, noLine = false} = {}) {
     call("create#mantle.order.OrderHeader", {
         orderId,
         statusId,
@@ -75,7 +89,7 @@ function order(orderId, statusId, {vendor = org, purchase = false, noLine = fals
         orderId,
         orderPartSeqId: "01",
         statusId,
-        vendorPartyId: purchase ? supplier : vendor,
+        vendorPartyId: purchase ? from : vendor,
         customerPartyId: purchase ? org : customer
     })
     if (!noLine)
@@ -95,6 +109,7 @@ const ORDERS = {
     other: prefix + "_OTHER",
     held: prefix + "_HELD",
     po: prefix + "_PO",
+    poSilent: prefix + "_PO_SILENT",
     close: prefix + "_CLOSE",
     open: prefix + "_OPEN",
     two: prefix + "_TWO",
@@ -114,6 +129,11 @@ spec({
         party(otherOrg, "OrgInternal")
         party(customer, "Customer")
         party(supplier, "Supplier")
+        // a supplier with no address beside the one the purchase order is emailed to
+        party(prefix + "_SILENT", "Supplier")
+        email(org, "buying@order-batch.example.com")
+        email(supplier, "orders@order-batch.example.com")
+        capture.enable()
         call("create#mantle.product.Product", {
             productId: product,
             productName: product,
@@ -136,6 +156,7 @@ spec({
         order(ORDERS.other, "OrderPlaced", {vendor: otherOrg})
         order(ORDERS.held, "OrderPlaced")
         order(ORDERS.po, "OrderApproved", {purchase: true})
+        order(ORDERS.poSilent, "OrderApproved", {purchase: true, from: prefix + "_SILENT"})
         order(ORDERS.close, "OrderApproved")
         order(ORDERS.open, "OrderOpen")
         order(ORDERS.poDraft, "OrderOpen", {purchase: true, noLine: true})
@@ -162,6 +183,9 @@ spec({
                 returnStatusId: "OrderPlaced",
                 placedDate: ec.user.nowTimestamp
             })
+    },
+    cleanupSpec() {
+        capture.reset()
     }
 })
 
@@ -177,14 +201,32 @@ feature("each order part has its own result: done, refused by status, by organiz
             orderKeys: [ORDERS.placed + ":01@1", ORDERS.done + ":01", ORDERS.other + ":01", ORDERS.held + "@9"],
             operationKey: prefix + "-approve-1"
         })
+        capture.clear()
         const send = as(holder, "mantle.order.OrderServices.apply#OrderBatch", {
             operation: "send",
-            orderKeys: [ORDERS.po, ORDERS.close],
+            orderKeys: [ORDERS.po, ORDERS.close, ORDERS.poSilent],
             operationKey: prefix + "-send-1"
         })
-        return {approve, again, send, placed: statusOf(ORDERS.placed), other: statusOf(ORDERS.other), po: statusOf(ORDERS.po)}
+        // the same on the order itself, its reason said once
+        const direct = as(holder, "mantle.order.OrderServices.apply#OrderBatchItem", {
+            operation: "send",
+            orderId: ORDERS.poSilent,
+            operationKey: prefix + "-send-2"
+        })
+        return {
+            direct,
+            mails: capture.count(),
+            mail: capture.last(),
+            poSilent: statusOf(ORDERS.poSilent),
+            approve,
+            again,
+            send,
+            placed: statusOf(ORDERS.placed),
+            other: statusOf(ORDERS.other),
+            po: statusOf(ORDERS.po)
+        }
     },
-    then({approve, again, send, placed, other, po}) {
+    then({direct, mails, mail, poSilent, approve, again, send, placed, other, po}) {
         approve.error == "" && approve.successCount == 1
         resultOf(approve, ORDERS.placed).ok == true && resultOf(approve, ORDERS.placed).outcome == "approved"
         resultOf(approve, ORDERS.done).reasonCode == "STATUS_INVALID" &&
@@ -193,7 +235,12 @@ feature("each order part has its own result: done, refused by status, by organiz
         resultOf(approve, ORDERS.held).reasonCode == "REVISION_CHANGED"
         placed == "OrderApproved" && other == "OrderPlaced"
         again.alreadyApplied == true && again.successCount == 1
+        // Send is the order emailed, its PDF attached, then Sent; with no address to send to it stays Approved
         resultOf(send, ORDERS.po).ok == true && po == "OrderSent"
+        resultOf(send, ORDERS.po).message == "to orders@order-batch.example.com"
+        mails == 1 && JSON.stringify(mail).includes("orders@order-batch.example.com")
+        resultOf(send, ORDERS.poSilent).reasonCode == "RECIPIENT_REQUIRED" && poSilent == "OrderApproved"
+        direct.error.split("RECIPIENT_REQUIRED").length == 2
         resultOf(send, ORDERS.close).reasonCode == "NOT_PURCHASE"
     }
 })
