@@ -146,9 +146,19 @@ feature("a Work group project stays out of a non-member's list; General and All 
 
 feature("a project's settings: its own rows, else its organization's Projects app setting", {
     when() {
-        call("create#mantle.party.PartySetting", { partyId: "PFV_ORG", partySettingTypeId: "ProjBillingDefaults",
-                settingValue: '{"billingBasis":"TimeAndMaterials","shareHours":true}' })
-        call("create#mantle.party.PartySetting", { partyId: "PFV_ORG", partySettingTypeId: "ProjConventions", settingValue: "not json" })
+        // the organization's settings, typed columns of its ProjectPolicy (plans/Data-Model-Review.md, fault B7): a change of
+        // one ends the row in effect and keeps the others' values in the next; an unknown key is refused
+        const POLICY = "mantle.work.ProjectPolicyServices."
+        call(`${POLICY}store#ProjectSetting`, { organizationPartyId: "PFV_ORG", settingTypeId: "ProjConventions", setting: { keywordComplete: "N" } })
+        call(`${POLICY}store#ProjectSetting`, { organizationPartyId: "PFV_ORG", settingTypeId: "ProjBillingDefaults",
+                setting: { billingBasis: "TimeAndMaterials", shareHours: true } })
+        let unknownKey = ""
+        try {
+            call(`${POLICY}store#ProjectSetting`, { organizationPartyId: "PFV_ORG", settingTypeId: "ProjBillingDefaults", setting: { basis: "x" } })
+        } catch (err) { unknownKey = String(err.message || err) }
+        ec.message.clearErrors()
+        const policies = Array.from(ec.entity.find("mantle.work.effort.ProjectPolicy").condition("organizationPartyId", "PFV_ORG")
+                .orderBy("-fromDate").orderBy("-projectPolicyId").limit(2).list())
         const before = call(`${PROJECT}.get#ProjectSettings`, { workEffortId: "PFVGEN" })
         call(`${PROJECT}.store#ProjectSetting`, { workEffortId: "PFVGEN", settingTypeEnumId: "WstBillingBasis", settingValue: "FixedPrice" })
         call(`${PROJECT}.store#ProjectSetting`, { workEffortId: "PFVGEN", settingTypeEnumId: "WstModules", settingValue: "time,code" })
@@ -159,9 +169,13 @@ feature("a project's settings: its own rows, else its organization's Projects ap
         const loose = call(`${PROJECT}.get#ProjectSettings`, { workEffortId: "PFK" })
         const rows = Array.from(ec.entity.find("mantle.work.effort.WorkEffortSetting").condition("workEffortId", "PFVGEN").orderBy("settingTypeEnumId").list())
                 .map((row) => row.settingTypeEnumId)
-        return { before, stored, cleared, loose, rows }
+        return { before, stored, cleared, loose, rows, policies, unknownKey }
     },
-    then({ before, stored, cleared, loose, rows }) {
+    then({ before, stored, cleared, loose, rows, policies, unknownKey }) {
+        policies[0].thruDate == null && policies[0].billingBasis == "TimeAndMaterials" && policies[0].keywordComplete == "N"
+        policies[1].thruDate != null && policies[1].billingBasis == null && policies[1].keywordComplete == "N"
+        unknownKey.includes("basis is not a key of ProjBillingDefaults")
+        before.settings.WstKeywordComplete == "N"
         before.organizationPartyId == "PFV_ORG"
         before.settings.WstBillingBasis == "TimeAndMaterials"
         before.settingSources.WstBillingBasis == "organization"

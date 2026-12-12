@@ -108,13 +108,12 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="get" noun="RepositoryDefaults">
-        <description>An organization's defaults for new project repositories (the PartySetting ProjRepositoryDefaults, a JSON
-            object, kept small for its 255 characters, impl-projects.md F9): storage (local or db), branch (the default
+        <description>An organization's defaults for new project repositories (the setting ProjRepositoryDefaults,
+            ProjectPolicy.js, impl-projects.md F9): storage (local or db), branch (the default
             branch's name), mergeMethod (GmmMerge or GmmSquash), protectDefault (Y: the default branch takes no force push or
             delete), requireMergeRequest (Y or N), approvals (the approvals a merge needs) and dismissStale (Y: a new head
             sets the approvals back to requested). The organization is organizationPartyId, else the project's as
-            ProjectServices.get#ProjectSettings finds it. Without a setting, or one that is not JSON (logged), defaults is
-            empty and nothing is applied.</description>
+            ProjectServices.get#ProjectSettings finds it. Without a setting defaults is empty and nothing is applied.</description>
         <in-parameters>
             <parameter name="workEffortId"/>
             <parameter name="organizationPartyId"/>
@@ -128,16 +127,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (!organizationPartyId && workEffortId) organizationPartyId = ec.service.sync().name('mantle.work.ProjectServices.get#ProjectSettings')
                     .parameters({workEffortId}).call()?.organizationPartyId || null
             if (!organizationPartyId) return
-            const row = ec.entity.find('mantle.party.PartySetting').condition('partyId', organizationPartyId)
-                    .condition('partySettingTypeId', 'ProjRepositoryDefaults').disableAuthz().one()
-            if (!row?.settingValue) return
-            try {
-                const parsed = JSON.parse(row.settingValue)
-                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) defaults = parsed
-                else ec.logger.error(`Repository defaults of ${organizationPartyId}: ProjRepositoryDefaults is not a JSON object, skipped`)
-            } catch (err) {
-                ec.logger.error(`Repository defaults of ${organizationPartyId}: ProjRepositoryDefaults is not JSON, skipped: ${err}`)
-            }
+            defaults = ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPolicy.js').execute('setting', {organizationPartyId, settingTypeId: 'ProjRepositoryDefaults'}).setting || {}
         ]]></script></actions>
     </service>
     <service verb="apply" noun="RepositoryDefaults">

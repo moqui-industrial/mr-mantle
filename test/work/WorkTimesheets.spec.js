@@ -33,8 +33,8 @@ spec({
         // the organization's policy as it was
         ec.artifactExecution.disableAuthz()
         try {
-            const row = made.org ? one("mantle.party.PartySetting", { partyId: made.org, partySettingTypeId: "ProjTimesheetPolicy" }) : null
-            if (row) { if (made.oldSetting == null) row.delete(); else { row.settingValue = made.oldSetting; row.update() } }
+            if (made.org) call("mantle.work.ProjectPolicyServices.store#ProjectSetting", { organizationPartyId: made.org, settingTypeId: "ProjTimesheetPolicy",
+                settingValue: made.oldSetting ?? "{}" })
             // the Chatter check's group: its inheritable grant would reach the specs after this one
             ec.entity.find("moqui.security.UserGroupMember").condition("userGroupId", "TSW_RL").deleteAll()
             ec.entity.find("moqui.security.ArtifactAuthz").condition("artifactAuthzId", "TSW_RL").deleteAll()
@@ -84,7 +84,7 @@ feature("a project to keep time on, and the policy: its defaults, then short key
         made.task2 = call(`${TASK}.create#Task`, { rootWorkEffortId: "TSW", workEffortName: "Timer bar" }).workEffortId
         const before = call(`${TS}.get#TimesheetPolicy`, { partyId: "ORG_ZIZI_JD" })
         made.org = before.organizationPartyId
-        made.oldSetting = one("mantle.party.PartySetting", { partyId: made.org, partySettingTypeId: "ProjTimesheetPolicy" })?.settingValue ?? null
+        made.oldSetting = call("mantle.work.ProjectPolicyServices.get#ProjectSetting", { organizationPartyId: made.org, settingTypeId: "ProjTimesheetPolicy" }).settingValue ?? null
         const stored = call(`${TS}.store#TimesheetPolicy`, { organizationPartyId: made.org, weekStart: 1, approvers: "project", lock: true, needComment: true,
             minHours: "0.25", dayHours: "8", workDays: "12345", remindDay: 1, remindHour: 10 })
         const after = call(`${TS}.get#TimesheetPolicy`, { partyId: "ORG_ZIZI_JD" }).policy

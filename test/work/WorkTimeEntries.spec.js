@@ -60,16 +60,12 @@ spec({
     cleanupSpec() {
         ec.artifactExecution.disableAuthz()
         try {
-            const row = made.org
-                ? one("mantle.party.PartySetting", {partyId: made.org, partySettingTypeId: "ProjWorkTypes"})
-                : null
-            if (row) {
-                if (made.oldTypes == null) row.delete()
-                else {
-                    row.settingValue = made.oldTypes
-                    row.update()
-                }
-            }
+            if (made.org)
+                call("mantle.work.ProjectPolicyServices.store#ProjectSetting", {
+                    organizationPartyId: made.org,
+                    settingTypeId: "ProjWorkTypes",
+                    settingValue: made.oldTypes ?? "{}"
+                })
             for (const workEffortId of ["TEM", "TEMPVT"]) {
                 const project = one("mantle.work.effort.WorkEffort", {workEffortId})
                 if (project) {
@@ -155,10 +151,10 @@ feature("a project to log on, and the work types: the services types by default,
         }).workEffortId
         made.org = call(`${TS}.get#WorkTypes`, {partyId: "EX_JOHN_DOE"}).organizationPartyId
         made.oldTypes = made.org
-            ? (one("mantle.party.PartySetting", {partyId: made.org, partySettingTypeId: "ProjWorkTypes"})?.settingValue ?? null)
+            ? (call("mantle.work.ProjectPolicyServices.get#ProjectSetting", {organizationPartyId: made.org, settingTypeId: "ProjWorkTypes"}).settingValue ?? null)
             : null
-        const row = made.org ? one("mantle.party.PartySetting", {partyId: made.org, partySettingTypeId: "ProjWorkTypes"}) : null
-        if (row) row.delete()
+        if (made.org)
+            call("mantle.work.ProjectPolicyServices.store#ProjectSetting", {organizationPartyId: made.org, settingTypeId: "ProjWorkTypes", setting: {}})
         const defaults = call(`${TS}.get#WorkTypes`, {organizationPartyId: made.org})
         const stored = call(`${TS}.store#WorkTypes`, {organizationPartyId: made.org, offered: "WktpTesting,WktpDevelopment"})
         const after = call(`${TS}.get#WorkTypes`, {organizationPartyId: made.org})

@@ -23,7 +23,7 @@ spec({
     cleanupSpec() {
         ec.artifactExecution.disableAuthz()
         try {
-            ec.entity.find("mantle.party.PartySetting").condition({ partyId: ORG, partySettingTypeId: "ProjRepositoryDefaults" }).deleteAll()
+            call("mantle.work.ProjectPolicyServices.store#ProjectSetting", { organizationPartyId: ORG, settingTypeId: "ProjRepositoryDefaults", setting: {} })
             ec.entity.find("moqui.security.UserGroupMember").condition("userGroupId", "GITR_RL").deleteAll()
             ec.entity.find("moqui.security.ArtifactAuthz").condition("artifactAuthzId", "GITR_RL").deleteAll()
             ec.entity.find("moqui.security.ArtifactGroupMember").condition("artifactGroupId", "GITR_RL").deleteAll()
@@ -69,8 +69,8 @@ const authz = (userId, action) => call("mantle.work.GitServices.check#GitReposit
 
 feature("a project repository takes the organization's repository defaults", {
     when() {
-        call("store#mantle.party.PartySetting", { partyId: ORG, partySettingTypeId: "ProjRepositoryDefaults",
-            settingValue: JSON.stringify({ storage: "db", branch: "main", mergeMethod: "GmmSquash", protectDefault: "Y", requireMergeRequest: "N", approvals: 1 }) })
+        call("mantle.work.ProjectPolicyServices.store#ProjectSetting", { organizationPartyId: ORG, settingTypeId: "ProjRepositoryDefaults",
+            setting: { storage: "db", branch: "main", mergeMethod: "GmmSquash", protectDefault: "Y", requireMergeRequest: "N", approvals: 1 } })
         call("mantle.work.ProjectServices.create#Project", { workEffortId: PROJECT, workEffortName: "Git Review Project", vendorPartyId: ORG })
         call("update#mantle.work.effort.WorkEffort", { workEffortId: PROJECT, statusFlowId: "WorkEffortDevelopment" })
         for (const [partyId, roleTypeId] of [[JOHN, "ProjectManager"], [JOE, "Programmer"]])

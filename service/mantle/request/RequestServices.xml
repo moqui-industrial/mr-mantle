@@ -658,7 +658,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="IntakeSettings">
         <description>
             The intake settings of a project (workEffortId), or of an organization for requests with no project
-            (organizationPartyId): the project's own WorkEffortSettings, else the organization's PartySettings ProjIntake
+            (organizationPartyId): the project's own WorkEffortSettings, else the organization's settings ProjIntake
             (triagePartyId, defaultType, offered, triaged) and ProjPublicForm (captcha, files, maxMb, maxFiles, confirm), with
             the defaults filled in. settings: accountId and plusTag (the mail that files into the project), token (the public
             form's, empty when it is off), triagePartyId, defaultType, offeredTypes and triagedTypes (lists of RequestType
@@ -682,13 +682,8 @@ along with this software (see the LICENSE.md file). If not, see
                 own = out.settings || {}
                 organizationPartyId = out.organizationPartyId || organizationPartyId || null
             }
-            const appSetting = (typeId) => {
-                if (!organizationPartyId) return {}
-                const row = ec.entity.find('mantle.party.PartySetting').condition('partyId', organizationPartyId).condition('partySettingTypeId', typeId).disableAuthz().one()
-                if (!row?.settingValue) return {}
-                try { const parsed = JSON.parse(row.settingValue); return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {} }
-                catch (err) { ec.logger.error(`Intake settings of ${organizationPartyId}: ${typeId} is not JSON, skipped: ${err}`); return {} }
-            }
+            const appSetting = (settingTypeId) => organizationPartyId
+                    ? ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPolicy.js').execute('setting', {organizationPartyId, settingTypeId}).setting || {} : {}
             const intake = appSetting('ProjIntake')
             const form = appSetting('ProjPublicForm')
             const types = Array.from(ec.entity.find('moqui.basic.Enumeration').condition('enumTypeId', 'RequestType').useCache(true).disableAuthz().list())
@@ -1567,8 +1562,8 @@ along with this software (see the LICENSE.md file). If not, see
                 } else if (!(request.requestCategoryId && ec.entity.find('mantle.request.support.ServiceQueue').condition('requestCategoryId', request.requestCategoryId)
                         .condition(ec.entity.conditionFactory.makeCondition('fromDate', 'is-not-null', null)).conditionDate('fromDate', 'thruDate', ec.user.nowTimestamp).count() > 0)) {
                     // a request in a service queue (a case, or one held for review: Customer Service P6) is the queue's, never Projects' triage
-                    for (const row of ec.entity.find('mantle.party.PartySetting').condition('partySettingTypeId', 'ProjIntake').list()) {
-                        const settings = ec.service.sync().name('mantle.request.RequestServices.get#IntakeSettings').parameters({organizationPartyId: row.partyId}).call()?.settings || {}
+                    for (const orgId of ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPolicy.js').execute('organizationsWith', {settingTypeId: 'ProjIntake'}).organizationPartyIdList) {
+                        const settings = ec.service.sync().name('mantle.request.RequestServices.get#IntakeSettings').parameters({organizationPartyId: orgId}).call()?.settings || {}
                         if (settings.triagePartyId && Array.from(settings.triagedTypes || []).includes(request.requestTypeEnumId)) partyIds.add(settings.triagePartyId)
                     }
                 }

@@ -637,10 +637,9 @@ along with this software (see the LICENSE.md file). If not, see
         <description>
             A project's settings by WorkEffortSettingType: its own WorkEffortSetting rows, else the organization's. The
             organization is organizationPartyId, else the project's owner when an organization, else its current Vendor. Its
-            setting is the PartySetting the type's optionValue names (a Projects app setting, ProjBillingDefaults and the like),
-            a JSON object whose enumCode key holds the value (a boolean as Y or N); a type without an optionValue has no
-            organization default. An app setting that is not a JSON object is logged and skipped. settingSources tells for each
-            value where it came from: project or organization.
+            setting is the Projects setting the type's optionValue names (ProjBillingDefaults and the like, ProjectPolicy.js),
+            whose enumCode key holds the value (a boolean as Y or N); a type without an optionValue has no organization
+            default. settingSources tells for each value where it came from: project or organization.
         </description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
@@ -672,17 +671,9 @@ along with this software (see the LICENSE.md file). If not, see
                     .filter((type) => type.optionValue && settings[type.enumId] === undefined)
             if (!types.length) return
             const appSettings = {}
-            for (const row of ec.entity.find('mantle.party.PartySetting').condition('partyId', organizationPartyId)
-                    .condition('partySettingTypeId', 'in', Array.from(new Set(types.map((type) => type.optionValue)))).list()) {
-                if (!row.settingValue) continue
-                try {
-                    const parsed = JSON.parse(row.settingValue)
-                    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) appSettings[row.partySettingTypeId] = parsed
-                    else ec.logger.error(`Project settings of ${workEffortId}: the ${row.partySettingTypeId} setting of ${organizationPartyId} is not a JSON object, skipped`)
-                } catch (err) {
-                    ec.logger.error(`Project settings of ${workEffortId}: the ${row.partySettingTypeId} setting of ${organizationPartyId} is not JSON, skipped: ${err}`)
-                }
-            }
+            const policy = ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPolicy.js')
+            for (const settingTypeId of new Set(types.map((type) => type.optionValue)))
+                appSettings[settingTypeId] = policy.execute('setting', {organizationPartyId, settingTypeId}).setting
             for (const type of types) {
                 const value = appSettings[type.optionValue]?.[type.enumCode || type.enumId]
                 if (value == null || value === '') continue
