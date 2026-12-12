@@ -440,6 +440,31 @@ feature("a label timeout asks the carrier before retrying and buys no second lab
     }
 })
 
+feature("another method asked for after a lost answer: the label already bought is found, and the shipment keeps its method", {
+    when() {
+        const sh = packedShipment("WSH_TIMEOUT", [1], {shippingGatewayConfigId: gateway})
+        run("wsh_shipper", T + "request#PackageLabels", labelRequest(sh.shipmentId))
+        const nextDay = run(
+            "wsh_shipper",
+            T + "request#PackageLabels",
+            labelRequest(sh.shipmentId, {shipmentMethodEnumId: "ShMthNextDay"})
+        )
+        return {
+            nextDay,
+            labels: carrierLabels(sh.shipmentId).length,
+            segment: rows("mantle.shipment.ShipmentRouteSegment", {shipmentId: sh.shipmentId})[0],
+            display: call("mantle.shipment.ShipmentInfoServices.get#ShipmentDisplayInfo", {shipmentId: sh.shipmentId})
+        }
+    },
+    then({nextDay, labels, segment, display}) {
+        nextDay.error == ""
+        nextDay.result.packages[0].recovered == true
+        labels == 1
+        segment.shipmentMethodEnumId == "ShMthGround"
+        display.hasAllLabels == true
+    }
+})
+
 feature("a refused label and an invalid address fail without shipping", {
     when() {
         const refused = packedShipment("WSH_REFUSED", [1], {shippingGatewayConfigId: gateway})
@@ -767,7 +792,30 @@ feature("a gateway that cannot be asked after a timeout is sent again only when 
             T + "request#PackageLabels",
             Object.assign({}, request, {operationKey: key(), sendAgain: "Y"})
         )
+        // the same, the shipment then put on a gateway that can be asked: that one is not asked about a request it never got, and
+        // sells its label only when the person goes on
+        const other = packedShipment("WSH_TIMEOUT", [1], {shippingGatewayConfigId: "WSH_NOFIND"})
+        run("wsh_shipper", T + "request#PackageLabels", labelRequest(other.shipmentId))
+        call("update#mantle.shipment.ShipmentRouteSegment", {
+            shipmentId: other.shipmentId,
+            shipmentRouteSegmentSeqId: other.segmentSeqId,
+            shippingGatewayConfigId: gateway,
+            destPostalContactMechId: "WSH_DEST"
+        })
+        call("update#mantle.party.contact.PostalAddress", {contactMechId: "WSH_TIMEOUT", postalCode: "89119"})
+        const shipping = ec.resource.script("component://mr-mantle/service/mantle/shipment/Shipping.js")
+        const offered = shipping.sendAgainPackages(other.shipmentId)
+        const held = run("wsh_shipper", T + "request#PackageLabels", labelRequest(other.shipmentId))
+        const heldLabels = carrierLabels(other.shipmentId).length
+        const goOn = run("wsh_shipper", T + "request#PackageLabels", labelRequest(other.shipmentId, {sendAgain: "Y"}))
+        call("update#mantle.party.contact.PostalAddress", {contactMechId: "WSH_TIMEOUT", postalCode: "99901"})
         return {
+            offered,
+            held,
+            heldLabels,
+            goOn,
+            otherRequests: gatewayRequests(other.shipmentId),
+            notOffered: shipping.sendAgainPackages(other.shipmentId),
             first,
             retry,
             afterRetry,
@@ -776,7 +824,12 @@ feature("a gateway that cannot be asked after a timeout is sent again only when 
             requests: gatewayRequests(sh.shipmentId)
         }
     },
-    then({first, retry, afterRetry, sendAgain, labels, requests}) {
+    then({offered, held, heldLabels, goOn, otherRequests, notOffered, first, retry, afterRetry, sendAgain, labels, requests}) {
+        offered.join() == "01" && notOffered.length == 0
+        held.result.packages[0].reasonCode == "SEND_AGAIN_REQUIRED" && heldLabels == 1
+        goOn.result.resultCode == "LABELED"
+        otherRequests.find(row => row.shippingGatewayConfigId == "WSH_NOFIND").reasonCode == "SENT_ELSEWHERE"
+        otherRequests.find(row => row.shippingGatewayConfigId == gateway).statusId == "SgrqSucceeded"
         first.result.resultCode == "PENDING"
         retry.result.packages[0].reasonCode == "SEND_AGAIN_REQUIRED"
         afterRetry == 1
