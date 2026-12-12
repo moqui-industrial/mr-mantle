@@ -644,7 +644,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="requestLabelsServiceName" from="shippingGatewayConfig.requestLabelsServiceName"/>
             <if condition="!requestLabelsServiceName"><log level="error" message="No ShippingGatewayConfig with ID ${shippingGatewayConfigId} has no requestLabelsServiceName, not validating address"/><return/></if>
 
-            <!-- a refunded label's fields leave the package before another is bought, or the new one would still read as refunded -->
+            <!-- a refunded label's fields leave the package before another is bought, or the new one would still read as refunded;
+                in a transaction of its own, as a gateway writes the package in one of its own and would wait on this one's lock -->
             <if condition="!getReturnLabels">
                 <entity-find entity-name="mantle.shipment.ShipmentPackageRouteSeg" list="refundedRouteSegList">
                     <econdition field-name="shipmentId"/>
@@ -653,7 +654,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="gatewayRefundStatus" operator="is-not-null"/>
                 </entity-find>
                 <iterate list="refundedRouteSegList" entry="refundedRouteSeg">
-                    <service-call name="mantle.shipment.CarrierServices.remove#ShipmentLabelInfo"
+                    <service-call name="mantle.shipment.CarrierServices.remove#ShipmentLabelInfo" transaction="force-new"
                             in-map="{shipmentId:refundedRouteSeg.shipmentId, shipmentPackageSeqId:refundedRouteSeg.shipmentPackageSeqId,
                                 shipmentRouteSegmentSeqId:refundedRouteSeg.shipmentRouteSegmentSeqId, keepReturnLabel:true}"/>
                 </iterate>

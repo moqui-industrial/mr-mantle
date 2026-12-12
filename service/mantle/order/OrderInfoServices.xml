@@ -1422,7 +1422,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="orderId" required="true"/>
             <parameter name="emailTypeEnumId" required="true"/>
             <parameter name="toAddresses"><text-email/></parameter>
-            <parameter name="forceByType" type="Boolean" default="false"/>
+            <parameter name="forceByType" type="Boolean" default="false"><description>Asked for by a person: sent again though one
+                went, and a warning says when no email is set up to send</description></parameter>
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
@@ -1431,12 +1432,17 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- nor does a Sales quote template (impl-sales P12), never placed -->
             <if condition="['OrpRecurringTemplate', 'OrpSalesQuoteTemplate'].includes(orderHeader.orderPurposeEnumId)"><return/></if>
             <set field="productStoreId" from="orderHeader.productStoreId"/>
-            <if condition="!productStoreId"><return/></if>
+            <if condition="!productStoreId">
+                <if condition="forceByType"><message type="warning">No email sent: order ${orderId} has no store, whose email it would be</message></if>
+                <return/>
+            </if>
 
             <entity-find-one entity-name="mantle.product.store.ProductStore" value-field="productStore">
                 <field-map field-name="productStoreId"/></entity-find-one>
             <entity-find entity-name="mantle.product.store.ProductStoreEmail" list="storeEmailList">
                 <date-filter/><econdition field-name="productStoreId"/><econdition field-name="emailTypeEnumId"/></entity-find>
+            <if condition="forceByType &amp;&amp; !storeEmailList.some(storeEmail =&gt; storeEmail.emailTemplateId)">
+                <message type="warning">No email sent: store ${productStoreId} has no such email set up</message></if>
             <if condition="(storeEmailList?.length > 0)">
                 <!-- assume one OrderPart or all order parts have same customerPartyId -->
                 <set field="orderPartList" from="orderHeader.parts"/>

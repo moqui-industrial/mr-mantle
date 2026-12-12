@@ -302,7 +302,7 @@ function shippoGateway(id, grace) {
         })
 }
 // one package's label bought at once (the shipment's first package): its fixtures and the request as the shipper
-function buyLabel(sh, id, amount) {
+function buyLabel(sh, id, amount, request = () => run("shp_shipper", T + "request#PackageLabels", labelRequest(sh.shipmentId))) {
     answer("POST", API + "/shipments", shipmentAnswer("shp_" + id, [rate("r_" + id, "spec_ground", amount)]), {
         bodyContains: marker(sh, 0),
         times: 1
@@ -312,7 +312,7 @@ function buyLabel(sh, id, amount) {
         times: 1
     })
     labelFile("tx_" + id)
-    return run("shp_shipper", T + "request#PackageLabels", labelRequest(sh.shipmentId))
+    return request()
 }
 
 spec({
@@ -876,7 +876,15 @@ feature("a refund Shippo queues is pending until the job reads it refunded; a re
         const immediate = run("shp_shipper", T + "refund#PackageLabels", {operationKey: key(), shipmentId: direct.shipmentId})
         answer("GET", API + "/refunds/ref_q", {object_id: "ref_q", status: "SUCCESS", transaction: "tx_rq", test: true})
         const job = invoke(T + "finish#PendingLabelRequests", {shippingGatewayConfigId: gateway + "_R", minAgeSeconds: 0})
+        const directSegs = routeSegs(direct.shipmentId)
+        // the refunded label replaced through the direct service: its fields leave in a transaction of their own, as the gateway
+        // writes the package in another and would wait on the lock
+        const relabel = buyLabel(direct, "rn", "6.30", () =>
+            invoke("mantle.shipment.CarrierServices.request#ShipmentLabels", {shipmentId: direct.shipmentId})
+        )
         return {
+            relabel,
+            relabelled: routeSegs(direct.shipmentId)[0],
             bought,
             first,
             pending,
@@ -884,11 +892,13 @@ feature("a refund Shippo queues is pending until the job reads it refunded; a re
             job,
             segs: routeSegs(queued.shipmentId),
             refundRequests: gatewayRequests(queued.shipmentId).filter(row => row.requestTypeEnumId == "SgrRefund"),
-            directSegs: routeSegs(direct.shipmentId),
+            directSegs,
             refunds: sent("POST", "/refunds")
         }
     },
-    then({bought, first, pending, immediate, job, segs, refundRequests, directSegs, refunds}) {
+    then({relabel, relabelled, bought, first, pending, immediate, job, segs, refundRequests, directSegs, refunds}) {
+        relabel.error == ""
+        relabelled.gatewayLabelId == "tx_rn" && relabelled.gatewayRefundStatus == null
         bought.every(row => row.result.resultCode == "LABELED")
         first.result.resultCode == "PENDING"
         pending.segs[0].gatewayRefundId == "ref_q"

@@ -572,23 +572,31 @@ function returnLabelServed(routeSeg, segment, gateway) {
     )
 }
 // A refunded outgoing label's fields taken off its package, so what replaces it (a label, a code recorded by hand) is not read as
-// refunded; a return label taken off with it is named, as the gateway is not asked to refund it.
-function clearRefundedLabel(routeSeg, keepReturnLabel = true) {
+// refunded; its return label stays.
+function clearRefundedLabel(routeSeg) {
     if (blank(routeSeg.gatewayRefundStatus)) return
-    if (!keepReturnLabel && activeLabel(routeSeg, true))
-        ec.message.addMessage(
-            "Package " +
-                routeSeg.shipmentPackageSeqId +
-                ": return label " +
-                (routeSeg.returnTrackingCode || routeSeg.returnGatewayLabelId) +
-                " is another carrier's and left the package; it was not refunded",
-            "warning"
-        )
     call("mantle.shipment.CarrierServices.remove#ShipmentLabelInfo", {
         shipmentId: routeSeg.shipmentId,
         shipmentPackageSeqId: routeSeg.shipmentPackageSeqId,
         shipmentRouteSegmentSeqId: routeSeg.shipmentRouteSegmentSeqId,
-        keepReturnLabel
+        keepReturnLabel: true
+    })
+}
+// A return label of another carrier or gateway taken off the package once the new outgoing label is bought, and named, as no
+// gateway is asked to refund it.
+function dropReturnLabel(routeSeg) {
+    ec.message.addMessage(
+        "Package " +
+            routeSeg.shipmentPackageSeqId +
+            ": return label " +
+            (routeSeg.returnTrackingCode || routeSeg.returnGatewayLabelId) +
+            " is another carrier's and left the package; it was not refunded",
+        "warning"
+    )
+    probe("mantle.shipment.CarrierServices.remove#ShipmentReturnLabelInfo", {
+        shipmentId: routeSeg.shipmentId,
+        shipmentPackageSeqId: routeSeg.shipmentPackageSeqId,
+        shipmentRouteSegmentSeqId: routeSeg.shipmentRouteSegmentSeqId
     })
 }
 // One package's place in a request: answered at once (its label is there, or for a refund is not; a call under way), the
@@ -646,7 +654,10 @@ function planPackage(kindName, shipmentId, segment, gateway, packageRow, operati
         return item
     }
     // a refunded label is replaced: its fields leave the package before the new one is bought
-    if (kindName === "label") clearRefundedLabel(routeSeg, returnLabelServed(routeSeg, segment, gateway))
+    if (kindName === "label" && !blank(routeSeg.gatewayRefundStatus)) {
+        clearRefundedLabel(routeSeg)
+        item.dropReturnLabel = !returnLabelServed(routeSeg, segment, gateway)
+    }
     const made = call("create#" + REQUEST, {
         requestTypeEnumId: kind.type,
         statusId: "SgrqRequested",
@@ -710,6 +721,7 @@ function sendOne(plan, item) {
             reasonCode: null,
             resultMessage: asked ? "Found at the gateway after an earlier request got no answer" : null
         })
+        if (item.dropReturnLabel) dropReturnLabel(routeSeg)
         return Object.assign(out, {state: "done", recovered: !!asked, trackingCode: value("trackingCode")})
     }
     // the gateway accepted the request and has not finished it (an asynchronous label or refund): no answer yet
