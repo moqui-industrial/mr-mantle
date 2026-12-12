@@ -180,6 +180,59 @@ feature("with no service policy a customer's submitted request is no case (Mantl
     }
 })
 
+// a request whose client is its customer has one Customer row, where it once wrote one key twice and failed; mail filed
+// on a request names its reporter in effect, not one that has ended (plans/Data-Model-Review.md, faults B5 and S7)
+feature("a client who is the customer is one Customer row; filed mail names the reporter in effect", {
+    when() {
+        const created = run(state.agent, R + "create#Request", {
+            requestName: "Spec client request",
+            statusId: "ReqSubmitted",
+            customerPartyId: customer,
+            clientPartyId: customer
+        })
+        const requestId = created.requestId
+        const customers = current("mantle.request.RequestParty", {requestId, roleTypeId: "Customer"})
+        // the filer's own Reporter row ended, an earlier ended reporter, and the one in effect
+        for (const row of current("mantle.request.RequestParty", {requestId, roleTypeId: "Reporter"}))
+            call("update#mantle.request.RequestParty", {
+                requestId,
+                partyId: row.partyId,
+                roleTypeId: "Reporter",
+                fromDate: row.fromDate,
+                thruDate: new Date(Date.now() - 1000)
+            })
+        const before = new Date(Date.now() - 86400000)
+        call("create#mantle.request.RequestParty", {
+            requestId,
+            partyId: shared,
+            roleTypeId: "Reporter",
+            fromDate: before,
+            thruDate: new Date(Date.now() - 3600000)
+        })
+        call("create#mantle.request.RequestParty", {
+            requestId,
+            partyId: otherCustomer,
+            roleTypeId: "Reporter",
+            fromDate: new Date(Date.now() - 60000)
+        })
+        const emailMessageId = call("create#moqui.basic.email.EmailMessage", {
+            statusId: "ES_RECEIVED",
+            subject: "Spec mail",
+            body: "Spec mail body",
+            fromAddress: "spec.sender@example.test",
+            sentDate: ec.user.nowTimestamp
+        }).emailMessageId
+        call(R + "file#RequestEmail", {requestId, emailMessageId})
+        return {created, customers, filed: one("mantle.request.RequestEmailMessage", {requestId, emailMessageId})}
+    },
+    then({created, customers, filed}) {
+        created.error == ""
+        customers.length == 1
+        customers[0].partyId == customer
+        filed.partyId == otherCustomer
+    }
+})
+
 feature("the service settings: a team and its members, queues, the defaults and a service-enabled type; their refusals", {
     when() {
         const team = run(state.admin, S + "save#ServiceTeam", {organizationPartyId: org, teamName: "Spec support team"})

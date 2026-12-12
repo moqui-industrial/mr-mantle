@@ -283,6 +283,16 @@ feature("a revaluation is refused with the flag off; on, it sets the forward cos
         const args = {productStandardCostId: "P13_GADGET_STD", organizationPartyId: f.org, changeReason: "Supplier price rise"}
         const off = asUser(f.users.gl, () => rejected(BOOK + "preview#Revaluation", args))
         call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: f.org, inventoryRevaluationEnabled: "Y"})
+        // a key longer than the operationKey column (40) is refused before anything is written, not failed on the write
+        // (plans/Data-Model-Review.md, fault B6)
+        const longKey = asUser(f.users.gl, () => {
+            const p = call(BOOK + "preview#Revaluation", args)
+            return rejected(BOOK + "post#Revaluation", {
+                previewId: p.previewId,
+                inputFingerprint: p.inputFingerprint,
+                operationKey: "P13-REVAL-" + "K".repeat(40)
+            })
+        })
         const reval = asUser(f.users.gl, () => {
             const p = call(BOOK + "preview#Revaluation", args)
             return call(BOOK + "post#Revaluation", {
@@ -295,14 +305,16 @@ feature("a revaluation is refused with the flag off; on, it sets the forward cos
         const issueTrans = one("mantle.ledger.transaction.AcctgTrans", {assetIssuanceId: issueId})
         return {
             off,
+            longKey,
             reval,
             revalLines: entries(reval.acctgTransId),
             issueLines: entries(issueTrans.acctgTransId),
             report: valuation()
         }
     },
-    then({off, reval, revalLines, issueLines, report}) {
+    then({off, longKey, reval, revalLines, issueLines, report}) {
         off.includes("disabled")
+        longKey.includes("at most 40 characters")
         revalLines.find(r => r.debitCreditFlag == "D").glAccountId == "141000000"
         revalLines.find(r => r.debitCreditFlag == "D").amount == 7
         revalLines.find(r => r.debitCreditFlag == "C").glAccountId == "525000000"
