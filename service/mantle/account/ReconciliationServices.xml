@@ -655,6 +655,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="organizationPartyId"/>
             <parameter name="canReconcile" type="Boolean"/>
             <parameter name="canDeposit" type="Boolean"/>
+            <parameter name="canRunApprove" type="Boolean"><description>Payment run approval (PAYMENT_RUN_APPROVE), which
+                generating, sending, cancelling and reading a bank file need.</description></parameter>
         </out-parameters>
         <actions>
             <set field="module" value="component://mr-mantle/service/mantle/account/BankReconciliation.js"/>
@@ -663,6 +665,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="organizationPartyId" from="bankScope.organizationPartyId"/>
             <set field="canReconcile" from="bankScope.canReconcile"/>
             <set field="canDeposit" from="bankScope.canDeposit"/>
+            <set field="canRunApprove" from="bankScope.canRunApprove"/>
         </actions>
     </service>
     <service verb="find" noun="BankAccounts" allow-remote="false">

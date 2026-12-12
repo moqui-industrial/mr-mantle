@@ -962,7 +962,9 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="apply" noun="PaymentForInvoice">
         <description>Apply a delivered payment to the invoice it is for (forInvoiceId). A payment for a bill on hold stays
-            unapplied, with a warning naming the bill (PAYMENT_HELD).</description>
+            unapplied, with a warning naming the bill (PAYMENT_HELD). One for an invoice not issued yet (a return's credit memo
+            is paid out before it is finalized) is left for the invoice's issue, which applies it
+            (apply#InvoiceForPayments), with no message.</description>
         <in-parameters><parameter name="paymentId" required="true"/></in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
@@ -980,6 +982,12 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="payment.forInvoiceId &amp;&amp; ['PmntDelivered', 'PmntConfirmed'].includes(payment.statusId) &amp;&amp;
                     (payment.unappliedTotal == null || toDecimal(payment.unappliedTotal).compare(0) &gt; 0)">
+                <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="forInvoice">
+                    <field-map field-name="invoiceId" from="payment.forInvoiceId"/></entity-find-one>
+                <if condition="['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived'].includes(forInvoice?.statusId)">
+                    <log message="Payment ${paymentId} waits for invoice ${payment.forInvoiceId} in status ${forInvoice.statusId}, applied when it is issued"/>
+                    <return/>
+                </if>
                 <service-call name="mantle.account.PaymentServices.apply#InvoicePayment" out-map="context"
                         in-map="{paymentId:paymentId, invoiceId:payment.forInvoiceId}"/>
             </if>

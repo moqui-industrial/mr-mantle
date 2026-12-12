@@ -44,7 +44,8 @@ function bank(p) {
     if (need === "deposit" && !canDeposit) denied("PERMISSION_DENIED", "Payment edit and payment view authority are required")
     if (need === "reconcile" ? !canReconcile : need === "read" && !canRead)
         denied("PERMISSION_DENIED", "Bank reconciliation authority is required")
-    return {organizationPartyId, method, canReconcile, canDeposit, label: method ? methodLabel(method) : null}
+    const canRunApprove = !!(c.runApprove || c.systemAdmin)
+    return {organizationPartyId, method, canReconcile, canDeposit, canRunApprove, label: method ? methodLabel(method) : null}
 }
 // A bank account as people see it: its name and the last digits of its number, never the whole number.
 function methodLabel(method) {
