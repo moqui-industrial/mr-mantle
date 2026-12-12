@@ -421,6 +421,11 @@ function checkReceiptFile(file) {
     if ((type && !receiptTypes.test(type)) || type === "image/svg+xml" || !receiptName(file.fileName || file.name))
         denied("RECEIPT_INVALID", "A receipt is a photo, a PDF or a text file")
 }
+// A line's day is today or earlier, by the calendar of the user's zone, in which a typed date is read
+function requireDay(itemDate) {
+    if (lib.bookDay(null, itemDate) > lib.bookDay(null, ec.user.nowTimestamp))
+        denied("DATE_FUTURE", "An expense is of today or an earlier day")
+}
 // A line of a draft (or returned) claim added, changed or removed (remove), by the claimant or HR: the expense type (an
 // ItemExpense-family type), the description, the day, the quantity (1 by default) and the amount (positive, to the currency's
 // precision), the tax it includes (not more than the line), the merchant and a receipt file (a photo, a PDF or a text file, at
@@ -453,7 +458,7 @@ function storeClaimItem(p) {
     if (taxAmount && (taxAmount.compare(0) < 0 || taxAmount.compare(lineTotal) > 0))
         denied("TAX_INVALID", "The tax is part of the line's amount")
     const itemDate = p.itemDate || existing?.itemDate || ec.user.nowTimestamp
-    if (ms(itemDate) > nowMs() + 24 * 3600 * 1000) denied("DATE_FUTURE", "An expense is of today or an earlier day")
+    requireDay(itemDate)
     const file = p.receiptFile && (p.receiptFile.fileName || p.receiptFile.name) ? p.receiptFile : null
     if (file) checkReceiptFile(file)
     const values = {invoiceId: claim.invoiceId, itemTypeEnumId, description, quantity, amount, itemDate}
@@ -1878,7 +1883,7 @@ function storeExpenseInvoiceItem(p) {
     if (quantity.compare(0) <= 0) denied("QUANTITY_INVALID", "The quantity is more than nothing")
     const amount = lib.amount(p.amount == null || p.amount === "" ? existing?.amount : p.amount, invoice.currencyUomId || null)
     const itemDate = p.itemDate || existing?.itemDate || ec.user.nowTimestamp
-    if (ms(itemDate) > nowMs() + 24 * 3600 * 1000) denied("DATE_FUTURE", "An expense is of today or an earlier day")
+    requireDay(itemDate)
     const values = {invoiceId: invoice.invoiceId, itemTypeEnumId, description, quantity, amount, itemDate}
     if (existing) call("update#" + LINE, Object.assign({invoiceItemSeqId: seqId}, values))
     else {
