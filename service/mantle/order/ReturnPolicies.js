@@ -1357,13 +1357,20 @@ function closeRemainder(p) {
         for (const source of rows("mantle.shipment.ShipmentItemSource", {
             returnId: header.returnId,
             returnItemSeqId: item.returnItemSeqId
-        }))
-            if (source.statusId !== "SisReceived")
-                call("update#mantle.shipment.ShipmentItemSource", {
-                    shipmentItemSourceId: source.shipmentItemSourceId,
-                    quantityNotHandled: zero(),
-                    statusId: "SisReceived"
-                })
+        })) {
+            if (["SisReceived", "SisCancelled"].includes(source.statusId)) continue
+            // a shipment's cancel and delivery count the handled units as quantity minus quantityNotHandled; a source that does
+            // not say what waits has what the item received
+            const handled =
+                source.quantityNotHandled == null ? received : dec(source.quantity).subtract(dec(source.quantityNotHandled))
+            const hasHandled = handled.compare(0) > 0
+            call("update#mantle.shipment.ShipmentItemSource", {
+                shipmentItemSourceId: source.shipmentItemSourceId,
+                quantity: hasHandled ? handled : zero(),
+                quantityNotHandled: zero(),
+                statusId: hasHandled ? "SisReceived" : "SisCancelled"
+            })
+        }
         closed.push({returnItemSeqId: item.returnItemSeqId, closedQuantity: qty(dec(item.returnQuantity).subtract(received))})
     }
     if (!closed.length) denied("NOTHING_TO_CLOSE", "No item of return " + header.returnId + " waits for more goods")
@@ -1379,9 +1386,24 @@ function closeRemainder(p) {
         const shipment = one("mantle.shipment.Shipment", {shipmentId})
         if (!shipment || ["ShipDelivered", "ShipCancelled"].includes(shipment.statusId)) continue
         const waiting = rows("mantle.shipment.ShipmentItemSource", {shipmentId}).some(
-            row => row.statusId !== "SisReceived" && dec(row.quantityNotHandled ?? row.quantity).compare(0) > 0
+            row =>
+                !["SisReceived", "SisCancelled"].includes(row.statusId) &&
+                dec(row.quantityNotHandled ?? row.quantity).compare(0) > 0
         )
-        if (waiting) continue
+        if (waiting) {
+            // the shipment stays open for another item: its lines are what their sources still are, so receiving all of it
+            // does not take in the closed units
+            const sources = rows("mantle.shipment.ShipmentItemSource", {shipmentId})
+            for (const productId of new Set(sources.filter(row => row.returnId === header.returnId).map(row => row.productId)))
+                call("mantle.shipment.ShipmentServices.update#ShipmentItem", {
+                    shipmentId,
+                    productId,
+                    quantity: sources
+                        .filter(row => row.productId === productId)
+                        .reduce((total, row) => total.add(dec(row.quantity)), zero())
+                })
+            continue
+        }
         if (rows("mantle.product.receipt.AssetReceipt", {shipmentId}).length)
             call("mantle.shipment.ShipmentServices.deliver#Shipment", {shipmentId})
         else call("mantle.shipment.ShipmentServices.cancel#Shipment", {shipmentId, undoIssueReceive: false})

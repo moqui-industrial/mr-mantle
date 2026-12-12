@@ -78,6 +78,37 @@ feature("get PartyContactInfo, PartyContactInfoList, PrimaryEmailAddress and Par
     },
 })
 
+feature("a new shipment address changes only the requested side of its route segment", {
+    when() {
+        const shipmentId = "CONTACT_ADDRESS_TEST"
+        call("create#mantle.shipment.Shipment", {shipmentId, shipmentTypeEnumId: "ShpTpPurchase", statusId: "ShipInput"})
+        call("create#mantle.shipment.ShipmentRouteSegment", {shipmentId, shipmentRouteSegmentSeqId: "01",
+            destPostalContactMechId: postalId})
+        call("create#mantle.shipment.ShipmentRouteSegment", {shipmentId, shipmentRouteSegmentSeqId: "02",
+            originPostalContactMechId: postalId, destPostalContactMechId: postalId})
+        const read = seq => ec.entity.find("mantle.shipment.ShipmentRouteSegment")
+            .condition("shipmentId", shipmentId).condition("shipmentRouteSegmentSeqId", seq).one().getMap()
+        const address = {partyId, shipmentId, shipmentRouteSegmentSeqId: "01", city: "Orem",
+            stateProvinceGeoId: "USA_UT", postalCode: "84057", countryGeoId: "USA"}
+        const origin = call("mantle.party.ContactServices.create#PostalAddress", {
+            ...address, address1: "10 Origin Lane", shipmentSetOrigin: true
+        }).contactMechId
+        const afterOrigin = read("01")
+        const destination = call("mantle.party.ContactServices.create#PostalAddress", {
+            ...address, address1: "20 Destination Lane", shipmentSetDest: true
+        }).contactMechId
+        return {origin, destination, afterOrigin, afterDestination: read("01"), otherSegment: read("02")}
+    },
+    then({origin, destination, afterOrigin, afterDestination, otherSegment}) {
+        afterOrigin.originPostalContactMechId == origin
+        afterOrigin.destPostalContactMechId == postalId
+        afterDestination.originPostalContactMechId == origin
+        afterDestination.destPostalContactMechId == destination
+        otherSegment.originPostalContactMechId == postalId
+        otherSegment.destPostalContactMechId == postalId
+    },
+})
+
 feature("update PartyPostalAddress, PartyTelecomNumber and PartyContactOther", {
     when() {
         const newPostal = call("mantle.party.ContactServices.update#PartyPostalAddress", { partyId, contactMechId: postalId,

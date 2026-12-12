@@ -70,6 +70,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shippingGatewayConfigId"/>
             <parameter name="shippingGatewayConfig" type="Map"/>
             <parameter name="hasAllLabels" type="Boolean"/><parameter name="hasAnyLabels" type="Boolean"/>
+            <parameter name="hasAnyReturnLabels" type="Boolean"/>
             <parameter name="hasAllTrackingCodes" type="Boolean"/>
             <parameter name="destContactMechValid" type="Boolean"/>
 
@@ -174,12 +175,18 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="hasAllLabels" from="true"/>
             <set field="hasAllTrackingCodes" from="true"/>
             <set field="hasAnyLabels" from="false"/>
+            <set field="hasAnyReturnLabels" from="false"/>
+            <!-- a refunded label is none: the package waits for another -->
             <iterate list="packageRouteSegList" entry="packageRouteSeg">
-                <if condition="packageRouteSeg.gatewayLabelId || packageRouteSeg.labelImage != null || packageRouteSeg.labelUrl">
+                <if condition="!packageRouteSeg.gatewayRefundStatus &amp;&amp;
+                        (packageRouteSeg.gatewayLabelId || packageRouteSeg.labelImage != null || packageRouteSeg.labelUrl)">
                     <then><set field="hasAnyLabels" from="true"/></then>
                     <else><set field="hasAllLabels" from="false"/></else>
                 </if>
-                <if condition="!packageRouteSeg.trackingCode"><set field="hasAllTrackingCodes" from="false"/></if>
+                <if condition="!packageRouteSeg.trackingCode || packageRouteSeg.gatewayRefundStatus">
+                    <set field="hasAllTrackingCodes" from="false"/></if>
+                <if condition="packageRouteSeg.returnGatewayLabelId || packageRouteSeg.returnLabelImage != null || packageRouteSeg.returnLabelUrl">
+                    <set field="hasAnyReturnLabels" from="true"/></if>
             </iterate>
 
             <set field="shippingGatewayConfigId" from="firstRouteSegment.shippingGatewayConfigId"/>

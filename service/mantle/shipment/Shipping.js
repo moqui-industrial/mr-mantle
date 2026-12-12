@@ -554,6 +554,43 @@ function recordRequests(p) {
         packages: plan
     }
 }
+// Whether a package's return label, a purchase of its own, stays with a new outgoing label: bought through the same carrier and
+// gateway as its request recorded them, which track it; one with no recorded request (the direct CarrierServices) stays too.
+function returnLabelServed(routeSeg, segment, gateway) {
+    if (blank(routeSeg.returnGatewayLabelId)) return true
+    const bought = rows(REQUEST, {
+        shipmentId: routeSeg.shipmentId,
+        shipmentPackageSeqId: routeSeg.shipmentPackageSeqId,
+        requestTypeEnumId: kinds.returnLabel.type,
+        gatewayLabelId: routeSeg.returnGatewayLabelId,
+        statusId: "SgrqSucceeded"
+    })[0]
+    return (
+        !bought ||
+        (bought.carrierPartyId === segment.carrierPartyId &&
+            bought.shippingGatewayConfigId === gateway.shippingGatewayConfigId)
+    )
+}
+// A refunded outgoing label's fields taken off its package, so what replaces it (a label, a code recorded by hand) is not read as
+// refunded; a return label taken off with it is named, as the gateway is not asked to refund it.
+function clearRefundedLabel(routeSeg, keepReturnLabel = true) {
+    if (blank(routeSeg.gatewayRefundStatus)) return
+    if (!keepReturnLabel && activeLabel(routeSeg, true))
+        ec.message.addMessage(
+            "Package " +
+                routeSeg.shipmentPackageSeqId +
+                ": return label " +
+                (routeSeg.returnTrackingCode || routeSeg.returnGatewayLabelId) +
+                " is another carrier's and left the package; it was not refunded",
+            "warning"
+        )
+    call("mantle.shipment.CarrierServices.remove#ShipmentLabelInfo", {
+        shipmentId: routeSeg.shipmentId,
+        shipmentPackageSeqId: routeSeg.shipmentPackageSeqId,
+        shipmentRouteSegmentSeqId: routeSeg.shipmentRouteSegmentSeqId,
+        keepReturnLabel
+    })
+}
 // One package's place in a request: answered at once (its label is there, or for a refund is not; a call under way), the
 // earlier request that got no answer to ask about first ('ask'), or a new request row ('send'). Inside the recording
 // transaction, under the shipment's lock. lookupOnly (the pending-label driver, no person involved) only asks about a
@@ -609,12 +646,7 @@ function planPackage(kindName, shipmentId, segment, gateway, packageRow, operati
         return item
     }
     // a refunded label is replaced: its fields leave the package before the new one is bought
-    if (kindName === "label" && !blank(routeSeg.gatewayRefundStatus))
-        call("mantle.shipment.CarrierServices.remove#ShipmentLabelInfo", {
-            shipmentId,
-            shipmentPackageSeqId: packageRow.shipmentPackageSeqId,
-            shipmentRouteSegmentSeqId: segment.shipmentRouteSegmentSeqId
-        })
+    if (kindName === "label") clearRefundedLabel(routeSeg, returnLabelServed(routeSeg, segment, gateway))
     const made = call("create#" + REQUEST, {
         requestTypeEnumId: kind.type,
         statusId: "SgrqRequested",
@@ -982,7 +1014,7 @@ function manualTracking(p) {
         }).partyAcctgPreference?.baseCurrencyUomId
     if (cost != null && !costUomId) denied("CURRENCY_REQUIRED", "Choose the cost's currency")
     for (const packageRow of packages) {
-        routeSegOf(sh.shipmentId, packageRow.shipmentPackageSeqId, segment.shipmentRouteSegmentSeqId)
+        clearRefundedLabel(routeSegOf(sh.shipmentId, packageRow.shipmentPackageSeqId, segment.shipmentRouteSegmentSeqId))
         call("mantle.shipment.ShipmentServices.update#ShipmentPackageAndRouteSeg", {
             shipmentId: sh.shipmentId,
             shipmentPackageSeqId: packageRow.shipmentPackageSeqId,

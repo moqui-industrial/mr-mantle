@@ -513,6 +513,97 @@ feature("cancel before any effect cancels the return shipment; a cancel after re
     }
 })
 
+feature("closing a return remainder keeps only handled shipment quantities and cancels a shipment with none", {
+    when() {
+        const productId = prefix + "_REMAINDER"
+        svc("create#mantle.product.Product", {
+            productId,
+            productName: "Returned stock for the remainder check",
+            ownerPartyId: org,
+            productTypeEnumId: "PtAsset",
+            assetTypeEnumId: "AstTpInventory",
+            assetClassEnumId: "AsClsInventoryFin",
+            returnable: "Y"
+        })
+        svc("mantle.product.AssetServices.receive#Asset", {productId, facilityId: facility, ownerPartyId: org, quantity: 4})
+        svc("create#mantle.facility.FacilityLocation", {
+            facilityId: facility,
+            locationSeqId: "REMAINDER_Q",
+            locationTypeEnumId: "FltQuarantine"
+        })
+        const orderId = sale([
+            [productId, 4, 6],
+            [productA, 1, 20]
+        ])
+        const prepare = (quantity, otherProductId = null) => {
+            const {returnId} = run(users.agent, P + "submit#CustomerReturn", {
+                operationKey: key(),
+                orderId,
+                lineList: [line(orderId, productId, quantity), ...(otherProductId ? [line(orderId, otherProductId, 1)] : [])]
+            })
+            run(users.authorizer, P + "authorize#Return", {operationKey: key(), returnId, reason: "Verify the remainder"})
+            const shipmentId = shipmentOf(returnId)
+            const closing = items(returnId).find(row => row.productId === productId)
+            return {returnId, shipmentId, returnItemSeqId: closing.returnItemSeqId}
+        }
+        const close = record => {
+            const out = run(users.authorizer, P + "close#ReturnRemainder", {
+                returnId: record.returnId,
+                returnItemSeqId: record.returnItemSeqId,
+                reason: "The remainder will not arrive"
+            })
+            return {
+                error: out.error,
+                header: one("mantle.order.return.ReturnHeader", {returnId: record.returnId}),
+                shipment: one("mantle.shipment.Shipment", {shipmentId: record.shipmentId}),
+                source: rows("mantle.shipment.ShipmentItemSource", {returnId: record.returnId})[0],
+                receipts: rows("mantle.product.receipt.AssetReceipt", {returnId: record.returnId}),
+                item: items(record.returnId)[0]
+            }
+        }
+        const empty = close(prepare(1))
+        // one of two items closed: the shipment waits for the other, its line of the closed one lowered to nothing
+        const open = prepare(1, productA)
+        const waiting = close(open)
+        waiting.lines = rows("mantle.shipment.ShipmentItem", {shipmentId: open.shipmentId})
+        const preferences = "mantle.ledger.config.PartyAcctgPreference"
+        const original = one(preferences, {organizationPartyId: org}).returnSettlementRequired
+        svc("update#" + preferences, {organizationPartyId: org, returnSettlementRequired: "Y"})
+        try {
+            const partial = prepare(2)
+            const received = run(users.receiver, "mantle.shipment.WarehouseTaskServices.receive#ReturnItems", {
+                operationKey: key(),
+                shipmentId: partial.shipmentId,
+                itemList: [{returnId: partial.returnId, returnItemSeqId: partial.returnItemSeqId, quantityAccepted: 1}]
+            })
+            return {empty, waiting, received, partial: close(partial)}
+        } finally {
+            svc("update#" + preferences, {organizationPartyId: org, returnSettlementRequired: original})
+        }
+    },
+    then({empty, waiting, received, partial}) {
+        empty.error == ""
+        empty.header.statusId == "ReturnCancelled"
+        empty.shipment.statusId == "ShipCancelled"
+        empty.source.statusId == "SisCancelled"
+        empty.source.quantity == 0 && empty.source.quantityNotHandled == 0
+        empty.receipts.length == 0
+        waiting.error == ""
+        waiting.header.statusId == "ReturnApproved"
+        !["ShipCancelled", "ShipDelivered"].includes(waiting.shipment.statusId)
+        waiting.lines.find(row => row.productId == prefix + "_REMAINDER").quantity == 0
+        waiting.lines.find(row => row.productId != prefix + "_REMAINDER").quantity == 1
+        received.error == ""
+        partial.error == ""
+        partial.header.statusId == "ReturnReceived"
+        partial.shipment.statusId == "ShipDelivered"
+        partial.source.statusId == "SisReceived"
+        partial.source.quantity == 1 && partial.source.quantityNotHandled == 0
+        partial.item.returnQuantity == 1 && partial.item.receivedQuantity == 1
+        partial.receipts.length == 1 && partial.receipts[0].quantityAccepted == 1
+    }
+})
+
 feature("a replacement at authorization where the organization does not settle separately: only an advance replacement", {
     when() {
         // the unit the cancelled exception return freed, for a replacement

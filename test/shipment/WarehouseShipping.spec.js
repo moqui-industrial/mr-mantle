@@ -582,15 +582,24 @@ feature("an open inspection holds dispatch; a label refund before ship reverses 
             T + "request#PackageLabels",
             labelRequest(shipmentId, {shipmentMethodEnumId: "ShMthNextDay"})
         )
+        const returnLabels = run("wsh_shipper", T + "request#PackageLabels", labelRequest(shipmentId, {returnLabels: "Y"}))
+        const beforeRefund = routeSegs(shipmentId)
         const refund = run("wsh_shipper", T + "refund#PackageLabels", {operationKey: key(), shipmentId})
         const afterRefund = {
             status: shipmentOf(shipmentId).statusId,
             issued: issuedTotal(shipmentId),
-            segs: routeSegs(shipmentId)
+            segs: routeSegs(shipmentId),
+            display: call("mantle.shipment.ShipmentInfoServices.get#ShipmentDisplayInfo", {shipmentId})
         }
         const again = run("wsh_shipper", T + "refund#PackageLabels", {operationKey: key(), shipmentId})
         const shipUnlabelled = run("wsh_shipper", T + "ship#OutgoingShipment", {operationKey: key(), shipmentId})
         const relabel = run("wsh_shipper", T + "request#PackageLabels", labelRequest(shipmentId))
+        const afterRelabel = call("mantle.shipment.ShipmentInfoServices.get#ShipmentDisplayInfo", {shipmentId})
+        const relabelledSegments = routeSegs(shipmentId)
+        // the same replacement through the direct service, which the shipment screens' Get Labels calls for other shipments
+        const refundDirect = run("wsh_shipper", T + "refund#PackageLabels", {operationKey: key(), shipmentId})
+        const direct = run("wsh_shipper", "mantle.shipment.CarrierServices.request#ShipmentLabels", {shipmentId})
+        const directSegments = routeSegs(shipmentId)
         const inspection = call("create#mantle.product.quality.QualityInspection", {
             organizationPartyId: org,
             facilityId: facility,
@@ -609,11 +618,18 @@ feature("an open inspection holds dispatch; a label refund before ship reverses 
         const refundShipped = run("wsh_shipper", T + "refund#PackageLabels", {operationKey: key(), shipmentId})
         return {
             changeCarrier,
+            returnLabels,
+            beforeRefund,
             refund,
             afterRefund,
             again,
             shipUnlabelled,
             relabel,
+            afterRelabel,
+            relabelledSegments,
+            refundDirect,
+            direct,
+            directSegments,
             held,
             issuedBefore,
             shipped,
@@ -624,11 +640,18 @@ feature("an open inspection holds dispatch; a label refund before ship reverses 
     },
     then({
         changeCarrier,
+        returnLabels,
+        beforeRefund,
         refund,
         afterRefund,
         again,
         shipUnlabelled,
         relabel,
+        afterRelabel,
+        relabelledSegments,
+        refundDirect,
+        direct,
+        directSegments,
         held,
         issuedBefore,
         shipped,
@@ -638,14 +661,38 @@ feature("an open inspection holds dispatch; a label refund before ship reverses 
     }) {
         // another method while labels are on the packages: refund first (B5)
         changeCarrier.error.includes("LABEL_EXISTS")
+        returnLabels.result.resultCode == "LABELED"
+        beforeRefund.every(row => row.returnGatewayLabelId && row.returnTrackingCode && row.returnLabelImage != null)
         refund.result.resultCode == "REFUNDED"
         refund.result.statusId == "ShipPacked"
         afterRefund.status == "ShipPacked"
         afterRefund.issued == issuedBefore
         afterRefund.segs.every(row => row.gatewayRefundStatus == "refunded")
+        afterRefund.display.hasAnyLabels == false
+        afterRefund.display.hasAllLabels == false
+        afterRefund.display.hasAllTrackingCodes == false
         again.result.packages.every(row => row.reasonCode == "ALREADY_REFUNDED")
         shipUnlabelled.error.includes("TRACKING_REQUIRED")
         relabel.result.resultCode == "LABELED"
+        afterRelabel.hasAnyLabels == true
+        afterRelabel.hasAllLabels == true
+        afterRelabel.hasAllTrackingCodes == true
+        // the return labels, bought apart, stay with the new ones
+        relabelledSegments.every(
+            (row, index) =>
+                row.returnGatewayLabelId === beforeRefund[index].returnGatewayLabelId &&
+                row.returnTrackingCode === beforeRefund[index].returnTrackingCode &&
+                row.returnLabelImage != null
+        )
+        refundDirect.result.resultCode == "REFUNDED"
+        direct.error == ""
+        directSegments.every(
+            (row, index) =>
+                row.gatewayRefundStatus == null &&
+                row.trackingCode &&
+                row.trackingCode !== relabelledSegments[index].trackingCode &&
+                row.returnTrackingCode === beforeRefund[index].returnTrackingCode
+        )
         held.error.includes("INSPECTION_HOLD")
         shipped.result.resultCode == "SHIPPED"
         // tracking: the test carrier's shipment refreshes; the manual one has no gateway and is named
@@ -653,8 +700,58 @@ feature("an open inspection holds dispatch; a label refund before ship reverses 
         tracked.results.find(row => row.shipmentId == state.manual.shipmentId).reasonCode == "NO_GATEWAY"
         // a used label is not refunded (B6)
         refundShipped.error.includes("SHIPMENT_SHIPPED")
-        labels.length == 4
-        labels.filter(row => row.refundedDate != null).length == 2
+        labels.length == 8
+        labels.filter(row => row.refundedDate != null).length == 4
+    }
+})
+
+feature("a refunded label gives way to another gateway's label, which the first one's return label does not follow, and to a code by hand", {
+    when() {
+        const {shipmentId, segmentSeqId} = packedShipment("WSH_DEST", [1], {shippingGatewayConfigId: gateway})
+        const segment = values =>
+            call("update#mantle.shipment.ShipmentRouteSegment", {
+                shipmentId,
+                shipmentRouteSegmentSeqId: segmentSeqId,
+                ...values
+            })
+        const refund = () => run("wsh_shipper", T + "refund#PackageLabels", {operationKey: key(), shipmentId})
+        run("wsh_shipper", T + "request#PackageLabels", labelRequest(shipmentId))
+        run("wsh_shipper", T + "request#PackageLabels", labelRequest(shipmentId, {returnLabels: "Y"}))
+        const returnTrackingCode = routeSegs(shipmentId)[0].returnTrackingCode
+        refund()
+        // the segment is put on the other gateway first (Edit Shipment), then its label is asked for with no carrier named
+        segment({shippingGatewayConfigId: "WSH_NOFIND"})
+        ec.message.clearAll()
+        const moved = run("wsh_shipper", T + "request#PackageLabels", {operationKey: key(), shipmentId})
+        const messages = Array.from(ec.message.messages || []).join(" | ")
+        const afterMove = routeSegs(shipmentId)[0]
+        const movedRefund = refund()
+        segment({shippingGatewayConfigId: null, carrierPartyId: "_NA_"})
+        const tracked = run("wsh_shipper", T + "record#ManualTracking", {
+            operationKey: key(),
+            shipmentId,
+            trackingCode: "BY-HAND-1"
+        })
+        return {
+            returnTrackingCode,
+            moved,
+            messages,
+            afterMove,
+            movedRefund,
+            tracked,
+            byHand: routeSegs(shipmentId)[0],
+            ready: run("wsh_shipper", T + "get#ShipReadiness", {shipmentId})
+        }
+    },
+    then({returnTrackingCode, moved, messages, afterMove, movedRefund, tracked, byHand, ready}) {
+        !!returnTrackingCode
+        moved.result.resultCode == "LABELED"
+        afterMove.trackingCode && afterMove.returnTrackingCode == null
+        messages.includes(returnTrackingCode) && messages.includes("not refunded")
+        movedRefund.result.resultCode == "REFUNDED"
+        tracked.error == ""
+        byHand.trackingCode == "BY-HAND-1" && byHand.gatewayRefundStatus == null
+        ready.canShip == true
     }
 })
 

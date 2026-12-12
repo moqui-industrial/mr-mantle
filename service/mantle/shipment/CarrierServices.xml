@@ -644,6 +644,21 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="requestLabelsServiceName" from="shippingGatewayConfig.requestLabelsServiceName"/>
             <if condition="!requestLabelsServiceName"><log level="error" message="No ShippingGatewayConfig with ID ${shippingGatewayConfigId} has no requestLabelsServiceName, not validating address"/><return/></if>
 
+            <!-- a refunded label's fields leave the package before another is bought, or the new one would still read as refunded -->
+            <if condition="!getReturnLabels">
+                <entity-find entity-name="mantle.shipment.ShipmentPackageRouteSeg" list="refundedRouteSegList">
+                    <econdition field-name="shipmentId"/>
+                    <econdition field-name="shipmentPackageSeqId" ignore-if-empty="true"/>
+                    <econdition field-name="shipmentRouteSegmentSeqId" ignore-if-empty="true"/>
+                    <econdition field-name="gatewayRefundStatus" operator="is-not-null"/>
+                </entity-find>
+                <iterate list="refundedRouteSegList" entry="refundedRouteSeg">
+                    <service-call name="mantle.shipment.CarrierServices.remove#ShipmentLabelInfo"
+                            in-map="{shipmentId:refundedRouteSeg.shipmentId, shipmentPackageSeqId:refundedRouteSeg.shipmentPackageSeqId,
+                                shipmentRouteSegmentSeqId:refundedRouteSeg.shipmentRouteSegmentSeqId, keepReturnLabel:true}"/>
+                </iterate>
+            </if>
+
             <service-call name="${requestLabelsServiceName}" out-map="context"
                     in-map="{shipmentId:shipmentId, shipmentRouteSegmentSeqId:shipmentRouteSegmentSeqId,
                         shipmentPackageSeqId:shipmentPackageSeqId, shippingGatewayConfigId:shippingGatewayConfigId,
@@ -849,6 +864,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentId" required="true"/>
             <parameter name="shipmentPackageSeqId" required="true"/>
             <parameter name="shipmentRouteSegmentSeqId" required="true"/>
+            <parameter name="keepReturnLabel" type="Boolean" default-value="false"><description>Clear the outgoing label's fields
+                only: the package's return label is a purchase of its own</description></parameter>
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.shipment.ShipmentPackageRouteSeg" value-field="packageRouteSeg"/>
@@ -862,6 +879,9 @@ along with this software (see the LICENSE.md file). If not, see
                     'estimatedAmount', 'baseAmount', 'actualAmount', 'insuredAmount', 'insuranceAmount', 'labelDate',
                     'trackingSubStatus', 'trackingEta', 'trackingOrigEta', 'returnBaseAmount', 'returnActualAmount',
                     'returnTrackingSubStatus', 'returnTrackingStatusDate', 'returnGatewayRefundStatus']"/>
+            <if condition="keepReturnLabel">
+                <set field="clearFields" from="clearFields.filter(fieldName => !fieldName.startsWith('return'))"/>
+            </if>
             <iterate list="clearFields" entry="fieldName"><script>packageRouteSeg[fieldName] = null</script></iterate>
             <entity-update value-field="packageRouteSeg"/>
         </actions>
