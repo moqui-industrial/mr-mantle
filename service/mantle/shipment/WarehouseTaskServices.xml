@@ -2188,6 +2188,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="operationKey" required="true"/>
             <parameter name="shipmentId" required="true"/>
             <parameter name="trackingCode"/>
+            <parameter name="actualStartDate" type="Timestamp"><description>When it shipped, kept on its first route
+                segment; now when empty.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="result" type="Map"><description>resultCode SHIPPED, shipmentId, facilityId, returnIds,

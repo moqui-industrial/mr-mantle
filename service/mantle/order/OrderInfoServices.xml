@@ -166,6 +166,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="orderId"/>
                 <order-by field-name="orderPartSeqId"/>
             </entity-find>
+            <if condition="!orderPartList.length &amp;&amp; ec.artifactExecution.getFindFiltersForUser('mantle.order.OrderPart')?.length">
+                <set field="orderHeader" from="null"/>
+                <return error="true" message="Order not found with ID ${orderId}"/>
+            </if>
             <set field="firstPart" from="orderPartList.length ? orderPartList[0] : null"/>
 
             <!--

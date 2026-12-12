@@ -104,6 +104,14 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader">
                     <field-map field-name="originId" from="lookupId"/></entity-find-one>
             </if>
+            <!-- Order scope is on the parts, as it is on Order Detail and the record palette. -->
+            <if condition="orderHeader != null &amp;&amp; ec.artifactExecution.getFindFiltersForUser('mantle.order.OrderPart')?.length">
+                <entity-find entity-name="mantle.order.OrderPart" list="lookupOrderParts" limit="1">
+                    <econdition field-name="orderId" from="orderHeader.orderId"/>
+                    <select-field field-name="orderId"/>
+                </entity-find>
+                <if condition="!lookupOrderParts.length"><set field="orderHeader" from="null"/></if>
+            </if>
             <if condition="orderHeader != null"><set field="orderId" from="orderHeader.orderId"/></if>
 
             <!-- ReturnHeader -->

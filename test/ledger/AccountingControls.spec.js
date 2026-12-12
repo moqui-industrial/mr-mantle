@@ -251,17 +251,26 @@ feature("changed operation requests and stale previews are refused", {
             operationKey: "native-stale-post",
             changeReason: "Stale request",
         }
-        return { changed, draft, before }
+        const stale = native("JournalServices.get#Preview", {acctgTransId: draft, previewId: before.previewId})
+        const expiry = native("JournalServices.preview#Entry", {acctgTransId: draft})
+        lib().call("update#mantle.ledger.transaction.JournalPreview", {
+            previewId: expiry.previewId,
+            expiresDate: new Date(Number(ec.user.nowTimestamp) - 1000).toISOString(),
+        })
+        const expired = native("JournalServices.get#Preview", {acctgTransId: draft, previewId: expiry.previewId})
+        return { changed, draft, stale, expired }
     },
-    then({ changed, draft, before }) {
+    then({ changed, draft, stale, expired }) {
         changed.length > 0
+        stale.valid == false && stale.findings.some(row => row.code == "PREVIEW_CHANGED")
+        expired.valid == false && expired.findings.some(row => row.code == "PREVIEW_EXPIRED")
         lib().one("mantle.ledger.transaction.AcctgTrans", {
             acctgTransId: draft,
         }).isPosted != "Y"
     },
 })
 feature(
-    "a mixed batch posts its balanced entry and leaves its invalid entry open",
+    "a mixed batch finds two balanced entries sharing accounts and one unbalanced entry",
     {
         when() {
             const journal = native("JournalServices.store#Batch", {
@@ -269,7 +278,7 @@ feature(
                 glJournalName: "Mixed native batch",
             }).glJournalId
             const ids = []
-            for (const credit of [10, 9]) {
+            for (const credit of [10, 10, 9]) {
                 const id = native("JournalServices.store#DraftEntry", {
                     organizationPartyId: org,
                     glJournalId: journal,
@@ -310,7 +319,7 @@ feature(
             return { journal, ids, review }
         },
         then({ review }) {
-            review.results.length == 2
+            review.results.map(r => r.valid) == [true, true, false]
         },
     },
 )
@@ -506,8 +515,8 @@ feature(
         },
         then({ stale, result, states }) {
             stale.length > 0
-            result.results.map((r) => r.success) == [true, false]
-            states == ["Y", "N"]
+            result.results.map((r) => r.success) == [true, true, false]
+            states == ["Y", "Y", "N"]
             result.complete == false
         },
     },

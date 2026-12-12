@@ -101,6 +101,8 @@ function received(quantity) {
     const receipt = rows("mantle.product.receipt.AssetReceipt", {shipmentId: shipment.shipmentId})[0]
     return {orderId: order.orderId, orderItemSeqId: item.orderItemSeqId, assetReceiptId: receipt.assetReceiptId}
 }
+const SHIPPED_AT = "2025-01-15T12:00:00Z"
+const ms = value => (value == null ? null : Number(value))
 // A supplier return of released stock of the receipt, authorized, issued and shipped by the warehouse.
 function sentBack(source, quantity, response) {
     const returnId = svc(R + "create#ReturnFromOrder", {orderId: source.orderId, orderPartSeqId: "01"}).returnId
@@ -121,11 +123,13 @@ function sentBack(source, quantity, response) {
     })
     const shipped = as("warehouse", "mantle.shipment.WarehouseTaskServices.ship#SupplierReturn", {
         operationKey: key(),
-        shipmentId
+        shipmentId,
+        actualStartDate: SHIPPED_AT
     })
     return {
         returnId,
         returnItemSeqId: added.returnItemSeqId,
+        shippedAt: ms(one("mantle.shipment.ShipmentRouteSegment", {shipmentId, shipmentRouteSegmentSeqId: "01"})?.actualStartDate),
         errors: [added, authorized, issued, shipped].map(r => r.error).join("")
     }
 }
@@ -348,6 +352,8 @@ feature("released stock sent back unbilled leaves the bill match: a bill for the
     },
     then({returned, whole, applied, holds}) {
         returned.errors == ""
+        // the ship date given, not now
+        returned.shippedAt == Date.parse(SHIPPED_AT)
         whole.sourceRows[0].refusedReason == "QUANTITY_EXCESS"
         String(whole.sourceRows[0].supplierReturnedQuantity) == "2"
         String(whole.sourceRows[0].remainingQuantity) == "6"

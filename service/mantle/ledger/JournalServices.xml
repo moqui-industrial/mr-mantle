@@ -333,9 +333,15 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="current" from="policy.pick(guard.validate({acctgTransId:journalEntry.acctgTransId}),
                     ['valid', 'inputFingerprint', 'findings', 'debitTotal', 'creditTotal'])"/>
             <set field="inputFingerprint" from="reviewed.inputFingerprint"/>
-            <set field="valid" from="current.valid &amp;&amp; current.inputFingerprint === reviewed.inputFingerprint &amp;&amp;
-                    policy.ms(reviewed.expiresDate) &gt; policy.ms(ec.user.nowTimestamp)"/>
-            <set field="findings" from="current.findings"/>
+            <set field="expired" from="policy.ms(reviewed.expiresDate) &lt;= policy.ms(ec.user.nowTimestamp)"/>
+            <set field="changed" from="current.inputFingerprint !== reviewed.inputFingerprint"/>
+            <set field="valid" from="current.valid &amp;&amp; !changed &amp;&amp; !expired"/>
+            <set field="findings" from="Array.from(current.findings || [])"/>
+            <if condition="expired"><then>
+                <script>findings.push({code:'PREVIEW_EXPIRED', message:ec.l10n.localize('The posting preview expired. Review again.')})</script>
+            </then><else-if condition="changed">
+                <script>findings.push({code:'PREVIEW_CHANGED', message:ec.l10n.localize('Posting inputs changed. Review again.')})</script>
+            </else-if></if>
             <set field="debitTotal" from="current.debitTotal"/>
             <set field="creditTotal" from="current.creditTotal"/>
         </actions>

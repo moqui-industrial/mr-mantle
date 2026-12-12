@@ -524,7 +524,7 @@ feature("turning self approval on takes ACCOUNTING_SELF_APPROVAL; keeping it on 
 
 // SEC-BOS-06 follow-up: an organization's accounting configuration made from a source with self approval on starts with it
 // off unless its maker holds ACCOUNTING_SELF_APPROVAL
-feature("a configuration cloned from a source with self approval on starts with it off for a finance administrator", {
+feature("cloning configuration keeps the target's accounts and starts with self approval off for a finance administrator", {
     when() {
         login("john.doe")
         const source = prefix + "_SELFSRC",
@@ -534,18 +534,42 @@ feature("a configuration cloned from a source with self approval on starts with 
         svc("mantle.ledger.LedgerServices.init#PartyAccountingConfiguration", {organizationPartyId: source, sourcePartyId: "DefaultSettings",
             baseCurrencyUomId: "USD"})
         svc("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: source, allowAccountingSelfApproval: "Y"})
+        const assignment = "mantle.ledger.account.GlAccountOrganization"
+        svc("create#" + assignment, {organizationPartyId: made, glAccountId: "111100000", postedBalance: "37", facilityRequired: "Y"})
+        svc("update#" + assignment, {organizationPartyId: source, glAccountId: "121000000", postedBalance: "91",
+            balanceLastUpdated: ec.user.nowTimestamp})
+        // a mapping and an asset mapping saved before the setup, each to another account than the source's
+        const typeDefault = "mantle.ledger.config.GlAccountTypeDefault",
+            assetMapping = "mantle.ledger.config.AssetTypeGlAccount"
+        const sourceDefaults = rows(typeDefault, {organizationPartyId: source}),
+            sourceAssets = rows(assetMapping, {organizationPartyId: source})
+        const keptType = sourceDefaults[0].glAccountTypeEnumId,
+            {assetTypeEnumId, classEnumId, assetId} = sourceAssets[0]
+        svc("create#" + typeDefault, {organizationPartyId: made, glAccountTypeEnumId: keptType, glAccountId: "111100000"})
+        svc("create#" + assetMapping, {organizationPartyId: made, assetTypeEnumId, classEnumId, assetId, assetGlAccountId: "111100000"})
         login(users.admin)
         ec.service.sync().name("mantle.ledger.LedgerServices.init#PartyAccountingConfiguration")
             .parameters({organizationPartyId: made, sourcePartyId: source, baseCurrencyUomId: "USD", allowAccountingSelfApproval: "Y"}).call()
         login("john.doe")
         return {
             source: one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: source}).allowAccountingSelfApproval,
-            made: one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: made})?.allowAccountingSelfApproval
+            made: one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: made})?.allowAccountingSelfApproval,
+            existing: one(assignment, {organizationPartyId: made, glAccountId: "111100000"}),
+            added: one(assignment, {organizationPartyId: made, glAccountId: "121000000"}),
+            keptDefault: one(typeDefault, {organizationPartyId: made, glAccountTypeEnumId: keptType})?.glAccountId,
+            keptAssets: rows(assetMapping, {organizationPartyId: made, assetTypeEnumId, classEnumId, assetId}).map(row => row.assetGlAccountId),
+            counts: [typeDefault, assetMapping].map(name => rows(name, {organizationPartyId: made}).length),
+            sourceCounts: [sourceDefaults.length, sourceAssets.length]
         }
     },
-    then({source, made}) {
+    then({source, made, existing, added, keptDefault, keptAssets, counts, sourceCounts}) {
         source == "Y"
         made == "N"
+        existing?.facilityRequired == "Y" && existing?.postedBalance?.eq(37)
+        added != null && added.postedBalance == null && added.balanceLastUpdated == null
+        keptDefault == "111100000"
+        keptAssets == ["111100000"]
+        counts == sourceCounts
     }
 })
 
