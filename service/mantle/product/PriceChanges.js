@@ -85,6 +85,8 @@ function previewChanges(p) {
     const orgName = orgParty ? ec.resource.expand("PartyNameTemplate", "", orgParty) : org
     let selected = ids(p.productPriceIds)
     const results = []
+    // the rows read for the products asked for, to name a row that fails its checks
+    const readRows = new Map()
     if (!selected.length)
         for (const productId of ids(p.productIds)) {
             let found = []
@@ -93,6 +95,7 @@ function previewChanges(p) {
             } catch (e) {
                 ec.logger.error("Price-change preview product " + productId + " failed: " + e)
             }
+            for (const row of found) readRows.set(row.productPriceId, row)
             selected.push(...found.map(row => row.productPriceId))
             if (!found.length)
                 results.push({
@@ -107,9 +110,12 @@ function previewChanges(p) {
     if (!/^[A-Za-z0-9_.-]{1,40}$/.test(operationKey) || one(OPERATION, {operationKey})) throw new Error("Use a new operation key")
     const plan = []
     for (const productPriceId of selected) {
+        // the row, once the user is known to read it; a row they may not read fails with no product
+        let readable = readRows.get(productPriceId) || null
         try {
-            const old = editableRow(productPriceId),
-                rowDirection = pricePolicy.execute("direction", old),
+            const old = editableRow(productPriceId)
+            readable = old
+            const rowDirection = pricePolicy.execute("direction", old),
                 rowOrg = rowDirection === "purchase" ? old.customerPartyId : old.vendorPartyId
             if ((rowDirection !== "public" && rowDirection !== direction) || rowOrg !== org)
                 throw new Error("Price row is outside the reviewed scope")
@@ -163,7 +169,18 @@ function previewChanges(p) {
             })
         } catch (e) {
             ec.logger.error("Price-change preview row " + productPriceId + " failed: " + e)
-            results.push({productPriceId, result: "failed", error: String(e.message || e)})
+            results.push(
+                Object.assign(
+                    {productPriceId, result: "failed", error: String(e.message || e)},
+                    readable && {
+                        productId: readable.productId,
+                        productName: one(P + "Product", {productId: readable.productId})?.productName,
+                        priceUomId: readable.priceUomId,
+                        minQuantity: readable.minQuantity == null ? null : String(readable.minQuantity),
+                        beforePrice: String(readable.price)
+                    }
+                )
+            )
         }
     }
     const previewToken = ec.user.singleUseCodeHash(JSON.stringify(plan))

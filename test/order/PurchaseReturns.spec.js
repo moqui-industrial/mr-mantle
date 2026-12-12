@@ -245,7 +245,9 @@ feature("a buyer authorizes a supplier return with the supplier's RMA; the refus
             supplierRmaId: "RMA-1"
         })
         const empty = as("buyer", R + "authorize#SupplierReturn", {returnId: ids.emptyReturnId})
+        ec.message.clearAll()
         const authorized = as("buyer", R + "authorize#SupplierReturn", {returnId: ids.returnId, supplierRmaId: "RMA-1"})
+        const authorizedMessages = ec.message.messages.join(" ")
         const again = as("buyer", R + "authorize#SupplierReturn", {returnId: ids.returnId, supplierRmaId: "RMA-1"})
         const recorded = as("buyer", R + "authorize#SupplierReturn", {returnId: ids.returnId, supplierRmaId: "RMA-2"})
         // Mantle's response processing at authorization answers nothing for a supplier return: no replacement yet
@@ -254,15 +256,17 @@ feature("a buyer authorizes a supplier return with the supplier's RMA; the refus
         const shipment = authorized.result?.shipmentId
             ? one("mantle.shipment.Shipment", {shipmentId: authorized.result.shipmentId})
             : null
-        return {added, editor, other, customerSide, empty, authorized, again, recorded, header, shipment}
+        return {added, editor, other, customerSide, empty, authorized, authorizedMessages, again, recorded, header, shipment}
     },
-    then({added, editor, other, customerSide, empty, authorized, again, recorded, header, shipment}) {
+    then({added, editor, other, customerSide, empty, authorized, authorizedMessages, again, recorded, header, shipment}) {
         added.error == ""
         editor.error.includes("PERMISSION_DENIED")
         customerSide.error.includes("SUPPLIER_RETURN_AUTHORIZE")
         other.error.includes("RECORD_UNAVAILABLE")
         empty.error.includes("RETURN_EMPTY")
         authorized.error == ""
+        // nothing says its responses were not processed: a supplier return has none
+        !authorizedMessages.includes("return responses")
         authorized.result.resultCode == "AUTHORIZED"
         authorized.result.statusId == "ReturnApproved"
         shipment.shipmentTypeEnumId == "ShpTpPurchaseReturn"

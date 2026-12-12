@@ -82,7 +82,7 @@ along with this software (see the LICENSE.md file). If not, see
     </seca>
 
     <!-- Return processing on approval. With the organization's PartyAcctgPreference.returnSettlementRequired (D11) it
-        only creates the return shipment: responses come from settle#Return. -->
+        only creates the return shipment: responses come from settle#Return. A supplier return has no responses to process. -->
     <seca id="ReturnApprovedProcess" service="update#mantle.order.return.ReturnHeader" when="post-service">
         <condition><expression>statusChanged &amp;&amp; statusId == 'ReturnApproved'</expression></condition>
         <actions>
@@ -91,7 +91,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- On ReturnHeader Approved process#ReturnItemResponses, for those with responseImmediate=Y -->
             <service-call name="mantle.order.ReturnServices.get#ReturnSettlementMode" out-map="settlementMode"
                     in-map="{returnId:returnId}"/>
-            <if condition="!settlementMode.settlementRequired">
+            <if condition="!settlementMode.settlementRequired &amp;&amp; !settlementMode.supplierReturn">
                 <service-call name="mantle.order.ReturnServices.process#ReturnItemResponses" in-map="context"/></if>
         </actions>
     </seca>
@@ -119,7 +119,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.order.ReturnServices.get#ReturnSettlementMode" out-map="settlementMode"
                     in-map="{returnId:returnId}"/>
-            <if condition="!settlementMode.settlementRequired">
+            <if condition="!settlementMode.settlementRequired &amp;&amp; !settlementMode.supplierReturn">
                 <service-call name="mantle.order.ReturnServices.process#ReturnItemResponses" in-map="context"/></if>
         </actions>
     </seca>
