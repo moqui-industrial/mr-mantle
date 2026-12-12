@@ -26,7 +26,9 @@ along with this software (see the LICENSE.md file). If not, see
             shared one, one currency, with or without a store of that organization (without one, X1: the seller's tax gateway), the
             date it is required by (the part's shipBeforeDate), the caller as its owner, the opportunity's team and the opportunity
             linked. Needs SALES_ORDER_EDIT and a Sales read (PERMISSION_DENIED); refuses as create#Quote does (ORGANIZATION_DENIED,
-            RECORD_UNAVAILABLE, CUSTOMER_INVALID, OPPORTUNITY_INVALID, CONTACT_INVALID, STORE_INVALID, CURRENCY_REQUIRED).</description>
+            RECORD_UNAVAILABLE, CUSTOMER_INVALID, OPPORTUNITY_INVALID, CONTACT_INVALID, STORE_INVALID, CURRENCY_REQUIRED). With an
+            operationKey, a repeat of the same request by the same user makes nothing and answers the first result (alreadyApplied;
+            orderRevision is the first answer's); the key used for another request is OPERATION_KEY_CONFLICT.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="customerPartyId" required="true"/>
@@ -37,17 +39,20 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="orderName"/>
             <parameter name="otherPartyOrderId"/>
             <parameter name="shipBeforeDate" type="Timestamp"/>
+            <parameter name="operationKey"><description>At most 40 characters, one for each order wanted</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="orderId"/>
             <parameter name="orderPartSeqId"/>
             <parameter name="orderRevision" type="Integer"/>
+            <parameter name="alreadyApplied" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="created" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrders.js').execute('createOrder', context)"/>
             <set field="orderId" from="created.orderId"/>
             <set field="orderPartSeqId" from="created.orderPartSeqId"/>
             <set field="orderRevision" from="created.orderRevision"/>
+            <set field="alreadyApplied" from="!!created.alreadyApplied"/>
         </actions>
     </service>
     <service verb="store" noun="SalesOrderLine" allow-remote="false">

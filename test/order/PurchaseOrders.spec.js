@@ -551,6 +551,33 @@ feature("the print as of a time reads a line's earlier quantity, unit and descri
     }
 })
 
+// a form sent twice (mr-marble SHL-UI-004): the operation key of create#PurchaseOrder
+feature("a create repeated with its operation key answers the first order; another request under it is refused", {
+    when() {
+        const create = values =>
+            run(
+                state.buyer,
+                P + "create#PurchaseOrder",
+                Object.assign({organizationPartyId: org, vendorPartyId: supplier, orderName: "Spec repeated"}, values)
+            )
+        const made = () => rows(ORDER, {orderName: "Spec repeated"}).length
+        const operationKey = key()
+        const first = create({operationKey})
+        const again = create({operationKey})
+        const madeOnce = made()
+        const changed = create({operationKey, currencyUomId: "EUR"})
+        const noKey = [create({}), create({})]
+        return {first, again, madeOnce, changed, noKey, madeAll: made()}
+    },
+    then({first, again, madeOnce, changed, noKey, madeAll}) {
+        first.error == "" && first.alreadyApplied == false
+        again.error == "" && again.alreadyApplied == true && madeOnce == 1
+        again.orderId == first.orderId && again.orderPartSeqId == "01" && again.supplierResult == first.supplierResult
+        changed.error.includes("OPERATION_KEY_CONFLICT")
+        noKey.every(order => order.error == "" && order.alreadyApplied == false) && madeAll == 3
+    }
+})
+
 feature("cancel refuses without a reason and cancels with one; clone makes a new draft of the lines", {
     when() {
         const orderId = state.draftId

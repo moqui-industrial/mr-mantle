@@ -495,3 +495,32 @@ feature("a line priced by the seller's published list whose rule is based on ano
         toDecimal(line.unitAmount).eq(toDecimal("55"))
     }
 })
+
+// a form sent twice (mr-marble SHL-UI-004): the operation key of create#Quote
+feature("a quote's create repeated with its operation key answers the first quote; another request or user under it is refused", {
+    when() {
+        const create = (username, values) =>
+            as(
+                username,
+                "create#Quote",
+                Object.assign({organizationPartyId: orgA, customerPartyId: accounts.a, orderName: "SQD repeated"}, values)
+            )
+        const made = () => system(() => ec.entity.find("mantle.order.OrderHeader").condition("orderName", "SQD repeated").count())
+        const operationKey = prefix + "-create-1"
+        const first = create(users.rep, {operationKey})
+        const again = create(users.rep, {operationKey})
+        const madeOnce = made()
+        const changed = create(users.rep, {operationKey, otherPartyOrderId: "PO-2"})
+        const otherUser = create(users.other, {operationKey})
+        const noKey = [create(users.rep, {}), create(users.rep, {})]
+        return {first, again, madeOnce, changed, otherUser, noKey, madeAll: made()}
+    },
+    then({first, again, madeOnce, changed, otherUser, noKey, madeAll}) {
+        first.refused == "" && first.alreadyApplied == false
+        again.refused == "" && again.alreadyApplied == true && madeOnce == 1
+        again.orderId == first.orderId && again.orderPartSeqId == "01" && again.orderRevision == first.orderRevision
+        changed.refused.includes("OPERATION_KEY_CONFLICT")
+        otherUser.refused.includes("OPERATION_KEY_CONFLICT")
+        noKey.every(quote => quote.refused == "" && quote.alreadyApplied == false) && madeAll == 3
+    }
+})
