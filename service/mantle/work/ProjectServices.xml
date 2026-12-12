@@ -1411,30 +1411,21 @@ along with this software (see the LICENSE.md file). If not, see
                     <script>ec.web.sendJsonResponse([{partyId:partyDetail.partyId, name:ec.resource.expand("PartyNameTemplate", "", partyDetail)}])</script>
                 </then><else>
                     <!-- NOTE: this code is very similar to the actions in the PartyForms.xml#searchPartyList transition -->
-                    <!-- if we have activeOrgId or filterOrgIds see if user has active org or user org filters -->
-                    <set field="activeOrgId" from="ec.user.context?.activeOrgId"/>
-                    <set field="filterOrgIds" from="ec.user.context?.filterOrgIds"/>
-                    <set field="findFilters" from="ec.artifactExecution.getFindFiltersForUser('mantle.party.Party')"/>
-                    <!-- every filter set of the user's authorization, in no set order: the organization set need not be the first
-                        (MANTLE_PRIVATE_CONTACT and others beside it), so it is looked for among them all (SEC-DAT-86) -->
-                    <set field="entityFilterSetIds" from="Array.from(findFilters || []).map(filter =&gt; filter.entityFilterSetId)"/>
-                    <!-- <log level="warn" message="Doing party search with activeOrgId ${activeOrgId} filterOrgIds ${filterOrgIds} entityFilterSetId ${entityFilterSetId}"/> -->
-
                     <script><![CDATA[
                         let queryString = '(' + (term.includes('*') ? term : term.split(' ').map((word) => word + '* ').join('')) + ')'
                         if (roleTypeId) queryString += ' AND roles.roleTypeId:(' + roleTypeId.replace(/,/g, ' OR ') + ')'
                         queryString += ' AND (NOT disabled:Y)'
                         partySearch = {queryString: queryString, indexName: searchIndexName, documentType: searchPartyDocType}
 
-                        // the org limit is a trusted filter, so it does not change scores and the user query cannot widen it
-                        let ownerPartyIds = null
-                        if (entityFilterSetIds.includes('MANTLE_USER_ORG')) ownerPartyIds = (filterOrgIds || []).concat(['_NA_'])
-                        else if (entityFilterSetIds.includes('MANTLE_ACTIVE_ORG') && activeOrgId) ownerPartyIds = [activeOrgId, '_NA_']
+                        // the organizations a party find is held to (SearchScope.js) and shared parties (_NA_), as a trusted
+                        // filter, so it does not change scores and the user query cannot widen it
+                        const orgIds = ec.resource.script('component://mr-mantle/service/mantle/search/SearchScope.js')
+                                .findOrganizations('mantle.party.Party')
                         // a personal contact (privateOwnerUserId) only for its owner, with or without an org filter
                         const notPrivate = {field: {name: 'privateOwnerUserId', op: 'exists', negate: true}}
                         const privateFilter = ec.user.userId ? {bool: {any: [notPrivate,
                                 {field: {name: 'privateOwnerUserId', op: 'eq', value: ec.user.userId}}]}} : notPrivate
-                        partySearch.filter = ownerPartyIds != null ? {bool: {all: [{field: {name: 'ownerPartyId', op: 'in', values: ownerPartyIds}},
+                        partySearch.filter = orgIds ? {bool: {all: [{field: {name: 'ownerPartyId', op: 'in', values: orgIds.concat(['_NA_'])}},
                                 privateFilter]}} : privateFilter
                     ]]></script>
                     <!-- <log level="warn" message="Doing party search with queryString [${termSb.toString()}], indexName:${indexName}, documentType:${documentType}"/> -->
