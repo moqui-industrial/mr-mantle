@@ -1013,6 +1013,16 @@ feature(
                 mapping: { glAccountId: "NO_FIN_ACCOUNT" },
                 changeReason: "Bad mapping",
             })
+            // the party defaults are retired: no posting read them (plans/Data-Model-Review.md R25, fault B2)
+            const kinds = native("SetupServices.get#PostingDefaults", {
+                organizationPartyId: org,
+            }).mappingKindOptions
+            const partyDefault = rejected("SetupServices.store#PostingDefault", {
+                organizationPartyId: org,
+                mappingKind: "account",
+                mapping: { glAccountId: cash },
+                changeReason: "Retired kind",
+            })
             const id = lib().call(
                 "create#mantle.account.method.PaymentMethod",
                 {
@@ -1029,11 +1039,13 @@ feature(
             const response = native("SetupServices.get#PaymentMethods", {
                 organizationPartyId: org,
             })
-            return { found, bad, response, id }
+            return { found, bad, kinds, partyDefault, response, id }
         },
-        then({ found, bad, response, id }) {
+        then({ found, bad, kinds, partyDefault, response, id }) {
             found.glAccountId == cash
             bad.length > 0
+            kinds.length > 0 && !kinds.some((kind) => kind.key == "account")
+            partyDefault.length > 0
             response.methods.find((m) => m.paymentMethodId == id)
                 .maskedIdentifier == "•••• 9123"
             !JSON.stringify(response).includes("123456789123")

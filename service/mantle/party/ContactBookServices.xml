@@ -1161,7 +1161,7 @@ along with this software (see the LICENSE.md file). If not, see
                 'mantle.ledger.account.GlAccountParty': ['partyId'], 'mantle.ledger.config.AssetTypeGlAccount': ['organizationPartyId'],
                 'mantle.ledger.config.CreditCardTypeGlAccount': ['organizationPartyId'], 'mantle.ledger.config.FinancialAccountTypeGlAccount': ['organizationPartyId'],
                 'mantle.ledger.config.FinancialAccountReasonGlAccount': ['organizationPartyId'],
-                'mantle.ledger.config.GlAccountTypePartyDefault': ['organizationPartyId', 'partyId'], 'mantle.ledger.config.GlAccountTypeDefault': ['organizationPartyId'],
+                'mantle.ledger.config.GlAccountTypeDefault': ['organizationPartyId'],
                 'mantle.ledger.config.InvoiceTypeTransType': ['organizationPartyId'], 'mantle.ledger.config.ItemTypeGlAccount': ['organizationPartyId'],
                 'mantle.ledger.config.PaymentInstrumentGlAccount': ['organizationPartyId'], 'mantle.ledger.config.PaymentTypeGlAccount': ['organizationPartyId'],
                 'mantle.ledger.config.ProductCategoryGlAccount': ['organizationPartyId'], 'mantle.ledger.config.ProductGlAccount': ['organizationPartyId'],

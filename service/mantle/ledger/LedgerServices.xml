@@ -100,7 +100,7 @@ along with this software (see the LICENSE.md file). If not, see
                 }
             ]]></script>
             <!-- TODO: CreditCardTypeGlAccount (copying it would change the card payment postings of organizations set up
-                before), GlAccountTypePartyDefault, ProductCategoryGlAccount, ProductGlAccount (specific to their records) -->
+                before), ProductCategoryGlAccount, ProductGlAccount (specific to their records) -->
             <!-- setup mantle.party.time.TimePeriod for FiscalMonth, FiscalQuarter, FiscalYear -->
             <if condition="startYear">
                 <then>
