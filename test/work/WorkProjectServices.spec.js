@@ -198,7 +198,7 @@ feature("event creation and business-day calculations", {
         const future = call("mantle.work.EventServices.get#FutureBusinessDay", { startDate: "2026-11-13", businessDays: 3 })
         const calendar = call("mantle.work.EventServices.get#FullCalendarData", { partyId: workerId, start: day(2026, 11, 1), end: day(2026, 12, 1) })
         const taskCalendar = call("mantle.work.TaskServices.get#FullCalendarData", { partyId: workerId, start: day(2026, 11, 1), end: day(2026, 12, 1) })
-        // hours are not less than nothing, through the service and the row's own update; none is fine
+        // hours are not negative, through the service and the row's own update; none is fine
         const write = (estimatedWorkTime) => errorOf("update#mantle.work.effort.WorkEffort", { workEffortId: event.workEffortId, estimatedWorkTime })
         const negativeEvent = errorOf("mantle.work.EventServices.create#Event", { workEffortName: "Negative meeting", estimatedStartDate: day(2026, 11, 12), estimatedWorkTime: -1 })
         const negativeUpdate = write(-1)
@@ -209,6 +209,8 @@ feature("event creation and business-day calculations", {
     then({ event, next, future, calendar, taskCalendar, negativeEvent, negativeUpdate, kept, zeroUpdate }) {
         event.workEffortId != null
         negativeEvent.includes("HOURS_NEGATIVE") && negativeUpdate.includes("HOURS_NEGATIVE")
+        // the person reads the refusal, not the rule's name
+        !negativeEvent.includes("HoursNotNegative") && !negativeUpdate.includes("HoursNotNegative")
         kept == 1 && zeroUpdate == null
         // 2026-11-13 is a Friday: the next business day is Monday the 16th, and three business days after it is Wednesday the 18th
         String(next.nextDayDate).startsWith("2026-11-16") || ec.l10n.format(next.nextDayDate, "yyyy-MM-dd") == "2026-11-16"

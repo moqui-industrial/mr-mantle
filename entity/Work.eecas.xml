@@ -33,7 +33,8 @@ along with this software (see the LICENSE.md file). If not, see
                     ['remainingWorkTime', 'hours left'], ['estimatedWorkDuration', 'estimated duration'], ['totalTimeAllowed', 'hours allowed']]) {
                 const value = entityValue[name]
                 if (value == null || toNumber(value) >= 0 || toNumber(stored?.[name] ?? 0) < 0) continue
-                throw new Error('HOURS_NEGATIVE: The ' + label + ' cannot be less than nothing')
+                ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                    .denied('HOURS_NEGATIVE', 'The ' + label + ' cannot be negative')
             }
         ]]></script></actions>
     </eeca>
