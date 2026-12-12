@@ -282,7 +282,10 @@ feature("a partial receipt credits only what arrived, and a second box is credit
         })
         const stale = settleRequest(ids.returnA, [{returnItemSeqId: seqA, quantity: 1}])
         const request = settleRequest(ids.returnA, [{returnItemSeqId: seqA, quantity: 1}])
+        ec.message.clearAll()
         const settled = svc(R + "settle#Return", request)
+        const settleMessages = Array.from(ec.message.messages || []).map(String)
+        const creditApplications = rows("mantle.account.payment.PaymentApplication", {paymentId: settled.creditPaymentId})
         const retry = svc(R + "settle#Return", request)
         const changed = refused(R + "settle#Return", stale)
         const rest = svc(R + "settle#Return", settleRequest(ids.returnA, [{returnItemSeqId: seqA}]))
@@ -304,6 +307,8 @@ feature("a partial receipt credits only what arrived, and a second box is credit
             over,
             changed,
             settled,
+            settleMessages,
+            creditApplications,
             retry,
             rest,
             afterFirstBox,
@@ -313,7 +318,7 @@ feature("a partial receipt credits only what arrived, and a second box is credit
             discountLines
         }
     },
-    then({first, read, otherBilled, billTo, readerSettle, over, changed, settled, retry, rest, afterFirstBox, second, item, discount, discountLines}) {
+    then({first, read, otherBilled, billTo, readerSettle, over, changed, settled, settleMessages, creditApplications, retry, rest, afterFirstBox, second, item, discount, discountLines}) {
         otherBilled.itemRows[0].eligibleQuantity == 0
         billTo.itemRows[0].eligibleQuantity == 2
         first.receivedItems[0].receivedQuantity == 2
@@ -324,6 +329,9 @@ feature("a partial receipt credits only what arrived, and a second box is credit
         over.includes("CREDIT_CAP_EXCEEDED")
         settled.resultCode == "SETTLED"
         settled.creditInvoiceIds.length == 1
+        // the credit's payment is applied when its memo is issued, with no message that it was not applied before
+        creditApplications.some(row => row.invoiceId == settled.creditInvoiceIds[0])
+        !settleMessages.some(message => message.includes("Not applying payment"))
         retry.alreadyApplied == true
         retry.creditInvoiceIds[0] == settled.creditInvoiceIds[0]
         changed.includes("RECEIPT_CHANGED")

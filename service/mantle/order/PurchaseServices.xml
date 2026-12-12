@@ -161,7 +161,9 @@ along with this software (see the LICENSE.md file). If not, see
             (SUPPLIER_BLOCKED, SUPPLIER_SUSPENDED, SUPPLIER_UNAPPROVED), a Warn is a warning message and supplierResult.
             Requires PURCHASE_ORDER_EDIT (PERMISSION_DENIED); refuses an organization outside the user's
             (RECORD_UNAVAILABLE), a supplier that is not one or is another organization's (SUPPLIER_UNAVAILABLE), another
-            organization's facility (FACILITY_INVALID) and a currency that is not one (CURRENCY_INVALID).</description>
+            organization's facility (FACILITY_INVALID) and a currency that is not one (CURRENCY_INVALID). With an
+            operationKey, a repeat of the same request by the same user makes nothing and answers the first result
+            (alreadyApplied), with no warning message again; the key used for another request is OPERATION_KEY_CONFLICT.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="vendorPartyId" required="true"/>
@@ -170,12 +172,14 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="facilityId"/>
             <parameter name="settlementTermId"/>
             <parameter name="tradeTermEnumId"/>
+            <parameter name="operationKey"><description>At most 40 characters, one for each order wanted</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="orderId"/>
             <parameter name="orderPartSeqId"/>
             <parameter name="supplierResult"/>
             <parameter name="supplierMessage"/>
+            <parameter name="alreadyApplied" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="module" value="component://mr-mantle/service/mantle/order/PurchaseOrders.js"/>
@@ -184,6 +188,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="orderPartSeqId" from="created.orderPartSeqId"/>
             <set field="supplierResult" from="created.supplierResult"/>
             <set field="supplierMessage" from="created.supplierMessage"/>
+            <set field="alreadyApplied" from="!!created.alreadyApplied"/>
         </actions>
     </service>
     <service verb="update" noun="PurchaseOrder" allow-remote="false">

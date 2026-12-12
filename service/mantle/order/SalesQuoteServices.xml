@@ -83,7 +83,10 @@ along with this software (see the LICENSE.md file). If not, see
             days before the organization's), whose parentOrderId names the template, priced as of the quote's own date (each product
             line at the seller's price for the customer now, a fixed line keeping its price and reason, a line with no price left for
             the rep, each named in warnings); refuses a template the caller does not see (RECORD_UNAVAILABLE), one not current
-            (TEMPLATE_UNAVAILABLE), of another organization (TEMPLATE_INVALID) or in another currency (TEMPLATE_CURRENCY).</description>
+            (TEMPLATE_UNAVAILABLE), of another organization (TEMPLATE_INVALID) or in another currency (TEMPLATE_CURRENCY). With an
+            operationKey, a repeat of the same request (its template included) by the same user makes nothing and answers the first
+            result (alreadyApplied; orderRevision and warnings are the first answer's); the key used for another request is
+            OPERATION_KEY_CONFLICT.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="customerPartyId" required="true"/>
@@ -96,6 +99,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="validFromDate" type="Timestamp"/>
             <parameter name="validThruDate" type="Timestamp"/>
             <parameter name="templateOrderId"><description>P12: the quote template to copy</description></parameter>
+            <parameter name="operationKey"><description>At most 40 characters, one for each quote wanted</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="orderId"/>
@@ -103,6 +107,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="orderRevision" type="Integer"/>
             <parameter name="warnings" type="List"><description>P12: a template line left without a price or not usable for the
                 customer ({orderItemSeqId, reasonCode, productId})</description></parameter>
+            <parameter name="alreadyApplied" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="created" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuotes.js').execute('createQuote', context)"/>
@@ -110,6 +115,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="orderPartSeqId" from="created.orderPartSeqId"/>
             <set field="orderRevision" from="created.orderRevision"/>
             <set field="warnings" from="created.warnings || []"/>
+            <set field="alreadyApplied" from="!!created.alreadyApplied"/>
         </actions>
     </service>
     <service verb="get" noun="Quote" allow-remote="false" read-only="true">

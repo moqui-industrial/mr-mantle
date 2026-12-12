@@ -440,6 +440,31 @@ feature("a label timeout asks the carrier before retrying and buys no second lab
     }
 })
 
+feature("another method asked for after a lost answer: the label already bought is found, and the shipment keeps its method", {
+    when() {
+        const sh = packedShipment("WSH_TIMEOUT", [1], {shippingGatewayConfigId: gateway})
+        run("wsh_shipper", T + "request#PackageLabels", labelRequest(sh.shipmentId))
+        const nextDay = run(
+            "wsh_shipper",
+            T + "request#PackageLabels",
+            labelRequest(sh.shipmentId, {shipmentMethodEnumId: "ShMthNextDay"})
+        )
+        return {
+            nextDay,
+            labels: carrierLabels(sh.shipmentId).length,
+            segment: rows("mantle.shipment.ShipmentRouteSegment", {shipmentId: sh.shipmentId})[0],
+            display: call("mantle.shipment.ShipmentInfoServices.get#ShipmentDisplayInfo", {shipmentId: sh.shipmentId})
+        }
+    },
+    then({nextDay, labels, segment, display}) {
+        nextDay.error == ""
+        nextDay.result.packages[0].recovered == true
+        labels == 1
+        segment.shipmentMethodEnumId == "ShMthGround"
+        display.hasAllLabels == true
+    }
+})
+
 feature("a refused label and an invalid address fail without shipping", {
     when() {
         const refused = packedShipment("WSH_REFUSED", [1], {shippingGatewayConfigId: gateway})
@@ -582,15 +607,24 @@ feature("an open inspection holds dispatch; a label refund before ship reverses 
             T + "request#PackageLabels",
             labelRequest(shipmentId, {shipmentMethodEnumId: "ShMthNextDay"})
         )
+        const returnLabels = run("wsh_shipper", T + "request#PackageLabels", labelRequest(shipmentId, {returnLabels: "Y"}))
+        const beforeRefund = routeSegs(shipmentId)
         const refund = run("wsh_shipper", T + "refund#PackageLabels", {operationKey: key(), shipmentId})
         const afterRefund = {
             status: shipmentOf(shipmentId).statusId,
             issued: issuedTotal(shipmentId),
-            segs: routeSegs(shipmentId)
+            segs: routeSegs(shipmentId),
+            display: call("mantle.shipment.ShipmentInfoServices.get#ShipmentDisplayInfo", {shipmentId})
         }
         const again = run("wsh_shipper", T + "refund#PackageLabels", {operationKey: key(), shipmentId})
         const shipUnlabelled = run("wsh_shipper", T + "ship#OutgoingShipment", {operationKey: key(), shipmentId})
         const relabel = run("wsh_shipper", T + "request#PackageLabels", labelRequest(shipmentId))
+        const afterRelabel = call("mantle.shipment.ShipmentInfoServices.get#ShipmentDisplayInfo", {shipmentId})
+        const relabelledSegments = routeSegs(shipmentId)
+        // the same replacement through the direct service, which the shipment screens' Get Labels calls for other shipments
+        const refundDirect = run("wsh_shipper", T + "refund#PackageLabels", {operationKey: key(), shipmentId})
+        const direct = run("wsh_shipper", "mantle.shipment.CarrierServices.request#ShipmentLabels", {shipmentId})
+        const directSegments = routeSegs(shipmentId)
         const inspection = call("create#mantle.product.quality.QualityInspection", {
             organizationPartyId: org,
             facilityId: facility,
@@ -609,11 +643,18 @@ feature("an open inspection holds dispatch; a label refund before ship reverses 
         const refundShipped = run("wsh_shipper", T + "refund#PackageLabels", {operationKey: key(), shipmentId})
         return {
             changeCarrier,
+            returnLabels,
+            beforeRefund,
             refund,
             afterRefund,
             again,
             shipUnlabelled,
             relabel,
+            afterRelabel,
+            relabelledSegments,
+            refundDirect,
+            direct,
+            directSegments,
             held,
             issuedBefore,
             shipped,
@@ -624,11 +665,18 @@ feature("an open inspection holds dispatch; a label refund before ship reverses 
     },
     then({
         changeCarrier,
+        returnLabels,
+        beforeRefund,
         refund,
         afterRefund,
         again,
         shipUnlabelled,
         relabel,
+        afterRelabel,
+        relabelledSegments,
+        refundDirect,
+        direct,
+        directSegments,
         held,
         issuedBefore,
         shipped,
@@ -638,14 +686,38 @@ feature("an open inspection holds dispatch; a label refund before ship reverses 
     }) {
         // another method while labels are on the packages: refund first (B5)
         changeCarrier.error.includes("LABEL_EXISTS")
+        returnLabels.result.resultCode == "LABELED"
+        beforeRefund.every(row => row.returnGatewayLabelId && row.returnTrackingCode && row.returnLabelImage != null)
         refund.result.resultCode == "REFUNDED"
         refund.result.statusId == "ShipPacked"
         afterRefund.status == "ShipPacked"
         afterRefund.issued == issuedBefore
         afterRefund.segs.every(row => row.gatewayRefundStatus == "refunded")
+        afterRefund.display.hasAnyLabels == false
+        afterRefund.display.hasAllLabels == false
+        afterRefund.display.hasAllTrackingCodes == false
         again.result.packages.every(row => row.reasonCode == "ALREADY_REFUNDED")
         shipUnlabelled.error.includes("TRACKING_REQUIRED")
         relabel.result.resultCode == "LABELED"
+        afterRelabel.hasAnyLabels == true
+        afterRelabel.hasAllLabels == true
+        afterRelabel.hasAllTrackingCodes == true
+        // the return labels, bought apart, stay with the new ones
+        relabelledSegments.every(
+            (row, index) =>
+                row.returnGatewayLabelId === beforeRefund[index].returnGatewayLabelId &&
+                row.returnTrackingCode === beforeRefund[index].returnTrackingCode &&
+                row.returnLabelImage != null
+        )
+        refundDirect.result.resultCode == "REFUNDED"
+        direct.error == ""
+        directSegments.every(
+            (row, index) =>
+                row.gatewayRefundStatus == null &&
+                row.trackingCode &&
+                row.trackingCode !== relabelledSegments[index].trackingCode &&
+                row.returnTrackingCode === beforeRefund[index].returnTrackingCode
+        )
         held.error.includes("INSPECTION_HOLD")
         shipped.result.resultCode == "SHIPPED"
         // tracking: the test carrier's shipment refreshes; the manual one has no gateway and is named
@@ -653,8 +725,58 @@ feature("an open inspection holds dispatch; a label refund before ship reverses 
         tracked.results.find(row => row.shipmentId == state.manual.shipmentId).reasonCode == "NO_GATEWAY"
         // a used label is not refunded (B6)
         refundShipped.error.includes("SHIPMENT_SHIPPED")
-        labels.length == 4
-        labels.filter(row => row.refundedDate != null).length == 2
+        labels.length == 8
+        labels.filter(row => row.refundedDate != null).length == 4
+    }
+})
+
+feature("a refunded label gives way to another gateway's label, which the first one's return label does not follow, and to a code by hand", {
+    when() {
+        const {shipmentId, segmentSeqId} = packedShipment("WSH_DEST", [1], {shippingGatewayConfigId: gateway})
+        const segment = values =>
+            call("update#mantle.shipment.ShipmentRouteSegment", {
+                shipmentId,
+                shipmentRouteSegmentSeqId: segmentSeqId,
+                ...values
+            })
+        const refund = () => run("wsh_shipper", T + "refund#PackageLabels", {operationKey: key(), shipmentId})
+        run("wsh_shipper", T + "request#PackageLabels", labelRequest(shipmentId))
+        run("wsh_shipper", T + "request#PackageLabels", labelRequest(shipmentId, {returnLabels: "Y"}))
+        const returnTrackingCode = routeSegs(shipmentId)[0].returnTrackingCode
+        refund()
+        // the segment is put on the other gateway first (Edit Shipment), then its label is asked for with no carrier named
+        segment({shippingGatewayConfigId: "WSH_NOFIND"})
+        ec.message.clearAll()
+        const moved = run("wsh_shipper", T + "request#PackageLabels", {operationKey: key(), shipmentId})
+        const messages = Array.from(ec.message.messages || []).join(" | ")
+        const afterMove = routeSegs(shipmentId)[0]
+        const movedRefund = refund()
+        segment({shippingGatewayConfigId: null, carrierPartyId: "_NA_"})
+        const tracked = run("wsh_shipper", T + "record#ManualTracking", {
+            operationKey: key(),
+            shipmentId,
+            trackingCode: "BY-HAND-1"
+        })
+        return {
+            returnTrackingCode,
+            moved,
+            messages,
+            afterMove,
+            movedRefund,
+            tracked,
+            byHand: routeSegs(shipmentId)[0],
+            ready: run("wsh_shipper", T + "get#ShipReadiness", {shipmentId})
+        }
+    },
+    then({returnTrackingCode, moved, messages, afterMove, movedRefund, tracked, byHand, ready}) {
+        !!returnTrackingCode
+        moved.result.resultCode == "LABELED"
+        afterMove.trackingCode && afterMove.returnTrackingCode == null
+        messages.includes(returnTrackingCode) && messages.includes("not refunded")
+        movedRefund.result.resultCode == "REFUNDED"
+        tracked.error == ""
+        byHand.trackingCode == "BY-HAND-1" && byHand.gatewayRefundStatus == null
+        ready.canShip == true
     }
 })
 
@@ -670,7 +792,30 @@ feature("a gateway that cannot be asked after a timeout is sent again only when 
             T + "request#PackageLabels",
             Object.assign({}, request, {operationKey: key(), sendAgain: "Y"})
         )
+        // the same, the shipment then put on a gateway that can be asked: that one is not asked about a request it never got, and
+        // sells its label only when the person goes on
+        const other = packedShipment("WSH_TIMEOUT", [1], {shippingGatewayConfigId: "WSH_NOFIND"})
+        run("wsh_shipper", T + "request#PackageLabels", labelRequest(other.shipmentId))
+        call("update#mantle.shipment.ShipmentRouteSegment", {
+            shipmentId: other.shipmentId,
+            shipmentRouteSegmentSeqId: other.segmentSeqId,
+            shippingGatewayConfigId: gateway,
+            destPostalContactMechId: "WSH_DEST"
+        })
+        call("update#mantle.party.contact.PostalAddress", {contactMechId: "WSH_TIMEOUT", postalCode: "89119"})
+        const shipping = ec.resource.script("component://mr-mantle/service/mantle/shipment/Shipping.js")
+        const offered = shipping.sendAgainPackages(other.shipmentId)
+        const held = run("wsh_shipper", T + "request#PackageLabels", labelRequest(other.shipmentId))
+        const heldLabels = carrierLabels(other.shipmentId).length
+        const goOn = run("wsh_shipper", T + "request#PackageLabels", labelRequest(other.shipmentId, {sendAgain: "Y"}))
+        call("update#mantle.party.contact.PostalAddress", {contactMechId: "WSH_TIMEOUT", postalCode: "99901"})
         return {
+            offered,
+            held,
+            heldLabels,
+            goOn,
+            otherRequests: gatewayRequests(other.shipmentId),
+            notOffered: shipping.sendAgainPackages(other.shipmentId),
             first,
             retry,
             afterRetry,
@@ -679,7 +824,12 @@ feature("a gateway that cannot be asked after a timeout is sent again only when 
             requests: gatewayRequests(sh.shipmentId)
         }
     },
-    then({first, retry, afterRetry, sendAgain, labels, requests}) {
+    then({offered, held, heldLabels, goOn, otherRequests, notOffered, first, retry, afterRetry, sendAgain, labels, requests}) {
+        offered.join() == "01" && notOffered.length == 0
+        held.result.packages[0].reasonCode == "SEND_AGAIN_REQUIRED" && heldLabels == 1
+        goOn.result.resultCode == "LABELED"
+        otherRequests.find(row => row.shippingGatewayConfigId == "WSH_NOFIND").reasonCode == "SENT_ELSEWHERE"
+        otherRequests.find(row => row.shippingGatewayConfigId == gateway).statusId == "SgrqSucceeded"
         first.result.resultCode == "PENDING"
         retry.result.packages[0].reasonCode == "SEND_AGAIN_REQUIRED"
         afterRetry == 1

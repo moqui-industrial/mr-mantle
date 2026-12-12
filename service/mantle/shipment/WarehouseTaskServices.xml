@@ -2188,6 +2188,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="operationKey" required="true"/>
             <parameter name="shipmentId" required="true"/>
             <parameter name="trackingCode"/>
+            <parameter name="actualStartDate" type="Timestamp"><description>When it shipped, kept on its first route
+                segment; now when empty.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="result" type="Map"><description>resultCode SHIPPED, shipmentId, facilityId, returnIds,
@@ -3213,7 +3215,11 @@ along with this software (see the LICENSE.md file). If not, see
             in a transaction of its own (CarrierServices.request#ShipmentLabels with the request id as its reference), so a
             label one package gets is never rolled back by another's failure. A refusal (LABEL_REFUSED, ADDRESS_INVALID) fails
             that package; a timeout or an error with no answer leaves it Unknown, and the next request asks the gateway first
-            (its find#ShippingLabels) and buys no second label when the first exists. A package with a label is answered at
+            (its find#ShippingLabels) and buys no second label when the first exists. When the shipment has gone to another
+            carrier, method or gateway since (or goes to one by this call), the gateway that request was sent to is asked before
+            anything is bought or the shipment changed: a label found there is the package's, the shipment goes by its carrier
+            again and the other packages answer EARLIER_REQUEST; with none there the new one is bought; a gateway that cannot
+            be asked waits for sendAgain. A package with a label is answered at
             once (LABEL_EXISTS); a refunded label is replaced. The operation is stored only when every package has an answer.
             Requires SHIPMENT_SHIP; refuses a shipment outside the user's facilities (RECORD_UNAVAILABLE), not packed
             (SHIPMENT_NOT_PACKED) or shipped (SHIPMENT_SHIPPED), a method the carrier lacks (METHOD_INVALID), a method no

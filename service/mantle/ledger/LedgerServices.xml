@@ -39,6 +39,8 @@ along with this software (see the LICENSE.md file). If not, see
             </parameter>
         </in-parameters>
         <actions>
+            <!-- one setup of an organization at a time: a second waits here, then finds the first's preferences -->
+            <script>ec.entity.find('mantle.party.Party').condition('partyId', organizationPartyId).forNoKeyUpdate(true).one()</script>
             <entity-find-one entity-name="mantle.ledger.config.PartyAcctgPreference" value-field="existingPartyAcctgPreference">
                 <field-map field-name="organizationPartyId"/>
             </entity-find-one>
@@ -65,96 +67,38 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!ec.user.hasPermission('ACCOUNTING_SELF_APPROVAL')">
                 <set field="partyAcctgPreference.allowAccountingSelfApproval" value="N"/></if>
             <service-call name="create#mantle.ledger.config.PartyAcctgPreference" in-map="Object.assign({}, partyAcctgPreference, {organizationPartyId:organizationPartyId, errorGlJournalId:errorGlJournalId})"/>
-            <!-- copy mantle.ledger.account.GlAccountOrganization -->
-            <entity-find entity-name="mantle.ledger.account.GlAccountOrganization" list="recordList">
-                <econdition field-name="organizationPartyId" from="sourcePartyId"/>
-            </entity-find>
-            <iterate list="recordList" entry="record">
-                <set field="record.organizationPartyId" from="organizationPartyId"/>
-                <entity-create value-field="record"/>
-            </iterate>
-            <!-- copy mantle.ledger.config.AssetTypeGlAccount -->
-            <entity-find entity-name="mantle.ledger.config.AssetTypeGlAccount" list="recordList">
-                <econdition field-name="organizationPartyId" from="sourcePartyId"/>
-            </entity-find>
-            <iterate list="recordList" entry="record">
-                <set field="record.organizationPartyId" from="organizationPartyId"/>
-                <set field="record.assetTypeGlAccountId" from="null"/>
-                <entity-sequenced-id-primary value-field="record"/>
-                <entity-create value-field="record"/>
-            </iterate>
-            <!-- copy mantle.ledger.config.GlAccountTypeDefault -->
-            <entity-find entity-name="mantle.ledger.config.GlAccountTypeDefault" list="recordList">
-                <econdition field-name="organizationPartyId" from="sourcePartyId"/>
-            </entity-find>
-            <iterate list="recordList" entry="record">
-                <set field="record.organizationPartyId" from="organizationPartyId"/>
-                <entity-create value-field="record"/>
-            </iterate>
-            <!-- copy mantle.ledger.config.InvoiceTypeTransType -->
-            <entity-find entity-name="mantle.ledger.config.InvoiceTypeTransType" list="recordList">
-                <econdition field-name="organizationPartyId" from="sourcePartyId"/>
-            </entity-find>
-            <iterate list="recordList" entry="record">
-                <set field="record.organizationPartyId" from="organizationPartyId"/>
-                <entity-create value-field="record"/>
-            </iterate>
-            <!-- copy mantle.ledger.config.ItemTypeGlAccount -->
-            <entity-find entity-name="mantle.ledger.config.ItemTypeGlAccount" list="recordList">
-                <econdition field-name="organizationPartyId" from="sourcePartyId"/>
-            </entity-find>
-            <iterate list="recordList" entry="record">
-                <set field="record.organizationPartyId" from="organizationPartyId"/>
-                <entity-create value-field="record"/>
-            </iterate>
-            <!-- copy mantle.ledger.config.PaymentTypeGlAccount -->
-            <entity-find entity-name="mantle.ledger.config.PaymentTypeGlAccount" list="recordList">
-                <econdition field-name="organizationPartyId" from="sourcePartyId"/>
-            </entity-find>
-            <iterate list="recordList" entry="record">
-                <set field="record.organizationPartyId" from="organizationPartyId"/>
-                <entity-create value-field="record"/>
-            </iterate>
-            <!-- copy mantle.ledger.config.PaymentInstrumentGlAccount -->
-            <entity-find entity-name="mantle.ledger.config.PaymentInstrumentGlAccount" list="recordList">
-                <econdition field-name="organizationPartyId" from="sourcePartyId"/>
-            </entity-find>
-            <iterate list="recordList" entry="record">
-                <set field="record.organizationPartyId" from="organizationPartyId"/>
-                <entity-create value-field="record"/>
-            </iterate>
-            <!-- copy mantle.ledger.config.FinancialAccountTypeGlAccount -->
-            <entity-find entity-name="mantle.ledger.config.FinancialAccountTypeGlAccount" list="recordList">
-                <econdition field-name="organizationPartyId" from="sourcePartyId"/>
-            </entity-find>
-            <iterate list="recordList" entry="record">
-                <set field="record.organizationPartyId" from="organizationPartyId"/>
-                <entity-create value-field="record"/>
-            </iterate>
-            <!-- copy mantle.ledger.config.FinancialAccountReasonGlAccount -->
-            <entity-find entity-name="mantle.ledger.config.FinancialAccountReasonGlAccount" list="recordList">
-                <econdition field-name="organizationPartyId" from="sourcePartyId"/>
-            </entity-find>
-            <iterate list="recordList" entry="record">
-                <set field="record.organizationPartyId" from="organizationPartyId"/>
-                <entity-create value-field="record"/>
-            </iterate>
-            <!-- copy a template's inventory variance reason and tax authority accounts (an accounting setup chart template,
-                SetupServices.store#SetupRun) -->
-            <entity-find entity-name="mantle.ledger.config.VarianceReasonGlAccount" list="recordList">
-                <econdition field-name="organizationPartyId" from="sourcePartyId"/>
-            </entity-find>
-            <iterate list="recordList" entry="record">
-                <set field="record.organizationPartyId" from="organizationPartyId"/>
-                <entity-create value-field="record"/>
-            </iterate>
-            <entity-find entity-name="mantle.ledger.config.TaxAuthorityGlAccount" list="recordList">
-                <econdition field-name="organizationPartyId" from="sourcePartyId"/>
-            </entity-find>
-            <iterate list="recordList" entry="record">
-                <set field="record.organizationPartyId" from="organizationPartyId"/>
-                <entity-create value-field="record"/>
-            </iterate>
+            <!-- copy the source's chart assignments and account mappings the organization does not have: its own (an account
+                assigned or a mapping saved before this setup) are kept, and a new assignment starts with no posted balance. An
+                asset mapping has an id of its own and is the same one when it is for the same asset type, class and asset. The
+                last two are a template's inventory variance reason and tax authority accounts (an accounting setup chart
+                template, SetupServices.store#SetupRun) -->
+            <script><![CDATA[
+                const config = 'mantle.ledger.config.'
+                for (const [entityName, keyFields, cleared] of [
+                    ['mantle.ledger.account.GlAccountOrganization', ['glAccountId'], ['postedBalance', 'balanceLastUpdated']],
+                    [config + 'AssetTypeGlAccount', ['assetTypeEnumId', 'classEnumId', 'assetId']],
+                    [config + 'GlAccountTypeDefault', ['glAccountTypeEnumId']],
+                    [config + 'InvoiceTypeTransType', ['invoiceTypeEnumId', 'isPayable']],
+                    [config + 'ItemTypeGlAccount', ['itemTypeEnumId', 'direction']],
+                    [config + 'PaymentTypeGlAccount', ['paymentTypeEnumId', 'isPayable', 'isApplied']],
+                    [config + 'PaymentInstrumentGlAccount', ['paymentInstrumentEnumId', 'isPayable']],
+                    [config + 'FinancialAccountTypeGlAccount', ['finAccountTypeId']],
+                    [config + 'FinancialAccountReasonGlAccount', ['reasonEnumId']],
+                    [config + 'VarianceReasonGlAccount', ['varianceReasonEnumId']],
+                    [config + 'TaxAuthorityGlAccount', ['taxAuthorityId']]
+                ]) {
+                    const rowsOf = partyId => Array.from(ec.entity.find(entityName).condition('organizationPartyId', partyId).list())
+                    const keyOf = row => JSON.stringify(keyFields.map(name => row[name] ?? null))
+                    const kept = new Set(rowsOf(organizationPartyId).map(keyOf))
+                    for (const row of rowsOf(sourcePartyId)) {
+                        if (kept.has(keyOf(row))) continue
+                        const copy = row.cloneValue().set('organizationPartyId', organizationPartyId)
+                        for (const name of cleared || []) copy.set(name, null)
+                        if (entityName === config + 'AssetTypeGlAccount') copy.setSequencedIdPrimary()
+                        copy.create()
+                    }
+                }
+            ]]></script>
             <!-- TODO: CreditCardTypeGlAccount (copying it would change the card payment postings of organizations set up
                 before), GlAccountTypePartyDefault, ProductCategoryGlAccount, ProductGlAccount (specific to their records) -->
             <!-- setup mantle.party.time.TimePeriod for FiscalMonth, FiscalQuarter, FiscalYear -->

@@ -101,6 +101,8 @@ function received(quantity) {
     const receipt = rows("mantle.product.receipt.AssetReceipt", {shipmentId: shipment.shipmentId})[0]
     return {orderId: order.orderId, orderItemSeqId: item.orderItemSeqId, assetReceiptId: receipt.assetReceiptId}
 }
+const SHIPPED_AT = "2025-01-15T12:00:00Z"
+const ms = value => (value == null ? null : Number(value))
 // A supplier return of released stock of the receipt, authorized, issued and shipped by the warehouse.
 function sentBack(source, quantity, response) {
     const returnId = svc(R + "create#ReturnFromOrder", {orderId: source.orderId, orderPartSeqId: "01"}).returnId
@@ -121,11 +123,13 @@ function sentBack(source, quantity, response) {
     })
     const shipped = as("warehouse", "mantle.shipment.WarehouseTaskServices.ship#SupplierReturn", {
         operationKey: key(),
-        shipmentId
+        shipmentId,
+        actualStartDate: SHIPPED_AT
     })
     return {
         returnId,
         returnItemSeqId: added.returnItemSeqId,
+        shippedAt: ms(one("mantle.shipment.ShipmentRouteSegment", {shipmentId, shipmentRouteSegmentSeqId: "01"})?.actualStartDate),
         errors: [added, authorized, issued, shipped].map(r => r.error).join("")
     }
 }
@@ -241,7 +245,9 @@ feature("a buyer authorizes a supplier return with the supplier's RMA; the refus
             supplierRmaId: "RMA-1"
         })
         const empty = as("buyer", R + "authorize#SupplierReturn", {returnId: ids.emptyReturnId})
+        ec.message.clearAll()
         const authorized = as("buyer", R + "authorize#SupplierReturn", {returnId: ids.returnId, supplierRmaId: "RMA-1"})
+        const authorizedMessages = ec.message.messages.join(" ")
         const again = as("buyer", R + "authorize#SupplierReturn", {returnId: ids.returnId, supplierRmaId: "RMA-1"})
         const recorded = as("buyer", R + "authorize#SupplierReturn", {returnId: ids.returnId, supplierRmaId: "RMA-2"})
         // Mantle's response processing at authorization answers nothing for a supplier return: no replacement yet
@@ -250,15 +256,17 @@ feature("a buyer authorizes a supplier return with the supplier's RMA; the refus
         const shipment = authorized.result?.shipmentId
             ? one("mantle.shipment.Shipment", {shipmentId: authorized.result.shipmentId})
             : null
-        return {added, editor, other, customerSide, empty, authorized, again, recorded, header, shipment}
+        return {added, editor, other, customerSide, empty, authorized, authorizedMessages, again, recorded, header, shipment}
     },
-    then({added, editor, other, customerSide, empty, authorized, again, recorded, header, shipment}) {
+    then({added, editor, other, customerSide, empty, authorized, authorizedMessages, again, recorded, header, shipment}) {
         added.error == ""
         editor.error.includes("PERMISSION_DENIED")
         customerSide.error.includes("SUPPLIER_RETURN_AUTHORIZE")
         other.error.includes("RECORD_UNAVAILABLE")
         empty.error.includes("RETURN_EMPTY")
         authorized.error == ""
+        // nothing says its responses were not processed: a supplier return has none
+        !authorizedMessages.includes("return responses")
         authorized.result.resultCode == "AUTHORIZED"
         authorized.result.statusId == "ReturnApproved"
         shipment.shipmentTypeEnumId == "ShpTpPurchaseReturn"
@@ -348,6 +356,8 @@ feature("released stock sent back unbilled leaves the bill match: a bill for the
     },
     then({returned, whole, applied, holds}) {
         returned.errors == ""
+        // the ship date given, not now
+        returned.shippedAt == Date.parse(SHIPPED_AT)
         whole.sourceRows[0].refusedReason == "QUANTITY_EXCESS"
         String(whole.sourceRows[0].supplierReturnedQuantity) == "2"
         String(whole.sourceRows[0].remainingQuantity) == "6"

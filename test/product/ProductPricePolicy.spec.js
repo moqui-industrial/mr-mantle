@@ -232,17 +232,34 @@ feature("a bulk preview fails a row already changing that day and asks for the o
                 )
             )
         const sameDay = request({organizationPartyId: "ORG_ZIZI_SERVICES"})
+        const review = invoke(S + "get#PriceChanges", {operationKey: sameDay.operationKey})
+        // an id that is no price the user reads: failed with no product named
+        const unknown = request({
+            productIds: null,
+            productPriceIds: ["P5_NO_SUCH_PRICE"],
+            organizationPartyId: "ORG_ZIZI_SERVICES"
+        })
         const activeOrgId = ec.user.context.activeOrgId
         ec.user.context.activeOrgId = null
         const scope = call(P + "ProductServices.get#CatalogOwnerScope")
         const noOrganization = request({})
         ec.user.context.activeOrgId = activeOrgId
-        return {scheduled, sameDay, organizations: Array.from(scope.organizationPartyIds || []).length, noOrganization}
+        return {
+            scheduled,
+            sameDay,
+            review,
+            unknown,
+            organizations: Array.from(scope.organizationPartyIds || []).length,
+            noOrganization
+        }
     },
-    then({scheduled, sameDay, organizations, noOrganization}) {
+    then({scheduled, sameDay, review, unknown, organizations, noOrganization}) {
         scheduled.error == ""
         sameDay.readyCount == 0
         sameDay.previewRows.some(row => row.result == "failed" && String(row.error).includes("already changes on"))
+        // the row refused names its product, in the preview and the stored review (mr-marble SET-UI-007)
+        sameDay.previewRows[0].productId == "P5_SCHED" && review.previewRows[0].productId == "P5_SCHED"
+        unknown.previewRows.length == 1 && unknown.previewRows[0].result == "failed" && unknown.previewRows[0].productId == null
         organizations > 1
         noOrganization.error.includes("ORGANIZATION_REQUIRED")
     }

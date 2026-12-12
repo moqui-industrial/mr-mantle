@@ -223,6 +223,13 @@ function loadOf(userScope, workEffortId, lock = true) {
         denied("RECORD_UNAVAILABLE", "Picklist " + (workEffortId || "") + " is not available")
     return {load, facility}
 }
+// Who may change a load, for a caller of the verbs that check nothing of their own (complete#, close#ShipmentLoadShip,
+// set#ShipmentLoadStatusFromShipments, add#ShipmentToShipmentLoad, add#OrderPartToShipmentLoad, which Mantle's rules and jobs
+// call too): SHIPMENT_LOAD_EDIT in the organization of the load's facility.
+function requireEdit(workEffortId) {
+    posting.requirePermission(PERMISSION)
+    loadOf(posting.scope(), workEffortId, false)
+}
 function requireOpen(load) {
     if (closedLoad.includes(load.statusId))
         denied("LOAD_CLOSED", "Picklist " + load.workEffortId + " is " + load.statusId + " and can no longer change")
@@ -429,6 +436,7 @@ function storeAssignment(p) {
     evaluate,
     preview,
     createGroup,
+    requireEdit,
     storeLoad,
     changeStatus,
     editMember,

@@ -178,26 +178,15 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="partyTypeEnumId">
                 <set field="queryString" from="(queryString ? queryString + ' AND ' : '' ) + 'partyTypeEnumId:' + partyTypeEnumId + '*'"/></if>
-            <!-- if we have activeOrgId or filterOrgIds see if user has active org or user org filters -->
-            <set field="activeOrgId" from="ec.user.context?.activeOrgId"/>
-            <set field="filterOrgIds" from="ec.user.context?.filterOrgIds"/>
-            <!-- NOTE: using entityFilterSetId is a hack that only works for these 'standard' filter sets, would be
-                better to pick apart filterMap to see what's used, but this is specific to activeOrgId and filterOrgIds anyway -->
-            <set field="findFilters" from="ec.artifactExecution.getFindFiltersForUser('mantle.party.Party')"/>
-            <!-- every filter set of the user's authorization, in no set order: the organization set need not be the first
-                (MANTLE_PRIVATE_CONTACT and others beside it), so it is looked for among them all (SEC-DAT-86) -->
-            <set field="entityFilterSetIds" from="Array.from(findFilters || []).map(filter =&gt; filter.entityFilterSetId)"/>
-            <!-- <log level="warn" message="Doing party search with activeOrgId ${activeOrgId} filterOrgIds ${filterOrgIds} entityFilterSetId ${entityFilterSetId}"/> -->
             <script><![CDATA[
-                // the org limit is a trusted filter, so it does not change scores and the user query cannot widen it
-                let ownerPartyIds = null;
-                if (entityFilterSetIds.includes('MANTLE_USER_ORG')) ownerPartyIds = (filterOrgIds || []).concat(['_NA_']);
-                else if (entityFilterSetIds.includes('MANTLE_ACTIVE_ORG') && activeOrgId) ownerPartyIds = [activeOrgId, '_NA_'];
+                // the organizations a party find is held to (SearchScope.js) and shared parties (_NA_), as a trusted filter, so it
+                // does not change scores and the user query cannot widen it
+                const orgIds = ec.resource.script('component://mr-mantle/service/mantle/search/SearchScope.js').findOrganizations('mantle.party.Party');
                 // a personal contact (privateOwnerUserId) only for its owner, with or without an org filter, as trusted
                 const privateFilter = ec.user.userId ? {bool: {any: [{field: {name: 'privateOwnerUserId', op: 'exists', negate: true}},
                         {field: {name: 'privateOwnerUserId', op: 'eq', value: ec.user.userId}}]}}
                         : {field: {name: 'privateOwnerUserId', op: 'exists', negate: true}};
-                filter = ownerPartyIds != null ? {bool: {all: [{field: {name: 'ownerPartyId', op: 'in', values: ownerPartyIds}}, privateFilter]}}
+                filter = orgIds ? {bool: {all: [{field: {name: 'ownerPartyId', op: 'in', values: orgIds.concat(['_NA_'])}}, privateFilter]}}
                         : privateFilter;
             ]]></script>
 

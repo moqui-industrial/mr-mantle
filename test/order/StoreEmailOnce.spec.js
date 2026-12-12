@@ -102,9 +102,21 @@ feature("a placed order's email goes once: its call again sends nothing while th
         const whileReady = capture.count()
         call(SEND, Object.assign({forceByType: true}, again))
         drain()
-        return {placed, replayed, whileReady, forced: capture.count(), links: rows("mantle.order.OrderEmailMessage", {orderId})}
+        // asked for with none set up to send: said, not answered as if it went
+        ec.message.clearAll()
+        call(SEND, {orderId, emailTypeEnumId: "PsetOrderApproved", forceByType: true})
+        const unsent = Array.from(ec.message.messages || []).join(" | ")
+        return {
+            placed,
+            replayed,
+            whileReady,
+            forced: capture.count(),
+            unsent,
+            links: rows("mantle.order.OrderEmailMessage", {orderId})
+        }
     },
-    then({placed, replayed, whileReady, forced, links}) {
+    then({placed, replayed, whileReady, forced, unsent, links}) {
+        unsent.includes("No email sent")
         placed == 1
         replayed == 1
         whileReady == 1

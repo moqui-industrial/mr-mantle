@@ -18,6 +18,7 @@ const FILES = "https://shippo-delivery.example.com/labels/"
 const TOKEN = "spec-shippo-token"
 const SECRET = "spec-shippo-webhook-secret"
 const http = ec.factory.getTool("HttpFixtures")
+const otherGateway = "SHP_OTHER_GW"
 const find = (entity, conditions = {}) => ec.entity.find(entity).condition(conditions).disableAuthz()
 const one = (entity, conditions) => find(entity, conditions).one()
 const rows = (entity, conditions) => Array.from(find(entity, conditions).list())
@@ -302,7 +303,7 @@ function shippoGateway(id, grace) {
         })
 }
 // one package's label bought at once (the shipment's first package): its fixtures and the request as the shipper
-function buyLabel(sh, id, amount) {
+function buyLabel(sh, id, amount, request = () => run("shp_shipper", T + "request#PackageLabels", labelRequest(sh.shipmentId))) {
     answer("POST", API + "/shipments", shipmentAnswer("shp_" + id, [rate("r_" + id, "spec_ground", amount)]), {
         bodyContains: marker(sh, 0),
         times: 1
@@ -312,7 +313,7 @@ function buyLabel(sh, id, amount) {
         times: 1
     })
     labelFile("tx_" + id)
-    return run("shp_shipper", T + "request#PackageLabels", labelRequest(sh.shipmentId))
+    return request()
 }
 
 spec({
@@ -402,9 +403,23 @@ spec({
             [gateway + "_R", null],
             [gateway + "_G", "0"],
             [gateway + "_S", null],
-            [gateway + "_U", null]
+            [gateway + "_U", null],
+            // a lost purchase whose shipment then goes to another gateway, the test carrier's: looked up, or listed nowhere
+            [gateway + "_L", null],
+            [gateway + "_N", "0"]
         ])
             shippoGateway(id, grace)
+        call("create#mantle.shipment.carrier.ShippingGatewayConfig", {
+            shippingGatewayConfigId: otherGateway,
+            description: "Other gateway",
+            requestLabelsServiceName: "mantle.shipment.carrier.TestGatewayServices.request#ShippingLabels",
+            findLabelServiceName: "mantle.shipment.carrier.TestGatewayServices.find#ShippingLabels",
+            refundLabelsServiceName: "mantle.shipment.carrier.TestGatewayServices.refund#ShippingLabels"
+        })
+        call("create#mantle.shipment.carrier.ShippingGatewayCarrier", {
+            shippingGatewayConfigId: otherGateway,
+            carrierPartyId: carrier
+        })
         call("create#mantle.product.store.ProductStore", {productStoreId: "SHP_STORE", storeName: "SHP store"})
         call("create#mantle.product.store.ProductStoreShippingGateway", {
             productStoreId: "SHP_STORE",
@@ -854,6 +869,91 @@ feature("a purchase whose answer is lost is found by its metadata and not bought
     }
 })
 
+feature(
+    "a lost purchase is asked about at its own gateway when the shipment has gone to another, which sells a label only if there is none",
+    {
+        when() {
+            const move = sh =>
+                call("update#mantle.shipment.ShipmentRouteSegment", {
+                    shipmentId: sh.shipmentId,
+                    shipmentRouteSegmentSeqId: sh.seg,
+                    shippingGatewayConfigId: otherGateway
+                })
+            const lose = (sh, id) => {
+                answer("POST", API + "/shipments", shipmentAnswer("shp_" + id, [rate("r_" + id, "spec_ground", "7.40")]), {
+                    bodyContains: marker(sh, 0)
+                })
+                http.add({method: "POST", url: API + "/transactions", error: "connection reset", times: 1})
+                return run("shp_shipper", T + "request#PackageLabels", {
+                    operationKey: key(),
+                    shipmentId: sh.shipmentId,
+                    shipmentPackageSeqId: sh.packages[0]
+                })
+            }
+            const segmentGateway = sh =>
+                rows("mantle.shipment.ShipmentRouteSegment", {shipmentId: sh.shipmentId})[0].shippingGatewayConfigId
+            const otherLabels = sh => rows("mantle.shipment.carrier.TestCarrierLabel", {shipmentId: sh.shipmentId}).length
+            // the first package's purchase went through, its answer lost; the shipment is then put on the other gateway
+            const bought = packedShipment([2, 3], {gateway: gateway + "_L"})
+            const lost = lose(bought, "ow")
+            const metadata = bodyOf(sent("POST", "/transactions")[0]).metadata
+            move(bought)
+            answer("GET", API + "/transactions?rate=r_ow*", {
+                next: null,
+                previous: null,
+                results: [transaction("tx_ow", "r_ow", "SUCCESS", metadata)]
+            })
+            answer("GET", API + "/rates/r_ow", rate("r_ow", "spec_ground", "7.40"))
+            labelFile("tx_ow")
+            const found = run("shp_shipper", T + "request#PackageLabels", labelRequest(bought.shipmentId))
+            const afterFound = {
+                segs: routeSegs(bought.shipmentId),
+                requests: gatewayRequests(bought.shipmentId),
+                gateway: segmentGateway(bought),
+                otherLabels: otherLabels(bought)
+            }
+            http.clear()
+            // one Shippo has no record of: its own gateway says so, and only then does the other sell the label
+            const never = packedShipment([2], {gateway: gateway + "_N"})
+            lose(never, "nv")
+            move(never)
+            answer("GET", API + "/transactions?*", {next: null, previous: null, results: []})
+            const moved = run("shp_shipper", T + "request#PackageLabels", labelRequest(never.shipmentId))
+            return {
+                lost,
+                found,
+                afterFound,
+                moved,
+                asked: sent("GET", "/transactions").length,
+                requests: gatewayRequests(never.shipmentId),
+                gateway: segmentGateway(never),
+                otherLabels: otherLabels(never)
+            }
+        },
+        then({lost, found, afterFound, moved, asked, requests, gateway: movedGateway, otherLabels}) {
+            lost.result.resultCode == "PENDING"
+            // found where it was bought: the label is the package's, the shipment is back on its gateway and nothing else is bought
+            found.error == ""
+            afterFound.otherLabels == 0
+            afterFound.segs[0].gatewayLabelId == "tx_ow"
+            afterFound.segs[1].trackingCode == null
+            afterFound.gateway == gateway + "_L"
+            afterFound.requests.length == 1 && afterFound.requests[0].statusId == "SgrqSucceeded"
+            afterFound.requests[0].shippingGatewayConfigId == gateway + "_L"
+            found.result.packages.find(row => row.shipmentPackageSeqId == "01").recovered == true
+            found.result.packages.find(row => row.shipmentPackageSeqId == "02").reasonCode == "EARLIER_REQUEST"
+            found.result.resultCode == "PARTIAL"
+            // not found there: that request ends, and one label is bought from the other gateway, its own request
+            moved.result.resultCode == "LABELED"
+            asked >= 1 && otherLabels == 1 && movedGateway == "SHP_OTHER_GW"
+            requests
+                .map(row => row.shippingGatewayConfigId + ":" + row.statusId)
+                .sort()
+                .join() == [gateway + "_N:SgrqFailed", "SHP_OTHER_GW:SgrqSucceeded"].sort().join()
+        }
+    }
+)
+
 feature("a refund Shippo queues is pending until the job reads it refunded; a refund it decides at once is refunded", {
     when() {
         const queued = packedShipment([2], {gateway: gateway + "_R"}),
@@ -876,7 +976,15 @@ feature("a refund Shippo queues is pending until the job reads it refunded; a re
         const immediate = run("shp_shipper", T + "refund#PackageLabels", {operationKey: key(), shipmentId: direct.shipmentId})
         answer("GET", API + "/refunds/ref_q", {object_id: "ref_q", status: "SUCCESS", transaction: "tx_rq", test: true})
         const job = invoke(T + "finish#PendingLabelRequests", {shippingGatewayConfigId: gateway + "_R", minAgeSeconds: 0})
+        const directSegs = routeSegs(direct.shipmentId)
+        // the refunded label replaced through the direct service: its fields leave in a transaction of their own, as the gateway
+        // writes the package in another and would wait on the lock
+        const relabel = buyLabel(direct, "rn", "6.30", () =>
+            invoke("mantle.shipment.CarrierServices.request#ShipmentLabels", {shipmentId: direct.shipmentId})
+        )
         return {
+            relabel,
+            relabelled: routeSegs(direct.shipmentId)[0],
             bought,
             first,
             pending,
@@ -884,11 +992,13 @@ feature("a refund Shippo queues is pending until the job reads it refunded; a re
             job,
             segs: routeSegs(queued.shipmentId),
             refundRequests: gatewayRequests(queued.shipmentId).filter(row => row.requestTypeEnumId == "SgrRefund"),
-            directSegs: routeSegs(direct.shipmentId),
+            directSegs,
             refunds: sent("POST", "/refunds")
         }
     },
-    then({bought, first, pending, immediate, job, segs, refundRequests, directSegs, refunds}) {
+    then({relabel, relabelled, bought, first, pending, immediate, job, segs, refundRequests, directSegs, refunds}) {
+        relabel.error == ""
+        relabelled.gatewayLabelId == "tx_rn" && relabelled.gatewayRefundStatus == null
         bought.every(row => row.result.resultCode == "LABELED")
         first.result.resultCode == "PENDING"
         pending.segs[0].gatewayRefundId == "ref_q"

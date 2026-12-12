@@ -297,10 +297,27 @@ function findQuotes(p) {
 }
 
 // ===== create#Quote =====
+// What the caller asked for, beside the organization (the operation's own), for its operation key: a default filled in is not
+// part of it
+const requestFields = [
+    "customerPartyId",
+    "contactPartyId",
+    "salesOpportunityId",
+    "currencyUomId",
+    "productStoreId",
+    "orderName",
+    "otherPartyOrderId",
+    "templateOrderId"
+]
+const requestDates = ["validFromDate", "validThruDate", "shipBeforeDate"]
+const createRequest = p =>
+    Object.fromEntries([...requestFields.map(key => [key, text(p[key])]), ...requestDates.map(key => [key, ms(p[key])])])
+
 // A draft quote (design §5 NewQuote): one selling part of an organization of the caller's scope for a customer that is an account
 // of it (or a shared one), in one currency (the one given, else the opportunity's, else the seller's base currency), with or without
 // a store of the organization (X1: without one the seller's gateway taxes it), its validity on the part, the customer's address, the
 // caller as its owner and the opportunity's team (else the caller's only team of the organization), and the opportunity linked.
+// With an operation key, a repeat of the same request by the same user answers the first quote (or direct order) and makes none.
 function createQuote(p, kind = "quote") {
     // P11: a direct sales order (create#SalesOrder, SalesOrders.js) is made here too, of purpose OrpSalesOrder, with no validity
     const direct = kind === "order"
@@ -318,6 +335,10 @@ function createQuote(p, kind = "quote") {
     if (!salesAccess.isInternal(organizationPartyId))
         denied("ORGANIZATION_DENIED", "Organization " + organizationPartyId + " is not available")
     salesAccess.requireOrganization(userScope, organizationPartyId)
+    const operation = blank(p.operationKey)
+        ? null
+        : lib.operation(p, direct ? "SalesOrderCreate" : "SalesQuoteCreate", organizationPartyId, createRequest(p))
+    if (operation?.old) return lib.previous(operation)
     const customerPartyId = text(p.customerPartyId)
     if (!customerPartyId) denied("CUSTOMER_REQUIRED", "Choose the customer")
     const account = salesAccess.requireAccount(userScope, customerPartyId)
@@ -421,7 +442,14 @@ function createQuote(p, kind = "quote") {
         })
     }
     const order = one(ORDER, {orderId: created.orderId})
-    return {orderId: created.orderId, orderPartSeqId: created.orderPartSeqId, orderRevision: revisionOf(order), warnings}
+    const result = {
+        orderId: created.orderId,
+        orderPartSeqId: created.orderPartSeqId,
+        orderRevision: revisionOf(order),
+        warnings
+    }
+    if (operation) lib.complete(operation, ORDER, created.orderId, result)
+    return Object.assign(result, {alreadyApplied: false})
 }
 
 // ===== update#Quote =====

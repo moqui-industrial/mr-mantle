@@ -1,7 +1,8 @@
 // Mantle's search callers on the search facade, over Mantle's data and a small sales fixture: the feed indexes the Mantle
 // document types, including the wiki pages; the sales report services and projected inventory aggregate the fixture's
 // orders and invoices; party search, the universal search and the general search run; and a user limited to their
-// organizations sees nothing owned by another, in results, totals or facets. Ported from mr-moqui's
+// organizations sees nothing owned by another, in results, totals or facets, whatever the filter set that limits them is
+// named. Ported from mr-moqui's
 // crates/moqui-host/tests/mantle_search.rs. New spec, no Groovy original.
 const dayMillis = 86400000
 // the fixture's dates are days before now at noon, so the weekly periods hold them whatever today is
@@ -20,7 +21,8 @@ spec({
 
 // two customers (one wholesale), three orders from the retail org (one cancelled), two invoices, and a payment applied
 // before the first invoice's date; and a user employed by the retail org whose group may run the general search with the
-// user organization filter, which administrators may run without it
+// user organization filter, which administrators may run without it, and the party search with an app's own filter set on
+// filterOrgIds (administrators with the active organization's); and a party of the retail org, a shared and another's
 function fixture() {
     const [d8, d9, d15, d30] = [day(8), day(9), day(15), day(3650)]
     return `<entity-facade-xml>
@@ -80,6 +82,25 @@ function fixture() {
         <authz artifactAuthzId="SF_SEARCH_ORG" userGroupId="SF_ORG_GROUP" authzTypeEnumId="AUTHZT_ALWAYS" authzActionEnumId="AUTHZA_ALL">
             <filters entityFilterSetId="MANTLE_USER_ORG"/></authz>
         <authz artifactAuthzId="SF_SEARCH_ADMIN" userGroupId="ADMIN" authzTypeEnumId="AUTHZT_ALWAYS" authzActionEnumId="AUTHZA_ALL"/>
+    </moqui.security.ArtifactGroup>
+
+    <mantle.party.Party partyId="SF_OTHER_ORG" partyTypeEnumId="PtyOrganization" ownerPartyId="SF_OTHER_ORG">
+        <mantle.party.Organization organizationName="Another Organization"/></mantle.party.Party>
+    <mantle.party.Party partyId="SF_SCOPE_OWN" partyTypeEnumId="PtyPerson" ownerPartyId="ORG_ZIZI_RETAIL">
+        <mantle.party.Person firstName="Own" lastName="Sfscope"/></mantle.party.Party>
+    <mantle.party.Party partyId="SF_SCOPE_SHARED" partyTypeEnumId="PtyPerson" ownerPartyId="_NA_">
+        <mantle.party.Person firstName="Shared" lastName="Sfscope"/></mantle.party.Party>
+    <mantle.party.Party partyId="SF_SCOPE_OTHER" partyTypeEnumId="PtyPerson" ownerPartyId="SF_OTHER_ORG">
+        <mantle.party.Person firstName="Other" lastName="Sfscope"/></mantle.party.Party>
+    <moqui.security.EntityFilterSet entityFilterSetId="SF_APP_ORG" description="An app's own organization filter set" allowMissingAlias="Y">
+        <filters entityFilterId="SF_APP_ORG_PTY" entityName="mantle.party.Party" filterMap="({ownerPartyId: ['_NA_'].concat(filterOrgIds || [])})"/>
+    </moqui.security.EntityFilterSet>
+    <moqui.security.ArtifactGroup artifactGroupId="SF_PARTY_SEARCH" description="Party search">
+        <artifacts artifactName="mantle.party.PartyServices.search#Party" artifactTypeEnumId="AT_SERVICE" inheritAuthz="Y"/>
+        <authz artifactAuthzId="SF_PARTY_SEARCH_ORG" userGroupId="SF_ORG_GROUP" authzTypeEnumId="AUTHZT_ALWAYS" authzActionEnumId="AUTHZA_ALL">
+            <filters entityFilterSetId="SF_APP_ORG"/></authz>
+        <authz artifactAuthzId="SF_PARTY_SEARCH_ADMIN" userGroupId="ADMIN" authzTypeEnumId="AUTHZT_ALWAYS" authzActionEnumId="AUTHZA_ALL">
+            <filters entityFilterSetId="MANTLE_ACTIVE_ORG"/></authz>
     </moqui.security.ArtifactGroup>
 </entity-facade-xml>`
 }
@@ -204,6 +225,44 @@ feature("party search by any field finds both fixture customers", {
     then({ ids }) {
         ids.includes("SF_CUST_A")
         ids.includes("SF_CUST_B")
+    },
+})
+
+// the party search's trusted organization filter is what the user's organization filters read, whatever their set is named
+// (SearchScope.js findOrganizations; SET-UI-015: Marble's set went unseen, and its members searched every organization's
+// parties): their own and shared parties; only shared ones while their organizations are not known; and for an administrator
+// every party with no organization active, the active one's and shared ones with one
+feature("party search is held to the organizations the user's filters read, whatever the filter set's name (SET-UI-015)", {
+    when() {
+        const found = () => Array.from(call("mantle.party.PartyServices.search#Party", { anyField: "Sfscope" }).documentList || [])
+            .map((document) => document.partyId).sort().join()
+        const context = ec.user.context
+        const forget = () => { for (const name of ["userOrgIds", "filterOrgIds", "activeOrgId"]) delete context[name] }
+        // signed in again, so the fixture's grant of the service is read
+        ec.user.internalLoginUser("john.doe")
+        ec.artifactExecution.enableAuthz()
+        try {
+            forget()
+            const admin = found()
+            context.activeOrgId = "SF_OTHER_ORG"
+            const adminActive = found()
+            forget()
+            ec.user.internalLoginUser("sf.org.user")
+            const unknown = found()
+            call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
+            return { admin, adminActive, unknown, member: found() }
+        } finally {
+            ec.message.clearAll()
+            ec.artifactExecution.disableAuthz()
+            forget()
+            login("john.doe")
+        }
+    },
+    then({ admin, adminActive, unknown, member }) {
+        admin == "SF_SCOPE_OTHER,SF_SCOPE_OWN,SF_SCOPE_SHARED"
+        adminActive == "SF_SCOPE_OTHER,SF_SCOPE_SHARED"
+        unknown == "SF_SCOPE_SHARED"
+        member == "SF_SCOPE_OWN,SF_SCOPE_SHARED"
     },
 })
 

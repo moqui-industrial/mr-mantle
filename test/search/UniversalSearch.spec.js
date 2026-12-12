@@ -47,8 +47,11 @@ feature("two employees of an organization whose search authz carries the user or
         const searchAvailable = ec.search.isAvailable()
         call("create#moqui.security.UserGroup", { userGroupId: "USS_SEARCH", description: "Universal search scope test" })
         call("create#moqui.security.ArtifactGroup", { artifactGroupId: "USS_SEARCH", description: "Universal search" })
-        call("create#moqui.security.ArtifactGroupMember", { artifactGroupId: "USS_SEARCH", artifactTypeEnumId: "AT_SERVICE",
-                artifactName: "mantle.search.UniversalSearchServices.search#Universal", nameIsPattern: "N", inheritAuthz: "Y" })
+        for (const artifactName of ["mantle.search.UniversalSearchServices.search#Universal", "mantle.GeneralServices.lookup#ById",
+            "mantle.order.OrderInfoServices.get#OrderDisplayInfo"]) {
+            call("create#moqui.security.ArtifactGroupMember", { artifactGroupId: "USS_SEARCH", artifactTypeEnumId: "AT_SERVICE",
+                artifactName, nameIsPattern: "N", inheritAuthz: "Y" })
+        }
         call("create#moqui.security.ArtifactAuthz", { artifactAuthzId: "USS_SEARCH", userGroupId: "USS_SEARCH", artifactGroupId: "USS_SEARCH",
                 authzTypeEnumId: "AUTHZT_ALLOW", authzActionEnumId: "AUTHZA_ALL" })
         call("create#moqui.security.ArtifactAuthzFilter", { artifactAuthzId: "USS_SEARCH", entityFilterSetId: "MANTLE_USER_ORG" })
@@ -180,6 +183,51 @@ feature("lookup by id finds a request and a communication event", {
         message.requestId == null
         unknown.requestId == null
         unknown.communicationEventId == null
+    },
+})
+
+feature("order lookup and display require a visible part under organization scope", {
+    when() {
+        for (const [orderId, vendorPartyId] of [["USS-ORDER-LOCAL", "ORG_ZIZI_RETAIL"], ["USS-ORDER-OTHER", "ORG_ZIZI_CORP"]]) {
+            call("create#mantle.order.OrderHeader", { orderId, statusId: "OrderOpen", currencyUomId: "USD" })
+            call("create#mantle.order.OrderPart", { orderId, orderPartSeqId: "01", vendorPartyId, customerPartyId: "CustJqp" })
+        }
+        login("uss.avery", "moqui1!!")
+        call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
+        ec.artifactExecution.enableAuthz()
+        try {
+            const lookup = orderId => call("mantle.GeneralServices.lookup#ById", { lookupId: orderId })
+            const local = lookup("USS-ORDER-LOCAL")
+            const other = lookup("USS-ORDER-OTHER")
+            const localDisplay = call("mantle.order.OrderInfoServices.get#OrderDisplayInfo", { orderId: "USS-ORDER-LOCAL" })
+            ec.message.pushErrors()
+            let otherDisplay, refusal
+            try {
+                otherDisplay = ec.service.sync().name("mantle.order.OrderInfoServices.get#OrderDisplayInfo")
+                    .parameters({ orderId: "USS-ORDER-OTHER" }).call()
+                refusal = ec.message.getErrorsString()
+            } catch (error) {
+                refusal = String(error.message || error)
+            } finally {
+                ec.message.clearErrors()
+                ec.message.popErrors()
+            }
+            return { local, other, localDisplay, otherDisplay, refusal }
+        } finally {
+            ec.artifactExecution.disableAuthz()
+            for (const name of ["userOrgIds", "filterOrgIds", "activeOrgId"]) delete ec.user.context[name]
+            login("john.doe")
+        }
+    },
+    then({ local, other, localDisplay, otherDisplay, refusal }) {
+        local.orderId == "USS-ORDER-LOCAL"
+        local.orderHeader.orderId == "USS-ORDER-LOCAL"
+        other.orderId == null
+        other.orderHeader == null
+        localDisplay.orderHeader.orderId == "USS-ORDER-LOCAL"
+        localDisplay.orderItemList.length == 0
+        otherDisplay?.orderHeader == null
+        refusal.includes("Order not found")
     },
 })
 

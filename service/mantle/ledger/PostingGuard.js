@@ -354,7 +354,15 @@ function validate(p, lock = false) {
                     glAccountId: r.glAccountId
                 })
             ),
-            assignment: map(lib.accountAssignment(tx.organizationPartyId, r.glAccountId, tx.transactionDate))
+            // A posted balance changes when any entry uses this account. Only the assignment's posting rules are inputs.
+            assignment: lib.pick(map(lib.accountAssignment(tx.organizationPartyId, r.glAccountId, tx.transactionDate)), [
+                "glAccountId",
+                "organizationPartyId",
+                "fromDate",
+                "thruDate",
+                "facilityRequired",
+                "costCenterRequired"
+            ])
         }))
     }
     return {

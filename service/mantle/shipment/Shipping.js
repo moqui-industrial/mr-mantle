@@ -487,6 +487,12 @@ function recordRequests(p) {
                 "LABEL_EXISTS",
                 "A package of shipment " + sh.shipmentId + " has a label: refund it before changing the carrier"
             )
+        const waiting = earlierPlan(p, sh, status, segment, {
+            carrierPartyId,
+            shipmentMethodEnumId,
+            shippingGatewayConfigId: blank(p.shippingGatewayConfigId) ? segment.shippingGatewayConfigId : p.shippingGatewayConfigId
+        })
+        if (waiting) return waiting
         call("update#" + SEGMENT, {
             shipmentId: sh.shipmentId,
             shipmentRouteSegmentSeqId: segment.shipmentRouteSegmentSeqId,
@@ -498,6 +504,8 @@ function recordRequests(p) {
         })
         segment = one(SEGMENT, {shipmentId: sh.shipmentId, shipmentRouteSegmentSeqId: segment.shipmentRouteSegmentSeqId})
     }
+    const waiting = p.kind === "refund" ? null : earlierPlan(p, sh, status, segment, segment)
+    if (waiting) return waiting
     const gateway = gatewayFor(sh.shipment, segment)
     const serviceField = p.kind === "refund" ? "refundLabelsServiceName" : "requestLabelsServiceName"
     if (!gateway || !gateway[serviceField])
@@ -554,6 +562,179 @@ function recordRequests(p) {
         packages: plan
     }
 }
+// ===== a request whose answer was lost, when the shipment has gone to another carrier, method or gateway =====
+// It is asked about at the gateway it was sent to (its row's), never at the shipment's present one, which knows nothing of it and
+// would sell a second label.
+const unanswered = row => row?.statusId === "SgrqUnknown" || row?.statusId === "SgrqRequested"
+const inFlight = row =>
+    row.statusId === "SgrqRequested" && lib.ms(ec.user.nowTimestamp) - lib.ms(row.sentDate || row.requestDate) < inFlightMs
+// A package's newest request of a kind.
+function lastRequest(shipmentId, shipmentPackageSeqId, requestTypeEnumId) {
+    return Array.from(
+        find(REQUEST, {shipmentId, shipmentPackageSeqId, requestTypeEnumId})
+            .orderBy("-requestDate")
+            .orderBy("-shippingGatewayRequestId")
+            .limit(1)
+            .list()
+    )[0]
+}
+const sentElsewhere = (row, target, gateway) =>
+    row.shippingGatewayConfigId !== (gateway?.shippingGatewayConfigId ?? null) ||
+    (row.carrierPartyId ?? null) !== (target.carrierPartyId ?? null) ||
+    (row.shipmentMethodEnumId ?? null) !== (target.shipmentMethodEnumId ?? null)
+// The row put back to Requested for another attempt: to be asked about first, or sent again.
+function requestAgain(item, row, mode, operationKey) {
+    const attemptCount = number(row.attemptCount) + 1
+    call("update#" + REQUEST, {
+        shippingGatewayRequestId: row.shippingGatewayRequestId,
+        statusId: "SgrqRequested",
+        requestDate: ec.user.nowTimestamp,
+        sentDate: null,
+        attemptCount,
+        operationKey: operationKey || row.operationKey
+    })
+    return Object.assign(item, {requestId: row.shippingGatewayRequestId, mode, attemptCount})
+}
+// A request the gateway cannot be asked about waits for a person (SEND_AGAIN_REQUIRED, B1).
+function sendAgainRequired(item, row) {
+    if (row.statusId === "SgrqRequested")
+        call("update#" + REQUEST, {shippingGatewayRequestId: row.shippingGatewayRequestId, statusId: "SgrqUnknown"})
+    return Object.assign(item, {requestId: row.shippingGatewayRequestId, skipCode: "SEND_AGAIN_REQUIRED"})
+}
+// The packages whose outgoing label request waits for a person to send it again (sendAgain): no answer came, and the gateway it
+// was sent to, whatever the shipment goes by now, cannot be asked. For the screens that offer it.
+function sendAgainPackages(shipmentId) {
+    return packagesOf(shipmentId)
+        .map(row => row.shipmentPackageSeqId)
+        .filter(shipmentPackageSeqId => {
+            const row = lastRequest(shipmentId, shipmentPackageSeqId, kinds.label.type)
+            if (!unanswered(row) || inFlight(row) || blank(row.shippingGatewayConfigId)) return false
+            const key = {shipmentId, shipmentPackageSeqId, shipmentRouteSegmentSeqId: row.shipmentRouteSegmentSeqId}
+            const sentTo = one(GATEWAY, {shippingGatewayConfigId: row.shippingGatewayConfigId})
+            return blank(sentTo?.findLabelServiceName) && !activeLabel(one(ROUTE_SEG, key))
+        })
+}
+// A package's place in the plan while its request sent elsewhere has no answer: a call under way, to be asked about where it was
+// sent, or, that gateway having no lookup, a person's decision; null once a person decided (sendAgain), the request ended and
+// the gateway named for them to check with.
+function elsewhereItem(shipmentPackageSeqId, row, operationKey, sendAgain, lookupOnly) {
+    const item = {shipmentPackageSeqId, requestId: null, mode: null, skipCode: null, elsewhere: true}
+    if (inFlight(row)) return Object.assign(item, {skipCode: "REQUEST_IN_PROGRESS"})
+    const sentTo = blank(row.shippingGatewayConfigId)
+        ? null
+        : one(GATEWAY, {shippingGatewayConfigId: row.shippingGatewayConfigId})
+    if (!blank(sentTo?.findLabelServiceName)) return requestAgain(item, row, "ask", operationKey)
+    if (!sendAgain || lookupOnly) return sendAgainRequired(item, row)
+    const name = sentTo?.description || row.shippingGatewayConfigId || "no gateway"
+    call("update#" + REQUEST, {
+        shippingGatewayRequestId: row.shippingGatewayRequestId,
+        statusId: "SgrqFailed",
+        reasonCode: "SENT_ELSEWHERE",
+        resultMessage: "No answer came and the gateway cannot be asked; a person went on with another"
+    })
+    ec.message.addMessage(
+        "Package " + shipmentPackageSeqId + ": " + name + " never answered its label request; check there whether it sold one",
+        "warning"
+    )
+    return null
+}
+// The plan of a label request while a package of the shipment has one sent elsewhere without an answer: those alone, the segment
+// left as it is and nothing bought, since a label found there decides what the shipment goes by. Null when there is none.
+function earlierPlan(p, sh, status, segment, target) {
+    const kind = kinds[p.kind]
+    const gateway = gatewayFor(sh.shipment, target)
+    const packages = []
+    for (const {shipmentPackageSeqId} of packagesOf(sh.shipmentId)) {
+        const row = lastRequest(sh.shipmentId, shipmentPackageSeqId, kind.type)
+        if (!unanswered(row) || !sentElsewhere(row, target, gateway)) continue
+        const key = {
+            shipmentId: sh.shipmentId,
+            shipmentPackageSeqId,
+            shipmentRouteSegmentSeqId: segment.shipmentRouteSegmentSeqId
+        }
+        if (activeLabel(one(ROUTE_SEG, key), kind.returnLabels)) continue
+        const item = elsewhereItem(shipmentPackageSeqId, row, p.operationKey, truthy(p.sendAgain), truthy(p.lookupOnly))
+        if (item) packages.push(item)
+    }
+    if (!packages.length) return null
+    return {
+        kind: p.kind,
+        earlier: true,
+        asked: packagesAsked(sh, p.shipmentPackageSeqId).map(row => row.shipmentPackageSeqId),
+        shipmentId: sh.shipmentId,
+        facilityId: sh.facilityId,
+        organizationPartyId: sh.facility.ownerPartyId,
+        shipmentRouteSegmentSeqId: segment.shipmentRouteSegmentSeqId,
+        shippingGatewayConfigId: gateway?.shippingGatewayConfigId || null,
+        shipmentMethodEnumId: target.shipmentMethodEnumId || null,
+        statusId: status,
+        lookupOnly: truthy(p.lookupOnly),
+        packages
+    }
+}
+// An outgoing label found at the gateway its request went to: the shipment is put back on that carrier, method and gateway, by
+// which the label is tracked, refunded and shipped.
+function returnToRequest(plan, requestId) {
+    const row = one(REQUEST, {shippingGatewayRequestId: requestId})
+    probe("update#" + SEGMENT, {
+        shipmentId: plan.shipmentId,
+        shipmentRouteSegmentSeqId: plan.shipmentRouteSegmentSeqId,
+        carrierPartyId: row.carrierPartyId,
+        shipmentMethodEnumId: row.shipmentMethodEnumId,
+        shippingGatewayConfigId: row.shippingGatewayConfigId
+    })
+    ec.message.addMessage(
+        "Package " +
+            row.shipmentPackageSeqId +
+            ": the label asked for earlier was bought, so the shipment goes by its carrier again; refund it to use another",
+        "warning"
+    )
+}
+// Whether a package's return label, a purchase of its own, stays with a new outgoing label: bought through the same carrier and
+// gateway as its request recorded them, which track it; one with no recorded request (the direct CarrierServices) stays too.
+function returnLabelServed(routeSeg, segment, gateway) {
+    if (blank(routeSeg.returnGatewayLabelId)) return true
+    const bought = rows(REQUEST, {
+        shipmentId: routeSeg.shipmentId,
+        shipmentPackageSeqId: routeSeg.shipmentPackageSeqId,
+        requestTypeEnumId: kinds.returnLabel.type,
+        gatewayLabelId: routeSeg.returnGatewayLabelId,
+        statusId: "SgrqSucceeded"
+    })[0]
+    return (
+        !bought ||
+        (bought.carrierPartyId === segment.carrierPartyId &&
+            bought.shippingGatewayConfigId === gateway.shippingGatewayConfigId)
+    )
+}
+// A refunded outgoing label's fields taken off its package, so what replaces it (a label, a code recorded by hand) is not read as
+// refunded; its return label stays.
+function clearRefundedLabel(routeSeg) {
+    if (blank(routeSeg.gatewayRefundStatus)) return
+    call("mantle.shipment.CarrierServices.remove#ShipmentLabelInfo", {
+        shipmentId: routeSeg.shipmentId,
+        shipmentPackageSeqId: routeSeg.shipmentPackageSeqId,
+        shipmentRouteSegmentSeqId: routeSeg.shipmentRouteSegmentSeqId,
+        keepReturnLabel: true
+    })
+}
+// A return label of another carrier or gateway taken off the package once the new outgoing label is bought, and named, as no
+// gateway is asked to refund it.
+function dropReturnLabel(routeSeg) {
+    ec.message.addMessage(
+        "Package " +
+            routeSeg.shipmentPackageSeqId +
+            ": return label " +
+            (routeSeg.returnTrackingCode || routeSeg.returnGatewayLabelId) +
+            " is another carrier's and left the package; it was not refunded",
+        "warning"
+    )
+    probe("mantle.shipment.CarrierServices.remove#ShipmentReturnLabelInfo", {
+        shipmentId: routeSeg.shipmentId,
+        shipmentPackageSeqId: routeSeg.shipmentPackageSeqId,
+        shipmentRouteSegmentSeqId: routeSeg.shipmentRouteSegmentSeqId
+    })
+}
 // One package's place in a request: answered at once (its label is there, or for a refund is not; a call under way), the
 // earlier request that got no answer to ask about first ('ask'), or a new request row ('send'). Inside the recording
 // transaction, under the shipment's lock. lookupOnly (the pending-label driver, no person involved) only asks about a
@@ -566,55 +747,32 @@ function planPackage(kindName, shipmentId, segment, gateway, packageRow, operati
     if (kindName === "refund" && !labelled) item.skipCode = blank(routeSeg.gatewayRefundStatus) ? "NO_LABEL" : "ALREADY_REFUNDED"
     else if (kindName !== "refund" && labelled) item.skipCode = "LABEL_EXISTS"
     if (item.skipCode) return item
-    const last = Array.from(
-        find(REQUEST, {shipmentId, shipmentPackageSeqId: packageRow.shipmentPackageSeqId, requestTypeEnumId: kind.type})
-            .orderBy("-requestDate")
-            .orderBy("-shippingGatewayRequestId")
-            .limit(1)
-            .list()
-    )[0]
-    // a request recorded or sent within the last two minutes is a call still under way (another session's)
-    const age = last ? lib.ms(ec.user.nowTimestamp) - lib.ms(last.sentDate || last.requestDate) : 0
-    if (last?.statusId === "SgrqRequested" && age < inFlightMs) {
-        item.skipCode = "REQUEST_IN_PROGRESS"
-        return item
-    }
-    if (last && (last.statusId === "SgrqUnknown" || last.statusId === "SgrqRequested")) {
+    const last = lastRequest(shipmentId, packageRow.shipmentPackageSeqId, kind.type)
+    // sent elsewhere (a return's label, whose caller has no plan of its own for it): asked about there, never sent here
+    if (kindName !== "refund" && unanswered(last) && sentElsewhere(last, segment, gateway)) {
+        const earlier = elsewhereItem(packageRow.shipmentPackageSeqId, last, operationKey, sendAgain, lookupOnly)
+        if (earlier) return earlier
+    } else if (unanswered(last)) {
+        // a request recorded or sent within the last two minutes is a call still under way (another session's)
+        if (inFlight(last)) {
+            item.skipCode = "REQUEST_IN_PROGRESS"
+            return item
+        }
         // the earlier request got no answer: the gateway is asked about it first; a gateway that cannot be asked is sent
         // the same request again only when a person says so (sendAgain, B1)
         const askable = !blank(gateway.findLabelServiceName)
-        if (!askable && (!sendAgain || lookupOnly)) {
-            if (last.statusId === "SgrqRequested")
-                call("update#" + REQUEST, {shippingGatewayRequestId: last.shippingGatewayRequestId, statusId: "SgrqUnknown"})
-            item.requestId = last.shippingGatewayRequestId
-            item.skipCode = "SEND_AGAIN_REQUIRED"
-            return item
-        }
-        call("update#" + REQUEST, {
-            shippingGatewayRequestId: last.shippingGatewayRequestId,
-            statusId: "SgrqRequested",
-            requestDate: ec.user.nowTimestamp,
-            sentDate: null,
-            attemptCount: number(last.attemptCount) + 1,
-            operationKey: operationKey || last.operationKey
-        })
-        return Object.assign(item, {
-            requestId: last.shippingGatewayRequestId,
-            mode: askable ? "ask" : "send",
-            attemptCount: number(last.attemptCount) + 1
-        })
+        if (!askable && (!sendAgain || lookupOnly)) return sendAgainRequired(item, last)
+        return requestAgain(item, last, askable ? "ask" : "send", operationKey)
     }
     if (lookupOnly) {
         item.skipCode = "NOTHING_PENDING"
         return item
     }
     // a refunded label is replaced: its fields leave the package before the new one is bought
-    if (kindName === "label" && !blank(routeSeg.gatewayRefundStatus))
-        call("mantle.shipment.CarrierServices.remove#ShipmentLabelInfo", {
-            shipmentId,
-            shipmentPackageSeqId: packageRow.shipmentPackageSeqId,
-            shipmentRouteSegmentSeqId: segment.shipmentRouteSegmentSeqId
-        })
+    if (kindName === "label" && !blank(routeSeg.gatewayRefundStatus)) {
+        clearRefundedLabel(routeSeg)
+        item.dropReturnLabel = !returnLabelServed(routeSeg, segment, gateway)
+    }
     const made = call("create#" + REQUEST, {
         requestTypeEnumId: kind.type,
         statusId: "SgrqRequested",
@@ -654,7 +812,11 @@ function sendOne(plan, item) {
             reasonCode: item.skipCode
         })
     // the gateway the request was recorded against, used for the call and any lookup (A1)
-    const gateway = one(GATEWAY, {shippingGatewayConfigId: plan.shippingGatewayConfigId})
+    const gateway = one(GATEWAY, {
+        shippingGatewayConfigId: item.elsewhere
+            ? one(REQUEST, {shippingGatewayRequestId: item.requestId}).shippingGatewayConfigId
+            : plan.shippingGatewayConfigId
+    })
     // claim the row (compare and set on its status and attempt), stamping when it is actually sent (B1)
     const claimed = probe(T + "claim#ShippingGatewayRequest", {
         shippingGatewayRequestId: item.requestId,
@@ -678,6 +840,8 @@ function sendOne(plan, item) {
             reasonCode: null,
             resultMessage: asked ? "Found at the gateway after an earlier request got no answer" : null
         })
+        if (item.dropReturnLabel) dropReturnLabel(routeSeg)
+        if (item.elsewhere && plan.kind === "label") returnToRequest(plan, item.requestId)
         return Object.assign(out, {state: "done", recovered: !!asked, trackingCode: value("trackingCode")})
     }
     // the gateway accepted the request and has not finished it (an asynchronous label or refund): no answer yet
@@ -719,6 +883,12 @@ function sendOne(plan, item) {
                     resultMessage: "The gateway has no record of the request; request the label again to buy it"
                 })
                 return Object.assign(out, {state: "unknown", reasonCode: "NOT_FOUND"})
+            }
+            // none was bought there: this request ends, and the label is asked for anew where the shipment goes now
+            if (item.elsewhere) {
+                const message = "The gateway the label was first asked of has no record of it; request the label again"
+                settleRequest(item.requestId, "SgrqFailed", {reasonCode: "NOT_FOUND", resultMessage: message})
+                return Object.assign(out, {state: "failed", reasonCode: "NOT_FOUND", cleared: true, message})
             }
         } catch (error) {
             const message = String(error?.message || error).replace(/^(Error: )+/, "")
@@ -796,24 +966,42 @@ function gatewayRequest(p, kindName, operationType) {
         "lookupOnly"
     ])
     if (begun.previous) return begun.previous
-    const plan = probe(T + "record#ShippingGatewayRequests", Object.assign({}, p, {kind: kindName})).plan
-    const results = []
-    for (const item of plan.packages) {
+    const record = () => probe(T + "record#ShippingGatewayRequests", Object.assign({}, p, {kind: kindName})).plan
+    let plan = record()
+    let results = sendAll(plan)
+    // the requests sent elsewhere were asked about first: with a label at none of them, the one asked for now is bought
+    if (plan.earlier && results.every(row => row.cleared)) {
+        plan = record()
+        results = sendAll(plan)
+    }
+    if (plan.earlier)
+        for (const shipmentPackageSeqId of plan.asked)
+            if (!results.some(row => row.shipmentPackageSeqId === shipmentPackageSeqId))
+                results.push({
+                    shipmentPackageSeqId,
+                    requestId: null,
+                    state: "failed",
+                    reasonCode: "EARLIER_REQUEST",
+                    message: "Not requested: another package's earlier label request comes first"
+                })
+    return finish(begun.op, plan, summary(plan, results))
+}
+function sendAll(plan) {
+    return plan.packages.map(item => {
         try {
-            results.push(sendOne(plan, item))
+            return sendOne(plan, item)
         } catch (error) {
             const message = String(error?.message || error)
             ec.logger.error("Shipping gateway request " + item.requestId + " of " + plan.shipmentId + ": " + message)
-            results.push({
+            return {
                 shipmentPackageSeqId: item.shipmentPackageSeqId,
                 requestId: item.requestId,
                 state: "unknown",
                 reasonCode: "FAILED",
                 message
-            })
+            }
         }
-    }
-    return finish(begun.op, plan, summary(plan, results))
+    })
 }
 // The operation completed in its own transaction, unless a package is left without an answer: a retry under the same key
 // then asks the gateway again instead of answering this.
@@ -982,7 +1170,7 @@ function manualTracking(p) {
         }).partyAcctgPreference?.baseCurrencyUomId
     if (cost != null && !costUomId) denied("CURRENCY_REQUIRED", "Choose the cost's currency")
     for (const packageRow of packages) {
-        routeSegOf(sh.shipmentId, packageRow.shipmentPackageSeqId, segment.shipmentRouteSegmentSeqId)
+        clearRefundedLabel(routeSegOf(sh.shipmentId, packageRow.shipmentPackageSeqId, segment.shipmentRouteSegmentSeqId))
         call("mantle.shipment.ShipmentServices.update#ShipmentPackageAndRouteSeg", {
             shipmentId: sh.shipmentId,
             shipmentPackageSeqId: packageRow.shipmentPackageSeqId,
@@ -1360,6 +1548,7 @@ const operations = {
 }
 ;({
     activeLabel,
+    sendAgainPackages,
     planPackage,
     gatewayFor,
     gatewayOf,

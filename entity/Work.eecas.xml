@@ -19,6 +19,25 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><service-call name="mantle.work.TaskServices.update#TaskFromTime" in-map="context"/></actions>
     </eeca>
 
+    <!-- an estimate, the hours left or the hours allowed are never less than nothing, whatever writes them (the calendar, task,
+        project and run forms, entity-auto, the entity REST). One stored under nothing before this rule does not stop the row's
+        other writes (a project's sums over an old task). -->
+    <eeca id="WorkEffortHoursNotNegative" entity="mantle.work.effort.WorkEffort" on-create="true" on-update="true"
+            run-before="true" run-on-error="false">
+        <condition><expression>[estimatedWorkTime, estimatedSetupTime, remainingWorkTime, estimatedWorkDuration, totalTimeAllowed]
+            .some(value =&gt; value != null &amp;&amp; toNumber(value) &lt; 0)</expression></condition>
+        <actions><script><![CDATA[
+            const stored = eecaOperation === 'create' ? null
+                : ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).disableAuthz().one()
+            for (const [name, label] of [['estimatedWorkTime', 'estimated hours'], ['estimatedSetupTime', 'estimated setup hours'],
+                    ['remainingWorkTime', 'hours left'], ['estimatedWorkDuration', 'estimated duration'], ['totalTimeAllowed', 'hours allowed']]) {
+                const value = entityValue[name]
+                if (value == null || toNumber(value) >= 0 || toNumber(stored?.[name] ?? 0) < 0) continue
+                ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                    .denied('HOURS_NEGATIVE', 'The ' + label + ' cannot be negative')
+            }
+        ]]></script></actions>
+    </eeca>
     <eeca id="WorkEffortUpdateProject" entity="mantle.work.effort.WorkEffort"
             on-create="true" on-update="true" on-delete="true" get-entire-entity="true">
         <condition><expression>rootWorkEffortId != null &amp;&amp; workEffortTypeEnumId == 'WetTask'</expression></condition>

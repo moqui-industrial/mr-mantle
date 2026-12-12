@@ -56,6 +56,21 @@ function organizationLimit() {
     return filterSets.has("MANTLE_ACTIVE_ORG") ? filterOrgIds : null
 }
 
+// The organizations a find of entityName is held to now by the user's organization filters, for the trusted filter of an index
+// search that stands in for that find (a party or product lookup); null for none. What a filter reads (its filterMap) says so,
+// not the id of its set, which an app names itself (Marble's MARBLE_USER_ORG), and every filter is looked at, as the sets come
+// in no order (SEC-DAT-86, SET-UI-015). filterOrgIds not set is no organization, never every one. A filter of the active
+// organization counts only with one chosen: with none an administrator's search has no limit, as their finds have none
+// (organizationLimit above answers their own organizations there).
+function findOrganizations(entityName) {
+    const maps = Array.from(ec.artifactExecution.getFindFiltersForUser(entityName) || []).map(filter =>
+        String(filter.filterMap ?? "")
+    )
+    if (maps.some(map => /\bfilterOrgIds\b/.test(map))) return Array.from(ec.user.context.filterOrgIds || [])
+    const activeOrgId = ec.user.context.activeOrgId
+    return activeOrgId && maps.some(map => /\bactiveOrgId\b/.test(map)) ? [activeOrgId] : null
+}
+
 // the clauses that show a type's records under the limit, any one of them; none leaves the type out. extraClauses: more
 // alternatives the caller has (the mailboxes the user reads, for a communication event)
 function scopeClauses(type, scope, orgIds, userPartyId, extraClauses = []) {
@@ -178,4 +193,15 @@ function hideClauses(type) {
     return []
 }
 
-;({scopes, scopeOf, organizationLimit, scopeClauses, privateClause, hitHidden, financeHidden, keepPage, hideClauses})
+;({
+    scopes,
+    scopeOf,
+    organizationLimit,
+    findOrganizations,
+    scopeClauses,
+    privateClause,
+    hitHidden,
+    financeHidden,
+    keepPage,
+    hideClauses
+})

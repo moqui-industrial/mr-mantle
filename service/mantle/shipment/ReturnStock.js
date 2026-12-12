@@ -621,7 +621,10 @@ function issueSupplierReturn(p) {
 // whose authorized quantity was issued goes to ReturnShipped, and the return when every item has
 // (checkUpdate#ReturnHeaderStatus). Settlement stays Accounting's settle#Return.
 function shipSupplierReturn(p) {
-    const begun = posting.begin(p, "SupplierReturnShip", "SHIPMENT_SHIP", ["shipmentId", "trackingCode"])
+    // Keep the original request fingerprint for callers that leave the ship date unspecified.
+    const requestFields = ["shipmentId", "trackingCode"]
+    if (p.actualStartDate) requestFields.push("actualStartDate")
+    const begun = posting.begin(p, "SupplierReturnShip", "SHIPMENT_SHIP", requestFields)
     if (begun.previous) return begun.previous
     const userScope = posting.scope()
     const {shipment, facility} = supplierShipment(userScope, p.shipmentId, [
@@ -647,7 +650,7 @@ function shipSupplierReturn(p) {
         )
     if (shipment.statusId !== "ShipPacked")
         call("mantle.shipment.ShipmentServices.pack#Shipment", {shipmentId: shipment.shipmentId})
-    call("mantle.shipment.ShipmentServices.ship#Shipment", {shipmentId: shipment.shipmentId})
+    call("mantle.shipment.ShipmentServices.ship#Shipment", {shipmentId: shipment.shipmentId, actualStartDate: p.actualStartDate})
     if (!blank(p.trackingCode))
         for (const row of rows("mantle.shipment.ShipmentPackageRouteSeg", {shipmentId: shipment.shipmentId}))
             call("update#mantle.shipment.ShipmentPackageRouteSeg", {

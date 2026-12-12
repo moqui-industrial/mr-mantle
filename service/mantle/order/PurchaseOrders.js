@@ -162,12 +162,21 @@ function requireDraft(po) {
 }
 
 // ===== the buyer's verbs =====
-// create#PurchaseOrder: a draft order of the organization from the supplier, with one purchase part.
+// create#PurchaseOrder: a draft order of the organization from the supplier, with one purchase part. With an operation key, a
+// repeat of the same request by the same user answers the first order and makes none.
 function create(p) {
     requirePermission("PURCHASE_ORDER_EDIT")
     const organizationPartyId = text(p.organizationPartyId)
     requireOrganization(organizationPartyId)
     const supplierPartyId = text(p.vendorPartyId)
+    const request = {
+        supplierPartyId,
+        orderName: text(p.orderName),
+        currencyUomId: text(p.currencyUomId),
+        facilityId: text(p.facilityId)
+    }
+    const operation = blank(p.operationKey) ? null : lib.operation(p, "PurchaseOrderCreate", organizationPartyId, request)
+    if (operation?.old) return lib.previous(operation)
     supplierOf(organizationPartyId, supplierPartyId)
     const checked = supplierCheck(organizationPartyId, supplierPartyId)
     const buying = policy.effective(organizationPartyId).policy
@@ -190,12 +199,14 @@ function create(p) {
         tradeTermEnumId: text(p.tradeTermEnumId) || profile?.tradeTermEnumId || null,
         statusId: "OrderOpen"
     })
-    return {
+    const result = {
         orderId: created.orderId,
         orderPartSeqId: created.orderPartSeqId,
         supplierResult: checked.result,
         supplierMessage: checked.message
     }
+    if (operation) lib.complete(operation, ORDER, created.orderId, result)
+    return Object.assign(result, {alreadyApplied: false})
 }
 // update#PurchaseOrder: a draft's name and receiving facility.
 function update(p) {

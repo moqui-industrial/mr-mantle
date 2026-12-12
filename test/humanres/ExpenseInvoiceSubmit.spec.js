@@ -266,6 +266,12 @@ feature(
                 })
             )
             const otherLine = as("Dale", () => errorOf(STORE_LINE, {invoiceId, invoiceItemSeqId: seq, amount: 1}))
+            // a line's day by the user's calendar: today is taken, tomorrow's midnight, under a day away, is not
+            const dayText = offset => ec.l10n.format(new Date(Number(ec.user.nowTimestamp) + offset * 86400000), "yyyy-MM-dd")
+            const onDay = offset =>
+                as("Cora", () => errorOf(STORE_LINE, {invoiceId, invoiceItemSeqId: seq, itemDate: dayText(offset)}))
+            const tomorrow = onDay(1)
+            const today = onDay(0)
             // a receipt is a claim line's: a contractor's draft is refused one
             const draft = call("mantle.account.InvoiceServices.create#ProjectExpenseInvoice", {
                 fromPartyId: parties.Cora,
@@ -279,8 +285,14 @@ feature(
                     receiptFile: {fileName: "r.pdf", size: 20}
                 })
             )
+            const contractorTomorrow = as("Cora", () =>
+                errorOf(STORE_LINE, {invoiceId: draft, description: "Fare", amount: 5, itemDate: dayText(1)})
+            )
             const invoice = ec.entity.find("mantle.account.invoice.Invoice").condition("invoiceId", invoiceId).one()
             return {
+                tomorrow,
+                today,
+                contractorTomorrow,
                 stale,
                 described,
                 otherDescribed,
@@ -295,6 +307,9 @@ feature(
             }
         },
         then({
+            tomorrow,
+            today,
+            contractorTomorrow,
             stale,
             described,
             otherDescribed,
@@ -318,6 +333,8 @@ feature(
             page.includes("RECEIPT_INVALID")
             otherLine.includes("RECORD_UNAVAILABLE")
             contractorReceipt.includes("RECEIPT_CLAIM_ONLY")
+            tomorrow.includes("DATE_FUTURE") && contractorTomorrow.includes("DATE_FUTURE")
+            today == null
         }
     }
 )

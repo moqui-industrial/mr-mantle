@@ -196,7 +196,10 @@ feature("a quote from the template is priced as of its own date; the fixed line 
                 price: "120"
             })
         })
-        const created = as(f.users.rep, Q + "create#Quote", {customerPartyId: f.accounts.a, templateOrderId: t.first})
+        // sent twice with one operation key: one copy
+        const request = {customerPartyId: f.accounts.a, templateOrderId: t.first, operationKey: t.first + "-copy"}
+        const created = as(f.users.rep, Q + "create#Quote", request)
+        const repeated = as(f.users.rep, Q + "create#Quote", request)
         t.quote = created.orderId
         const header = one("mantle.order.OrderHeader", {orderId: t.quote})
         const quotePart = part(t.quote)
@@ -213,6 +216,7 @@ feature("a quote from the template is priced as of its own date; the fixed line 
         }).refused
         return {
             created,
+            repeated,
             header,
             days: Math.round((Number(quotePart.validThruDate) - Number(quotePart.validFromDate)) / 86400000),
             ownerPartyId: owner?.partyId,
@@ -228,6 +232,7 @@ feature("a quote from the template is priced as of its own date; the fixed line 
     },
     then(r) {
         r.created.refused == "" && r.created.warnings.length == 0
+        r.repeated.refused == "" && r.repeated.alreadyApplied == true && r.repeated.orderId == r.created.orderId
         r.header.orderPurposeEnumId == "OrpSalesQuote" && r.header.parentOrderId == t.first && r.header.statusId == "OrderOpen"
         r.header.orderName == "Standard install" && r.header.templateDescription == null
         r.days == 14

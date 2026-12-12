@@ -486,3 +486,34 @@ feature("an accepted net-terms quote under the seller's option is approved throu
         claimLeft == false
     }
 })
+
+// a form sent twice (mr-marble SHL-UI-004): the operation key of create#SalesOrder
+feature("a direct order's create repeated with its operation key answers the first order; another request under it is refused", {
+    when() {
+        const create = values =>
+            as(
+                users.seller,
+                orders + "create#SalesOrder",
+                Object.assign({organizationPartyId: f.orgB, customerPartyId: f.accounts.b, orderName: "SOA repeated"}, values)
+            )
+        const made = () => system(() => ec.entity.find("mantle.order.OrderHeader").condition("orderName", "SOA repeated").count())
+        const operationKey = key("create")
+        const shipBeforeDate = "2030-01-31 00:00:00"
+        // a refused create leaves its key free
+        const failed = create({operationKey, shipBeforeDate, currencyUomId: "OTH_ea"})
+        const first = create({operationKey, shipBeforeDate})
+        const again = create({operationKey, shipBeforeDate})
+        const madeOnce = made()
+        const changed = create({operationKey, shipBeforeDate: "2030-02-28 00:00:00"})
+        const noKey = [create({}), create({})]
+        return {failed, first, again, madeOnce, changed, noKey, madeAll: made()}
+    },
+    then({failed, first, again, madeOnce, changed, noKey, madeAll}) {
+        failed.refused.includes("CURRENCY_INVALID")
+        first.refused == "" && first.alreadyApplied == false
+        again.refused == "" && again.alreadyApplied == true && madeOnce == 1
+        again.orderId == first.orderId && again.orderPartSeqId == "01" && again.orderRevision == first.orderRevision
+        changed.refused.includes("OPERATION_KEY_CONFLICT")
+        noKey.every(order => order.refused == "" && order.alreadyApplied == false) && madeAll == 3
+    }
+})
