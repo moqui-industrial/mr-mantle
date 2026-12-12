@@ -154,7 +154,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="componentName" type="text-medium"><description>From component.xml</description></field>
         <field name="componentVersion" type="text-short"/>
         <field name="componentDependsOn" type="text-long"><description>Names, comma separated</description></field>
-        <field name="componentCommitId" type="text-short"><description>The commit it was read at</description></field>
+        <field name="componentCommitId" type="text-medium"><description>The commit it was read at</description></field>
         <field name="hiddenAt" type="date-time"><description>Set: Not Found to everyone but its Owners and the site's staff</description></field>
         <field name="hiddenByPartyId" type="id"/>
         <field name="hideReason" type="text-long"/>
@@ -259,7 +259,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="authorPartyId" type="id"/>
         <field name="agreementStateEnumId" type="id"><description>SmithyAgreementState</description></field>
         <field name="agreementDetail" type="text-long"><description>JSON: who is missing what</description></field>
-        <field name="agreementCommitId" type="text-short"><description>The head it was computed for; while it is not the merge
+        <field name="agreementCommitId" type="text-medium"><description>The head it was computed for; while it is not the merge
             request's head the result is not that head's, and reads as unsigned</description></field>
         <field name="agreementCheckedAt" type="date-time"><description>When recheckAgreement last ran: once a minute</description></field>
         <field name="botOperatorPartyId" type="id"><description>The operator who declared</description></field>
@@ -286,7 +286,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="login" type="text-medium" is-pk="true"><description>Lower case</description></field>
         <field name="siteId" type="id"/>
         <field name="lineText" type="text-medium"/>
-        <field name="commitId" type="text-short"><description>The commit that added the line; empty when none was found</description></field>
+        <field name="commitId" type="text-medium"><description>The commit that added the line; empty when none was found</description></field>
         <field name="authorPartyId" type="id"><description>That commit's author, when an account</description></field>
         <field name="authorEmail" type="text-medium"><description>The address that commit's author gave, lower case: the row counts
             only while it is still a confirmed address of authorPartyId</description></field>
@@ -469,7 +469,7 @@ along with this software (see the LICENSE.md file). If not, see
             without waiting; a new head waits again until its author has had a merge request merged here by another
             account (SmithyPipelines.js).</description>
         <field name="mergeRequestId" type="id" is-pk="true"/>
-        <field name="commitId" type="text-short" is-pk="true"/>
+        <field name="commitId" type="text-medium" is-pk="true"/>
         <field name="pusherUserId" type="id" is-pk="true"><description>The account of the first push that brought the
             head (moqui.resource.GitCommitPush), _NA_ when none is recorded</description></field>
         <field name="repositoryId" type="id"/>

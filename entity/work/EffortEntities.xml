@@ -1228,7 +1228,7 @@ along with this software (see the LICENSE.md file). If not, see
             commit, so a list of them reads no git objects.</description>
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="repositoryId" type="id" is-pk="true"/>
-        <field name="commitId" type="text-short" is-pk="true"/>
+        <field name="commitId" type="text-medium" is-pk="true"/>
         <field name="summary" type="text-medium"/>
         <field name="authorName" type="text-medium"/>
         <field name="authorEmail" type="text-medium"/>
@@ -1286,7 +1286,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="repositoryId" type="id" is-pk="true"/>
         <field name="refName" type="text-medium" is-pk="true"><description>refs/heads/... or refs/tags/...</description></field>
         <field name="refType" type="text-short"><description>branch or tag</description></field>
-        <field name="objectId" type="text-short"><description>The commit it named when linked</description></field>
+        <field name="objectId" type="text-medium"><description>The commit it named when linked</description></field>
         <field name="linkSourceEnumId" type="id"/>
         <field name="linkedByUserId" type="id"/>
         <field name="linkedDate" type="date-time"/>
