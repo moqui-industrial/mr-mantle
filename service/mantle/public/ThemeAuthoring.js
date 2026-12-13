@@ -1184,7 +1184,7 @@ function previewView(preview, site, mount, store, files) {
         searchUrl: base + "/Search",
         categoriesUrl: base + "/Categories"
     }
-    const locale = String(preview.locale || store.defaultLocale || site.locale || "en").replace(/_/g, "-")
+    const locale = String(preview.locale || store.defaultLocale || site.locale || ec.user.defaultLocale).replace(/_/g, "-")
     let raw = null
     let template = null
     if (site.state === "published" && view.pages[kind] && !["cart", "checkout"].includes(kind)) {
@@ -1226,7 +1226,7 @@ function previewView(preview, site, mount, store, files) {
         navigation = []
     }
     const full = Object.assign({}, raw, {
-        site: {displayName: site.name || site.siteId, locale: String(site.locale || "en").replace(/_/g, "-")},
+        site: {displayName: site.name || site.siteId, locale: String(site.locale || ec.user.defaultLocale).replace(/_/g, "-")},
         shop,
         locale,
         page: Object.assign({kind, canonicalUrl: base + "/"}, raw.page || {}, {kind}),
