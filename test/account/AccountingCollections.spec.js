@@ -430,3 +430,35 @@ feature("a notice left sending is settled by AR as failed or sent with a note; a
         run.statusId == "DrnSent"
     }
 })
+
+feature("a reminder from an organization with no billing email is not sent, and says why", {
+    when() {
+        const fourth = prefix + "_NOSENDER"
+        customer(fourth, "ap@fourth.example")
+        overdue(fourth, "70", 6)
+        // the organization's billing email, which a reminder is sent from, ended for this run
+        login("john.doe")
+        const billing = rows("mantle.party.contact.PartyContactMech", {partyId: f.org, contactMechPurposeId: "EmailBilling"})
+            .filter(row => !row.thruDate)
+        for (const row of billing)
+            svc("update#mantle.party.contact.PartyContactMech", {...row, thruDate: ec.user.nowTimestamp})
+        let sent, notice
+        try {
+            login(f.users.ar)
+            const preview = collections("preview#Dunning", {organizationPartyId: f.org})
+            capture.clear()
+            sent = collections("send#Dunning", {dunningRunId: preview.dunningRunId, operationKey: "dunning-no-sender"})
+            notice = rows("mantle.account.invoice.DunningNotice", {dunningRunId: preview.dunningRunId, customerPartyId: fourth})[0]
+        } finally {
+            login("john.doe")
+            for (const row of billing) svc("update#mantle.party.contact.PartyContactMech", {...row, thruDate: null})
+        }
+        return {sent, notice, count: capture.count(), billing: billing.length}
+    },
+    then({sent, notice, count, billing}) {
+        billing > 0
+        sent.results.some(row => row.reasonCode == "SENDER_REQUIRED")
+        notice.statusId == "DntFailed" && notice.errorMessage.startsWith("SENDER_REQUIRED")
+        count == 0
+    }
+})

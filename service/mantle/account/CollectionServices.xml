@@ -384,7 +384,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="prepare" noun="DunningNotice" allow-remote="false">
         <description>One sending notice of a run made ready (send#Dunning calls it, each in its own transaction): its
             invoices read again (a paid one is left out; none left leaves the notice out), its recipients checked (none
-            or an invalid one leaves it failed) and its email rendered. Sends nothing: prepared has ready, and when
+            or an invalid one leaves it failed), its sender checked (an organization with no billing email to send from
+            leaves it failed, SENDER_REQUIRED) and its email rendered. Sends nothing: prepared has ready, and when
             ready the email's parameters, overdueAmount and invoiceIds. Checks no permission: send#Dunning has.</description>
         <in-parameters>
             <parameter name="dunningRunId" required="true"/>
