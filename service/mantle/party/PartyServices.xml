@@ -1702,6 +1702,9 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.party.PartyServices.validate#PartySetting" in-map="context"/>
             <service-call name="store#mantle.party.PartySetting" in-map="context"/>
+            <!-- a zone setting changes the zones found in this run (TimeZones.js) -->
+            <if condition="partySettingTypeId.endsWith('TimeZone')">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/party/TimeZones.js').forget()</script></if>
         </actions>
     </service>
     <service verb="store" noun="PartyRelationshipSetting">
@@ -1733,6 +1736,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="!new RegExp('^(?:' + partySettingType.validRegexp + ')$').test(settingValue)">
                     <return error="true" message="Value ${settingValue} is not valid"/></if>
             </else-if></if>
+            <!-- a time zone setting (OrganizationTimeZone, InsightsDisplayTimeZone) names a zone the server knows -->
+            <if condition="partySettingTypeId.endsWith('TimeZone')
+                    &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/party/TimeZones.js').isZone(settingValue)">
+                <return error="true" message="VALUE_INVALID: ${settingValue} is not a time zone"/></if>
             <!-- a party's default shipping gateway makes it one the party's shipments offer and counts the party among the
                 gateway's users: only a gateway whose every use the user's organizations hold, or any for a system administrator
                 (Shipping.js gatewayManaged; SEC-BAP-101), whoever writes it -->

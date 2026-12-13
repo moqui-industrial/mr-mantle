@@ -24,6 +24,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const time = ec.resource.script("component://mr-mantle/service/mantle/work/BusinessTime.js")
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const cases = () => ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")
 const maintenanceWork = () => ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceWork.js")
 const confirmations = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderConfirmations.js")
@@ -76,10 +77,9 @@ const nowMs = () => Number(ms(ec.user.nowTimestamp))
 const stamp = millis => (millis == null ? null : new Date(Number(millis)))
 // a day (yyyy-MM-dd) in a time zone (none: the user's)
 const dayText = (millis, zone) => (millis == null ? "" : time.dayIn(millis, zone || null))
-// The organization's time zone: its working-hours calendar's (BusinessTime.scheduleOf), else the user's. A warranty's dates
-// are its days: the ship day, and the end day the term after it.
-const zoneOf = organizationPartyId =>
-    organizationPartyId ? time.scheduleOf({partyId: organizationPartyId}).timeZone || null : null
+// The organization's time zone (TimeZones.js: its setting, else its working-hours calendar's, else the instance's default;
+// with no organization, the user's). A warranty's dates are its days: the ship day, and the end day the term after it.
+const zoneOf = organizationPartyId => (organizationPartyId ? zones.organizationZone(organizationPartyId) : null)
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
 const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : "")

@@ -31,7 +31,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="capacity" type="number-decimal"><description>How many people it holds. Not FacilityLocation.capacity, which is a bin.</description></field>
         <field name="capacityUomId" type="id"/>
         <field name="timeZone" type="text-short"><description>The facility's time zone (a zone id such as America/Chicago). A
-            facility with none takes its nearest ancestor's, and equipment its facility's (impl-maintenance P2, F16).</description></field>
+            facility with none takes its nearest ancestor's, and equipment its facility's (impl-maintenance P2, F16); for the days
+            and local times of its work the chain then ends at its owner organization's zone (service/mantle/party/TimeZones.js),
+            where maintenance assumes none.</description></field>
         <field name="openedDate" type="date-time"/>
         <field name="closedDate" type="date-time"/>
         <field name="description" type="text-medium"/>

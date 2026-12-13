@@ -25,9 +25,12 @@ const ROLLUP = "PrtOrgRollup"
 const membershipRelationships = ["PrtAgent", "PrtEmployee", "PrtMember", "PrtRepresentative"]
 const relationshipNames = {PrtEmployee: "Employee", PrtAgent: "Agent", PrtMember: "Member", PrtRepresentative: "Representative"}
 // the setting types this module validates beyond their type: the value must name a record of the organization
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const recordDefaults = {
     OrgInvoiceProductStoreId: partyId => value =>
-        !!one("mantle.product.store.ProductStore", {productStoreId: value, organizationPartyId: partyId})
+        !!one("mantle.product.store.ProductStore", {productStoreId: value, organizationPartyId: partyId}),
+    // the organization's time zone (TimeZones.js), chosen from the zones the server knows
+    OrganizationTimeZone: () => value => zones.isZone(value)
 }
 const ms = lib.ms
 const nowMs = () => ms(ec.user.nowTimestamp)
@@ -341,6 +344,7 @@ function organizationDefaults(partyId) {
                 settingValue: value ?? type?.defaultValue ?? null,
                 source: value != null ? "organization" : type?.defaultValue != null ? "default" : "none",
                 enumTypeId: type?.enumTypeId || null,
+                zone: partySettingTypeId === zones.SETTING_TYPE,
                 editable: !!(type?.enumTypeId || type?.validRegexp || recordDefaults[partySettingTypeId]),
                 revision: stamp(setting)
             }
@@ -364,11 +368,17 @@ function storeOrganizationDefault(p) {
     const settingValue = text(p.settingValue)
     if (!settingValue) {
         find("mantle.party.PartySetting").condition({partyId, partySettingTypeId}).deleteAll()
+        zones.forget()
         return {applied: true, revision: ""}
     }
     const validator = recordDefaults[partySettingTypeId]
     if (validator && !validator(partyId)(settingValue))
-        return refused("VALUE_INVALID", settingValue + " is not one of " + organizationName(partyId) + "'s records")
+        return refused(
+            "VALUE_INVALID",
+            registered.zone
+                ? settingValue + " is not a time zone"
+                : settingValue + " is not one of " + organizationName(partyId) + "'s records"
+        )
     call("mantle.party.PartyServices.store#PartySetting", {partyId, partySettingTypeId, settingValue})
     return {applied: true, revision: stamp(one("mantle.party.PartySetting", {partyId, partySettingTypeId}))}
 }

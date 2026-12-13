@@ -5,7 +5,7 @@
 // owned by the organization (WorkEffort.ownerPartyId, the day in allDayStart), as get#NextBusinessDay reads them; a
 // WepHoliday event in the schedule's own calendar counts for that calendar too. Holiday categories (workEffortCategoryIds)
 // are not read. A schedule with no working hours works around the clock, and says so (configured false). Every interval is
-// epoch millis [from, thru); a holiday's day starts in the schedule's zone (Calendar.timeZone, else the user's), and a
+// epoch millis [from, thru); a holiday's day starts in the schedule's zone (Calendar.timeZone, else scheduleOf's), and a
 // recurring series expands in its recurrence's zone. The module keeps no state between calls: a caller makes a context
 // (forCall) for its caches.
 //
@@ -15,6 +15,7 @@
 // the hours of a past day stay as they were; a change with no date replaces the series in effect.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {find, one, rows, ms, denied} = lib
 
 const WORK = "mantle.work.effort.WorkEffort"
@@ -183,25 +184,24 @@ function calendarOf(ctx, schedule, fromMs, thruMs) {
 
 // The schedule calendar of a party (a team's working hours): its resource calendar of working hours, the first made.
 function scheduleCalendarId(partyId) {
-    if (!partyId) return null
-    const calendar = Array.from(
-        find(CALENDAR, {ownerPartyId: partyId, calendarKindEnumId: "CalkResource"}).orderBy("createdDate").limit(1).list()
-    )[0]
-    return calendar?.calendarId || null
+    return zones.scheduleCalendarId(partyId)
 }
 // The schedule a business time is counted on: a calendar given, else the party's schedule calendar; its zone (the
-// calendar's, else the one given, else the user's); its organization for the holidays (the one given, else the calendar
-// owner's owner organization, else the owner).
+// calendar's, else the one given, else its organization's, TimeZones.js; the user's only with no organization); its
+// organization for the holidays (the one given, else the calendar owner's owner organization, else the owner).
 function scheduleOf(p) {
     const calendarId = p.calendarId || scheduleCalendarId(p.partyId) || null
     const calendar = calendarId ? one(CALENDAR, {calendarId}) : null
     const owner = calendar?.ownerPartyId ? one("mantle.party.Party", {partyId: calendar.ownerPartyId}) : null
     const ownerOrganization = owner?.ownerPartyId && owner.ownerPartyId !== "_NA_" ? owner.ownerPartyId : owner?.partyId
+    const organizationPartyId = p.organizationPartyId || ownerOrganization || null
+    const organizationZone =
+        organizationPartyId && zones.isOrganization(organizationPartyId) ? zones.organizationZone(organizationPartyId) : null
     return {
         key: calendarId || "_NA_",
         calendarId: calendar ? calendarId : null,
-        timeZone: calendar?.timeZone || p.timeZone || ec.user.timeZone || null,
-        organizationPartyId: p.organizationPartyId || ownerOrganization || null
+        timeZone: calendar?.timeZone || p.timeZone || organizationZone || ec.user.timeZone || null,
+        organizationPartyId
     }
 }
 // The instant a schedule's working time of the given minutes after startMs ends (the clock starts at the first working
