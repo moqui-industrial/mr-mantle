@@ -725,6 +725,43 @@ feature(
     }
 )
 
+// The text of a receipt is kept by its file's content: a file with no text, then a new version of it at the same location
+// that has some (as RecordFiles' upload#RecordFileVersion writes one), is read again
+feature("a receipt replaced in place is read from its new file", {
+    when() {
+        const made = newClaim(state.uAna, state.ana)
+        const added = line(state.uAna, made.invoiceId, "30", {receiptFile: uploadedFile("taxi.txt", " \n")})
+        const key = {invoiceId: made.invoiceId, invoiceItemSeqId: added.invoiceItemSeqId}
+        const {receiptContentId} = ec.entity.find("mantle.humanres.expense.ExpenseClaimItem").condition(key).disableAuthz().one()
+        const {contentLocation} = ec.entity
+            .find("mantle.account.invoice.InvoiceContent")
+            .condition({invoiceContentId: receiptContentId})
+            .disableAuthz()
+            .one()
+        // as the claim's Read receipt transition does, in the caller's transaction: the service makes none of its own
+        const read = () => {
+            login(state.uAna)
+            ec.artifactExecution.disableAuthz()
+            try {
+                return ec.transaction.runRequireNew(null, "Read receipt", () => call(E + "read#Receipt", key))
+            } finally {
+                login("john.doe")
+                ec.artifactExecution.disableAuthz()
+            }
+        }
+        const empty = read()
+        ec.resource.getLocationReference(contentLocation).putText("Yellow Cab, 2026-03-03, total 30.00 USD")
+        const replaced = read()
+        return {added, empty, replaced}
+    },
+    then({added, empty, replaced}) {
+        added.error == ""
+        empty.message.includes("has no text to read")
+        !!replaced.message
+        !replaced.message.includes("has no text to read")
+    }
+})
+
 // SEC-BOS-119: who entered a claim's amounts for the employee (Bob's manager, given HR's expense permission here) does not
 // decide it; a claim Bob made himself the same manager decides
 feature("the HR officer who made an employee's claim and its lines does not decide it; a claim the employee made, they do", {

@@ -507,7 +507,9 @@ function readReceipt(p) {
         const content = extension?.receiptContentId ? one(CONTENT, {invoiceContentId: extension.receiptContentId}) : null
         if (content?.contentLocation)
             try {
-                receiptText = text(ec.resource.extractText(content.contentLocation, "receipt-" + content.invoiceContentId, 8000))
+                // the text is kept by the file's content, as a receipt can be replaced at the same location
+                const contentHash = ec.resource.digest(content.contentLocation, "sha256")
+                receiptText = text(ec.resource.extractText(content.contentLocation, "receipt-" + contentHash, 8000))
             } catch (error) {
                 ec.logger.warn(
                     "Receipt " + content.invoiceContentId + " of claim " + claim.invoiceId + " has no text: " + error.message
