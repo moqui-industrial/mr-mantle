@@ -70,34 +70,39 @@ Grant of Patent License.
             <service-call name="mantle.account.InvoiceServices.create#Invoice" out-map="invResult" in-map="{
                 fromPartyId: 'IT_ADM',
                 toPartyId: organizationPartyId,
-                invoiceTypeEnumId: 'InvoiceSales',
+                invoiceTypeEnumId: 'InvoiceCustoms',
                 invoiceDate: declarationDate,
                 currencyUomId: 'EUR',
                 referenceNumber: 'Customs Accounting Summary MRN ' + mrn,
                 description: 'EUCDM ' + declarationTypeEnumId + ' goods import - MRN: ' + mrn + ' (Customs office ' + (customsOfficeId || 'ADM') + ')',
-                statusId: 'InvoiceApproved'
+                statusId: 'InvoiceReceived'
             }"/>
             <set field="vatRegisterInvoiceId" from="invResult.invoiceId"/>
 
             <!-- Add Import VAT Item (deductible art. 19) -->
+            <set field="calcTaxPct" from="customsTaxableValue &amp;&amp; toDecimal(customsTaxableValue).compare(0) &gt; 0 ? toDecimal(importVatAmount).multiply(100).divide(toDecimal(customsTaxableValue), 2, 'HALF_UP') : 22.0"/>
             <service-call name="mantle.account.InvoiceServices.create#InvoiceItem" in-map="{
                 invoiceId: vatRegisterInvoiceId,
-                itemTypeEnumId: 'ItemTax',
-                description: 'Customs Import VAT (Code 421) - Taxable base ' + customsTaxableValue + ' EUR',
+                itemTypeEnumId: 'ItemVatTaxTotal',
+                description: 'Customs Import VAT (Code 421) - Taxable base ' + toDecimal(customsTaxableValue).toNumber() + ' EUR',
                 quantity: 1,
                 amount: importVatAmount,
                 taxableAmount: customsTaxableValue,
-                taxPercentage: 22.0,
+                taxPercentage: calcTaxPct,
                 taxAuthorityId: 'IT_ADM',
                 taxAuthorityRateId: 'IT_VAT_22'
             }"/>
 
-            <!-- Update protocol fields on invoice and link on declaration -->
+            <!-- Update protocol fields on invoice and approve to trigger GL posting -->
             <service-call name="mantle.account.InvoiceServices.update#Invoice" in-map="{
                 invoiceId: vatRegisterInvoiceId,
                 vatProtocolNum: vatProtocolNum,
                 vatProtocolDate: declarationDate,
                 vatRegisterSeries: vatRegisterSeries
+            }"/>
+            <service-call name="update#mantle.account.invoice.Invoice" in-map="{
+                invoiceId: vatRegisterInvoiceId,
+                statusId: 'InvoiceApproved'
             }"/>
 
             <service-call name="update#mantle.shipment.customs.CustomsDeclaration" in-map="{

@@ -111,6 +111,64 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="invoiceTotal" from="toDecimal(0)"/>
             <set field="nonDeductibleTaxTotal" from="toDecimal(0)"/>
+            <set field="vatTaxTotal" from="toDecimal(0)"/>
+            <set field="salesVatTotal" from="toDecimal(0)"/>
+            <set field="revChgVatTotal" from="toDecimal(0)"/>
+            <set field="vatBuckets" from="[]"/>
+            <entity-find entity-name="mantle.account.invoice.InvoiceTerm" list="invoiceTermList">
+                <econdition field-name="invoiceId"/></entity-find>
+            <script><![CDATA[
+                const revChgTermTypes = ['TtRevChgInternal', 'TtIntegrationForPurchaseServicesAbroad', 'TtIntegrationForPurchaseIntraUE', 'TtIntegrationForPurchaseArt17'];
+                let isSplitPayment = false;
+                let isReverseCharge = false;
+                let revChgRatePct = null;
+                let splitVatGlAccountId = null;
+                for (const t of (invoiceTermList || [])) {
+                    let tType = t.termTypeEnumId;
+                    let tVal = t.termNumber;
+                    if (!tType && t.settlementTermId) {
+                        const st = ec.entity.find("mantle.account.invoice.SettlementTerm").condition("settlementTermId", t.settlementTermId).useCache(true).one();
+                        if (st) {
+                            tType = st.termTypeEnumId;
+                            if (tVal == null) tVal = st.termValue;
+                        }
+                    }
+                    if (tType === 'TtVatSplitPayment') isSplitPayment = true;
+                    if (revChgTermTypes.includes(tType)) {
+                        isReverseCharge = true;
+                        if (tVal != null) revChgRatePct = toDecimal(tVal);
+                    }
+                }
+                context.isSplitPayment = isSplitPayment;
+                context.isReverseCharge = isReverseCharge;
+                context.revChgRatePct = revChgRatePct;
+                context.splitVatGlAccountId = splitVatGlAccountId;
+            ]]></script>
+            <iterate list="invoiceItemList" entry="invItem">
+                <if condition="invItem.isAdjustment == 'Y'"><continue/></if>
+                <entity-find-one entity-name="moqui.basic.Enumeration" value-field="invItemTypeEnum" cache="true">
+                    <field-map field-name="enumId" from="invItem.itemTypeEnumId"/></entity-find-one>
+                <if condition="invItem.itemTypeEnumId == 'ItemVatTax' || invItemTypeEnum?.parentEnumId == 'ItemVatTax'">
+                    <set field="lineVat" from="toDecimal(invItem.quantity ?? 1).multiply(invItem.amount ?? 0).setScale(2, 'HALF_UP')"/>
+                    <if condition="fromPartyAcctgPreference != null"><set field="salesVatTotal" from="salesVatTotal.add(lineVat)"/></if>
+                    <if condition="toPartyAcctgPreference != null">
+                        <set field="vatTaxTotal" from="vatTaxTotal.add(lineVat)"/>
+                        <script><![CDATA[
+                            const bKey = (invItem.taxAuthorityId || '') + '|' + (invItem.overrideGlAccountId || '') + '|' + (invItem.itemTypeEnumId || 'ItemVatTax');
+                            let bucket = vatBuckets.find(b => b.key === bKey);
+                            if (!bucket) {
+                                bucket = { key: bKey, taxAuthorityId: invItem.taxAuthorityId, overrideGlAccountId: invItem.overrideGlAccountId,
+                                    itemTypeEnumId: invItem.itemTypeEnumId || 'ItemVatTax', amount: toDecimal(0) };
+                                vatBuckets.push(bucket);
+                            }
+                            bucket.amount = bucket.amount.add(lineVat);
+                        ]]></script>
+                    </if>
+                </if>
+                <if condition="invItem.itemTypeEnumId != null &amp;&amp; invItem.itemTypeEnumId.startsWith('ItemVatTaxRevChg')">
+                    <set field="isReverseCharge" from="true"/>
+                </if>
+            </iterate>
             <iterate list="invoiceItemList" entry="invoiceItem">
                 <!-- skip adjustment items, handle later -->
                 <if condition="invoiceItem.isAdjustment == 'Y'"><continue/></if>
@@ -281,19 +339,28 @@ along with this software (see the LICENSE.md file). If not, see
                         <field-map field-name="enumId" from="invoiceItem.itemTypeEnumId"/></entity-find-one>
                     <set field="isVatItem" from="invoiceItem.itemTypeEnumId == 'ItemVatTax' || itemTypeEnum?.parentEnumId == 'ItemVatTax'"/>
                     <if condition="!isVatItem">
-                        <!-- calculate non-deductible VAT on purchase item (asset or expense) -->
+                        <!-- calculate reverse charge integrated VAT when applicable (and no explicit VAT lines exist) -->
+                        <set field="effectiveTaxPct" from="invoiceItem.taxPercentage"/>
+                        <if condition="isReverseCharge &amp;&amp; vatTaxTotal.isZero()">
+                            <if condition="effectiveTaxPct == null"><set field="effectiveTaxPct" from="revChgRatePct ?? toDecimal(22)"/></if>
+                            <set field="lineRcVat" from="itemTotal.multiply(toDecimal(effectiveTaxPct)).divide(100, 2, 'HALF_UP')"/>
+                            <set field="revChgVatTotal" from="revChgVatTotal.add(lineRcVat)"/>
+                        </if>
+                        <!-- calculate non-deductible VAT on purchase item when invoice has VAT or reverse charge -->
                         <set field="nonDeductibleAmount" from="null"/>
-                        <if condition="invoiceItem.nonDeductibleAmount != null">
-                            <set field="nonDeductibleAmount" from="toDecimal(invoiceItem.nonDeductibleAmount)"/>
-                        <else-if condition="invoiceItem.nonDeductiblePercentage != null || invoiceItem.taxAuthorityRateId || invoiceItem.productId">
-                            <service-call name="mantle.other.TaxServices.calculate#NonDeductibleTax"
-                                    in-map="{productId:invoiceItem.productId, itemTotal:itemTotal,
-                                        taxPercentage:invoiceItem.taxPercentage,
-                                        nonDeductiblePercentage:invoiceItem.nonDeductiblePercentage,
-                                        taxAuthorityRateId:invoiceItem.taxAuthorityRateId}"
-                                    out-map="nonDeductibleOut"/>
-                            <set field="nonDeductibleAmount" from="nonDeductibleOut?.nonDeductibleTaxAmount"/>
-                        </else-if></if>
+                        <if condition="!vatTaxTotal.isZero() || (isReverseCharge &amp;&amp; vatTaxTotal.isZero())">
+                            <if condition="invoiceItem.nonDeductibleAmount != null">
+                                <set field="nonDeductibleAmount" from="toDecimal(invoiceItem.nonDeductibleAmount)"/>
+                            <else-if condition="invoiceItem.nonDeductiblePercentage != null || invoiceItem.taxAuthorityRateId || invoiceItem.productId">
+                                <service-call name="mantle.other.TaxServices.calculate#NonDeductibleTax"
+                                        in-map="{productId:invoiceItem.productId, itemTotal:itemTotal,
+                                            taxPercentage:effectiveTaxPct,
+                                            nonDeductiblePercentage:invoiceItem.nonDeductiblePercentage,
+                                            taxAuthorityRateId:invoiceItem.taxAuthorityRateId}"
+                                        out-map="nonDeductibleOut"/>
+                                <set field="nonDeductibleAmount" from="nonDeductibleOut?.nonDeductibleTaxAmount"/>
+                            </else-if></if>
+                        </if>
                         <if condition="nonDeductibleAmount != null &amp;&amp; !toDecimal(nonDeductibleAmount).isZero()">
                             <set field="itemTotal" from="itemTotal.add(nonDeductibleAmount)"/>
                             <set field="nonDeductibleTaxTotal" from="nonDeductibleTaxTotal.add(nonDeductibleAmount)"/>
@@ -327,51 +394,125 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
 
             <!-- entry for VAT Tax for purchase invoice (toPartyAcctgPreference) -->
-            <if condition="toPartyAcctgPreference != null">
-                <set field="vatTaxTotal" from="toDecimal(0)"/>
-                <iterate list="invoiceItemList" entry="invItem">
-                    <if condition="invItem.isAdjustment == 'Y'"><continue/></if>
-                    <entity-find-one entity-name="moqui.basic.Enumeration" value-field="invItemTypeEnum" cache="true">
-                        <field-map field-name="enumId" from="invItem.itemTypeEnumId"/></entity-find-one>
-                    <if condition="invItem.itemTypeEnumId == 'ItemVatTax' || invItemTypeEnum?.parentEnumId == 'ItemVatTax'">
-                        <set field="lineVat" from="toDecimal(invItem.quantity ?? 1).multiply(invItem.amount ?? 0).setScale(2, 'HALF_UP')"/>
-                        <set field="vatTaxTotal" from="vatTaxTotal.add(lineVat)"/>
-                    </if>
-                </iterate>
-                <if condition="!vatTaxTotal.isZero()">
-                    <set field="recoverableVat" from="vatTaxTotal.subtract(nonDeductibleTaxTotal)"/>
-                    <if condition="!recoverableVat.isZero()">
-                        <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceItemGlAccount"
-                                in-map="{acctgTransTypeEnumId:toAcctgTrans.acctgTransTypeEnumId,
-                                    organizationPartyId:toAcctgTrans.organizationPartyId,
-                                    otherPartyId:toAcctgTrans.otherPartyId, itemTypeEnumId:'ItemVatTax',
-                                    direction:'I'}"
-                                out-map="vatGlAccountOut" out-map-add-to-existing="false"/>
-                        <set field="vatGlAccountId" from="vatGlAccountOut?.glAccountId"/>
-                        <set field="vatGlAccountTypeEnumId" from="vatGlAccountOut?.glAccountTypeEnumId"/>
-                        <if condition="!vatGlAccountId"><set field="useErrorJournal" from="true"/></if>
-                        <service-call name="mantle.ledger.LedgerServices.create#AcctgTransEntry"
-                                in-map="{amount:recoverableVat, acctgTransId:toAcctgTrans.acctgTransId, acctgTrans:toAcctgTrans,
-                                    debitCreditFlag:'D', glAccountTypeEnumId:vatGlAccountTypeEnumId, glAccountId:vatGlAccountId}"/>
-                    </if>
+            <if condition="toPartyAcctgPreference != null &amp;&amp; !vatTaxTotal.isZero()">
+                <set field="recoverableVatTotal" from="vatTaxTotal.subtract(nonDeductibleTaxTotal)"/>
+                <if condition="!recoverableVatTotal.isZero()">
+                    <script><![CDATA[
+                        let remainingNonDed = toDecimal(nonDeductibleTaxTotal);
+                        for (let idx = 0; idx < vatBuckets.length; idx++) {
+                            const bucket = vatBuckets[idx];
+                            if (bucket.amount.isZero()) continue;
+                            let bucketNonDed = toDecimal(0);
+                            if (!remainingNonDed.isZero()) {
+                                if (idx === vatBuckets.length - 1) {
+                                    bucketNonDed = remainingNonDed;
+                                } else {
+                                    bucketNonDed = remainingNonDed.multiply(bucket.amount).divide(vatTaxTotal, 2, 'HALF_UP');
+                                    remainingNonDed = remainingNonDed.subtract(bucketNonDed);
+                                }
+                            }
+                            const bucketRecoverable = bucket.amount.subtract(bucketNonDed);
+                            if (bucketRecoverable.isZero()) continue;
+
+                            let vatGlAccountId = bucket.overrideGlAccountId;
+                            let vatGlAccountTypeEnumId = null;
+                            if (!vatGlAccountId) {
+                                const vatGlOut = ec.service.sync().name("mantle.ledger.InvoiceAutoPostServices.get#InvoiceItemGlAccount").parameters({
+                                    acctgTransTypeEnumId: toAcctgTrans.acctgTransTypeEnumId,
+                                    organizationPartyId: toAcctgTrans.organizationPartyId,
+                                    otherPartyId: toAcctgTrans.otherPartyId,
+                                    itemTypeEnumId: bucket.itemTypeEnumId,
+                                    taxAuthorityId: bucket.taxAuthorityId,
+                                    direction: 'I'
+                                }).call();
+                                vatGlAccountId = vatGlOut?.glAccountId;
+                                vatGlAccountTypeEnumId = vatGlOut?.glAccountTypeEnumId;
+                            } else {
+                                const glAcc = ec.entity.find("mantle.ledger.account.GlAccount").condition("glAccountId", vatGlAccountId).useCache(true).one();
+                                vatGlAccountTypeEnumId = glAcc?.glAccountTypeEnumId;
+                            }
+                            if (!vatGlAccountId) context.useErrorJournal = true;
+                            ec.service.sync().name("mantle.ledger.LedgerServices.create#AcctgTransEntry").parameters({
+                                amount: bucketRecoverable,
+                                acctgTransId: toAcctgTrans.acctgTransId,
+                                acctgTrans: toAcctgTrans,
+                                debitCreditFlag: 'D',
+                                glAccountTypeEnumId: vatGlAccountTypeEnumId,
+                                glAccountId: vatGlAccountId
+                            }).call();
+                        }
+                    ]]></script>
                 </if>
+            </if>
+
+            <!-- entry for Reverse Charge VAT integration on purchase invoice (TD16-TD19 / N6) -->
+            <if condition="toPartyAcctgPreference != null &amp;&amp; isReverseCharge &amp;&amp; vatTaxTotal.isZero() &amp;&amp; !revChgVatTotal.isZero()">
+                <set field="rcRecoverableVat" from="revChgVatTotal.subtract(nonDeductibleTaxTotal)"/>
+                <if condition="!rcRecoverableVat.isZero()">
+                    <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceItemGlAccount"
+                            in-map="{acctgTransTypeEnumId:toAcctgTrans.acctgTransTypeEnumId,
+                                organizationPartyId:toAcctgTrans.organizationPartyId,
+                                otherPartyId:toAcctgTrans.otherPartyId, itemTypeEnumId:'ItemVatTax', direction:'I'}"
+                            out-map="rcInGlOut" out-map-add-to-existing="false"/>
+                    <if condition="!rcInGlOut?.glAccountId"><set field="useErrorJournal" from="true"/></if>
+                    <service-call name="mantle.ledger.LedgerServices.create#AcctgTransEntry"
+                            in-map="{amount:rcRecoverableVat, acctgTransId:toAcctgTrans.acctgTransId, acctgTrans:toAcctgTrans,
+                                debitCreditFlag:'D', glAccountTypeEnumId:rcInGlOut?.glAccountTypeEnumId, glAccountId:rcInGlOut?.glAccountId,
+                                description:'Reverse Charge Input VAT integration'}"/>
+                </if>
+                <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceItemGlAccount"
+                        in-map="{acctgTransTypeEnumId:toAcctgTrans.acctgTransTypeEnumId,
+                            organizationPartyId:toAcctgTrans.organizationPartyId,
+                            otherPartyId:toAcctgTrans.otherPartyId, itemTypeEnumId:'ItemVatTax', direction:'O'}"
+                        out-map="rcOutGlOut" out-map-add-to-existing="false"/>
+                <if condition="!rcOutGlOut?.glAccountId"><set field="useErrorJournal" from="true"/></if>
+                <service-call name="mantle.ledger.LedgerServices.create#AcctgTransEntry"
+                        in-map="{amount:revChgVatTotal, acctgTransId:toAcctgTrans.acctgTransId, acctgTrans:toAcctgTrans,
+                            debitCreditFlag:'C', glAccountTypeEnumId:rcOutGlOut?.glAccountTypeEnumId, glAccountId:rcOutGlOut?.glAccountId,
+                            description:'Reverse Charge Output VAT integration'}"/>
             </if>
 
             <!-- ==== create balancing entry ==== -->
 
             <!-- balancing entry for from Party -->
             <if condition="fromPartyAcctgPreference">
+                <set field="fromBalancingAmount" from="isSplitPayment &amp;&amp; !salesVatTotal.isZero() ? invoiceTotal.subtract(salesVatTotal) : invoiceTotal"/>
+                <if condition="isSplitPayment &amp;&amp; !salesVatTotal.isZero()">
+                    <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceItemGlAccount"
+                            in-map="{acctgTransTypeEnumId:fromAcctgTrans.acctgTransTypeEnumId,
+                                organizationPartyId:fromAcctgTrans.organizationPartyId,
+                                otherPartyId:fromAcctgTrans.otherPartyId, itemTypeEnumId:'ItemVatTax', direction:'O'}"
+                            out-map="splitSalesGlOut" out-map-add-to-existing="false"/>
+                    <if condition="!splitSalesGlOut?.glAccountId"><set field="useErrorJournal" from="true"/></if>
+                    <service-call name="mantle.ledger.LedgerServices.create#AcctgTransEntry"
+                            in-map="{amount:salesVatTotal, acctgTransId:fromAcctgTrans.acctgTransId, acctgTrans:fromAcctgTrans,
+                                debitCreditFlag:'D', glAccountTypeEnumId:splitSalesGlOut?.glAccountTypeEnumId, glAccountId:splitSalesGlOut?.glAccountId,
+                                description:'Split Payment VAT ex art. 17-ter'}"/>
+                </if>
                 <if condition="!fromInvoiceTypeTransTypeOut.glAccountId"><set field="useErrorJournal" from="true"/></if>
                 <service-call name="mantle.ledger.LedgerServices.create#AcctgTransEntry"
-                        in-map="{amount:invoiceTotal, acctgTransId:fromAcctgTrans.acctgTransId, acctgTrans:fromAcctgTrans,
+                        in-map="{amount:fromBalancingAmount, acctgTransId:fromAcctgTrans.acctgTransId, acctgTrans:fromAcctgTrans,
                             debitCreditFlag:'D', glAccountTypeEnumId:fromInvoiceTypeTransTypeOut.glAccountTypeEnumId,
                             glAccountId:fromInvoiceTypeTransTypeOut.glAccountId}"/>
             </if>
             <!-- balancing entry for to Party -->
             <if condition="toPartyAcctgPreference">
+                <set field="toBalancingAmount" from="isSplitPayment &amp;&amp; !vatTaxTotal.isZero() ? invoiceTotal.subtract(vatTaxTotal) : invoiceTotal"/>
+                <if condition="isSplitPayment &amp;&amp; !vatTaxTotal.isZero()">
+                    <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceItemGlAccount"
+                            in-map="{acctgTransTypeEnumId:toAcctgTrans.acctgTransTypeEnumId,
+                                organizationPartyId:toAcctgTrans.organizationPartyId,
+                                otherPartyId:toAcctgTrans.otherPartyId, itemTypeEnumId:'ItemVatTax', direction:'O'}"
+                            out-map="splitPurGlOut" out-map-add-to-existing="false"/>
+                    <if condition="!splitPurGlOut?.glAccountId"><set field="useErrorJournal" from="true"/></if>
+                    <service-call name="mantle.ledger.LedgerServices.create#AcctgTransEntry"
+                            in-map="{amount:vatTaxTotal, acctgTransId:toAcctgTrans.acctgTransId, acctgTrans:toAcctgTrans,
+                                debitCreditFlag:'C', glAccountTypeEnumId:splitPurGlOut?.glAccountTypeEnumId, glAccountId:splitPurGlOut?.glAccountId,
+                                description:'Split Payment VAT payable to Treasury'}"/>
+                </if>
                 <if condition="!toInvoiceTypeTransTypeOut.glAccountId"><set field="useErrorJournal" from="true"/></if>
                 <service-call name="mantle.ledger.LedgerServices.create#AcctgTransEntry"
-                        in-map="{amount:invoiceTotal, acctgTransId:toAcctgTrans.acctgTransId, acctgTrans:toAcctgTrans,
+                        in-map="{amount:toBalancingAmount, acctgTransId:toAcctgTrans.acctgTransId, acctgTrans:toAcctgTrans,
                             debitCreditFlag:'C', glAccountTypeEnumId:toInvoiceTypeTransTypeOut.glAccountTypeEnumId,
                             glAccountId:toInvoiceTypeTransTypeOut.glAccountId}"/>
             </if>
@@ -580,21 +721,74 @@ along with this software (see the LICENSE.md file). If not, see
                             debitCreditFlag:'D', glAccountTypeEnumId:itemGlAccountTypeEnumId, glAccountId:itemGlAccountId})"/>
             </if>
 
+            <!-- entry for Reverse Charge VAT integration on purchase invoice (TD16-TD19 / N6) -->
+            <if condition="toPartyAcctgPreference != null &amp;&amp; isReverseCharge &amp;&amp; vatTaxTotal.isZero() &amp;&amp; !revChgVatTotal.isZero()">
+                <set field="rcRecoverableVat" from="revChgVatTotal.subtract(nonDeductibleTaxTotal)"/>
+                <if condition="!rcRecoverableVat.isZero()">
+                    <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceItemGlAccount"
+                            in-map="{acctgTransTypeEnumId:toAcctgTrans.acctgTransTypeEnumId,
+                                organizationPartyId:toAcctgTrans.organizationPartyId,
+                                otherPartyId:toAcctgTrans.otherPartyId, itemTypeEnumId:'ItemVatTax', direction:'I'}"
+                            out-map="rcInGlOut" out-map-add-to-existing="false"/>
+                    <if condition="!rcInGlOut?.glAccountId"><set field="useErrorJournal" from="true"/></if>
+                    <service-call name="mantle.ledger.LedgerServices.create#AcctgTransEntry"
+                            in-map="{amount:rcRecoverableVat, acctgTransId:toAcctgTrans.acctgTransId, acctgTrans:toAcctgTrans,
+                                debitCreditFlag:'D', glAccountTypeEnumId:rcInGlOut?.glAccountTypeEnumId, glAccountId:rcInGlOut?.glAccountId,
+                                description:'Reverse Charge Input VAT integration'}"/>
+                </if>
+                <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceItemGlAccount"
+                        in-map="{acctgTransTypeEnumId:toAcctgTrans.acctgTransTypeEnumId,
+                            organizationPartyId:toAcctgTrans.organizationPartyId,
+                            otherPartyId:toAcctgTrans.otherPartyId, itemTypeEnumId:'ItemVatTax', direction:'O'}"
+                        out-map="rcOutGlOut" out-map-add-to-existing="false"/>
+                <if condition="!rcOutGlOut?.glAccountId"><set field="useErrorJournal" from="true"/></if>
+                <service-call name="mantle.ledger.LedgerServices.create#AcctgTransEntry"
+                        in-map="{amount:revChgVatTotal, acctgTransId:toAcctgTrans.acctgTransId, acctgTrans:toAcctgTrans,
+                            debitCreditFlag:'C', glAccountTypeEnumId:rcOutGlOut?.glAccountTypeEnumId, glAccountId:rcOutGlOut?.glAccountId,
+                            description:'Reverse Charge Output VAT integration'}"/>
+            </if>
+
             <!-- ==== create balancing entry ==== -->
 
             <!-- balancing entry for from Party -->
             <if condition="fromPartyAcctgPreference">
+                <set field="fromBalancingAmount" from="isSplitPayment &amp;&amp; !salesVatTotal.isZero() ? invoiceTotal.subtract(salesVatTotal) : invoiceTotal"/>
+                <if condition="isSplitPayment &amp;&amp; !salesVatTotal.isZero()">
+                    <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceItemGlAccount"
+                            in-map="{acctgTransTypeEnumId:fromAcctgTrans.acctgTransTypeEnumId,
+                                organizationPartyId:fromAcctgTrans.organizationPartyId,
+                                otherPartyId:fromAcctgTrans.otherPartyId, itemTypeEnumId:'ItemVatTax', direction:'O'}"
+                            out-map="splitSalesGlOut" out-map-add-to-existing="false"/>
+                    <if condition="!splitSalesGlOut?.glAccountId"><set field="useErrorJournal" from="true"/></if>
+                    <service-call name="mantle.ledger.LedgerServices.create#AcctgTransEntry"
+                            in-map="{amount:salesVatTotal, acctgTransId:fromAcctgTrans.acctgTransId, acctgTrans:fromAcctgTrans,
+                                debitCreditFlag:'D', glAccountTypeEnumId:splitSalesGlOut?.glAccountTypeEnumId, glAccountId:splitSalesGlOut?.glAccountId,
+                                description:'Split Payment VAT ex art. 17-ter'}"/>
+                </if>
                 <if condition="!fromInvoiceTypeTransTypeOut.glAccountId"><set field="useErrorJournal" from="true"/></if>
                 <service-call name="mantle.ledger.LedgerServices.create#AcctgTransEntry"
-                        in-map="{amount:invoiceTotal, acctgTransId:fromAcctgTrans.acctgTransId, acctgTrans:fromAcctgTrans,
+                        in-map="{amount:fromBalancingAmount, acctgTransId:fromAcctgTrans.acctgTransId, acctgTrans:fromAcctgTrans,
                             debitCreditFlag:'D', glAccountTypeEnumId:fromInvoiceTypeTransTypeOut.glAccountTypeEnumId,
                             glAccountId:fromInvoiceTypeTransTypeOut.glAccountId}"/>
             </if>
             <!-- balancing entry for to Party -->
             <if condition="toPartyAcctgPreference">
+                <set field="toBalancingAmount" from="isSplitPayment &amp;&amp; !vatTaxTotal.isZero() ? invoiceTotal.subtract(vatTaxTotal) : invoiceTotal"/>
+                <if condition="isSplitPayment &amp;&amp; !vatTaxTotal.isZero()">
+                    <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceItemGlAccount"
+                            in-map="{acctgTransTypeEnumId:toAcctgTrans.acctgTransTypeEnumId,
+                                organizationPartyId:toAcctgTrans.organizationPartyId,
+                                otherPartyId:toAcctgTrans.otherPartyId, itemTypeEnumId:'ItemVatTax', direction:'O'}"
+                            out-map="splitPurGlOut" out-map-add-to-existing="false"/>
+                    <if condition="!splitPurGlOut?.glAccountId"><set field="useErrorJournal" from="true"/></if>
+                    <service-call name="mantle.ledger.LedgerServices.create#AcctgTransEntry"
+                            in-map="{amount:vatTaxTotal, acctgTransId:toAcctgTrans.acctgTransId, acctgTrans:toAcctgTrans,
+                                debitCreditFlag:'C', glAccountTypeEnumId:splitPurGlOut?.glAccountTypeEnumId, glAccountId:splitPurGlOut?.glAccountId,
+                                description:'Split Payment VAT payable to Treasury'}"/>
+                </if>
                 <if condition="!toInvoiceTypeTransTypeOut.glAccountId"><set field="useErrorJournal" from="true"/></if>
                 <service-call name="mantle.ledger.LedgerServices.create#AcctgTransEntry"
-                        in-map="{amount:invoiceTotal, acctgTransId:toAcctgTrans.acctgTransId, acctgTrans:toAcctgTrans,
+                        in-map="{amount:toBalancingAmount, acctgTransId:toAcctgTrans.acctgTransId, acctgTrans:toAcctgTrans,
                             debitCreditFlag:'C', glAccountTypeEnumId:toInvoiceTypeTransTypeOut.glAccountTypeEnumId,
                             glAccountId:toInvoiceTypeTransTypeOut.glAccountId}"/>
             </if>

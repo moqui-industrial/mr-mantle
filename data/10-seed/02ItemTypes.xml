@@ -38,6 +38,7 @@
     <moqui.basic.Enumeration description="Discount - Supplier" enumId="ItemSupplierDiscount" enumTypeId="ItemType"/>
     <moqui.basic.Enumeration description="Fee" enumId="ItemFee" enumTypeId="ItemType"/>
     <moqui.basic.Enumeration description="Miscellaneous Charge" enumId="ItemMiscCharge" enumTypeId="ItemType"/>
+    <moqui.basic.Enumeration description="Customs VAT Advance (Art. 15)" enumId="ItemCustomsVatAdvance" enumTypeId="ItemType"/>
     <!-- the line of an open invoice or bill imported at accounting setup (SetupServices.create#OpenItem) -->
     <moqui.basic.Enumeration description="Opening balance" enumId="ItemOpeningBalance" enumTypeId="ItemType"/>
 
@@ -339,6 +340,7 @@
     <moqui.basic.EnumGroupMember enumId="ItemSalesTax" enumGroupEnumId="EngItemsPurchase"/>
     <moqui.basic.EnumGroupMember enumId="ItemVatTax" enumGroupEnumId="EngItemsPurchase"/>
     <moqui.basic.EnumGroupMember enumId="ItemVatTaxTotal" enumGroupEnumId="EngItemsPurchase"/>
+    <moqui.basic.EnumGroupMember enumId="ItemCustomsVatAdvance" enumGroupEnumId="EngItemsPurchase"/>
     <moqui.basic.EnumGroupMember enumId="ItemVatTaxExArt15" enumGroupEnumId="EngItemsPurchase"/>
     <moqui.basic.EnumGroupMember enumId="ItemVatTaxNotSubExArt7" enumGroupEnumId="EngItemsPurchase"/>
     <moqui.basic.EnumGroupMember enumId="ItemVatTaxNotSubOther" enumGroupEnumId="EngItemsPurchase"/>

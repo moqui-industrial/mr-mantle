@@ -174,4 +174,6 @@
     <moqui.basic.StatusItem statusId="CustDeclDraft" statusTypeId="CustomsDeclaration" statusCode="DRAFT" description="Draft"/>
     <moqui.basic.StatusItem statusId="CustDeclRegistered" statusTypeId="CustomsDeclaration" statusCode="REGISTERED" description="Registered in Purchase VAT"/>
     <moqui.basic.StatusItem statusId="CustDeclCleared" statusTypeId="CustomsDeclaration" statusCode="CLEARED" description="Cleared / Settled"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="CustDeclDraft" toStatusId="CustDeclRegistered" transitionName="Register in Purchase VAT"/>
+    <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="CustDeclRegistered" toStatusId="CustDeclCleared" transitionName="Clear / Settle"/>
 </entity-facade-xml>

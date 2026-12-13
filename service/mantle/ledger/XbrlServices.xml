@@ -93,7 +93,7 @@ Grant of Patent License.
                     const id = String(glAcc.glAccountId || '');
                     const cls = String(glAcc.glAccountClassEnumId || '');
                     if (id === '144000000') return 'CreditiTributari';
-                    if (id === '212300000' || id === '224000000') return 'DebitiTributari';
+                    if (id === '212300000' || id === '224000000' || id === '224900000') return 'DebitiTributari';
                     if (cls === 'CASH_EQUIVALENT' || id.startsWith('11')) return 'TotaleDisponibilitaLiquide';
                     if (cls === 'ACCOUNTS_RECEIVABLE' || id.startsWith('12')) return 'CreditiVersoClienti';
                     if (cls === 'INTANGIBLE_ASSET' || id.startsWith('133')) return 'ImmobilizzazioniImmateriali';

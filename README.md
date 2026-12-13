@@ -88,7 +88,8 @@ Read mr-moqui's [AGENTS.md](https://github.com/moqui/mr-moqui/blob/master/AGENTS
 - [test/README.md](test/README.md) has the suite's layout and notes; the two suites are described in mr-moqui's
   [Build-Test](https://github.com/moqui/mr-moqui/blob/master/docs/Build-Test.md#the-two-suites).
 - [docs/](docs/) has the integration guides above, the record of the
-  [accounting implementation](docs/AccountingImplementation.md), and
+  [accounting implementation](docs/AccountingImplementation.md),
+  [VAT tax calculation and accounting](docs/VatTaxAccounting.md), and
   [Upgrading](docs/Upgrading.md): the tables to rebuild in a database kept across a change to an entity's key. Until
   0.1.0 the simpler way is to empty the database and load it again.
 - [docs/screen/](docs/screen/README.md) has the reference notes on Mantle's statuses, order roles and GL account

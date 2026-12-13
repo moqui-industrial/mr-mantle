@@ -77,6 +77,8 @@
             isPayable="Y" acctgTransTypeEnumId="AttCommissionInvoice" glAccountId="212200000"/>
     <mantle.ledger.config.InvoiceTypeTransType invoiceTypeEnumId="InvoiceTax" organizationPartyId="DefaultSettings"
             isPayable="Y" acctgTransTypeEnumId="AttTaxInvoice" glAccountId="212300000"/>
+    <mantle.ledger.config.InvoiceTypeTransType invoiceTypeEnumId="InvoiceCustoms" organizationPartyId="DefaultSettings"
+            isPayable="Y" acctgTransTypeEnumId="AttPurchaseInvoice" glAccountId="212600000"/>
     <mantle.ledger.config.InvoiceTypeTransType invoiceTypeEnumId="InvoiceGarnishment" organizationPartyId="DefaultSettings"
             isPayable="Y" acctgTransTypeEnumId="AttGarnishmentInvoice" glAccountId="212400000"/>
 
@@ -106,6 +108,7 @@
     <mantle.ledger.config.ItemTypeGlAccount glAccountId="144000000" direction="I" itemTypeEnumId="ItemVatTax" organizationPartyId="DefaultSettings"/>
     <mantle.ledger.config.ItemTypeGlAccount glAccountId="224000000" direction="O" itemTypeEnumId="ItemVatTaxTotal" organizationPartyId="DefaultSettings"/>
     <mantle.ledger.config.ItemTypeGlAccount glAccountId="144000000" direction="I" itemTypeEnumId="ItemVatTaxTotal" organizationPartyId="DefaultSettings"/>
+    <mantle.ledger.config.ItemTypeGlAccount glAccountId="212600000" direction="I" itemTypeEnumId="ItemCustomsVatAdvance" organizationPartyId="DefaultSettings"/>
     <mantle.ledger.config.ItemTypeGlAccount glAccountId="419000000" direction="O" itemTypeEnumId="ItemSurcharge" organizationPartyId="DefaultSettings"/>
     <mantle.ledger.config.ItemTypeGlAccount glAccountId="419000000" direction="O" itemTypeEnumId="ItemAddtlFeature" organizationPartyId="DefaultSettings"/>
     <mantle.ledger.config.ItemTypeGlAccount glAccountId="419000000" direction="O" itemTypeEnumId="ItemWarranty" organizationPartyId="DefaultSettings"/>

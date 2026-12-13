@@ -8,5 +8,6 @@ The documents of mr-mantle. In a running instance this folder is the Knowledge s
   `examples/` pages), the [Shippo](Shippo.md) shipping gateway, [X12 EDI](EdiX12.md) and the
   [map adapters](MapAdapters.md).
 - [Accounting implementation](AccountingImplementation.md): the record of the accounting services' build.
+- [VAT tax calculation and accounting](VatTaxAccounting.md): bucket VAT rounding, non-deductible VAT, customs clearing, VAT settlement, reverse charge, and split payment.
 - [Upgrading](Upgrading.md) an existing database, and the [fixes to upstream behaviour](Upstream-Fixes.md) carried
   over from the Java components.
