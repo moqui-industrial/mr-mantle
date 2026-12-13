@@ -101,9 +101,15 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="assignToPartyId"/>
             <parameter name="assignRoleTypeId" default-value="Assignee"/>
             <parameter name="assignStatusId" default-value="WeptAssigned"/>
+            <parameter name="operationKey"><description>At most 40 characters, one for each project wanted: a repeat of the same request
+                by the same user makes nothing and answers the first (alreadyApplied); none always makes one</description></parameter>
         </in-parameters>
-        <out-parameters><parameter name="workEffortId"/></out-parameters>
+        <out-parameters><parameter name="workEffortId"/><parameter name="alreadyApplied" type="Boolean"/></out-parameters>
         <actions>
+            <set field="createOperation" from="operationKey ? ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                    .operation(context, 'ProjectCreate', null, {workEffortId:workEffortId, workEffortName:workEffortName, clientPartyId:clientPartyId}) : null"/>
+            <if condition="createOperation?.old"><set field="workEffortId" from="createOperation.old.resultId"/>
+                <set field="alreadyApplied" from="true"/><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <if condition="estimatedStartDate != null &amp;&amp; estimatedCompletionDate != null &amp;&amp;
@@ -147,6 +153,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId, partyId:assignToPartyId,
                         roleTypeId:assignRoleTypeId, fromDate:ec.user.nowTimestamp, statusId:assignStatusId}"/>
             </if>
+            <if condition="createOperation"><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                .complete(createOperation, 'mantle.work.effort.WorkEffort', workEffortId, {workEffortId:workEffortId})</script></if>
         </actions>
     </service>
     <service verb="update" noun="Project">
@@ -629,10 +637,9 @@ along with this software (see the LICENSE.md file). If not, see
         <description>
             A project's settings by WorkEffortSettingType: its own WorkEffortSetting rows, else the organization's. The
             organization is organizationPartyId, else the project's owner when an organization, else its current Vendor. Its
-            setting is the PartySetting the type's optionValue names (a Projects app setting, ProjBillingDefaults and the like),
-            a JSON object whose enumCode key holds the value (a boolean as Y or N); a type without an optionValue has no
-            organization default. An app setting that is not a JSON object is logged and skipped. settingSources tells for each
-            value where it came from: project or organization.
+            setting is the Projects setting the type's optionValue names (ProjBillingDefaults and the like, ProjectPolicy.js),
+            whose enumCode key holds the value (a boolean as Y or N); a type without an optionValue has no organization
+            default. settingSources tells for each value where it came from: project or organization.
         </description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
@@ -664,17 +671,9 @@ along with this software (see the LICENSE.md file). If not, see
                     .filter((type) => type.optionValue && settings[type.enumId] === undefined)
             if (!types.length) return
             const appSettings = {}
-            for (const row of ec.entity.find('mantle.party.PartySetting').condition('partyId', organizationPartyId)
-                    .condition('partySettingTypeId', 'in', Array.from(new Set(types.map((type) => type.optionValue)))).list()) {
-                if (!row.settingValue) continue
-                try {
-                    const parsed = JSON.parse(row.settingValue)
-                    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) appSettings[row.partySettingTypeId] = parsed
-                    else ec.logger.error(`Project settings of ${workEffortId}: the ${row.partySettingTypeId} setting of ${organizationPartyId} is not a JSON object, skipped`)
-                } catch (err) {
-                    ec.logger.error(`Project settings of ${workEffortId}: the ${row.partySettingTypeId} setting of ${organizationPartyId} is not JSON, skipped: ${err}`)
-                }
-            }
+            const policy = ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPolicy.js')
+            for (const settingTypeId of new Set(types.map((type) => type.optionValue)))
+                appSettings[settingTypeId] = policy.execute('setting', {organizationPartyId, settingTypeId}).setting
             for (const type of types) {
                 const value = appSettings[type.optionValue]?.[type.enumCode || type.enumId]
                 if (value == null || value === '') continue

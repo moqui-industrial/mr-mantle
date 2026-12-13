@@ -270,10 +270,10 @@ spec({
             mail(prefix + "_M1", "<rfq-12bays@acme.example>")
             mail(prefix + "_M2", "<RFQ-12BAYS@acme.example>")
             // Projects' triage of organization A takes quote and support requests with no project to the manager
-            make("mantle.party.PartySetting", {
-                partyId: orgA,
-                partySettingTypeId: "ProjIntake",
-                settingValue: JSON.stringify({triagePartyId: users.manager, triaged: "RqtQuote,RqtSupport"})
+            call("mantle.work.ProjectPolicyServices.store#ProjectSetting", {
+                organizationPartyId: orgA,
+                settingTypeId: "ProjIntake",
+                setting: {triagePartyId: users.manager, triaged: "RqtQuote,RqtSupport"}
             })
         })
     },

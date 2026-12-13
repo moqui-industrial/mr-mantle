@@ -222,6 +222,45 @@ feature("a claimant creates only their own claim; HR of the employer creates one
         state.claim = own.invoiceId
     }
 })
+// two first calls at once under one key make one claim: the key is unique for its creator (EXP_CLAIM_OPKEY_UQ), so the
+// second's insert fails and rolls back its invoice (plans/Data-Model-Review.md, fault T1)
+feature("two claims made at once under one operation key make one claim and one invoice", {
+    when() {
+        const results = parallel(
+            2,
+            (thread, args) => {
+                login(args.username)
+                ec.artifactExecution.disableAuthz()
+                try {
+                    const out = call(args.service, {expenseClaim: true, fromPartyId: args.partyId, purpose: "Parallel visit",
+                        operationKey: "EXP-PARALLEL"})
+                    return {invoiceId: out.invoiceId}
+                } catch (error) {
+                    ec.message.clearErrors()
+                    return {error: String(error.message || error)}
+                }
+            },
+            {username: state.uAna, partyId: state.ana, service: NEW_CLAIM},
+            {transaction: false, timeout: 30}
+        )
+        const claims = Array.from(
+            ec.entity.find("mantle.humanres.expense.ExpenseClaim").condition("operationKey", "EXP-PARALLEL").disableAuthz().list()
+        )
+        const invoices = ec.entity
+            .find("mantle.account.invoice.Invoice")
+            .condition({fromPartyId: state.ana, description: "Parallel visit"})
+            .disableAuthz()
+            .count()
+        // cancelled, so the later features find the claimant's draft as before
+        for (const claim of claims) run(state.uAna, E + "decide#Claim", {invoiceId: claim.invoiceId, decision: "cancel"})
+        return {results, claims: claims.length, invoices}
+    },
+    then({results, claims, invoices}) {
+        results.filter(row => row.invoiceId).length >= 1
+        claims == 1
+        invoices == 1
+    }
+})
 
 feature(
     "a receipt by mail is a draft line made once from the sender's work address; the claim is submitted once it is reviewed",
@@ -685,6 +724,43 @@ feature(
         }
     }
 )
+
+// The text of a receipt is kept by its file's content: a file with no text, then a new version of it at the same location
+// that has some (as RecordFiles' upload#RecordFileVersion writes one), is read again
+feature("a receipt replaced in place is read from its new file", {
+    when() {
+        const made = newClaim(state.uAna, state.ana)
+        const added = line(state.uAna, made.invoiceId, "30", {receiptFile: uploadedFile("taxi.txt", " \n")})
+        const key = {invoiceId: made.invoiceId, invoiceItemSeqId: added.invoiceItemSeqId}
+        const {receiptContentId} = ec.entity.find("mantle.humanres.expense.ExpenseClaimItem").condition(key).disableAuthz().one()
+        const {contentLocation} = ec.entity
+            .find("mantle.account.invoice.InvoiceContent")
+            .condition({invoiceContentId: receiptContentId})
+            .disableAuthz()
+            .one()
+        // as the claim's Read receipt transition does, in the caller's transaction: the service makes none of its own
+        const read = () => {
+            login(state.uAna)
+            ec.artifactExecution.disableAuthz()
+            try {
+                return ec.transaction.runRequireNew(null, "Read receipt", () => call(E + "read#Receipt", key))
+            } finally {
+                login("john.doe")
+                ec.artifactExecution.disableAuthz()
+            }
+        }
+        const empty = read()
+        ec.resource.getLocationReference(contentLocation).putText("Yellow Cab, 2026-03-03, total 30.00 USD")
+        const replaced = read()
+        return {added, empty, replaced}
+    },
+    then({added, empty, replaced}) {
+        added.error == ""
+        empty.message.includes("has no text to read")
+        !!replaced.message
+        !replaced.message.includes("has no text to read")
+    }
+})
 
 // SEC-BOS-119: who entered a claim's amounts for the employee (Bob's manager, given HR's expense permission here) does not
 // decide it; a claim Bob made himself the same manager decides

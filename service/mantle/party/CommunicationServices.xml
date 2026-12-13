@@ -2148,7 +2148,7 @@ along with this software (see the LICENSE.md file). If not, see
               product store or the owner of its facility is one of the user's organizations, or (IronStone Projects,
               design-projects.md §1.1) the user sees its project (rootWorkEffortId, by ProjectServices.get#VisibleProjectInfo),
               or it has no project and is of a type the Projects intake of one of the user's organizations triages (a
-              ProjIntake PartySetting of the organization; RequestServices.get#IntakeSettings triagedTypes).
+              ProjIntake setting of the organization; RequestServices.get#IntakeSettings triagedTypes).
             - An order: the user's party entered it (enteredByPartyId), or the user's party or one of the user's
               organizations is the vendor or customer of one of its parts (the rule of the OrderPart filter) or an
               OrderPartParty of it.
@@ -2566,15 +2566,15 @@ along with this software (see the LICENSE.md file). If not, see
                 const facility = request.facilityId ? ec.entity.find('mantle.facility.Facility')
                         .condition('facilityId', request.facilityId).disableAuthz().one() : null
                 if (facility?.ownerPartyId && s.orgIds.includes(facility.ownerPartyId)) return true
-                // IronStone Projects: one with no project, of a type the user's organization triages in Projects (its ProjIntake);
+                // IronStone Projects: one with no project, of a type the user's organization triages in Projects (its ProjIntake setting);
                 // not one in a service queue (a case or a request held for review there is Customer Service's: P6)
                 if (request.rootWorkEffortId || !request.requestTypeEnumId) return false
                 if (request.requestCategoryId && ec.entity.find('mantle.request.support.ServiceQueue').condition('requestCategoryId', request.requestCategoryId)
                         .condition(ec.entity.conditionFactory.makeCondition('fromDate', 'is-not-null', null)).condition(current()).disableAuthz().count() > 0) return false
-                for (const setting of ec.entity.find('mantle.party.PartySetting').condition('partyId', 'in', s.orgIds)
-                        .condition('partySettingTypeId', 'ProjIntake').disableAuthz().list()) {
+                for (const orgId of ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPolicy.js').execute('organizationsWith', {settingTypeId: 'ProjIntake',
+                        organizationPartyIdList: s.orgIds}).organizationPartyIdList) {
                     const triaged = ec.service.sync().name('mantle.request.RequestServices.get#IntakeSettings')
-                            .parameter('organizationPartyId', setting.partyId).disableAuthz().call()?.settings?.triagedTypes || []
+                            .parameter('organizationPartyId', orgId).disableAuthz().call()?.settings?.triagedTypes || []
                     if (Array.from(triaged).includes(request.requestTypeEnumId)) return true
                 }
                 return false

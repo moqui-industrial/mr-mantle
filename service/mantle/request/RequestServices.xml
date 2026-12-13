@@ -26,9 +26,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="assignToPartyId"/>
             <parameter name="customerPartyId"/>
             <parameter name="clientPartyId"><description>Retained for backward compatibility, uses Customer role just like customerPartyId</description></parameter>
+            <parameter name="operationKey"><description>At most 40 characters, one for each request wanted: a repeat of the same request
+                by the same user makes nothing and answers the first (alreadyApplied); none always makes one</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="requestId"/>
+            <parameter name="alreadyApplied" type="Boolean"/>
         </out-parameters>
         <actions>
             <!-- an internal stock request (impl-warehouse P15 WH-REQUEST): with the operation policy's inventoryRequestCheck
@@ -38,6 +41,10 @@ along with this software (see the LICENSE.md file). If not, see
                 path (CASE_TYPE_RESERVED) -->
             <if condition="requestTypeEnumId == 'RqtHrCase'"><return error="true"
                     message="CASE_TYPE_RESERVED: A confidential case is filed in People's Grievances"/></if>
+            <set field="createOperation" from="operationKey ? ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                    .operation(context, 'RequestCreate', null, {requestTypeEnumId:requestTypeEnumId, requestName:requestName, customerPartyId:customerPartyId}) : null"/>
+            <if condition="createOperation?.old"><set field="requestId" from="createOperation.old.resultId"/>
+                <set field="alreadyApplied" from="true"/><return/></if>
             <set field="inventoryRequest" from="null"/>
             <if condition="requestTypeEnumId == 'RqtInventory'">
                 <set field="inventoryRequests" value="component://mr-mantle/service/mantle/request/InventoryRequests.js"/>
@@ -54,8 +61,11 @@ along with this software (see the LICENSE.md file). If not, see
                     in-map="{requestId:requestId, partyId:assignToPartyId, roleTypeId:'Assignee', fromDate:ec.user.nowTimestamp}"/></if>
             <if condition="customerPartyId"><service-call name="create#mantle.request.RequestParty"
                     in-map="{requestId:requestId, partyId:customerPartyId, roleTypeId:'Customer', fromDate:ec.user.nowTimestamp}"/></if>
-            <if condition="clientPartyId"><service-call name="create#mantle.request.RequestParty"
+            <!-- the client is a Customer too: one row when it is the customer (plans/Data-Model-Review.md, fault B5) -->
+            <if condition="clientPartyId &amp;&amp; clientPartyId != customerPartyId"><service-call name="create#mantle.request.RequestParty"
                     in-map="{requestId:requestId, partyId:clientPartyId, roleTypeId:'Customer', fromDate:ec.user.nowTimestamp}"/></if>
+            <if condition="createOperation"><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                .complete(createOperation, 'mantle.request.Request', requestId, {requestId:requestId})</script></if>
         </actions>
     </service>
     <!-- ===== internal stock requests (impl-warehouse P15 WH-REQUEST, crosscut §3.11 InventoryRequestProgress) ===== -->
@@ -648,7 +658,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="IntakeSettings">
         <description>
             The intake settings of a project (workEffortId), or of an organization for requests with no project
-            (organizationPartyId): the project's own WorkEffortSettings, else the organization's PartySettings ProjIntake
+            (organizationPartyId): the project's own WorkEffortSettings, else the organization's settings ProjIntake
             (triagePartyId, defaultType, offered, triaged) and ProjPublicForm (captcha, files, maxMb, maxFiles, confirm), with
             the defaults filled in. settings: accountId and plusTag (the mail that files into the project), token (the public
             form's, empty when it is off), triagePartyId, defaultType, offeredTypes and triagedTypes (lists of RequestType
@@ -672,13 +682,8 @@ along with this software (see the LICENSE.md file). If not, see
                 own = out.settings || {}
                 organizationPartyId = out.organizationPartyId || organizationPartyId || null
             }
-            const appSetting = (typeId) => {
-                if (!organizationPartyId) return {}
-                const row = ec.entity.find('mantle.party.PartySetting').condition('partyId', organizationPartyId).condition('partySettingTypeId', typeId).disableAuthz().one()
-                if (!row?.settingValue) return {}
-                try { const parsed = JSON.parse(row.settingValue); return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {} }
-                catch (err) { ec.logger.error(`Intake settings of ${organizationPartyId}: ${typeId} is not JSON, skipped: ${err}`); return {} }
-            }
+            const appSetting = (settingTypeId) => organizationPartyId
+                    ? ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPolicy.js').execute('setting', {organizationPartyId, settingTypeId}).setting || {} : {}
             const intake = appSetting('ProjIntake')
             const form = appSetting('ProjPublicForm')
             const types = Array.from(ec.entity.find('moqui.basic.Enumeration').condition('enumTypeId', 'RequestType').useCache(true).disableAuthz().list())
@@ -1361,7 +1366,9 @@ along with this software (see the LICENSE.md file). If not, see
             try {
                 const message = ec.entity.find('moqui.basic.email.EmailMessage').condition('emailMessageId', emailMessageId).one()
                 if (message == null) { ec.message.addError(`Email message ${emailMessageId} not found`); return }
-                const sender = ec.entity.find('mantle.request.RequestParty').condition('requestId', requestId).condition('roleTypeId', 'Reporter').one()
+                // the reporter in effect now, not any that ever was (plans/Data-Model-Review.md, fault S7)
+                const sender = Array.from(ec.entity.find('mantle.request.RequestParty').condition('requestId', requestId).condition('roleTypeId', 'Reporter')
+                    .conditionDate('fromDate', 'thruDate', null).orderBy('-fromDate').limit(1).list())[0] || null
                 step('link', () => {
                     if (ec.entity.find('mantle.request.RequestEmailMessage').condition('requestId', requestId).condition('emailMessageId', emailMessageId).count() > 0) return
                     ec.service.sync().name('create#mantle.request.RequestEmailMessage').parameters({requestId: requestId, emailMessageId: emailMessageId,
@@ -1555,8 +1562,8 @@ along with this software (see the LICENSE.md file). If not, see
                 } else if (!(request.requestCategoryId && ec.entity.find('mantle.request.support.ServiceQueue').condition('requestCategoryId', request.requestCategoryId)
                         .condition(ec.entity.conditionFactory.makeCondition('fromDate', 'is-not-null', null)).conditionDate('fromDate', 'thruDate', ec.user.nowTimestamp).count() > 0)) {
                     // a request in a service queue (a case, or one held for review: Customer Service P6) is the queue's, never Projects' triage
-                    for (const row of ec.entity.find('mantle.party.PartySetting').condition('partySettingTypeId', 'ProjIntake').list()) {
-                        const settings = ec.service.sync().name('mantle.request.RequestServices.get#IntakeSettings').parameters({organizationPartyId: row.partyId}).call()?.settings || {}
+                    for (const orgId of ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPolicy.js').execute('organizationsWith', {settingTypeId: 'ProjIntake'}).organizationPartyIdList) {
+                        const settings = ec.service.sync().name('mantle.request.RequestServices.get#IntakeSettings').parameters({organizationPartyId: orgId}).call()?.settings || {}
                         if (settings.triagePartyId && Array.from(settings.triagedTypes || []).includes(request.requestTypeEnumId)) partyIds.add(settings.triagePartyId)
                     }
                 }

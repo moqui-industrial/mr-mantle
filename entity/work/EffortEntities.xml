@@ -1015,10 +1015,83 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- An organization's Projects settings (plans/Data-Model-Review.md M4, #29, fault B7), once JSON objects in the 255
+        characters of eight PartySettings: a dated policy row, each setting a typed column (ProjectPolicy.js maps the
+        settings' names and keys, ProjWorkItemTypes to ProjPublicForm, to the columns). A change ends the row in effect and
+        starts the next with the earlier values of the other settings. The comma lists are read whole. -->
+    <entity entity-name="ProjectPolicy" package="mantle.work.effort" cache="never">
+        <field name="projectPolicyId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id"/>
+        <field name="fromDate" type="date-time"/>
+        <field name="thruDate" type="date-time"/>
+        <field name="changeReason" type="text-medium"/>
+        <field name="createdByUserId" type="id"/>
+        <!-- ProjWorkItemTypes: the WorkEffortPurpose ids offered, in order (the icons: ProjectWorkItemTypeIcon) -->
+        <field name="workItemTypesOffered" type="text-long"/>
+        <!-- ProjTimesheetPolicy (TimesheetServices.get#TimesheetPolicy says each) -->
+        <field name="timesheetWeekStart" type="number-integer"/>
+        <field name="timesheetApprovers" type="text-short"/>
+        <field name="timesheetLock" type="text-indicator"/>
+        <field name="timesheetNeedItem" type="text-indicator"/>
+        <field name="timesheetNeedComment" type="text-indicator"/>
+        <field name="timesheetMinHours" type="number-decimal"/>
+        <field name="timesheetFuture" type="text-indicator"/>
+        <field name="timesheetDayHours" type="number-decimal"/>
+        <field name="timesheetWorkDays" type="text-short"/>
+        <field name="timesheetRemindDay" type="number-integer"/>
+        <field name="timesheetRemindHour" type="number-integer"/>
+        <field name="timesheetRequired" type="text-indicator"/>
+        <!-- ProjWorkTypes: the WorkType ids offered for time, in order -->
+        <field name="workTypesOffered" type="text-long"/>
+        <!-- ProjBillingDefaults -->
+        <field name="billingBasis" type="text-short"/>
+        <field name="invoiceGrouping" type="text-short"/>
+        <field name="billingTimeDetail" type="text-indicator"/>
+        <field name="billingShareHours" type="text-indicator"/>
+        <field name="settlementTermId" type="id"/>
+        <field name="workerInvoicing" type="text-short"/>
+        <!-- ProjRepositoryDefaults -->
+        <field name="repositoryStorage" type="text-short"/>
+        <field name="repositoryBranch" type="text-medium"/>
+        <field name="repositoryMergeMethod" type="id"/>
+        <field name="repositoryProtectDefault" type="text-indicator"/>
+        <field name="repositoryRequireMergeRequest" type="text-indicator"/>
+        <field name="repositoryApprovals" type="number-integer"/>
+        <field name="repositoryDismissStale" type="text-indicator"/>
+        <!-- ProjConventions -->
+        <field name="keywordComplete" type="text-indicator"/>
+        <field name="branchPattern" type="text-medium"/>
+        <field name="mergeRequestMoves" type="text-indicator"/>
+        <!-- ProjIntake: the RequestType ids offered and triaged with no project -->
+        <field name="intakeTypesOffered" type="text-long"/>
+        <field name="intakeTypesTriaged" type="text-long"/>
+        <field name="intakeDefaultType" type="id"/>
+        <field name="intakeTriagePartyId" type="id"/>
+        <!-- ProjPublicForm -->
+        <field name="publicFormCaptcha" type="text-indicator"/>
+        <field name="publicFormFiles" type="text-indicator"/>
+        <field name="publicFormMaxFiles" type="number-integer"/>
+        <field name="publicFormMaxMb" type="number-integer"/>
+        <field name="publicFormConfirm" type="text-indicator"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Triage" related="mantle.party.Party" short-alias="triageParty">
+            <key-map field-name="intakeTriagePartyId" related="partyId"/></relationship>
+        <index name="PROJECT_POLICY_ORG"><index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
+    </entity>
+    <!-- The icon an organization chose for a work item type, when it is not the standard one (ProjWorkItemTypes' icons). -->
+    <entity entity-name="ProjectWorkItemTypeIcon" package="mantle.work.effort" cache="never">
+        <field name="organizationPartyId" type="id" is-pk="true"/>
+        <field name="workItemTypeEnumId" type="id" is-pk="true"/>
+        <field name="iconName" type="text-medium"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+    </entity>
+
     <entity entity-name="WorkEffortSetting" package="mantle.work.effort" cache="never">
         <description>A project's own choice of a setting (ProjectServices.store#ProjectSetting); without a row the
-            organization's applies (ProjectServices.get#ProjectSettings): the PartySetting the setting type's optionValue
-            names, a JSON object whose enumCode key holds it.</description>
+            organization's applies (ProjectServices.get#ProjectSettings): the ProjectPolicy setting the setting type's
+            optionValue names (ProjBillingDefaults and the like), its enumCode key (ProjectPolicy.js).</description>
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="settingTypeEnumId" type="id" is-pk="true"/>
         <field name="settingValue" type="text-long"/>
@@ -1235,7 +1308,7 @@ along with this software (see the LICENSE.md file). If not, see
             commit, so a list of them reads no git objects.</description>
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="repositoryId" type="id" is-pk="true"/>
-        <field name="commitId" type="text-short" is-pk="true"/>
+        <field name="commitId" type="text-medium" is-pk="true"/>
         <field name="summary" type="text-medium"/>
         <field name="authorName" type="text-medium"/>
         <field name="authorEmail" type="text-medium"/>
@@ -1293,7 +1366,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="repositoryId" type="id" is-pk="true"/>
         <field name="refName" type="text-medium" is-pk="true"><description>refs/heads/... or refs/tags/...</description></field>
         <field name="refType" type="text-short"><description>branch or tag</description></field>
-        <field name="objectId" type="text-short"><description>The commit it named when linked</description></field>
+        <field name="objectId" type="text-medium"><description>The commit it named when linked</description></field>
         <field name="linkSourceEnumId" type="id"/>
         <field name="linkedByUserId" type="id"/>
         <field name="linkedDate" type="date-time"/>
@@ -1360,7 +1433,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" title="WorkProcessPolicy" related="moqui.basic.Enumeration" short-alias="policy">
             <key-map field-name="processPolicyEnumId" related="enumId"/></relationship>
-        <index name="WE_PROC_POL_OPKEY"><index-field name="operationKey"/></index>
+        <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/Data-Model-Review.md, fault T4) -->
+        <index name="WE_PROC_POL_OPKEY_UQ" unique="true"><index-field name="operationKey"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Work Process Policy" enumTypeId="WorkProcessPolicy"/>
             <moqui.basic.Enumeration enumId="WppPeopleChecklist" description="People lifecycle checklist" sequenceNum="1"
@@ -1458,7 +1532,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.work.measurement.Measurement" short-alias="measurement"/>
         <index name="WE_CHECK_STEP"><index-field name="workEffortId"/></index>
         <index name="WE_CHECK_ROOT"><index-field name="rootWorkEffortId"/></index>
-        <index name="WE_CHECK_OPKEY"><index-field name="operationKey"/></index>
+        <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/Data-Model-Review.md, fault T4) -->
+        <index name="WE_CHECK_OPKEY_UQ" unique="true"><index-field name="operationKey"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Work Check Outcome" enumTypeId="WorkCheckOutcome"/>
             <moqui.basic.Enumeration enumId="WcoDone" description="Done" sequenceNum="1" enumTypeId="WorkCheckOutcome"/>
@@ -1533,6 +1608,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Root" related="mantle.work.effort.WorkEffort" short-alias="root">
             <key-map field-name="rootWorkEffortId" related="workEffortId"/></relationship>
         <index name="WE_AMEND_ROOT"><index-field name="rootWorkEffortId"/></index>
-        <index name="WE_AMEND_OPKEY"><index-field name="operationKey"/></index>
+        <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/Data-Model-Review.md, fault T4) -->
+        <index name="WE_AMEND_OPKEY_UQ" unique="true"><index-field name="operationKey"/></index>
     </entity>
 </entities>

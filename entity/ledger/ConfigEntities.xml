@@ -247,6 +247,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.ledger.account.GlAccount"/>
     </entity>
 
+    <!-- GlAccountTypePartyDefault is retired (plans/Data-Model-Review.md R25, fault B2): the posting defaults screen wrote it
+        and no posting read it, so an account set there had no effect. A Java database's table is left as it is, unused.
     <entity entity-name="GlAccountTypePartyDefault" package="mantle.ledger.config" use="configuration">
         <field name="organizationPartyId" type="id" is-pk="true"/>
         <field name="partyId" type="id" is-pk="true"/>
@@ -261,6 +263,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="glAccountTypeEnumId"/></relationship>
         <relationship type="one" related="mantle.ledger.account.GlAccount"/>
     </entity>
+    -->
 
     <entity entity-name="GlAccountTypeDefault" package="mantle.ledger.config" use="configuration">
         <field name="glAccountTypeEnumId" type="id" is-pk="true"/>

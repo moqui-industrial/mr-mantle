@@ -21,8 +21,8 @@ along with this software (see the LICENSE.md file). If not, see
     an approved one until any of its entries is invoiced, both back to In-Process. With the policy's lock (the default) the
     entries of a submitted or approved week are locked: store#TimeEntry and delete#TimeEntry refuse to change them.
 
-    The policy is an organization's PartySetting ProjTimesheetPolicy, a JSON object with short keys to fit settingValue's 255
-    characters (impl-projects.md F9): ws the week's first day (ISO, 1 Monday to 7 Sunday; 1), ap the approvers (project: the
+    The policy is an organization's ProjTimesheetPolicy setting (ProjectPolicy.js; once a PartySetting of short JSON keys,
+    which it keeps as the setting's keys, impl-projects.md F9): ws the week's first day (ISO, 1 Monday to 7 Sunday; 1), ap the approvers (project: the
     managers of the projects the week's time is on; line: the person's managers by PrtManager relationship, else as project;
     any: the holders of the TIMESHEET_APPROVE permission; project), lk lock on submit (Y), ri a work item required on submit
     (N), rc a comment required (N; an approver's flag, not a refusal), mh the smallest entry in hours (0.25), fu entries on
@@ -72,14 +72,8 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                 }
                 if (!organizationPartyId) return
-                const row = ec.entity.find('mantle.party.PartySetting').condition('partyId', organizationPartyId)
-                        .condition('partySettingTypeId', 'ProjTimesheetPolicy').one()
-                if (!row || !row.settingValue) return
-                let stored = {}
-                try { stored = JSON.parse(row.settingValue) || {} } catch (err) {
-                    ec.logger.error(`Timesheet policy of ${organizationPartyId}: ProjTimesheetPolicy is not JSON, the defaults apply: ${err}`)
-                    return
-                }
+                const stored = ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPolicy.js').execute('setting', {organizationPartyId, settingTypeId: 'ProjTimesheetPolicy'}).setting
+                if (!stored) return
                 const intIn = (value, low, high, fallback) => { const n = Number(value); return Number.isInteger(n) && n >= low && n <= high ? n : fallback }
                 const yes = (value, fallback) => value === 'Y' ? true : value === 'N' ? false : fallback
                 policy.weekStart = intIn(stored.ws, 1, 7, policy.weekStart)
@@ -119,9 +113,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="settingValue"/></out-parameters>
         <actions><script><![CDATA[
-            const row = ec.entity.find('mantle.party.PartySetting').condition('partyId', organizationPartyId).condition('partySettingTypeId', 'ProjTimesheetPolicy').one()
-            let stored = {}
-            if (row?.settingValue) { try { stored = JSON.parse(row.settingValue) || {} } catch (err) { stored = {} } }
+            const policy = ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPolicy.js')
+            const stored = policy.execute('setting', {organizationPartyId, settingTypeId: 'ProjTimesheetPolicy'}).setting || {}
             const L = (text) => ec.l10n.localize(text)
             const yn = (value) => value ? 'Y' : 'N'
             if (weekStart != null) { if (weekStart < 1 || weekStart > 7) { ec.message.addError(L('The week starts on a day from 1 (Monday) to 7 (Sunday)')); return } stored.ws = Number(weekStart) }
@@ -136,16 +129,14 @@ along with this software (see the LICENSE.md file). If not, see
             if (remindDay != null) { if (remindDay < 1 || remindDay > 7) { ec.message.addError(L('The reminder day is from 1 (Monday) to 7 (Sunday)')); return } stored.rd = Number(remindDay) }
             if (remindHour != null) { if (remindHour < 0 || remindHour > 23) { ec.message.addError(L('The reminder hour is from 0 to 23')); return } stored.rh = Number(remindHour) }
             if (required != null) stored.rq = yn(required)
-            settingValue = JSON.stringify(stored)
-            if (settingValue.length > 255) { ec.message.addError(L('The timesheet policy is too long to store')); return }
-            ec.service.sync().name('store#mantle.party.PartySetting').parameters({partyId: organizationPartyId, partySettingTypeId: 'ProjTimesheetPolicy',
-                settingValue: settingValue}).call()
+            settingValue = policy.execute('store', {organizationPartyId, settingTypeId: 'ProjTimesheetPolicy', setting: stored,
+                changeReason: 'Timesheet policy'}).settingValue
         ]]></script></actions>
     </service>
 
     <service verb="get" noun="WorkTypes">
-        <description>The work types a person's organization (or organizationPartyId) offers for time, in order: the PartySetting
-            ProjWorkTypes, a JSON object whose offered is a comma list of WorkType enumIds; with no setting (or one that does not
+        <description>The work types a person's organization (or organizationPartyId) offers for time, in order: the setting
+            ProjWorkTypes (ProjectPolicy.js), whose offered is a comma list of WorkType enumIds; with no setting (or one that does not
             read) the services work types Development, Design, Testing, Meeting, Support, Project Management, Consulting and
             Travel. offeredList: [{enumId, label}] of those that exist; typeList: every WorkType with its label, whether it is
             offered and its place (sequence), and isOwn for one the organization made (WktpOrg, the organization in enumCode). A
@@ -169,13 +160,8 @@ along with this software (see the LICENSE.md file). If not, see
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
                 if (organizationPartyId) {
-                    const row = ec.entity.find('mantle.party.PartySetting').condition('partyId', organizationPartyId).condition('partySettingTypeId', 'ProjWorkTypes').one()
-                    if (row?.settingValue) {
-                        try {
-                            const parsed = JSON.parse(row.settingValue)
-                            if (parsed && typeof parsed.offered === 'string') { offered = parsed.offered.split(',').map((id) => id.trim()).filter((id) => id); isSet = true }
-                        } catch (err) { ec.logger.error(`Work types of ${organizationPartyId}: ProjWorkTypes is not JSON, the defaults apply: ${err}`) }
-                    }
+                    const parsed = ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPolicy.js').execute('setting', {organizationPartyId, settingTypeId: 'ProjWorkTypes'}).setting
+                    if (parsed && typeof parsed.offered === 'string') { offered = parsed.offered.split(',').map((id) => id.trim()).filter((id) => id); isSet = true }
                 }
                 if (!offered || !offered.length) offered = defaults
                 // a work type an organization made (WktpOrg, its organization in enumCode) is that organization's alone: another's is
@@ -196,8 +182,8 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
     <service verb="store" noun="WorkTypes">
-        <description>Stores the work types an organization offers for time (PartySetting ProjWorkTypes, see get#WorkTypes): offered,
-            a list or comma text of WorkType enumIds in order. At least one; each a WorkType; the setting at most 255 characters.</description>
+        <description>Stores the work types an organization offers for time (the setting ProjWorkTypes, see get#WorkTypes): offered,
+            a list or comma text of WorkType enumIds in order. At least one; each a WorkType.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="offered" type="Object" required="true"/>
@@ -211,10 +197,8 @@ along with this software (see the LICENSE.md file). If not, see
             const known = new Set(Array.from(ec.entity.find('moqui.basic.Enumeration').condition('enumTypeId', 'WorkType').useCache(true).list()).map((row) => row.enumId))
             const unknown = list.filter((id) => !known.has(id))
             if (unknown.length) { ec.message.addError(ec.resource.expand('Not a work type: ${ids}', '', {ids: unknown.join(', ')})); return }
-            settingValue = JSON.stringify({offered: list.join(',')})
-            if (settingValue.length > 255) { ec.message.addError(L('Too many work types offered to store; offer fewer')); return }
-            ec.service.sync().name('store#mantle.party.PartySetting').parameters({partyId: organizationPartyId, partySettingTypeId: 'ProjWorkTypes',
-                settingValue: settingValue}).call()
+            settingValue = ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPolicy.js').execute('store', {organizationPartyId, settingTypeId: 'ProjWorkTypes', setting: {offered: list.join(',')},
+                changeReason: 'Work types offered'}).settingValue
         ]]></script></actions>
     </service>
 

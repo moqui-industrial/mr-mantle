@@ -654,7 +654,7 @@ function checkValues(store, p, existing) {
         refuse("DESTINATION_UNREGISTERED[destinationEnumId]", "Choose a registered feed destination")
     const siteId = text(value("siteId"))
     siteOf(store, siteId)
-    const locale = text(value("locale")) || store.defaultLocale || "en_US"
+    const locale = text(value("locale")) || store.defaultLocale || ec.user.defaultLocale
     if (store.defaultLocale && locale !== store.defaultLocale)
         refuse("VALUE_INVALID[locale]", "Shop's catalog of this store is in " + store.defaultLocale + " only")
     const currencyUomId = text(value("currencyUomId")) || store.defaultCurrencyUomId || "USD"

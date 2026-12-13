@@ -555,6 +555,9 @@ along with this software (see the LICENSE.md file). If not, see
                         push(workEffort, startMs, span, {recurring: true, seriesWorkEffortId: id, recurrenceStart: startMs})
                 } else if (workEffort.recurStartCron) {
                     const cron = String(workEffort.recurStartCron)
+                    // a person's schedule: its hours are the recurrence's zone, else the user's, as an RRULE's are; not
+                    // the server's, which ec.service.nextCronExecution reads a job's cron in
+                    const cronZone = recurrences.get(id)?.timeZone || ec.user.timeZone
                     const duration = span.endMs != null ? span.endMs - span.startMs : 0
                     const eventStartDayMs = utcDayStart(span.startMs)
                     const limit = workEffort.recurLimit != null && Number(String(workEffort.recurLimit)) > 0 ? Number(String(workEffort.recurLimit)) : null
@@ -563,7 +566,7 @@ along with this software (see the LICENSE.md file). If not, see
                     let next = limit != null ? eventStartDayMs : Math.max(eventStartDayMs, rangeStartMs - duration - 1)
                     let count = 0
                     for (let guard = 0; guard < 100000; guard++) {
-                        const fire = ec.service.nextCronExecution(cron, next)
+                        const fire = ec.service.nextCronExecution(cron, next, cronZone)
                         if (fire == null) break
                         next = Number(fire)
                         if (next > rangeEndMs) break

@@ -730,6 +730,8 @@ function prepareNotice(p) {
         partyId: run.organizationPartyId,
         emailContactMechPurposeId: "EmailBilling"
     })
+    // the reminder is sent from the organization's billing email: with none, a send would be refused for its empty From
+    if (!issuer?.emailAddress) return fail("SENDER_REQUIRED", "The organization has no billing email address to send from")
     return {
         ready: true,
         overdueAmount: ec.l10n.roundCurrency(overdueAmount, notice.currencyUomId),

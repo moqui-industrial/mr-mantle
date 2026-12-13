@@ -86,10 +86,10 @@ spec({
             relationshipTypeEnumId: "PrtAgent",
             fromDate: 0
         })
-        call("create#mantle.party.PartySetting", {
-            partyId: f.org,
-            partySettingTypeId: "ProjTimesheetPolicy",
-            settingValue: JSON.stringify({lk: "N"})
+        call("mantle.work.ProjectPolicyServices.store#ProjectSetting", {
+            organizationPartyId: f.org,
+            settingTypeId: "ProjTimesheetPolicy",
+            setting: {lk: "N"}
         })
         f.sheetId = "P11_SHEET"
         call("create#mantle.work.time.Timesheet", {

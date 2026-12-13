@@ -90,7 +90,6 @@ const mappings = {
     variance: ["VarianceReasonGlAccount", ["varianceReasonEnumId"], ["glAccountId"]],
     product: ["ProductGlAccount", ["productId", "glAccountTypeEnumId"], ["glAccountId", "contraGlAccountId"]],
     category: ["ProductCategoryGlAccount", ["productCategoryId", "glAccountTypeEnumId"], ["glAccountId", "contraGlAccountId"]],
-    account: ["GlAccountTypePartyDefault", ["partyId", "roleTypeId", "glAccountTypeEnumId"], ["glAccountId"]],
     // AC-24 (impl-maintenance P9): the expense a part issued to maintenance work posts to, dated, by kind and facility
     maintenance: [
         "MaintenanceCostPolicy",
@@ -111,7 +110,6 @@ const mappingLabels = {
     variance: "Inventory variance reasons",
     product: "Products",
     category: "Product categories",
-    account: "Party defaults",
     maintenance: "Maintenance expense"
 }
 // The readable key of a mapping row: enumeration descriptions, sides and directions in words, other ids as they are.

@@ -51,7 +51,7 @@ feature("an agreement's content records", {
     when() {
         agreementId = call("create#mantle.party.agreement.Agreement", { agreementTypeEnumId: enumOf("AgreementType"), fromPartyId: "ORG_ZIZI_RETAIL", toPartyId: personId,
                 fromDate: effectiveTime - 86400000 }).agreementId
-        const type = enumOf("AgreementContentType")
+        const type = "AcntDocument"
         const contentId = call("mantle.party.AgreementServices.create#AgreementContent", { agreementId, contentTypeEnumId: type, description: "terms" }).agreementContentId
         call("mantle.party.AgreementServices.update#AgreementContent", { agreementContentId: contentId, description: "terms edited" })
         const fileId = call("mantle.party.AgreementServices.create#AgreementContent", { agreementId, contentTypeEnumId: type, contentFile: uploadedFile("agr.txt", "signed") }).agreementContentId
@@ -61,6 +61,41 @@ feature("an agreement's content records", {
     then({ content }) {
         content.description == "terms edited"
         content.agreementId == agreementId
+    },
+})
+
+feature("an approved agreement's PDF is neither changed nor replaced, and no other document becomes one", {
+    when() {
+        const location = `dbresource://mantle/content/agreement/${agreementId}/approved/Agreement.txt`
+        ec.resource.getLocationReference(location).putText("as approved")
+        const rowOf = (agreementContentId) => ec.entity.find("mantle.party.agreement.AgreementContent").condition({ agreementContentId }).one()
+        const approvedId = call("create#mantle.party.agreement.AgreementContent", { agreementId, contentLocation: location, contentTypeEnumId: "AcntApprovedVersion" }).agreementContentId
+        const otherId = call("mantle.party.AgreementServices.create#AgreementContent", { agreementId, contentTypeEnumId: "AcntDocument", description: "draft" }).agreementContentId
+        const refusal = (parameters) => {
+            ec.message.pushErrors()
+            try {
+                ec.service.sync().name("mantle.party.AgreementServices.update#AgreementContent").parameters(parameters).requireNewTransaction(true).call()
+                return ec.message.getErrorsString() || ""
+            } catch (error) {
+                return String(error.message || error)
+            } finally {
+                ec.message.clearErrors()
+                ec.message.popErrors()
+            }
+        }
+        const replaced = refusal({ agreementContentId: approvedId, contentFile: uploadedFile("Agreement.txt", "tampered") })
+        const retyped = refusal({ agreementContentId: approvedId, contentTypeEnumId: "AcntDocument" })
+        const claimed = refusal({ agreementContentId: otherId, contentTypeEnumId: "AcntApprovedVersion" })
+        return { replaced, retyped, claimed, location, approved: rowOf(approvedId), other: rowOf(otherId), text: ec.resource.getLocationReference(location).getText() }
+    },
+    then({ replaced, retyped, claimed, location, approved, other, text }) {
+        replaced.includes("AGREEMENT_APPROVED_FILE")
+        retyped.includes("AGREEMENT_APPROVED_FILE")
+        claimed.includes("AGREEMENT_APPROVED_FILE")
+        approved.contentLocation == location
+        approved.contentTypeEnumId == "AcntApprovedVersion"
+        other.contentTypeEnumId == "AcntDocument"
+        text == "as approved"
     },
 })
 

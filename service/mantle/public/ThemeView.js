@@ -319,7 +319,7 @@ function getShopPage(p) {
         cartUrl: base + "/Cart"
     }
     // a BCP 47 tag for the page (en_US is en-US)
-    const locale = String(store.defaultLocale || site.locale || "en").replace(/_/g, "-")
+    const locale = String(store.defaultLocale || site.locale || ec.user.defaultLocale).replace(/_/g, "-")
     const release = themes.activeRelease(site.siteId, mount.appMountId)
     let manifest = null
     if (release) {
@@ -337,7 +337,7 @@ function getShopPage(p) {
     const view = contract(
         Object.assign(
             {
-                site: {displayName: site.name || site.siteId, locale: String(site.locale || "en").replace(/_/g, "-")},
+                site: {displayName: site.name || site.siteId, locale: String(site.locale || ec.user.defaultLocale).replace(/_/g, "-")},
                 shop: {
                     name: shop.name,
                     baseUrl: shop.baseUrl,

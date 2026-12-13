@@ -322,10 +322,10 @@ feature(
                 nateRead = read("Nate")
             // Quinn holds TIMESHEET_APPROVE, approves no week of Mia's: only under the policy any (SEC-BOS-97)
             const quinnProject = canAct("Quinn")
-            call("create#mantle.party.PartySetting", {
-                partyId: "WTA_ORG",
-                partySettingTypeId: "ProjTimesheetPolicy",
-                settingValue: '{"ap":"any"}'
+            call("mantle.work.ProjectPolicyServices.store#ProjectSetting", {
+                organizationPartyId: "WTA_ORG",
+                settingTypeId: "ProjTimesheetPolicy",
+                setting: {ap: "any"}
             })
             const quinnAny = canAct("Quinn")
             const nate = errorOfAs("wta.nate", "mantle.work.TimesheetServices.stop#Timer", {timeEntryId})

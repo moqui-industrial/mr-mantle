@@ -144,7 +144,7 @@ function shopOf(p) {
         siteId: site.siteId,
         productStoreId: store.productStoreId,
         base,
-        locale: String(store.defaultLocale || site.locale || "en").replace(/_/g, "-"),
+        locale: String(store.defaultLocale || site.locale || ec.user.defaultLocale).replace(/_/g, "-"),
         currencyUomId: store.defaultCurrencyUomId || "USD",
         customerPartyId: ec.user.userId ? ec.user.userAccount?.partyId || null : null,
         at: nowMs(),

@@ -240,8 +240,9 @@ function getPreview(p) {
     })
 }
 function post(p) {
-    if (!p.previewId || !p.operationKey || String(p.operationKey).length > 255)
-        throw new Error("A reviewed preview and operation key are required")
+    // at most 40 characters, the operationKey column's and the posting receipt's limit (plans/Data-Model-Review.md, fault B6)
+    if (!p.previewId || !p.operationKey || String(p.operationKey).length > 40)
+        throw new Error("A reviewed preview and an operation key of at most 40 characters are required")
     let c = one(P, {previewId: p.previewId})
     if (!c) throw new Error("Revaluation preview is not available")
     scope(c)

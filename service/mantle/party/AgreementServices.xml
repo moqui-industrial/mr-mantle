@@ -37,6 +37,9 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="AgreementContent">
+        <description>Changes a document of an agreement and, with contentFile, its file. The PDF kept as approved
+            (AcntApprovedVersion, stored by the approval) is not changed, and no other document becomes one
+            (AGREEMENT_APPROVED_FILE).</description>
         <in-parameters>
             <parameter name="agreementContentId" required="true"/>
             <auto-parameters entity-name="mantle.party.agreement.AgreementContent" include="nonpk">
@@ -44,8 +47,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <actions>
+            <entity-find-one entity-name="mantle.party.agreement.AgreementContent" value-field="agreementContent"/>
+            <if condition="agreementContent?.contentTypeEnumId == 'AcntApprovedVersion' || contentTypeEnumId == 'AcntApprovedVersion'">
+                <return error="true" message="AGREEMENT_APPROVED_FILE: The agreement as approved is kept as it was stored; add another document"/></if>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <entity-find-one entity-name="mantle.party.agreement.AgreementContent" value-field="agreementContent"/>
                 <service-call name="mantle.party.AgreementServices.save#AgreementContentFile" out-map="context"
                         in-map="Object.assign({}, context, {agreementId:agreementContent.agreementId, saveContentLocation:false})"/>
             </if>

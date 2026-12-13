@@ -390,12 +390,14 @@
         const mount = rows(S + 'PublicSiteApp', { siteId, app: 'shop' }).find(
             (row) => row.enabled === 'Y' && !!row.targetId,
         )
+        // a row of the store and product not ended: the key is dated, so a find-one by the two found no row or failed on
+        // several (plans/Data-Model-Review.md, fault B3)
         return (
             !!mount &&
-            !!one('mantle.product.store.ProductStoreProduct', {
+            rows('mantle.product.store.ProductStoreProduct', {
                 productStoreId: mount.targetId,
                 productId,
-            })
+            }).some((row) => !row.thruDate || millis(row.thruDate) > millis(now()))
         )
     }
     /* Whether a wiki page is the site's: of its publishing space, or of a space the caller administers. */
