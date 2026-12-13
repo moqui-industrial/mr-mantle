@@ -3,6 +3,7 @@
 // and reminder runs: a preview of the notices and what is left out, then the send, each notice in its own transaction so
 // one failed recipient never resends the others.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {find, one, rows, call, denied, has} = lib
 const I = lib.invoiceEntity
 const ACTIVITY = "mantle.account.invoice.CollectionActivity"
@@ -14,10 +15,13 @@ const OPEN_STATUSES = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked"]
 const PURPOSES = {call: "WepPhoneCall", email: "WepEmail", todo: "WepToDo"}
 const RUN_LIMIT = 2000
 const cf = () => ec.entity.conditionFactory
-const today = () => ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd")
-const startOf = day => ec.l10n.parseTimestamp(day + " 00:00:00", "yyyy-MM-dd HH:mm:ss")
-const endOf = day => ec.l10n.parseTimestamp(day + " 23:59:59.999", "yyyy-MM-dd HH:mm:ss.SSS")
-const dayOf = value => (value == null || value === "" ? null : lib.entityLib.bookDay(null, value))
+// today, a day's start and end, and a timestamp's day, in the organization's zone
+const today = organizationPartyId => lib.entityLib.todayOf(organizationPartyId)
+const startOf = (day, organizationPartyId) => lib.entityLib.dayStartOf(day, organizationPartyId)
+const endOf = (day, organizationPartyId) =>
+    ec.l10n.parseTimestamp(day + " 23:59:59.999", "yyyy-MM-dd HH:mm:ss.SSS", null, zones.organizationZone(organizationPartyId))
+const dayOf = (value, organizationPartyId) =>
+    value == null || value === "" ? null : lib.entityLib.bookDay(null, value, organizationPartyId)
 // a calendar day (a date field or Date parameter), read as the day it names whatever the user's zone
 const dayText = value => (value == null || value === "" ? null : lib.policy.calendarDateText(value))
 const dayNumber = day => {
@@ -146,7 +150,7 @@ function storePromise(p) {
     const amount = lib.amount(p.amount, currencyUomId)
     const promisedDay = dayText(p.promisedDate)
     if (!promisedDay) denied("PROMISED_DATE_REQUIRED", "Give the day the customer promised to pay by")
-    if (promisedDay < today()) denied("PROMISED_DATE_PAST", "The promised day has passed")
+    if (promisedDay < today(scope.organizationPartyId)) denied("PROMISED_DATE_PAST", "The promised day has passed")
     const invoices = customerInvoices(scope, p.invoiceIdList)
     if (invoices.some(row => row.currencyUomId !== currencyUomId))
         denied("CURRENCY_DIFFERENT", "The invoices are in another currency")
@@ -174,7 +178,9 @@ function storePromise(p) {
 function promiseStates(promises) {
     const list = Array.from(promises || []).map(row => lib.map(row))
     if (!list.length) return []
-    const now = today()
+    // today in each promise's organization's zone
+    const todays = {}
+    const now = organizationPartyId => (todays[organizationPartyId] ??= today(organizationPartyId))
     const customerIds = [...new Set(list.map(row => row.customerPartyId))]
     const orgIds = [...new Set(list.map(row => row.organizationPartyId))]
     const earliest = list.reduce((min, row) => (lib.ms(row.createdDate) < min ? lib.ms(row.createdDate) : min), Infinity)
@@ -187,7 +193,7 @@ function promiseStates(promises) {
             .list()
     )
     return list.map(promise => {
-        const thru = lib.ms(endOf(dayText(promise.promisedDate)))
+        const thru = lib.ms(endOf(dayText(promise.promisedDate), promise.organizationPartyId))
         const from = lib.ms(promise.createdDate)
         const paid = payments
             .filter(
@@ -204,7 +210,7 @@ function promiseStates(promises) {
                 ? "cancelled"
                 : paid.compare(promise.amount ?? 0) >= 0
                   ? "kept"
-                  : dayText(promise.promisedDate) < now
+                  : dayText(promise.promisedDate) < now(promise.organizationPartyId)
                     ? "broken"
                     : "open"
         return Object.assign(lib.display(promise), {
@@ -259,7 +265,7 @@ function customerCollections(p) {
                 done,
                 cancelled: effort.statusId === "WeCancelled",
                 dateText: when ? lib.entityLib.dateText(when) : "",
-                dueDay: done ? null : dayOf(when),
+                dueDay: done ? null : dayOf(when, scope.organizationPartyId),
                 assigneePartyId: assignee?.partyId || null,
                 assigneeName: names[assignee?.partyId] || ""
             }
@@ -354,11 +360,11 @@ function storeLevel(p) {
 // The overdue part of invoices on a day as reminder lines: each invoice's portions of its due schedule past due, less what
 // was applied (LedgerReportServices' aging, Aging.pastDue), with its oldest such due day; an invoice with nothing past
 // due is left out.
-function invoiceRows(invoices, asOf) {
+function invoiceRows(invoices, asOf, organizationPartyId) {
     // a past day reads what was open then
     const late = ec.resource
         .script("component://mr-mantle/service/mantle/ledger/Aging.js")
-        .pastDue(invoices, asOf, asOf < today() ? endOf(asOf) : null)
+        .pastDue(invoices, asOf, asOf < today(organizationPartyId) ? endOf(asOf, organizationPartyId) : null)
     return invoices
         .filter(invoice => late[invoice.invoiceId])
         .map(invoice => {
@@ -412,7 +418,7 @@ function renewalsInRetry(invoiceIds) {
 // retry (renewalsInRetry). Stores the run and its notices.
 function previewDunning(p) {
     const organizationPartyId = lib.organization(p.organizationPartyId, "RECEIVABLE_EDIT")
-    const asOf = dayText(p.asOfDate) || today()
+    const asOf = dayText(p.asOfDate) || today(organizationPartyId)
     const levels = levelsInEffect(organizationPartyId)
     if (!levels.length) denied("LEVELS_REQUIRED", "Set up the dunning levels first")
     // People P27 review (AC-23): a receivable from a person a pay run made is dunned by a reader of payroll alone (PayrollOrigin.js)
@@ -423,7 +429,7 @@ function previewDunning(p) {
         invoiceFind
             .condition("statusId", "in", OPEN_STATUSES)
             .condition("unpaidTotal", "greater", toDecimal(0))
-            .condition("invoiceDate", "less-equals", endOf(asOf))
+            .condition("invoiceDate", "less-equals", endOf(asOf, organizationPartyId))
             .orderBy("toPartyId,currencyUomId,invoiceDate,invoiceId")
             .limit(RUN_LIMIT + 1)
             .list()
@@ -463,7 +469,7 @@ function previewDunning(p) {
     const inRetry = renewalsInRetry(invoices.map(row => row.invoiceId))
     for (const [key, list] of groups) {
         const [customerPartyId, currencyUomId] = key.split("|")
-        const overdueLines = invoiceRows(list, asOf)
+        const overdueLines = invoiceRows(list, asOf, organizationPartyId)
         if (!overdueLines.length) continue
         // a renewal in retry is left out (Shop's attempt notices remind the customer until its retries end)
         const renewalLeftOut = overdueLines.filter(line => inRetry.has(line.invoiceId))
@@ -514,7 +520,7 @@ function previewDunning(p) {
         }
         const invoiceIds = included.map(line => line.invoiceId).sort()
         const noticeKey = lib.hash({organizationPartyId, customerPartyId, currencyUomId, level: level.sequenceNum})
-        const since = startOf(addDays(asOf, -Number(level.cadenceDays || 1) + 1))
+        const since = startOf(addDays(asOf, -Number(level.cadenceDays || 1) + 1), organizationPartyId)
         // a reminder of this level to the customer (its key: this organization, customer, currency and level) sent within
         // the cadence
         const recent = find(NOTICE, {noticeKey, statusId: "DntSent"}).condition("sentDate", "greater-equals", since).count()
@@ -697,7 +703,7 @@ function prepareNotice(p) {
     )
     // an invoice disputed since the preview is left out, unless the level includes disputed invoices
     const invoices = level?.excludeDisputed === "N" ? open : open.filter(row => !row.disputedDate)
-    const lines = invoiceRows(invoices, asOf)
+    const lines = invoiceRows(invoices, asOf, run.organizationPartyId)
     if (!lines.length) {
         const reasonCode = open.some(row => row.disputedDate) ? "DISPUTED" : "PAID"
         update({statusId: "DntExcluded", excludedReason: reasonCode})

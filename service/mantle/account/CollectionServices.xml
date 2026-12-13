@@ -89,7 +89,9 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.party.PartyDetail" value-field="organization" disable-authz="true">
                 <field-map field-name="partyId" from="organizationPartyId"/></entity-find-one>
             <set field="organizationName" from="organization?.organizationName || organizationPartyId"/>
-            <set field="asOfDateText" from="ec.l10n.format(asOfDate ?? ec.user.nowTimestamp, 'yyyy-MM-dd')"/>
+            <!-- the statement's days in the organization's zone: the as-of date (a calendar day), else today there -->
+            <set field="entityLib" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')"/>
+            <set field="asOfDateText" from="entityLib.bookDay(asOfDate, ec.user.nowTimestamp, organizationPartyId)"/>
             <set field="statementTemplate" value="component://mr-mantle/template/account/ReceivableStatement.print.html.fancy"/>
             <iterate list="pairs" entry="pair">
                 <if condition="!customers[pair[0]]"><continue/></if>
@@ -109,12 +111,13 @@ along with this software (see the LICENSE.md file). If not, see
                     agingSummaryList:receivable.agingSummaryList ?? [],
                     invoiceRows:Array.from(receivable.invoiceList ?? []).map((invoice) => ({invoiceId:invoice.invoiceId,
                         referenceNumber:invoice.referenceNumber,
-                        invoiceDateText:invoice.invoiceDate == null ? '' : ec.l10n.format(invoice.invoiceDate, 'yyyy-MM-dd'),
-                        dueDateText:invoice.dueDate == null ? '' : ec.l10n.format(invoice.dueDate, 'yyyy-MM-dd'),
+                        invoiceDateText:invoice.invoiceDate == null ? '' :
+                            entityLib.bookDay(null, invoice.invoiceDate, organizationPartyId),
+                        dueDateText:invoice.dueDate == null ? '' : entityLib.bookDay(null, invoice.dueDate, organizationPartyId),
                         currencyUomId:pair[1], invoiceTotal:invoice.invoiceTotal, unpaidTotal:invoice.unpaidTotal})),
                     paymentRows:Array.from(receivable.unappliedPaymentList ?? []).map((payment) => ({paymentId:payment.paymentId,
                         effectiveDateText:payment.effectiveDate == null ? '' :
-                            ec.l10n.format(payment.effectiveDate, 'yyyy-MM-dd'),
+                            entityLib.bookDay(null, payment.effectiveDate, organizationPartyId),
                         currencyUomId:pair[1], amount:payment.amount,
                         unappliedTotal:payment.unappliedTotal})),
                     recipients:Array.from(billingContacts.emailAddressList ?? []).map((row) => row.emailAddress)
@@ -171,6 +174,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="fromName" from="organization?.organizationName || organizationPartyId"/>
             <set field="givenAddresses" from="toAddresses ? String(toAddresses).split(/[,;\n]+/) : null"/>
             <set field="results" from="[]"/>
+            <!-- the as-of date (a calendar day), else today in the organization's zone -->
+            <set field="asOfDateText" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                .bookDay(asOfDate, ec.user.nowTimestamp, organizationPartyId)"/>
             <iterate list="statements.statementRows" entry="statement">
                 <set field="recipientList" from="Array.from(new Set((givenAddresses ?? statement.recipients)
                     .map((address) => String(address).trim().toLowerCase()).filter((address) => address)))"/>
@@ -185,7 +191,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="pdfBytes" from="ec.resource.xslFoTransform(statement.printHtml, null, null, 'application/pdf')"/>
                 <set field="emailParameters" from="{subject:'Statement from ' + fromName + ' · ' + statement.currencyUomId,
                     fromAddress:issuerContact.emailAddress, fromName:fromName}"/>
-                <set field="bodyText" from="'Statement as of ' + ec.l10n.format(asOfDate ?? ec.user.nowTimestamp, 'yyyy-MM-dd') +
+                <set field="bodyText" from="'Statement as of ' + asOfDateText +
                     ': ' + ec.l10n.formatCurrency(statement.closingBalance, statement.currencyUomId)"/>
                 <iterate list="recipientList" entry="recipient">
                     <set field="validAddress" from="/^[^\s&lt;&gt;@,;]+@[^\s&lt;&gt;@,;]+\.[^\s&lt;&gt;@,;]+$/.test(recipient)"/>

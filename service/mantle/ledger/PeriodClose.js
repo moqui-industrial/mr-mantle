@@ -10,7 +10,7 @@ const ITEM_LIMIT = 20
 const PAGE = 500
 
 // The organization and period of a request, with the period's days: fromDay and thruDay inclusive, afterDay the day after,
-// and their midnights in the user's zone for legacy postings dated by timestamp.
+// and their midnights in the organization's zone for legacy postings dated by timestamp.
 function periodScope(p, need = "read", lock = false) {
     const s = lib.organization(p, need)
     if (!p.timePeriodId) denied("PERIOD_REQUIRED", "Choose a fiscal period")
@@ -20,7 +20,7 @@ function periodScope(p, need = "read", lock = false) {
     const fromDay = lib.calendarDateText(period.fromDate),
         thruDay = lib.calendarDateText(period.thruDate)
     const afterDay = lib.calendarDateText(Date.parse(thruDay) + 86400000)
-    const stamp = day => ec.l10n.parseTimestamp(day, "yyyy-MM-dd")
+    const stamp = day => lib.dayStartOf(day, s.organizationPartyId)
     const organizations = call("mantle.ledger.LedgerServices.expand#ChildOrganizationList", {
         organizationPartyId: s.organizationPartyId
     }).orgPartyIdList
@@ -273,7 +273,7 @@ const checks = {
         const currencies = ec.resource.script("component://mr-mantle/service/mantle/ledger/Currencies.js")
         const hasRate = (currency, date, record) =>
             (!!record.exchangeRate && record.exchangeRateToUomId === baseCurrency) ||
-            !!currencies.rateOn(currency, baseCurrency, lib.lib.bookDay(record.accountingDate, date))
+            !!currencies.rateOn(currency, baseCurrency, lib.lib.bookDay(record.accountingDate, date, c.s.organizationPartyId))
         for (const invoice of find("mantle.account.invoice.Invoice")
             .condition(either(["fromPartyId", "toPartyId"], c.organizations))
             .condition("currencyUomId", "not-equals", baseCurrency)

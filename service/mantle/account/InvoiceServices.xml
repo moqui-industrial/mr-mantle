@@ -528,7 +528,13 @@ along with this software (see the LICENSE.md file). If not, see
             </parameter></parameter>
         </out-parameters>
         <actions>
-                        <set field="asOfTimestamp" from="asOfDate ? ec.l10n.parseTimestamp(ec.l10n.format(asOfDate, 'yyyy-MM-dd') + ' 23:59:59.999', 'yyyy-MM-dd HH:mm:ss.SSS') : ec.user.nowTimestamp"/>
+            <!-- the end of the as-of day (a calendar day) in the zone of the organization (fromPartyId; the instance's
+                default zone when none is given) -->
+            <set field="asOfTimestamp" from="asOfDate ? ec.l10n.parseTimestamp(
+                    ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').calendarDateText(asOfDate) +
+                    ' 23:59:59.999', 'yyyy-MM-dd HH:mm:ss.SSS', null,
+                    ec.resource.script('component://mr-mantle/service/mantle/party/TimeZones.js')
+                        .organizationZone(fromPartyId || null)) : ec.user.nowTimestamp"/>
 
             <entity-find-one entity-name="mantle.party.PartyDetail" value-field="toParty">
                 <field-map field-name="partyId" from="toPartyId"/></entity-find-one>
@@ -695,9 +701,10 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="!currencyUomId"><set field="currencyUomId" value="USD"/></if>
 
-            <!-- the book day of the invoice, in the user's zone, and who drafted it -->
+            <!-- the book day of the invoice, in the organization's zone, and who drafted it -->
             <set field="draftedByUserId" from="ec.user.userId"/>
-            <set field="accountingDate" from="ec.l10n.format(invoiceDate, 'yyyy-MM-dd')"/>
+            <set field="accountingDate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                .bookDay(null, invoiceDate, organizationPartyId)"/>
             <!-- an organization's own invoice takes its invoice prefix (PartyAcctgPreference.invoiceIdPrefix) on the standard
                 sequence: the setting was kept and never applied (ACC-UI-035). The enforced sequences need a counter of their
                 own and are refused when set (store#Preferences). -->
@@ -742,8 +749,11 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!(['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived'].includes(invoice.statusId))">
                 <return error="true" message="Invoice ${invoiceId} is not in a status that allows change"/></if>
 
+            <!-- the book day in the zone of the organization (the one the user works for, else the invoice's internal one) -->
             <if condition="invoice.accountingDate != null &amp;&amp; invoiceDate != null">
-                <set field="accountingDate" from="ec.l10n.format(invoiceDate, 'yyyy-MM-dd')"/>
+                <set field="entityLib" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')"/>
+                <set field="accountingDate" from="entityLib.bookDay(null, invoiceDate,
+                    organizationPartyId || entityLib.internalOrganizationOf(invoice))"/>
             </if>
             <service-call name="update#mantle.account.invoice.Invoice" in-map="context" out-map="context"/>
 
@@ -838,11 +848,16 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.account.invoice.SettlementTerm" value-field="settlementTerm">
                     <field-map field-name="settlementTermId" from="invoice.settlementTermId"/></entity-find-one>
                 <script><![CDATA[
-                    // The due date is a calendar day in the user's zone (the server's without a user) at the invoice's time
-                    // of day: the days are counted on the day text with UTC dates, never with the local Date setters, whose
-                    // local-to-UTC conversion is off by an hour on a DST change day, nor with 24-hour days.
+                    // The due date is a calendar day in the zone of the invoice's internal organization (the instance's
+                    // default zone without one) at the invoice's time of day: the days are counted on the day text with UTC
+                    // dates, never with the local Date setters, whose local-to-UTC conversion is off by an hour on a DST
+                    // change day, nor with 24-hour days.
+                    const organization = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                        .internalOrganizationOf(invoice)
+                    const zone = ec.resource.script('component://mr-mantle/service/mantle/party/TimeZones.js')
+                        .organizationZone(organization)
                     const pattern = 'yyyy-MM-dd HH:mm:ss.SSS'
-                    const local = ec.l10n.format(new Date(Number(invoiceDate)), pattern)
+                    const local = ec.l10n.format(new Date(Number(invoiceDate)), pattern, null, zone)
                     const [year, month, date] = local.slice(0, 10).split('-').map(Number)
                     const invoiceDay = Date.UTC(year, month - 1, date)
                     const termValue = settlementTerm.termValue == null ? null : Math.trunc(toDecimal(settlementTerm.termValue).toNumber())
@@ -860,7 +875,7 @@ along with this software (see the LICENSE.md file). If not, see
                         dueDay = dayOfMonth(due.getUTCFullYear(), due.getUTCMonth() + 1)
                     }
                     const dueText = new Date(dueDay).toISOString().slice(0, 10)
-                    const parsed = ec.l10n.parseTimestamp(dueText + local.slice(10), pattern)
+                    const parsed = ec.l10n.parseTimestamp(dueText + local.slice(10), pattern, null, zone)
                     const dueDate = /^-?\d+$/.test(String(parsed)) ? Number(parsed) : Date.parse(String(parsed))
 
                     if (origDueDate == null || Number(origDueDate) !== dueDate) {
@@ -1229,6 +1244,9 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="invoiceIdByOrderPartIdMap" from="{}"/>
             <set field="invoiceDate" from="invoiceDate || shipment.packedDate || ec.user.nowTimestamp"/>
+            <!-- the invoice's day in the zone of the shipping organization, which an issuance is moved to -->
+            <set field="entityLib" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')"/>
+            <set field="invoiceDay" from="entityLib.bookDay(null, invoiceDate, shipment.fromPartyId)"/>
 
             <entity-find entity-name="moqui.basic.EnumGroupMember" list="productItemTypeEgms" cache="true">
                 <econdition field-name="enumGroupEnumId" value="EngItemsProduct"/></entity-find>
@@ -1340,11 +1358,12 @@ along with this software (see the LICENSE.md file). If not, see
                             <set field="assetIssuance.invoiceId" from="invoiceId"/>
                             <set field="assetIssuance.invoiceItemSeqId" from="iiOut.invoiceItemSeqId"/>
                             <entity-update value-field="assetIssuance"/>
-                            <!-- if invoiceDate not on same day (in Java default time zone) as issuedDate items were packed/issued
+                            <!-- if invoiceDate not on same day (in the organization's zone) as issuedDate items were packed/issued
                                 and then shipment packed much later so set issuedDate to invoiceDate so that COGS/etc are on same
                                 day as receivable invoice -->
-                            <if condition="ec.l10n.format(invoiceDate, 'yyyy-MM-dd') != ec.l10n.format(assetIssuance.issuedDate, 'yyyy-MM-dd')">
-                                <log message="AssetIssuance ${assetIssuance.assetIssuanceId} issuedDate ${ec.l10n.format(assetIssuance.issuedDate, 'yyyy-MM-dd')} on different day from invoiceDate ${ec.l10n.format(invoiceDate, 'yyyy-MM-dd')}, updating to invoiceDate"/>
+                            <set field="issuedDay" from="entityLib.bookDay(null, assetIssuance.issuedDate, shipment.fromPartyId)"/>
+                            <if condition="invoiceDay != issuedDay">
+                                <log message="AssetIssuance ${assetIssuance.assetIssuanceId} issuedDate ${issuedDay} on different day from invoiceDate ${invoiceDay}, updating to invoiceDate"/>
                                 <service-call name="mantle.product.AssetServices.update#AssetIssuedDate"
                                         in-map="{assetIssuanceId:assetIssuance.assetIssuanceId, issuedDate:invoiceDate}"/>
                             </if>
@@ -2441,7 +2460,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- the credit is on its original's side: a customer credit (from the customer) is a receivable draft -->
                 <service-call name="update#mantle.account.invoice.Invoice" disable-authz="true"
                         in-map="{invoiceId:invoiceId, creditForInvoiceId:originalInvoiceId, draftedByUserId:ec.user.userId,
-                            accountingDate:ec.l10n.format(invoiceDate, 'yyyy-MM-dd'),
+                            accountingDate:ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                                .bookDay(null, invoiceDate, scope.organizationPartyId),
                             description:description || ('Credit for ' + originalInvoiceId),
                             financeOrganizationPartyId:scope.organizationPartyId,
                             financeDirection:(scope.receivable ? 'receivable' : 'payable'),
@@ -4065,7 +4085,9 @@ along with this software (see the LICENSE.md file). If not, see
                         referenceNumber:referenceNumber, description:description}"/>
             <set field="invoiceId" from="created.invoiceId"/>
             <set field="draftFields" from="{invoiceId:invoiceId, draftedByUserId:ec.user.userId,
-                accountingDate:ec.l10n.format(invoiceDate, 'yyyy-MM-dd'), financeOrganizationPartyId:organizationPartyId,
+                accountingDate:ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                    .bookDay(null, invoiceDate, organizationPartyId),
+                financeOrganizationPartyId:organizationPartyId,
                 financeDirection:'receivable'}"/>
             <!-- a customer credit is created Incoming (from the customer); it is a receivable draft, like a linked credit -->
             <if condition="isCredit"><set field="draftFields.statusId" value="InvoiceInProcess"/></if>
@@ -4932,6 +4954,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="orderPartsByInvoice" from="{}"/>
             <set field="shipDate" from="ec.user.nowTimestamp"/>
             <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment" disable-authz="true"/>
+            <!-- the ship day in the zone of the shipping organization, whose sales invoices these are -->
+            <set field="shipDay" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                .bookDay(null, shipDate, shipment?.fromPartyId)"/>
             <iterate list="shipmentBillingList" entry="billing">
                 <entity-find-one entity-name="mantle.order.OrderItem" value-field="billedOrderItem" disable-authz="true">
                     <field-map field-name="orderId" from="billing.orderId"/>
@@ -4949,7 +4974,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- dated the ship day, so revenue, receivable and the due date come at shipment, not at pack -->
                 <service-call name="update#mantle.account.invoice.Invoice" disable-authz="true"
                         in-map="{invoiceId:invoiceId, invoiceDate:shipDate,
-                            accountingDate:ec.l10n.format(shipDate, 'yyyy-MM-dd')}"/>
+                            accountingDate:shipDay}"/>
                 <service-call name="mantle.account.InvoiceServices.checkSet#InvoiceDueDate" disable-authz="true"
                         in-map="{invoiceId:invoiceId, overrideExisting:true}"/>
                 <service-call name="update#mantle.account.invoice.Invoice"

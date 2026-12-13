@@ -29,9 +29,10 @@ const dec = value => toDecimal(value ?? 0)
 function requireAny(permissions, label) {
     if (!permissions.some(permission => has(permission))) denied("PERMISSION_DENIED", label + " authority is required")
 }
-function day(value) {
-    if (value == null || value === "") return ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd")
-    return policy.bookDay(/^\d{4}-\d{2}-\d{2}$/.test(String(value)) ? value : null, value)
+// a commitment's day: a day text as it is, else the timestamp's day (now when none) in the organization's zone
+function day(value, organizationPartyId) {
+    if (value == null || value === "") return policy.todayOf(organizationPartyId)
+    return policy.bookDay(/^\d{4}-\d{2}-\d{2}$/.test(String(value)) ? value : null, value, organizationPartyId)
 }
 function nextDay(text) {
     return policy.calendarDateText(Date.parse(text + "T00:00:00Z") + 86400000)
@@ -840,7 +841,7 @@ function sourceKey(p, organizationPartyId, stageEnumId) {
         stageEnumId,
         amount: dec(p.amount),
         currencyUomId: p.currencyUomId || null,
-        commitmentDate: day(p.commitmentDate)
+        commitmentDate: day(p.commitmentDate, organizationPartyId)
     }
 }
 function requireSame(existing, key, glAccountId) {
@@ -1039,7 +1040,7 @@ function convertInvoice(p) {
         sourceRevision: revision,
         stageEnumId: "BcsExpense",
         currencyUomId: invoice.currencyUomId,
-        commitmentDate: policy.bookDay(invoice.accountingDate, invoice.invoiceDate)
+        commitmentDate: policy.bookDay(invoice.accountingDate, invoice.invoiceDate, organizationPartyId)
     }
     const done = () =>
         rows(COMMITMENT, {sourceEntityName: INVOICE, sourceId: p.invoiceId, sourceRevision: revision}).filter(
@@ -1393,7 +1394,7 @@ function check(p) {
     if (!p.organizationPartyId) denied("ORGANIZATION_REQUIRED", "Choose an internal organization")
     const organizationPartyId = wf.organization(p.organizationPartyId, null, false)
     const stageEnumId = p.stageEnumId || "BcsExpense"
-    const bookDay = day(p.commitmentDate)
+    const bookDay = day(p.commitmentDate, organizationPartyId)
     const lines = Array.from(p.lines || []).concat(p.glAccountId ? [{glAccountId: p.glAccountId, amount: p.amount}] : [])
     if (!lines.length) denied("LINES_REQUIRED", "Name an account and amount to check")
     const results = lines.map(line => {

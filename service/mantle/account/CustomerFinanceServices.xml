@@ -262,8 +262,10 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <set field="currencyIds" from="Array.from(new Set(Array.from(invoiceCurrencyList).map((row) => row.currencyUomId)
                 .concat(Array.from(paymentCurrencyList).map((row) => row.amountUomId)).filter((id) => id))).sort()"/>
-            <set field="yearStart" from="ec.l10n.parseTimestamp(ec.l10n.format(ec.user.nowTimestamp, 'yyyy') +
-                '-01-01 00:00:00.000', 'yyyy-MM-dd HH:mm:ss.SSS')"/>
+            <!-- the start of this year in the organization's zone -->
+            <set field="entityLib" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')"/>
+            <set field="yearStart" from="entityLib.dayStartOf(entityLib.todayOf(organizationPartyId).slice(0, 4) + '-01-01',
+                organizationPartyId)"/>
             <set field="summaryRows" from="[]"/>
             <iterate list="currencyIds" entry="currencyUomId">
                 <service-call name="mantle.account.InvoiceServices.get#ReceivableStatementInfo" out-map="statementInfo"

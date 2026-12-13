@@ -81,7 +81,7 @@ function ledgerOf(trans, computed, currencyUomId) {
     return {
         acctgTransId: trans?.acctgTransId || null,
         ledgerStatusEnumId: trans ? "PclPosted" : "PclNotPosted",
-        accountingDate: trans ? lib.bookDay(null, trans.transactionDate) || null : null,
+        accountingDate: trans ? lib.bookDay(null, trans.transactionDate, trans.organizationPartyId) || null : null,
         amount: trans ? debitTotal(trans) : computed,
         amountUomId: trans?.amountUomId || currencyUomId || null
     }
@@ -436,7 +436,7 @@ function get(p) {
     const estimate = estimateRead ? estimateOf(run, output) : null
     const actuals = financial ? actualsOf(events) : null
     const block = reviewBlock(run, events.length)
-    const today = lib.bookDay(null, ec.user.nowTimestamp)
+    const today = lib.todayOf(run.ownerPartyId)
     return {
         run: {
             workEffortId: run.workEffortId,
@@ -493,7 +493,7 @@ function review(run, p) {
     const block = reviewBlock(run, find(EVENT, {workEffortId: run.workEffortId}).count())
     if (block) denied(block.code, block.message)
     const accountingDate = blank(p.accountingDate)
-        ? lib.bookDay(null, ec.user.nowTimestamp)
+        ? lib.todayOf(run.ownerPartyId)
         : lib.calendarDateText(p.accountingDate)
     const revision = Number(run.productionRevision || 0)
     const note = blank(p.note) ? null : String(p.note).trim().slice(0, 255)

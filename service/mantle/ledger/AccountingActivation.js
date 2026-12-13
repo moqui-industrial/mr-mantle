@@ -35,9 +35,9 @@ function accountNames(ids) {
         ])
     )
 }
-// A day text (yyyy-MM-dd) as the timestamp of its start in the user's zone.
-function dayStamp(day) {
-    return ec.l10n.parseTimestamp(policy.calendarDateText(day) + " 00:00:00", "yyyy-MM-dd HH:mm:ss")
+// A day text (yyyy-MM-dd) as the timestamp of its start in the organization's zone.
+function dayStamp(day, organizationPartyId) {
+    return policy.dayStartOf(day, organizationPartyId)
 }
 // The base currency of the organization (its own or inherited preference).
 function baseCurrency(organizationPartyId) {
@@ -56,7 +56,7 @@ function balanceLine(p) {
     if (glAccountId === p.migrationGlAccountId)
         denied("MIGRATION_ACCOUNT_LINE", "The migration clearing account is not an opening balance line")
     try {
-        policy.account(p.organizationPartyId, glAccountId, dayStamp(p.openingDate))
+        policy.account(p.organizationPartyId, glAccountId, dayStamp(p.openingDate, p.organizationPartyId))
     } catch (error) {
         denied("ACCOUNT_UNAVAILABLE", "Account " + glAccountId + " is not an active posting account of the organization")
     }
@@ -239,8 +239,8 @@ function preview(p) {
             directionText: receivable ? "Customer invoice" : "Supplier bill",
             partyId,
             partyName: parties[partyId] || partyId,
-            documentDateText: entityLib.bookDay(null, row.invoiceDate),
-            dueDateText: entityLib.bookDay(null, row.dueDate)
+            documentDateText: entityLib.bookDay(null, row.invoiceDate, org),
+            dueDateText: entityLib.bookDay(null, row.dueDate, org)
         })
     })
     out.openItemsCount = paged.recordCount
@@ -308,8 +308,8 @@ function readiness(p) {
     if (!org) return {readinessRows: [], blockerCount: 1, warningCount: 0, ready: false, organizationPartyId: null}
     const run = setupRun(org)
     const preference = policy.preference(org)
-    const openingDay = run?.openingDate ? policy.calendarDateText(run.openingDate) : ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd")
-    const openingStamp = dayStamp(openingDay)
+    const openingDay = run?.openingDate ? policy.calendarDateText(run.openingDate) : policy.todayOf(org)
+    const openingStamp = dayStamp(openingDay, org)
     const chain = policy.organizationChain(org)
     const checks = [
         [

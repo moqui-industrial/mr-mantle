@@ -715,7 +715,7 @@ along with this software (see the LICENSE.md file). If not, see
                     || !ec.l10n.parseDate(openingDay, 'yyyy-MM-dd')">
                 <return error="true" message="OPENING_DATE_REQUIRED: Choose the opening day"/>
             </if>
-            <set field="openingStamp" from="activation.dayStamp(openingDay)"/>
+            <set field="openingStamp" from="activation.dayStamp(openingDay, organizationPartyId)"/>
             <set field="migrationGlAccountId" from="migrationGlAccountId || setupRun?.migrationGlAccountId || null"/>
             <if condition="!migrationGlAccountId">
                 <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="migrationOut"
@@ -1003,7 +1003,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="importedList.length">
                 <set field="imported" from="importedList[0]"/>
                 <if condition="!toDecimal(imported.invoiceTotal ?? 0).eq(amount)
-                        || policy.lib.bookDay(null, imported.dueDate) !== dueDay">
+                        || policy.lib.bookDay(null, imported.dueDate, organizationPartyId) !== dueDay">
                     <set field="refusal" from="'OPEN_ITEM_CONFLICT: Document ' + documentNumber + ' was imported as invoice '
                             + imported.invoiceId + ' with another amount or due date'"/>
                     <return error="true" message="${refusal}"/>
@@ -1020,7 +1020,7 @@ along with this software (see the LICENSE.md file). If not, see
                     in-map="{fromPartyId:(receivable ? organizationPartyId : partyId),
                         toPartyId:(receivable ? partyId : organizationPartyId),
                         invoiceTypeEnumId:'InvoiceSales',
-                        invoiceDate:activation.dayStamp(documentDay), dueDate:activation.dayStamp(dueDay),
+                        invoiceDate:activation.dayStamp(documentDay, organizationPartyId), dueDate:activation.dayStamp(dueDay, organizationPartyId),
                         currencyUomId:currencyUomId, referenceNumber:documentNumber,
                         description:(description || 'Opening balance ' + documentNumber),
                         openingSetupRunId:setupRun.setupRunId}"/>
@@ -1148,7 +1148,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="entries.length">
                 <service-call name="mantle.ledger.LedgerServices.create#AcctgTrans" out-map="createdTrans" disable-authz="true"
                         in-map="{acctgTransTypeEnumId:'AttOpeningBalance', organizationPartyId:organizationPartyId,
-                            transactionDate:ec.resource.script(activation).dayStamp(openingDay),
+                            transactionDate:ec.resource.script(activation).dayStamp(openingDay, organizationPartyId),
                             amountUomId:policy.preference(organizationPartyId).baseCurrencyUomId,
                             description:'Opening balances'}"/>
                 <set field="acctgTransId" from="createdTrans.acctgTransId"/>

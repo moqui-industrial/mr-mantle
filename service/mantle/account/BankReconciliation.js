@@ -3,6 +3,7 @@
 // match rules, and the figures of a statement session. The services keep the writes.
 const policy = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
 const lib = policy.lib
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {find, one, rows, denied} = lib
 const TRANS = "mantle.account.method.PaymentMethodTrans"
 const PAYMENT = "mantle.account.payment.Payment"
@@ -56,13 +57,14 @@ function methodLabel(method) {
 
 // ---------- days ----------
 
-const dayText = value => lib.bookDay(null, value)
-const dayStart = day => lib.ms(ec.l10n.parseTimestamp(lib.calendarDateText(day) + " 00:00:00", "yyyy-MM-dd HH:mm:ss"))
+// A bank line's or a book record's day, and a day's start, in the zone of the organization that owns the bank.
+const dayText = (value, organizationPartyId) => lib.bookDay(null, value, organizationPartyId)
+const dayStart = (day, organizationPartyId) => lib.ms(lib.dayStartOf(day, organizationPartyId))
 const millisText = value => String(value)
-// The query condition of bank lines posted on the days from fromDay through thruDay in the user's zone.
-function postedBetween(query, fromDay, thruDay) {
-    if (fromDay) query = query.condition("postedDate", "greater-equals", millisText(dayStart(fromDay)))
-    if (thruDay) query = query.condition("postedDate", "less", millisText(dayStart(thruDay) + DAY))
+// The query condition of bank lines posted on the days from fromDay through thruDay in the organization's zone.
+function postedBetween(query, fromDay, thruDay, organizationPartyId) {
+    if (fromDay) query = query.condition("postedDate", "greater-equals", millisText(dayStart(fromDay, organizationPartyId)))
+    if (thruDay) query = query.condition("postedDate", "less", millisText(dayStart(thruDay, organizationPartyId) + DAY))
     return query
 }
 
@@ -156,7 +158,13 @@ function parseBai2(text, method, bankAccount) {
             if (fields[3] !== "1") result.fileErrors.push("Only groups of type Update can be processed")
             if (fields[6]) result.currencyUomId = fields[6]
             asOfDay = fields[4]
-            postedDate = ec.l10n.parseTimestamp(fields[4] + " " + (fields[5] === "9999" ? "2359" : fields[5]), "yyMMdd HHmm")
+            // the bank's day and time, in the zone of the organization that owns the bank
+            postedDate = ec.l10n.parseTimestamp(
+                fields[4] + " " + (fields[5] === "9999" ? "2359" : fields[5]),
+                "yyMMdd HHmm",
+                null,
+                zones.organizationZone(method?.ownerPartyId)
+            )
         }
         if (routingNumber && code === "03") {
             accountNumber = fields[1]
@@ -225,9 +233,10 @@ function parseBai2(text, method, bankAccount) {
 }
 
 // OFX 1 (SGML) and OFX 2 (XML): the statement (STMTRS) of the bank account, each STMTTRN a line keyed by its FITID.
-function parseOfxDateTime(ofxStr) {
-    // a day without a time is that calendar day in the user's zone
-    if (/^\d{8}$/.test(ofxStr)) return String(lib.ms(ec.l10n.parseTimestamp(ofxStr, "yyyyMMdd")))
+function parseOfxDateTime(ofxStr, zone = null) {
+    // a day without a time is that calendar day in the zone given (the organization's that owns the bank)
+    if (/^\d{8}$/.test(ofxStr))
+        return String(lib.ms(ec.l10n.parseTimestamp(ofxStr, "yyyyMMdd", null, zone || zones.defaultZone())))
     let dtStr = ofxStr
     let tzStr = "+00"
     if (ofxStr.length > 18) {
@@ -256,7 +265,7 @@ const decodeFromXml = text =>
         .replace(/&amp;/g, "&")
 // A small SGML reader (no attributes, no validation), after the Java SimpleSgmlReader. Each node is {name, text, kids},
 // where kids maps a child name to its children of that name, and a DT* node also has millis.
-function parseSgml(sgml) {
+function parseSgml(sgml, zone = null) {
     if (!sgml) return null
     const length = sgml.length
     let pos = sgml.indexOf("<")
@@ -312,7 +321,7 @@ function parseSgml(sgml) {
         for (const child of node.children) (kids[child.name] ??= []).push(finish(child))
         const text = node.value ?? node.children.map(child => child.text).join("")
         const result = {name: node.name, text, kids}
-        if (/^DT/.test(node.name) && text) result.millis = parseOfxDateTime(text)
+        if (/^DT/.test(node.name) && text) result.millis = parseOfxDateTime(text, zone)
         return result
     }
     return finish(root)
@@ -325,7 +334,7 @@ function ofxAmount(text) {
 }
 function parseOfx(text, method, bankAccount) {
     const result = {rows: [], fileErrors: [], warnings: [], balance: {}, currencyUomId: null}
-    const node = parseSgml(String(text || ""))
+    const node = parseSgml(String(text || ""), zones.organizationZone(method?.ownerPartyId))
     const stmtrs = node?.kids.BANKMSGSRSV1?.[0].kids.STMTTRNRS?.[0].kids.STMTRS?.[0]
     if (!stmtrs) {
         result.fileErrors.push("Invalid OFX file, could not find STMTRS element")
@@ -507,6 +516,8 @@ function parseCsv(text, method, mapping = {}) {
         return result
     }
     const format = mapping.dateFormat || "yyyy-MM-dd"
+    // a date is read in the zone of the organization that owns the bank
+    const zone = zones.organizationZone(method?.ownerPartyId)
     const seen = new Map()
     const cell = (record, at) => (at >= 0 ? String(record[at] ?? "").trim() : "")
     records.slice(hasHeader ? 1 : 0).forEach((record, index) => {
@@ -515,7 +526,7 @@ function parseCsv(text, method, mapping = {}) {
         row.transName = cell(record, columns.description) || null
         row.transMemo = cell(record, columns.memo) || null
         row.refNumber = cell(record, columns.reference) || null
-        const posted = dateText ? ec.l10n.parseTimestamp(dateText, format) : null
+        const posted = dateText ? ec.l10n.parseTimestamp(dateText, format, null, zone) : null
         let amount
         if (columns.amount >= 0) amount = csvAmount(cell(record, columns.amount))
         else {
@@ -535,7 +546,7 @@ function parseCsv(text, method, mapping = {}) {
             row.postedDate = posted
             row.transAmount = decimalText(amount)
             row.transType = amount.compare(0) < 0 ? "PMTT_DEBIT" : "PMTT_CREDIT"
-            const parts = [dayText(posted), row.transAmount, row.transName, row.transMemo, row.refNumber]
+            const parts = [dayText(posted, method?.ownerPartyId), row.transAmount, row.transName, row.transMemo, row.refNumber]
             row.fitId = rowKey("CS", parts.concat([occurrence(seen, parts)]))
         }
         result.rows.push(row)
@@ -569,7 +580,7 @@ function statement(p) {
     const finished = finishedPeriods(method.paymentMethodId)
     for (const row of result.rows) {
         if (row.postedDate != null) row.postedDate = String(lib.ms(row.postedDate))
-        row.postedDateText = row.postedDate ? dayText(row.postedDate) : ""
+        row.postedDateText = row.postedDate ? dayText(row.postedDate, method.ownerPartyId) : ""
         const closedBy = !row.error && row.postedDateText ? finishedOn(finished, row.postedDateText) : null
         if (closedBy && !known.has(row.fitId))
             row.error = "The day " + row.postedDateText + " is in finished statement " + closedBy.bankReconciliationId
@@ -606,7 +617,8 @@ function dayAfter(p) {
 // check#BankLineDay: refuses a bank line posted on a day a finished statement of its bank covers.
 function lineDay(p) {
     if (!p.postedDate) return {}
-    const day = dayText(p.postedDate)
+    const method = one("mantle.account.method.PaymentMethod", {paymentMethodId: p.paymentMethodId})
+    const day = dayText(p.postedDate, method?.ownerPartyId)
     const closedBy = finishedOn(finishedPeriods(p.paymentMethodId), day)
     if (closedBy) denied("BANK_PERIOD_FINISHED", "The day " + day + " is in finished statement " + closedBy.bankReconciliationId)
     return {}
@@ -663,6 +675,7 @@ function candidates(line, method, options = {}) {
     const incoming = amount.compare(0) > 0
     const absolute = absOf(amount)
     const posted = lib.ms(line.postedDate)
+    const day = value => dayText(value, method.ownerPartyId)
     const from = millisText(posted - LOOK_BACK_DAYS * DAY),
         thru = millisText(posted + LOOK_AHEAD_DAYS * DAY)
     const cf = ec.entity.conditionFactory
@@ -707,14 +720,14 @@ function candidates(line, method, options = {}) {
             partyId,
             partyName: partyLabel(names, partyId),
             amount: decimalText(payment.amount),
-            dateText: dayText(payment.effectiveDate),
+            dateText: day(payment.effectiveDate),
             reference: payment.paymentRefNum || "",
             reason,
             label:
                 "Payment " +
                 payment.paymentId +
                 " · " +
-                [partyLabel(names, partyId), dayText(payment.effectiveDate), payment.paymentRefNum].filter(Boolean).join(" · ")
+                [partyLabel(names, partyId), day(payment.effectiveDate), payment.paymentRefNum].filter(Boolean).join(" · ")
         }
     })
     if (options.partyId) return out
@@ -731,14 +744,14 @@ function candidates(line, method, options = {}) {
                 kind: "deposit",
                 id: deposit.paymentDepositId,
                 amount: decimalText(deposit.totalAmount),
-                dateText: dayText(deposit.depositDate),
+                dateText: day(deposit.depositDate),
                 reference: deposit.referenceNumber || "",
                 reason: "amount",
                 label:
                     "Deposit " +
                     deposit.paymentDepositId +
                     " · " +
-                    [deposit.paymentCount + " receipts", dayText(deposit.depositDate), deposit.referenceNumber]
+                    [deposit.paymentCount + " receipts", day(deposit.depositDate), deposit.referenceNumber]
                         .filter(Boolean)
                         .join(" · ")
             })
@@ -777,14 +790,14 @@ function candidates(line, method, options = {}) {
                 id: entry.acctgTransId,
                 entrySeqId: entry.acctgTransEntrySeqId,
                 amount: decimalText(entry.amount),
-                dateText: dayText(entry.transactionDate),
+                dateText: day(entry.transactionDate),
                 reference: entry.description || "",
                 reason: "amount",
                 label:
                     "Ledger entry " +
                     entry.acctgTransId +
                     " · " +
-                    [dayText(entry.transactionDate), entry.description].filter(Boolean).join(" · ")
+                    [day(entry.transactionDate), entry.description].filter(Boolean).join(" · ")
             })
         }
     }
@@ -928,7 +941,7 @@ function testRule(p) {
         const suggestion = ruleSuggestion(line, matching, methodOf(line.paymentMethodId))
         const own = suggestion.bankMatchRuleId === rule.bankMatchRuleId
         resultRows.push(
-            Object.assign(lineRow(line), {
+            Object.assign(lineRow(line, {}, scope.organizationPartyId), {
                 candidateRows: own ? suggestion.candidateRows : [],
                 candidateCount: own ? suggestion.candidateRows.length : 0,
                 ambiguous: suggestion.ambiguous || !own,
@@ -1011,14 +1024,14 @@ function applyRules(p) {
 
 const stateTexts = {matched: "Matched", excluded: "Not reconciled", open: "Open"}
 const stateColors = {matched: "positive", excluded: "grey", open: "warning"}
-function lineRow(line, extra = {}) {
+function lineRow(line, extra = {}, organizationPartyId = null) {
     const row = lib.display(line)
     const state = lineState(line)
     return Object.assign(row, {
         state,
         stateText: stateTexts[state],
         stateColor: stateColors[state],
-        postedDateText: line.postedDate ? dayText(line.postedDate) : "",
+        postedDateText: line.postedDate ? dayText(line.postedDate, organizationPartyId) : "",
         transAmount: line.transAmount == null ? null : decimalText(line.transAmount),
         description: [line.transName, line.transMemo].filter(Boolean).join(" · "),
         matchText: line.paymentId
@@ -1034,7 +1047,7 @@ function lineRow(line, extra = {}) {
     })
 }
 // The bank lines of a find#BankLines request, in its order.
-function linesQuery(p, methodIds) {
+function linesQuery(p, methodIds, organizationPartyId) {
     let query = find(TRANS).condition("paymentMethodId", "in", methodIds)
     if (p.lineState === "open") query = unmatched(query)
     else if (p.lineState === "matched") {
@@ -1050,7 +1063,7 @@ function linesQuery(p, methodIds) {
             )
         )
     } else if (p.lineState === "excluded") query = query.condition("noReconcile", "Y")
-    query = postedBetween(query, p.fromDay, p.thruDay)
+    query = postedBetween(query, p.fromDay, p.thruDay, organizationPartyId)
     const term = String(p.text || "").trim()
     if (term) {
         const cf = ec.entity.conditionFactory
@@ -1080,8 +1093,8 @@ function bankLines(p) {
           ).map(row => row.paymentMethodId)
     if (!methodIds.length) return lib.page(find(TRANS).condition("paymentMethodId", "_NA_"), p, "lineRows", 0)
     // a find is used once: one for the count, one for the page
-    const recordCount = linesQuery(p, methodIds).count()
-    const page = lib.page(linesQuery(p, methodIds), p, "lineRows", recordCount)
+    const recordCount = linesQuery(p, methodIds, scope.organizationPartyId).count()
+    const page = lib.page(linesQuery(p, methodIds, scope.organizationPartyId), p, "lineRows", recordCount)
     const lines = page.rows
     const cleared = {}
     if (lines.length) {
@@ -1157,7 +1170,7 @@ function bankLines(p) {
                 extra.suggestionReason = "Rule " + suggestion.ruleDescription + ": Another line matches the same payment"
             }
         }
-        return lineRow(line, extra)
+        return lineRow(line, extra, scope.organizationPartyId)
     })
     return Object.assign(page, {lineRows, organizationPartyId: scope.organizationPartyId})
 }
@@ -1197,7 +1210,8 @@ function figures(p) {
     for (const line of postedBetween(
         find(TRANS, {paymentMethodId: rec.paymentMethodId}),
         rec.statementFromDate,
-        rec.statementThruDate
+        rec.statementThruDate,
+        rec.organizationPartyId
     )
         .selectField("fitId")
         .list()) {
@@ -1232,7 +1246,7 @@ function clearable(p) {
     const rec = p.reconciliation,
         line = p.line
     if (!line || line.paymentMethodId !== rec.paymentMethodId) denied("BANK_LINE_UNAVAILABLE", "The bank line is not available")
-    const day = dayText(line.postedDate)
+    const day = dayText(line.postedDate, rec.organizationPartyId)
     if (!day || day < lib.calendarDateText(rec.statementFromDate) || day > lib.calendarDateText(rec.statementThruDate))
         denied("BANK_LINE_OUTSIDE_PERIOD", "Bank line " + line.fitId + " is not in the statement period")
     const state = lineState(line)

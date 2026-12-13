@@ -1,5 +1,6 @@
 // Payment-specific trade settlement scope and narrow balance projections. No bank or gateway data leaves these reads.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {find, one, rows, call, denied, has} = lib
 const I = "mantle.account.invoice.Invoice",
     P = "mantle.account.payment.Payment",
@@ -121,8 +122,9 @@ function query(scope, kind, filters = {}) {
         )
         q = q.condition("balanceRemaining", "greater", 0)
         if (filters.asOfDate) {
-            const day = ec.l10n.format(filters.asOfDate, "yyyy-MM-dd"),
-                end = ec.l10n.parseTimestamp(day + " 23:59:59.999", "yyyy-MM-dd HH:mm:ss.SSS")
+            // the as-of day and its end in the organization's zone
+            const day = lib.policy.bookDay(null, filters.asOfDate, org),
+                end = ec.l10n.parseTimestamp(day + " 23:59:59.999", "yyyy-MM-dd HH:mm:ss.SSS", null, zones.organizationZone(org))
             q = invoice
                 ? q.condition(
                       cf.makeCondition(
@@ -141,10 +143,7 @@ function query(scope, kind, filters = {}) {
                   )
                 : q.condition("effectiveDate", "less-equals", end)
         }
-        const today = ec.l10n.parseTimestamp(
-            ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd") + " 00:00:00",
-            "yyyy-MM-dd HH:mm:ss"
-        )
+        const today = lib.policy.dayStartOf(lib.policy.todayOf(org), org)
         if (filters.dueBucket === "overdue" && invoice) q = q.condition("dueDate", "less", today)
         if (filters.dueBucket === "current" && invoice)
             q = q.condition(
@@ -197,7 +196,9 @@ function project(scope, kind, records, asOfDate = null) {
                               records.map(row => row.invoiceId)
                           )
                           .list()
-                  )
+                  ),
+                  ec.user.nowTimestamp,
+                  scope.organizationPartyId
               )
             : {}
     return records.map(record => {
@@ -215,7 +216,7 @@ function project(scope, kind, records, asOfDate = null) {
             invoice && record.accountingDate
                 ? lib.policy.calendarDateText(record.accountingDate)
                 : date
-                  ? ec.l10n.format(date, "yyyy-MM-dd")
+                  ? lib.policy.bookDay(null, date, scope.organizationPartyId)
                   : ""
         const reasons = []
         if (
@@ -229,7 +230,8 @@ function project(scope, kind, records, asOfDate = null) {
         if (remaining.compare(0) <= 0) reasons.push("NO_REMAINING_BALANCE")
         if (held[id]) reasons.push("INVOICE_HELD")
         if (!date) reasons.push("SOURCE_DATE_REQUIRED")
-        if (asOfDate && accountingDateText > ec.l10n.format(asOfDate, "yyyy-MM-dd")) reasons.push("OUTSIDE_SELECTION_DATE")
+        if (asOfDate && accountingDateText > lib.policy.bookDay(null, asOfDate, scope.organizationPartyId))
+            reasons.push("OUTSIDE_SELECTION_DATE")
         const version = lib.hash({
             record: lib.map(record),
             original: String(original),
@@ -304,7 +306,7 @@ function openItems(p) {
         balanceBasis: "current",
         balanceAsOfDate: ec.user.nowTimestamp,
         selectionThroughDate: p.asOfDate || ec.user.nowTimestamp,
-        selectionThroughDateText: ec.l10n.format(p.asOfDate || ec.user.nowTimestamp, "yyyy-MM-dd"),
+        selectionThroughDateText: lib.policy.bookDay(null, p.asOfDate || ec.user.nowTimestamp, scope.organizationPartyId),
         totals: {basis: "page"}
     }
     for (const kind of activeKinds) {
@@ -494,9 +496,12 @@ function paymentQuery(scope, p = {}) {
         if (p[field]) {
             const day = String(p[field])
             if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) denied("DATE_INVALID", "Choose a valid payment date")
+            // the day's start or end in the organization's zone
             const stamp = ec.l10n.parseTimestamp(
                 day + (field === "throughDay" ? " 23:59:59.999" : " 00:00:00.000"),
-                "yyyy-MM-dd HH:mm:ss.SSS"
+                "yyyy-MM-dd HH:mm:ss.SSS",
+                null,
+                zones.organizationZone(org)
             )
             q = q.condition("effectiveDate", operator, stamp)
         }
@@ -717,10 +722,10 @@ function paymentProjection(scope, record, appRows, names = {}) {
                 .filter(field => !["forInvoiceId", "refundForPaymentId", "orderId", "orderPartSeqId"].includes(field))
                 .concat(paymentFields.filter(field => /Date$|Stamp$/.test(field)).map(field => field + "Text"))
         )
-    out.effectiveDateValue = record.effectiveDate ? ec.l10n.format(record.effectiveDate, "yyyy-MM-dd") : null
+    out.effectiveDateValue = record.effectiveDate ? lib.policy.bookDay(null, record.effectiveDate, org) : null
     out.accountingDateText = out.effectiveDateValue
     out.effectiveDateText = out.effectiveDateValue || ""
-    out.settlementDateText = record.settlementDate ? ec.l10n.format(record.settlementDate, "yyyy-MM-dd") : ""
+    out.settlementDateText = record.settlementDate ? lib.policy.bookDay(null, record.settlementDate, org) : ""
     Object.assign(out, paymentTotals(record, appRows), {
         partyId,
         partyName: names[partyId] || partyId,
@@ -736,7 +741,7 @@ function paymentProjection(scope, record, appRows, names = {}) {
     })
     out.availableAmount = out.unappliedTotal
     if (record.paymentTypeEnumId === "PtInternalTransfer") {
-        out.transferSummary = transferProjection(record).transferSummary
+        out.transferSummary = transferProjection(record, org).transferSummary
         Object.assign(out, {
             appliedTotal: toDecimal(0),
             unappliedTotal: toDecimal(0),
@@ -847,7 +852,7 @@ function methodVersion(method, identities = null) {
 // An internal transfer: one payment from the organization's from method (paymentMethodId) to its to method
 // (toPaymentMethodId), shown as its outgoing and incoming sides with masked method labels, and the payment of its fee
 // (feeForPaymentId), if any.
-function transferProjection(record) {
+function transferProjection(record, organizationPartyId = lib.policy.internalOrganizationOf(record)) {
     const label = paymentMethodId => {
             const method = paymentMethodId && one("mantle.account.method.PaymentMethod", {paymentMethodId})
             return method ? methodRows([method])[0].label : null
@@ -857,7 +862,7 @@ function transferProjection(record) {
             paymentId: record.paymentId,
             principalAmount: String(record.amount ?? 0),
             currencyUomId: record.amountUomId,
-            accountingDateText: record.effectiveDate ? ec.l10n.format(record.effectiveDate, "yyyy-MM-dd") : null,
+            accountingDateText: record.effectiveDate ? lib.policy.bookDay(null, record.effectiveDate, organizationPartyId) : null,
             fromMethodLabel: label(record.paymentMethodId),
             toMethodLabel: label(record.toPaymentMethodId),
             referenceNumber: record.paymentRefNum,
@@ -1071,7 +1076,7 @@ function paymentDetailRead(p) {
     out.outputRows = capabilities.outputRows
     delete capabilities.outputRows
     if (record.paymentTypeEnumId === "PtInternalTransfer") {
-        Object.assign(out, transferProjection(record))
+        Object.assign(out, transferProjection(record, scope.organizationPartyId))
         Object.assign(out.totals, {
             appliedTotal: toDecimal(0),
             unappliedTotal: toDecimal(0),

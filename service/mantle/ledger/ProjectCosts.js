@@ -243,10 +243,12 @@ function post(p) {
                 .list()
         )
     else throw new Error("Choose a timesheet, time entries or a project")
-    const day = p.accountingDate ? lib.calendarDateText(p.accountingDate) : lib.bookDay(null, ec.user.nowTimestamp)
     const bases = entries
         .sort((a, b) => a.timeEntryId.localeCompare(b.timeEntryId))
         .map(entry => basis(entry, true, !!p.deleting))
+    // today in the zone of the organization the costs post to
+    const organizationPartyId = bases.find(b => b.organizationPartyId)?.organizationPartyId || null
+    const day = p.accountingDate ? lib.calendarDateText(p.accountingDate) : lib.bookDay(null, ec.user.nowTimestamp, organizationPartyId)
     const posted = postDeltas(bases, day, p.timesheetId ? "Project cost of timesheet " + p.timesheetId : null)
     const ids = [...new Set(Object.values(posted))]
     return {

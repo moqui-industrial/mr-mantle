@@ -40,11 +40,14 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.party.PartyDetail" value-field="organizationDetail">
                 <field-map field-name="partyId" from="financialAccount.organizationPartyId"/></entity-find-one>
 
-            <!-- a timestamp in a script is epoch millis text; the month runs from the first of the month to one second before the first of the next -->
+            <!-- a timestamp in a script is epoch millis text; the month runs from the first of the month to one second
+                before the first of the next, in the zone of the account's organization -->
             <script><![CDATA[
                 if (fromDate == null && thruDate == null && year && month) {
                     const yearNum = parseInt(year, 10), monthNum = parseInt(month, 10)
-                    const firstOf = (y, m) => ec.l10n.parseTimestamp(`${y}-${String(m).padStart(2, '0')}-01 00:00:00`, "yyyy-MM-dd HH:mm:ss")
+                    const entityLib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+                    const firstOf = (y, m) =>
+                        entityLib.dayStartOf(`${y}-${String(m).padStart(2, '0')}-01`, financialAccount?.organizationPartyId)
                     const nextFirst = monthNum === 12 ? firstOf(yearNum + 1, 1) : firstOf(yearNum, monthNum + 1)
 
                     fromDate = firstOf(yearNum, monthNum)
