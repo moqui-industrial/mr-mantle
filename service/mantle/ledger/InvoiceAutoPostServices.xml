@@ -122,7 +122,6 @@ along with this software (see the LICENSE.md file). If not, see
                 let isSplitPayment = false;
                 let isReverseCharge = false;
                 let revChgRatePct = null;
-                let splitVatGlAccountId = null;
                 for (const t of (invoiceTermList || [])) {
                     let tType = t.termTypeEnumId;
                     let tVal = t.termNumber;
@@ -142,7 +141,6 @@ along with this software (see the LICENSE.md file). If not, see
                 context.isSplitPayment = isSplitPayment;
                 context.isReverseCharge = isReverseCharge;
                 context.revChgRatePct = revChgRatePct;
-                context.splitVatGlAccountId = splitVatGlAccountId;
             ]]></script>
             <iterate list="invoiceItemList" entry="invItem">
                 <if condition="invItem.isAdjustment == 'Y'"><continue/></if>
