@@ -26,6 +26,7 @@
 // defaults: the purpose, the rating, every field customer-visible and SUPPORT_POLICY_EDIT.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const cases = ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const templates = ec.resource.script("component://mr-mantle/service/mantle/request/CaseTemplates.js")
 const forms = ec.resource.script("component://mr-mantle/service/mantle/party/FormDefinitions.js")
 const publications = ec.resource.script("component://mr-mantle/service/mantle/party/FormPublication.js")
@@ -787,7 +788,13 @@ function followUp(invitation, score, policy, rating) {
         score,
         teamPartyId,
         assigneePartyId: managers[0] || null,
-        dueDate: stamp(nowMs() + Number(policy.followUpDays || 2) * dayMs),
+        // due in calendar days in the organization's zone (TimeZones.plusPeriod), at the time of day it was made
+        dueDate: zones.plusPeriod(
+            String(nowMs()),
+            Number(policy.followUpDays || 2),
+            "TF_day",
+            zones.organizationZone(invitation.organizationPartyId)
+        ),
         statusEnumId: "FfsOpen",
         createdDate: now()
     }).followUpId

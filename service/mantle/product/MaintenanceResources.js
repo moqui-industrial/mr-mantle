@@ -222,7 +222,7 @@ function findEquipment(p) {
         if (p.warranty === "expiring")
             query = query
                 .condition("warrantyThruDate", "greater-equals", today())
-                .condition("warrantyThruDate", "less-equals", ec.l10n.format(new Date(ms(ec.user.nowTimestamp) + warrantyNoticeDays * dayMs), "yyyy-MM-dd"))
+                .condition("warrantyThruDate", "less-equals", ec.l10n.addPeriod(today(), warrantyNoticeDays, "TF_day"))
         else if (p.warranty === "expired") query = query.condition("warrantyThruDate", "less", today())
         return query.orderBy("assetName").orderBy("assetId")
     }
@@ -266,7 +266,8 @@ function equipmentRows(userScope, assets, facilities) {
           )
         : {}
     const day = today()
-    const notice = ec.l10n.format(new Date(ms(ec.user.nowTimestamp) + warrantyNoticeDays * dayMs), "yyyy-MM-dd")
+    // the last day of the notice window: today and the notice days on the calendar
+    const notice = ec.l10n.addPeriod(day, warrantyNoticeDays, "TF_day")
     return assets.map(asset => {
         const holders = custody.filter(row => row.assetId === asset.assetId)
         const holder = holders.find(row => row.roleTypeId === "Custodian") || holders[0] || null

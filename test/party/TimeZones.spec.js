@@ -150,3 +150,25 @@ feature("an event's home zone: its recurrence's, its room's, its calendar's, els
         r.nobody == null
     },
 })
+
+feature("calendar periods: a subscription step a month after January 31 is February 28, and a day keeps the wall time", {
+    when() {
+        const timing = ec.resource.script("component://mr-mantle/service/mantle/product/SubscriptionTiming.js")
+        const z = zones()
+        // a subscription of no product counts in the instance's default zone
+        const thru = Date.UTC(2026, 0, 31, 10)
+        const revoke = timing.after({thruDate: String(thru), productId: null}, 1, "TF_mon")
+        const unknownUnit = timing.after({thruDate: String(thru), productId: null}, 2, "TF_fortnight")
+        // a day across Chicago's spring change keeps 09:00 there: 23 hours
+        const before = Number(String(ec.l10n.parseTimestamp("2026-03-07 09:00", "yyyy-MM-dd HH:mm", null, "America/Chicago")))
+        const after = Number(String(z.plusPeriod(String(before), 1, "TF_day", "America/Chicago")))
+        return {revoke, unknownUnit, thru, before, after, dayText: z.plusPeriod("2026-12-13", 12, "TF_day")}
+    },
+    then(r) {
+        new Date(r.revoke).toISOString() == "2026-02-28T10:00:00.000Z"
+        // an unknown unit counts in days, as it always did
+        r.unknownUnit - r.thru == 2 * 86400000
+        r.after - r.before == 23 * 3600000
+        r.dayText == "2026-12-25"
+    },
+})

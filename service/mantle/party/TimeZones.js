@@ -193,17 +193,23 @@ function eventHomeZone({recurrenceZone, facilityId, calendarZone, ownerPartyId, 
     if (isZone(calendarZone)) return String(calendarZone).trim()
     return organizerZone(ownerPartyId, viewerPartyId)
 }
+// The epoch millis of an instant: a number, epoch millis text (a timestamp in a script), a Date or date text.
+function millisOf(instant) {
+    if (typeof instant === "number") return instant
+    const text = String(instant).trim()
+    return /^-?\d+$/.test(text) ? Number(text) : new Date(instant).getTime()
+}
 // The day (yyyy-MM-dd) of an instant (millis, a Date or a Timestamp) in a zone (none: the instance's default).
 function dayIn(instant, zone) {
     if (instant == null || instant === "") return ""
-    const millis = typeof instant === "number" ? instant : new Date(instant).getTime()
+    const millis = millisOf(instant)
     if (!Number.isFinite(millis)) return ""
     return ec.l10n.format(new Date(millis), "yyyy-MM-dd", null, zone || defaultZone())
 }
 // Wall-clock text (yyyy-MM-dd HH:mm) of an instant in a zone (none: the instance's default).
 function wallIn(instant, zone) {
     if (instant == null || instant === "") return ""
-    const millis = typeof instant === "number" ? instant : new Date(instant).getTime()
+    const millis = millisOf(instant)
     if (!Number.isFinite(millis)) return ""
     return ec.l10n.format(new Date(millis), "yyyy-MM-dd HH:mm", null, zone || defaultZone())
 }
@@ -211,6 +217,12 @@ function wallIn(instant, zone) {
 function dayStart(day, zone) {
     if (blank(day)) return null
     return ec.l10n.parseTimestamp(String(day).substring(0, 10) + " 00:00:00", "yyyy-MM-dd HH:mm:ss", null, zone || defaultZone())
+}
+// A timestamp (or a yyyy-MM-dd day, given back as day text) moved by an amount of a time unit (TF_day, TF_mon, day, month):
+// exact below a day, on the calendar from a day up in a zone (none: the instance's default, never the user's) -
+// ec.l10n.addPeriod, for the dates of an organization's or a facility's work.
+function plusPeriod(value, amount, uomId, zone) {
+    return ec.l10n.addPeriod(value, amount, uomId, zone || defaultZone())
 }
 // Forget the zones found in this run, after a zone changes.
 function forget() {
@@ -236,5 +248,6 @@ function forget() {
     dayIn,
     wallIn,
     dayStart,
+    plusPeriod,
     forget
 })

@@ -13,6 +13,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const purchase = ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseRemainders.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {find, one, rows, call, denied} = lib
 
 const SHIPMENT = "mantle.shipment.Shipment",
@@ -193,7 +194,7 @@ function serialsInStock(productId, serials) {
 // The tracking checks before anything posts: a serial-tracked product (or any given serials) needs one unique serial per
 // accepted unit (SERIAL_COUNT_MISMATCH, SERIAL_DUPLICATE); a lot-tracked one a lot for what is accepted (LOT_REQUIRED). A
 // lot with no expiry takes the shelf life from the receipt date. Answers the serials and the expiry.
-function tracking(policy, product, accepted, p) {
+function tracking(policy, product, accepted, p, facilityId) {
     const serials = serialsOf(p.serialNumbers)
     const serialized = policy.serialRequired === "Y" || serials.length > 0
     if (serialized) {
@@ -214,8 +215,13 @@ function tracking(policy, product, accepted, p) {
     let expirationDate = p.expirationDate || null
     if (!expirationDate && !blank(p.lotNumber) && Number(policy.shelfLifeDays) > 0) {
         const lot = one("mantle.product.asset.Lot", {lotNumber: p.lotNumber, mfgPartyId: p.mfgPartyId || null})
+        // a lot's expiry is a day (Lot.expirationDate is a date): the facility's today and the shelf life in calendar days
         if (!lot?.expirationDate)
-            expirationDate = new Date(Number(ec.user.nowTimestamp) + Number(policy.shelfLifeDays) * 86400000)
+            expirationDate = ec.l10n.addPeriod(
+                zones.dayIn(ec.user.nowTimestamp, zones.facilityZone(facilityId)),
+                Math.trunc(Number(policy.shelfLifeDays)),
+                "TF_day"
+            )
     }
     const warnings = []
     if (expirationDate && Number(new Date(expirationDate)) < Number(ec.user.nowTimestamp))
@@ -449,7 +455,7 @@ function plan(userScope, recv, ln, p) {
     if (rejected.quantity.compare(0) > 0 && blank(p.rejectionReasonEnumId))
         denied("REASON_REQUIRED", "Give the reason units are rejected")
     const policy = policyOf(recv.facilityId, ln.product.productId)
-    const track = tracking(policy.tracking, ln.product, accepted.quantity, p)
+    const track = tracking(policy.tracking, ln.product, accepted.quantity, p, recv.facilityId)
     const over = checkOverReceipt(recv.shipmentId, ln.sources, total, policy.operation, ln.product.productId)
     // P8: when the operation policy's step 3, the tracking policy or a published receipt template asks for inspection, the
     // accepted stock goes to quarantine (step 3's destination) and the receipt creates its inspection (receive#ShipmentStock)
