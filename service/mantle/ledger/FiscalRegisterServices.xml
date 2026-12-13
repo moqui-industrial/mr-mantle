@@ -403,8 +403,8 @@ Grant of Patent License.
                 if (thruDate) q = q.condition("invoiceDate", "less-equals", thruDate);
                 if (vatRegisterSeries) q = q.condition("vatRegisterSeries", vatRegisterSeries);
                 
-                // Exclude drafts
-                q = q.condition("statusId", "not-equals", "InvoiceInProcess");
+                // Exclude drafts and cancelled/written-off invoices
+                q = q.condition("statusId", "not-in", ["InvoiceInProcess", "InvoiceCancelled", "InvoiceWriteOff"]);
                 q = q.orderBy("invoiceDate,invoiceId");
 
                 const invoices = q.list() || [];
@@ -428,10 +428,37 @@ Grant of Patent License.
                     const enumRec = ec.entity.find("moqui.basic.Enumeration").condition("enumId", raw).useCache(true).one();
                     return enumRec?.enumCode || '';
                 };
+                const revChgTermTypes = ['TtRevChgInternal', 'TtIntegrationForPurchaseServicesAbroad', 'TtIntegrationForPurchaseIntraUE', 'TtIntegrationForPurchaseArt17'];
+                const getInvoiceTaxTerms = (invId) => {
+                    const terms = ec.entity.find("mantle.account.invoice.InvoiceTerm").condition("invoiceId", invId).list() || [];
+                    let isSplitPayment = false;
+                    let isReverseCharge = false;
+                    let revChgRatePct = null;
+                    for (const t of terms) {
+                        let tType = t.termTypeEnumId;
+                        let tVal = t.termNumber;
+                        if (!tType && t.settlementTermId) {
+                            const st = ec.entity.find("mantle.account.invoice.SettlementTerm").condition("settlementTermId", t.settlementTermId).useCache(true).one();
+                            if (st) {
+                                tType = st.termTypeEnumId;
+                                if (tVal == null) tVal = st.termValue;
+                            }
+                        }
+                        if (tType === 'TtVatSplitPayment') isSplitPayment = true;
+                        if (revChgTermTypes.includes(tType)) {
+                            isReverseCharge = true;
+                            if (tVal != null) revChgRatePct = toNum(tVal);
+                        }
+                    }
+                    return { isSplitPayment, isReverseCharge, revChgRatePct };
+                };
                 const summarizeInvoiceItems = (inv) => {
                     const isSale = (inv.fromPartyId === organizationPartyId);
                     const isCreditNote = (inv.invoiceTypeEnumId === 'InvoiceCreditMemo' || inv.invoiceTypeEnumId === 'InvoiceReturn');
                     const sign = isCreditNote ? -1 : 1;
+                    const invTerms = getInvoiceTaxTerms(inv.invoiceId);
+                    let isReverseCharge = invTerms.isReverseCharge;
+                    const isSplitPayment = invTerms.isSplitPayment;
                     const items = ec.entity.find("mantle.account.invoice.InvoiceItem")
                         .condition("invoiceId", inv.invoiceId)
                         .orderBy("invoiceItemSeqId")
@@ -441,6 +468,9 @@ Grant of Patent License.
                     const taxItems = [];
                     for (const item of items) {
                         const enumRec = ec.entity.find("moqui.basic.Enumeration").condition("enumId", item.itemTypeEnumId).useCache(true).one();
+                        if (item.itemTypeEnumId && item.itemTypeEnumId.startsWith('ItemVatTaxRevChg')) {
+                            isReverseCharge = true;
+                        }
                         const isTaxLine = taxItemTypes.includes(item.itemTypeEnumId);
                         if (isTaxLine) {
                             taxItems.push(item);
@@ -514,16 +544,20 @@ Grant of Patent License.
                             }
                         }
                     } else {
-                        // No explicit tax line: group by goods item taxPercentage / statutory VAT nature (N1-N7)
+                        // No explicit tax line: group by goods item taxPercentage / statutory VAT nature (N1-N7),
+                        // or integrate reverse charge VAT (TD16-TD19 / N6) when applicable
                         for (const g of goodsItems) {
                             const item = g.item;
                             const amt = sign * toNum(item.amount) * (item.quantity != null ? toNum(item.quantity) : 1);
-                            const nature = resolveNatureCode(item.vatNatureEnumId || g.enumRec?.enumCode);
-                            const rate = item.taxPercentage != null ? toNum(item.taxPercentage) : 0;
-                            const calcTax = rate > 0 ? (amt * rate / 100) : 0;
+                            const nature = resolveNatureCode(item.vatNatureEnumId || g.enumRec?.enumCode) || (!isSale && isReverseCharge ? 'N6' : '');
+                            let rate = item.taxPercentage != null ? toNum(item.taxPercentage) : 0;
+                            if (!isSale && isReverseCharge && rate === 0) {
+                                rate = invTerms.revChgRatePct != null ? invTerms.revChgRatePct : 22;
+                            }
+                            const calcTax = rate > 0 ? Math.round((amt * rate / 100) * 100) / 100 : 0;
                             let nonDed = 0;
                             if (!isSale && calcTax !== 0 && item.nonDeductiblePercentage != null) {
-                                nonDed = calcTax * (toNum(item.nonDeductiblePercentage) / 100);
+                                nonDed = Math.round((calcTax * (toNum(item.nonDeductiblePercentage) / 100)) * 100) / 100;
                             }
                             docTax += calcTax;
                             docNonDeductible += nonDed;
@@ -535,11 +569,13 @@ Grant of Patent License.
                     const rawInvTotal = inv.invoiceTotal != null ? toNum(inv.invoiceTotal) : null;
                     return {
                         isSale: isSale,
+                        isSplitPayment: isSplitPayment,
+                        isReverseCharge: isReverseCharge,
                         docTaxable: docTaxable,
                         docTax: docTax,
                         docDeductible: docDeductible,
                         docNonDeductible: docNonDeductible,
-                        docTotal: rawInvTotal != null ? (sign * Math.abs(rawInvTotal)) : (docTaxable + docTax),
+                        docTotal: rawInvTotal != null ? (sign * Math.abs(rawInvTotal)) : (docTaxable + (!isSale && isReverseCharge && taxItems.length === 0 ? 0 : docTax)),
                         buckets: Object.values(docRatesMap)
                     };
                 };
@@ -552,18 +588,21 @@ Grant of Patent License.
                         condsAll.makeCondition("toPartyId", "equals", organizationPartyId)
                     ], "or"))
                     .condition("invoiceTypeEnumId", "in", validTypes)
-                    .condition("statusId", "not-equals", "InvoiceInProcess");
+                    .condition("statusId", "not-in", ["InvoiceInProcess", "InvoiceCancelled", "InvoiceWriteOff"]);
                 if (fromDate) qAll = qAll.condition("invoiceDate", "greater-equals", fromDate);
                 if (thruDate) qAll = qAll.condition("invoiceDate", "less-equals", thruDate);
                 const allPeriodInvoices = qAll.list() || [];
                 for (const pInv of allPeriodInvoices) {
                     const pSum = summarizeInvoiceItems(pInv);
                     if (pSum.isSale) {
-                        salesTaxSum += pSum.docTax;
+                        if (!pSum.isSplitPayment) salesTaxSum += pSum.docTax;
                         salesTaxableSum += pSum.docTaxable;
                     } else {
                         purchaseTaxDeductibleSum += pSum.docDeductible;
                         purchaseTaxableSum += pSum.docTaxable;
+                        if ((pSum.isReverseCharge || pSum.isSplitPayment) && pSum.docTax !== 0) {
+                            salesTaxSum += pSum.docTax;
+                        }
                     }
                 }
 
@@ -617,7 +656,9 @@ Grant of Patent License.
                         isSale: isInvoiceSale,
                         vatProtocolNum: inv.vatProtocolNum || protocolSeq,
                         vatProtocolDate: inv.vatProtocolDate || inv.invoiceDate,
-                        documentNum: inv.referenceNum || inv.invoiceId,
+                        documentNum: inv.referenceNumber || inv.invoiceId,
+                        isSplitPayment: summary.isSplitPayment,
+                        isReverseCharge: summary.isReverseCharge,
                         documentDate: inv.invoiceDate,
                         counterPartyId: counterPartyId,
                         counterPartyName: cpName,
@@ -973,9 +1014,10 @@ Grant of Patent License.
                 const conds = ec.entity.conditionFactory;
                 const invFind = ec.entity.find('mantle.account.invoice.Invoice')
                     .condition('toPartyId', 'equals', organizationPartyId)
-                    .condition('invoiceDate', 'greater-equals', fromDate)
-                    .condition('invoiceDate', 'less-equals', thruDate);
+                    .condition('statusId', 'not-in', ['InvoiceInProcess', 'InvoiceCancelled', 'InvoiceWriteOff']);
                 const invList = invFind.list() || [];
+                const fromMs = fromDate ? Number(fromDate) : null;
+                const thruMs = thruDate ? Number(thruDate) : null;
 
                 let totalGross = 0;
                 let totalNonTaxable = 0;
@@ -986,6 +1028,28 @@ Grant of Patent License.
                 const beneficiaryMap = {};
 
                 for (const inv of invList) {
+                    // Cash basis (criterio di cassa): use PaymentApplication -> Payment.effectiveDate when available,
+                    // otherwise fall back to inv.paidDate or inv.invoiceDate
+                    const pmtApps = ec.entity.find('mantle.account.payment.PaymentApplication')
+                        .condition('invoiceId', 'equals', inv.invoiceId).list() || [];
+                    let cashDate = null;
+                    if (pmtApps.length > 0) {
+                        for (const pa of pmtApps) {
+                            const pmt = ec.entity.find('mantle.account.payment.Payment')
+                                .condition('paymentId', 'equals', pa.paymentId).one();
+                            if (pmt && pmt.statusId !== 'PmntCancelled' && pmt.statusId !== 'PmntVoid') {
+                                const dt = pmt.effectiveDate || pmt.paymentDate;
+                                if (dt && (!cashDate || Number(dt) > Number(cashDate))) cashDate = dt;
+                            }
+                        }
+                        if (!cashDate) continue;
+                    } else {
+                        cashDate = inv.paidDate || inv.invoiceDate;
+                    }
+                    const cashMs = cashDate ? Number(cashDate) : null;
+                    if (fromMs != null && (cashMs == null || cashMs < fromMs)) continue;
+                    if (thruMs != null && (cashMs == null || cashMs > thruMs)) continue;
+
                     const itemsFind = ec.entity.find('mantle.account.invoice.InvoiceItem')
                         .condition('invoiceId', 'equals', inv.invoiceId);
                     const items = itemsFind.list() || [];
@@ -1000,7 +1064,12 @@ Grant of Patent License.
                     for (const it of items) {
                         const qty = toNum(it.quantity) || 1;
                         const amt = qty * toNum(it.amount);
-                        if (it.withholdingTaxTypeEnumId || it.itemTypeEnumId === 'ItemTaxWithholding') {
+                        if (it.itemTypeEnumId === 'ItemTaxWithholding') {
+                            hasWithholding = true;
+                            invWithholding += Math.abs(amt);
+                            if (it.withholdingPaymentReason) reason = it.withholdingPaymentReason;
+                            if (it.withholdingTaxTypeEnumId === 'RT04') taxCode = '1038';
+                        } else if (it.withholdingTaxTypeEnumId) {
                             hasWithholding = true;
                             const rate = toNum(it.withholdingTaxRate) || 20.0;
                             const withheld = (amt * rate / 100);
@@ -1008,7 +1077,7 @@ Grant of Patent License.
                             invTaxable += amt;
                             if (it.withholdingPaymentReason) reason = it.withholdingPaymentReason;
                             if (it.withholdingTaxTypeEnumId === 'RT04') taxCode = '1038';
-                        } else if (it.taxPercentage === 0) {
+                        } else if (it.taxPercentage != null && toNum(it.taxPercentage) === 0) {
                             invNonTaxable += amt;
                         } else {
                             // Standard service item
@@ -1138,7 +1207,7 @@ Grant of Patent License.
 
                 const wtByCode = {};
                 for (const b of (wtData.beneficiaries || [])) {
-                    const code = b.taxCode || '1040';
+                    const code = b.f24TaxCode || b.taxCode || '1040';
                     wtByCode[code] = (wtByCode[code] || 0) + toNum(b.withheldAmount);
                 }
                 for (const [code, amt] of Object.entries(wtByCode)) {
@@ -1189,9 +1258,9 @@ Grant of Patent License.
                 for (const b of (wtData.beneficiaries || [])) {
                     xml += '    <Certificazione>\n';
                     xml += '      <Percipiente>' + esc(b.beneficiaryName) + '</Percipiente>\n';
-                    xml += '      <CodiceFiscale>' + esc(b.taxCodeId || '') + '</CodiceFiscale>\n';
-                    xml += '      <Causale>' + esc(b.reason || 'A') + '</Causale>\n';
-                    xml += '      <CodiceTributo>' + esc(b.taxCode || '1040') + '</CodiceTributo>\n';
+                    xml += '      <CodiceFiscale>' + esc(b.fiscalCode || b.taxCodeId || '') + '</CodiceFiscale>\n';
+                    xml += '      <Causale>' + esc(b.paymentReason || b.reason || 'A') + '</Causale>\n';
+                    xml += '      <CodiceTributo>' + esc(b.f24TaxCode || b.taxCode || '1040') + '</CodiceTributo>\n';
                     xml += '      <AmmontareLordo>' + toNum(b.grossAmount).toFixed(2) + '</AmmontareLordo>\n';
                     xml += '      <Imponibile>' + toNum(b.taxableAmount).toFixed(2) + '</Imponibile>\n';
                     xml += '      <RitenutaAcconto>' + toNum(b.withheldAmount).toFixed(2) + '</RitenutaAcconto>\n';

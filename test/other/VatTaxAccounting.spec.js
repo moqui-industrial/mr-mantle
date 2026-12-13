@@ -587,3 +587,139 @@ feature("split payment purchase invoice (TtVatSplitPayment) posts AP for net and
         toDecimal(apCredit.amount).compare(toDecimal("100.00")) == 0
     }
 })
+
+
+feature("VAT register excludes cancelled invoices, uses referenceNumber, excludes sales split payment from VAT due, and includes reverse charge", {
+    when() {
+        login("john.doe")
+        // Create a cancelled sales invoice that must NOT appear in VAT register
+        const cancelledInv = helper().call("mantle.account.InvoiceServices.create#Invoice", {
+            fromPartyId: f.org,
+            toPartyId: customerPartyId,
+            invoiceTypeEnumId: "InvoiceSales",
+            currencyUomId: "EUR",
+            referenceNumber: "CANC-999",
+            statusId: "InvoiceCancelled"
+        })
+        helper().call("mantle.account.InvoiceServices.create#InvoiceItem", {
+            invoiceId: cancelledInv.invoiceId,
+            itemTypeEnumId: "ItemVatTaxTotal",
+            quantity: 1,
+            amount: "99.00",
+            taxableAmount: "450.00",
+            taxPercentage: "22.0"
+        })
+
+        // Create an approved purchase invoice with referenceNumber to verify documentNum
+        const refInv = helper().call("mantle.account.InvoiceServices.create#Invoice", {
+            fromPartyId: supplierPartyId,
+            toPartyId: f.org,
+            invoiceTypeEnumId: "InvoiceSales",
+            currencyUomId: "EUR",
+            referenceNumber: "FT-SUP-2026-42",
+            statusId: "InvoiceReceived"
+        })
+        helper().call("mantle.account.InvoiceServices.create#InvoiceItem", {
+            invoiceId: refInv.invoiceId,
+            itemTypeEnumId: "ItemExpense",
+            quantity: 1,
+            amount: "10.00"
+        })
+        helper().call("update#mantle.account.invoice.Invoice", {
+            invoiceId: refInv.invoiceId,
+            statusId: "InvoiceApproved"
+        })
+
+        const nowMs = Number(ec.user.nowTimestamp)
+        const regPurchases = helper().call("mantle.ledger.FiscalRegisterServices.get#VatRegisterData", {
+            organizationPartyId: f.org,
+            registerType: "purchases",
+            fromDate: new Date(nowMs - 86400000),
+            thruDate: new Date(nowMs + 86400000)
+        })
+        const regSales = helper().call("mantle.ledger.FiscalRegisterServices.get#VatRegisterData", {
+            organizationPartyId: f.org,
+            registerType: "sales",
+            fromDate: new Date(nowMs - 86400000),
+            thruDate: new Date(nowMs + 86400000)
+        })
+        const purDocs = (regPurchases.pages || []).flatMap(p => p.documents || [])
+        const salDocs = (regSales.pages || []).flatMap(p => p.documents || [])
+        return {cancelledInv, refInv, purDocs, salDocs}
+    },
+    then({cancelledInv, refInv, purDocs, salDocs}) {
+        !salDocs.some(r => r.invoiceId === cancelledInv.invoiceId)
+        purDocs.find(r => r.invoiceId === refInv.invoiceId)?.documentNum == "FT-SUP-2026-42"
+        salDocs.some(r => r.isSplitPayment === true)
+        purDocs.some(r => r.isReverseCharge === true)
+    }
+})
+
+feature("CU/770 and F24 exports populate recipient fiscalCode, paymentReason, and f24TaxCode (e.g. RT04 -> 1038)", {
+    when() {
+        login("john.doe")
+        helper().call("create#mantle.party.PartyIdentification", {
+            partyId: supplierPartyId,
+            partyIdTypeEnumId: "PtidSsn",
+            idValue: "RSSMRA80A01H501U"
+        })
+        const inv = helper().call("mantle.account.InvoiceServices.create#Invoice", {
+            fromPartyId: supplierPartyId,
+            toPartyId: f.org,
+            invoiceTypeEnumId: "InvoiceCommission",
+            currencyUomId: "EUR",
+            referenceNumber: "PROV-2026-01",
+            statusId: "InvoiceReceived"
+        })
+        helper().call("mantle.account.InvoiceServices.create#InvoiceItem", {
+            invoiceId: inv.invoiceId,
+            itemTypeEnumId: "ItemExpense",
+            quantity: 1,
+            amount: "1000.00",
+            withholdingTaxTypeEnumId: "RT04",
+            withholdingTaxRate: "23.0",
+            withholdingPaymentReason: "Q",
+            description: "Agent commission"
+        })
+        helper().call("update#mantle.account.invoice.Invoice", {
+            invoiceId: inv.invoiceId,
+            statusId: "InvoiceApproved"
+        })
+
+        const yr = ec.l10n.format(ec.user.nowTimestamp, "yyyy")
+        const cu = helper().call("mantle.ledger.FiscalRegisterServices.generate#Cu770Export", {
+            organizationPartyId: f.org,
+            fiscalYear: yr
+        })
+        const f24 = helper().call("mantle.ledger.FiscalRegisterServices.generate#F24Export", {
+            organizationPartyId: f.org,
+            fiscalYear: yr
+        })
+        return {cu, f24}
+    },
+    then({cu, f24}) {
+        cu.xmlText.includes("<CodiceFiscale>RSSMRA80A01H501U</CodiceFiscale>")
+        cu.xmlText.includes("<Causale>Q</Causale>")
+        cu.xmlText.includes("<CodiceTributo>1038</CodiceTributo>")
+        cu.xmlText.includes("<RitenutaAcconto>230.00</RitenutaAcconto>")
+        f24.csvText.includes("ERARIO,1038,0101,")
+        f24.csvText.includes(",230.00,0.00")
+    }
+})
+
+feature("general journal (Libro Giornale) returns posted entries with balanced totalDebit and totalCredit", {
+    when() {
+        login("john.doe")
+        const yr = ec.l10n.format(ec.user.nowTimestamp, "yyyy")
+        const gj = helper().call("mantle.ledger.FiscalRegisterServices.get#GeneralJournalData", {
+            organizationPartyId: f.org,
+            fiscalYear: yr
+        })
+        return {gj}
+    },
+    then({gj}) {
+        gj.totalTransactions > 0
+        gj.totalEntries > 0
+        Math.abs(gj.totalDebit - gj.totalCredit) < 0.01
+    }
+})

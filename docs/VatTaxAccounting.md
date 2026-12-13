@@ -28,3 +28,8 @@ Run the VAT accounting spec:
 ```bash
 ./moq test --nobuild mr-mantle --spec VatTaxAccounting
 ```
+7. **VAT Registers, CU/770, F24, and General Journal (`FiscalRegisterServices.xml`)**
+   - `get#VatRegisterData` excludes draft/cancelled/written-off invoices, displays `Invoice.referenceNumber`, excludes sales Split Payment VAT from VAT due (`salesTaxTotal`), and integrates Reverse Charge purchase VAT.
+   - `get#WithholdingTaxRegisterData` applies cash basis (`PaymentApplication -> Payment.effectiveDate`) when payments exist, excludes drafts/cancelled invoices, and separates `ItemTaxWithholding` lines.
+   - `generate#Cu770Export` and `generate#F24Export` map `fiscalCode`, `paymentReason`, and `f24TaxCode` (e.g. `1038` for `RT04`).
+   - `get#GeneralJournalData` / `finalize#GeneralJournalPeriod` produce sequential balanced journal pages.
