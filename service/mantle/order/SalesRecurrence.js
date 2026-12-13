@@ -92,19 +92,20 @@ function signedIn() {
 }
 
 // ===== the schedule in the base's zone =====
-// The cron functions read an expression in the machine's zone (ec.service.nextCronExecution). A base's cadence is read in its own
-// zone: a moment is moved to the instant whose machine wall clock is the base zone's wall clock (toWall), the expression is read
-// there, and the result moved back (fromWall). Exact but for the hour a clock change repeats or skips.
-const machineZone = () => String(ec.user.machineTimeZone || "UTC")
-const zoneOf = base => text(base.recurTimeZone) || machineZone()
+// The cron functions read an expression in the server's zone, instance@default-time-zone (ec.service.nextCronExecution). A base's
+// cadence is read in its own zone: a moment is moved to the instant whose server wall clock is the base zone's wall clock
+// (toWall), the expression is read there, and the result moved back (fromWall). Exact but for the hour a clock change repeats or
+// skips.
+const serverZone = () => String(ec.user.defaultTimeZone || "UTC")
+const zoneOf = base => text(base.recurTimeZone) || serverZone()
 function toWall(millis, zone) {
-    if (millis == null || zone === machineZone()) return millis
+    if (millis == null || zone === serverZone()) return millis
     const wall = ec.l10n.format(new Date(millis), wallPattern, null, zone)
-    return ms(ec.l10n.parseTimestamp(wall, wallPattern, null, machineZone()))
+    return ms(ec.l10n.parseTimestamp(wall, wallPattern, null, serverZone()))
 }
 function fromWall(millis, zone) {
-    if (millis == null || zone === machineZone()) return millis
-    const wall = ec.l10n.format(new Date(millis), wallPattern, null, machineZone())
+    if (millis == null || zone === serverZone()) return millis
+    const wall = ec.l10n.format(new Date(millis), wallPattern, null, serverZone())
     return ms(ec.l10n.parseTimestamp(wall, wallPattern, null, zone))
 }
 const nextAfter = (cron, wallMillis) => {
@@ -420,7 +421,7 @@ function cronOf(p) {
 }
 function zoneParam(value) {
     const zone = text(value)
-    if (!zone) return ec.user.timeZone ? String(ec.user.timeZone) : machineZone()
+    if (!zone) return ec.user.timeZone ? String(ec.user.timeZone) : serverZone()
     if (
         !Array.from(ec.l10n.getAvailableTimeZones() || [])
             .map(String)

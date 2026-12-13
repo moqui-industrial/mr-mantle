@@ -12,7 +12,7 @@
             transactionTimeout="1800"/>
 
     <!-- The preventive generation job (IronStone Maintenance design §5.1, DueMaintenance "disabled by default until configured";
-        impl-maintenance P14): every morning at 05:30 (the machine's zone) it makes the work of the active plans whose next
+        impl-maintenance P14): every morning at 05:30 (the server's zone, instance@default-time-zone) it makes the work of the active plans whose next
         obligation is due (mantle.work.MaintenancePlanServices.run#MaintenanceGeneration). Seeded paused: an operations manager
         who holds MAINTENANCE_SETTINGS_EDIT resumes it in Admin's Jobs (its registration, data/10-seed/Maintenance.xml). Initial
         data, so a resumed job is not paused again by a later load. -->

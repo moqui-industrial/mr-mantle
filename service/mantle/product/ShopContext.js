@@ -36,13 +36,14 @@ function getShopContext(p) {
         site: {
             siteId: site.siteId,
             name: site.name,
-            locale: site.locale || "en",
-            timeZone: site.timeZone || "UTC",
+            // a site that names none has the system's defaults (instance@default-locale, instance@default-time-zone)
+            locale: site.locale || ec.user.defaultLocale,
+            timeZone: site.timeZone || ec.user.defaultTimeZone,
             generation: Number(site.generation || 0)
         },
         mount: {pathPrefix: mount.pathPrefix, base: mount.pathPrefix === "/" ? "" : mount.pathPrefix},
         store: {productStoreId: store.productStoreId, name: store.storeName || store.productStoreId},
-        locale: store.defaultLocale || site.locale || "en",
+        locale: store.defaultLocale || site.locale || ec.user.defaultLocale,
         currency: store.defaultCurrencyUomId || null,
         release: (() => {
             const active = ec.resource
