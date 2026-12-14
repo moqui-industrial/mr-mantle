@@ -9,6 +9,8 @@ const sum = (list, value) => list.reduce((total, row) => total.add(value(row) ??
 const positive = value => (value.compare(0) > 0 ? value : zero)
 const min = (a, b) => (a.compare(b) < 0 ? a : b)
 const open = order => !["OrderRejected", "OrderCancelled"].includes(order.statusId)
+// an order that will take no more of the shared payment: rejected, cancelled or completed
+const done = order => !open(order) || order.statusId === "OrderCompleted"
 const live = p => !["PmntVoid", "PmntCancelled", "PmntDeclined", "PmntRefunded"].includes(p.statusId)
 const unavailable = () => denied("ORDER_UNAVAILABLE", "Choose an available seller order")
 const header = orderId => orderId && one(ORDER, {orderId})
@@ -42,7 +44,7 @@ function checkPayment(payment) {
 }
 function needsPayment(paymentId) {
     const p = one(PAYMENT, {paymentId})
-    return !!(p && shared(p) && group(header(p.orderId)).some(open))
+    return !!(p && shared(p) && group(header(p.orderId)).some(order => !done(order)))
 }
 // Largest remainders in currency units. Compare exact numerators to avoid a
 // rounded ratio deciding the last cent. Input order is the stable tie-break.
@@ -220,12 +222,32 @@ function adjust({orderId, itemTypeEnumId, amount, itemDescription}) {
     }
     return count
 }
-// Serialize on the shared movement when sellers cancel concurrently. Only the final cancellation
+// Serialize on the shared movement when sellers cancel or complete concurrently. Only the last order to close
 // releases the authorization. A captured movement keeps the payment and gets a linked refund.
-function cancelled(orderId) {
+function closed(orderId) {
     const order = header(orderId)
-    if (!order || open(order)) return
+    if (!order || !done(order)) return
     acrossBooks(() => releaseIfUnused(order))
+}
+// An authorization partly captured when no order can take more: the captured cash, all applied to the sellers'
+// invoices, is the payment; the rest of the authorization is released and the payment is settled at the captured
+// amount. Captured cash not applied (a cancelled order's capture) is left for review.
+function settleCaptured(p, operationKey) {
+    const paymentId = p.paymentId
+    const captures = ec.resource.script("component://mr-mantle/service/mantle/account/GroupCapture.js")
+    const gross = captures.captured(paymentId)
+    if (captures.available(paymentId, gross).compare(0) > 0)
+        denied("GROUP_CAPTURE_REVIEW", "Review the partial capture before releasing this authorization")
+    if (p.statusId === "PmntAuthorized" && p.paymentGatewayConfigId)
+        call("mantle.account.PaymentServices.release#SinglePayment", {paymentId, operationKey})
+    const current = find(PAYMENT, {paymentId}).useCache(false).one()
+    call("update#" + PAYMENT, {
+        paymentId,
+        amount: gross,
+        statusId: "PmntDelivered",
+        effectiveDate: current.effectiveDate || ec.user.nowTimestamp,
+        lastUpdatedStamp: current.lastUpdatedStamp
+    })
 }
 function releaseIfUnused(order) {
     const orderId = order.orderId
@@ -237,8 +259,8 @@ function releaseIfUnused(order) {
         const paymentId = p.paymentId,
             operationKey = "group-end-" + paymentId
         if (["PmntAuthorized", "PmntPromised"].includes(p.statusId) && capture(p).compare(0) > 0)
-            denied("GROUP_CAPTURE_REVIEW", "Review the partial capture before releasing this authorization")
-        if (["PmntPromised", "PmntProposed"].includes(p.statusId))
+            settleCaptured(p, operationKey)
+        else if (["PmntPromised", "PmntProposed"].includes(p.statusId))
             call("update#" + PAYMENT, {paymentId, statusId: "PmntCancelled", lastUpdatedStamp: p.lastUpdatedStamp})
         else if (p.statusId === "PmntAuthorized" && p.paymentGatewayConfigId) {
             call("mantle.account.PaymentServices.release#SinglePayment", {paymentId, operationKey})
@@ -260,4 +282,4 @@ function releaseIfUnused(order) {
         }
     }
 }
-;({payments, sameGroup, checkPayment, needsPayment, prorate, info, adjust, cancelled, displayPayments})
+;({payments, sameGroup, checkPayment, needsPayment, prorate, info, adjust, closed, displayPayments})

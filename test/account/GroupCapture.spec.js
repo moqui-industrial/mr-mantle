@@ -28,7 +28,8 @@ function group(mode, renew = "alwaysApprove") {
         supportsMultipleCaptures: mode === "once" ? "N" : "Y",
         authorizeServiceName: adapters + renew + "#PaymentAuthorization",
         captureServiceName: adapters + "alwaysApprove#PaymentCapture",
-        refundServiceName: adapters + "alwaysApprove#PaymentRefund"
+        refundServiceName: adapters + "alwaysApprove#PaymentRefund",
+        releaseServiceName: adapters + "alwaysApprove#PaymentRelease"
     })
     const orderId = call("create#mantle.order.OrderHeader", {statusId: "OrderOpen", currencyUomId: "USD"}).orderId
     const docs = [seller, other].map((f, i) => {
@@ -156,5 +157,22 @@ feature("a reconciled first capture holds the next shipment before the customer 
     then({holds,last}) {
         holds.join() === "0,1"
         last.charges === "60" && last.applications === 1 && last.gross.eq(60)
+    }
+})
+feature("when one seller completes and the other cancels, the uncaptured rest of the authorization is released", {
+    when() {
+        const {run,state,docs,paymentId} = group("settle")
+        const {call,lib} = helper()
+        run(0)
+        call("update#mantle.order.OrderHeader", {orderId: docs[0].orderId, statusId: "OrderCompleted"})
+        const open = state()
+        call("update#mantle.order.OrderHeader", {orderId: docs[1].orderId, statusId: "OrderCancelled"})
+        const releases = lib.rows(response, {paymentId}).filter(r => r.paymentOperationEnumId === "PgoRelease")
+        return {open, last: state(), amount: lib.one(payment, {paymentId}).amount, releases}
+    },
+    then({open, last, amount, releases}) {
+        open.status === "PmntAuthorized"
+        last.status === "PmntDelivered" && last.charges === "60" && last.applications === 1
+        toDecimal(amount).eq(60) && releases.length === 1
     }
 })

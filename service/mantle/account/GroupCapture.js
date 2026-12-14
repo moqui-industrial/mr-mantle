@@ -103,4 +103,4 @@ function captureGroup({orderId, orderPartSeqId, paymentId, invoiceId, amount}) {
     }
     return result(false)
 }
-;({captured, captureGroup})
+;({captured, available, captureGroup})

@@ -131,7 +131,7 @@ along with this software (see the LICENSE.md file). If not, see
     </seca>
      -->
     <seca id="SellerOrderCancelled" service="update#mantle.order.OrderHeader" when="post-service" run-on-error="false">
-        <condition><expression>statusChanged &amp;&amp; ['OrderRejected','OrderCancelled'].includes(statusId)</expression></condition>
-        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderGroups.js').cancelled(orderId)</script></actions>
+        <condition><expression>statusChanged &amp;&amp; ['OrderRejected','OrderCancelled','OrderCompleted'].includes(statusId)</expression></condition>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderGroups.js').closed(orderId)</script></actions>
     </seca>
 </secas>
