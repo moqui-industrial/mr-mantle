@@ -375,7 +375,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="find" noun="WorkEffortParties">
         <description>The assignments of a work effort the user may see (never a goal's, nor those of work kept from them:
-            SearchScope.js hitHidden), ended and scheduled ones included, by party, role, start or ID.</description>
+            SearchScope.js recordSeen), ended and scheduled ones included, by party, role, start or ID.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="workEffortPartyId"/>
@@ -408,7 +408,13 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requirePartyAdd(context)"><return/></if>
-            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPartyPeriods.js').selected(context)</script>
+            <set field="assignments" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkPartyPeriods.js')"/>
+            <set field="assignment" from="assignments.selected(context)"/>
+            <if condition="assignments.lengthens(assignment, context)">
+                <service-call name="mantle.smithy.SmithyIssueServices.check#TaskParty" disable-authz="true"
+                        in-map="{workEffortId:workEffortId, partyId:assignment.partyId}"/>
+                <if condition="ec.message.hasError()"><return/></if>
+            </if>
             <service-call name="update#mantle.work.effort.WorkEffortParty" in-map="context"/>
         </actions>
     </service>

@@ -37,8 +37,12 @@ function matching({workEffortId, partyId, roleTypeId, workEffortPartyId, fromDat
 // An editor may only select an ID that still belongs to the authorized work effort, and to the party and role when given.
 function selected(p) {
     periods.lockWork(p.workEffortId)
-    if (!p.workEffortPartyId || !matching(p).length) denied("ASSIGNMENT_REQUIRED", "Choose an assignment on this work effort")
+    const [row] = p.workEffortPartyId ? matching(p) : []
+    if (!row) denied("ASSIGNMENT_REQUIRED", "Choose an assignment on this work effort")
+    return row
 }
+// Whether the change opens an ended assignment or lengthens it, which gives its party the work as a new assignment does.
+const lengthens = (row, p) => Object.keys(p).includes("thruDate") && (ms(p.thruDate) ?? Infinity) > (ms(row.thruDate) ?? Infinity)
 // remove#WorkEffortParty: a scheduled assignment is cancelled at its start only when its ID is given.
 function end(p) {
     periods.lockWork(p.workEffortId)
@@ -53,10 +57,10 @@ function end(p) {
 }
 function list(p) {
     const work = find("mantle.work.effort.WorkEffort", {workEffortId: p.workEffortId}).one()
-    const {hitHidden} = ec.resource.script("component://mr-mantle/service/mantle/search/SearchScope.js")
-    if (!work || work.workEffortTypeEnumId === "WetGoal" || hitHidden("MantleTask", work, ec.user.userAccount?.partyId || null))
+    const {recordSeen} = ec.resource.script("component://mr-mantle/service/mantle/search/SearchScope.js")
+    if (!work || work.workEffortTypeEnumId === "WetGoal" || !recordSeen("MantleTask", p.workEffortId))
         denied("RECORD_UNAVAILABLE", "Choose an existing work effort")
     return matching(p).map(row => row.getMap())
 }
 
-;({guard, transfer, selected, end, list})
+;({guard, transfer, selected, lengthens, end, list})

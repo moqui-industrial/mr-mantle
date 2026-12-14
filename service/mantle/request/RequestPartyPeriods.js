@@ -75,10 +75,26 @@ function selected({requestPartyId, requestId, partyId, roleTypeId, endNow, thruD
 
 // The REST item and list (find#RequestParties, update# and end#RequestPartyPeriod) check the caller themselves.
 function visible(requestId) {
-    const request = find(REQUEST, {requestId}).useCache(false).one()
-    const {hitHidden} = ec.resource.script("component://mr-mantle/service/mantle/search/SearchScope.js")
-    if (hitHidden("MantleRequest", request, ec.user.userAccount?.partyId || null))
+    if (!ec.resource.script("component://mr-mantle/service/mantle/search/SearchScope.js").recordSeen("MantleRequest", requestId))
         denied("RECORD_UNAVAILABLE", "Choose an available request")
+}
+// Seeing a request is not the right to change it. A support case has its own rule. Another one is changed as Projects' triage
+// changes it: in its project by one who may work there (get#ProjectAccess), and with no project by ADMIN or a holder of
+// PROJECT_MANAGE in its organization, the rule of a task of no project (WorkAccess.js). With authorization off the caller decided.
+function requireChange(requestId) {
+    const {isCase} = ec.resource
+        .script("component://mr-mantle/service/mantle/request/SupportCases.js")
+        .execute("checkChange", {requestId})
+    if (isCase || !ec.user.userId || ec.artifactExecution.authzDisabled()) return
+    const {rootWorkEffortId, organizationPartyId} = find(REQUEST, {requestId}).one()
+    const allowed = rootWorkEffortId
+        ? ec.service
+              .sync()
+              .name("mantle.work.ProjectServices.get#ProjectAccess")
+              .parameters({workEffortId: rootWorkEffortId, need: "none"})
+              .call()?.canUpdate
+        : ec.resource.script("component://mr-mantle/service/mantle/work/WorkAccess.js").managesUnprojected(organizationPartyId)
+    if (!allowed) denied("PERMISSION_DENIED", "You may not change the parties of request " + requestId)
 }
 function list({requestId, partyId, roleTypeId, requestPartyId, fromDate}) {
     visible(requestId)
@@ -88,7 +104,7 @@ function list({requestId, partyId, roleTypeId, requestPartyId, fromDate}) {
 }
 function editable({requestId, requestPartyId}) {
     visible(requestId)
-    ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js").execute("checkChange", {requestId})
+    requireChange(requestId)
     lock(requestId)
     // each a condition of its own, since one() with the whole key leaves out a map's other fields
     const row = ec.entity.find(PARTY).condition("requestId", requestId).condition("requestPartyId", requestPartyId)

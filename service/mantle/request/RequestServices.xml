@@ -325,9 +325,9 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
-    <!-- One role period by its ID, for a caller no screen has checked (REST): the request must be one the user may see
-        (SearchScope.js hitHidden: never a confidential case) and, as a support case, may change (SupportCases.js checkChange).
-        update#RequestParty leaves both to its callers -->
+    <!-- One role period by its ID, for a caller no screen has checked (REST): the request must be one the user sees
+        (SearchScope.js recordSeen: in their organizations, projects or parties, and never a confidential case) and, for a change,
+        may change (RequestPartyPeriods.js requireChange). update#RequestParty leaves both to its callers -->
     <service verb="find" noun="RequestParties">
         <description>The role periods of a request the user may see, ended and scheduled ones included, by party, role, start
             or ID.</description>

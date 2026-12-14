@@ -522,10 +522,19 @@ feature("a party row does not show a confidential issue's task to a non-Owner: n
         }
         const refusal = {replace: refused("replace", {newPartyId: "SMC_MAINT"}), add: refused("add", {partyId: "SMC_MAINT"}),
             owner: refused("add", {partyId: "SMC_OWNER"})}
+        // an assignment that ended is not opened again for a non-Owner, while a change that lengthens nothing is saved
+        const ended = (partyId) => ec.service.sync().name("create#mantle.work.effort.WorkEffortParty").parameters({workEffortId: task, partyId,
+            roleTypeId: "Manager", fromDate: 1000, thruDate: 2000}).disableAuthz().call().workEffortPartyId
+        const past = ended("SMC_MAINT"), ownerPast = ended("SMC_OWNER")
+        const reopen = (workEffortPartyId, fields) => refused("update", {roleTypeId: "Manager", workEffortPartyId, ...fields})
+        const opened = {comment: reopen(past, {comments: "kept"}), reopened: reopen(past, {thruDate: ""}), longer: reopen(past, {thruDate: 3000}),
+            owner: reopen(ownerPast, {thruDate: ""}),
+            stored: ec.entity.find("mantle.work.effort.WorkEffortParty").condition("workEffortPartyId", past).disableAuthz().useCache(false).one()?.thruDate}
         const assignees = Array.from(ec.entity.find("mantle.work.effort.WorkEffortParty").condition({workEffortId: task, roleTypeId: "Assignee"})
             .conditionDate("fromDate", "thruDate", null).disableAuthz().list()).map(one => one.partyId).sort()
         return {
             refusal,
+            opened,
             assignees,
             mine: {manager: mine("SMC_PM"), owner: mine("SMC_STAFF_OWNER")},
             dav: {manager: dav("SMC_PM"), owner: dav("SMC_STAFF_OWNER")},
@@ -538,10 +547,13 @@ feature("a party row does not show a confidential issue's task to a non-Owner: n
             task
         }
     },
-    then({mine, dav, assigned, reminded, sent, name, row, refusal, assignees, plain, task}) {
+    then({mine, dav, assigned, reminded, sent, name, row, refusal, opened, assignees, plain, task}) {
         refusal.replace.includes("may not be on")
         refusal.add.includes("may not be on")
         refusal.owner == ""
+        opened.comment == "" && opened.owner == ""
+        opened.reopened.includes("may not be on") && opened.longer.includes("may not be on")
+        Number(opened.stored) == 2000
         assignees == ["SMC_OWNER", "SMC_PM", "SMC_STAFF_OWNER"]
         mine == {manager: false, owner: true}
         dav == {manager: false, owner: true}
