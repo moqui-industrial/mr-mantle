@@ -720,7 +720,8 @@ function invoiceOrder(p) {
             call("mantle.account.PaymentServices.apply#OrderPaymentsToInvoice", {
                 orderId,
                 orderPartSeqId: partOfInvoice.get(invoiceId),
-                invoiceId
+                invoiceId,
+                direction: "receivable"
             })
             return {}
         })

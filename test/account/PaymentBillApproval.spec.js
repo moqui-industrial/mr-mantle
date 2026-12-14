@@ -28,6 +28,7 @@ spec({
         gateway("SALE", tests + "none.authorizeAndCapture#Payment", none + "#PaymentCapture", none + "#PaymentRefund", null)
         gateway("OK", tests + "alwaysApprove#PaymentAuthorization", tests + "alwaysApprove#PaymentCapture",
             tests + "alwaysApprove#PaymentRefund", tests + "alwaysApprove#PaymentDetails")
+        gateway("WAIT", tests + "alwaysApprove#PaymentAuthorization", tests + "alwaysPending#PaymentCapture", null, null)
         gateway("DECLINE", tests + "alwaysApprove#PaymentAuthorization", tests + "alwaysDecline#PaymentCapture", null, null)
     },
     setup() {
@@ -237,5 +238,43 @@ feature("a gateway payment between two organizations is made in the side named, 
         sold == "" && delivered == "PmntDelivered"
         payable == "" && billed == "InvoicePmtSent"
         states == "payable:InvoiceFinalized,receivable:InvoicePmtRecvd"
+    }
+})
+
+feature("an internal customer's order is settled in its seller's book by the services that fulfil it", {
+    when() {
+        prefer(buyer, {invoiceApprovalRequired: "Y"})
+        const resource = {subscriptionResourceId: "BILL_ACCESS"}, productId = "BILL_ACCESS"
+        call("create#mantle.product.Product", {productId, productTypeEnumId: "PtDigital", productName: "Internal access"})
+        call("create#mantle.product.subscription.SubscriptionResource", {...resource, description: "Internal access"})
+        call("create#mantle.product.subscription.ProductSubscriptionResource", {...resource, productId, fromDate: 0,
+            availableTime: 3, availableTimeUomId: "TF_mon"})
+        const order = (kind, orderPurposeEnumId, item) => {
+            const {orderId, orderPartSeqId} = call("mantle.order.OrderServices.create#Order",
+                {vendorPartyId: seller.org, customerPartyId: buyer.org, currencyUomId: "USD", orderPurposeEnumId})
+            call("create#mantle.order.OrderItem", {orderId, orderPartSeqId, orderItemSeqId: "01", quantity: "1", unitAmount: "40", ...item})
+            // for the whole order, so it names no invoice
+            const {paymentId} = call(service + "create#Payment", {orderId, fromPartyId: buyer.org, toPartyId: seller.org, amount: "40",
+                amountUomId: "USD", paymentTypeEnumId: "PtInvoicePayment", paymentInstrumentEnumId: "PiAch", statusId: "PmntAuthorized",
+                paymentRefNum: "REF", paymentGatewayConfigId: "BILL_" + kind, effectiveDate: buyer.timestamp})
+            return {orderId, orderPartSeqId, paymentId}
+        }
+        const access = order("WAIT", null, {itemTypeEnumId: "ItemProduct", productId})
+        const subscribed = rejected("mantle.product.SubscriptionServices.fulfill#OrderPartSubscriptions", access)
+
+        const ticket = order("OK", "OrpEventRegistration", {itemTypeEnumId: "ItemTimeEntry"})
+        for (const [entity, key] of [["OrderHeader", {orderId: ticket.orderId}],
+            ["OrderPart", {orderId: ticket.orderId, orderPartSeqId: ticket.orderPartSeqId}]])
+            one("mantle.order." + entity, key).set("statusId", "OrderApproved").update()
+        ec.entity.makeValue("mantle.work.registration.EventRegistration").setAll({registrationId: "BILL_PLACE", orderId: ticket.orderId,
+            orderItemSeqId: "01", paymentId: ticket.paymentId, statusId: "EvrConfirmed", organizationPartyId: seller.org}).create()
+        const {invoiceIds} = call("mantle.work.EventRegistrationServices.invoice#RegistrationOrder", {orderId: ticket.orderId})
+        return {subscribed, subscriptions: rows("mantle.product.subscription.Subscription", {orderId: access.orderId}).length,
+            settled: applied(ticket.paymentId),
+            states: books().forInvoice(invoiceIds[0]).map(row => row.direction + ":" + row.statusId).sort().join()}
+    },
+    then({subscribed, subscriptions, settled, states}) {
+        subscribed == "" && subscriptions == 1
+        settled == 1 && states == "payable:InvoiceFinalized,receivable:InvoicePmtRecvd"
     }
 })
