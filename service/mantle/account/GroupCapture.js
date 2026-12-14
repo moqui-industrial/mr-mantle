@@ -78,6 +78,10 @@ function captureGroup({orderId, orderPartSeqId, paymentId, invoiceId, amount}) {
     const needed = wanted.subtract(free)
     if (needed.compare(remaining) > 0 || responses(paymentId, ["PgoCapture"])
         .some(r => r.captureInvoiceId === invoiceId && r.resultSuccess === "Y")) return hold()
+    // The shared payment has one bank leg for all its captures; once an earlier capture's movement is reconciled,
+    // deposited or filed, a further capture could not be posted. Hold before the gateway charges the customer.
+    if (gross.compare(0) > 0 && !ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js")
+        .capturable(paymentId)) return hold()
     const auth = responses(paymentId, ["PgoAuthorize"]).find(r => r.resultSuccess === "Y")
     const expired = auth?.authorizationExpiresDate && ms(auth.authorizationExpiresDate) <= ms(ec.user.nowTimestamp)
     if (expired || payment.statusId === "PmntPromised" || (!auth && !payment.paymentRefNum)) {

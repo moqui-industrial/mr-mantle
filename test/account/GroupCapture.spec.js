@@ -141,3 +141,20 @@ feature("two captures can be replayed once and refunded from the collecting bank
         applied.length === 1 && toDecimal(applied[0].amountApplied).eq(40)
     }
 })
+feature("a reconciled first capture holds the next shipment before the customer is charged again", {
+    when() {
+        const {run,state,docs,paymentId} = group("fixed")
+        const {lib} = helper()
+        run(0)
+        const books = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js")
+        for (const leg of lib.rows(payment + "Leg", {paymentId}))
+            books.setLeg({paymentLegId: leg.paymentLegId, reconcileStatusId: "PmtrRec"})
+        run(1)
+        const holds = docs.map(d=>lib.rows("mantle.order.OrderHoldReason",{orderId:d.orderId,holdTypeEnumId:"OhtPayment"}).length)
+        return {holds, last:state()}
+    },
+    then({holds,last}) {
+        holds.join() === "0,1"
+        last.charges === "60" && last.applications === 1 && last.gross.eq(60)
+    }
+})

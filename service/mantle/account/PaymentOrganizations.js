@@ -188,6 +188,11 @@ function addSeller(paymentId, organizationPartyId) {
             add(BOOK, {paymentId, organizationPartyId, direction:"receivable", statusId:payment.statusId})
     })
 }
+// Whether a shared payment's legs can still take a further capture's amount: setCapturedAmount rewrites the one leg,
+// which a reconciled, deposited or filed movement refuses. Checked before the gateway is asked for the money.
+function capturable(paymentId) {
+    return !legs(paymentId).some(leg => reconciled(leg) || leg.paymentDepositId || leg.paymentMethodFileId)
+}
 function setCapturedAmount(paymentId, amount) {
     maintain(() => {
         const payment = lock(paymentId)
@@ -309,6 +314,7 @@ function cancelFile(paymentLegId, paymentMethodFileId, outgoingStatusId, incomin
 }
 ;({
     addSeller,
+    capturable,
     setCapturedAmount,
     pendingFile,
     assignFile,
