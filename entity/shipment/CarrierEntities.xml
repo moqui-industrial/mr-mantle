@@ -78,6 +78,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="destFacilityId"/></relationship>
     </entity>
 
+    <!-- Retired under Data-Model-Review K1 and R2. Keep the Java table in the source snapshot.
     <entity entity-name="PartyCarrierAccount" package="mantle.shipment.carrier" cache="never">
         <field name="partyId" type="id" is-pk="true"/>
         <field name="carrierPartyId" type="id" is-pk="true"/>
@@ -89,6 +90,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Carrier" related="mantle.party.Party">
             <key-map field-name="carrierPartyId"/></relationship>
     </entity>
+    -->
 
     <entity entity-name="ShippingGatewayConfig" package="mantle.shipment.carrier" use="configuration" cache="true">
         <field name="shippingGatewayConfigId" type="id" is-pk="true"/>

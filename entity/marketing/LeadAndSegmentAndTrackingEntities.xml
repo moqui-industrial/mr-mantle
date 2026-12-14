@@ -152,6 +152,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.marketing.segment -->
     <!-- ========================================================= -->
+    <!-- Retired under Data-Model-Review K1 and R2. Keep the Java table in the source snapshot.
     <entity entity-name="MarketInterest" package="mantle.marketing.segment">
         <field name="productCategoryId" type="id" is-pk="true"/>
         <field name="marketSegmentId" type="id" is-pk="true"/>
@@ -160,6 +161,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.category.ProductCategory"/>
         <relationship type="one" related="mantle.marketing.segment.MarketSegment"/>
     </entity>
+    -->
 
     <entity entity-name="MarketSegment" package="mantle.marketing.segment">
         <field name="marketSegmentId" type="id" is-pk="true"/>

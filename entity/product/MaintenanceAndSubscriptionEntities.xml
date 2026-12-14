@@ -319,6 +319,7 @@ along with this software (see the LICENSE.md file). If not, see
         </master>
     </entity>
 
+    <!-- Retired under Data-Model-Review K1 and R2. Keep the Java table in the source snapshot.
     <entity entity-name="SubscriptionDelivery" package="mantle.product.subscription" cache="never">
         <field name="subscriptionId" type="id" is-pk="true"/>
         <field name="dateSent" type="date-time" is-pk="true"/>
@@ -327,6 +328,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.subscription.Subscription"/>
         <relationship type="one" related="mantle.party.communication.CommunicationEvent"/>
     </entity>
+    -->
 
     <entity entity-name="SubscriptionResource" package="mantle.product.subscription" short-alias="subscriptionResources">
         <field name="subscriptionResourceId" type="id" is-pk="true"/>

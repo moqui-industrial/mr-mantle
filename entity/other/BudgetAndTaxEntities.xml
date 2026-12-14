@@ -391,6 +391,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- Retired under Data-Model-Review K1 and R2. Keep the Java table in the source snapshot.
     <entity entity-name="TaxAuthorityAssoc" package="mantle.other.tax">
         <field name="taxAuthorityId" type="id" is-pk="true"/>
         <field name="toTaxAuthorityId" type="id" is-pk="true"/>
@@ -404,11 +405,11 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="assocTypeEnumId"/></relationship>
         <seed-data>
             <moqui.basic.EnumerationType description="Tax Authority Assoc Type" enumTypeId="TaxAuthorityAssocType"/>
-            <!-- Example: California is a tax exemption inheritor of the USA, there is a tax exemption inheritance from USA to CA, taxAuthGeoId=USA toTaxAuthGeoId=CA -->
             <moqui.basic.Enumeration enumId="TaatExemption" description="Exemption Inheritance" enumTypeId="TaxAuthorityAssocType"/>
             <moqui.basic.Enumeration enumId="TaatCollAgent" description="Collection Agent" enumTypeId="TaxAuthorityAssocType"/>
         </seed-data>
     </entity>
+    -->
 
     <entity entity-name="TaxAuthorityCategory" package="mantle.other.tax">
         <field name="taxAuthorityId" type="id" is-pk="true"/>

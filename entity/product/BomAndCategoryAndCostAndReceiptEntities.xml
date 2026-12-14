@@ -99,8 +99,6 @@ along with this software (see the LICENSE.md file). If not, see
 
         <relationship type="many" related="mantle.product.category.ProductCategoryContent" short-alias="contents">
             <key-map field-name="productCategoryId"/></relationship>
-        <relationship type="many" related="mantle.product.category.ProductCategoryParty" short-alias="parties">
-            <key-map field-name="productCategoryId"/></relationship>
         <relationship type="many" related="mantle.product.category.ProductCategoryIdent" short-alias="identifications">
             <key-map field-name="productCategoryId"/></relationship>
         <relationship type="many" related="mantle.product.category.ProductCategoryMember" short-alias="products">
@@ -137,7 +135,6 @@ along with this software (see the LICENSE.md file). If not, see
         <master>
             <detail relationship="type"/>
             <detail relationship="contents"/>
-            <detail relationship="parties"><detail relationship="party" use-master="basic"/><detail relationship="role"/></detail>
             <detail relationship="products"><detail relationship="product"/></detail>
             <detail relationship="parents"><detail relationship="parent"/></detail>
             <detail relationship="children"><detail relationship="category"/></detail>
@@ -175,6 +172,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- Retired under Data-Model-Review K1 and R2. Keep the Java table in the source snapshot.
     <entity entity-name="ProductCategoryParty" package="mantle.product.category">
         <field name="productCategoryId" type="id" is-pk="true"/>
         <field name="partyId" type="id" is-pk="true"/>
@@ -186,6 +184,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.RoleType" short-alias="role"/>
     </entity>
+    -->
 
     <entity entity-name="ProductCategoryIdent" package="mantle.product.category">
         <description>Based on mantle.product.ProductOtherIdentification to be a one ProductCategory to many ProductCategoryIdent.</description>

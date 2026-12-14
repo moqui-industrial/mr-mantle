@@ -816,6 +816,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- Retired under Data-Model-Review K1 and R2. Keep the Java table in the source snapshot.
     <entity entity-name="ProductWorkEffort" package="mantle.product">
         <description>Configure tasks (WorkEffort) that will be cloned when Product is ordered and associated with OrderItem using OrderItemWorkEffort.</description>
         <field name="productId" type="id" is-pk="true"/>
@@ -836,6 +837,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="OrderHeader" related="moqui.basic.StatusItem" short-alias="forStatus">
             <key-map field-name="forStatusId"/></relationship>
     </entity>
+    -->
 
     <entity entity-name="ProductCatalogImportKind" package="mantle.product" use="configuration">
         <description>Import adapters registered by owning domains. Every adapter must validate and store through a guarded Mantle service.</description>

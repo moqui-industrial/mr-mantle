@@ -169,6 +169,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.RoleType" short-alias="roleType"/>
     </entity>
 
+    <!-- Retired under Data-Model-Review K1 and R2. Keep the Java table in the source snapshot.
     <entity entity-name="EmplPositionResponsibility" package="mantle.humanres.position" use="configuration">
         <field name="emplPositionId" type="id" is-pk="true"/>
         <field name="responsibilityEnumId" type="id" is-pk="true"/>
@@ -179,7 +180,6 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="EmploymentResponsibility" related="moqui.basic.Enumeration">
             <key-map field-name="responsibilityEnumId"/></relationship>
         <seed-data>
-            <!-- Employment Responsibility -->
             <moqui.basic.EnumerationType description="Employment Responsibility" enumTypeId="EmploymentResponsibility"/>
             <moqui.basic.Enumeration description="Finance Management" enumId="EmRspFinanceMgmt" enumTypeId="EmploymentResponsibility"/>
             <moqui.basic.Enumeration description="Inventory Management" enumId="EmRspInventoryMgmt" enumTypeId="EmploymentResponsibility"/>
@@ -189,7 +189,9 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Sales Management" enumId="EmRspSalesMgmt" enumTypeId="EmploymentResponsibility"/>
         </seed-data>
     </entity>
+    -->
 
+    <!-- Retired under Data-Model-Review K1 and R2. Keep the Java table in the source snapshot.
     <entity entity-name="EmplClassResponsibility" package="mantle.humanres.position" use="configuration">
         <field name="emplPositionClassId" type="id" is-pk="true"/>
         <field name="responsibilityEnumId" type="id" is-pk="true"/>
@@ -200,6 +202,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="EmploymentResponsibility" related="moqui.basic.Enumeration">
             <key-map field-name="responsibilityEnumId"/></relationship>
     </entity>
+    -->
 
     <!-- ========================================================= -->
     <!-- mantle.humanres.rate -->

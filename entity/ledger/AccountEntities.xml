@@ -150,6 +150,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.time.TimePeriod"/>
     </entity>
 
+    <!-- Retired under Data-Model-Review K1 and R2. Keep the Java table in the source snapshot.
     <entity entity-name="GlAccountParty" package="mantle.ledger.account">
         <field name="glAccountId" type="id" is-pk="true"/>
         <field name="partyId" type="id" is-pk="true"/>
@@ -160,7 +161,9 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.party.RoleType"/>
     </entity>
+    -->
 
+    <!-- Retired under Data-Model-Review K1 and R2. Keep the Java table in the source snapshot.
     <entity entity-name="GlBudgetXref" package="mantle.ledger.account">
         <field name="glAccountId" type="id" is-pk="true"/>
         <field name="budgetItemTypeEnumId" type="id" is-pk="true"/>
@@ -173,6 +176,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="budgetItemTypeEnumId"/>
         </relationship>
     </entity>
+    -->
 
     <entity entity-name="GlAccountEnumAppl" package="mantle.ledger.account">
         <description>Used to specify relevant GL Accounts for an Enumeration (expense, revenue, etc); not related to posting conf</description>

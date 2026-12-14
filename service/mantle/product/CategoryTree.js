@@ -278,7 +278,6 @@ const categoryUses = [
     ["mantle.product.store.ProductStoreFeed", "productCategoryId"],
     ["mantle.product.category.ProductCategoryContent", "productCategoryId"],
     ["mantle.product.category.ProductCategoryIdent", "productCategoryId"],
-    ["mantle.product.category.ProductCategoryParty", "productCategoryId"],
     ["mantle.product.ProductPriceRule", "productCategoryId"],
     ["mantle.order.OrderItem", "productCategoryId"],
     ["mantle.ledger.config.ProductCategoryGlAccount", "productCategoryId"],
@@ -290,7 +289,6 @@ const categoryUses = [
     ["mantle.order.purchase.PurchaseApprovalPolicy", "productCategoryId"],
     ["mantle.order.return.ReturnPolicy", "productCategoryId"],
     ["mantle.product.quality.InspectionTemplate", "productCategoryId"],
-    ["mantle.marketing.segment.MarketInterest", "productCategoryId"],
     ["mantle.request.support.ServiceKnowledgeSource", "productCategoryId"],
     ["mantle.sales.forecast.SalesForecastDetail", "productCategoryId"],
     ["mantle.sales.need.PartyNeed", "productCategoryId"]
