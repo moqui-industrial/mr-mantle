@@ -723,6 +723,8 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').checkRefund(refundForPayment)</script>
             <if condition="refundForPayment.paymentTypeEnumId == 'PtInternalTransfer'">
                 <return error="true" message="REFUND_UNAVAILABLE: Payment ${refundForPaymentId} is an internal transfer between the organization's own accounts, which is not refunded"/></if>
+            <if condition="refundForPayment.paymentTypeEnumId == 'PtOrgSettlement'">
+                <return error="true" message="REFUND_UNAVAILABLE: Payment ${refundForPaymentId} settles what two organizations owe each other, which is reversed, not refunded"/></if>
 
             <service-call name="mantle.account.PaymentServices.get#PaymentTotals" in-map="{paymentId:refundForPaymentId}" out-map="refundForTotalOut"/>
             <if condition="amount == null || toDecimal(amount).isZero()"><set field="amount" from="refundForTotalOut.unappliedTotal"/></if>
@@ -3967,7 +3969,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-count entity-name="mantle.account.method.BankAccountCheck" count-field="checkCount" disable-authz="true">
                 <econdition field-name="paymentId"/>
             </entity-find-count>
-            <set field="outputTypeList" from="payment.paymentTypeEnumId == 'PtInternalTransfer' ? ['detail']
+            <set field="outputTypeList" from="['PtInternalTransfer', 'PtOrgSettlement'].includes(payment.paymentTypeEnumId) ? ['detail']
                     : (checkCount &gt; 0 ? ['receipt', 'detail', 'check'] : ['receipt', 'detail'])"/>
             <set field="contentTypes" from="{receipt:'PctReceipt', detail:'PctPaymentDocument', check:'PctCheckImage'}"/>
             <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
@@ -4174,7 +4176,7 @@ along with this software (see the LICENSE.md file). If not, see
                     pendingRefundAmount:pendingRefundAmount, refundableAmount:refundableAmount,
                     currencyUomId:payment.amountUomId}"/>
             <set field="reasonCode" from="!access.canChange ? 'PERMISSION_DENIED'
-                    : payment.refundForPaymentId || payment.paymentTypeEnumId == 'PtInternalTransfer'
+                    : payment.refundForPaymentId || ['PtInternalTransfer', 'PtOrgSettlement'].includes(payment.paymentTypeEnumId)
                         || !['PmntDelivered', 'PmntConfirmed'].includes(payment.statusId) ? 'REFUND_UNAVAILABLE'
                     : refundableAmount.compare(0) &lt;= 0 ? 'NOTHING_TO_REFUND' : null"/>
             <set field="canRefund" from="!reasonCode"/>
@@ -4229,7 +4231,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="reasonCode" value="PERMISSION_DENIED"/>
                 <return/>
             </if>
-            <if condition="gatewayConfig == null || payment.paymentTypeEnumId == 'PtInternalTransfer'">
+            <if condition="gatewayConfig == null || ['PtInternalTransfer', 'PtOrgSettlement'].includes(payment.paymentTypeEnumId)">
                 <set field="reasonCode" value="GATEWAY_UNAVAILABLE"/>
                 <return/>
             </if>

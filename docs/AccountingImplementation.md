@@ -166,6 +166,20 @@ its own `PtDisbursement` payment to an outside party, by default the from bank's
 account (`Payment.overrideTypeGlAccountId`), and points at its transfer (`Payment.feeForPaymentId`). One service
 transaction holds them all, so they post together or not at all.
 
+**Between organizations.** A shared payment applied to another seller's invoice leaves `GatDueToOrg` in the receiver's
+book and `GatDueFromOrg` in the seller's, each entry naming the other organization (`ledger/GroupPosting.js`).
+`mantle.ledger.LedgerReportServices.run#OrganizationBalances` reports what each other organization owes by currency, through
+a day, and says where the two books differ. `mantle.account.OrganizationSettlementServices` settles a pair's net balance in
+a currency with one delivered `PtOrgSettlement` payment from the one that owes: `preview#`, `get#...Preview` and
+`create#OrganizationSettlement` review and confirm it as a transfer is, in full or for an amount, for what is due through a
+day. `OrganizationSettlements.js` posts it for `post#Payment`, so it has no `PaymentTypeGlAccount`: each book clears its own
+due accounts, both ways, at the base amounts they were booked at, against its cash at the day's rate, and books the
+difference to its own `GatForExGain` or `GatForExLoss`. A payment that no longer fits the balance is refused
+(`DUE_CHANGED`), also when it is made another way. What earlier settlements paid counts whatever day is asked for, so the
+same days are not settled twice. `reverse#OrganizationSettlement` voids the payment and reverses both postings, which makes the amount due again;
+a reconciled one is refused. Each service needs payment view and edit authority in both organizations, so a user who has
+made one organization active works in that one alone and is refused. A settlement funds no application and no refund.
+
 ## Payables (P6)
 
 **Supplier profile.** `mantle.party.supplier.SupplierProfile` keeps an organization's profile of a supplier as
@@ -782,6 +796,7 @@ caller are scoped (F6), and answers `asOf` with `complete` and the reasons a fig
 - **`run#PartnerLedger`**: each customer's (or supplier's) movements on the receivable (or payable) accounts, by book day,
   with opening, running and closing balances and each line's invoice, payment or journal entry; over 5,000 lines it lists
   the first 5,000 and leaves the balances unavailable (`complete` false).
+- **`run#OrganizationBalances`**: what the organization and each other one owe one another (P5, Between organizations).
 - **`run#SalesAnalysis`**: the organization's sales orders placed, issued quantities, issued sales invoices (by book day)
   and returns, grouped by product, customer or customer class, each read capped at 2,000 documents and named when capped.
   Only sales lines (the ItemSales types) and returns once requested count; credit memos no return made are not counted;

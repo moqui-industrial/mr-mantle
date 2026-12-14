@@ -27,6 +27,10 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="capture" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/GroupPosting.js')
                 .resolve(payment, captureResponseId)"/>
             <if condition="capture.skip"><return/></if>
+            <if condition="payment.paymentTypeEnumId == 'PtOrgSettlement'">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrganizationSettlements.js').post(payment)</script>
+                <return/>
+            </if>
             <set field="cashAmount" from="capture.amount"/>
             <!-- Resolve the already posted legs under the payment lock. -->
             <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="existingTransList">

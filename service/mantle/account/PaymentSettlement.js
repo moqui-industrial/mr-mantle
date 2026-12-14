@@ -813,8 +813,8 @@ function checkApplication(p) {
     const currency = invoices[0]?.currencyUomId || payments[0]?.amountUomId
     if (currency && !ec.l10n.roundCurrency(amount, currency).eq(amount))
         denied("APPLICATION_AMOUNT_PRECISION", "Application amount must use its currency's precision")
-    if (payments.some(row => row.paymentTypeEnumId === "PtInternalTransfer"))
-        denied("TRANSFER_APPLICATION_REFUSED", "Internal transfers cannot fund trade applications or refunds")
+    if (payments.some(row => ["PtInternalTransfer", "PtOrgSettlement"].includes(row.paymentTypeEnumId)))
+        denied("TRANSFER_APPLICATION_REFUSED", "Internal transfers and settlements between organizations cannot fund trade applications or refunds")
     // the hold guard: nothing is applied to a bill on hold
     for (const invoice of invoices) lib.requireNotHeld(invoice.invoiceId)
     // The book day: as reviewed, else the day the posting would take from its source, else the applied date's day in the

@@ -405,7 +405,7 @@ function invoiceReconciliation(p) {
         Array.from(
             lib
                 .find("mantle.account.payment.PaymentAndOrganization", {organizationPartyId: org, direction: payable ? "payable" : "receivable"})
-                .condition("paymentTypeEnumId", "not-equals", "PtInternalTransfer")
+                .condition("paymentTypeEnumId", "not-in", ["PtInternalTransfer", "PtOrgSettlement"])
                 .condition("statusId", "in", ["PmntDelivered", "PmntConfirmed"])
                 .condition("effectiveDate", "greater-equals", fromStamp)
                 .condition("effectiveDate", "less", afterStamp)
@@ -1154,12 +1154,76 @@ function postedSummary(p) {
         complete: true
     }
 }
+// What the organization and each other organization owe one another, by currency, through a day: its due from and due to
+// accounts by the party of their entries, in the currency they were made in and the base currency (R41). The other book's
+// balance is given to who may read that book's reports, to show where the two differ.
+function dueBetweenOrganizations(p) {
+    const s = lib.organization(p, "reportRead")
+    const org = s.organizationPartyId,
+        baseCurrencyUomId = lib.preference(org).baseCurrencyUomId
+    if (p.amountUomId) lib.currency(p.amountUomId)
+    const settlements = ec.resource.script("component://mr-mantle/service/mantle/account/OrganizationSettlements.js")
+    const thruDay = p.thruDate ? lib.calendarDateText(p.thruDate) : null
+    const read = (organizationPartyId, otherPartyId) =>
+        settlements.balances(organizationPartyId, {
+            otherPartyId,
+            currencyUomId: p.amountUomId,
+            condition: thruDay ? settlements.through(organizationPartyId, thruDay) : null
+        })
+    const groups = new Map()
+    for (const row of read(org, p.otherPartyId)) {
+        const key = (row.otherPartyId || "") + ":" + row.currencyUomId
+        if (!groups.has(key))
+            groups.set(key, {
+                otherPartyId: row.otherPartyId,
+                currencyUomId: row.currencyUomId,
+                dueFrom: toDecimal(0),
+                dueTo: toDecimal(0),
+                net: toDecimal(0),
+                baseNet: toDecimal(0),
+                baseCurrencyUomId
+            })
+        const total = groups.get(key)
+        if (row.glAccountTypeEnumId === "GatDueToOrg") total.dueTo = total.dueTo.subtract(row.original)
+        else total.dueFrom = total.dueFrom.add(row.original)
+        total.net = total.net.add(row.original)
+        total.baseNet = total.baseNet.add(row.base)
+    }
+    const names = lib.lib.partyNames([...groups.values()].map(row => row.otherPartyId))
+    const c = s.capabilities
+    const reportRows = [...groups.values()]
+        .filter(row => [row.dueFrom, row.dueTo, row.baseNet].some(value => !value.isZero()))
+        .map(row => {
+            const both = row.otherPartyId && s.allowedOrganizationPartyIds.includes(row.otherPartyId)
+            const otherNet = both
+                ? read(row.otherPartyId, org)
+                      .filter(other => other.currencyUomId === row.currencyUomId)
+                      .reduce((sum, other) => sum.add(other.original), toDecimal(0))
+                : null
+            const booksDiffer = !!otherNet && !otherNet.add(row.net).isZero()
+            return Object.assign(row, {
+                otherPartyName: row.otherPartyId ? names[row.otherPartyId] || row.otherPartyId : "No organization",
+                otherNet,
+                booksDiffer,
+                maySettle: !!both && !booksDiffer && !row.net.isZero() && (c.systemAdmin || c.paymentEdit)
+            })
+        })
+        .sort((a, b) => a.otherPartyName.localeCompare(b.otherPartyName) || a.currencyUomId.localeCompare(b.currencyUomId))
+    return {
+        reportRows,
+        organizationPartyId: org,
+        baseCurrencyUomId,
+        asOf: ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd HH:mm:ss"),
+        complete: true
+    }
+}
 const operations = {
     invoiceReconciliation,
     periodSummaries,
     classSummaries,
     partnerLedger,
     postedSummary,
+    dueBetweenOrganizations,
     periodAccess: p => ({organizationPartyId: reportPeriods(p).org}),
     periodCondition,
     options

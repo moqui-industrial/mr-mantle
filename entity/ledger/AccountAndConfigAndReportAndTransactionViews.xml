@@ -268,6 +268,30 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="glAccountClassEnumId" entity-alias="GLA"/>
     </view-entity>
 
+    <view-entity entity-name="OrganizationDueSummary" package="mantle.ledger.transaction" cache="never">
+        <description>Entries summed in both currencies, for the balances between organizations (OrganizationSettlements.js). An
+            entry made by hand has no account type of its own.</description>
+        <member-entity entity-alias="ATX" entity-name="mantle.ledger.transaction.AcctgTrans"/>
+        <member-entity entity-alias="ATE" entity-name="mantle.ledger.transaction.AcctgTransEntry" join-from-alias="ATX">
+            <key-map field-name="acctgTransId"/></member-entity>
+        <member-entity entity-alias="GLA" entity-name="mantle.ledger.account.GlAccount" join-from-alias="ATE">
+            <key-map field-name="glAccountId"/></member-entity>
+        <alias name="organizationPartyId" entity-alias="ATX"/>
+        <alias name="otherPartyId" entity-alias="ATX"/>
+        <alias name="acctgTransTypeEnumId" entity-alias="ATX"/>
+        <alias name="isPosted" entity-alias="ATX"/>
+        <alias name="transactionDate" entity-alias="ATX"/>
+        <alias name="accountingDate" entity-alias="ATX"/>
+        <alias name="amountUomId" entity-alias="ATX"/>
+        <alias name="originalCurrencyUomId" entity-alias="ATX"/>
+        <alias name="glAccountId" entity-alias="ATE"/>
+        <alias name="glAccountTypeEnumId" entity-alias="ATE"/>
+        <alias name="debitCreditFlag" entity-alias="ATE"/>
+        <alias name="accountTypeEnumId" entity-alias="GLA" field="glAccountTypeEnumId"/>
+        <alias name="amount" entity-alias="ATE" function="sum"/>
+        <alias name="originalCurrencyAmount" entity-alias="ATE" function="sum"/>
+    </view-entity>
+
     <view-entity entity-name="AcctgTransEntryReceiptSummary" package="mantle.ledger.transaction">
         <member-entity entity-alias="ATX" entity-name="mantle.ledger.transaction.AcctgTrans"/>
         <member-entity entity-alias="ATE" entity-name="mantle.ledger.transaction.AcctgTransEntry" join-from-alias="ATX">

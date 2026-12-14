@@ -85,7 +85,7 @@ function query(scope, kind, filters = {}) {
     if (invoice)
         q = q.condition(lib.policy.invoiceDirectionCondition(scope.direction === "receivable" ? "invoices" : "bills", [org]))
     else {
-        q = q.condition(sideCondition(org, scope.direction)).condition("paymentTypeEnumId", "not-equals", "PtInternalTransfer")
+        q = q.condition(sideCondition(org, scope.direction)).condition("paymentTypeEnumId", "not-in", ownMoney)
     }
     const pairs = invoice
         ? [["fromPartyId", "toPartyId"], ["toPartyId", "fromPartyId"]]
@@ -383,6 +383,9 @@ const manualInstruments = [
     "PiCod",
     "PiOther"
 ]
+// Money that moves between the organization's own accounts, or settles what it and another organization owe each other: no
+// source or target of a trade settlement.
+const ownMoney = ["PtInternalTransfer", "PtOrgSettlement"]
 function broadRead() {
     return has("PAYMENT_VIEW") || has("ACCOUNTING_VIEW") || has("ACCOUNTING_ADMIN") || lib.access.systemAdmin()
 }
@@ -428,7 +431,7 @@ function paymentQuery(scope, p = {}) {
         const sides = []
         if (has("RECEIVABLE_VIEW")) sides.push(sideCondition(org, "receivable"))
         if (has("PAYABLE_VIEW")) sides.push(sideCondition(org, "payable"))
-        q = q.condition(cf.makeCondition(sides, "or")).condition("paymentTypeEnumId", "not-equals", "PtInternalTransfer")
+        q = q.condition(cf.makeCondition(sides, "or")).condition("paymentTypeEnumId", "not-in", ownMoney)
     }
     // People P27 (AC-23): a payroll payment is a reader of payroll's, in every list and the detail this query authorizes
     const payrollOrigin = ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js").paymentCondition()
@@ -447,13 +450,13 @@ function paymentQuery(scope, p = {}) {
                 cf.makeCondition(
                     [
                         cf.makeCondition("paymentTypeEnumId", "is-null", null),
-                        cf.makeCondition("paymentTypeEnumId", "not-equals", "PtInternalTransfer")
+                        cf.makeCondition("paymentTypeEnumId", "not-in", ownMoney)
                     ],
                     "or"
                 )
             )
     if (queue === "refunds") q = q.condition("refundForPaymentId", "is-not-null", null)
-    if (queue === "transfers") q = q.condition("paymentTypeEnumId", "PtInternalTransfer")
+    if (queue === "transfers") q = q.condition("paymentTypeEnumId", "in", ownMoney)
     for (const field of ["paymentInstrumentEnumId", "statusId"]) if (p[field]) q = q.condition(field, p[field])
     if (p.currencyUomId) q = q.condition("amountUomId", p.currencyUomId)
     if (p.partyId)
@@ -724,6 +727,7 @@ function paymentProjection(scope, record, appRows, names = {}) {
         instrumentDescription: scope.labels.instruments[record.paymentInstrumentEnumId] || record.paymentInstrumentEnumId
     })
     out.availableAmount = out.unappliedTotal
+    if (record.paymentTypeEnumId === "PtOrgSettlement") out.availableAmount = out.unappliedTotal = toDecimal(0)
     if (record.paymentTypeEnumId === "PtInternalTransfer") {
         out.transferSummary = transferProjection(record, org).transferSummary
         Object.assign(out, {
@@ -1068,6 +1072,7 @@ function paymentDetailRead(p) {
             availableAmount: toDecimal(0)
         })
     }
+    if (record.paymentTypeEnumId === "PtOrgSettlement") out.totals.unappliedTotal = out.totals.availableAmount = toDecimal(0)
     out.contentRows = contentQuery(scope)
         .orderBy("-contentDate,recordContentId")
         .limit(100)
