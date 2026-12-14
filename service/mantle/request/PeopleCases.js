@@ -362,6 +362,9 @@ function rerouteCase(requestId, organizationPartyId, leavers, intakeOf, found) {
     const gone = people.handlerPartyIds.filter(
         partyId => leavers.includes(partyId) || !eligibleHandler(partyId, organizationPartyId)
     )
+    // those who may take it over before the case, as a party merge locks them
+    if (people.handlerPartyIds.length <= gone.length)
+        ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(...intakeOf())
     for (const partyId of gone) {
         releaseHandler(requestId, partyId)
         unfollow(requestId, partyId)

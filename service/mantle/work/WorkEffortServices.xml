@@ -356,6 +356,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <!-- who may add it (WorkAccess.js requirePartyAdd; Mantle's own callers pass) -->
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requirePartyAdd(context)"><return/></if>
+            <!-- the party before the work, as a party merge locks them -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/PeriodGuard.js').lockParties(partyId)</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
             <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="wepList" limit="1">
                 <date-filter valid-date="fromDate ?? ec.user.nowTimestamp"/>
@@ -457,6 +459,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <service-call name="mantle.smithy.SmithyIssueServices.check#TaskParty" in-map="{workEffortId:workEffortId, partyId:newPartyId}" disable-authz="true"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <!-- the party before the work, as a party merge locks them -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/PeriodGuard.js').lockParties(newPartyId)</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
             <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="wepList">
                 <date-filter/><econdition field-name="workEffortId"/><econdition field-name="roleTypeId"/>

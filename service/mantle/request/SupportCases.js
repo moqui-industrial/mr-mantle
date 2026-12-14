@@ -480,6 +480,7 @@ function withAssigneeWrite(requestId, fn) {
 }
 function assign(theCase, assigneePartyId) {
     if (assigneePartyId === theCase.assigneePartyId) return false
+    ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(assigneePartyId)
     return withAssigneeWrite(theCase.requestId, () => writeAssignee(theCase, assigneePartyId))
 }
 function writeAssignee(theCase, assigneePartyId) {
@@ -585,6 +586,8 @@ function requireMine(theCase) {
 }
 function update(p) {
     requirePermission("SUPPORT_CASE_EDIT")
+    // the assignee before the case, as a party merge locks them
+    ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(text(p.assigneePartyId))
     const theCase = caseOf(p.requestId, true)
     refuseMerged(theCase)
     checkRevision(theCase, p.caseRevision)

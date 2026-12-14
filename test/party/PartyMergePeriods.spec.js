@@ -426,7 +426,12 @@ feature("a writer of a party's role waits for the party before it locks the pare
             [A + "Asset", {assetId: "PMP_LAPTOP"}, "replace#AssetPartyAssignment"],
             [S + "ProductStore", {productStoreId: "PMP_STORE"}, "store"],
             [A + "AssetPool", {assetPoolId: "PMP_POOL"}, "pool"],
-            ["mantle.humanres.position.EmplPosition", {emplPositionId: "PMP_SEAT_4"}, "seat"]
+            ["mantle.humanres.position.EmplPosition", {emplPositionId: "PMP_SEAT_4"}, "seat"],
+            ["mantle.work.effort.WorkEffort", {workEffortId: "PMP_LOCK_TASK"}, "added"],
+            ["mantle.work.effort.WorkEffort", {workEffortId: "PMP_LOCK_TASK_2"}, "taken"],
+            ["mantle.request.Request", {requestId: "PMP_LOCK_REQUEST"}, "request"],
+            // a merge that keeps the later id, against one who locks the two in the order of their ids
+            ["mantle.party.Party", {partyId: "PMP_LOCK_merged"}, "merge"]
         ].map(([parent, key, writer]) => ({parent, key, writer, partyId: "PMP_LOCK_" + writer.slice(0, 5)}))
         for (const {partyId} of writers) {
             call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyPerson"})
@@ -444,6 +449,14 @@ feature("a writer of a party's role waits for the party before it locks the pare
             relationshipTypeEnumId: "PrtEmployee",
             fromDate: now - 1000
         })
+        call("create#mantle.party.Party", {partyId: "PMP_LOCK_merged", partyTypeEnumId: "PtyPerson"})
+        for (const workEffortId of ["PMP_LOCK_TASK", "PMP_LOCK_TASK_2"])
+            call("create#mantle.work.effort.WorkEffort", {
+                workEffortId,
+                workEffortTypeEnumId: "WetTask",
+                statusId: "WeInPlanning"
+            })
+        call("create#mantle.request.Request", {requestId: "PMP_LOCK_REQUEST", statusId: "ReqSubmitted"})
         const results = parallel(
             writers.length * 2,
             (i, p) => {
@@ -452,7 +465,8 @@ feature("a writer of a party's role waits for the party before it locks the pare
                 try {
                     if (i % 2 === 0) {
                         ec.entity.find("mantle.party.Party").condition({partyId}).forUpdate(true).one()
-                        sleep(300)
+                        // long enough for every writer to be at its locks
+                        sleep(900)
                         ec.entity.find(parent).condition(key).forUpdate(true).one()
                         return "merged"
                     }
@@ -471,7 +485,22 @@ feature("a writer of a party's role waits for the party before it locks the pare
                             partyId,
                             changeReason: "Lock order"
                         })
-                    else call("mantle.humanres.PositionServices.store#PositionHolder", {...key, partyId})
+                    else if (writer === "seat") call("mantle.humanres.PositionServices.store#PositionHolder", {...key, partyId})
+                    else if (writer === "added")
+                        call("mantle.work.WorkEffortServices.add#WorkEffortParty", {...key, partyId, roleTypeId: "Assignee"})
+                    else if (writer === "taken")
+                        call("mantle.work.WorkEffortServices.replace#WorkEffortParty", {
+                            ...key,
+                            newPartyId: partyId,
+                            roleTypeId: "Assignee"
+                        })
+                    else if (writer === "request")
+                        call("mantle.request.RequestServices.replace#RequestParty", {
+                            ...key,
+                            newPartyId: partyId,
+                            roleTypeId: "Assignee"
+                        })
+                    else call("mantle.party.DuplicateServices.merge#Parties", {toPartyId: key.partyId, fromPartyId: partyId})
                     return "written"
                 } catch (error) {
                     ec.message.clearErrors()
@@ -480,9 +509,9 @@ feature("a writer of a party's role waits for the party before it locks the pare
             },
             {writers}
         )
-        return {results}
+        return {results, wanted: writers.flatMap(() => ["merged", "written"])}
     },
-    then({results}) {
-        results == ["merged", "written", "merged", "written", "merged", "written", "merged", "written"]
+    then({results, wanted}) {
+        results == wanted
     }
 })

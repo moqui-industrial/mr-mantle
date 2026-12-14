@@ -129,12 +129,14 @@ function end(p) {
 // A role replacement ends current assignments and respects any scheduled successor.
 // Repeating the same selection does not create an assignment for the case volume report.
 function replace({requestId, roleTypeId, newPartyId}) {
+    // the party before the request, as a party merge locks them
+    periods.lockParties(newPartyId)
     lock(requestId)
     const at = ec.user.nowTimestamp
-    const periods = ec.entity.find(PARTY).condition({requestId, roleTypeId}).orderBy("fromDate").useCache(false).list()
+    const held = ec.entity.find(PARTY).condition({requestId, roleTypeId}).orderBy("fromDate").useCache(false).list()
     let kept = null
     let thruDate = null
-    for (const row of periods) {
+    for (const row of held) {
         if (!active(row, at)) {
             if (ms(row.fromDate) > ms(at) && (ms(row.thruDate) ?? Infinity) > ms(row.fromDate) && !thruDate)
                 thruDate = row.fromDate
