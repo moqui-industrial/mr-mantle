@@ -21,11 +21,12 @@ function reading({assetId, productMeterId, productMeterTypeId, readingDate}) {
 }
 function guard(name, key, row, original) {
     const id = name[0].toLowerCase() + name.slice(1) + "Id"
-    const {assetId, assetPoolId} = key
+    const {assetId, assetPoolId, partyId} = key
     // A custodian holds the asset exclusively. Multiple named booking approvers may serve together.
     if (key.roleTypeId === "Custodian") delete key.partyId
     const parent = name === "AssetPartyAssignment" ? [A + "Asset", {assetId}] : [A + "AssetPool", {assetPoolId}]
     periods.guard(...parent, A + name, key, id, row, original, {
+        partyId,
         openStart: true,
         refusals: {
             parent: ["RECORD_UNAVAILABLE", "Choose an existing asset or pool"],

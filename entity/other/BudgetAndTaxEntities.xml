@@ -439,7 +439,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="TaxAuthorityParty" package="mantle.other.tax">
         <field name="taxAuthorityPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.other.tax.TaxAuthorityParty')"/>
-        <field name="partyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" audit-identity="true" enable-audit-log="true"/>
         <field name="taxAuthorityId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>

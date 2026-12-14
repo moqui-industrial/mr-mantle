@@ -26,7 +26,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/PeriodGuard.js').guard(
                 'mantle.party.Party', {partyId}, 'mantle.other.tax.TaxAuthorityParty',
-                {partyId, taxAuthorityId}, 'taxAuthorityPartyId', {taxAuthorityPartyId, fromDate, thruDate}, originalValue)</script>
+                {partyId, taxAuthorityId}, 'taxAuthorityPartyId', {taxAuthorityPartyId, fromDate, thruDate}, originalValue, {partyId})</script>
         </actions>
     </eeca>
     <eeca id="ReturnPartyPeriod" entity="mantle.order.return.ReturnParty" on-create="true" on-update="true"
@@ -34,7 +34,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/PeriodGuard.js').guard(
                 'mantle.order.return.ReturnHeader', {returnId}, 'mantle.order.return.ReturnParty',
-                roleTypeId === 'Assignee' ? {returnId, roleTypeId} : {returnId, partyId, roleTypeId}, 'returnPartyId', {returnPartyId, fromDate, thruDate}, originalValue)</script>
+                roleTypeId === 'Assignee' ? {returnId, roleTypeId} : {returnId, partyId, roleTypeId}, 'returnPartyId',
+                {returnPartyId, fromDate, thruDate}, originalValue, {partyId})</script>
         </actions>
     </eeca>
 </eecas>

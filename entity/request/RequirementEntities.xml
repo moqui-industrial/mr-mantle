@@ -95,7 +95,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="RequirementParty" package="mantle.request.requirement" cache="never">
         <field name="requirementPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.request.requirement.RequirementParty')"/>
         <field name="requirementId" type="id" not-null="true" create-only="true" audit-identity="true"/>
-        <field name="partyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" audit-identity="true" enable-audit-log="true"/>
         <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>

@@ -10,7 +10,7 @@ const one = (name, where) => find(name, where).one()
 const rows = (name, where) => Array.from(find(name, where).list())
 const map = r => (r?.getMap ? r.getMap() : Object.assign({}, r))
 const ms = v => (v == null || v === "" ? null : Number.isFinite(Number(String(v))) ? Number(String(v)) : Date.parse(String(v)))
-const at = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").active
+const {active: at, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const iso = v => new Date(ms(v)).toISOString()
 const call = (name, params = {}) => {
     const out = ec.service.sync().name(name).parameters(params).disableAuthz().call() || {}
@@ -174,6 +174,15 @@ function findRules(p) {
             )
             .map(map)
     }
+}
+// The parties are part of a list's version: once it is published, change them by a successor list. Only a party merge moves
+// them in place, to the surviving party (PartyPeriodMerge.js). A write with no user is the system's (a data load).
+function guardParty({priceListId, partyId}, creating) {
+    if (creating && one("mantle.party.Party", {partyId})?.mergedToPartyId) denied("PARTY_UNAVAILABLE", "Choose an available party")
+    if (!ec.user.userId || ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").merging()) return
+    const state = one(L, {priceListId})?.state
+    if (state === "published")
+        denied("PRICE_LIST_PUBLISHED", "Make a successor of this price list to change its parties")
 }
 function storeRoles(id, p, list, s) {
     audit(["partyId", "roleTypeId"], p.changeReason)
@@ -509,4 +518,4 @@ function storeSettings(p) {
 function execute(op, p) {
     return {findLists, findRules, storeList, storeRule, publication, publish, retire, settings, storeSettings}[op](p)
 }
-;({execute, getList, guard, scope, parties, party, at, ms, has})
+;({execute, getList, guard, guardParty, scope, parties, party, at, ms, has})

@@ -33,7 +33,7 @@ function lock(key) {
 }
 
 function guard(name, key, row, original) {
-    periods.guard(...parentOf(key), S + name, scheduleKey(key), fieldOf(name), row, original, {refusals: {
+    periods.guard(...parentOf(key), S + name, scheduleKey(key), fieldOf(name), row, original, {partyId: key.partyId, refusals: {
         parent: ["RECORD_UNAVAILABLE", "Select the period on this store or group"],
         stale: ["STALE_REVISION", "The store assignment changed. Reload before saving"],
         dates: ["VALUE_INVALID", "Check the assignment dates"],

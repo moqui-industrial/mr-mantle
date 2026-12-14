@@ -28,7 +28,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PeoplePeriods.js').guard(
                 'mantle.humanres.position.EmplPosition', {emplPositionId}, 'mantle.humanres.position.EmplPositionParty',
                 roleTypeId === 'Employee' ? {emplPositionId, roleTypeId} : {emplPositionId, roleTypeId, partyId},
-                'emplPositionPartyId', {emplPositionPartyId, fromDate, thruDate}, originalValue)</script>
+                'emplPositionPartyId', {emplPositionPartyId, fromDate, thruDate}, originalValue, partyId)</script>
         </actions>
     </eeca>
     <eeca id="EmplPositionClassPartyPeriod" entity="mantle.humanres.position.EmplPositionClassParty" on-create="true" on-update="true"
@@ -37,7 +37,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PeoplePeriods.js').guard(
                 'mantle.humanres.position.EmplPositionClass', {emplPositionClassId}, 'mantle.humanres.position.EmplPositionClassParty',
                 {emplPositionClassId, partyId},
-                'emplPositionClassPartyId', {emplPositionClassPartyId, fromDate, thruDate}, originalValue)</script>
+                'emplPositionClassPartyId', {emplPositionClassPartyId, fromDate, thruDate}, originalValue, partyId)</script>
         </actions>
     </eeca>
 </eecas>

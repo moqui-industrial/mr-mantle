@@ -387,7 +387,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="returnVendorPartyId" type="id" create-only="true"/>
         <field name="returnCustomerPartyId" type="id" create-only="true"/>
         <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
-        <field name="partyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" audit-identity="true" enable-audit-log="true"/>
         <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>

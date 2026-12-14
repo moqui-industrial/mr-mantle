@@ -615,8 +615,8 @@ feature("a party merger needs the facility's policy authority to transfer bookin
             ec.artifactExecution.disableAuthz()
             try {
                 ec.resource
-                    .script("component://mr-mantle/service/mantle/facility/FacilityParties.js")
-                    .checkMerge(state.BOB_PARTY, state.APPROVER_PARTY, false)
+                    .script("component://mr-mantle/service/mantle/party/PartyPeriodMerge.js")
+                    .check(state.BOB_PARTY, state.APPROVER_PARTY, false)
                 return "allowed"
             } catch (e) {
                 return String(e.message)

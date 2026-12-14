@@ -883,8 +883,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const foldAuthzWasDisabled = ec.artifactExecution.disableAuthz()
                 try {
                     ec.resource.script('component://mr-mantle/service/mantle/party/Classifications.js').checkMerge(toPartyId, fromPartyId, true)
-                    ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityParties.js').checkMerge(toPartyId, fromPartyId, true, true)
-                    ec.resource.script('component://mr-mantle/service/mantle/sales/SalesPeriods.js').checkMerge(toPartyId, fromPartyId, true)
+                    ec.resource.script('component://mr-mantle/service/mantle/party/PartyPeriodMerge.js').fold(toPartyId, fromPartyId)
                     ec.resource.script('component://mr-mantle/service/mantle/request/RequestPartyPeriods.js').checkMerge(toPartyId, fromPartyId, true)
                 } finally {
                     if (!foldAuthzWasDisabled) ec.artifactExecution.enableAuthz()
@@ -965,7 +964,6 @@ along with this software (see the LICENSE.md file). If not, see
                 // current duplicates. Keep the period IDs and dates.
                 moveAll("mantle.party.PartyClassificationAppl", "partyId", "partyId")
                 moveAll("mantle.party.PartyGeoPoint", "partyId", "partyId")
-                moveAll("mantle.facility.FacilityParty", "partyId", "partyId")
 
                 // PartyContent
                 contentCount = moveAll("mantle.party.PartyContent", "partyId", "partyId")
@@ -1054,12 +1052,15 @@ along with this software (see the LICENSE.md file). If not, see
                     return count
                 }
 
-                // WorkEffortParty, RequestParty, CommunicationEventParty, ContactListParty
-                const workParties = ec.resource.script('component://mr-mantle/service/mantle/work/WorkPartyPeriods.js')
-                const assignments = ec.entity.find('mantle.work.effort.WorkEffortParty').condition('partyId', fromPartyId).orderBy('workEffortId').list()
-                for (const assignment of assignments) workParties.transfer(assignment, toPartyId)
-                workCount = assignments.length
+                // the dated roles on products, stores, assets, positions, requirements, returns, facilities, deals and work, the
+                // tax registrations and the price lists' parties (PartyPeriodMerge.js)
+                const periodsMoved = ec.resource.script('component://mr-mantle/service/mantle/party/PartyPeriodMerge.js').move(toPartyId, fromPartyId)
+                workCount = periodsMoved['mantle.work.effort.WorkEffortParty']
+                const dealCount = periodsMoved['mantle.sales.opportunity.SalesOpportunityParty']
+                const roleRowCount = Object.values(periodsMoved).reduce((sum, count) => sum + count, 0) - workCount - dealCount
+                if (roleRowCount) ec.message.addMessage(`Moved ${roleRowCount} roles and registrations from Party ${fromPartyId} to ${toPartyId}`)
                 if (workCount) ec.message.addMessage(`Moved ${workCount} Work Effort parties from Party ${fromPartyId} to ${toPartyId}`)
+                // RequestParty, CommunicationEventParty, ContactListParty
                 const requestParties = ec.resource.script('component://mr-mantle/service/mantle/request/RequestPartyPeriods.js')
                 const roles = ec.entity.find('mantle.request.RequestParty').condition('partyId', fromPartyId).orderBy('requestId').list()
                 for (const role of roles) requestParties.transfer(role, toPartyId)
@@ -1134,7 +1135,7 @@ along with this software (see the LICENSE.md file). If not, see
                 salesCount += moveAll("mantle.party.agreement.Agreement", "otherPartyId", "otherPartyId")
                 salesCount += moveKeyed("mantle.party.agreement.AgreementParty", "partyId")
                 salesCount += moveAll("mantle.sales.opportunity.SalesOpportunity", "accountPartyId", "accountPartyId")
-                salesCount += moveAll("mantle.sales.opportunity.SalesOpportunityParty", "partyId", "partyId")
+                salesCount += dealCount
                 if (salesCount) ec.message.addMessage(`Moved ${salesCount} contact grants, agreements and opportunities from Party ${fromPartyId} to ${toPartyId}`)
 
                 // PartyNotDuplicate: the from Party's decisions become the to Party's (the lower id first); one between the two is

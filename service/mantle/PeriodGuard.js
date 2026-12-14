@@ -9,7 +9,8 @@ const now = () => ms(ec.user.nowTimestamp)
 const MERGE = "mantle.PeriodGuard.merge"
 
 // A party merge (merge#Parties) moves both duplicates' periods onto the survivor. The history two duplicates share
-// stays as it was: an overlap that ended by now is not a conflict while a merge runs (merging, pastOverlap).
+// stays as it was: an overlap that ended by now is not a conflict while a merge runs (merging, pastOverlap). A rule on the end
+// of a period asks merging too, since a period folded into the survivor's goes on there.
 function merging() {
     return !!ec.context.sharedMap[MERGE]
 }
@@ -51,11 +52,16 @@ function mergePeriods(rows, toPartyId, fromPartyId, scope, same, refuse, write =
             folds.push(theirs)
         }
     }
-    if (write)
+    if (!write) return folds.length
+    const endFolds = beginMerge()
+    try {
         for (const row of folds) {
             row.set("thruDate", start(row) > at ? row.fromDate : ec.user.nowTimestamp)
             row.update()
         }
+    } finally {
+        endFolds()
+    }
     return folds.length
 }
 const REFUSALS = {

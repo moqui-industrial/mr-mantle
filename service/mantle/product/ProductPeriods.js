@@ -16,7 +16,10 @@ function lock(productId) {
     return product
 }
 function guard(entity, key, id, row, original) {
-    periods.guard("mantle.product.Product", {productId: key.productId}, entity, key, id, row, original, {refusals})
+    periods.guard("mantle.product.Product", {productId: key.productId}, entity, key, id, row, original, {
+        partyId: key.partyId,
+        refusals
+    })
 }
 function validate(id, row, others, special = {}) {
     periods.check(id, row, others, {refusals: {...refusals, ...special}})
