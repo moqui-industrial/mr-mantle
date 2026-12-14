@@ -278,3 +278,37 @@ feature("an internal customer's order is settled in its seller's book by the ser
         settled == 1 && states == "payable:InvoiceFinalized,receivable:InvoicePmtRecvd"
     }
 })
+
+feature("a purchase order with an authorized payment is billed, and its bill's approval is not asked for before there is one", {
+    when() {
+        const order = kind => {
+            const {orderId, orderPartSeqId} = call("mantle.order.OrderServices.create#Order",
+                {vendorPartyId: buyer.customer, customerPartyId: buyer.org, currencyUomId: "USD"})
+            call("create#mantle.order.OrderItem", {orderId, orderPartSeqId, orderItemSeqId: "01", itemTypeEnumId: "ItemTimeEntry",
+                itemDescription: "Supplier work", quantity: "1", unitAmount: "40"})
+            for (const [entity, key] of [["OrderHeader", {orderId}], ["OrderPart", {orderId, orderPartSeqId}]])
+                one("mantle.order." + entity, key).set("statusId", "OrderApproved").update()
+            const {paymentId} = call(service + "create#Payment", {orderId, orderPartSeqId, fromPartyId: buyer.org, toPartyId: buyer.customer,
+                amount: "40", amountUomId: "USD", paymentTypeEnumId: "PtInvoicePayment", paymentRefNum: kind && "REF",
+                paymentInstrumentEnumId: kind ? "PiAch" : "PiCompanyCheck", statusId: "PmntAuthorized",
+                paymentGatewayConfigId: kind && "BILL_" + kind, effectiveDate: buyer.timestamp})
+            return {orderId, orderPartSeqId, paymentId}
+        }
+        const results = []
+        for (const invoiceApprovalRequired of ["Y", "N"])
+            for (const kind of [null, "NONE"])
+                for (const made of ["create#EntireOrderPartInvoice", "create#InvoiceFromSource"]) {
+                    prefer(buyer, {invoiceApprovalRequired})
+                    const {orderId, orderPartSeqId, paymentId} = order(kind)
+                    const refused = rejected("mantle.account.InvoiceServices." + made, {orderId, orderPartSeqId, organizationPartyId: buyer.org})
+                    const billed = rows("mantle.order.OrderItemBilling", {orderId})
+                    results.push({refused, billed: billed.length, statusId: one(P, {paymentId}).statusId,
+                        book: billed.length && book(billed[0].invoiceId).statusId})
+                }
+        return {results}
+    },
+    then({results}) {
+        results.length == 8
+        results.every(row => row.refused == "" && row.billed == 1 && row.statusId == "PmntAuthorized" && row.book == "InvoiceIncoming")
+    }
+})

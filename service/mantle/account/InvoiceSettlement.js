@@ -178,6 +178,16 @@ function requireChargeable(p) {
     const refused = book && !doing(BILL, book.invoiceId) && refusal(book, book.invoiceId)
     if (refused) throw refused
 }
+// An order's bill that nothing can be applied to yet, so its payments are neither checked nor charged: a supplier's bill nobody
+// approved, whose approval applies its delivered payments, or another organization's draft.
+function incoming({invoiceId, organizationPartyId, direction}) {
+    const sides = organizations.forInvoice(invoiceId)
+    const ar = sides.find(side => side.direction === "receivable")
+    if (!sides.some(awaitsApproval)) return false
+    if (!ar) return true
+    if (ar.statusId !== "InvoiceInProcess" || doing(ISSUE, invoiceId)) return false
+    return sideOf(sides, {organizationPartyId, direction}) !== ar || !worksFor(ar.organizationPartyId)
+}
 // An action that asks gateways for several payments of one invoice, which it checks once, before the action locks it.
 function checked(p, action) {
     requireChargeable(p)
@@ -202,4 +212,4 @@ function check(invoiceId) {
     paid(invoiceId, totals.unpaidTotal)
 }
 ;({seller, issue, issuing, returning, status, payable, finalizes, approve, delivering, waits, taken, charged, requireSide,
-    requireChargeable, checked, paid, reopened, check})
+    requireChargeable, incoming, checked, paid, reopened, check})

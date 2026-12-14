@@ -210,11 +210,10 @@ const charges = p =>
 // side names the side the payments are made in, for an invoice between two internal organizations. What its approval refuses is
 // found before any gateway is asked and before the documents are locked (InvoiceSettlement.js).
 function applyOrder(orderId, orderPartSeqId, invoiceId, side = {}) {
+    const settlement = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceSettlement.js")
+    if (settlement.incoming({invoiceId, ...side})) return {}
     const apply = () => applyOffers(orderId, orderPartSeqId, invoiceId, side)
-    if (!orders.payments(orderId, orderPartSeqId).some(charges)) return apply()
-    return ec.resource
-        .script("component://mr-mantle/service/mantle/account/InvoiceSettlement.js")
-        .checked({invoiceId, ...side}, apply)
+    return orders.payments(orderId, orderPartSeqId).some(charges) ? settlement.checked({invoiceId, ...side}, apply) : apply()
 }
 function applyOffers(orderId, orderPartSeqId, invoiceId, side) {
     const result = {}
