@@ -150,7 +150,14 @@ feature("a second send retries only the failed recipient and keeps the one issue
             operationKey: key("third")
         })
         attempt(third.issueId)
+        // a change to the stored file after issue reaches no send: the issued bytes are kept apart
+        const issue = one("mantle.sales.quote.SalesQuoteIssue", {issueId: third.issueId})
+        system(() => ec.resource.getLocationReference(issue.contentLocation).putBytes(new Uint8Array([102, 111, 114, 103, 101, 100])))
+        const issued = system(() => ec.resource.digestBytes(
+            ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuoteIssues.js").issuedPdf(issue)))
         return {
+            issue,
+            issued,
             again,
             stillFailed,
             third,
@@ -159,7 +166,9 @@ feature("a second send retries only the failed recipient and keeps the one issue
             issues: system(() => ec.entity.find("mantle.sales.quote.SalesQuoteIssue").condition("orderId", orderId).count())
         }
     },
-    then({again, stillFailed, third, mails, states, issues}) {
+    then({issue, issued, again, stillFailed, third, mails, states, issues}) {
+        issue.contentUseId != null && /^[0-9a-f]{64}$/.test(issue.contentHash)
+        issued == issue.contentHash
         again.newIssue == false
         again.recipients.find(row => row.partyId == f.contacts.mailed).skipped == true
         again.recipients.find(row => row.partyId == f.contacts.unmailed).retried == true

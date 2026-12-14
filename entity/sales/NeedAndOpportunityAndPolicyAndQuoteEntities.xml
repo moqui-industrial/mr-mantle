@@ -445,6 +445,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="orderContentId" type="id"/>
         <field name="contentLocation" type="text-medium"><description>The stored PDF's location (read through ec.resource, never
             its storage entities)</description></field>
+        <field name="contentUseId" type="id"><description>The protected use of the PDF's exact bytes as issued, which every send
+            reads (#53); empty on an issue made before it was kept.</description></field>
+        <field name="contentHash" type="text-medium"><description>SHA-256 of the issued PDF, lowercase hex.</description></field>
         <field name="endedDate" type="date-time"/>
         <field name="endReasonEnumId" type="id"/>
         <field name="endedByUserId" type="id"/>
