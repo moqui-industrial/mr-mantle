@@ -201,6 +201,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (pcm.allowSolicitation === allowSolicitation || done.has(pcm.contactMechPurposeId)) continue
                 done.add(pcm.contactMechPurposeId)
                 ec.service.sync().name('mantle.party.ContactServices.store#PartyContactMech').parameters({partyId: partyId,
+                    partyContactMechId: pcm.partyContactMechId,
                     contactMechId: contactMechId, contactMechPurposeId: pcm.contactMechPurposeId, allowSolicitation: allowSolicitation}).call()
                 if (ec.message.hasError()) return
                 solicitationUpdatedCount++

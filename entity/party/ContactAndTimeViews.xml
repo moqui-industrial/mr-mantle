@@ -63,6 +63,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="PER" name="firstName"/>
         <alias entity-alias="PER" name="lastName"/>
         <alias entity-alias="PER" name="nickname"/>
+        <alias entity-alias="PCM" name="partyContactMechId"/>
         <alias entity-alias="PCM" name="pcmFromDate" field="fromDate"/>
         <alias entity-alias="PCM" name="pcmThruDate" field="thruDate"/>
         <alias entity-alias="CM" name="contactMechTypeEnumId"/>

@@ -36,14 +36,8 @@ function withoutSender(partyId, fn) {
     const ended = rows("mantle.party.contact.PartyContactMech", {partyId}).filter(
         row => ["EmailPrimary", "EmailOrder"].includes(row.contactMechPurposeId) && !row.thruDate
     )
-    const keyOf = row => ({
-        partyId,
-        contactMechId: row.contactMechId,
-        contactMechPurposeId: row.contactMechPurposeId,
-        fromDate: row.fromDate
-    })
     const end = thruDate =>
-        ended.forEach(row => call("update#mantle.party.contact.PartyContactMech", Object.assign({thruDate}, keyOf(row))))
+        ended.forEach(({partyContactMechId}) => call("update#mantle.party.contact.PartyContactMech", {partyContactMechId, thruDate}))
     end(Number(ec.user.nowTimestamp) - 1000)
     try {
         return fn()

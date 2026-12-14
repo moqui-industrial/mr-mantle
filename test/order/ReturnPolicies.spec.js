@@ -669,6 +669,7 @@ feature("a return's header changes at its revision within its organization: stal
             svc("create#mantle.party.contact.ContactMech", {contactMechId, contactMechTypeEnumId: "CmtPostalAddress"})
             svc("create#mantle.party.contact.PostalAddress", {contactMechId, address1: "1 Return St", city: "Springfield"})
             svc("create#mantle.party.contact.PartyContactMech", {
+                partyContactMechId: contactMechId + "_LINK",
                 partyId,
                 contactMechId,
                 contactMechPurposeId: "PostalShippingDest",
@@ -694,10 +695,7 @@ feature("a return's header changes at its revision within its organization: stal
         // the address shown, since ended, does not block a change of another field; only a changed field is checked
         login("john.doe")
         svc("update#mantle.party.contact.PartyContactMech", {
-            partyId: customer,
-            contactMechId: prefix + "_CUST_ADDR",
-            contactMechPurposeId: "PostalShippingDest",
-            fromDate: 0,
+            partyContactMechId: prefix + "_CUST_ADDR_LINK",
             thruDate: ec.user.nowTimestamp
         })
         const besideEnded = run(users.authorizer, U, {

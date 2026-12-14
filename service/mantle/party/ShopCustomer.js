@@ -622,17 +622,19 @@ function storeAddress(p) {
         if (field("expectedRevision") !== String(ms(current.lastUpdatedStamp) ?? 0))
             refuse("Conflict", "STALE_REVISION", "This address changed since you opened it. Reload the page and try again")
         // each current purpose of the address moves to the changed one (Mantle keeps the old one for placed orders)
-        const purposes = rows(PCM, {partyId, contactMechId: field("contactMechId")})
-            .filter(row => lib.active(row))
-            .map(row => row.contactMechPurposeId)
-        let changedId = field("contactMechId")
-        for (const contactMechPurposeId of purposes.length ? purposes : [purpose])
-            changedId =
-                call(
-                    "mantle.party.ContactServices.update#PartyPostalAddress",
-                    Object.assign({partyId, contactMechId: changedId, contactMechPurposeId}, values)
-                ).contactMechId || changedId
-        contactMechId = changedId
+        const contacts = ec.resource.script("component://mr-mantle/service/mantle/party/PartyContacts.js")
+        contacts.lock(partyId)
+        const [first, ...other] = rows(PCM, {partyId, contactMechId: field("contactMechId")}).filter(row => lib.active(row))
+        if (!first) notAvailable()
+        contactMechId = call("mantle.party.ContactServices.update#PartyPostalAddress", {
+            ...values,
+            partyId,
+            partyContactMechId: first.partyContactMechId,
+            contactMechId: first.contactMechId,
+            contactMechPurposeId: first.contactMechPurposeId
+        }).contactMechId
+        if (contactMechId !== first.contactMechId)
+            for (const link of other) contacts.replace({partyId}, link, contactMechId)
     } else {
         if (addressList(partyId).length >= limits.addresses) invalid("address1", "You have the most addresses an account keeps")
         contactMechId = call(
@@ -663,12 +665,10 @@ function endAddress(p) {
     const partyId = requireSelf()
     if (!ownAddress(partyId, p.contactMechId)) notAvailable()
     for (const row of rows(PCM, {partyId, contactMechId: text(p.contactMechId)}).filter(row => lib.active(row)))
-        call("update#" + PCM, {
+        call("mantle.party.ContactServices.delete#PartyContactMech", {
             partyId,
             contactMechId: row.contactMechId,
-            contactMechPurposeId: row.contactMechPurposeId,
-            fromDate: row.fromDate,
-            thruDate: ec.user.nowTimestamp
+            partyContactMechId: row.partyContactMechId
         })
     return {addresses: addressList(partyId)}
 }

@@ -596,10 +596,7 @@ function storePersonalInfo(p) {
                 .list()
         ))
             call("update#mantle.party.contact.PartyContactMech", {
-                partyId: row.partyId,
-                contactMechId: row.contactMechId,
-                contactMechPurposeId: row.contactMechPurposeId,
-                fromDate: row.fromDate,
+                partyContactMechId: row.partyContactMechId,
                 thruDate: ec.user.nowTimestamp
             })
     }

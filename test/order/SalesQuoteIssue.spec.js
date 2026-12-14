@@ -256,10 +256,7 @@ feature(
                 fx.email(f.users.rep, "sqi_rep@issue.example.test")
                 for (const row of orgMech)
                     fx.call("update#mantle.party.contact.PartyContactMech", {
-                        partyId: row.partyId,
-                        contactMechId: row.contactMechId,
-                        contactMechPurposeId: row.contactMechPurposeId,
-                        fromDate: row.fromDate,
+                        partyContactMechId: row.partyContactMechId,
                         thruDate: ec.user.nowTimestamp
                     })
             })

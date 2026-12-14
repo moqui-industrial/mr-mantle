@@ -46,25 +46,25 @@
     <mantle.party.contact.PostalAddress contactMechId="ORG_ZIZI_SVCS_PA" toName="Ziziwork Services"
             address1="51 W. Center St." address2="" unitNumber="1234"
             city="Orem" stateProvinceGeoId="USA_UT" countryGeoId="USA" postalCode="84057" postalCodeExt="4605"/>
-    <mantle.party.contact.PartyContactMech partyId="ORG_ZIZI_SERVICES" contactMechId="ORG_ZIZI_SVCS_PA"
+    <mantle.party.contact.PartyContactMech partyContactMechId="PCM_1f8c18b24d5f5ab45f2d2f35" partyId="ORG_ZIZI_SERVICES" contactMechId="ORG_ZIZI_SVCS_PA"
             contactMechPurposeId="PostalPayment" fromDate="1265184000000"/>
-    <mantle.party.contact.PartyContactMech partyId="ORG_ZIZI_SERVICES" contactMechId="ORG_ZIZI_SVCS_PA"
+    <mantle.party.contact.PartyContactMech partyContactMechId="PCM_573060304692bbfc5a4b5db3" partyId="ORG_ZIZI_SERVICES" contactMechId="ORG_ZIZI_SVCS_PA"
             contactMechPurposeId="PostalBilling" fromDate="1265184000000"/>
 
     <mantle.party.contact.ContactMech contactMechId="ORG_ZIZI_SVCS_PT" contactMechTypeEnumId="CmtTelecomNumber"/>
     <mantle.party.contact.TelecomNumber contactMechId="ORG_ZIZI_SVCS_PT" countryCode="1" areaCode="801" contactNumber="123-4567"/>
-    <mantle.party.contact.PartyContactMech partyId="ORG_ZIZI_SERVICES" contactMechId="ORG_ZIZI_SVCS_PT"
+    <mantle.party.contact.PartyContactMech partyContactMechId="PCM_69d58cbe8533093e8e369faf" partyId="ORG_ZIZI_SERVICES" contactMechId="ORG_ZIZI_SVCS_PT"
             contactMechPurposeId="PhonePayment" fromDate="1265184000000"/>
-    <mantle.party.contact.PartyContactMech partyId="ORG_ZIZI_SERVICES" contactMechId="ORG_ZIZI_SVCS_PT"
+    <mantle.party.contact.PartyContactMech partyContactMechId="PCM_f627dbcfa374acb1e24183b5" partyId="ORG_ZIZI_SERVICES" contactMechId="ORG_ZIZI_SVCS_PT"
             contactMechPurposeId="PhoneBilling" fromDate="1265184000000"/>
 
     <mantle.party.contact.ContactMech contactMechId="ORG_ZIZI_SVCS_PE" contactMechTypeEnumId="CmtEmailAddress"
             infoString="payment.biziwork.services@test.com"/>
-    <mantle.party.contact.PartyContactMech partyId="ORG_ZIZI_SERVICES" contactMechId="ORG_ZIZI_SVCS_PE"
+    <mantle.party.contact.PartyContactMech partyContactMechId="PCM_4961fbe8445861b2fd0aba8d" partyId="ORG_ZIZI_SERVICES" contactMechId="ORG_ZIZI_SVCS_PE"
             contactMechPurposeId="EmailPayment" fromDate="1265184000000"/>
     <mantle.party.contact.ContactMech contactMechId="ORG_ZIZI_SVCS_BE" contactMechTypeEnumId="CmtEmailAddress"
             infoString="billing.biziwork.services@test.com"/>
-    <mantle.party.contact.PartyContactMech partyId="ORG_ZIZI_SERVICES" contactMechId="ORG_ZIZI_SVCS_BE"
+    <mantle.party.contact.PartyContactMech partyContactMechId="PCM_b28792391e20fc65c6d33f22" partyId="ORG_ZIZI_SERVICES" contactMechId="ORG_ZIZI_SVCS_BE"
             contactMechPurposeId="EmailBilling" fromDate="1265184000000"/>
 
     <mantle.party.Party partyId="ORG_ZIZI_DEVA" pseudoId="ZIDVA" partyTypeEnumId="PtyOrganization" ownerPartyId="ORG_ZIZI_SERVICES"/>
@@ -109,7 +109,7 @@
             fromPartyId="ORG_ZIZI_JD" fromRoleTypeId="Assignee" toPartyId="ORG_ZIZI_DEVA" toRoleTypeId="OrgTeam"
             fromDate="1265184000000"/>
     <mantle.party.contact.ContactMech contactMechId="ORG_ZIZI_JD_EM" contactMechTypeEnumId="CmtEmailAddress" infoString="joe.developer@test.com"/>
-    <mantle.party.contact.PartyContactMech partyId="ORG_ZIZI_JD" contactMechId="ORG_ZIZI_JD_EM"
+    <mantle.party.contact.PartyContactMech partyContactMechId="PCM_d6a0bec66cfaa10d584e2c4f" partyId="ORG_ZIZI_JD" contactMechId="ORG_ZIZI_JD_EM"
             contactMechPurposeId="EmailPrimary" fromDate="1265184000000" thruDate=""/>
     <moqui.security.UserAccount userId="ORG_ZIZI_JD" username="joe.developer" userFullName="Joe Developer"
             currentPassword="16ac58bbfa332c1c55bd98b53e60720bfa90d394" passwordHashType="SHA"
@@ -127,7 +127,7 @@
             fromPartyId="ORG_ZIZI_BD" fromRoleTypeId="Assignee" toPartyId="ORG_ZIZI_DEVA" toRoleTypeId="OrgTeam"
             fromDate="1265184000000"/>
     <mantle.party.contact.ContactMech contactMechId="ORG_ZIZI_BD_EM" contactMechTypeEnumId="CmtEmailAddress" infoString="bob.developer@test.com"/>
-    <mantle.party.contact.PartyContactMech partyId="ORG_ZIZI_BD" contactMechId="ORG_ZIZI_BD_EM"
+    <mantle.party.contact.PartyContactMech partyContactMechId="PCM_23e5b4395e8b78b377f70cb6" partyId="ORG_ZIZI_BD" contactMechId="ORG_ZIZI_BD_EM"
             contactMechPurposeId="EmailPrimary" fromDate="1265184000000" thruDate=""/>
     <moqui.security.UserAccount userId="ORG_ZIZI_BD" username="bob.developer" userFullName="Bob Developer"
             currentPassword="16ac58bbfa332c1c55bd98b53e60720bfa90d394" passwordHashType="SHA"
@@ -149,17 +149,17 @@
     <mantle.party.contact.PostalAddress contactMechId="ORG_ACME_BA" toName="Another Company Making Everything"
             attnName="Accounts Payable" address1="1350 E. Flamingo Rd." address2="" unitNumber="1234"
             city="Las Vegas" stateProvinceGeoId="USA_NV" countryGeoId="USA" postalCode="89119" postalCodeExt="5263"/>
-    <mantle.party.contact.PartyContactMech partyId="ORG_ACME" contactMechId="ORG_ACME_BA"
+    <mantle.party.contact.PartyContactMech partyContactMechId="PCM_c3b954f99d88fd8f890cf1b9" partyId="ORG_ACME" contactMechId="ORG_ACME_BA"
             contactMechPurposeId="PostalBilling" fromDate="1265184000000"/>
 
     <mantle.party.contact.ContactMech contactMechId="ORG_ACME_BT" contactMechTypeEnumId="CmtTelecomNumber"/>
     <mantle.party.contact.TelecomNumber contactMechId="ORG_ACME_BT" countryCode="1" areaCode="702" contactNumber="123-4567"/>
-    <mantle.party.contact.PartyContactMech partyId="ORG_ACME" contactMechId="ORG_ACME_BT"
+    <mantle.party.contact.PartyContactMech partyContactMechId="PCM_230568a87f6b49726b5b4612" partyId="ORG_ACME" contactMechId="ORG_ACME_BT"
             contactMechPurposeId="PhoneBilling" fromDate="1265184000000"/>
 
     <mantle.party.contact.ContactMech contactMechId="ORG_ACME_BE" contactMechTypeEnumId="CmtEmailAddress"
             infoString="billing.acme@test.com"/>
-    <mantle.party.contact.PartyContactMech partyId="ORG_ACME" contactMechId="ORG_ACME_BE"
+    <mantle.party.contact.PartyContactMech partyContactMechId="PCM_b2a34605ce49aee285aecb39" partyId="ORG_ACME" contactMechId="ORG_ACME_BE"
             contactMechPurposeId="EmailBilling" fromDate="1265184000000"/>
 
     <mantle.party.Party partyId="ORG_ACME_TM" partyTypeEnumId="PtyOrganization"/>
@@ -177,7 +177,7 @@
             fromPartyId="ORG_ACME_BA" fromRoleTypeId="Assignee" toPartyId="ORG_ACME_TM" toRoleTypeId="OrgTeam"
             fromDate="1265184000000"/>
     <mantle.party.contact.ContactMech contactMechId="ORG_ACME_BA_EM" contactMechTypeEnumId="CmtEmailAddress" infoString="bob.acme@test.com"/>
-    <mantle.party.contact.PartyContactMech partyId="ORG_ACME_BA" contactMechId="ORG_ACME_BA_EM"
+    <mantle.party.contact.PartyContactMech partyContactMechId="PCM_a9104c43847feb54c7d2b5a3" partyId="ORG_ACME_BA" contactMechId="ORG_ACME_BA_EM"
             contactMechPurposeId="EmailPrimary" fromDate="1265184000000" thruDate=""/>
 
     <mantle.party.Party partyId="ORG_ACME_SA" partyTypeEnumId="PtyPerson"/>
@@ -190,7 +190,7 @@
             fromPartyId="ORG_ACME_SA" fromRoleTypeId="Assignee" toPartyId="ORG_ACME_TM" toRoleTypeId="OrgTeam"
             fromDate="1265184000000"/>
     <mantle.party.contact.ContactMech contactMechId="ORG_ACME_SA_EM" contactMechTypeEnumId="CmtEmailAddress" infoString="sheldon.acme@test.com"/>
-    <mantle.party.contact.PartyContactMech partyId="ORG_ACME_SA" contactMechId="ORG_ACME_SA_EM"
+    <mantle.party.contact.PartyContactMech partyContactMechId="PCM_898eb0912260def198f11acb" partyId="ORG_ACME_SA" contactMechId="ORG_ACME_SA_EM"
             contactMechPurposeId="EmailPrimary" fromDate="1265184000000" thruDate=""/>
     <moqui.security.UserAccount userId="ORG_ACME_SA" username="sheldon.acme" userFullName="Sheldon Acme"
             currentPassword="16ac58bbfa332c1c55bd98b53e60720bfa90d394" passwordHashType="SHA"
@@ -230,43 +230,43 @@
             <mantle.party.contact.PostalAddress toName="Ziziwork Retail &amp; Wholesale"
                     address1="51 W. Center St." address2="" unitNumber="2345"
                     city="Orem" stateProvinceGeoId="USA_UT" countryGeoId="USA" postalCode="84057" postalCodeExt="4605"/>
-            <mantle.party.contact.PartyContactMech contactMechPurposeId="PostalPayment" fromDate="1265184000000"/>
-            <mantle.party.contact.PartyContactMech contactMechPurposeId="PostalBilling" fromDate="1265184000000"/>
+            <mantle.party.contact.PartyContactMech partyContactMechId="PCM_404f9e14dc722a2f6cbee45d" contactMechPurposeId="PostalPayment" fromDate="1265184000000"/>
+            <mantle.party.contact.PartyContactMech partyContactMechId="PCM_36d86ae39f64b0441bd99c7e" contactMechPurposeId="PostalBilling" fromDate="1265184000000"/>
         </mantle.party.contact.ContactMech>
         <mantle.party.contact.ContactMech contactMechId="ORG_ZIZI_RTL_SA" contactMechTypeEnumId="CmtPostalAddress">
             <mantle.party.contact.PostalAddress toName="Ziziwork Retail &amp; Wholesale"
                     address1="51 W. Center St." address2="" unitNumber="5432"
                     city="Orem" stateProvinceGeoId="USA_UT" countryGeoId="USA" postalCode="84057" postalCodeExt="4605"/>
-            <mantle.party.contact.PartyContactMech contactMechPurposeId="PostalShippingDest" fromDate="1265184000000"/>
-            <mantle.party.contact.PartyContactMech contactMechPurposeId="PostalShippingOrigin" fromDate="1265184000000"/>
+            <mantle.party.contact.PartyContactMech partyContactMechId="PCM_ab0a640b57c69ed112e786db" contactMechPurposeId="PostalShippingDest" fromDate="1265184000000"/>
+            <mantle.party.contact.PartyContactMech partyContactMechId="PCM_b1b5fb7c50032fcefcce8537" contactMechPurposeId="PostalShippingOrigin" fromDate="1265184000000"/>
         </mantle.party.contact.ContactMech>
 
         <mantle.party.contact.ContactMech contactMechId="ORG_ZIZI_RTL_PT" contactMechTypeEnumId="CmtTelecomNumber">
             <mantle.party.contact.TelecomNumber countryCode="1" areaCode="801" contactNumber="234-5678"/>
-            <mantle.party.contact.PartyContactMech contactMechPurposeId="PhonePayment" fromDate="1265184000000"/>
-            <mantle.party.contact.PartyContactMech contactMechPurposeId="PhoneBilling" fromDate="1265184000000"/>
-            <mantle.party.contact.PartyContactMech contactMechPurposeId="PhoneShippingOrigin" fromDate="1265184000000"/>
-            <mantle.party.contact.PartyContactMech contactMechPurposeId="PhoneShippingDest" fromDate="1265184000000"/>
+            <mantle.party.contact.PartyContactMech partyContactMechId="PCM_e77ee81524f94c42c24eac41" contactMechPurposeId="PhonePayment" fromDate="1265184000000"/>
+            <mantle.party.contact.PartyContactMech partyContactMechId="PCM_e0165bd322bfa7442c259a80" contactMechPurposeId="PhoneBilling" fromDate="1265184000000"/>
+            <mantle.party.contact.PartyContactMech partyContactMechId="PCM_7ab93c7fc88172e68ce425a7" contactMechPurposeId="PhoneShippingOrigin" fromDate="1265184000000"/>
+            <mantle.party.contact.PartyContactMech partyContactMechId="PCM_ad5b710e84fb31c415c454fe" contactMechPurposeId="PhoneShippingDest" fromDate="1265184000000"/>
         </mantle.party.contact.ContactMech>
 
         <mantle.party.contact.ContactMech contactMechId="ORG_ZIZI_RTL_PE" contactMechTypeEnumId="CmtEmailAddress"
                 infoString="payment.biziwork.retail@test.com">
-            <mantle.party.contact.PartyContactMech contactMechPurposeId="EmailPayment" fromDate="1265184000000"/>
+            <mantle.party.contact.PartyContactMech partyContactMechId="PCM_30e6ae5256e633d753cb58f3" contactMechPurposeId="EmailPayment" fromDate="1265184000000"/>
         </mantle.party.contact.ContactMech>
         <mantle.party.contact.ContactMech contactMechId="ORG_ZIZI_RTL_BE" contactMechTypeEnumId="CmtEmailAddress"
                 infoString="billing.biziwork.retail@test.com">
-            <mantle.party.contact.PartyContactMech contactMechPurposeId="EmailBilling" fromDate="1265184000000"/>
+            <mantle.party.contact.PartyContactMech partyContactMechId="PCM_2518c9f5733784468324b5fc" contactMechPurposeId="EmailBilling" fromDate="1265184000000"/>
         </mantle.party.contact.ContactMech>
         <mantle.party.contact.ContactMech contactMechId="ORG_ZIZI_RTL_SE" contactMechTypeEnumId="CmtEmailAddress"
                 infoString="shipping.biziwork.retail@test.com">
-            <mantle.party.contact.PartyContactMech contactMechPurposeId="EmailShippingDest" fromDate="1265184000000"/>
-            <mantle.party.contact.PartyContactMech contactMechPurposeId="EmailShippingOrigin" fromDate="1265184000000"/>
+            <mantle.party.contact.PartyContactMech partyContactMechId="PCM_51ec92a00cc53d6313628f30" contactMechPurposeId="EmailShippingDest" fromDate="1265184000000"/>
+            <mantle.party.contact.PartyContactMech partyContactMechId="PCM_edcb1567e4101c5c53c77763" contactMechPurposeId="EmailShippingOrigin" fromDate="1265184000000"/>
         </mantle.party.contact.ContactMech>
         <!-- the order email its purchasing mail (orders, reminders, RFQs and regret notices) is sent from (SENDER_REQUIRED without
             one, unless the template names its own From) -->
         <mantle.party.contact.ContactMech contactMechId="ORG_ZIZI_RTL_PUR" contactMechTypeEnumId="CmtEmailAddress"
                 infoString="purchasing.biziwork.retail@test.com">
-            <mantle.party.contact.PartyContactMech contactMechPurposeId="EmailOrder" fromDate="1265184000000"/>
+            <mantle.party.contact.PartyContactMech partyContactMechId="PCM_828302d7a0c17b2ca5d57406" contactMechPurposeId="EmailOrder" fromDate="1265184000000"/>
         </mantle.party.contact.ContactMech>
 
         <mantle.party.PartyContent partyContentTypeEnumId="PcntPaymentSignaturePrimary"
@@ -359,18 +359,18 @@
                 currentPassword="16ac58bbfa332c1c55bd98b53e60720bfa90d394" passwordHashType="SHA"
                 passwordHint="framework name, lowercase" currencyUomId="USD" locale="en_US" emailAddress="joe@public.com"/>
         <mantle.party.contact.ContactMech contactMechId="CustJqpPem" contactMechTypeEnumId="CmtEmailAddress" infoString="joe@public.com">
-            <parties contactMechPurposeId="EmailPrimary" fromDate="1265184000000"/></mantle.party.contact.ContactMech>
+            <parties partyContactMechId="PCM_a70f0dc4ed41325cb3cecc30" contactMechPurposeId="EmailPrimary" fromDate="1265184000000"/></mantle.party.contact.ContactMech>
 
         <mantle.party.contact.ContactMech contactMechId="CustJqpTeln" contactMechTypeEnumId="CmtTelecomNumber">
             <telecomNumber countryCode="1" areaCode="702" contactNumber="234-5678"/>
-            <parties contactMechPurposeId="PhonePrimary" fromDate="1265184000000" allowSolicitation="Y"/>
+            <parties partyContactMechId="PCM_9e0bba4ef7073fadc7830ef1" contactMechPurposeId="PhonePrimary" fromDate="1265184000000" allowSolicitation="Y"/>
         </mantle.party.contact.ContactMech>
 
         <mantle.party.contact.ContactMech contactMechId="CustJqpAddr" contactMechTypeEnumId="CmtPostalAddress">
             <postalAddress toName="Joe Q. Public" attnName="" address1="1350 E. Flamingo Rd." address2="" unitNumber="2345"
                     city="Las Vegas" stateProvinceGeoId="USA_NV" countryGeoId="USA" postalCode="89119" postalCodeExt="5263"
                     telecomContactMechId="CustJqpTeln"/>
-            <parties contactMechPurposeId="PostalPrimary" fromDate="1265184000000"/>
+            <parties partyContactMechId="PCM_676976d75be2b8b98c42645c" contactMechPurposeId="PostalPrimary" fromDate="1265184000000"/>
         </mantle.party.contact.ContactMech>
 
         <paymentMethods paymentMethodId="CustJqpCc" paymentMethodTypeEnumId="PmtCreditCard"
@@ -389,20 +389,20 @@
         <settings partySettingTypeId="CustomerNewerInventory" settingValue="BlY"/>
 
         <mantle.party.contact.ContactMech contactMechId="JoeDistPem" contactMechTypeEnumId="CmtEmailAddress" infoString="joe@public.com">
-            <parties contactMechPurposeId="EmailPrimary" fromDate="1265184000000"/></mantle.party.contact.ContactMech>
+            <parties partyContactMechId="PCM_dc313d67de9b7b4fdf2c9641" contactMechPurposeId="EmailPrimary" fromDate="1265184000000"/></mantle.party.contact.ContactMech>
 
         <mantle.party.contact.ContactMech contactMechId="JoeDistTeln" contactMechTypeEnumId="CmtTelecomNumber">
             <telecomNumber countryCode="1" areaCode="702" contactNumber="234-5678"/>
-            <parties contactMechPurposeId="PhonePrimary" fromDate="1265184000000" extension="1234" allowSolicitation="Y"/>
-            <parties contactMechPurposeId="PhoneBilling" fromDate="1265184000000" extension="4321" allowSolicitation="N"/>
+            <parties partyContactMechId="PCM_7985f853121850677792e252" contactMechPurposeId="PhonePrimary" fromDate="1265184000000" extension="1234" allowSolicitation="Y"/>
+            <parties partyContactMechId="PCM_d726483e185e8a11e57ca5c2" contactMechPurposeId="PhoneBilling" fromDate="1265184000000" extension="4321" allowSolicitation="N"/>
         </mantle.party.contact.ContactMech>
 
         <mantle.party.contact.ContactMech contactMechId="JoeDistAddr" contactMechTypeEnumId="CmtPostalAddress">
             <postalAddress toName="Joe &amp; Joe's Distributing" attnName="" address1="1350 E. Flamingo Rd." address2="" unitNumber="3456"
                     city="Las Vegas" stateProvinceGeoId="USA_NV" countryGeoId="USA" postalCode="89119" postalCodeExt="5263"
                     telecomContactMechId="JoeDistTeln"/>
-            <parties contactMechPurposeId="PostalPrimary" fromDate="1265184000000"/>
-            <parties contactMechPurposeId="PostalBilling" fromDate="1265184000000"/>
+            <parties partyContactMechId="PCM_510f7e645e44c538573a8b46" contactMechPurposeId="PostalPrimary" fromDate="1265184000000"/>
+            <parties partyContactMechId="PCM_441fbf62feb973d63100f198" contactMechPurposeId="PostalBilling" fromDate="1265184000000"/>
         </mantle.party.contact.ContactMech>
 
         <paymentMethods paymentMethodId="JoeDistCc" paymentMethodTypeEnumId="PmtCreditCard"
@@ -428,16 +428,16 @@
     <mantle.party.contact.PostalAddress contactMechId="ZiddlemanIncAddr" toName="Ziddleman &amp; Sons Suppliers"
             attnName="" address1="1350 E. Flamingo Rd." address2="" unitNumber="9876"
             city="Las Vegas" stateProvinceGeoId="USA_NV" countryGeoId="USA" postalCode="89119" postalCodeExt="5263"/>
-    <mantle.party.contact.PartyContactMech partyId="ZiddlemanInc" contactMechId="ZiddlemanIncAddr"
+    <mantle.party.contact.PartyContactMech partyContactMechId="PCM_7ce9b7e59802fcfdb4082a1c" partyId="ZiddlemanInc" contactMechId="ZiddlemanIncAddr"
             contactMechPurposeId="PostalShippingOrigin" fromDate="1265184000000"/>
-    <mantle.party.contact.PartyContactMech partyId="ZiddlemanInc" contactMechId="ZiddlemanIncAddr"
+    <mantle.party.contact.PartyContactMech partyContactMechId="PCM_3741eadc1d8ed14573333102" partyId="ZiddlemanInc" contactMechId="ZiddlemanIncAddr"
             contactMechPurposeId="PostalPayment" fromDate="1265184000000"/>
 
     <mantle.party.contact.ContactMech contactMechId="ZiddlemanIncTeln" contactMechTypeEnumId="CmtTelecomNumber"/>
     <mantle.party.contact.TelecomNumber contactMechId="ZiddlemanIncTeln" countryCode="1" areaCode="702" contactNumber="987-6543"/>
-    <mantle.party.contact.PartyContactMech partyId="ZiddlemanInc" contactMechId="ZiddlemanIncTeln"
+    <mantle.party.contact.PartyContactMech partyContactMechId="PCM_aa67d21c0a184fc6948b4ff8" partyId="ZiddlemanInc" contactMechId="ZiddlemanIncTeln"
             contactMechPurposeId="PhoneShippingOrigin" fromDate="1265184000000"/>
-    <mantle.party.contact.PartyContactMech partyId="ZiddlemanInc" contactMechId="ZiddlemanIncTeln"
+    <mantle.party.contact.PartyContactMech partyContactMechId="PCM_cd9445d991b0be3e7eb6d184" partyId="ZiddlemanInc" contactMechId="ZiddlemanIncTeln"
             contactMechPurposeId="PhonePayment" fromDate="1265184000000"/>
 
     <paymentMethods paymentMethodId="ZiddlemanInc_BA" paymentMethodTypeEnumId="PmtBankAccount" currencyUomId="USD"

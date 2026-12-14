@@ -82,6 +82,8 @@ function rules(to, from, admitted, options = {}) {
     }
     ec.resource.script("component://mr-mantle/service/mantle/party/Classifications.js").checkMerge(to.partyId, from.partyId)
     ec.resource.script("component://mr-mantle/service/mantle/party/PartyPoints.js").checkMerge(to, from)
+    if (!options.skipContactMechs)
+        ec.resource.script("component://mr-mantle/service/mantle/party/PartyContactMerge.js").merge(to.partyId, from.partyId)
     ec.resource.script("component://mr-mantle/service/mantle/party/BookMemberships.js").merge(to.partyId, from.partyId)
     ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityParties.js")
         .checkMerge(to.partyId, from.partyId, admitted.by === "system")

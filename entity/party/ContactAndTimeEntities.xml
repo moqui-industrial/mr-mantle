@@ -315,7 +315,7 @@ along with this software (see the LICENSE.md file). If not, see
                   
 
 
-            <!-- General 'Other' purpose, mainly needed because PartyContactMech.contactMechPurposeId is a PK field, needs a non-null value -->
+            <!-- General 'Other' purpose, PartyContactMech requires a purpose -->
             <ContactMechPurpose contactMechPurposeId="Other" contactMechTypeEnumId="" description="Other"/>
 
             <ContactMechPurpose contactMechPurposeId="IpAddressClient" contactMechTypeEnumId="CmtIpAddress"
@@ -324,11 +324,12 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="PartyContactMech" package="mantle.party.contact" use="nontransactional" cache="never">
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="contactMechId" type="id" is-pk="true"/>
-        <field name="contactMechPurposeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="partyContactMechId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.party.contact.PartyContactMech')"/>
+        <field name="partyId" type="id" not-null="true" audit-identity="true" enable-audit-log="true"/>
+        <field name="contactMechId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="contactMechPurposeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="extension" type="text-short"/>
         <field name="comments" type="text-medium"/>
         <field name="allowSolicitation" type="text-indicator"/>
@@ -342,6 +343,13 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.contact.ContactMechPurpose" short-alias="purpose"/>
         <relationship type="one-nofk" related="mantle.party.contact.PostalAddress" short-alias="postalAddress" mutable="true"/>
         <relationship type="one-nofk" related="mantle.party.contact.TelecomNumber" short-alias="telecomNumber" mutable="true"/>
+        <index name="PCM_PARTY_PURPOSE">
+            <index-field name="partyId"/><index-field name="contactMechPurposeId"/>
+            <index-field name="contactMechId"/><index-field name="fromDate"/>
+        </index>
+        <index name="PCM_CONTACT_PARTY">
+            <index-field name="contactMechId"/><index-field name="partyId"/><index-field name="fromDate"/>
+        </index>
     </entity>
 
     <entity entity-name="PostalAddress" package="mantle.party.contact" use="nontransactional" cache="never">

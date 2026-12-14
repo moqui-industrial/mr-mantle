@@ -4,6 +4,24 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Party contact periods
+
+Give each existing combination of party, contact mechanism, purpose and original start a
+`partyContactMechId`. Correct dates by that ID. A return, even at the instant of removal, starts a
+separate period. Periods for the same party, mechanism and purpose may touch but may not overlap.
+
+For Java data run `import-snapshot --set java-party-contacts` on a clean target after loading parties,
+mechanisms and purposes. Review invalid or overlapping dates. The import preserves `allowSolicitation=N`
+and holds an unverified `Y` for review. Check purpose, scope and evidence before recording consent for
+that destination. Replacing an address or number does not transfer a grant.
+
+`store#PartyContactMech` changes current use. Schedule a future link with
+`create#mantle.party.contact.PartyContactMech`. Use the ID returned by a contact service for edits,
+removal and restoration. Removal without a period selector ends only current links. An explicit future
+period is cancelled at its start. The former key still selects a period when it identifies exactly one row.
+A party merge retains ended and scheduled links on the surviving party, except for guest claims that
+explicitly skip contact information. Resolve conflicting schedules and withdrawals before merging.
+
 ## Facility features
 
 Each room feature now has a `facilityFeatureId`. Give existing MR data one ID for each facility, feature

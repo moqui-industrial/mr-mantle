@@ -448,10 +448,7 @@ feature("a withdrawal stops an enrollment; a channel's withdrawal skips only tha
             })
             const jon = row("mantle.party.contact.PartyContactMech", {partyId: ids.Jon, contactMechId: ids.Jon + "_EM"})
             run("update#mantle.party.contact.PartyContactMech", {
-                partyId: ids.Jon,
-                contactMechId: ids.Jon + "_EM",
-                contactMechPurposeId: "EmailPrimary",
-                fromDate: jon.fromDate,
+                partyContactMechId: jon.partyContactMechId,
                 allowSolicitation: "N"
             })
         })

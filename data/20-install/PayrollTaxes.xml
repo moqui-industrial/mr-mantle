@@ -27,11 +27,11 @@
         <roles roleTypeId="OrgTaxAuthority"/>
         <mantle.party.contact.ContactMech contactMechId="UsaIrs_PTN" contactMechTypeEnumId="CmtTelecomNumber">
             <telecomNumber countryCode="1" areaCode="800" contactNumber="555-3453"/>
-            <mantle.party.contact.PartyContactMech contactMechPurposeId="PhonePayment"/>
+            <mantle.party.contact.PartyContactMech partyContactMechId="PCM_de0cea4af81bef6a97947ee7" contactMechPurposeId="PhonePayment"/>
         </mantle.party.contact.ContactMech>
         <mantle.party.contact.ContactMech contactMechId="UsaIrs_PWS" contactMechTypeEnumId="CmtWebAddress"
                 infoString="https://www.eftps.gov/eftps/">
-            <mantle.party.contact.PartyContactMech contactMechPurposeId="WebUrlPayment" fromDate="1265184000000"/>
+            <mantle.party.contact.PartyContactMech partyContactMechId="PCM_b4992fe4ace9f5132b32aaf0" contactMechPurposeId="WebUrlPayment" fromDate="1265184000000"/>
         </mantle.party.contact.ContactMech>
     </mantle.party.Party>
     <mantle.other.tax.TaxAuthority taxAuthorityId="UsaIrs" description="USA IRS" taxAuthGeoId="USA"
@@ -177,7 +177,7 @@
         <mantle.party.PartyRole roleTypeId="OrgTaxAuthority"/>
         <mantle.party.contact.ContactMech contactMechId="CaEdd_PWS" contactMechTypeEnumId="CmtWebAddress"
                 infoString="https://eddservices.edd.ca.gov">
-            <mantle.party.contact.PartyContactMech contactMechPurposeId="WebUrlPayment" fromDate="1265184000000"/>
+            <mantle.party.contact.PartyContactMech partyContactMechId="PCM_dc6f2f3f3d402fcb48414b27" contactMechPurposeId="WebUrlPayment" fromDate="1265184000000"/>
         </mantle.party.contact.ContactMech>
     </mantle.party.Party>
     <mantle.other.tax.TaxAuthority taxAuthorityId="CaEdd" description="California EDD" taxAuthGeoId="USA_CA"
@@ -431,11 +431,11 @@
             <postalAddress toName="California State Disbursement Unit"
                     address1="P.O. Box 989067" address2="" unitNumber=""
                     city="West Sacramento" stateProvinceGeoId="USA_CA" countryGeoId="USA" postalCode="95798" postalCodeExt="9067"/>
-            <parties contactMechPurposeId="PostalPayment"/>
+            <parties partyContactMechId="PCM_d3a7e42d25ef6901aa8fdd32" contactMechPurposeId="PostalPayment"/>
         </mantle.party.contact.ContactMech>
         <mantle.party.contact.ContactMech contactMechId="CaDocss_PTN" contactMechTypeEnumId="CmtTelecomNumber">
             <telecomNumber countryCode="1" areaCode="866" contactNumber="901-3212"/>
-            <parties contactMechPurposeId="PhonePayment"/>
+            <parties partyContactMechId="PCM_9b216c9fac0a5545d52cac3b" contactMechPurposeId="PhonePayment"/>
         </mantle.party.contact.ContactMech>
     </mantle.party.Party>
 

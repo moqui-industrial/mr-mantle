@@ -874,60 +874,11 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="fromParty.mergedToPartyId"><return message="From Party ${fromPartyId} already merged to Party ${fromParty.mergedToPartyId}"/></if>
             <!-- the merge guards (impl-sales P3): who may merge, one kind, one owner organization, no other organization's
                 dependency; a refusal fails the service with its reason code -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyMerge.js').guard(toPartyId, fromPartyId, {claimRegistration: claimRegistration == true})</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyMerge.js').guard(toPartyId, fromPartyId, {claimRegistration: claimRegistration == true, skipContactMechs: skipContactMechs == true})</script>
 
             <log level="info" message="Merging Party ${fromPartyId} to Party ${toPartyId}"/>
             <!-- disable from Party and set mergedToPartyId -->
             <service-call name="update#mantle.party.Party" in-map="{partyId:fromPartyId, disabled:'Y', mergedToPartyId:toPartyId}"/>
-
-            <if condition="skipContactMechs != true">
-            <!-- Non-Duplicate ContactMech.infoString (email/other) -->
-            <!-- get all purposes, dedup to share contactMechId? -->
-            <entity-find entity-name="mantle.party.contact.PartyContactMechInfo" list="partyContactMechInfoList">
-                <date-filter/><econdition field-name="partyId" from="fromPartyId"/>
-                <econdition field-name="contactMechTypeEnumId" operator="not-in" value="CmtPostalAddress,CmtTelecomNumber"/>
-                <econdition field-name="infoString" operator="is-not-null"/>
-            </entity-find>
-            <iterate list="partyContactMechInfoList" entry="pcmInfo">
-                <entity-find entity-name="mantle.party.contact.PartyContactMechInfo" list="existingList">
-                    <date-filter/><econdition field-name="partyId" from="toPartyId"/>
-                    <econdition field-name="contactMechTypeEnumId" from="pcmInfo.contactMechTypeEnumId"/>
-                    <econdition field-name="infoString" from="pcmInfo.infoString"/></entity-find>
-                <if condition="(existingList?.length > 0)"><continue/></if>
-                <!-- NOTE: reusing existing ContactMech record -->
-                <service-call name="create#mantle.party.contact.PartyContactMech"
-                        in-map="Object.assign({}, pcmInfo, {partyId:toPartyId, fromDate:ec.user.nowTimestamp, thruDate:null})"/>
-            </iterate>
-
-            <!-- Non-Duplicate TelecomNumber -->
-            <!-- get all purposes, dedup to share contactMechId? -->
-            <entity-find entity-name="mantle.party.contact.PartyContactMechTelecomNumber" list="partyTelecomNumberList">
-                <date-filter/><econdition field-name="partyId" from="fromPartyId"/></entity-find>
-            <iterate list="partyTelecomNumberList" entry="ptn">
-                <if condition="!ptn.contactNumber"><continue/></if>
-                <service-call name="mantle.party.DuplicateServices.find#TelecomNumbers" out-map="findOut" out-map-add-to-existing="false"
-                        in-map="{toPartyId:toPartyId, areaCode:ptn.areaCode, contactNumber:ptn.contactNumber}"/>
-                <if condition="findOut.telecomNumberList?.length &gt; 0"><continue/></if>
-                <!-- NOTE: reusing existing ContactMech record -->
-                <service-call name="create#mantle.party.contact.PartyContactMech"
-                        in-map="Object.assign({}, ptn, {partyId:toPartyId, fromDate:ec.user.nowTimestamp, thruDate:null})"/>
-            </iterate>
-
-            <!-- Non-Duplicate PostalAddress -->
-            <!-- get all purposes, dedup to share contactMechId? -->
-            <entity-find entity-name="mantle.party.contact.PartyContactMechPostalAddressOnly" list="partyPostalAddressList">
-                <date-filter/><econdition field-name="partyId" from="fromPartyId"/></entity-find>
-            <iterate list="partyPostalAddressList" entry="ppa">
-                <if condition="!ppa.address1 || !ppa.postalCode"><continue/></if>
-                <service-call name="mantle.party.DuplicateServices.find#PostalAddresses" out-map="findOut" out-map-add-to-existing="false"
-                        in-map="{toPartyId:toPartyId, contactMechPurposeId:ppa.contactMechPurposeId, address1:ppa.address1,
-                            unitNumber:ppa.unitNumber, postalCode:ppa.postalCode, postalCodeExt:ppa.postalCodeExt, countryGeoId:ppa.countryGeoId}"/>
-                <if condition="findOut.postalAddressList?.length &gt; 0"><continue/></if>
-                <!-- NOTE: reusing existing ContactMech record -->
-                <service-call name="create#mantle.party.contact.PartyContactMech"
-                        in-map="Object.assign({}, ppa, {partyId:toPartyId, fromDate:ec.user.nowTimestamp, thruDate:null})"/>
-            </iterate>
-            </if>
 
             <script><![CDATA[
                 // the moves read without the caller's entity filters (impl-sales P3 review): the guards above decided who may merge
@@ -1118,6 +1069,8 @@ along with this software (see the LICENSE.md file). If not, see
                 if (marketingMoved.segmentMembers + marketingMoved.records) ec.message.addMessage(`Moved ${marketingMoved.segmentMembers + marketingMoved.records} Marketing records from Party ${fromPartyId} to ${toPartyId}`)
 
                 // Keep both membership histories, closing a redundant current membership in place.
+                if (skipContactMechs != true)
+                    ec.resource.script('component://mr-mantle/service/mantle/party/PartyContactMerge.js').merge(toPartyId, fromPartyId, true)
                 bookCount = ec.resource.script('component://mr-mantle/service/mantle/party/BookMemberships.js')
                         .merge(toPartyId, fromPartyId, true)
                 bookCount += moveKeyed("mantle.party.contact.ContactBookGroupParty", "partyId")

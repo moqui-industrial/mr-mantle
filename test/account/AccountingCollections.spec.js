@@ -441,7 +441,7 @@ feature("a reminder from an organization with no billing email is not sent, and 
         const billing = rows("mantle.party.contact.PartyContactMech", {partyId: f.org, contactMechPurposeId: "EmailBilling"})
             .filter(row => !row.thruDate)
         for (const row of billing)
-            svc("update#mantle.party.contact.PartyContactMech", {...row, thruDate: ec.user.nowTimestamp})
+            svc("update#mantle.party.contact.PartyContactMech", {partyContactMechId: row.partyContactMechId, thruDate: ec.user.nowTimestamp})
         let sent, notice
         try {
             login(f.users.ar)
@@ -451,7 +451,7 @@ feature("a reminder from an organization with no billing email is not sent, and 
             notice = rows("mantle.account.invoice.DunningNotice", {dunningRunId: preview.dunningRunId, customerPartyId: fourth})[0]
         } finally {
             login("john.doe")
-            for (const row of billing) svc("update#mantle.party.contact.PartyContactMech", {...row, thruDate: null})
+            for (const row of billing) svc("update#mantle.party.contact.PartyContactMech", {partyContactMechId: row.partyContactMechId, thruDate: null})
         }
         return {sent, notice, count: capture.count(), billing: billing.length}
     },
