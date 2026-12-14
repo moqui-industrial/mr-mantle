@@ -997,6 +997,7 @@ along with this software (see the LICENSE.md file). If not, see
 
                 // The guard checked both histories under the party locks. Keep the period IDs and dates.
                 moveAll("mantle.party.PartyClassificationAppl", "partyId", "partyId")
+                moveAll("mantle.party.PartyGeoPoint", "partyId", "partyId")
 
                 // PartyContent
                 contentCount = moveAll("mantle.party.PartyContent", "partyId", "partyId")

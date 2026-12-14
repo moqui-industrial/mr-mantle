@@ -427,7 +427,7 @@ function addressTarget(who, contactMechId, purposeId) {
     }
 }
 function partyPoint(partyId) {
-    return current(find("mantle.party.PartyGeoPoint", {partyId})).orderBy("-fromDate").list()[0] || null
+    return current(find("mantle.party.PartyGeoPoint", {partyId})).orderBy("-fromDate,geoPointId").limit(1).list()[0] || null
 }
 function partyTarget(who, partyId, purposeId) {
     const party = blank(partyId) ? null : one("mantle.party.Party", {partyId})
@@ -468,22 +468,25 @@ function partyTarget(who, partyId, purposeId) {
     return {
         label,
         place: point ? pointPlace(point.geoPointId) : null,
-        version: "party:" + party.partyId + ":" + (point?.geoPointId || "-"),
+        version: "party:" + party.partyId + ":" + (point ? "period:" + point.partyGeoPointId : "-"),
         write: pointAllowed && found.write,
         ownPoint: !!point,
         lock: () => {
-            find("mantle.party.Party", {partyId: party.partyId}).forUpdate(true).one()
-            return (partyPoint(party.partyId)?.geoPointId || null) === (point?.geoPointId || null)
+            const locked = find("mantle.party.Party", {partyId: party.partyId}).forUpdate(true).one()
+            return !!locked && !locked.mergedToPartyId && partyPoint(party.partyId)?.partyGeoPointId === point?.partyGeoPointId
         },
         apply: geoPointId => {
-            for (const row of current(find("mantle.party.PartyGeoPoint", {partyId: party.partyId})).list())
-                call("update#mantle.party.PartyGeoPoint", {
-                    partyId: row.partyId,
-                    geoPointId: row.geoPointId,
-                    fromDate: row.fromDate,
-                    thruDate: now()
-                })
-            call("create#mantle.party.PartyGeoPoint", {partyId: party.partyId, geoPointId, fromDate: now()})
+            const partyId = party.partyId
+            const at = now()
+            const points = () => find("mantle.party.PartyGeoPoint", {partyId})
+            for (const row of points().conditionDate("fromDate", "thruDate", at).list())
+                call("update#mantle.party.PartyGeoPoint", {partyGeoPointId: row.partyGeoPointId, thruDate: at})
+            const next = points()
+                .condition("fromDate", ">", at)
+                .orderBy("fromDate")
+                .list()
+                .find(row => row.thruDate == null || lib.ms(row.thruDate) > lib.ms(row.fromDate))
+            call("create#mantle.party.PartyGeoPoint", {partyId, geoPointId, fromDate: at, thruDate: next?.fromDate ?? null})
         },
         links
     }

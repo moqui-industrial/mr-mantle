@@ -4,6 +4,19 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Party location periods
+
+`mantle.party.PartyGeoPoint` has a sequenced `partyGeoPointId`. Recreate disposable pre-release databases.
+Map saves allocate fresh points, but an old database may have multiple visits to the same point. Preserve each
+period and correct its dates by ID. A save ends all current rows at the new period's start and stops at the
+next scheduled point. Open map dialogs again after migrating, as the version includes the period ID.
+
+For an offline Java PostgreSQL snapshot, use `import-snapshot --set java-party-points` after loading parties and
+geographic points. The `JAVA_GP_` ID derives from the complete party, point and start key. Resolve reversed dates
+before cutover. Simultaneous legacy points are retained. The map uses the latest effective start, breaking ties
+by point ID. Merges retain both histories unless the former keys collide or the move would publish a private
+contact's location.
+
 ## Party classification periods
 
 `mantle.party.PartyClassificationAppl` uses a sequenced `partyClassificationApplId`. Recreate disposable

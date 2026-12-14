@@ -215,6 +215,7 @@ spec({
             organization("MPL_OTHER_CUSTOMER", {ownerPartyId: "MPL_OTHER"})
             organization("MPL_DISABLED", {ownerPartyId: "MPL_ORG", disabled: "Y"})
             organization("MPL_CUSTOMER", {ownerPartyId: "MPL_ORG"})
+            organization("MPL_LOCATION", {ownerPartyId: "MPL_ORG"})
             for (const partyId of ["MPL_SHARED", "MPL_OTHER_CUSTOMER", "MPL_DISABLED"])
                 address({partyId, contactMechPurposeId: "PostalPrimary", postalCode: "99951"})
             call("create#mantle.party.Party", {
@@ -837,3 +838,51 @@ feature(
         }
     }
 )
+
+feature("concurrent map saves from one version create a single period and preserve a scheduled point", {
+    when() {
+        const entity = "mantle.party.PartyGeoPoint"
+        const recordKey = {partyId: "MPL_LOCATION"}
+        const future = Date.now() + 86400000
+        const scheduled = sys(() =>
+            invoke("create#" + entity, {...recordKey, geoPointId: "MPL_GP_ASSET", fromDate: future})
+        ).partyGeoPointId
+        const version = as("mpl_editor", () => place("get", "PartyPlace", recordKey)).recordVersion
+        const results = parallel(
+            2,
+            (i, p) => {
+                login("mpl_editor")
+                const out = call("mantle.other.MapPlaceServices.store#PartyPlace", {
+                    ...p,
+                    point: {longitude: 20, latitude: 30 + i}
+                })
+                return out.applied ? "saved" : out.reasonCode
+            },
+            {recordKey, recordVersion: version}
+        )
+        const original = find(entity, recordKey).conditionDate("fromDate", "thruDate", ec.user.nowTimestamp).one()
+        const next = as("mpl_editor", () => place("get", "PartyPlace", recordKey)).recordVersion
+        const saved = as("mpl_editor", () => save("PartyPlace", recordKey, next))
+        const ended = one(entity, {partyGeoPointId: original.partyGeoPointId})
+        const current = find(entity, recordKey).conditionDate("fromDate", "thruDate", ec.user.nowTimestamp).one()
+        return {
+            results: results.sort(),
+            count: find(entity, recordKey).count(),
+            saved,
+            ended,
+            current,
+            future,
+            scheduled: one(entity, {partyGeoPointId: scheduled})
+        }
+    },
+    then(r) {
+        r.results == ["STALE_VERSION", "saved"]
+        r.saved.applied === true
+        r.count === 3
+        r.ended.geoPointId !== r.current.geoPointId
+        r.ended.partyGeoPointId !== r.current.partyGeoPointId
+        Number(r.ended.thruDate) === Number(r.current.fromDate)
+        Number(r.current.thruDate) === r.future
+        Number(r.scheduled.fromDate) === r.future
+    }
+})

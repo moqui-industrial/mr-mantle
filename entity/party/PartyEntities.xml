@@ -1222,12 +1222,23 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="PartyGeoPoint" package="mantle.party">
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="geoPointId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <description>Each location period retains its ID, including a return to the same point.
+            When legacy points coexist the map displays the most recent effective one.</description>
+        <field name="partyGeoPointId" type="id" is-pk="true"
+                default="ec.entity.sequencedIdPrimary('mantle.party.PartyGeoPoint')"/>
+        <field name="partyId" type="id" not-null="true" audit-identity="true" enable-audit-log="true"/>
+        <field name="geoPointId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp"
+                audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="moqui.basic.GeoPoint"/>
+        <index name="PGP_PARTY_POINT_PERIOD" unique="true">
+            <index-field name="partyId"/><index-field name="geoPointId"/><index-field name="fromDate"/>
+        </index>
+        <index name="PGP_PARTY_PERIOD">
+            <index-field name="partyId"/><index-field name="fromDate"/><index-field name="thruDate"/>
+        </index>
     </entity>
 
     <entity entity-name="PartyIdentification" package="mantle.party">
