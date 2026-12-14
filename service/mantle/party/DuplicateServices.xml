@@ -1063,6 +1063,17 @@ along with this software (see the LICENSE.md file). If not, see
                 const roleRowCount = Object.values(periodsMoved).reduce((sum, count) => sum + count, 0) - workCount - dealCount
                 if (roleRowCount) ec.message.addMessage(`Moved ${roleRowCount} roles and registrations from Party ${fromPartyId} to ${toPartyId}`)
                 if (workCount) ec.message.addMessage(`Moved ${workCount} Work Effort parties from Party ${fromPartyId} to ${toPartyId}`)
+                // who triages a project's requests, its own choice and its organization's, and who approves its work (a setting,
+                // its value the party): left on the merged party, they would ask one that is disabled
+                let projectCount = moveAll("mantle.work.effort.ProjectProfile", "intakeTriagePartyId", "intakeTriagePartyId")
+                projectCount += moveAll("mantle.work.effort.ProjectPolicy", "intakeTriagePartyId", "intakeTriagePartyId")
+                for (const approver of ec.entity.find("mantle.work.effort.WorkEffortSetting")
+                        .condition({settingTypeEnumId: "WstApproverParty", settingValue: fromPartyId}).list()) {
+                    approver.set("settingValue", toPartyId)
+                    approver.update()
+                    projectCount++
+                }
+                if (projectCount) ec.message.addMessage(`Moved ${projectCount} project settings from Party ${fromPartyId} to ${toPartyId}`)
                 // RequestParty, CommunicationEventParty, ContactListParty
                 const requestParties = ec.resource.script('component://mr-mantle/service/mantle/request/RequestPartyPeriods.js')
                 const roles = ec.entity.find('mantle.request.RequestParty').condition('partyId', fromPartyId).orderBy('requestId').list()

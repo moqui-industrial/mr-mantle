@@ -418,6 +418,43 @@ feature("the preview compares the merged party's own periods too", {
 
 // A merge holds the party and then asks for the store, asset, pool or seat. A writer holding one of those must not be waiting for
 // the party: each is started while the first thread holds the party, which then takes the parent.
+feature("the party who triages a project's requests or approves its work is the survivor after a merge", {
+    when() {
+        const {fromPartyId, toPartyId} = pair("TRIAGE")
+        const workEffortId = "PMP_PROJECT"
+        call("create#mantle.work.effort.WorkEffort", {
+            workEffortId,
+            rootWorkEffortId: workEffortId,
+            workEffortTypeEnumId: "WetProject",
+            workEffortName: "Merge project",
+            statusId: "WeInProgress"
+        })
+        call("mantle.work.ProjectServices.store#ProjectProfile", {workEffortId, intakeTriagePartyId: fromPartyId})
+        call("create#mantle.work.effort.WorkEffortSetting", {
+            workEffortId,
+            settingTypeEnumId: "WstApproverParty",
+            settingValue: fromPartyId
+        })
+        const {projectPolicyId} = call("create#mantle.work.effort.ProjectPolicy", {
+            organizationPartyId: org,
+            intakeTriagePartyId: fromPartyId,
+            fromDate: now
+        })
+        const refusal = merge({fromPartyId, toPartyId})
+        const own = entity => ec.entity.find(entity).condition("workEffortId", workEffortId).useCache(false).one()
+        return {
+            refusal,
+            toPartyId,
+            profile: own("mantle.work.effort.ProjectProfile").intakeTriagePartyId,
+            approver: own("mantle.work.effort.WorkEffortSetting").settingValue,
+            policy: ec.entity.find("mantle.work.effort.ProjectPolicy").condition({projectPolicyId}).one().intakeTriagePartyId
+        }
+    },
+    then({refusal, toPartyId, profile, approver, policy}) {
+        refusal == "" && profile == toPartyId && approver == toPartyId && policy == toPartyId
+    }
+})
+
 feature("a writer of a party's role waits for the party before it locks the parent, so it cannot deadlock with a merge", {
     when() {
         const A = "mantle.product.asset.",
