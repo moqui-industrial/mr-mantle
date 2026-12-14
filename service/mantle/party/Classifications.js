@@ -21,9 +21,12 @@ function periods(partyId, classificationTypeEnumId, partyClassificationId) {
         ? query.condition("classificationTypeEnumId", classificationTypeEnumId)
         : query.condition("partyClassificationId", partyClassificationId)
 }
-function overlap() {
-    denied("CLASSIFICATION_OVERLAP", "Resolve overlapping periods of the same classification type first")
+const refusals = {
+    stale: ["STALE_REVISION", "The classification changed. Reload before saving"],
+    dates: ["CLASSIFICATION_DATES", "Check the dates of this classification"],
+    overlap: ["CLASSIFICATION_OVERLAP", "Resolve overlapping periods of the same classification type first"]
 }
+const overlap = () => denied(...refusals.overlap)
 function end(row, thruDate) {
     ec.service
         .sync()
@@ -90,19 +93,8 @@ function guard(row, original) {
         if (former?.mergedToPartyId !== row.partyId)
             denied("CLASSIFICATION_PARTY", "Only a party merge can transfer a classification")
     }
-    const start = ms(row.fromDate)
-    const finish = ms(row.thruDate) ?? Infinity
-    if (!Number.isFinite(start) || finish < start) denied("CLASSIFICATION_DATES", "Check the dates of this classification")
-    if (start === finish) return
-    const query = periods(row.partyId, typeOf(row.partyClassificationId), row.partyClassificationId).disableAuthz()
-    if (row.partyClassificationApplId) query.condition("partyClassificationApplId", "!=", row.partyClassificationApplId)
-    if (row.thruDate != null) query.condition("fromDate", "<", row.thruDate)
-    for (const existing of query.list()) {
-        // a merge keeps the duplicates' shared past
-        if (guards.merging() && guards.pastOverlap(row, existing)) continue
-        const until = ms(existing.thruDate) ?? Infinity
-        if (until > start && until > ms(existing.fromDate)) overlap()
-    }
+    const others = () => periods(row.partyId, typeOf(row.partyClassificationId), row.partyClassificationId).disableAuthz().list()
+    guards.guard(null, null, entity, null, "partyClassificationApplId", row, original, {others, refusals})
 }
 
 // Used by the preview as well as merge#Parties, which already holds both party locks: the shared past stands, a

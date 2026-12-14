@@ -13,10 +13,7 @@ function guard(key, period, original) {
         const party = find("mantle.party.Party", {partyId: key.partyId}).forNoKeyUpdate(true).one()
         if (!party || party.mergedToPartyId) denied("PARTY_UNAVAILABLE", "Choose an available party")
     }
-    periods.lockWork(key.workEffortId)
-    if (original && find(PARTY, {workEffortPartyId: period.workEffortPartyId}).one()?.partyId !== original.partyId)
-        denied("STALE_REVISION", "The assignment changed. Reload before saving")
-    periods.guard(PARTY, key, "workEffortPartyId", period, original)
+    periods.link(PARTY, key, "workEffortPartyId", period, original, {unchanged: ["partyId"]})
 }
 
 function transfer(row, partyId) {

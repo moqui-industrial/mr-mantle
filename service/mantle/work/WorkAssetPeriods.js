@@ -1,42 +1,62 @@
 // A production run or picklist holds equipment for its assignment interval. Events reserve
 // their meeting span through ResourcePolicy, not the time between requesting and releasing.
-const {find, ms, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {find, rows, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const periods = ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js")
 const work = "mantle.work.effort.WorkEffort"
 const booking = "mantle.work.effort.WorkEffortAssetAssign"
-const end = row => ms(row.thruDate) ?? Infinity
+const free = row => row.statusId === "WeaaRequestDenied"
 function exclusiveGroup(effort) {
-    if (effort?.purposeEnumId === "WepProductionRun" && ["WeInPlanning", "WeApproved", "WeInProgress", "WeOnHold"].includes(effort.statusId))
+    if (
+        effort?.purposeEnumId === "WepProductionRun" &&
+        ["WeInPlanning", "WeApproved", "WeInProgress", "WeOnHold"].includes(effort.statusId)
+    )
         return "production"
     if (effort?.purposeEnumId === "WepShipmentShip" && !["WeComplete", "WeClosed", "WeCancelled"].includes(effort.statusId))
         return "shipping"
     return null
 }
 function guard(row, original) {
-    const {workEffortAssetAssignId, workEffortId, assetId} = row
-    const start = ms(row.fromDate)
-    if (!Number.isFinite(start) || !(start <= end(row))) denied("VALUE_INVALID", "Check the equipment assignment dates")
+    const {workEffortId, assetId} = row
     // Serialize on the equipment, including the first booking where there is no assignment row to lock.
-    if (!find("mantle.product.asset.Asset", {assetId}).forNoKeyUpdate(true).one())
-        denied("RECORD_UNAVAILABLE", "Choose existing equipment")
-    if (original) {
-        const stored = find(booking, {workEffortAssetAssignId}).forUpdate(true).one()
-        if (!stored || ms(stored.fromDate) !== ms(original.fromDate) || end(stored) !== end(original) || stored.statusId !== original.statusId)
-            denied("STALE_REVISION", "The equipment assignment changed. Reload before saving")
-    }
-    if (start === end(row) || row.statusId === "WeaaRequestDenied") return
-    const group = exclusiveGroup(find(work, {workEffortId}).one())
-    const query = find(booking, {assetId})
-    if (!group) query.condition("workEffortId", workEffortId)
-    if (row.thruDate != null) query.condition("fromDate", "less", row.thruDate)
-    const overlaps = Array.from(query.list()).filter(other =>
-        other.workEffortAssetAssignId !== workEffortAssetAssignId && other.statusId !== "WeaaRequestDenied" &&
-        Math.max(start, ms(other.fromDate)) < Math.min(end(row), end(other))
+    const key = {assetId, workEffortId}
+    const checked = periods.guard(
+        "mantle.product.asset.Asset",
+        {assetId},
+        booking,
+        key,
+        "workEffortAssetAssignId",
+        row,
+        original,
+        {
+            unchanged: ["statusId"],
+            others: () => (free(row) ? [] : rows(booking, key).filter(other => !free(other))),
+            refusals: {
+                parent: ["RECORD_UNAVAILABLE", "Choose existing equipment"],
+                stale: ["STALE_REVISION", "The equipment assignment changed. Reload before saving"],
+                dates: ["VALUE_INVALID", "Check the equipment assignment dates"],
+                overlap: ["DATED_OVERLAP", "This equipment is already assigned over those dates"]
+            }
+        }
     )
-    if (overlaps.some(other => other.workEffortId === workEffortId))
-        denied("DATED_OVERLAP", "This equipment is already assigned over those dates")
-    if (!group || !overlaps.length) return
-    const efforts = find(work).condition("workEffortId", "in", overlaps.map(other => other.workEffortId)).list()
+    if (!checked || free(row)) return
+    // another production run or picklist holding it then
+    const group = exclusiveGroup(find(work, {workEffortId}).one())
+    if (!group) return
+    const query = find(booking, {assetId}).condition("workEffortId", "!=", workEffortId)
+    if (row.thruDate != null) query.condition("fromDate", "less", row.thruDate)
+    const others = Array.from(query.list()).filter(other => !free(other) && periods.overlaps(row, other))
+    if (!others.length) return
+    const efforts = find(work)
+        .condition(
+            "workEffortId",
+            "in",
+            others.map(other => other.workEffortId)
+        )
+        .list()
     if (Array.from(efforts).some(other => exclusiveGroup(other) === group))
-        denied(group === "production" ? "EQUIPMENT_OVERLAP" : "EQUIPMENT_BUSY", "Another assignment holds this equipment over those dates")
+        denied(
+            group === "production" ? "EQUIPMENT_OVERLAP" : "EQUIPMENT_BUSY",
+            "Another assignment holds this equipment over those dates"
+        )
 }
 ;({guard})

@@ -1,36 +1,35 @@
 // Prices and tax use past membership. Serialize first assignment, date corrections and successors
 // on the product. A category and product may have many periods, never two effective at once.
 const {find, denied, ms, active, call} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const periods = ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js")
 const entity = "mantle.product.category.ProductCategoryMember"
 const end = row => ms(row.thruDate) ?? Infinity
-const overlap = () => denied("DATED_OVERLAP", "Assignment overlaps a dated row. Select the membership or end it first")
-const missing = () => denied("RECORD_UNAVAILABLE", "Choose a membership on this product and category")
+const refusals = {
+    parent: ["RECORD_UNAVAILABLE", "Choose a membership on this product and category"],
+    stale: ["STALE_REVISION", "Membership changed while saving. Reload the product"],
+    dates: ["VALUE_INVALID", "Check the membership dates"],
+    overlap: ["DATED_OVERLAP", "Assignment overlaps a dated row. Select the membership or end it first"]
+}
+const missing = () => denied(...refusals.parent)
 const key = ({productId, productCategoryId}) => ({productId, productCategoryId})
 
 function lock(productId) {
     if (!find("mantle.product.Product", {productId}).forNoKeyUpdate(true).one()) missing()
 }
 
-function validate(data, others) {
-    const start = ms(data.fromDate)
-    const finish = end(data)
-    if (!Number.isFinite(start) || !(start <= finish)) denied("VALUE_INVALID", "Check the membership dates")
-    if (start === finish) return
-    for (const row of others) {
-        if (row.productCategoryMemberId === data.productCategoryMemberId || row.productCategoryId !== data.productCategoryId)
-            continue
-        if (Math.max(start, ms(row.fromDate)) < Math.min(finish, end(row))) overlap()
-    }
-}
+const validate = (data, others) => periods.check("productCategoryMemberId", data, others, {refusals})
 
 function guard(row, original) {
-    lock(row.productId)
-    if (original) {
-        const saved = find(entity, {productCategoryMemberId: row.productCategoryMemberId}).forUpdate(true).one()
-        if (!saved || ms(saved.fromDate) !== ms(original.fromDate) || end(saved) !== end(original))
-            denied("STALE_REVISION", "Membership changed while saving. Reload the product")
-    }
-    validate(row, find(entity, key(row)).list())
+    periods.guard(
+        "mantle.product.Product",
+        {productId: row.productId},
+        entity,
+        key(row),
+        "productCategoryMemberId",
+        row,
+        original,
+        {refusals}
+    )
 }
 
 // Compatibility for services that used the former key. Never pick a period from a partial or
@@ -80,7 +79,7 @@ function merchandise(productId, p) {
         return {productCategoryMemberId: old.productCategoryMemberId, ended: false}
     }
     const prior = rows.filter(row => ms(row.fromDate) < ms(fromDate) && active(row, fromDate))
-    if (prior.length > 1) overlap()
+    if (prior.length > 1) denied(...refusals.overlap)
     validate(
         data,
         rows.filter(row => row !== prior[0])

@@ -1,11 +1,16 @@
 // A party may have several phone numbers and a number may have several purposes. Serialize changes
 // on the party, including creation of its first link. Unfiltered reads are for integrity checks only.
 const {denied, find, ms, active} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const periods = ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js")
 const entity = "mantle.party.contact.PartyContactMech"
 const links = ({partyId, contactMechId}) => ec.entity.find(entity).condition({partyId, contactMechId})
 const end = row => ms(row.thruDate) ?? Infinity
-const conflict = () => denied("PARTY_CONTACT_OVERLAP", "Resolve overlapping contact periods for this purpose first")
-const changed = () => denied("PARTY_CONTACT_CHANGED", "The contact period changed. Refresh before saving")
+const refusals = {
+    stale: ["PARTY_CONTACT_CHANGED", "The contact period changed. Refresh before saving"],
+    dates: ["PARTY_CONTACT_DATES", "Check the dates of this contact period"],
+    overlap: ["PARTY_CONTACT_OVERLAP", "Resolve overlapping contact periods for this purpose first"]
+}
+const changed = () => denied(...refusals.stale)
 
 function lock(partyId) {
     // A nested confirmation email must still be able to reference the party through its foreign key.
@@ -14,37 +19,21 @@ function lock(partyId) {
 }
 
 function guard(row, original) {
-    const {partyId, contactMechId, contactMechPurposeId, partyContactMechId} = row
-    const start = ms(row.fromDate)
-    const finish = end(row)
-    if (!Number.isFinite(start) || !(finish >= start)) denied("PARTY_CONTACT_DATES", "Check the dates of this contact period")
+    const {partyId, contactMechId, contactMechPurposeId} = row
     lock(partyId)
-    if (original) {
-        // An entity update may have read the original before it waited on the party lock.
-        const saved = find(entity, {partyContactMechId}).forUpdate(true).one()
-        if (
-            !saved ||
-            saved.partyId !== original.partyId ||
-            ms(saved.fromDate) !== ms(original.fromDate) ||
-            end(saved) !== end(original)
-        )
-            changed()
-        if (original.partyId !== partyId) {
-            if (
-                !ec.artifactExecution.authzDisabled() ||
-                find("mantle.party.Party", {partyId: original.partyId}).one()?.mergedToPartyId !== partyId
-            )
-                denied("PARTY_CONTACT_TRANSFER", "Only a party merge can transfer contact information")
-            // The merge checks the combined schedule under both party locks. Their pasts may overlap.
-            return
-        }
-        if (start >= ms(original.fromDate) && finish <= end(original)) return
-    }
-    if (start === finish) return
-    const others = find(entity, {partyId, contactMechId, contactMechPurposeId})
-    if (partyContactMechId) others.condition("partyContactMechId", "!=", partyContactMechId)
-    if (row.thruDate != null) others.condition("fromDate", "<", row.thruDate)
-    for (const other of others.list()) if (end(other) > start && end(other) > ms(other.fromDate)) conflict()
+    if (
+        original &&
+        original.partyId !== partyId &&
+        (!ec.artifactExecution.authzDisabled() ||
+            find("mantle.party.Party", {partyId: original.partyId}).one()?.mergedToPartyId !== partyId)
+    )
+        denied("PARTY_CONTACT_TRANSFER", "Only a party merge can transfer contact information")
+    // The merge checked the combined schedule under both party locks (PartyContactMerge.js). The guard keeps their shared past.
+    periods.guard(null, null, entity, {partyId, contactMechId, contactMechPurposeId}, "partyContactMechId", row, original, {
+        unchanged: ["partyId"],
+        shortens: original?.partyId === partyId,
+        refusals
+    })
 }
 
 // An explicit selector includes ended and future periods. Check all supplied fields, including the
