@@ -208,10 +208,12 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="appScopeFromPartyId" entity-alias="PAPP" field="scopeFromPartyId"/>
         <alias name="appScopeToPartyId" entity-alias="PAPP" field="scopeToPartyId"/>
         <alias name="appScopeOverrideOrgPartyId" entity-alias="PAPP" field="scopeOverrideOrgPartyId"/>
+        <alias name="appSellerOrganizationPartyId" entity-alias="PAPP" field="sellerOrganizationPartyId"/>
         <alias name="appPaymentApplicationId" entity-alias="PAPP" field="paymentApplicationId"/>
         <alias name="targetAppScopeFromPartyId" entity-alias="TPAPP" field="scopeFromPartyId"/>
         <alias name="targetAppScopeToPartyId" entity-alias="TPAPP" field="scopeToPartyId"/>
         <alias name="targetAppScopeOverrideOrgPartyId" entity-alias="TPAPP" field="scopeOverrideOrgPartyId"/>
+        <alias name="targetAppSellerOrganizationPartyId" entity-alias="TPAPP" field="sellerOrganizationPartyId"/>
         <alias name="targetAppPaymentApplicationId" entity-alias="TPAPP" field="paymentApplicationId"/>
         <alias name="appliedDate" entity-alias="PAPP"/>
         <alias name="amountApplied" entity-alias="PAPP" function="sum"/>
@@ -232,10 +234,12 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="appScopeFromPartyId" entity-alias="PAPP" field="scopeFromPartyId"/>
         <alias name="appScopeToPartyId" entity-alias="PAPP" field="scopeToPartyId"/>
         <alias name="appScopeOverrideOrgPartyId" entity-alias="PAPP" field="scopeOverrideOrgPartyId"/>
+        <alias name="appSellerOrganizationPartyId" entity-alias="PAPP" field="sellerOrganizationPartyId"/>
         <alias name="appPaymentApplicationId" entity-alias="PAPP" field="paymentApplicationId"/>
         <alias name="targetAppScopeFromPartyId" entity-alias="TPAPP" field="scopeFromPartyId"/>
         <alias name="targetAppScopeToPartyId" entity-alias="TPAPP" field="scopeToPartyId"/>
         <alias name="targetAppScopeOverrideOrgPartyId" entity-alias="TPAPP" field="scopeOverrideOrgPartyId"/>
+        <alias name="targetAppSellerOrganizationPartyId" entity-alias="TPAPP" field="sellerOrganizationPartyId"/>
         <alias name="targetAppPaymentApplicationId" entity-alias="TPAPP" field="paymentApplicationId"/>
         <alias name="appliedDate" entity-alias="PAPP"/>
         <alias name="amountApplied" entity-alias="PAPP" function="sum"/>
@@ -273,6 +277,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="PAPP" name="scopeFromPartyId"/>
         <alias entity-alias="PAPP" name="scopeToPartyId"/>
         <alias entity-alias="PAPP" name="scopeOverrideOrgPartyId"/>
+        <alias entity-alias="PAPP" name="sellerOrganizationPartyId"/>
         <alias entity-alias="PAPP" name="paymentApplicationId"/>
         <alias entity-alias="PAPP" name="paymentId"/>
         <alias entity-alias="PAPP" name="amountApplied" function="sum"/>
@@ -333,6 +338,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="PAPP" name="scopeFromPartyId"/>
         <alias entity-alias="PAPP" name="scopeToPartyId"/>
         <alias entity-alias="PAPP" name="scopeOverrideOrgPartyId"/>
+        <alias entity-alias="PAPP" name="sellerOrganizationPartyId"/>
         <alias entity-alias="PAPP" name="paymentApplicationId"/>
         <alias entity-alias="PAPP" name="appliedDate"/>
         <alias entity-alias="PAPP" name="amountAppliedSum" field="amountApplied" function="sum"/>
@@ -356,6 +362,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="PAPP" name="scopeFromPartyId"/>
         <alias entity-alias="PAPP" name="scopeToPartyId"/>
         <alias entity-alias="PAPP" name="scopeOverrideOrgPartyId"/>
+        <alias entity-alias="PAPP" name="sellerOrganizationPartyId"/>
         <alias entity-alias="PAPP" name="paymentApplicationId"/>
         <alias entity-alias="PAPP" name="appliedDate"/>
         <alias entity-alias="PAPP" name="amountAppliedSum" field="amountApplied" function="sum"/>
@@ -365,6 +372,9 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="PMT" entity-name="mantle.account.payment.Payment"/>
         <member-entity entity-alias="ORHD" entity-name="mantle.order.OrderHeader" join-from-alias="PMT">
             <key-map field-name="orderId"/></member-entity>
+        <alias entity-alias="ORHD" name="orhdOrganizationPartyId" field="organizationPartyId"/>
+        <alias entity-alias="ORHD" name="orhdBuyerOrganizationPartyId" field="buyerOrganizationPartyId"/>
+        <alias entity-alias="ORHD" name="orhdOrderId" field="orderId"/>
         <alias entity-alias="PMT" name="fromPartyId"/>
         <alias entity-alias="PMT" name="toPartyId"/>
         <alias entity-alias="PMT" name="amountUomId"/>
@@ -464,6 +474,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="A" name="scopeFromPartyId"/>
         <alias entity-alias="A" name="scopeToPartyId"/>
         <alias entity-alias="A" name="scopeOverrideOrgPartyId"/>
+        <alias entity-alias="A" name="sellerOrganizationPartyId"/>
         <alias entity-alias="A" name="paymentApplicationId"/>
         <alias entity-alias="A" name="invoiceId"/>
         <alias entity-alias="A" name="consumed" field="amountApplied" function="sum"/>
@@ -474,6 +485,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="A" name="scopeFromPartyId"/>
         <alias entity-alias="A" name="scopeToPartyId"/>
         <alias entity-alias="A" name="scopeOverrideOrgPartyId"/>
+        <alias entity-alias="A" name="sellerOrganizationPartyId"/>
         <alias entity-alias="A" name="paymentApplicationId"/>
         <alias entity-alias="A" name="toInvoiceId"/>
         <alias entity-alias="A" name="consumed" field="amountApplied" function="sum"/>
@@ -484,6 +496,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="A" name="scopeFromPartyId"/>
         <alias entity-alias="A" name="scopeToPartyId"/>
         <alias entity-alias="A" name="scopeOverrideOrgPartyId"/>
+        <alias entity-alias="A" name="sellerOrganizationPartyId"/>
         <alias entity-alias="A" name="paymentApplicationId"/>
         <alias entity-alias="A" name="paymentId"/>
         <alias entity-alias="A" name="consumed" field="amountApplied" function="sum"/>
@@ -494,6 +507,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="A" name="scopeFromPartyId"/>
         <alias entity-alias="A" name="scopeToPartyId"/>
         <alias entity-alias="A" name="scopeOverrideOrgPartyId"/>
+        <alias entity-alias="A" name="sellerOrganizationPartyId"/>
         <alias entity-alias="A" name="paymentApplicationId"/>
         <alias entity-alias="A" name="toPaymentId"/>
         <alias entity-alias="A" name="consumed" field="amountApplied" function="sum"/>

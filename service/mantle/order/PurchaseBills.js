@@ -27,9 +27,9 @@ function prepayment(p) {
     if (operation?.old) return lib.previous(operation)
     if (!prepaymentStatuses.includes(order.statusId))
         denied("ORDER_STATE_INVALID", "A prepayment is asked for on a placed purchase order that is not closed")
-    const linked = rows("mantle.account.payment.Payment", {orderId: p.orderId, orderPartSeqId: part.orderPartSeqId})
+    const linked = ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js").payments(p.orderId, part.orderPartSeqId)
         .filter(row => !endedPayments.includes(row.statusId))
-        .reduce((sum, row) => sum.add(toDecimal(row.amount ?? 0)), toDecimal(0))
+        .reduce((sum, row) => sum.add(row.orderAmount), toDecimal(0))
     const left = toDecimal(part.partTotal ?? order.grandTotal ?? 0).subtract(linked)
     const amount = given == null ? left : given
     if (amount.compare(0) <= 0 || amount.compare(left) > 0)

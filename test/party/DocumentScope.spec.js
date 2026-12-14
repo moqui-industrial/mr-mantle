@@ -358,3 +358,55 @@ feature("an issuer's shared status reaches the other book without granting acces
         buyer.length == 1 && buyer[0].organizationPartyId == orgB && buyer[0].statusId == "InvoiceSent"
     }
 })
+
+feature("each seller sees only its order and the same customer number and shared balance", {
+    when() {
+        const service = "mantle.order.OrderServices."
+        const {lead, sibling, trade} = system(() => {
+            const lead = call(service + "create#Order", {vendorPartyId:orgA, customerPartyId:users.none, displayId:"D1S_PUBLIC"})
+            const sibling = call(service + "create#OrderPart", {orderId:lead.orderId, vendorPartyId:orgB, customerPartyId:users.none})
+            const trade = call(service + "create#Order", {vendorPartyId:orgA, customerPartyId:orgB})
+            for (const order of [lead,sibling,trade]) {
+                const {orderId, orderPartSeqId} = order
+                make("mantle.order.OrderItem", {orderId, orderPartSeqId, orderItemSeqId:"01", itemTypeEnumId:"ItemProduct",
+                    quantity:1, unitAmount:orderId===sibling.orderId ? 40 : 60})
+                make("mantle.order.OrderNote", {orderId, noteDate:ec.user.nowTimestamp, noteText:"Private " + orderId})
+                make("mantle.order.OrderContent", {orderId, description:"File " + orderId})
+                make("mantle.order.OrderHoldReason", {orderId, orderPartSeqId, holdTypeEnumId:"OhtManual", holdComment:"Hold " + orderId})
+            }
+            make("mantle.account.payment.Payment", {orderId:lead.orderId, amount:30, amountUomId:"USD", statusId:"PmntPromised",
+                isGroupPayment:"Y", fromPartyId:users.none, toPartyId:orgA, paymentTypeEnumId:"PtInvoicePayment"})
+            return {lead, sibling, trade}
+        })
+        const failures = []
+        const ids = [lead.orderId, sibling.orderId, trade.orderId]
+        for (const [who, active, visible] of [["one",null,[0,2]], ["other",null,[1,2]], ["both",null,[0,1,2]],
+                ["none",null,[]], ["admin",orgA,[0,2]], ["admin",orgB,[1,2]]]) {
+            found(users[who], active, () => {
+                const expected = visible.map(index=>ids[index]).sort().join()
+                for (const suffix of ["Header","Part","Item","Content","HoldReason","Note","HeaderAndPart","ItemAndPart"]) {
+                    const records = ec.entity.find("mantle.order.Order"+suffix).condition("orderId","in",ids).list()
+                    if (Array.from(records, r=>r.orderId).sort().join() !== expected)
+                        failures.push([who,active,suffix,Array.from(records,r=>r.orderId),expected])
+                }
+                const groups = ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js")
+                for (const [index,{orderId}] of [lead,sibling].entries()) {
+                    let data
+                    try {
+                        data = groups.info(orderId)
+                    } catch (error) {
+                        if (!String(error.message).includes("ORDER_UNAVAILABLE")) throw error
+                        ec.message.clearErrors()
+                    }
+                    if (visible.includes(index) !== !!data || (data &&
+                        (data.displayId !== "D1S_PUBLIC" || !data.remainingAmount.eq(30) || data.orderId || data.grandTotal)))
+                        failures.push([who,active,index,data])
+                }
+            })
+        }
+        return {failures}
+    },
+    then({failures}) {
+        JSON.stringify(failures) == "[]"
+    }
+})

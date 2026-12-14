@@ -215,6 +215,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="reasonCode" type="text-short"><description>A refusal's code (LABEL_REFUSED, ADDRESS_INVALID,
             CARRIER_TIMEOUT, ...).</description></field>
         <field name="resultMessage" type="text-medium"/>
+        <field name="organizationPartyId" type="id" enable-audit-log="update"/>
+        <relationship type="one" related="mantle.party.Party" title="Organization" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="ShippingGatewayRequestType" related="moqui.basic.Enumeration"
                 short-alias="requestType">
             <key-map field-name="requestTypeEnumId" related="enumId"/></relationship>
@@ -228,6 +231,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="SHP_GTW_REQ_PKG">
             <index-field name="shipmentId"/><index-field name="shipmentPackageSeqId"/>
             <index-field name="requestTypeEnumId"/></index>
+        <index name="SHIP_GATEWAY_REQ_ORGANIZATION"><index-field name="organizationPartyId"/><index-field name="shipmentId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Shipping Gateway Request Type" enumTypeId="ShippingGatewayRequestType"/>
             <moqui.basic.Enumeration description="Label" enumId="SgrLabel" enumTypeId="ShippingGatewayRequestType"

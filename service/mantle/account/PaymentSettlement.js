@@ -822,6 +822,8 @@ function checkApplication(p) {
 // An application that funds a completed refund stays applied: a delivered or confirmed refund applied to the payment it
 // refunds. Voiding the refund first (PaymentCancelledCleanup) unapplies it.
 function checkUnapply(p) {
+    if (p.paymentApplication?.sellerOrderId)
+        ec.resource.script("component://mr-mantle/service/mantle/account/GroupPayment.js").undo(p.paymentApplication)
     const row = p.paymentApplication
     if (!row?.paymentId || !row.toPaymentId || toDecimal(row.amountApplied ?? 0).compare(0) <= 0) return
     const refund = one(P, {paymentId: row.paymentId})

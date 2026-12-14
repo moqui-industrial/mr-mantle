@@ -80,7 +80,7 @@ const isSalesPart = part =>
     !!part?.vendorPartyId &&
     salesAccess.isInternal(part.vendorPartyId) &&
     !!part.customerPartyId &&
-    !salesAccess.isInternal(part.customerPartyId)
+    (part.organizationPartyId === part.vendorPartyId || !salesAccess.isInternal(part.customerPartyId))
 // The sales parts of a list whose seller has the approval setting on.
 function gatedParts(parts) {
     return Array.from(parts || []).filter(part => isSalesPart(part) && approvals().orderGateOn(part.vendorPartyId))
@@ -469,7 +469,7 @@ function findOrders(p) {
     const internal = internalPartyIds()
     add("vendorPartyId", "in", internal)
     add("customerPartyId", "is-not-null", null)
-    add("customerPartyId", "not-in", internal)
+    add("organizationPartyId", "in", organizationPartyId ? [organizationPartyId] : internal)
     // Sales' kind (SalesAccess.js isSalesOrder): no template or base, a quote once placed, an open order only when it is a direct draft
     or(
         factory.makeCondition("orderPurposeEnumId", "is-null", null),
@@ -797,7 +797,7 @@ function getOrder(p) {
           })
         : []
     const payments = money
-        ? rows("mantle.account.payment.Payment", {orderId}).map(payment => ({
+        ? ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js").displayPayments(orderId).map(payment => ({
               paymentId: payment.paymentId,
               statusText: statusText(payment.statusId),
               amountText: moneyText(payment.amount ?? 0, payment.amountUomId || order.currencyUomId)

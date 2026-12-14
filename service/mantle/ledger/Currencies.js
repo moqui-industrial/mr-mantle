@@ -327,6 +327,15 @@ function convertAdjustment(tx, lines, rate, base) {
 // The document of each line of an application's posting: the first line is its base record's (the payment, else the
 // invoice), the second the other document's (the invoice, the to payment or the to invoice).
 function applicationDocuments(tx) {
+    if (tx.paymentApplicationId && tx.acctgTransTypeEnumId === "AttIncomingPaymentAp") {
+        const app = one("mantle.account.payment.PaymentApplication", {paymentApplicationId:tx.paymentApplicationId})
+        if (app?.sellerOrganizationPartyId) {
+            const owner = one("mantle.account.payment.Payment", {paymentId:app.paymentId}).toPartyId
+            if (app.sellerOrganizationPartyId !== owner)
+                return tx.organizationPartyId === owner ? [["payment",app.paymentId], ["due",app.paymentApplicationId]]
+                    : [["due",app.paymentApplicationId],["invoice",app.invoiceId]]
+        }
+    }
     return tx.paymentId
         ? [["payment", tx.paymentId], tx.invoiceId ? ["invoice", tx.invoiceId] : ["payment", tx.toPaymentId]]
         : [
@@ -337,6 +346,7 @@ function applicationDocuments(tx) {
 // What the organization's earlier converted application postings cleared of a document: in its own currency and in the
 // base currency, from the document's line of each posted, unreversed one.
 function cleared(kind, id, tx) {
+    if (kind === "due") return {original:toDecimal(0),baseAmount:toDecimal(0)}
     const cf = ec.entity.conditionFactory
     const fields = kind === "invoice" ? ["invoiceId", "toInvoiceId"] : ["paymentId", "toPaymentId"]
     const postings = Array.from(
@@ -387,7 +397,11 @@ function convertApplication(p) {
     if (lines.length !== 2)
         return {converted: false, missing: true, code: "APPLICATION_SHAPE", message: "An application posting needs two lines"}
     const documents = applicationDocuments(tx)
-    const rates = documents.map(([kind, id]) => documentRate(kind, id, org, tx.acctgTransId, keep))
+    const rates = documents.map(([kind, id]) => {
+        if (kind !== "due") return documentRate(kind, id, org, tx.acctgTransId, keep)
+        const rate = rateOn(tx.amountUomId, base, lib.postingDay(tx))
+        return rate && {exchangeRate: rateText(rate.rate), exchangeRateDate: rate.rateDate, exchangeRateSource: rate.rateSource}
+    })
     const missingIndex = rates.findIndex(rate => !rate)
     if (missingIndex >= 0) {
         const [kind, id] = documents[missingIndex]

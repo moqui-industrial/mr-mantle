@@ -472,10 +472,10 @@ function customerReference(payment) {
 // vault customer. A card number the server holds is never sent; nor is a security code, which v3 takes only encrypted
 // by PayTrace's browser e2ee library.
 function authorize(p, sale) {
-    const {payment, gw, base, problem, currencyProblem} = start(p, sale ? "PgoAuthAndCapture" : "PgoAuthorize")
+    const {payment, gw, base, problem, currencyProblem} = start(p, sale ? "PgoAuthAndCapture" : "PgoAuthorize", sale ? null : p.amount)
     if (problem) return refuse(base, "GATEWAY_NOT_AVAILABLE", problem)
     if (currencyProblem) return refuse(base, "CURRENCY_NOT_SUPPORTED", currencyProblem)
-    const amount = apiAmount(payment.amount, payment)
+    const amount = apiAmount(base.amount, payment)
     if (!amount) return refuse(base, "AMOUNT_INVALID", "The amount does not suit the currency or PayTrace")
     const token = p.paymentToken || {}
     const method = payment.paymentMethodId && one(PM, {paymentMethodId: payment.paymentMethodId})

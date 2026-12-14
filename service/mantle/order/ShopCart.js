@@ -136,9 +136,8 @@ const requireCart = (shop, token) => cartOf(shop, token) || notAvailable()
 // placement under way, also with nothing to pay).
 const submittedCheckoutStatuses = ["ScoPaymentPending", "ScoPlacementPending"]
 const pendingCheckout = cart =>
-    find("mantle.account.payment.Payment", {orderId: cart.row.orderId})
-        .condition("statusId", "not-in", settledPaymentStatuses)
-        .count() > 0 ||
+    ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js").payments(cart.row.orderId)
+        .some(row => !settledPaymentStatuses.includes(row.statusId)) ||
     find("mantle.order.StoreCheckout", {cartAccessId: cart.row.cartAccessId})
         .condition("statusId", "in", submittedCheckoutStatuses)
         .count() > 0

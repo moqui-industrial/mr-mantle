@@ -208,9 +208,9 @@ function start(p, operationEnumId, amount) {
 // authorize#Payment and authorizeAndCapture#Payment (sale): a single-use browser token, else the payment method's
 // customer payment profile. A card number the server holds is never sent.
 function authorize(p, sale) {
-    const {payment, gw, base, problem} = start(p, sale ? "PgoAuthAndCapture" : "PgoAuthorize")
+    const {payment, gw, base, problem} = start(p, sale ? "PgoAuthAndCapture" : "PgoAuthorize", sale ? null : p.amount)
     if (problem) return refuse(base, "GATEWAY_NOT_AVAILABLE", problem)
-    const amount = amountText(payment.amount, payment.amountUomId)
+    const amount = amountText(base.amount, payment.amountUomId)
     if (!amount) return refuse(base, "AMOUNT_INVALID", "The amount does not suit the currency or Authorize.Net")
     const token = p.paymentToken || {}
     const method = payment.paymentMethodId && one(PM, {paymentMethodId: payment.paymentMethodId})
@@ -930,7 +930,7 @@ function authorizeHosted(p, sale) {
     // Shop P7: a merchant-initiated renewal of a kept profile is a profile charge with its indicators, whatever page the
     // gateway shows a payer
     if (p.storedCredential) return authorize(p, sale)
-    const {payment, base, problem} = start(p, sale ? "PgoAuthAndCapture" : "PgoAuthorize")
+    const {payment, base, problem} = start(p, sale ? "PgoAuthAndCapture" : "PgoAuthorize", sale ? null : p.amount)
     if (problem) return refuse(base, "GATEWAY_NOT_AVAILABLE", problem)
     if (!amountText(payment.amount, payment.amountUomId))
         return refuse(base, "AMOUNT_INVALID", "The amount does not suit the currency or Authorize.Net")

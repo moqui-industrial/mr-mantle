@@ -283,7 +283,8 @@ function validate(p, lock = false) {
         }
         const domain = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
         const orgs =
-            domain.systemAdmin() || domain.has("ACCOUNTING_ALL_ORGANIZATIONS") || portalPayment(tx)
+            domain.systemAdmin() || domain.has("ACCOUNTING_ALL_ORGANIZATIONS") || portalPayment(tx) ||
+            ec.resource.script("component://mr-mantle/service/mantle/account/GroupPayment.js").shipmentPosting(tx)
                 ? null
                 : lib.call("mantle.party.PartyServices.get#PartyOrganizationInfo").userOrgIds || []
         if (orgs && !orgs.includes(tx.organizationPartyId)) fail("ORGANIZATION", "Posting organization is not available")

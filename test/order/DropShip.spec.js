@@ -420,6 +420,11 @@ feature(
             r.otherOrg.error.includes("RECORD_UNAVAILABLE")
             r.done.error == ""
             r.done.alreadyApplied == false
+            r.delivery.shipmentId != r.salesShipment.shipmentId
+            r.deliverySources[0].vendorPartyId == supplier
+            r.deliverySources[0].receiptOrganizationPartyId == org
+            r.deliverySources[0].dispatchOrganizationPartyId == null
+            r.issuances[0].organizationPartyId == org
             r.delivery.shipmentTypeEnumId == "ShpTpPurchase"
             r.delivery.statusId == "ShipShipped"
             r.deliverySources.length == 1 && n(r.deliverySources[0].quantity) == 2

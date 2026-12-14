@@ -269,6 +269,9 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- get paymentList -->
             <entity-find-related value-field="orderHeader" relationship-name="mantle.account.payment.Payment"
                     list="paymentList" order-by-list="['paymentId']"/>
+            <script>paymentList = Array.from(paymentList).filter(p =&gt; p.isGroupPayment !== 'Y').concat(
+                ec.resource.script('component://mr-mantle/service/mantle/order/OrderGroups.js')
+                    .displayPayments(orderId).filter(p =&gt; p.isGroupPayment === 'Y'))</script>
 
             <!-- get ShipmentItemSource list and derived data -->
             <entity-find entity-name="mantle.shipment.ShipmentAndItemSource" list="shipmentItemSourceList">
@@ -906,8 +909,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- check payments for sufficient authorized, promised (or later statuses for each) -->
             <set field="totalPromised" from="toDecimal(0)"/>
             <set field="totalAuthorized" from="toDecimal(0)"/>
-            <entity-find entity-name="mantle.account.payment.Payment" list="paymentList">
-                <econdition field-name="orderId"/></entity-find>
+            <set field="paymentList" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderGroups.js').displayPayments(orderId)"/>
             <set field="paymentMethodIdSet" from="[]"/>
             <iterate list="paymentList" entry="payment">
                 <if condition="['PmntAuthorized', 'PmntDelivered', 'PmntConfirmed'].includes(payment.statusId)"><then>

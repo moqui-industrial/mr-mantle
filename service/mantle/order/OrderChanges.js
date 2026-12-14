@@ -1361,7 +1361,7 @@ function preview(p) {
         conflicts.push({code: "FORBIDDEN", message: "The order's owner (Sales) decides and applies this kind"})
     let paidText = null
     if (hasAny(financePermissions)) {
-        const paid = rows("mantle.account.payment.Payment", {orderId: ch.so.orderId})
+        const paid = ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js").displayPayments(ch.so.orderId)
             .filter(row => ["PmntDelivered", "PmntConfirmed"].includes(row.statusId))
             .reduce((sum, row) => sum.add(toDecimal(row.amount ?? 0)), toDecimal(0))
         paidText = money(paid, ch.so.currencyUomId)

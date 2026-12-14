@@ -4,6 +4,40 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Seller orders and shipments
+
+Keep parts for the same internal seller on one order. Keep independently entered orders separate.
+Use the payment recipient's order as lead. Without a shared payment, use the first part's seller.
+Only that order keeps the customer number. Link each sibling directly with `leadOrderId`.
+Keep the existing part and line keys under their new orders and remap dependents by both keys.
+Check that all order totals still add to the original amount. Use the currency's smallest unit
+and distribute any rounding remainder to the largest fractional shares first.
+
+Before enabling the filters, stamp header, part, item and scoped children with the seller
+(or internal purchaser) and any distinct internal buyer. Match each shipment source to one part,
+its vendor, stock owner and dispatch and receipt organizations. Resolve conflicting evidence
+before loading it. Keep the shipment and package records shared. Load the new filter definitions.
+
+## Payments collected for another seller
+
+Mark a payment as shared only when its order is the lead, the recipient owns that order
+and the orders have a common customer and currency. Leave ordinary payments unmarked.
+Use invoice billing to identify each shared application's `sellerOrderId` and
+`sellerOrganizationPartyId`. The invoicing seller gets a `PaymentOrganization`, with
+no bank leg unless it actually moved money. Match each incremental cash posting to its
+successful capture by `AcctgTrans.paymentGatewayResponseId`. Keep one bank leg per
+movement role for the total captured. Resolve missing or ambiguous links before posting.
+
+Enable the due-from and due-to accounts for each participating organization's chart and
+map `GatDueFromOrg` and `GatDueToOrg`. The default chart uses 127000000 and 217000000.
+Reconcile the two balances at the application's exchange rates. Reverse an application
+in both books before refunding that seller's share from the collecting bank.
+
+Set `supportsMultipleCaptures` only for gateways that accept partial captures on one authorization.
+Otherwise the first shipment captures the balance and later invoices use the credit. Keep successful
+capture responses with their invoice and authorization expiry. Resolve unknown outcomes before a retry.
+When the last seller cancels after a partial capture, review captured cash before releasing the authorization.
+
 ## Payment books and bank accounts
 
 Keep one payment and one row per application. Move GL overrides, the posting result and

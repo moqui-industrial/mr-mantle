@@ -43,6 +43,13 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></member-entity>
         <member-relationship entity-alias="IITM" join-from-alias="OIBL" relationship="invoiceItem"/>
 
+        <alias entity-alias="OITM" name="oitmOrganizationPartyId" field="organizationPartyId"/>
+        <alias entity-alias="OITM" name="oitmBuyerOrganizationPartyId" field="buyerOrganizationPartyId"/>
+        <alias entity-alias="ORHD" name="orhdOrganizationPartyId" field="organizationPartyId"/>
+        <alias entity-alias="ORHD" name="orhdBuyerOrganizationPartyId" field="buyerOrganizationPartyId"/>
+        <alias entity-alias="ORHD" name="orhdOrderId" field="orderId"/>
+        <alias entity-alias="OPRT" name="oprtOrganizationPartyId" field="organizationPartyId"/>
+        <alias entity-alias="OPRT" name="oprtBuyerOrganizationPartyId" field="buyerOrganizationPartyId"/>
         <alias name="orderId" entity-alias="OITM"/>
         <alias name="orderItemSeqId" entity-alias="OITM"/>
         <alias name="itemTypeEnumId" entity-alias="OITM"/>
@@ -78,6 +85,11 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="orderId"/><key-map field-name="orderPartSeqId"/></member-entity>
         <member-entity entity-alias="ASST" entity-name="mantle.product.asset.Asset" join-from-alias="ARCT" join-optional="true">
             <key-map field-name="assetId"/></member-entity>
+        <alias entity-alias="OITM" name="oitmOrganizationPartyId" field="organizationPartyId"/>
+        <alias entity-alias="OITM" name="oitmBuyerOrganizationPartyId" field="buyerOrganizationPartyId"/>
+        <alias entity-alias="OITM" name="oitmOrderItemSeqId" field="orderItemSeqId"/>
+        <alias entity-alias="OPRT" name="oprtOrganizationPartyId" field="organizationPartyId"/>
+        <alias entity-alias="OPRT" name="oprtBuyerOrganizationPartyId" field="buyerOrganizationPartyId"/>
         <alias entity-alias="ARCT" name="receiptOrganizationPartyId" field="organizationPartyId"/>
         <alias name="assetReceiptId" entity-alias="ARCT"/>
         <alias name="assetId" entity-alias="ARCT"/>
@@ -104,6 +116,9 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="returnId"/></member-entity>
         <member-entity entity-alias="OHDR" entity-name="mantle.order.OrderHeader" join-from-alias="RITM">
             <key-map field-name="orderId"/></member-entity>
+        <alias entity-alias="OHDR" name="ohdrOrganizationPartyId" field="organizationPartyId"/>
+        <alias entity-alias="OHDR" name="ohdrBuyerOrganizationPartyId" field="buyerOrganizationPartyId"/>
+        <alias entity-alias="OHDR" name="ohdrOrderId" field="orderId"/>
         <alias name="returnId" entity-alias="RTNH"/>
         <alias name="statusId" entity-alias="RTNH"/>
         <alias name="customerPartyId" entity-alias="RTNH"/>

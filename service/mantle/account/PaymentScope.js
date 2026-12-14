@@ -19,6 +19,8 @@ function copy(row, original) {
         header = query.useCache(false).forNoKeyUpdate(true).one()
         if (!header) denied("DOCUMENT_UNAVAILABLE", "Choose an available payment or invoice")
     }
+    if (row.paymentApplicationId && (header?.isGroupPayment === "Y" || row.sellerOrderId || row.sellerOrganizationPartyId))
+        ec.resource.script("component://mr-mantle/service/mantle/account/GroupPayment.js").guardApplication(row, original)
     for (const [key, value] of Object.entries(fields(header))) row[key] = value
 }
 // The authorized parent edit can remove the caller from the old audience. Update only

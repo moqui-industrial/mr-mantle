@@ -394,7 +394,7 @@ function isSalesOrder(order, part) {
     if (orderExcludedPurposes.includes(order.orderPurposeEnumId)) return false
     if (order.orderPurposeEnumId === quotePurpose && !order.placedDate) return false
     if (order.statusId === "OrderOpen" && order.orderPurposeEnumId !== orderPurposes.direct) return false
-    return !!part.vendorPartyId && isInternal(part.vendorPartyId) && !!part.customerPartyId && !isInternal(part.customerPartyId)
+    return !!part.vendorPartyId && order.organizationPartyId === part.vendorPartyId && !!part.customerPartyId
 }
 // The ids of the orders assigned now to the caller or a team of theirs, or null for a reader of the organizations' every one.
 function assignedOrderIds(userScope) {
@@ -411,7 +411,8 @@ function orderOf(userScope, orderId) {
     if (!order) return null
     const parts = Array.from(lib.find("mantle.order.OrderPart").condition("orderId", orderId).orderBy("orderPartSeqId").list())
     const part = parts[0]
-    if (!isSalesOrder(order, part) || !covers(userScope, part.vendorPartyId)) return null
+    if (!isSalesOrder(order, part) || !covers(userScope, order.organizationPartyId) ||
+        !parts.every(row => row.vendorPartyId === order.organizationPartyId)) return null
     let approverOnly = false
     if (!userScope.capabilities.teamRead) {
         const partyIds = assignmentParties(userScope)

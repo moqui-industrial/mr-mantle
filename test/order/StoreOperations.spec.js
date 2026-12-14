@@ -106,6 +106,8 @@ function order(orderId, productStoreId, vendorPartyId, customerPartyId, statusId
     make("mantle.order.OrderHeader", {
         orderId,
         productStoreId,
+        // One fixture deliberately names a seller outside the store's organization.
+        organizationPartyId: vendorPartyId,
         statusId,
         currencyUomId: "USD",
         entryDate: ec.user.nowTimestamp,

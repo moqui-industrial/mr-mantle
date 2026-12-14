@@ -119,6 +119,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="RQRC" entity-name="mantle.request.RequestRecord"/>
         <member-entity entity-alias="OHDR" entity-name="mantle.order.OrderHeader" join-from-alias="RQRC">
             <key-map field-name="recordId" related="orderId"/></member-entity>
+        <alias entity-alias="OHDR" name="ohdrOrganizationPartyId" field="organizationPartyId"/>
+        <alias entity-alias="OHDR" name="ohdrBuyerOrganizationPartyId" field="buyerOrganizationPartyId"/>
         <alias name="requestId" entity-alias="RQRC"/>
         <alias name="recordEntityName" entity-alias="RQRC"/>
         <alias name="orderId" entity-alias="OHDR"/>
@@ -131,6 +133,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="RQST" entity-name="mantle.request.Request"/>
         <member-entity entity-alias="OHDR" entity-name="mantle.order.OrderHeader" join-from-alias="RQST">
             <key-map field-name="orderId"/></member-entity>
+        <alias entity-alias="OHDR" name="ohdrOrganizationPartyId" field="organizationPartyId"/>
+        <alias entity-alias="OHDR" name="ohdrBuyerOrganizationPartyId" field="buyerOrganizationPartyId"/>
         <alias name="requestId" entity-alias="RQST"/>
         <alias name="requestTypeEnumId" entity-alias="RQST"/>
         <alias name="orderChangeKindEnumId" entity-alias="RQST"/>

@@ -5,7 +5,7 @@
 // add#StoreOrderNote, a party's and a request's notes, BOSS's log#Note), is written by anyone who works for the order's
 // organization and changed or removed by its author or a holder of RECORD_NOTE_ADMIN. A part's parties change the order, so
 // they also need the edit permission of its direction (OrderBatch.js requireEdit: SALES_ORDER_EDIT on a sales part,
-// PURCHASE_ORDER_EDIT on a purchase part, either on a part between two internal organizations).
+// PURCHASE_ORDER_EDIT on a purchase part, the permission of the user’s own side for two internal organizations).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const purchaseOrders = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrders.js")
 const orderBatch = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderBatch.js")

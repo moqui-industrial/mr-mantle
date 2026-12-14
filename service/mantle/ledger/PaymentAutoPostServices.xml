@@ -15,12 +15,19 @@ along with this software (see the LICENSE.md file). If not, see
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
 
     <service verb="post" noun="Payment">
-        <in-parameters><parameter name="paymentId" required="true"/></in-parameters>
+        <in-parameters>
+            <parameter name="paymentId" required="true"/>
+            <parameter name="captureResponseId"/>
+        </in-parameters>
         <out-parameters><parameter name="acctgTransId"/></out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
             <if condition="payment == null"><return error="true" message="Payment is unavailable"/></if>
             <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/PaymentPosting.js')"/>
+            <set field="capture" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/GroupPosting.js')
+                .resolve(payment, captureResponseId)"/>
+            <if condition="capture.skip"><return/></if>
+            <set field="cashAmount" from="capture.amount"/>
             <!-- Resolve the already posted legs under the payment lock. -->
             <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="existingTransList">
                 <econdition field-name="paymentId"/>
@@ -29,6 +36,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="reversedByAcctgTransId" from="null"/>
                 <econdition field-name="reverseOfAcctgTransId" from="null"/>
             </entity-find>
+            <if condition="captureResponseId">
+                <set field="existingTransList" from="Array.from(existingTransList).filter(tx => tx.paymentGatewayResponseId === captureResponseId)"/>
+            </if>
             <set field="existing" from="posting.cash(paymentId, existingTransList)"/>
             <service-call name="mantle.ledger.PaymentAutoPostServices.get#PaymentPartyAcctgPreferences"
                     in-map="{payment:payment}" out-map="context"/>
@@ -49,7 +59,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- full/single definition to skip unapplied acct: single application, fully applied (unapplied 0), and payment AFTER invoice -->
             <!-- NOTE payment must be after invoice otherwise direct post to AR/AP throws off Invoice Aging vs AR/AP GL reconcile -->
             <!-- appliedDate is the later of invoice and payment dates, so for the appliedTotal only include applications with date <= effectiveDate -->
-            <set field="isFullSinglePa" from="paymentApplicationList.length === 1 &amp;&amp;
+            <set field="isFullSinglePa" from="payment.isGroupPayment !== 'Y' &amp;&amp; paymentApplicationList.length === 1 &amp;&amp;
                     payment.amount != null &amp;&amp; toDecimal(paymentApplicationList[0].amountApplied).eq(payment.amount) &amp;&amp;
                     Number(paymentApplicationList[0].appliedDate) &lt;= Number(payment.effectiveDate)"/>
 
@@ -87,7 +97,8 @@ along with this software (see the LICENSE.md file). If not, see
                             otherPartyId:payment.toPartyId, amountUomId:payment.amountUomId, paymentId:payment.paymentId,
                             invoiceId:(isFullSinglePa ? paymentApplicationList[0].invoiceId : null),
                             paymentApplicationId:(isFullSinglePa ? paymentApplicationList[0].paymentApplicationId : null),
-                            transactionDate:payment.effectiveDate, exchangeRate:fromRate?.exchangeRate,
+                            paymentGatewayResponseId:captureResponseId,
+                            transactionDate:capture.transactionDate || payment.effectiveDate, exchangeRate:fromRate?.exchangeRate,
                             exchangeRateDate:fromRate?.exchangeRateDate, exchangeRateSource:fromRate?.exchangeRateSource}"/>
                 <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="fromAcctgTrans"/>
             </if>
@@ -97,7 +108,8 @@ along with this software (see the LICENSE.md file). If not, see
                             otherPartyId:payment.fromPartyId, amountUomId:payment.amountUomId, paymentId:payment.paymentId,
                             invoiceId:(isFullSinglePa ? paymentApplicationList[0].invoiceId : null),
                             paymentApplicationId:(isFullSinglePa ? paymentApplicationList[0].paymentApplicationId : null),
-                            transactionDate:payment.effectiveDate, exchangeRate:toRate?.exchangeRate,
+                            paymentGatewayResponseId:captureResponseId,
+                            transactionDate:capture.transactionDate || payment.effectiveDate, exchangeRate:toRate?.exchangeRate,
                             exchangeRateDate:toRate?.exchangeRateDate, exchangeRateSource:toRate?.exchangeRateSource}"/>
                 <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="toAcctgTrans"/>
             </if>
@@ -123,7 +135,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- single payment application for full amount so a single tx direct to AR/AP with invoiceId can be done -->
                     <service-call name="mantle.ledger.PaymentAutoPostServices.create#PaymentTypeEntry"
                             in-map="{paymentTypeEnumId:payment.paymentTypeEnumId, partyAcctgPreference:fromPartyAcctgPreference,
-                                acctgTrans:fromAcctgTrans, amount:payment.amount,
+                                acctgTrans:fromAcctgTrans, amount:cashAmount,
                                 organizationPartyId:fromBookId, otherPartyId:payment.toPartyId,
                                 isApplied:'Y', isPayable:'Y', debitCreditFlag:'D', useErrorJournal:useErrorJournal}"
                             out-map="context"/>
@@ -132,7 +144,7 @@ along with this software (see the LICENSE.md file). If not, see
                         PaymentApplication so that each AR/AP trans has an invoiceId -->
                     <service-call name="mantle.ledger.PaymentAutoPostServices.create#PaymentTypeEntry"
                             in-map="{paymentTypeEnumId:payment.paymentTypeEnumId, partyAcctgPreference:fromPartyAcctgPreference,
-                                acctgTrans:fromAcctgTrans, amount:payment.amount,
+                                acctgTrans:fromAcctgTrans, amount:cashAmount,
                                 organizationPartyId:fromBookId, otherPartyId:payment.toPartyId,
                                 isApplied:'N', isPayable:'Y', debitCreditFlag:'D', useErrorJournal:useErrorJournal,
                                 glAccountId:posting.movement(paymentId, 'outgoing')?.overrideTypeGlAccountId}"
@@ -149,7 +161,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- single payment application for full amount so a single tx direct to AR/AP with invoiceId can be done -->
                     <service-call name="mantle.ledger.PaymentAutoPostServices.create#PaymentTypeEntry"
                             in-map="{paymentTypeEnumId:payment.paymentTypeEnumId, partyAcctgPreference:toPartyAcctgPreference,
-                                acctgTrans:toAcctgTrans, amount:payment.amount,
+                                acctgTrans:toAcctgTrans, amount:cashAmount,
                                 organizationPartyId:toBookId, otherPartyId:payment.fromPartyId,
                                 isApplied:'Y', isPayable:'N', debitCreditFlag:'C', useErrorJournal:useErrorJournal}"
                             out-map="context"/>
@@ -158,7 +170,7 @@ along with this software (see the LICENSE.md file). If not, see
                         PaymentApplication so that each AR/AP trans has an invoiceId -->
                     <service-call name="mantle.ledger.PaymentAutoPostServices.create#PaymentTypeEntry"
                             in-map="{paymentTypeEnumId:payment.paymentTypeEnumId, partyAcctgPreference:toPartyAcctgPreference,
-                                acctgTrans:toAcctgTrans, amount:payment.amount,
+                                acctgTrans:toAcctgTrans, amount:cashAmount,
                                 organizationPartyId:toBookId, otherPartyId:payment.fromPartyId,
                                 isApplied:'N', isPayable:'N', debitCreditFlag:'C', useErrorJournal:useErrorJournal,
                                 glAccountId:posting.movement(paymentId, 'incoming')?.overrideTypeGlAccountId}"
@@ -194,7 +206,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-make-value entity-name="mantle.ledger.transaction.AcctgTransEntry" value-field="acctgTransEntry"
                         map="{acctgTransId:fromAcctgTrans.acctgTransId, debitCreditFlag:'C',
                             glAccountTypeEnumId:methodGlAccountTypeEnumId, glAccountId:methodGlAccountId,
-                            amount:payment.amount, reconcileStatusId:'AterNot', isSummary:'N'}"/>
+                            amount:cashAmount, reconcileStatusId:'AterNot', isSummary:'N'}"/>
                 <entity-sequenced-id-secondary value-field="acctgTransEntry"/>
                 <entity-create value-field="acctgTransEntry"/>
             </if>
@@ -213,7 +225,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-make-value entity-name="mantle.ledger.transaction.AcctgTransEntry" value-field="acctgTransEntry"
                         map="{acctgTransId:toAcctgTrans.acctgTransId, debitCreditFlag:'D',
                             glAccountTypeEnumId:methodGlAccountTypeEnumId, glAccountId:methodGlAccountId,
-                            amount:payment.amount, reconcileStatusId:'AterNot', isSummary:'N'}"/>
+                            amount:cashAmount, reconcileStatusId:'AterNot', isSummary:'N'}"/>
                 <entity-sequenced-id-secondary value-field="acctgTransEntry"/>
                 <entity-create value-field="acctgTransEntry"/>
             </if>
@@ -477,6 +489,10 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="invoiceId" from="paymentApplication.invoiceId"/>
             <set field="toInvoiceId" from="paymentApplication.toInvoiceId"/>
 
+            <if condition="paymentApplication.sellerOrderId">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/GroupPosting.js').postApplication(paymentApplication)</script>
+                <return/>
+            </if>
             <!-- make sure one of 3 scenarios: paymentId/invoiceId, paymentId/toPaymentId, invoiceId/toInvoiceId -->
             <if condition="toPaymentId &amp;&amp; !paymentId">
                 <return error="true" message="PaymentApplication ${paymentApplicationId} not valid, has toPaymentId but no paymentId"/></if>

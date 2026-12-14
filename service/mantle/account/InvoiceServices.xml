@@ -1264,9 +1264,8 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="invoiceIdByOrderPartIdMap" from="{}"/>
             <set field="invoiceDate" from="invoiceDate || shipment.packedDate || ec.user.nowTimestamp"/>
-            <!-- the invoice's day in the zone of the shipping organization, which an issuance is moved to -->
+            <!-- The source seller determines the book day for each invoice and issuance. -->
             <set field="entityLib" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')"/>
-            <set field="invoiceDay" from="entityLib.bookDay(null, invoiceDate, shipment.fromPartyId)"/>
 
             <entity-find entity-name="moqui.basic.EnumGroupMember" list="productItemTypeEgms" cache="true">
                 <econdition field-name="enumGroupEnumId" value="EngItemsProduct"/></entity-find>
@@ -1301,6 +1300,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="quantityToBill" from="toDecimal(shipmentItemSource.quantity).compare(shippedNotBilled) &gt; 0 ? shippedNotBilled : shipmentItemSource.quantity"/>
                 <if condition="toDecimal(quantityToBill).isZero()"><continue/></if>
 
+                <set field="sourceVendorPartyId" from="shipmentItemSource.vendorPartyId || orderItem['mantle.order.OrderPart']?.vendorPartyId"/>
+                <set field="invoiceDay" from="entityLib.bookDay(null, invoiceDate, sourceVendorPartyId)"/>
                 <set field="orderHeader" from="orderHeaderMap[shipmentItemSource.orderId]"/>
                 <if condition="orderHeader == null">
                     <set field="orderHeader" from="shipmentItemSource['mantle.order.OrderHeader']"/>
@@ -1352,7 +1353,12 @@ along with this software (see the LICENSE.md file). If not, see
                             <econdition field-name="orderId" from="orderItem.orderId"/>
                             <econdition field-name="orderItemSeqId" from="orderItem.orderItemSeqId"/>
                             <econdition field-name="shipmentId"/>
-                            <order-by field-name="orderItemSeqId"/>
+                            <econdition field-name="invoiceId" operator="is-null"/>
+                            <econditions combine="or">
+                                <econdition field-name="shipmentItemSourceId" from="shipmentItemSource.shipmentItemSourceId"/>
+                                <econdition field-name="shipmentItemSourceId" operator="is-null"/>
+                            </econditions>
+                            <order-by field-name="assetIssuanceId"/>
                         </entity-find>
                         <iterate list="assetIssuanceList" entry="assetIssuance">
                             <set field="issuanceQuantityToBill" from="quantityNotBilled.compare(assetIssuance.quantity ?? 0) &gt; 0 ?
@@ -1377,35 +1383,36 @@ along with this software (see the LICENSE.md file). If not, see
                             <!-- set invoiceId and invoiceItemSeqId on AssetIssuance -->
                             <set field="assetIssuance.invoiceId" from="invoiceId"/>
                             <set field="assetIssuance.invoiceItemSeqId" from="iiOut.invoiceItemSeqId"/>
-                            <entity-update value-field="assetIssuance"/>
-                            <!-- if invoiceDate not on same day (in the organization's zone) as issuedDate items were packed/issued
-                                and then shipment packed much later so set issuedDate to invoiceDate so that COGS/etc are on same
-                                day as receivable invoice -->
-                            <set field="issuedDay" from="entityLib.bookDay(null, assetIssuance.issuedDate, shipment.fromPartyId)"/>
-                            <if condition="invoiceDay != issuedDay">
-                                <log message="AssetIssuance ${assetIssuance.assetIssuanceId} issuedDate ${issuedDay} on different day from invoiceDate ${invoiceDay}, updating to invoiceDate"/>
-                                <service-call name="mantle.product.AssetServices.update#AssetIssuedDate"
-                                        in-map="{assetIssuanceId:assetIssuance.assetIssuanceId, issuedDate:invoiceDate}"/>
-                            </if>
-
                             <!-- update ShipmentItemSource -->
                             <if condition="shipmentItemSource.invoiceItemSeqId"><then>
-                                <!-- TODO: SIS split causes issues with AssetIssuance.shipmentItemSourceId reference, quantities no longer line up; also split corresponding AssetIssuance records? -->
-                                <!-- will have to split the ShipmentItemSource -->
+                                <!-- Each invoiced issuance keeps its matching source and quantity. -->
                                 <set field="newShipmentItemSource" from="shipmentItemSource.cloneValue()"/>
                                 <set field="newShipmentItemSource.shipmentItemSourceId" from="null"/>
                                 <entity-sequenced-id-primary value-field="newShipmentItemSource"/>
                                 <set field="newShipmentItemSource.invoiceItemSeqId" from="iiOut.invoiceItemSeqId"/>
                                 <set field="newShipmentItemSource.quantity" from="issuanceQuantityToBill"/>
                                 <entity-create value-field="newShipmentItemSource"/>
+                                <set field="assetIssuance.shipmentItemSourceId" from="newShipmentItemSource.shipmentItemSourceId"/>
 
                                 <set field="shipmentItemSource.quantity" from="toDecimal(shipmentItemSource.quantity).subtract(issuanceQuantityToBill)"/>
                                 <entity-update value-field="shipmentItemSource"/>
                             </then><else>
                                 <set field="shipmentItemSource.invoiceId" from="invoiceId"/>
                                 <set field="shipmentItemSource.invoiceItemSeqId" from="iiOut.invoiceItemSeqId"/>
+                                <set field="assetIssuance.shipmentItemSourceId" from="shipmentItemSource.shipmentItemSourceId"/>
                                 <entity-update value-field="shipmentItemSource"/>
                             </else></if>
+                            <entity-update value-field="assetIssuance"/>
+
+                            <!-- if invoiceDate not on same day (in the organization's zone) as issuedDate items were packed/issued
+                                and then shipment packed much later so set issuedDate to invoiceDate so that COGS/etc are on same
+                                day as receivable invoice -->
+                            <set field="issuedDay" from="entityLib.bookDay(null, assetIssuance.issuedDate, sourceVendorPartyId)"/>
+                            <if condition="invoiceDay != issuedDay">
+                                <log message="AssetIssuance ${assetIssuance.assetIssuanceId} issuedDate ${issuedDay} on different day from invoiceDate ${invoiceDay}, updating to invoiceDate"/>
+                                <service-call name="mantle.product.AssetServices.update#AssetIssuedDate"
+                                        in-map="{assetIssuanceId:assetIssuance.assetIssuanceId, issuedDate:invoiceDate}"/>
+                            </if>
 
                             <set field="quantityNotBilled" from="quantityNotBilled.subtract(issuanceQuantityToBill)"/>
                         </iterate>
@@ -1416,7 +1423,12 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="handleReceipts">
                         <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="assetReceiptList" for-update="true">
                             <econdition-object field="{orderId:orderItem.orderId, orderItemSeqId:orderItem.orderItemSeqId, shipmentId:shipmentId}"/>
-                            <order-by field-name="orderItemSeqId"/>
+                            <econdition field-name="invoiceId" operator="is-null"/>
+                            <econditions combine="or">
+                                <econdition field-name="shipmentItemSourceId" from="shipmentItemSource.shipmentItemSourceId"/>
+                                <econdition field-name="shipmentItemSourceId" operator="is-null"/>
+                            </econditions>
+                            <order-by field-name="assetReceiptId"/>
                         </entity-find>
                         <iterate list="assetReceiptList" entry="assetReceipt">
                             <set field="receiptQuantityToBill" from="quantityNotBilled.compare(assetReceipt.quantityAccepted ?? 0) &gt; 0 ?
@@ -1440,7 +1452,6 @@ along with this software (see the LICENSE.md file). If not, see
                             <!-- set invoiceId and invoiceItemSeqId on AssetReceipt -->
                             <set field="assetReceipt.invoiceId" from="invoiceId"/>
                             <set field="assetReceipt.invoiceItemSeqId" from="iiOut.invoiceItemSeqId"/>
-                            <entity-update value-field="assetReceipt"/>
                             <!-- update ShipmentItemSource -->
                             <if condition="shipmentItemSource.invoiceItemSeqId"><then>
                                 <!-- will have to split the ShipmentItemSource -->
@@ -1450,15 +1461,18 @@ along with this software (see the LICENSE.md file). If not, see
                                 <set field="newShipmentItemSource.invoiceItemSeqId" from="iiOut.invoiceItemSeqId"/>
                                 <set field="newShipmentItemSource.quantity" from="receiptQuantityToBill"/>
                                 <entity-create value-field="newShipmentItemSource"/>
+                                <set field="assetReceipt.shipmentItemSourceId" from="newShipmentItemSource.shipmentItemSourceId"/>
 
                                 <set field="shipmentItemSource.quantity" from="toDecimal(shipmentItemSource.quantity).subtract(receiptQuantityToBill)"/>
                                 <entity-update value-field="shipmentItemSource"/>
                             </then><else>
+                                <set field="assetReceipt.shipmentItemSourceId" from="shipmentItemSource.shipmentItemSourceId"/>
                                 <set field="shipmentItemSource.invoiceId" from="invoiceId"/>
                                 <set field="shipmentItemSource.invoiceItemSeqId" from="iiOut.invoiceItemSeqId"/>
                                 <entity-update value-field="shipmentItemSource"/>
                             </else></if>
 
+                            <entity-update value-field="assetReceipt"/>
                             <set field="quantityNotBilled" from="quantityNotBilled.subtract(receiptQuantityToBill)"/>
                         </iterate>
                     </if>
@@ -1477,6 +1491,11 @@ along with this software (see the LICENSE.md file). If not, see
                                     productId:orderItem.productId, otherPartyProductId:orderItem.otherPartyProductId,
                                     finAccountId:orderItem.finAccountId, finAccountTransId:orderItem.finAccountTransId}"/>
                         <if condition="!parentInvoiceItemSeqId"><set field="parentInvoiceItemSeqId" from="mainIiOut.invoiceItemSeqId"/></if>
+                        <!-- A line with no stock movement is still billed once against its own order and shipment. -->
+                        <service-call name="create#mantle.order.OrderItemBilling"
+                                in-map="{orderId:orderItem.orderId, orderItemSeqId:orderItem.orderItemSeqId,
+                                    invoiceId:invoiceId, invoiceItemSeqId:mainIiOut.invoiceItemSeqId,
+                                    shipmentId:shipmentId, amount:orderItem.unitAmount, quantity:quantityNotBilled}"/>
                         <!-- update ShipmentItemSource -->
                         <if condition="shipmentItemSource.invoiceItemSeqId"><then>
                             <!-- will have to split the ShipmentItemSource -->

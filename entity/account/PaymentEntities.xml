@@ -98,6 +98,7 @@ along with this software (see the LICENSE.md file). If not, see
             by CC/etc that are not from an order and/or the order is not associated with a ProductStore. Also set
             automatically on auth for capture, etc.</description></field>
         <field name="orderId" type="id"><description>Set if the Payment represents the payment settings for an Order.</description></field>
+        <field name="isGroupPayment" type="text-indicator"><description>One customer payment held on the lead order for its seller group.</description></field>
         <field name="orderPartSeqId" type="id"><description>Set if the Payment represents the payment settings for an OrderPart.</description></field>
         <field name="orderItemSeqId" type="id"><description>Set if the Payment represents the payment settings for an OrderItem.</description></field>
 
@@ -344,6 +345,8 @@ along with this software (see the LICENSE.md file). If not, see
             To constrain to these three scenarios if toPaymentId is set paymentId should always be set, and if toInvoiceId is set invoiceId should always be set.
         </description>
         <field name="paymentApplicationId" type="id" is-pk="true"/>
+        <field name="sellerOrganizationPartyId" type="id"/>
+        <field name="sellerOrderId" type="id"/>
         <field name="paymentId" type="id"/>
         <field name="invoiceId" type="id"/>
         <field name="billingAccountId" type="id" deprecated="true"/>
@@ -376,6 +379,11 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="overrideGlAccountId"/></relationship>
         <relationship type="one" title="AcctgTransResult" related="moqui.basic.Enumeration" short-alias="acctgTransResultEnum">
             <key-map field-name="acctgTransResultEnumId"/></relationship>
+        <relationship type="one" title="SellerOrganization" related="mantle.party.Party">
+            <key-map field-name="sellerOrganizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="Seller" related="mantle.order.OrderHeader">
+            <key-map field-name="sellerOrderId" related="orderId"/></relationship>
+        <index name="PAY_APP_SELLER"><index-field name="sellerOrganizationPartyId"/><index-field name="sellerOrderId"/></index>
     </entity>
 
     <entity entity-name="PaymentBudgetAllocation" package="mantle.account.payment" cache="never">

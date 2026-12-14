@@ -81,6 +81,8 @@
 
     <mantle.ledger.account.GlAccount accountName="Accounts Receivable - Unapplied Payments" description="" glAccountClassEnumId="UNEARNED_REVENUE"
         glAccountId="126000000" glAccountTypeEnumId="GatAccReceivableUnapplied" glResourceTypeEnumId="GlrtMoney" parentGlAccountId="120000000"/>
+    <mantle.ledger.account.GlAccount accountName="Due from other organizations" glAccountClassEnumId="CURRENT_ASSET"
+        glAccountId="127000000" glAccountTypeEnumId="GatDueFromOrg" glResourceTypeEnumId="GlrtMoney" parentGlAccountId="120000000"/>
 
     <mantle.ledger.account.GlAccount accountName="Accounts Receivable Miscellaneous" description="" glAccountClassEnumId="ACCOUNTS_RECEIVABLE"
         glAccountId="129000000" glAccountTypeEnumId="GatCurrentAsset" glResourceTypeEnumId="GlrtMoney" parentGlAccountId="120000000"/>

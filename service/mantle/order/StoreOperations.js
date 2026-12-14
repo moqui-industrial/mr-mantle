@@ -244,7 +244,7 @@ function paymentState(order, holds) {
         row => row.statusId !== "InvoiceCancelled"
     )
     if (invoices.length && invoices.every(row => row.statusId === "InvoicePmtRecvd")) return {key: "paid", text: "Paid"}
-    const payments = rows(PAYMENT, {orderId: order.orderId}).filter(row => !voidPaymentStatuses.includes(row.statusId))
+    const payments = ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js").displayPayments(order.orderId).filter(row => !voidPaymentStatuses.includes(row.statusId))
     const sum = statuses =>
         payments.filter(row => statuses.includes(row.statusId)).reduce((total, row) => total + num(row.amount), 0)
     const total = num(order.grandTotal)
@@ -443,7 +443,7 @@ function getStoreOrder(p) {
                 amountText: moneyText(toDecimal(quantity).multiply(toDecimal(item.unitAmount ?? 0)), currencyUomId)
             }
         })
-    const payments = rows(PAYMENT, {orderId})
+    const payments = ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js").displayPayments(orderId)
         .slice(0, limits.detail)
         .map(payment => ({
             paymentId: payment.paymentId,

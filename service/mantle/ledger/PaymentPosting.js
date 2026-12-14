@@ -25,6 +25,7 @@ function link(leg, acctgTransId) {
 function cash(paymentId, existing) {
     const legs = books.legs(paymentId)
     const found = {}
+    const posted = new Set()
     for (const tx of existing) {
         const matches = legs.filter(leg => leg.organizationPartyId === tx.organizationPartyId &&
             (byRole(leg.legRole) === tx.acctgTransTypeEnumId ||
@@ -33,14 +34,16 @@ function cash(paymentId, existing) {
         if (matches.length !== 1) conflict()
         const leg = matches[0]
         const key = out(leg) ? "from" : "to"
-        if (found[key]) conflict()
-        found[key] = tx.acctgTransId
+        const reference = key + ":" + (tx.paymentGatewayResponseId || "")
+        if (posted.has(reference) || (found[key] && (!tx.paymentGatewayResponseId || posted.has(key + ":")))) conflict()
+        posted.add(reference)
+        found[key] ||= tx.acctgTransId
     }
     return found
 }
 function result(paymentId, existing, outgoing, incoming) {
     for (const leg of books.legs(paymentId))
-        link(leg, (out(leg) ? existing.from || outgoing : existing.to || incoming) || null)
+        link(leg, leg.acctgTransId || (out(leg) ? existing.from || outgoing : existing.to || incoming) || null)
 }
 function unlink(paymentId, transactionId) {
     for (const leg of books.legs(paymentId)) {
@@ -82,10 +85,15 @@ function requirePair(found, from, to) {
     }
 }
 function checkCashReversal(paymentId, originals) {
-    requirePair(cash(paymentId, originals), movement(paymentId, "outgoing")?.organizationPartyId,
-        movement(paymentId, "incoming")?.organizationPartyId)
+    for (const id of new Set(Array.from(originals, tx => tx.paymentGatewayResponseId))) {
+        const captures = Array.from(originals).filter(tx => tx.paymentGatewayResponseId === id)
+        requirePair(cash(paymentId, captures), movement(paymentId, "outgoing")?.organizationPartyId,
+            movement(paymentId, "incoming")?.organizationPartyId)
+    }
 }
 function checkReversal(app, originals) {
+    if (app.sellerOrderId)
+        return ec.resource.script("component://mr-mantle/service/mantle/ledger/GroupPosting.js").checkReversal(app, originals)
     let from, to
     if (app.paymentId) {
         from = movement(app.paymentId, "outgoing")?.organizationPartyId

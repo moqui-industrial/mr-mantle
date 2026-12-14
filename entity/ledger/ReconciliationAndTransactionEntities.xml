@@ -275,6 +275,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="invoiceId" type="id"/>
         <field name="paymentId" type="id"/>
         <field name="paymentApplicationId" type="id"/>
+        <field name="paymentGatewayResponseId" type="id"/>
         <field name="toInvoiceId" type="id"/>
         <field name="toPaymentId" type="id"/>
         <field name="finAccountTransId" type="id"/>
@@ -309,6 +310,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.account.invoice.Invoice" short-alias="invoice"/>
         <relationship type="one" related="mantle.account.payment.Payment" short-alias="payment"/>
         <relationship type="one" related="mantle.account.payment.PaymentApplication" short-alias="paymentApplication"/>
+        <relationship type="one" related="mantle.account.method.PaymentGatewayResponse" short-alias="paymentGatewayResponse"/>
         <relationship type="one" title="To" related="mantle.account.invoice.Invoice" short-alias="toInvoice">
             <key-map field-name="toInvoiceId"/></relationship>
         <relationship type="one" title="To" related="mantle.account.payment.Payment" short-alias="toPayment">
@@ -325,6 +327,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="acctgTransId"/></relationship>
 
         <index name="ACCTG_TRANS_TX_DATE"><index-field name="transactionDate"/></index>
+        <index name="ACCTG_TRANS_CAPTURE"><index-field name="paymentGatewayResponseId"/></index>
         
         <seed-data>
             <!-- Accounting Transaction Type -->

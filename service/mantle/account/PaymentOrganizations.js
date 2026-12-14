@@ -127,6 +127,12 @@ function sync(p, old) {
 }
 function syncBooks(p, old) {
     const identity = !old || changed(p, old, tradeKeys)
+    if (p.isGroupPayment === "Y" || old?.isGroupPayment === "Y") {
+        if (old && (identity || changed(p, old, ["isGroupPayment","orderId","orderPartSeqId"]))) fixed()
+        if (p.paymentTypeEnumId !== "PtInvoicePayment" || p.overrideOrgPartyId || p.refundForPaymentId || p.forInvoiceId) unavailable()
+        if (!old || changed(p,old,["amountUomId"]) || amountChanged(p,old))
+            ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js").checkPayment(p)
+    }
     const money = !old || changed(p, old, moneyKeys) || amountChanged(p, old)
     if (!identity && !money && old.statusId === p.statusId) return
     const existing = forPayment(p.paymentId)
@@ -171,6 +177,26 @@ function initialize(paymentId) {
         const header = lock(paymentId)
         if (!forPayment(paymentId).length) sync(header, null)
         return forPayment(paymentId)
+    })
+}
+// Money stays with its recipient. The other seller only has a claim on the recipient's book.
+function addSeller(paymentId, organizationPartyId) {
+    maintain(() => {
+        const payment = lock(paymentId)
+        if (payment.isGroupPayment !== "Y") unavailable()
+        if (!side(paymentId, organizationPartyId, "receivable"))
+            add(BOOK, {paymentId, organizationPartyId, direction:"receivable", statusId:payment.statusId})
+    })
+}
+function setCapturedAmount(paymentId, amount) {
+    maintain(() => {
+        const payment = lock(paymentId)
+        if (payment.isGroupPayment !== "Y" || amount.compare(0) <= 0 || amount.compare(payment.amount) > 0) unavailable()
+        for (const leg of legs(paymentId)) {
+            if (!amountChanged({amount},leg)) continue
+            if (reconciled(leg) || leg.paymentDepositId || leg.paymentMethodFileId) fixed()
+            write(leg, {amount})
+        }
     })
 }
 function set(p) {
@@ -282,6 +308,8 @@ function cancelFile(paymentLegId, paymentMethodFileId, outgoingStatusId, incomin
     }
 }
 ;({
+    addSeller,
+    setCapturedAmount,
     pendingFile,
     assignFile,
     cancelFile,

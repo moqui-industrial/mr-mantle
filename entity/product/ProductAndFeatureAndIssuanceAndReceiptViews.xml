@@ -352,6 +352,9 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="OITM" entity-name="mantle.order.OrderItem" join-from-alias="ASI" join-optional="true">
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></member-entity>
 
+        <alias entity-alias="OITM" name="oitmOrganizationPartyId" field="organizationPartyId"/>
+        <alias entity-alias="OITM" name="oitmBuyerOrganizationPartyId" field="buyerOrganizationPartyId"/>
+        <alias entity-alias="OITM" name="oitmOrderItemSeqId" field="orderItemSeqId"/>
         <alias entity-alias="PROD" name="productOwnerPartyId" field="ownerPartyId"/>
         <alias-all entity-alias="ASI"><exclude field="productId"/><exclude field="quantity"/><exclude field="facilityId"/></alias-all>
         <alias-all entity-alias="AST"><exclude field="quantityOnHandTotal"/><exclude field="availableToPromiseTotal"/>
@@ -410,6 +413,14 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></member-entity>
         <member-entity entity-alias="SIS" entity-name="mantle.shipment.ShipmentItemSource" join-from-alias="ASR" join-optional="true">
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></member-entity>
+        <alias entity-alias="OITM" name="oitmOrganizationPartyId" field="organizationPartyId"/>
+        <alias entity-alias="OITM" name="oitmBuyerOrganizationPartyId" field="buyerOrganizationPartyId"/>
+        <alias entity-alias="OITM" name="oitmOrderItemSeqId" field="orderItemSeqId"/>
+        <alias entity-alias="SIS" name="sisVendorPartyId" field="vendorPartyId"/>
+        <alias entity-alias="SIS" name="sisStockOwnerPartyId" field="stockOwnerPartyId"/>
+        <alias entity-alias="SIS" name="sisDispatchOrganizationPartyId" field="dispatchOrganizationPartyId"/>
+        <alias entity-alias="SIS" name="sisReceiptOrganizationPartyId" field="receiptOrganizationPartyId"/>
+        <alias entity-alias="SIS" name="sisShipmentItemSourceId" field="shipmentItemSourceId"/>
         <alias-all entity-alias="ASR"><exclude field="productId"/><exclude field="quantity"/>
             <exclude field="quantityNotAvailable"/><exclude field="quantityNotIssued"/></alias-all>
         <alias-all entity-alias="AST"><exclude field="availableToPromiseTotal"/><exclude field="quantityOnHandTotal"/></alias-all>

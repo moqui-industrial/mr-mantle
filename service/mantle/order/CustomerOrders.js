@@ -54,7 +54,7 @@ function orderFor(orderId, organizationPartyId, customers) {
     const parts = order ? rows(PART, {orderId}) : []
     const customer = parts.length ? customers.find(row => row.partyId === parts[0].customerPartyId) : null
     if (
-        !customer ||
+        !customer || !order || order.organizationPartyId !== organizationPartyId ||
         templatePurposes.includes(order.orderPurposeEnumId) ||
         !parts.every(part => part.vendorPartyId === organizationPartyId && part.customerPartyId === customer.partyId)
     )
