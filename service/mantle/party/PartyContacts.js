@@ -52,6 +52,16 @@ function selected(p, purpose, at) {
     return rows
 }
 
+// The contact of the party's period, for a caller that names the period alone (REST). Each field is a condition of its own,
+// since one() with the whole key leaves out a map's other fields.
+function contactOf({partyId, contactMechId, partyContactMechId}) {
+    if (contactMechId) return contactMechId
+    if (!partyContactMechId) changed()
+    const row = ec.entity.find(entity).condition("partyId", partyId).condition("partyContactMechId", partyContactMechId).one()
+    if (!row) changed()
+    return row.contactMechId
+}
+
 function close(row, at) {
     if (end(row) <= ms(at) || end(row) === ms(row.fromDate)) return
     row.set("thruDate", ms(row.fromDate) > ms(at) ? row.fromDate : at)
@@ -178,4 +188,4 @@ function replace(p, row, newContactMechId, expireCurrent = true) {
         .call()?.partyContactMechId
 }
 
-;({guard, lock, store, expire, restore, resolve, current, replace})
+;({guard, lock, contactOf, store, expire, restore, resolve, current, replace})

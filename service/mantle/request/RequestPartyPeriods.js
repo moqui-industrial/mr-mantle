@@ -73,6 +73,43 @@ function selected({requestPartyId, requestId, partyId, roleTypeId, endNow, thruD
     return changes
 }
 
+// The REST item and list (find#RequestParties, update# and end#RequestPartyPeriod) check the caller themselves.
+function visible(requestId) {
+    const request = find(REQUEST, {requestId}).useCache(false).one()
+    const {hitHidden} = ec.resource.script("component://mr-mantle/service/mantle/search/SearchScope.js")
+    if (hitHidden("MantleRequest", request, ec.user.userAccount?.partyId || null))
+        denied("RECORD_UNAVAILABLE", "Choose an available request")
+}
+function list({requestId, partyId, roleTypeId, requestPartyId, fromDate}) {
+    visible(requestId)
+    const query = ec.entity.find(PARTY).condition("requestId", requestId).orderBy("fromDate").useCache(false)
+    for (const [name, value] of Object.entries({partyId, roleTypeId, requestPartyId, fromDate})) if (value) query.condition(name, value)
+    return Array.from(query.list()).map(row => row.getMap())
+}
+function editable({requestId, requestPartyId}) {
+    visible(requestId)
+    ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js").execute("checkChange", {requestId})
+    lock(requestId)
+    // each a condition of its own, since one() with the whole key leaves out a map's other fields
+    const row = ec.entity.find(PARTY).condition("requestId", requestId).condition("requestPartyId", requestPartyId)
+        .useCache(false).one()
+    if (!row) denied("ASSIGNMENT_MISMATCH", "Choose an assignment on this request")
+    return row
+}
+function change(p) {
+    const row = editable(p)
+    if (Object.keys(p).includes("thruDate")) row.set("thruDate", p.thruDate || null)
+    if (p.receiveNotifications != null) row.set("receiveNotifications", p.receiveNotifications)
+    row.update()
+}
+function end(p) {
+    const row = editable(p)
+    const now = ec.user.nowTimestamp
+    if ((ms(row.thruDate) ?? Infinity) <= Math.max(ms(now), ms(row.fromDate))) return
+    row.set("thruDate", ms(row.fromDate) > ms(now) ? row.fromDate : now)
+    row.update()
+}
+
 // A role replacement ends current assignments and respects any scheduled successor.
 // Repeating the same selection does not create an assignment for the case volume report.
 function replace({requestId, roleTypeId, newPartyId}) {
@@ -102,4 +139,4 @@ function replace({requestId, roleTypeId, newPartyId}) {
     return added?.requestPartyId
 }
 
-;({guard, checkMerge, transfer, selected, replace})
+;({guard, checkMerge, transfer, selected, replace, list, change, end})

@@ -241,11 +241,7 @@ feature("service REST lists contact periods and ends one selected purpose under 
         const rest = screenTest("rest")
         const path = "s1/mantle/parties/SPEC_PCM_J/contactMechs"
         const list = rest.render(path, null, "get")
-        const remove = rest.render(
-            path + "/SPEC_PCM_EMAIL",
-            {partyContactMechId: other, moquiSessionToken: "TestSessionToken"},
-            "delete"
-        )
+        const remove = rest.render(path + "/" + other, {moquiSessionToken: "TestSessionToken"}, "delete")
         const replaced = call(contacts + "update#PartyContactOther", {
             ...key("J"),
             partyContactMechId: first,

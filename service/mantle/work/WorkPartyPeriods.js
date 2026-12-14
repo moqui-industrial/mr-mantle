@@ -1,6 +1,6 @@
 // One continuous assignment per work effort, party and role. A merge or placeholder claim
 // transfers that same assignment, including its past state and audit identity.
-const {find, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {find, denied, ms, active} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const periods = ec.resource.script("component://mr-mantle/service/mantle/work/WorkPeriods.js")
 const PARTY = "mantle.work.effort.WorkEffortParty"
 const TRANSFER = "WorkEffortPartyTransfer"
@@ -28,12 +28,35 @@ function transfer(row, partyId) {
     }
 }
 
-// An editor may only select an ID that still belongs to the authorized work effort, party and role.
-function selected({workEffortId, partyId, roleTypeId, workEffortPartyId}) {
-    periods.lockWork(workEffortId)
-    const row = ec.entity.find(PARTY).condition("workEffortPartyId", workEffortPartyId)
-        .condition("workEffortId", workEffortId).condition("partyId", partyId).condition("roleTypeId", roleTypeId).one()
-    if (!row) denied("ASSIGNMENT_REQUIRED", "Choose an assignment on this work effort")
+// The assignments of a work effort that match the fields given, read with the caller's filters.
+function matching({workEffortId, partyId, roleTypeId, workEffortPartyId, fromDate}) {
+    const query = ec.entity.find(PARTY).condition("workEffortId", workEffortId).orderBy("fromDate")
+    for (const [name, value] of Object.entries({partyId, roleTypeId, workEffortPartyId, fromDate})) if (value) query.condition(name, value)
+    return Array.from(query.list())
+}
+// An editor may only select an ID that still belongs to the authorized work effort, and to the party and role when given.
+function selected(p) {
+    periods.lockWork(p.workEffortId)
+    if (!p.workEffortPartyId || !matching(p).length) denied("ASSIGNMENT_REQUIRED", "Choose an assignment on this work effort")
+}
+// remove#WorkEffortParty: a scheduled assignment is cancelled at its start only when its ID is given.
+function end(p) {
+    periods.lockWork(p.workEffortId)
+    const now = ec.user.nowTimestamp
+    const open = row => (p.workEffortPartyId ? (ms(row.thruDate) ?? Infinity) > Math.max(ms(now), ms(row.fromDate)) : active(row))
+    const rows = matching(p).filter(open)
+    if (p.workEffortPartyId && !rows.length) throw new Error("Choose a current assignment on this work effort")
+    for (const row of rows) {
+        row.set("thruDate", ms(row.fromDate) > ms(now) ? row.fromDate : now)
+        row.update()
+    }
+}
+function list(p) {
+    const work = find("mantle.work.effort.WorkEffort", {workEffortId: p.workEffortId}).one()
+    const {hitHidden} = ec.resource.script("component://mr-mantle/service/mantle/search/SearchScope.js")
+    if (!work || work.workEffortTypeEnumId === "WetGoal" || hitHidden("MantleTask", work, ec.user.userAccount?.partyId || null))
+        denied("RECORD_UNAVAILABLE", "Choose an existing work effort")
+    return matching(p).map(row => row.getMap())
 }
 
-;({guard, transfer, selected})
+;({guard, transfer, selected, end, list})

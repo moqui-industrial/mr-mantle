@@ -107,7 +107,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <method type="get"><entity name="mantle.party.contact.PartyContactMechInfo" operation="list"/></method>
                 <method type="put"><service name="mantle.party.ContactServices.store#PartyContactInfo"/></method>
 
-                <id name="contactMechId">
+                <!-- a party's use of a contact mechanism is a period with an id of its own; the list takes the contact mechanism,
+                    purpose and dates as parameters -->
+                <id name="partyContactMechId">
+                    <method type="get"><entity name="mantle.party.contact.PartyContactMechInfo" operation="one"/></method>
                     <method type="delete"><service name="mantle.party.ContactServices.delete#PartyContactMech"/></method>
                     <resource name="postalAddress"><method type="patch">
                         <service name="mantle.party.ContactServices.update#PartyPostalAddress"/></method></resource>
@@ -131,8 +134,16 @@ along with this software (see the LICENSE.md file). If not, see
                     <entity name="mantle.party.contact.PartyContactMechTelecomNumber" operation="list"/></method></resource>
                 <resource name="emailAddresses"><resource name="primary"><method type="get">
                     <service name="mantle.party.ContactServices.get#PrimaryEmailAddress"/></method></resource></resource>
-                <resource name="other"><method type="patch">
-                    <service name="mantle.party.ContactServices.update#PartyContactOther"/></method></resource>
+            </resource>
+
+            <resource name="classifications">
+                <method type="get"><entity name="mantle.party.PartyClassificationAndAppl" operation="list"/></method>
+                <method type="post"><service name="mantle.party.PartyServices.set#PartyClassification"/></method>
+                <id name="partyClassificationApplId">
+                    <method type="get"><entity name="mantle.party.PartyClassificationAndAppl" operation="one"/></method>
+                    <method type="patch"><service name="mantle.party.PartyServices.update#ClassificationPeriod"/></method>
+                    <method type="delete"><service name="mantle.party.PartyServices.end#ClassificationPeriod"/></method>
+                </id>
             </resource>
 
             <resource name="communicationEvents"><method type="get">
@@ -314,7 +325,8 @@ along with this software (see the LICENSE.md file). If not, see
             <resource name="contactMechs">
                 <method type="get"><entity name="mantle.facility.FacilityContactMechInfo" operation="list"/></method>
 
-                <id name="contactMechId">
+                <id name="facilityContactMechId">
+                    <method type="get"><entity name="mantle.facility.FacilityContactMechInfo" operation="one"/></method>
                     <method type="delete"><service name="mantle.facility.ContactServices.delete#FacilityContactMech"/></method>
                     <resource name="postalAddress"><method type="patch">
                         <service name="mantle.facility.ContactServices.update#FacilityPostalAddress"/></method></resource>
@@ -331,8 +343,6 @@ along with this software (see the LICENSE.md file). If not, see
                     <entity name="mantle.facility.FacilityContactMechPostalAddress" operation="list"/></method></resource>
                 <resource name="telecomNumbers"><method type="get">
                     <entity name="mantle.facility.FacilityContactMechTelecomNumber" operation="list"/></method></resource>
-                <resource name="other"><method type="patch">
-                    <service name="mantle.facility.ContactServices.update#FacilityContactOther"/></method></resource>
             </resource>
 
             <resource name="products"><id name="productId">
@@ -588,6 +598,12 @@ along with this software (see the LICENSE.md file). If not, see
             </resource>
             <!-- TODO content services -->
             <resource name="parties">
+                <method type="get"><service name="mantle.work.WorkEffortServices.find#WorkEffortParties"/></method>
+                <method type="post"><service name="mantle.work.WorkEffortServices.add#WorkEffortParty"/></method>
+                <id name="workEffortPartyId">
+                    <method type="patch"><service name="mantle.work.WorkEffortServices.update#WorkEffortParty"/></method>
+                    <method type="delete"><service name="mantle.work.WorkEffortServices.remove#WorkEffortParty"/></method>
+                </id>
                 <resource name="replace"><method type="post">
                     <service name="mantle.work.WorkEffortServices.replace#WorkEffortParty"/></method></resource>
             </resource>
@@ -662,6 +678,19 @@ along with this software (see the LICENSE.md file). If not, see
             <resource name="detailFile"><method type="post">
                 <service name="mantle.work.TimeServices.import#TimeDetailFile"/></method></resource>
         </resource>
+    </resource>
+
+    <!-- ========== Requests ========== -->
+    <resource name="requests" description="Requests - the parties of a request in their roles">
+        <id name="requestId">
+            <resource name="parties">
+                <method type="get"><service name="mantle.request.RequestServices.find#RequestParties"/></method>
+                <id name="requestPartyId">
+                    <method type="patch"><service name="mantle.request.RequestServices.update#RequestPartyPeriod"/></method>
+                    <method type="delete"><service name="mantle.request.RequestServices.end#RequestPartyPeriod"/></method>
+                </id>
+            </resource>
+        </id>
     </resource>
 
     <!-- ========== Orders ========== -->

@@ -1436,6 +1436,32 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/Classifications.js').remove(context)</script>
         </actions>
     </service>
+    <service verb="update" noun="ClassificationPeriod">
+        <description>Correct the dates of one of the party's classification periods, named by its ID. An empty thruDate given
+            opens its end again.</description>
+        <in-parameters>
+            <parameter name="partyId" required="true"/>
+            <parameter name="partyClassificationApplId" required="true"/>
+            <parameter name="fromDate" type="Timestamp"/>
+            <parameter name="thruDate" type="Timestamp"/>
+        </in-parameters>
+        <out-parameters><parameter name="partyClassificationApplId"/></out-parameters>
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/Classifications.js').correct(context)</script>
+        </actions>
+    </service>
+    <service verb="end" noun="ClassificationPeriod">
+        <description>End one of the party's classification periods now, named by its ID, or cancel it at its start when it
+            has not begun. One that has ended stays as it is.</description>
+        <in-parameters>
+            <parameter name="partyId" required="true"/>
+            <parameter name="partyClassificationApplId" required="true"/>
+        </in-parameters>
+        <out-parameters><parameter name="partyClassificationApplId"/></out-parameters>
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/Classifications.js').expire(context)</script>
+        </actions>
+    </service>
 
     <!-- ========================================= -->
     <!-- ========== PartyBadge Services ========== -->

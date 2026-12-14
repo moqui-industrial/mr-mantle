@@ -325,6 +325,50 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- One role period by its ID, for a caller no screen has checked (REST): the request must be one the user may see
+        (SearchScope.js hitHidden: never a confidential case) and, as a support case, may change (SupportCases.js checkChange).
+        update#RequestParty leaves both to its callers -->
+    <service verb="find" noun="RequestParties">
+        <description>The role periods of a request the user may see, ended and scheduled ones included, by party, role, start
+            or ID.</description>
+        <in-parameters>
+            <parameter name="requestId" required="true"/>
+            <parameter name="requestPartyId"/>
+            <parameter name="partyId"/>
+            <parameter name="roleTypeId"/>
+            <parameter name="fromDate" type="Timestamp"/>
+        </in-parameters>
+        <out-parameters><parameter name="partyList" type="List"/></out-parameters>
+        <actions>
+            <set field="partyList" from="ec.resource.script('component://mr-mantle/service/mantle/request/RequestPartyPeriods.js').list(context)"/>
+        </actions>
+    </service>
+    <service verb="update" noun="RequestPartyPeriod">
+        <description>Change a role period's end or its notifications. An empty end given removes a scheduled one.</description>
+        <in-parameters>
+            <parameter name="requestId" required="true"/>
+            <parameter name="requestPartyId" required="true"/>
+            <parameter name="thruDate" type="Timestamp"/>
+            <parameter name="receiveNotifications"/>
+        </in-parameters>
+        <out-parameters><parameter name="requestPartyId"/></out-parameters>
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/request/RequestPartyPeriods.js').change(context)</script>
+        </actions>
+    </service>
+    <service verb="end" noun="RequestPartyPeriod">
+        <description>End a role period now, or cancel it at its start when it has not begun. One that has ended stays as it
+            is.</description>
+        <in-parameters>
+            <parameter name="requestId" required="true"/>
+            <parameter name="requestPartyId" required="true"/>
+        </in-parameters>
+        <out-parameters><parameter name="requestPartyId"/></out-parameters>
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/request/RequestPartyPeriods.js').end(context)</script>
+        </actions>
+    </service>
+
     <service verb="replace" noun="RequestParty">
         <in-parameters>
             <parameter name="requestId" required="true"/>
