@@ -148,12 +148,49 @@ feature("an organization that changed parent takes the accounts of the parent it
         }
         const children = asOfDate => svc("LedgerServices.expand#ChildOrganizationList", {organizationPartyId: parents[0], asOfDate})
             .orgPartyIdList.join()
-        return {then: read(at(-10)), now: read(), never: read(at(-60)), children: [children(at(-10)), children()]}
+        return {then: read(at(-10)), now: read(), before: read(at(-60)), children: [children(at(-10)), children()]}
     },
     then(r) {
         r.then == "SPEC_PAM_OLD,SPEC_PAM_CHILD+SPEC_PAM_OLD,411000000,411000000,411000000"
         r.now == "SPEC_PAM_NEW,SPEC_PAM_CHILD+SPEC_PAM_NEW,412000000,412000000,412000000"
-        r.never == ",SPEC_PAM_CHILD,,,"
+        // before its first parent it had no settings: it reads those it has now
+        r.before == r.now
         r.children.join(" ") == "SPEC_PAM_OLD,SPEC_PAM_CHILD SPEC_PAM_OLD"
+    }
+})
+
+feature("a document dated before its organization's first rollup posts with the settings it has now, not silently nothing", {
+    when() {
+        const parent = "SPEC_PAM_PARENT", child = "SPEC_PAM_LATE"
+        for (const partyId of [child, parent]) {
+            make("mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization"})
+            make("mantle.party.Organization", {partyId, organizationName: partyId})
+            make("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+        }
+        svc("LedgerServices.init#PartyAccountingConfiguration", {
+            organizationPartyId: parent, sourcePartyId: "DefaultSettings", baseCurrencyUomId: "USD"
+        })
+        settle().call("create#mantle.party.PartyRelationship", {
+            fromPartyId: child, toPartyId: parent, fromRoleTypeId: "OrgInternal", toRoleTypeId: "OrgInternal",
+            relationshipTypeEnumId: "PrtOrgRollup", fromDate: at(-1)
+        })
+        const {invoiceId} = settle().call("create#mantle.account.invoice.Invoice", {
+            invoiceTypeEnumId: "InvoiceSales", fromPartyId: child, toPartyId: f.customer, statusId: "InvoiceInProcess",
+            currencyUomId: "USD", invoiceDate: at(-3)
+        })
+        settle().call("mantle.account.InvoiceServices.create#InvoiceItem", {
+            invoiceId, itemTypeEnumId: "ItemTimeEntry", quantity: 1, amount: 10
+        })
+        settle().call("update#mantle.account.invoice.Invoice", {invoiceId, statusId: "InvoiceFinalized"})
+        const {paymentId} = settle().call("mantle.account.PaymentServices.create#Payment", {
+            fromPartyId: f.customer, toPartyId: child, amount: 10, amountUomId: "USD", statusId: "PmntDelivered", effectiveDate: at(-3),
+            paymentTypeEnumId: "PtInvoicePayment", paymentInstrumentEnumId: "PiCompanyCheck"
+        })
+        const posted = key => ec.entity.find("mantle.ledger.transaction.AcctgTransAndEntry")
+            .condition({...key, organizationPartyId: child, isPosted: "Y"}).list().length
+        return {invoice: posted({invoiceId}), payment: posted({paymentId})}
+    },
+    then({invoice, payment}) {
+        invoice == 2 && payment == 2
     }
 })

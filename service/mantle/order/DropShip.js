@@ -630,8 +630,7 @@ function salesShipments(po, confirmed, lines, p) {
 // organization's error journal.
 function postDeliveryCost(po, shipmentId, confirmed, lines, shipDate) {
     const organizationPartyId = po.organizationPartyId
-    const preference = call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId, asOfDate: shipDate})
-        .partyAcctgPreference
+    const preference = call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId}).partyAcctgPreference
     if (!preference) return null
     const currencyUomId = po.order.currencyUomId
     const amounts = lines

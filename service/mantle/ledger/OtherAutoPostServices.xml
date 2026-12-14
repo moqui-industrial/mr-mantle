@@ -87,8 +87,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
             <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="context"
-                    in-map="{organizationPartyId:financialAccount.organizationPartyId,
-                        asOfDate:financialAccountTrans.transactionDate}"/>
+                    in-map="{organizationPartyId:financialAccount.organizationPartyId}"/>
 
             <!-- if no reason set to default based on trans type -->
             <if condition="!financialAccountTrans.reasonEnumId">

@@ -41,7 +41,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <set field="existing" from="posting.cash(paymentId, existingTransList)"/>
             <service-call name="mantle.ledger.PaymentAutoPostServices.get#PaymentPartyAcctgPreferences"
-                    in-map="{payment:payment, asOfDate:(capture.transactionDate || payment.effectiveDate)}" out-map="context"/>
+                    in-map="{payment:payment}" out-map="context"/>
 
             <if condition="existing.from"><set field="fromPartyAcctgPreference" from="null"/></if>
             <if condition="existing.to"><set field="toPartyAcctgPreference" from="null"/></if>
@@ -294,11 +294,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="get" noun="PaymentPartyAcctgPreferences">
-        <in-parameters>
-            <parameter name="payment" type="EntityValue" required="true"/>
-            <parameter name="asOfDate" type="Timestamp"><description>The day to read the organization's rollup on; defaults to
-                now. A posting passes its transaction's date.</description></parameter>
-        </in-parameters>
+        <in-parameters><parameter name="payment" type="EntityValue" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="fromPartyAcctgPreference" type="EntityValue"/>
             <parameter name="toPartyAcctgPreference" type="EntityValue"/>
@@ -311,12 +307,12 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="toBookId" from="bookLookup.movement(payment.paymentId, 'incoming')?.organizationPartyId"/>
             <if condition="fromBookId">
                 <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="fromPapOut"
-                        in-map="{organizationPartyId:fromBookId, asOfDate:asOfDate}"/>
+                        in-map="{organizationPartyId:fromBookId}"/>
                 <set field="fromPartyAcctgPreference" from="fromPapOut.partyAcctgPreference"/>
             </if>
             <if condition="toBookId">
                 <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="toPapOut"
-                        in-map="{organizationPartyId:toBookId, asOfDate:asOfDate}"/>
+                        in-map="{organizationPartyId:toBookId}"/>
                 <set field="toPartyAcctgPreference" from="toPapOut.partyAcctgPreference"/>
             </if>
         </actions>
@@ -584,8 +580,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="amountUomId" from="payment.amountUomId"/>
                 <!-- get from/toPartyAcctgPreference from payment if payment to invoice or payment to payment appl -->
                 <service-call name="mantle.ledger.PaymentAutoPostServices.get#PaymentPartyAcctgPreferences"
-                        in-map="{payment:payment,
-                            asOfDate:(paymentApplication.appliedDate || payment.effectiveDate)}" out-map="context"/>
+                        in-map="{payment:payment}" out-map="context"/>
                 <if condition="fromBookId"><set field="fromPartyId" from="fromBookId"/></if>
                 <if condition="toBookId"><set field="toPartyId" from="toBookId"/></if>
             </then><else>
@@ -594,7 +589,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="amountUomId" from="invoice.currencyUomId"/>
                 <!-- get from/toPartyAcctgPreference from invoice if invoice to invoice appl -->
                 <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoicePartyAcctgPreferences"
-                        in-map="{invoice:invoice, asOfDate:paymentApplication.appliedDate}" out-map="context"/>
+                        in-map="{invoice:invoice}" out-map="context"/>
                 <if condition="fromBookId"><set field="fromPartyId" from="fromBookId"/></if>
                 <if condition="toBookId"><set field="toPartyId" from="toBookId"/></if>
             </else></if>

@@ -28,7 +28,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="organizationPartyId" from="assetReceipt.organizationPartyId"/>
 
             <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="papOut"
-                    in-map="{organizationPartyId:organizationPartyId, asOfDate:assetReceipt.receivedDate}"/>
+                    in-map="{organizationPartyId:organizationPartyId}"/>
             <set field="partyAcctgPreference" from="papOut.partyAcctgPreference"/>
             <!-- if no preference we shouldn't post anything -->
             <if condition="!partyAcctgPreference">
@@ -246,7 +246,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="organizationPartyId" from="assetIssuance.organizationPartyId"/>
 
             <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="papOut"
-                    in-map="{organizationPartyId:organizationPartyId, asOfDate:assetIssuance.issuedDate}"/>
+                    in-map="{organizationPartyId:organizationPartyId}"/>
             <set field="partyAcctgPreference" from="papOut.partyAcctgPreference"/>
             <!-- if no preference we shouldn't post anything -->
             <if condition="!partyAcctgPreference">
@@ -644,7 +644,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="papOut"
-                    in-map="{organizationPartyId:organizationPartyId, asOfDate:transactionDate}"/>
+                    in-map="{organizationPartyId:organizationPartyId}"/>
             <set field="partyAcctgPreference" from="papOut.partyAcctgPreference"/>
             <!-- if no preference we shouldn't post anything -->
             <if condition="!partyAcctgPreference">
@@ -803,8 +803,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="transactionDate" from="String(Number(timePeriod.thruDate) - 1)"/></if>
 
             <service-call name="mantle.ledger.LedgerServices.expand#ChildOrganizationList" out-map="expandResult"
-                    in-map="{organizationPartyId:timePeriod.partyId, onlyWithNoAcctgPreference:true,
-                        asOfDate:transactionDate}"/>
+                    in-map="{organizationPartyId:timePeriod.partyId, onlyWithNoAcctgPreference:true}"/>
             <set field="orgPartyIdList" from="expandResult.orgPartyIdList"/>
             <if condition="!orgPartyIdList.includes(timePeriod.partyId)">
                 <script>orgPartyIdList.push(timePeriod.partyId)</script></if>
@@ -870,7 +869,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="amount" from="quantity.multiply(asset.acquireCost)"/>
 
             <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="papOut"
-                    in-map="{organizationPartyId:organizationPartyId, asOfDate:transactionDate}"/>
+                    in-map="{organizationPartyId:organizationPartyId}"/>
             <set field="partyAcctgPreference" from="papOut.partyAcctgPreference"/>
             <!-- if no preference we shouldn't post anything -->
             <if condition="!partyAcctgPreference">
@@ -1034,6 +1033,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="assetTypeGlAccount" type="Map"/>
         </out-parameters>
         <actions>
+            <!-- as of now for a date before the organization had accounting settings (find#PartyAcctgPreference) -->
+            <if condition="asOfDate">
+                <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="settingsOut"
+                        in-map="{organizationPartyId:organizationPartyId, asOfDate:asOfDate}"/>
+                <set field="asOfDate" from="settingsOut.rollupDate"/>
+            </if>
             <!-- try by assetId -->
             <if condition="assetId">
                 <entity-find entity-name="mantle.ledger.config.AssetTypeGlAccount" list="assetTypeGlAccountList" cache="true">

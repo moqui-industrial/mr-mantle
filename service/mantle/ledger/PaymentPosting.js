@@ -76,11 +76,11 @@ function applications(app, existing, from, to, paymentTrans, unapplied) {
     return found
 }
 // Partial forward posting can be completed. A partial reversal must first be repaired, so
-// the one surviving book cannot silently become the whole application. Which books post is read on the posting's date.
-function requirePair(found, from, to, asOfDate) {
+// the one surviving book cannot silently become the whole application.
+function requirePair(found, from, to) {
     for (const [key, organizationPartyId] of [["from", from], ["to", to]]) {
         if (!organizationPartyId || found[key]) continue
-        if (call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId, asOfDate}).partyAcctgPreference)
+        if (call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId}).partyAcctgPreference)
             denied("POSTING_INCOMPLETE", "Restore the missing book before reversing the shared posting")
     }
 }
@@ -88,7 +88,7 @@ function checkCashReversal(paymentId, originals) {
     for (const id of new Set(Array.from(originals, tx => tx.paymentGatewayResponseId))) {
         const captures = Array.from(originals).filter(tx => tx.paymentGatewayResponseId === id)
         requirePair(cash(paymentId, captures), movement(paymentId, "outgoing")?.organizationPartyId,
-            movement(paymentId, "incoming")?.organizationPartyId, captures[0].transactionDate)
+            movement(paymentId, "incoming")?.organizationPartyId)
     }
 }
 function checkReversal(app, originals) {
@@ -104,6 +104,6 @@ function checkReversal(app, originals) {
         from = scope.from
         to = scope.to
     }
-    requirePair(applications(app, originals, from, to), from, to, originals[0].transactionDate)
+    requirePair(applications(app, originals, from, to), from, to)
 }
 ;({movement, cash, result, unlink, applications, checkReversal, checkCashReversal})

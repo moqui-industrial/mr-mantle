@@ -46,7 +46,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!invoiceItemList?.length"><return message="Invoice ${invoiceId} has no items, not posting to GL"/></if>
 
             <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoicePartyAcctgPreferences"
-                    in-map="{invoice:invoice, asOfDate:invoice.invoiceDate}" out-map="context"/>
+                    in-map="{invoice:invoice}" out-map="context"/>
 
             <!-- if no preferences for from or to, we shouldn't post anything -->
             <if condition="!fromPartyAcctgPreference &amp;&amp; !toPartyAcctgPreference">
@@ -396,7 +396,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="invoiceItem.isAdjustment != 'Y'"><return error="true" message="Invoice Item with ID ${invoiceId}:${invoiceItemSeqId} is not an Adjustment item, cannot post separately to GL"/></if>
 
             <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoicePartyAcctgPreferences"
-                    in-map="{invoice:invoice, asOfDate:(invoiceItem.itemDate || invoice.invoiceDate)}" out-map="context"/>
+                    in-map="{invoice:invoice}" out-map="context"/>
 
             <!-- if no preferences for from or to, we shouldn't post anything -->
             <if condition="!fromPartyAcctgPreference &amp;&amp; !toPartyAcctgPreference">
@@ -570,11 +570,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="get" noun="InvoicePartyAcctgPreferences">
-        <in-parameters>
-            <parameter name="invoice" type="EntityValue" required="true"/>
-            <parameter name="asOfDate" type="Timestamp"><description>The day to read the organization's rollup on; defaults to
-                now. A posting passes its transaction's date.</description></parameter>
-        </in-parameters>
+        <in-parameters><parameter name="invoice" type="EntityValue" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="fromBookId"/><parameter name="toBookId"/>
             <parameter name="fromPartyAcctgPreference" type="EntityValue"/>
@@ -586,12 +582,12 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="toBookId" from="books.to"/>
             <if condition="fromBookId">
                 <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="fromPapOut"
-                        in-map="{organizationPartyId:fromBookId, asOfDate:asOfDate}"/>
+                        in-map="{organizationPartyId:fromBookId}"/>
                 <set field="fromPartyAcctgPreference" from="fromPapOut.partyAcctgPreference"/>
             </if>
             <if condition="toBookId">
                 <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="toPapOut"
-                        in-map="{organizationPartyId:toBookId, asOfDate:asOfDate}"/>
+                        in-map="{organizationPartyId:toBookId}"/>
                 <set field="toPartyAcctgPreference" from="toPapOut.partyAcctgPreference"/>
             </if>
         </actions>
