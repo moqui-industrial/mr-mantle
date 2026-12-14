@@ -350,7 +350,15 @@ feature("list scope combines dated counterparty roles classifications and a geog
         const id = list("Scoped list", {customerPartyId: "P5B_CUSTOMER", partyClassificationId: "P5B_CLASS", geoId: "P5B_GROUP"})
         rule(id, {productId: "P5B_SCOPE", baseType: "fixed", fixedPrice: 5, percentChange: 0, amountChange: 0})
         publish(id)
+        const successor = list("Next scoped list", {priceListId: id, fromDate: future})
+        publish(successor)
+        const scoped = {customerPartyId: "P5B_CUSTOMER", shipToCountryGeoId: "USA", validDate: future}
+        const version = priceListId => call(S + "find#ProductPriceRules", {priceListId, asOfDate: future}).priceList
         return {
+            prior: version(id),
+            next: version(successor),
+            futurePrice: resolve("P5B_SCOPE", {...scoped, priceListId: successor}),
+            expired: invoke(S + "get#ProductPrice", {...scoped, productId: "P5B_SCOPE", vendorPartyId: "ORG_ZIZI_SERVICES", priceListId: id}),
             match: resolve("P5B_SCOPE", {customerPartyId: "P5B_CUSTOMER", shipToCountryGeoId: "USA", priceListId: id}),
             wrong: invoke(S + "get#ProductPrice", {
                 productId: "P5B_SCOPE",
@@ -362,13 +370,19 @@ feature("list scope combines dated counterparty roles classifications and a geog
             roles: call(S + "find#ProductPriceRules", {priceListId: id}).priceList.parties
         }
     },
-    then({match, wrong, roles}) {
+    then({match, wrong, roles, prior, next, futurePrice, expired}) {
         match.price == 5
         wrong.error.includes("not effective")
         roles.length == 1
         roles[0].roleTypeId == "Customer"
         roles[0].partyId == "P5B_CUSTOMER"
-        roles[0].fromDate != null
+        roles[0].fromDate == null && roles[0].thruDate == null
+        !prior.effective && next.effective
+        prior.parties[0].partyId == "P5B_CUSTOMER"
+        next.parties.length == 1 && next.parties[0].partyId == "P5B_CUSTOMER"
+        next.parties[0].roleTypeId == "Customer"
+        futurePrice.price == 5
+        expired.error.includes("not effective")
     }
 })
 feature("a returning customer classification prices each quote at its own date", {

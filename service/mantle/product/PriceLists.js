@@ -126,12 +126,12 @@ function validateList(r) {
         throw new Error("Choose a party classification")
     return s
 }
-function parties(id, date) {
-    return rows(A, {priceListId: id}).filter(r => at(r, date))
+function parties(id) {
+    return rows(A, {priceListId: id})
 }
 function listInfo(r, date) {
     const result = map(r)
-    result.parties = parties(r.priceListId, date).map(map)
+    result.parties = parties(r.priceListId).map(map)
     result.effective = at(r, date) && r.state === "published"
     return result
 }
@@ -175,7 +175,7 @@ function findRules(p) {
     }
 }
 function storeRoles(id, p, list, s) {
-    audit(["partyId", "roleTypeId", "fromDate", "thruDate"], p.changeReason)
+    audit(["partyId", "roleTypeId"], p.changeReason)
     for (const [field, role] of [
         ["vendorPartyId", "Vendor"],
         ["customerPartyId", "Customer"]
@@ -197,8 +197,6 @@ function storeRoles(id, p, list, s) {
                 priceListId: id,
                 partyId: p[field],
                 roleTypeId: role,
-                fromDate: list.fromDate,
-                thruDate: list.thruDate,
                 changeReason: p.changeReason
             })
         }
@@ -242,7 +240,7 @@ function storeList(p) {
                 })
             )
         const prior = Object.fromEntries(
-            parties(source.priceListId, data.fromDate).map(r => [
+            parties(source.priceListId).map(r => [
                 r.roleTypeId === "Vendor" ? "vendorPartyId" : "customerPartyId",
                 r.partyId
             ])
@@ -391,8 +389,7 @@ function publication(p) {
             .sort(
                 (a, b) =>
                     String(a.partyId).localeCompare(String(b.partyId)) ||
-                    String(a.roleTypeId).localeCompare(String(b.roleTypeId)) ||
-                    ms(a.fromDate) - ms(b.fromDate)
+                    String(a.roleTypeId).localeCompare(String(b.roleTypeId))
             )
             .map(map)
     return {

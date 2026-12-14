@@ -490,7 +490,7 @@ function listEligible(list, c) {
     )
         return false
     return policy()
-        .parties(list.priceListId, c.validDate)
+        .parties(list.priceListId)
         .every(
             r =>
                 r.partyId ===

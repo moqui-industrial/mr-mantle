@@ -892,15 +892,20 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ProductPriceListParty" package="mantle.product">
+        <description>Each role belongs to the complete price list version. Change roles by creating a successor.</description>
         <field name="priceListId" type="id" is-pk="true"/>
         <field name="partyId" type="id" is-pk="true" enable-audit-log="true"/>
         <field name="roleTypeId" type="id" is-pk="true" enable-audit-log="true"/>
-        <field name="fromDate" type="date-time" is-pk="true" enable-audit-log="true"/>
-        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <relationship type="one" related="mantle.product.ProductPriceList"/>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.party.RoleType"/>
+        <index name="PRICE_LIST_ROLE" unique="true">
+            <index-field name="priceListId"/><index-field name="roleTypeId"/>
+        </index>
+        <index name="PRICE_LISTS_BY_PARTY">
+            <index-field name="partyId"/><index-field name="roleTypeId"/>
+        </index>
     </entity>
 
     <entity entity-name="ProductPriceRule" package="mantle.product">

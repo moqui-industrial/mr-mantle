@@ -22,6 +22,13 @@ period is cancelled at its start. The former key still selects a period when it 
 A party merge retains ended and scheduled links on the surviving party, except for guest claims that
 explicitly skip contact information. Resolve conflicting schedules and withdrawals before merging.
 
+## Price list parties
+
+The price list version supplies the dates of all its parties. There is no Java table. For existing MR data,
+check that each list has at most one party per role. Resolve independent changes in a role by creating
+successive list versions before copying the list, party and role triples. An earlier list retirement or
+successor can leave an obsolete end date on the old role. Use the list interval for pricing and reporting.
+
 ## Facility features
 
 Each room feature now has a `facilityFeatureId`. Give existing MR data one ID for each facility, feature
