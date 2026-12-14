@@ -6,10 +6,11 @@ const zones = ec.resource.script("component://mr-mantle/service/mantle/party/Tim
 const find = (entity, conditions = {}) => ec.entity.find(entity).condition(conditions).disableAuthz()
 const one = (entity, conditions) => find(entity, conditions).one()
 // The row of a whole primary key when it also has the values of match (its owner, parent, type), else null. Do not put them in
-// one's map: beside the whole key, one() leaves out a map's other fields, so the row of another owner is found.
+// one's map: beside the whole key, one() leaves out a map's other fields, so the row of another owner is found. A value that
+// is missing (null or undefined) matches no row, not one whose field is empty.
 const oneWith = (entity, key, match) => {
     const row = one(entity, key)
-    return row && Object.entries(match).every(([name, value]) => (row[name] ?? null) === (value ?? null)) ? row : null
+    return row && Object.entries(match).every(([name, value]) => value != null && row[name] === value) ? row : null
 }
 const rows = (entity, conditions) => Array.from(find(entity, conditions).list())
 const map = row => (row?.getMap ? row.getMap() : Object.assign({}, row || {}))

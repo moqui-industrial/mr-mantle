@@ -204,3 +204,26 @@ feature("posting keys are claimed globally before work and retain the durable po
         receipt.resultRecordId == record.resultRecordId && receipt.resultRecordEntityName == record.resultRecordEntityName
     }
 })
+
+feature("a row is found only with the owner asked for: another owner, or none given, finds nothing", {
+    when() {
+        const disabled = ec.artifactExecution.disableAuthz()
+        try {
+            lib.call("create#mantle.work.effort.WorkEffort", {workEffortId: "ELR_NO_OWNER", workEffortTypeEnumId: "WetTask"})
+        } finally {
+            if (!disabled) ec.artifactExecution.enableAuthz()
+        }
+        const found = match => !!lib.oneWith("mantle.work.effort.WorkEffort", {workEffortId: "ELR_NO_OWNER"}, match)
+        return {
+            its: found({workEffortTypeEnumId: "WetTask"}),
+            other: found({workEffortTypeEnumId: "WetProject"}),
+            // the row's own value is empty too, which is no match
+            missing: found({ownerPartyId: undefined}),
+            empty: found({ownerPartyId: null})
+        }
+    },
+    then({its, other, missing, empty}) {
+        its && !other
+        !missing && !empty
+    }
+})
