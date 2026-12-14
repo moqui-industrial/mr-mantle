@@ -777,6 +777,8 @@ function scope(p) {
 // and unapply#PaymentApplication.
 
 // Lock the internal organizations, then the invoices, then the payments, each in id order: the order settlement uses.
+const refuseOwnMoney = () => denied("TRANSFER_APPLICATION_REFUSED",
+    "Internal transfers and settlements between organizations cannot fund trade applications or refunds")
 function lockApplication(p) {
     const invoiceIds = [...new Set(Array.from(p.invoiceIds || []).filter(Boolean))].sort(),
         paymentIds = [...new Set(Array.from(p.paymentIds || []).filter(Boolean))].sort()
@@ -784,6 +786,8 @@ function lockApplication(p) {
         ...(invoiceIds.length ? Array.from(find(I).condition("invoiceId", "in", invoiceIds).list()) : []),
         ...(paymentIds.length ? Array.from(find(P).condition("paymentId", "in", paymentIds).list()) : [])
     ]
+    // it has nothing unapplied, which an application would otherwise take as nothing to do
+    if (documents.some(row => row.paymentId && row.paymentTypeEnumId === "PtOrgSettlement")) refuseOwnMoney()
     const parties = [...new Set(documents.flatMap(row => [row.fromPartyId, row.toPartyId]).filter(Boolean))]
     const orgs = parties.length
         ? Array.from(find("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).condition("partyId", "in", parties).list())
@@ -814,7 +818,7 @@ function checkApplication(p) {
     if (currency && !ec.l10n.roundCurrency(amount, currency).eq(amount))
         denied("APPLICATION_AMOUNT_PRECISION", "Application amount must use its currency's precision")
     if (payments.some(row => ["PtInternalTransfer", "PtOrgSettlement"].includes(row.paymentTypeEnumId)))
-        denied("TRANSFER_APPLICATION_REFUSED", "Internal transfers and settlements between organizations cannot fund trade applications or refunds")
+        refuseOwnMoney()
     // the hold guard: nothing is applied to a bill on hold
     for (const invoice of invoices) lib.requireNotHeld(invoice.invoiceId)
     // The book day: as reviewed, else the day the posting would take from its source, else the applied date's day in the

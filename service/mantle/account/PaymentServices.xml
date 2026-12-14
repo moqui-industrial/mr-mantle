@@ -215,7 +215,9 @@ along with this software (see the LICENSE.md file). If not, see
             <iterate list="paymentApplicationList" entry="paymentApplication">
                 <set field="appliedTotal" from="appliedTotal.add(paymentApplication.amountApplied != null ? paymentApplication.amountApplied : 0)"/></iterate>
 
-            <set field="unappliedTotal" from="paymentTotal.subtract(appliedTotal)"/>
+            <!-- a settlement between two organizations has nothing to apply (Accounting.eecas.xml PaymentUpdateTotals) -->
+            <set field="unappliedTotal" from="payment?.paymentTypeEnumId == 'PtOrgSettlement' ? toDecimal(0)
+                    : paymentTotal.subtract(appliedTotal)"/>
         </actions>
     </service>
     <service verb="update" noun="PaymentTotals">

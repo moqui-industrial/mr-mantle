@@ -37,7 +37,9 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="entityValue.amount" from="toDecimal(entityValue.amount ?? 0)"/>
             <set field="entityValue.appliedTotal" from="toDecimal(entityValue.appliedTotal ?? 0)"/>
-            <set field="entityValue.unappliedTotal" from="toDecimal(entityValue.amount).subtract(entityValue.appliedTotal)"/>
+            <!-- a settlement between two organizations pays what their books owe, so none of it is a credit to apply -->
+            <set field="entityValue.unappliedTotal" from="entityValue.paymentTypeEnumId == 'PtOrgSettlement' ? toDecimal(0)
+                    : toDecimal(entityValue.amount).subtract(entityValue.appliedTotal)"/>
         </actions>
     </eeca>
     <eeca id="PaymentApplicationUpdatePaymentTotals" entity="mantle.account.payment.PaymentApplication"

@@ -408,6 +408,12 @@ function reverse(p) {
         history(paymentId, organizationPartyId, "reverse", beforeStatusId, "PmntVoid", payment.paymentRefNum, reason)
     return {paymentId, alreadyReversed: false}
 }
+// Whether a settlement's own day refuses its reversal in either book, so the reversal needs another
+function dayClosed({paymentId, effectiveDate}) {
+    const guard = ec.resource.script("component://mr-mantle/service/mantle/ledger/PostingGuard.js")
+    return guard.cashFindings(paymentId, {at: effectiveDate}).length > 0 || books.forPayment(paymentId).some(({organizationPartyId}) =>
+        guard.fiscal(organizationPartyId, effectiveDate).findings.some(finding => finding.code === "PERIOD_CLOSED"))
+}
 // What a pair has due in a currency through a day, or why it cannot be settled, and its settlements, the latest first
 function settlements({organizationPartyId, otherOrganizationPartyId, currencyUomId, thruDate}) {
     authority(organizationPartyId, otherOrganizationPartyId)
@@ -432,20 +438,24 @@ function settlements({organizationPartyId, otherOrganizationPartyId, currencyUom
             .orderBy("-effectiveDate,-paymentId")
             .limit(100)
             .list()
-    ).map(row => ({
-        ...pick(row, [
-            "paymentId",
-            "fromPartyId",
-            "toPartyId",
-            "amount",
-            "amountUomId",
-            "effectiveDate",
-            "paymentRefNum",
-            "statusId",
-            "comments"
-        ]),
-        mayReverse: ["PmntDelivered", "PmntConfirmed"].includes(row.statusId) && !books.hasMatch(row.paymentId)
-    }))
+    ).map(row => {
+        const mayReverse = ["PmntDelivered", "PmntConfirmed"].includes(row.statusId) && !books.hasMatch(row.paymentId)
+        return {
+            mayReverse,
+            dayClosed: mayReverse && dayClosed(row),
+            ...pick(row, [
+                "paymentId",
+                "fromPartyId",
+                "toPartyId",
+                "amount",
+                "amountUomId",
+                "effectiveDate",
+                "paymentRefNum",
+                "statusId",
+                "comments"
+            ])
+        }
+    })
     return {due, settlementRows}
 }
 ;({balances, through, plan, create, post, reverse, settlements, authority, lockOrganizations})

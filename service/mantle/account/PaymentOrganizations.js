@@ -149,9 +149,11 @@ function syncBooks(p, old) {
             ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js").checkPayment(p)
     }
     const money = !old || changed(p, old, moneyKeys) || amountChanged(p, old)
-    if (!identity && !money && old.statusId === p.statusId) return
     const existing = forPayment(p.paymentId)
-    if (!identity && !money && (!p.overrideOrgPartyId || existing.length)) {
+    // books a load made with the rules off may not say how their money moves: any later update of the payment does
+    const filled = existing.some(row => row.legRole)
+    if (filled && !identity && !money && old.statusId === p.statusId) return
+    if (filled && !identity && !money && (!p.overrideOrgPartyId || existing.length)) {
         for (const row of existing) if (row.statusId !== p.statusId) write(row, {statusId: p.statusId})
         if (p.isGroupPayment === "Y") syncLegs(p, expected(p))
         return
@@ -245,9 +247,15 @@ function lock(paymentId) {
 function initialize(paymentId) {
     return ec.transaction.runUseOrBegin(null, "Initialize payment books", () => {
         const header = lock(paymentId)
-        if (!forPayment(paymentId).length) sync(header, null)
+        if (!forPayment(paymentId).some(row => row.legRole)) sync(header, null)
         return forPayment(paymentId)
     })
+}
+// The posting of a payment goes to the books its money moves in. None says so when the payment was loaded with the rules off.
+function requireBooks(payment) {
+    if (forPayment(payment.paymentId).some(row => row.legRole) || !expected(payment).length) return
+    denied("PAYMENT_BOOKS_INCOMPLETE", "The books of payment " + payment.paymentId +
+        " do not say which way its money moves. Save the payment again, then post it")
 }
 // Money stays with its recipient. The other seller only has a claim on the recipient's book.
 function addSeller(paymentId, organizationPartyId) {
@@ -373,6 +381,7 @@ function cancelFile(paymentLegId, paymentMethodFileId, outgoingStatusId, incomin
     addSeller,
     captureRows,
     openCaptures,
+    requireBooks,
     received,
     collectedElsewhere,
     pendingFile,

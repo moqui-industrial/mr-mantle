@@ -12,10 +12,6 @@ You should have received a copy of the CC0 Public Domain Dedication
 along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
-<!-- Recurring invoices (AC-09; design-accounting §4 RecurringInvoices, D24): invoice-only schedules (rent, retainers,
-    recurring supplier bills) that copy a template invoice's lines into a new draft each period, one draft per period
-    however often it is retried; the generate_RecurringInvoices job runs them. Order-based recurring billing stays on the
-    order and the create_RecurringOrders job. Logic in RecurringInvoices.js. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <!-- What internal organizations owe each other (the report is LedgerReportServices.run#OrganizationBalances) and the net
@@ -197,7 +193,8 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="due" type="Map"><description>fromOrganizationPartyId, toOrganizationPartyId and amount, or the
                 reasonCode (NOTHING_DUE, DUE_BOOKS_DIFFER) there is none to settle</description></parameter>
-            <parameter name="settlementRows" type="List"/>
+            <parameter name="settlementRows" type="List"><description>Each with mayReverse, and dayClosed when the day it posted
+                takes no more postings in one of the books, so its reversal needs another day</description></parameter>
         </out-parameters>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/OrganizationSettlements.js')

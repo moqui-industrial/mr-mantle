@@ -27,6 +27,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="capture" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/GroupPosting.js')
                 .resolve(payment, captureResponseId)"/>
             <if condition="capture.skip"><return/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js').requireBooks(payment)</script>
             <if condition="payment.paymentTypeEnumId == 'PtOrgSettlement'">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrganizationSettlements.js').post(payment)</script>
                 <return/>
@@ -272,6 +273,10 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
+            <!-- a settlement is in the books of two organizations, so whoever voids it, by any service, has authority in both -->
+            <if condition="payment?.paymentTypeEnumId == 'PtOrgSettlement' &amp;&amp; ec.user.userId">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrganizationSettlements.js')
+                    .authority(payment.fromPartyId, payment.toPartyId)</script></if>
             <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/PaymentPosting.js')"/>
             <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="acctgTransList">
                 <econdition field-name="paymentId"/>

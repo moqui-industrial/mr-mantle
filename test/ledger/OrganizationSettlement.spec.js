@@ -268,3 +268,93 @@ feature("a settlement needs payment authority in both organizations and two book
         differ.includes("DUE_BOOKS_DIFFER") && row.booksDiffer && !row.maySettle
     }
 })
+
+// Two more organizations, each with what the first owes the second
+function pair(prefix) {
+    const made = ["_C", "_D"].map(suffix => helper().fixtures(prefix + suffix))
+    for (const f of made) {
+        f.bankId = bank(f, "USD")
+        helper().lib.one("mantle.account.method.PaymentMethod", {paymentMethodId: f.bankId}).set("fromDate", new Date(0)).update()
+    }
+    return made
+}
+feature("a settlement is no customer's unapplied payment: no credit and no statement line", {
+    when() {
+        const {call, lib} = helper()
+        const [c, d] = pair("CRD")
+        const at = {organizationPartyId: d.org, customerPartyId: c.org}
+        const exposure = () => ec.resource.script("component://mr-mantle/service/mantle/account/Credit.js").exposure(d.org, c.org, "USD")
+        const before = exposure().exposure
+        owe(c, d, "30")
+        const {paymentId} = settle(request(c, d)).made
+        const {unappliedTotal} = lib.one(P, {paymentId})
+        const statement = call("mantle.account.InvoiceServices.get#ReceivableStatementInfo", {toPartyId: c.org, fromPartyId: d.org,
+            currencyUomId: "USD"})
+        return {unappliedTotal, totals: call(pay + "get#PaymentTotals", {paymentId}).unappliedTotal, before, exposure: exposure().exposure,
+            credits: Array.from(statement.receivableInfoList || []).flatMap(row => Array.from(row.unappliedPaymentList || [])).length}
+    },
+    then({unappliedTotal, totals, before, exposure, credits}) {
+        toDecimal(unappliedTotal).isZero() && toDecimal(totals).isZero()
+        toDecimal(exposure).eq(before)
+        credits === 0
+    }
+})
+feature("a settlement is voided by a user of both organizations alone, and after its month closed on another day", {
+    when() {
+        const {call, lib, rejected} = helper()
+        const [c, d] = pair("VOID")
+        const at = new Date(Number(c.timestamp) - 40 * DAY)
+        owe(c, d, "12", {at})
+        const {paymentId} = settle(request(c, d, {effectiveDate: at})).made
+        const status = () => lib.one(P, {paymentId}).statusId
+        const month = Array.from(call(ledger + "get#OrganizationFiscalTimePeriods", {organizationPartyId: d.org, filterDate: at}).timePeriodList)
+            .find(row => row.timePeriodTypeId === "FiscalMonth").timePeriodId
+        const guard = on => {
+            for (const f of [c, d])
+                call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: f.org, postingGuardEnabled: on})
+        }
+        guard("N")
+        login(c.users.treasury)
+        ec.artifactExecution.disableAuthz()
+        const alone = rejected("update#" + P, {paymentId, statusId: "PmntVoid", lastUpdatedStamp: lib.one(P, {paymentId}).lastUpdatedStamp})
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        const kept = status()
+        guard("Y")
+        const row = () => call(S + "find#OrganizationSettlements", {organizationPartyId: c.org, otherOrganizationPartyId: d.org, currencyUomId: "USD"})
+            .settlementRows[0]
+        const open = row().dayClosed
+        call("update#mantle.party.time.TimePeriod", {timePeriodId: month, isClosed: "Y"})
+        const closed = row().dayClosed
+        const refused = rejected(S + "reverse#OrganizationSettlement", {paymentId, reason: "Wrong bank"})
+        call(S + "reverse#OrganizationSettlement", {paymentId, reason: "Wrong bank", reversalDate: ec.user.nowTimestamp})
+        return {alone, kept, open, closed, refused, last: status()}
+    },
+    then({alone, kept, open, closed, refused, last}) {
+        alone.includes("ORGANIZATION_DENIED") && kept === "PmntDelivered"
+        !open && closed && refused.includes("PERIOD_CLOSED") && last === "PmntVoid"
+    }
+})
+feature("a delivered payment loaded without its movement is refused by its posting, and any later update completes its books", {
+    when() {
+        const {call, lib, rejected} = helper()
+        const paymentId = "DUE_LOADED", book = {paymentId, organizationPartyId: a.org, direction: "receivable"}
+        ec.entity.makeDataLoader().disableEntityEca(true).xmlText(`<entity-facade-xml type="test">
+            <mantle.account.payment.Payment paymentId="${paymentId}" paymentTypeEnumId="PtInvoicePayment" statusId="PmntDelivered"
+                    fromPartyId="${a.customer}" toPartyId="${a.org}" amount="9" amountUomId="USD" effectiveDate="${Number(a.timestamp)}"
+                    paymentInstrumentEnumId="PiCash"/>
+            <mantle.account.payment.PaymentOrganization paymentId="${paymentId}" organizationPartyId="${a.org}" direction="receivable"
+                    statusId="PmntDelivered"/></entity-facade-xml>`).load()
+        const post = "mantle.ledger.PaymentAutoPostServices.post#Payment"
+        const refused = rejected(post, {paymentId})
+        call("update#" + P, {paymentId, comments: "Checked", lastUpdatedStamp: lib.one(P, {paymentId}).lastUpdatedStamp})
+        const {legRole} = lib.one(P + "Organization", book)
+        call(post, {paymentId})
+        return {refused, legRole, legs: lib.rows(P + "Leg", {paymentId}).map(leg => leg.legRole + String(leg.amount)),
+            posted: lib.rows(T, {paymentId}).filter(tx => tx.isPosted === "Y").length}
+    },
+    then({refused, legRole, legs, posted}) {
+        refused.includes("PAYMENT_BOOKS_INCOMPLETE")
+        legRole === "incoming" && legs.join() === "incoming9" && posted === 1
+    }
+})
