@@ -365,7 +365,7 @@ function createInvitation(p) {
     if (!request || !one(PROFILE, {requestId})) return {created: false, reason: "NOT_A_CASE"}
     if (request.statusId !== "ReqCompleted") return {created: false, reason: "NOT_RESOLVED"}
     const parties = cases.partiesOf(requestId)
-    const organizationPartyId = cases.roleParty(parties, "OrgInternal")
+    const organizationPartyId = request.organizationPartyId
     const policy = organizationPartyId ? policyAt(organizationPartyId) : null
     if (!policy) return {created: false, reason: "NO_POLICY"}
     const types = listOf(policy.requestTypeEnumIds),

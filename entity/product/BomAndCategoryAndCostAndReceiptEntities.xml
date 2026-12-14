@@ -354,7 +354,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <entity entity-name="AssetReceipt" package="mantle.product.receipt" cache="never">
         <field name="assetReceiptId" type="id" is-pk="true"/>
-        <field name="assetId" type="id"/>
+        <field name="organizationPartyId" type="id" create-only="true" not-null="true" audit-identity="true"/>
+        <field name="assetId" type="id" create-only="true"/>
         <field name="productId" type="id"/>
         <field name="orderId" type="id"/>
         <field name="orderItemSeqId" type="id"/>
@@ -373,6 +374,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="quantityRejected" type="number-decimal"/>
         <field name="rejectionReasonEnumId" type="id"/>
         <field name="acctgTransResultEnumId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.product.asset.Asset" short-alias="asset"/>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
         <relationship type="one" related="mantle.order.OrderItem" short-alias="orderItem"/>
@@ -394,6 +397,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="AcctgTransResult" related="moqui.basic.Enumeration" short-alias="acctgTransResult">
             <key-map field-name="acctgTransResultEnumId"/></relationship>
 
+        <index name="AST_REC_ORG_DATE"><index-field name="organizationPartyId"/><index-field name="receivedDate"/></index>
         <index name="ASSET_REC_ORDID"><index-field name="orderId"/></index>
         <index name="ASSET_REC_SHPPRD"><index-field name="shipmentId"/><index-field name="productId"/></index>
 

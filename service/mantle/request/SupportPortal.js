@@ -656,7 +656,7 @@ function findCustomerCases(p) {
             const profile = one(PROFILE, {requestId: request.requestId})
             if (!profile) continue
             const parties = cases.partiesOf(request.requestId)
-            if (cases.roleParty(parties, "OrgInternal") !== organizationPartyId) continue
+            if (request.organizationPartyId !== organizationPartyId) continue
             // a public form's case waits for its address to confirm it (SEC-PSS-87, caseFor)
             if (request.senderVerified === "N") continue
             const customer = customerOf.get(request.requestId)
@@ -979,6 +979,7 @@ function contactCase(p, organizationPartyId, key, stage) {
         }
     const type = cases.typeOf(organizationPartyId, requestTypeEnumId)
     const userPartyId = ec.user.userAccount?.partyId || null
+    // The queue supplies the serving organization. The customer is outside it.
     const requestId = call("mantle.request.RequestServices.create#Request", {
         requestName: text(p.requestName).substring(0, 255),
         description: (
@@ -993,12 +994,6 @@ function contactCase(p, organizationPartyId, key, stage) {
         productStoreId,
         filedByPartyId: asked.via === "orderLink" ? null : userPartyId
     }).requestId
-    call("create#mantle.request.RequestParty", {
-        requestId,
-        partyId: organizationPartyId,
-        roleTypeId: "OrgInternal",
-        fromDate: now()
-    })
     if (orderId)
         call("create#mantle.request.RequestRecord", {
             requestId,

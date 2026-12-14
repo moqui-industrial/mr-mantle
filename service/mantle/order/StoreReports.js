@@ -19,6 +19,7 @@
 //   product lines less their discounts, as get#SalesOrderSummary's netSales) and, for a promotion or code with a total limit,
 //   the uses left of it (every placed use, whatever the period).
 // A read capped at its limit says so (truncated), never cut silently.
+const ownership = ec.resource.script("component://mr-mantle/service/mantle/product/StoreOwnership.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const stores = ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
 const operations = () => ec.resource.script("component://mr-mantle/service/mantle/order/StoreOperations.js")
@@ -107,8 +108,7 @@ function cartRecoverySummary(p) {
     const {s, storeIds} = scope
     if (!storeIds.length) return Object.assign(frame(scope), {rows: [], totals: [], truncated: false})
     const carts = Array.from(
-        find(CART)
-            .condition("productStoreId", "in", storeIds)
+        ownership.scoped(find(CART), storeIds)
             .condition("createdDate", ">=", new Date(scope.from))
             .condition("createdDate", "<", new Date(scope.thru))
             .orderBy("-createdDate")
@@ -125,7 +125,7 @@ function cartRecoverySummary(p) {
         ])
     )
     const live = new Set(
-        rowsIn(CHECKOUT, "orderId", orderIds, query => query.condition("statusId", "in", liveCheckoutStatuses)).map(
+        rowsIn(CHECKOUT, "orderId", orderIds, query => ownership.scoped(query, storeIds).condition("statusId", "in", liveCheckoutStatuses)).map(
             row => row.orderId
         )
     )

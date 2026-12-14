@@ -172,17 +172,11 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="CP" entity-name="mantle.request.support.CaseProfile"/>
         <member-entity entity-alias="REQ" entity-name="mantle.request.Request" join-from-alias="CP">
             <key-map field-name="requestId"/></member-entity>
-        <member-entity entity-alias="RQP" entity-name="mantle.request.RequestParty" join-from-alias="CP">
-            <key-map field-name="requestId"/></member-entity>
         <alias entity-alias="CP" name="requestId"/>
         <alias entity-alias="CP" name="closedDate"/>
         <alias entity-alias="REQ" name="statusId"/>
         <alias entity-alias="REQ" name="lastUpdatedStamp"/>
-        <alias entity-alias="RQP" name="requestPartyId"/>
-        <alias entity-alias="RQP" name="partyId"/>
-        <alias entity-alias="RQP" name="roleTypeId"/>
-        <alias entity-alias="RQP" name="fromDate"/>
-        <alias entity-alias="RQP" name="thruDate"/>
+        <alias entity-alias="REQ" name="organizationPartyId"/>
     </view-entity>
 
 <!-- Views for reading support cases with their service level clocks in one query (design-customer-service §7;

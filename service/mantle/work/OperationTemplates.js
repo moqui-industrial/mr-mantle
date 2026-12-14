@@ -41,7 +41,7 @@ function template(id, need = "read") {
     const row = id ? one(W, {workEffortId: id}) : null
     if (!row || row.purposeEnumId !== "WepRoutingTask" || row.parentWorkEffortId)
         throw new Error("Operation template is not available")
-    return {template: map(row), scope: policy().scope({organizationPartyId: row.ownerPartyId}, need)}
+    return {template: map(row), scope: policy().scope({organizationPartyId: row.organizationPartyId}, need)}
 }
 function instructions(id) {
     return rows(CONTENT, {workEffortId: id, contentTypeEnumId: INSTRUCTION})
@@ -105,7 +105,7 @@ function findTemplates(p) {
     const factory = ec.entity.conditionFactory
     // a find runs once: one for the count and one for the page
     const templates = () => {
-        let query = find(W, {ownerPartyId: scope.organizationPartyId, purposeEnumId: "WepRoutingTask"}).condition(
+        let query = find(W, {organizationPartyId: scope.organizationPartyId, purposeEnumId: "WepRoutingTask"}).condition(
             "parentWorkEffortId",
             "is-null",
             null
@@ -271,7 +271,7 @@ function storeInstruction(p) {
 function sources(ids, scope, targetId) {
     return ids.map(id => {
         const row = one(W, {workEffortId: id})
-        if (!row || row.purposeEnumId !== "WepRoutingTask" || row.ownerPartyId !== scope.organizationPartyId)
+        if (!row || row.purposeEnumId !== "WepRoutingTask" || row.organizationPartyId !== scope.organizationPartyId)
             throw new Error("Operation " + id + " is not available")
         if (!row.parentWorkEffortId && row.methodArchived === "Y")
             throw new Error("Operation template " + id + " is archived and blocks new use")

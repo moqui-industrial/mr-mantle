@@ -33,6 +33,7 @@
  *   revision). Sending never changes the order or signs staff in as the shopper.
  * Reads and writes below the checks are the authority's own (authorization disabled).
  */
+const ownership = ec.resource.script("component://mr-mantle/service/mantle/product/StoreOwnership.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, denied, call, ms, dateText, active, access} = lib
 const admin = () => ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
@@ -129,11 +130,11 @@ const recoveryEmail = productStoreId =>
 // The cart's order, its Shop access row (the latest active one), its checkouts and its product lines.
 function factsOf(order) {
     const access =
-        rows(A, {orderId: order.orderId}).sort((a, b) => (ms(b.lastActivityDate) ?? 0) - (ms(a.lastActivityDate) ?? 0))[0] || null
+        Array.from(ownership.scoped(find(A, {orderId: order.orderId}), [order.productStoreId]).list()).sort((a, b) => (ms(b.lastActivityDate) ?? 0) - (ms(a.lastActivityDate) ?? 0))[0] || null
     return {
         order,
         access,
-        checkouts: rows(CHECKOUT, {orderId: order.orderId}),
+        checkouts: Array.from(ownership.scoped(find(CHECKOUT, {orderId: order.orderId}), [order.productStoreId]).list()),
         lines: carts().productLines(order.orderId)
     }
 }
@@ -305,7 +306,7 @@ function runRecovery(p) {
         if (!pol.enabled || pol.sender !== "builtin" || !recoveryEmail(productStoreId)) continue
         out.stores++
         const candidates = Array.from(
-            find(A, {productStoreId})
+            ownership.scoped(find(A), [productStoreId])
                 .condition("customerPartyId", "is-not-null", null)
                 .condition("revokedDate", "is-null", null)
                 .condition("lastActivityDate", "less-equals", new Date(at - pol.delayMinutes * 60000))
@@ -350,7 +351,7 @@ function automationCarts(productStoreId, limit = limits.carts) {
     if (!store || !pol.enabled || pol.sender !== "automation") return []
     const found = []
     for (const row of Array.from(
-        find(A, {productStoreId})
+        ownership.scoped(find(A), [productStoreId])
             .condition("customerPartyId", "is-not-null", null)
             .condition("revokedDate", "is-null", null)
             .condition("lastActivityDate", "less-equals", new Date(at - pol.delayMinutes * 60000))

@@ -201,11 +201,16 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="orderPart" from="orderItem['mantle.order.OrderPart']"/>
             <set field="customerPartyId" from="orderPart.customerPartyId"/>
 
+            <!-- Renew the same organization's access only. A missing scope cannot authorize access. -->
+            <set field="subscriptionOrganizationId" from="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js')
+                    .owner('Subscription', {orderId, orderItemSeqId, resourceInstanceId, subscriberPartyId: customerPartyId})"/>
+            <if condition="!subscriptionOrganizationId"><return error="true" message="Subscription organization unavailable"/></if>
             <!-- determine fromDate (either last Subscription.thruDate if in future, or nowTimestamp -->
             <!-- a renewal of a particular subscription names its resourceInstanceId (Shop's contract, impl-shop P7) -->
             <entity-find entity-name="mantle.product.subscription.Subscription" list="existingSubscriptionList">
                 <econdition field-name="subscriptionResourceId" from="subscriptionResourceId"/>
                 <econdition field-name="subscriberPartyId" from="customerPartyId"/>
+                <econdition field-name="organizationPartyId" from="subscriptionOrganizationId"/>
                 <econdition field-name="resourceInstanceId" ignore-if-empty="true"/>
                 <order-by field-name="-thruDate"/>
             </entity-find>
@@ -332,6 +337,7 @@ along with this software (see the LICENSE.md file). If not, see
                 // thru date counts); one after a gap does not, so access is revoked through the gap.
                 const cf = ec.entity.conditionFactory
                 const later = ec.entity.find('mantle.product.subscription.Subscription')
+                    .condition('organizationPartyId', sub.organizationPartyId)
                     .condition('subscriptionResourceId', sub.subscriptionResourceId)
                     .condition('subscriberPartyId', sub.subscriberPartyId)
                     .condition('resourceInstanceId', sub.resourceInstanceId || null)

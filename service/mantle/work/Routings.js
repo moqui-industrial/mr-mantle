@@ -35,7 +35,7 @@ const names = ["workEffortName", "description"],
 function get(id, need = "read") {
     const r = one(W, {workEffortId: id})
     if (!r || r.purposeEnumId !== "WepRouting") throw new Error("Routing is not available")
-    return {routing: map(r), scope: policy().scope({organizationPartyId: r.ownerPartyId}, need)}
+    return {routing: map(r), scope: policy().scope({organizationPartyId: r.organizationPartyId}, need)}
 }
 function ops(id) {
     return rows(W, {parentWorkEffortId: id, purposeEnumId: "WepRoutingTask"})
@@ -70,7 +70,7 @@ function released(id, date, decision = decisionAt(id, date)) {
         operations = []
     for (const standard of forRouting(id, date, decision)) {
         const op = one(W, {workEffortId: standard.routingOperationWorkEffortId})
-        if (!op || op.ownerPartyId !== g.scope.organizationPartyId || op.parentWorkEffortId !== id)
+        if (!op || op.organizationPartyId !== g.scope.organizationPartyId || op.parentWorkEffortId !== id)
             throw new Error("Released operation is not available")
         const reference = refs.operations?.[op.workEffortId]
         if (!reference) throw new Error("Released operation audit evidence is unavailable")
@@ -172,7 +172,7 @@ function detail(p) {
 }
 function list(p) {
     const s = policy().scope(p)
-    let query = find(W, {ownerPartyId: s.organizationPartyId, purposeEnumId: "WepRouting"})
+    let query = find(W, {organizationPartyId: s.organizationPartyId, purposeEnumId: "WepRouting"})
     // Manufacturing's Routings list (P2): its text search, by id and name ignoring case
     const text = String(p.text || "").trim()
     if (text) {
@@ -255,7 +255,7 @@ function operation(p) {
     )
         throw new Error("Operation does not belong to this routing")
     lock(g, p.expectedRevision)
-    if (old && old.ownerPartyId !== g.scope.organizationPartyId) throw new Error("Operation is not in the method organization")
+    if (old && old.organizationPartyId !== g.scope.organizationPartyId) throw new Error("Operation is not in the method organization")
     const data = Object.assign(
         {
             estimatedSetupTime: 0,
@@ -304,7 +304,7 @@ function resource(p) {
     const g = get(op.parentWorkEffortId, "edit"),
         why = policy().reason(p)
     lock(g, p.expectedRevision)
-    if (op.ownerPartyId !== g.scope.organizationPartyId) throw new Error("Operation is not in the method organization")
+    if (op.organizationPartyId !== g.scope.organizationPartyId) throw new Error("Operation is not in the method organization")
     let entity, key, fields
     if (p.assetProductId) {
         policy().product(p.assetProductId, g.scope)
@@ -623,7 +623,7 @@ function access(p) {
             // an operation template (a routing task with no routing, OperationTemplates.js) by its own organization
             g =
                 row?.purposeEnumId === "WepRoutingTask" && !row.parentWorkEffortId
-                    ? {scope: policy().scope({organizationPartyId: row.ownerPartyId}, p.need || "read")}
+                    ? {scope: policy().scope({organizationPartyId: row.organizationPartyId}, p.need || "read")}
                     : get(row?.purposeEnumId === "WepRoutingTask" ? row.parentWorkEffortId : id, p.need || "read")
         return {
             recordVisible: true,

@@ -169,7 +169,10 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.other.budget.Budget" value-field="budget"/>
-            <set field="timePeriod" from="budget.timePeriod"/>
+            <set field="timePeriod" from="budget?.timePeriod"/>
+            <if condition="!budget?.organizationPartyId || budget.organizationPartyId !== timePeriod?.partyId">
+                <return error="true" message="BUDGET_UNAVAILABLE: Budget is not available"/>
+            </if>
 
             <if condition="timePeriod?.partyId">
                 <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="context"

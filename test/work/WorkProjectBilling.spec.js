@@ -70,8 +70,8 @@ const sheetOf = (timeEntryId) => one("mantle.work.time.TimeEntry", { timeEntryId
 
 feature("a project billed to a client, and its rates: the project's for everyone (one rate, then a new one from April 10), Joe's own, project management's", {
     when() {
-        call(`${PROJECT}.create#Project`, { workEffortId: "TBL", workEffortName: "Billing walk", visibilityEnumId: "WevWorkGroup" })
-        call("update#mantle.work.effort.WorkEffort", { workEffortId: "TBL", statusId: "WeInProgress", ownerPartyId: "ORG_ZIZI_SERVICES" })
+        call(`${PROJECT}.create#Project`, { workEffortId: "TBL", workEffortName: "Billing walk", ownerPartyId: "ORG_ZIZI_SERVICES", visibilityEnumId: "WevWorkGroup" })
+        call("update#mantle.work.effort.WorkEffort", { workEffortId: "TBL", statusId: "WeInProgress" })
         made.task = call("mantle.work.TaskServices.create#Task", { rootWorkEffortId: "TBL", workEffortName: "Ledger" }).workEffortId
         if (!one("mantle.party.Party", { partyId: CLIENT })) {
             call("create#mantle.party.Party", { partyId: CLIENT, partyTypeEnumId: "PtyOrganization" })
@@ -252,10 +252,9 @@ feature("a rate of no project may be an organization's: it bills that organizati
             call("create#mantle.work.effort.WorkEffort", { workEffortId: "TBL_OTHER", workEffortTypeEnumId: "WetProject", workEffortName: "Billing walk other",
                 ownerPartyId: CLIENT, statusId: "WeInProgress" })
         // a project the client holds and Ziziwork Services works as its Vendor: the vendor's rates apply
-        if (!one("mantle.work.effort.WorkEffort", { workEffortId: "TBL_VENDOR" })) {
-            call("create#mantle.work.effort.WorkEffort", { workEffortId: "TBL_VENDOR", workEffortTypeEnumId: "WetProject", workEffortName: "Billing walk vendor",
-                ownerPartyId: CLIENT, statusId: "WeInProgress" })
-            call("create#mantle.work.effort.WorkEffortParty", { workEffortId: "TBL_VENDOR", partyId: "ORG_ZIZI_SERVICES", roleTypeId: "Vendor", fromDate: at(1, 1, 0) })
+        if (!one("mantle.work.effort.WorkEffort", { workEffortId: "TBLV" })) {
+            call(`${PROJECT}.create#Project`, { workEffortId: "TBLV", workEffortName: "Billing walk vendor",
+                ownerPartyId: CLIENT, vendorPartyId: "ORG_ZIZI_SERVICES", statusId: "WeInProgress" })
         }
         const rate = (rateAmount, organizationPartyId) => call(`${RATE}.create#RateAmount`, { ratePurposeEnumId: "RaprClient", rateTypeEnumId: "TBL_RATE_ORG",
             timePeriodUomId: "TF_hr", rateCurrencyUomId: "USD", rateAmount, organizationPartyId, fromDate: at(1, 1, 0) }).rateAmountId
@@ -264,7 +263,7 @@ feature("a rate of no project may be an organization's: it bills that organizati
         made.rateClient = rate(90, CLIENT)
         const lookup = (workEffortId) => call(`${TIME}.find#RateAmount`, { ratePurposeEnumId: "RaprClient", rateTypeEnumId: "TBL_RATE_ORG",
             rateCurrencyUomId: "USD", workEffortId, partyId: "ORG_ZIZI_BD", fromDate: at(4, 13, 9) })
-        const out = { services: lookup("TBL"), other: lookup("TBL_OTHER"), vendor: lookup("TBL_VENDOR"),
+        const out = { services: lookup("TBL"), other: lookup("TBL_OTHER"), vendor: lookup("TBLV"),
             stored: one("mantle.humanres.rate.RateAmount", { rateAmountId: made.rateServices }) }
         call("update#mantle.humanres.rate.RateAmount", { rateAmountId: made.rateClient, thruDate: at(1, 2, 0) })
         out.sharedOnly = lookup("TBL_OTHER")
@@ -275,7 +274,7 @@ feature("a rate of no project may be an organization's: it bills that organizati
         vendor.rateAmountId == made.rateServices
         stored.organizationPartyId == "ORG_ZIZI_SERVICES"
         services.rateAmountId == made.rateServices
-        other.rateAmountId == made.rateClient
+        other.rateAmountId == made.rateShared // an external customer cannot supply an internal organization rate
         sharedOnly.rateAmountId == made.rateShared
     },
 })

@@ -100,7 +100,7 @@ function caseOf(requestId) {
     if (!request) unavailable()
     const parties = rows(PARTY, {requestId}).filter(row => lib.active(row))
     const roleOf = roleTypeId => parties.find(row => row.roleTypeId === roleTypeId)?.partyId || null
-    const organizationPartyId = roleOf("OrgInternal")
+    const organizationPartyId = request.organizationPartyId
     if (!organizationPartyId || !facilityScope.owns(facilityScope.requestScope(), organizationPartyId)) unavailable()
     return {
         request,

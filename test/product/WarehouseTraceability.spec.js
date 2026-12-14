@@ -570,3 +570,67 @@ feature("an asset's files are hosted by AssetContent", {
         info.contentEntity.keyField == "assetId"
     }
 })
+
+feature("a serialized transfer and its reversal stay on the issuing organization's ledger", {
+    when() {
+        ec.artifactExecution.disableAuthz()
+        const assetId = "TRC_TRANSFER"
+        asset(assetId, wh, {serialNumber: "TRC-TRANS", hasQuantity: "N"})
+        receipt("TRC_TRANS_R", assetId, 1, day(11))
+        issuance("TRC_TRANS_I", assetId, 1, day(12))
+        call("update#mantle.product.asset.Asset", {assetId, ownerPartyId: other, facilityId: otherWh})
+        const seller = as("trc.finance", () => call(T + "find#Movements", {assetId}).movementList)
+        const buyerCount = as("trc.outsider", () => call(T + "find#Movements", {assetId}).movementListCount)
+        const trace = as("trc.reader", () => call(T + "get#Traceability", {rootId: assetId}))
+        ec.artifactExecution.disableAuthz()
+        call("mantle.product.AssetServices.cancel#AssetIssuance", {assetIssuanceId: "TRC_TRANS_I", reserveAsset: false})
+        return {
+            seller, buyerCount, trace,
+            receiptOwner: one("mantle.product.receipt.AssetReceipt", {assetReceiptId: "TRC_TRANS_R"}).organizationPartyId,
+            issueOwner: one("mantle.product.issuance.AssetIssuance", {assetIssuanceId: "TRC_TRANS_I"}).organizationPartyId,
+            movements: Array.from(find("mantle.product.asset.AssetDetail", {assetId}).list())
+        }
+    },
+    then({seller, buyerCount, trace, receiptOwner, issueOwner, movements}) {
+        seller.length == 2
+        seller.every(row => row.organizationPartyId === org)
+        seller.every(row => !row.facilityId && !row.ownerPartyId && !row.acquireCost)
+        buyerCount == 0
+        trace.edgeList.some(row => row.eventId === "TRC_TRANS_I")
+        trace.nodeList.every(row => !row.facilityId)
+        receiptOwner == org
+        issueOwner == org
+        movements.length == 3
+        movements.every(row => row.organizationPartyId === org)
+    }
+})
+feature("external stock follows the facility and a physical count follows its header, never its counter", {
+    when() {
+        ec.artifactExecution.disableAuthz()
+        const assetId = "TRC_EXTERNAL", physicalInventoryId = "TRC_PI_OWN"
+        asset(assetId, wh, {ownerPartyId: "TRC_OUTSIDER"})
+        detail("TRC_EXT", assetId, 1, day(11))
+        const header = "mantle.product.asset.PhysicalInventory"
+        const line = header + "Count"
+        call("create#" + header, {physicalInventoryId, partyId: other, facilityId: wh})
+        const {physicalInventoryCountId} = call("create#" + line, {physicalInventoryId, facilityId: wh, productId})
+        return {
+            headerOwner: one(header, {physicalInventoryId}).organizationPartyId,
+            lineOwner: one(line, {physicalInventoryCountId}).organizationPartyId,
+            external: one("mantle.product.asset.AssetDetail", {assetDetailId: "TRC_EXT"}).organizationPartyId,
+            mismatch: attempt("create#" + line, {physicalInventoryId, facilityId: otherWh, productId}).error,
+            spoofed: attempt("create#mantle.product.issuance.AssetIssuance", {assetId, organizationPartyId: other}).error,
+            wrongCount: attempt("create#mantle.product.asset.AssetDetail", {assetId: "TRC_O", physicalInventoryId}).error,
+            unrelated: attempt("create#mantle.product.asset.AssetDetail", {assetId, assetReceiptId: "TRC_R1"}).error
+        }
+    },
+    then({headerOwner, lineOwner, external, mismatch, spoofed, wrongCount, unrelated}) {
+        headerOwner == org
+        lineOwner == org
+        external == org
+        mismatch.includes("OWNER_MISMATCH")
+        spoofed.includes("OWNER_MISMATCH")
+        wrongCount.includes("OWNER_MISMATCH")
+        unrelated.includes("OWNER_MISMATCH")
+    }
+})

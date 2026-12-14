@@ -1,5 +1,5 @@
 // Maintenance intake (IronStone Maintenance design §3 Requests, §1.4 Mail intake, §13.2 MaintenanceServices; MT-02, MT-10, MT-15;
-// impl-maintenance P4). A reported problem is a Request of type RqtMaintenance: its organization an OrgInternal RequestParty (as
+// impl-maintenance P4). A reported problem is a Request of type RqtMaintenance: its organization on the request (as
 // Manufacturing's maintenance request has it), its reporter the filer and Reporter, its one target, equipment (an Asset) or a
 // facility, a RequestRecord, and its work order by RequestWorkEffort once triaged. No record of its own.
 //
@@ -195,6 +195,7 @@ function priorityOf(value) {
 // The request itself (report and mail share it): RqtMaintenance, submitted, the organization as OrgInternal, the target.
 function makeRequest(fields) {
     const requestId = call("mantle.request.RequestServices.create#Request", {
+        organizationPartyId: fields.organizationPartyId,
         requestTypeEnumId: requestType,
         statusId: "ReqSubmitted",
         requestName: fields.summary.substring(0, 255),
@@ -206,12 +207,6 @@ function makeRequest(fields) {
         filedByPartyId: fields.reporterPartyId || null,
         emailContactMechId: fields.emailContactMechId || null
     }).requestId
-    call("create#" + REQUEST_PARTY, {
-        requestId,
-        partyId: fields.organizationPartyId,
-        roleTypeId: "OrgInternal",
-        fromDate: now()
-    })
     if (fields.teamPartyId)
         call("create#" + REQUEST_PARTY, {requestId, partyId: fields.teamPartyId, roleTypeId: "OrgTeam", fromDate: now()})
     recordTarget(requestId, fields.target)
@@ -349,12 +344,9 @@ function resolveReportScan(p) {
 }
 
 // ===== find#MaintenanceRequests =====
-// The organization of a request (its current OrgInternal party), or null.
+// The organization of a request (its organizationPartyId), or null.
 function requestOrganization(requestId) {
-    const row = Array.from(
-        find(REQUEST_PARTY, {requestId, roleTypeId: "OrgInternal"}).conditionDate("fromDate", "thruDate", now()).limit(1).list()
-    )[0]
-    return row?.partyId || null
+    return one(REQUEST, {requestId})?.organizationPartyId || null
 }
 // The managed work order a request is linked to (RequestWorkEffort to a root with a MaintenanceWorkOrder row), or null.
 function linkedOrder(requestId) {
@@ -442,8 +434,7 @@ function findRequests(p) {
     const reach = requestScope()
     let query = find(REQUEST_VIEW)
         .condition("requestTypeEnumId", requestType)
-        .condition("organizationRoleTypeId", "OrgInternal")
-        .conditionDate("organizationFromDate", "organizationThruDate", null)
+        .condition("organizationPartyId", "is-not-null", null)
     if (reach.triage) {
         const organizationPartyIds = reach.userScope.organizationPartyIds
         if (organizationPartyIds != null)

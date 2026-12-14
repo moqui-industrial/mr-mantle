@@ -27,6 +27,7 @@ along with this software (see the LICENSE.md file). If not, see
             change a BudgetRevision (approval is revision 0) whose BudgetRevisionImpact rows hold the amounts it set, so the
             budget reads as of any revision.</description>
         <field name="budgetId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
         <field name="budgetTypeEnumId" type="id"/>
         <field name="timePeriodId" type="id"/>
         <field name="subTimePeriodTypeId" type="id"/>
@@ -36,12 +37,15 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="comments" type="text-long"/>
         <field name="createdByUserId" type="id"><description>Who drafted the budget; another user approves it unless the
             organization allows self-approval.</description></field>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="BudgetType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="budgetTypeEnumId"/></relationship>
         <relationship type="one" related="mantle.party.time.TimePeriod" short-alias="timePeriod"/>
         <relationship type="one" title="Budget" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="one" title="Currency" related="moqui.basic.Uom" short-alias="currencyUom">
             <key-map field-name="currencyUomId"/></relationship>
+        <index name="BUDGET_ORG"><index-field name="organizationPartyId"/><index-field name="budgetId"/></index>
         <seed-data>
             <!-- Budget Type -->
             <moqui.basic.EnumerationType description="Budget Type" enumTypeId="BudgetType"/>
@@ -65,6 +69,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="BudgetItem" package="mantle.other.budget">
         <field name="budgetId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
         <field name="budgetItemSeqId" type="id" is-pk="true"/>
         <field name="budgetItemTypeEnumId" type="id"/>
         <field name="itemTypeEnumId" type="id"/>
@@ -76,6 +81,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="purpose" type="text-medium"/>
         <field name="justification" type="text-medium"/>
         <field name="subTimePeriodId" type="id"><description>A TimePeriod for the item within the TimePeriod for the entire budget</description></field>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.other.budget.Budget" short-alias="budget"/>
         <relationship type="one" title="BudgetItemType" related="moqui.basic.Enumeration" short-alias="budgetItemType">
             <key-map field-name="budgetItemTypeEnumId"/></relationship>
@@ -91,6 +98,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="many" related="mantle.other.budget.BudgetItemDetail" short-alias="details">
             <key-map field-name="budgetId"/><key-map field-name="budgetItemSeqId"/></relationship>
 
+        <index name="BUDGET_ITEM_ORG"><index-field name="organizationPartyId"/><index-field name="budgetId"/></index>
         <seed-data>
             <!-- Budget Item Type -->
             <moqui.basic.EnumerationType description="Budget Item Type" enumTypeId="BudgetItemType"/>
@@ -102,6 +110,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="BudgetItemDetail" package="mantle.other.budget" cache="never">
         <field name="budgetItemDetailId" type="id" is-pk="true"/>
         <field name="budgetId" type="id" not-null="true"/>
+        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
         <field name="budgetItemSeqId" type="id" not-null="true"/>
         <field name="facilityId" type="id"/>
         <field name="assetId" type="id"/>
@@ -109,25 +118,32 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="productId" type="id"/>
         <field name="quantity" type="number-decimal"/>
 
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" related="mantle.other.budget.Budget" short-alias="budget"/>
         <relationship type="one" related="mantle.other.budget.BudgetItem" short-alias="budgetItem"/>
         <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
         <relationship type="one" related="mantle.product.asset.Asset" short-alias="asset"/>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
+        <index name="BUDGET_ITEM_DETAIL_ORG"><index-field name="organizationPartyId"/><index-field name="budgetId"/></index>
     </entity>
 
     <entity entity-name="BudgetReview" package="mantle.other.budget">
         <field name="budgetReviewId" type="id" is-pk="true"/>
         <field name="budgetId" type="id"/>
+        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
         <field name="partyId" type="id"/>
         <field name="budgetReviewResultEnumId" type="id"/>
         <field name="reviewDate" type="date-time"/>
         <field name="isSelfApproved" type="text-indicator"><description>Y when the approver drafted the budget, which the
             organization's allowAccountingSelfApproval allows.</description></field>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.other.budget.Budget"/>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" title="BudgetReviewResult" related="moqui.basic.Enumeration">
             <key-map field-name="budgetReviewResultEnumId"/></relationship>
+        <index name="BUDGET_REVIEW_ORG"><index-field name="organizationPartyId"/><index-field name="budgetId"/></index>
         <seed-data>
             <!-- Budget Review Result -->
             <moqui.basic.EnumerationType description="Budget Review Result" enumTypeId="BudgetReviewResult"/>
@@ -137,34 +153,46 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="BudgetRevision" package="mantle.other.budget">
         <field name="budgetId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
         <field name="revisionSeqId" type="id" is-pk="true"/>
         <field name="dateRevised" type="date-time"/>
         <field name="description" type="text-medium"/>
         <field name="revisedByUserId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.other.budget.Budget"/>
+        <index name="BUDGET_REVISION_ORG"><index-field name="organizationPartyId"/><index-field name="budgetId"/></index>
     </entity>
 
     <entity entity-name="BudgetRevisionImpact" package="mantle.other.budget">
         <field name="budgetId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
         <field name="budgetItemSeqId" type="id" is-pk="true"/>
         <field name="revisionSeqId" type="id" is-pk="true"/>
         <field name="revisedAmount" type="currency-amount"/>
         <field name="addDeleteFlag" type="text-indicator"/>
         <field name="revisionReason" type="text-medium"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.other.budget.Budget"/>
         <relationship type="one" related="mantle.other.budget.BudgetItem">
             <key-map field-name="budgetId"/><key-map field-name="budgetItemSeqId"/></relationship>
         <relationship type="one" related="mantle.other.budget.BudgetRevision">
             <key-map field-name="budgetId"/><key-map field-name="revisionSeqId"/></relationship>
+        <index name="BUDGET_REVISION_IMPACT_ORG"><index-field name="organizationPartyId"/><index-field name="budgetId"/></index>
     </entity>
 
     <entity entity-name="BudgetParty" package="mantle.other.budget">
         <field name="budgetId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
         <field name="partyId" type="id" is-pk="true"/>
         <field name="roleTypeId" type="id" is-pk="true"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.other.budget.Budget"/>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.party.RoleType"/>
+        <index name="BUDGET_PARTY_ORG"><index-field name="organizationPartyId"/><index-field name="budgetId"/></index>
     </entity>
 
     <entity entity-name="BudgetScenario" package="mantle.other.budget">
@@ -176,13 +204,17 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="budgetScenarioApplicId" type="id" is-pk="true"/>
         <field name="budgetScenarioId" type="id" is-pk="true"/>
         <field name="budgetId" type="id"/>
+        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
         <field name="budgetItemSeqId" type="id"/>
         <field name="amountChange" type="currency-amount"/>
         <field name="percentageChange" type="number-decimal"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.other.budget.BudgetScenario"/>
         <relationship type="one" related="mantle.other.budget.Budget"/>
         <relationship type="one" related="mantle.other.budget.BudgetItem">
             <key-map field-name="budgetId"/><key-map field-name="budgetItemSeqId"/></relationship>
+        <index name="BUDGET_SCENARIO_APPLICATION_ORG"><index-field name="organizationPartyId"/><index-field name="budgetId"/></index>
     </entity>
 
     <entity entity-name="BudgetScenarioRule" package="mantle.other.budget">
@@ -346,15 +378,19 @@ along with this software (see the LICENSE.md file). If not, see
             or revised and never changed.</description>
         <field name="budgetContentId" type="id" is-pk="true"/>
         <field name="budgetId" type="id" not-null="true"/>
+        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
         <field name="revisionSeqId" type="id"/>
         <field name="contentTypeEnumId" type="id"/>
         <field name="contentLocation" type="text-medium"/>
         <field name="contentDate" type="date-time"/>
         <field name="userId" type="id"/>
         <field name="description" type="text-medium"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.other.budget.Budget"/>
         <relationship type="one" title="BudgetContentType" related="moqui.basic.Enumeration">
             <key-map field-name="contentTypeEnumId" related="enumId"/></relationship>
+        <index name="BUDGET_CONTENT_ORG"><index-field name="organizationPartyId"/><index-field name="budgetId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Budget Content Type" enumTypeId="BudgetContentType"/>
             <moqui.basic.Enumeration description="Approved budget" enumId="BctApprovedDocument"
@@ -491,6 +527,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="TaxStatement" package="mantle.other.tax">
         <field name="taxStatementId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
         <field name="timePeriodId" type="id"/>
         <field name="partyId" type="id"><description>The Party the statement is for</description></field>
         <field name="partyRelationshipId" type="id"><description>For employment relationships when a wage/tax statement</description></field>
@@ -506,11 +543,14 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="exportedDate" type="date-time" enable-audit-log="update"/>
         <field name="exportedByUserId" type="id"/>
         <field name="exportFormat" type="text-short"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.party.time.TimePeriod"/>
         <relationship type="one" related="mantle.humanres.employment.Employment"/>
         <relationship type="one" related="mantle.other.tax.TaxAuthority"/>
         <relationship type="one" related="moqui.screen.form.DbForm"/>
         <relationship type="one" related="moqui.screen.form.FormResponse"/>
+        <index name="TAX_STATEMENT_ORG"><index-field name="organizationPartyId"/><index-field name="taxStatementId"/></index>
         <seed-data>
             <moqui.basic.Enumeration description="Tax Statement" enumId="DbfpTaxStatement" enumTypeId="DbFormPurpose"/>
         </seed-data>

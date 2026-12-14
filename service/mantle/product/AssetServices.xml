@@ -108,12 +108,12 @@ along with this software (see the LICENSE.md file). If not, see
                         .selectField('shipmentId').list()).map(row => row.shipmentId))] : []
                 if (shipped.length) {
                     for (const issuance of ec.entity.find('mantle.product.issuance.AssetIssuance')
-                            .condition('shipmentId', 'in', shipped).condition('productId', productId).list()) {
+                            .condition('organizationPartyId', ownerPartyId).condition('shipmentId', 'in', shipped).condition('productId', productId).list()) {
                         const issued = toDecimal(issuance.quantity ?? 0).subtract(issuance.quantityCancelled ?? 0)
                         transitQuantity = transitQuantity.add(issued)
                     }
                     for (const receipt of ec.entity.find('mantle.product.receipt.AssetReceipt')
-                            .condition('shipmentId', 'in', shipped).condition('productId', productId).list())
+                            .condition('organizationPartyId', ownerPartyId).condition('shipmentId', 'in', shipped).condition('productId', productId).list())
                         transitQuantity = transitQuantity.subtract(receipt.quantityAccepted ?? 0)
                                 .subtract(receipt.quantityRejected ?? 0)
                     if (transitQuantity.compare(0) < 0) transitQuantity = toDecimal(0)
@@ -135,7 +135,7 @@ along with this software (see the LICENSE.md file). If not, see
                         .filter(item => openParts.has(item.orderId + ':' + item.orderPartSeqId)) : []
                 const accepted = new Map()
                 if (items.length) for (const receipt of ec.entity.find('mantle.product.receipt.AssetReceipt')
-                        .condition('orderId', 'in', items.map(item => item.orderId)).condition('productId', productId).list()) {
+                        .condition('organizationPartyId', ownerPartyId).condition('orderId', 'in', items.map(item => item.orderId)).condition('productId', productId).list()) {
                     const key = receipt.orderId + ':' + receipt.orderItemSeqId
                     accepted.set(key, toDecimal(accepted.get(key) ?? 0).add(receipt.quantityAccepted ?? 0))
                 }
@@ -2110,6 +2110,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="workEffortId" ignore-if-empty="true"/>
                 <econdition field-name="assetReservationId" from="assetReservation.assetReservationId"/>
                 <!-- these 3 shouldn't be necessary when constrained by assetReservationId but just in case -->
+                <econdition field-name="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockOwnership.js').movement(assetReservation)"/>
                 <econdition field-name="assetId" from="assetReservation.assetId"/>
                 <econdition field-name="orderId" from="assetReservation.orderId" ignore-if-empty="true"/>
                 <econdition field-name="orderItemSeqId" from="assetReservation.orderItemSeqId" ignore-if-empty="true"/>
@@ -2283,6 +2284,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <!-- see if there is another issuance we can add to -->
                         <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="existingIssuanceList">
                             <econdition field-name="shipmentId"/>
+                            <econdition field-name="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockOwnership.js').movement(asset)"/>
                             <econdition field-name="assetId" from="asset.assetId"/>
                             <econdition field-name="shipmentItemSourceId" from="baseMap.shipmentItemSourceId" ignore-if-empty="true"/>
                             <econdition field-name="orderId" from="baseMap.orderId" ignore-if-empty="true"/>
@@ -2316,6 +2318,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- see if there is another issuance we can add to -->
                     <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="existingIssuanceList">
                         <econdition field-name="shipmentId"/>
+                        <econdition field-name="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockOwnership.js').movement(lastAsset)"/>
                         <econdition field-name="assetId" from="lastAsset.assetId"/>
                         <econdition field-name="shipmentItemSourceId" from="baseMap.shipmentItemSourceId" ignore-if-empty="true"/>
                         <econdition field-name="orderId" from="baseMap.orderId" ignore-if-empty="true"/>
@@ -2454,6 +2457,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- look for existing AssetIssuance to add to (a production issue never adds to one) -->
             <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="existingIssuanceList">
                 <econdition field-name="assetId" from="issuanceFields ? '_NA_' : assetId"/>
+                <econdition field-name="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockOwnership.js').movement({assetId})"/>
                 <econdition field-name="workEffortId"/>
                 <econdition field-name="shipmentId" ignore-if-empty="true"/>
                 <econdition field-name="shipmentItemSourceId" ignore-if-empty="true"/>
@@ -2743,7 +2747,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="!prodOrderItemList.length">
                     <return error="true" message="In move issuance to new shipment no Order Item found on order ${newOrderId} for product ${issuance.productId}"/></if>
                 <service-call name="create#mantle.product.issuance.AssetIssuance"
-                        in-map="{assetId:issuance.assetId, quantity:issuance.quantity, orderId:newOrderId,
+                        in-map="{assetId:issuance.assetId, organizationPartyId:issuance.organizationPartyId, quantity:issuance.quantity, orderId:newOrderId,
                             orderItemSeqId:prodOrderItemList[0].orderItemSeqId, shipmentId:newShipmentId,
                             productId:issuance.productId, issuedDate:issuedDate, issuedByUserId:ec.user.userId}"/>
 

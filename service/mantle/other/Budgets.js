@@ -49,9 +49,13 @@ function budgetScope(budgetId, permission = null, lock = false) {
     let budget = budgetId && one(BUDGET, {budgetId})
     if (!budget) denied("BUDGET_UNAVAILABLE", "Budget is not available")
     const period = budget.timePeriodId && one("mantle.party.time.TimePeriod", {timePeriodId: budget.timePeriodId})
-    if (!period?.partyId) denied("BUDGET_UNAVAILABLE", "Budget " + budgetId + " has no organization period")
-    const organizationPartyId = wf.organization(period.partyId, permission, lock)
-    if (lock) budget = find(BUDGET, {budgetId}).forUpdate(true).one()
+    if (!budget.organizationPartyId || period?.partyId !== budget.organizationPartyId) denied("BUDGET_UNAVAILABLE", "Budget " + budgetId + " has no organization period")
+    const organizationPartyId = wf.organization(budget.organizationPartyId, permission, lock)
+    if (lock) {
+        budget = find(BUDGET, {budgetId}).forUpdate(true).one()
+        if (budget?.organizationPartyId !== organizationPartyId || budget.timePeriodId !== period.timePeriodId)
+            denied("BUDGET_UNAVAILABLE", "The budget changed. Reload before saving")
+    }
     return {budget, period, organizationPartyId, statusId: budget.statusId || "BudgetDraft"}
 }
 // create#Budget and the item writers: BUDGET_EDIT in the organization of the budget's period (or of the period given).
@@ -532,7 +536,7 @@ function budgetLine(organizationPartyId, glAccountId, bookDay) {
         .map(row => row.timePeriodId)
     if (!periodIds.length) return null
     const budgets = Array.from(
-        find(BUDGET, {statusId: "BudgetApproved"}).condition("timePeriodId", "in", periodIds).orderBy("budgetId").list()
+        find(BUDGET, {organizationPartyId, statusId: "BudgetApproved"}).condition("timePeriodId", "in", periodIds).orderBy("budgetId").list()
     )
     for (const budget of budgets) {
         // an approved budget's numbers are its latest revision's; one approved without a revision controls nothing. Only

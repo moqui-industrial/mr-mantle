@@ -56,6 +56,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- mantle.request -->
     <!-- ========================================================= -->
     <entity entity-name="Request" package="mantle.request" cache="never" sequence-bank-size="10">
+        <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="requestId" type="id" is-pk="true"/>
         <field name="requestTypeEnumId" type="id"/>
         <field name="requestCategoryId" type="id"/>
@@ -76,6 +77,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="filedByPartyId" type="id"/>
         <field name="visitId" type="id"/>
 
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="RequestType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="requestTypeEnumId"/></relationship>
         <relationship type="one" related="mantle.request.RequestCategory" short-alias="category"/>
@@ -115,6 +118,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="many" related="mantle.request.WikiPageRequest" short-alias="wikiPages">
             <key-map field-name="requestId"/></relationship>
 
+        <index name="REQUEST_ORG_STATUS"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
         <seed-data>
             <!-- Request Type -->
             <moqui.basic.EnumerationType description="Request Type" enumTypeId="RequestType"/>

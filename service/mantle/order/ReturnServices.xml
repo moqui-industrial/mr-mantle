@@ -56,12 +56,7 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <set field="returnChangeable" from="['ReturnCreated', 'ReturnRequested', 'ReturnApproved'].includes(statusId)"/>
 
-            <entity-find entity-name="mantle.party.PartyRole" list="vendorOrgInternalList">
-                <econdition field-name="partyId" from="returnHeader.vendorPartyId"/>
-                <econdition field-name="roleTypeId" value="OrgInternal"/></entity-find>
-            <!-- if isVendorOrgInternal is a return from customer, otherwise is a return to supplier -->
-            <set field="isVendorOrgInternal" from="vendorOrgInternalList.length &gt; 0"/>
-
+            <set field="isVendorOrgInternal" from="!!returnHeader.organizationPartyId &amp;&amp; returnHeader.organizationPartyId === returnHeader.vendorPartyId"/>
             <set field="orgPartyId" from="isVendorOrgInternal ? returnHeader.vendorPartyId : returnHeader.customerPartyId"/>
             <set field="shippingPartyId" from="isVendorOrgInternal ? returnHeader.customerPartyId : returnHeader.vendorPartyId"/>
             <!-- get postalAddressList, telecomNumberList; may only have dest or origin used for order, just get all -->
@@ -461,7 +456,7 @@ along with this software (see the LICENSE.md file). If not, see
                     never shipped returns nothing (SEC-BAP-93; the ceiling Customer Service's ReturnPolicies.js lineFacts uses) -->
                 <script><![CDATA[
                     const product = orderItem.productId ? ec.entity.find('mantle.product.Product').condition('productId', orderItem.productId).disableAuthz().one() : null
-                    const sale = !!ec.entity.find('mantle.party.PartyRole').condition({partyId: returnHeader.vendorPartyId, roleTypeId: 'OrgInternal'}).disableAuthz().one()
+                    const sale = !!returnHeader.organizationPartyId && returnHeader.organizationPartyId === returnHeader.vendorPartyId
                     shippedCeiling = null
                     if (sale && product && ['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly'].includes(product.productTypeEnumId)) {
                         shippedCeiling = toDecimal(0)
@@ -831,10 +826,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="responseDate" from="ec.user.nowTimestamp"/>
 
             <!-- make sure customer is not an internal org, ie this is a sales return and not a purchase return -->
-            <entity-find-one entity-name="mantle.party.PartyRole" value-field="customerOrgInternal">
-                <field-map field-name="partyId" from="returnHeader.customerPartyId"/>
-                <field-map field-name="roleTypeId" value="OrgInternal"/></entity-find-one>
-            <if condition="customerOrgInternal"><return message="Cannot process return responses for supplier purchase return"/></if>
+            <if condition="returnHeader.intercompany === 'Y' || returnHeader.organizationPartyId === returnHeader.customerPartyId"><return message="Cannot process return responses for supplier purchase return"/></if>
 
             <entity-find entity-name="mantle.order.return.ReturnItem" list="returnItemList" for-update="true">
                 <econdition field-name="returnId"/>
@@ -1364,7 +1356,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <return error="true" message="Tried to return more than is returnable; quantity billed ${returnable.invoiceQuantity}, already returned ${otherReturned}, tried to return ${returnQuantity}"/></if>
                 <script><![CDATA[
                     const product = returnItem.productId ? ec.entity.find('mantle.product.Product').condition('productId', returnItem.productId).disableAuthz().one() : null
-                    const sale = !!ec.entity.find('mantle.party.PartyRole').condition({partyId: returnHeader.vendorPartyId, roleTypeId: 'OrgInternal'}).disableAuthz().one()
+                    const sale = !!returnHeader.organizationPartyId && returnHeader.organizationPartyId === returnHeader.vendorPartyId
                     shippedCeiling = null
                     if (sale && product && ['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly'].includes(product.productTypeEnumId)) {
                         shippedCeiling = toDecimal(0)
@@ -1450,9 +1442,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- is this an outgoing Shipment (use ShpTpPurchaseReturn) or incoming (use ShpTpSalesReturn) order based on internal org? -->
             <!-- TODO: what to do if both are internal orgs? need a flag or something for which side we're dealing with... -->
-            <entity-find-one entity-name="mantle.party.PartyRole" value-field="customerOrgInternal">
-                <field-map field-name="partyId" from="returnHeader.customerPartyId"/>
-                <field-map field-name="roleTypeId" value="OrgInternal"/></entity-find-one>
+            <set field="customerOrgInternal" from="returnHeader.intercompany === 'Y' || returnHeader.organizationPartyId === returnHeader.customerPartyId"/>
             <set field="shipmentTypeEnumId" from="customerOrgInternal ? 'ShpTpPurchaseReturn' : 'ShpTpSalesReturn'"/>
 
             <if condition="customerOrgInternal"><then>
@@ -1719,12 +1709,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!returnId"><return/></if>
             <entity-find-one entity-name="mantle.order.return.ReturnHeader" value-field="returnHeader" disable-authz="true"/>
             <if condition="returnHeader == null"><return/></if>
-            <entity-find-one entity-name="mantle.party.PartyRole" value-field="customerInternal" disable-authz="true">
-                <field-map field-name="partyId" from="returnHeader.customerPartyId"/>
-                <field-map field-name="roleTypeId" value="OrgInternal"/>
-            </entity-find-one>
-            <set field="supplierReturn" from="customerInternal != null"/>
-            <set field="organizationPartyId" from="supplierReturn ? returnHeader.customerPartyId : returnHeader.vendorPartyId"/>
+            <set field="supplierReturn" from="returnHeader.intercompany === 'Y' || returnHeader.organizationPartyId === returnHeader.customerPartyId"/>
+            <set field="organizationPartyId" from="returnHeader.organizationPartyId || (returnHeader.intercompany === 'Y' ? returnHeader.customerPartyId : null)"/>
+            <if condition="!organizationPartyId"><return error="true" message="Return organization unavailable"/></if>
             <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="preferenceOut"
                     in-map="{organizationPartyId:organizationPartyId}"/>
             <set field="settlementRequired" from="preferenceOut.partyAcctgPreference?.returnSettlementRequired == 'Y'"/>

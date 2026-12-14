@@ -176,7 +176,7 @@ feature(
             plannerWork.workList[0].workEffortName == "Motor windings burnt"
             plannerWork.workList[0].canOpen == true
             rows("mantle.request.RequestWorkEffort", {requestId: state.requestId, workEffortId: state.work}).length == 1
-            rows("mantle.request.RequestParty", {requestId: state.requestId, partyId: org, roleTypeId: "OrgInternal"}).length == 1
+            one("mantle.request.Request", {requestId: state.requestId}).organizationPartyId == org
             tech == "PERMISSION_DENIED"
             approves == "PERMISSION_DENIED"
             sources == "PERMISSION_DENIED"

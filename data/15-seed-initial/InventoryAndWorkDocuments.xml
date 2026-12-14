@@ -313,6 +313,7 @@
         <fields fieldSeqId="23" fieldPath="requestCategoryId"/>
         <fields fieldSeqId="24" fieldPath="statusId"/>
         <fields fieldSeqId="25" fieldPath="requestResolutionEnumId"/>
+        <fields fieldSeqId="26" fieldPath="organizationPartyId"/>
 
         <fields fieldSeqId="31" fieldPath="rootWorkEffortId"/>
         <fields fieldSeqId="32" fieldPath="facilityId"/>

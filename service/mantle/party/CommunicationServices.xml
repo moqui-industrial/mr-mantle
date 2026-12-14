@@ -2040,7 +2040,7 @@ along with this software (see the LICENSE.md file). If not, see
                                 .selectField('requestId').selectField('filedByPartyId').selectField('rootWorkEffortId').selectField('senderVerified').list())
                         const inProject = rows.filter((row) => row.filedByPartyId !== me && projects.has(row.rootWorkEffortId)).map((row) => row.requestId)
                         const byParty = new Set(inProject.length && orgSide.size ? Array.from(ec.entity.find('mantle.request.RequestParty')
-                                .condition('requestId', 'in', inProject).condition('partyId', 'in', Array.from(orgSide))
+                                .condition('requestId', 'in', inProject).condition('partyId', 'in', Array.from(orgSide)).condition('roleTypeId', 'not-equals', 'OrgInternal')
                                 .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).selectField('requestId').list()).map((row) => row.requestId) : [])
                         // a support case with no project is never a client's here: customers read cases through the Support
                         // app (impl-customer-service P2, F68); a project's case stays its client's, in Projects (F-P2-3)
@@ -2144,8 +2144,7 @@ along with this software (see the LICENSE.md file). If not, see
               user may view (mantle.work.CalendarServices.check#CalendarAccess: view, edit or manage, not free/busy only),
               or it is visible to all users (visibilityEnumId WevAllUsers), as check#EventAccess has it.
             - A request: the user's party filed it (filedByPartyId), or the user's party or one of the user's
-              organizations (such as the customer organization) is a current RequestParty, or the organization of its
-              product store or the owner of its facility is one of the user's organizations, or (IronStone Projects,
+              organizations (such as the customer organization) is a current RequestParty, or it has no project and belongs to one of the user's organizations, or (IronStone Projects,
               design-projects.md §1.1) the user sees its project (rootWorkEffortId, by ProjectServices.get#VisibleProjectInfo),
               or it has no project and is of a type the Projects intake of one of the user's organizations triages (a
               ProjIntake setting of the organization; RequestServices.get#IntakeSettings triagedTypes).
@@ -2554,22 +2553,17 @@ along with this software (see the LICENSE.md file). If not, see
                             .condition({fromPartyId: s.userPartyId, toPartyId: restricted.responsibleTeamPartyId, relationshipTypeEnumId: 'PrtServiceTeam'})
                             .condition(current()).disableAuthz().count() > 0
                 if (s.partyIds.length && ec.entity.find('mantle.request.RequestParty').condition('requestId', request.requestId)
-                        .condition('partyId', 'in', s.partyIds).condition(current()).disableAuthz().count() > 0) return true
+                        .condition('roleTypeId', 'not-equals', 'OrgInternal').condition('partyId', 'in', s.partyIds).condition(current()).disableAuthz().count() > 0) return true
                 // IronStone Projects: a request of a project the user sees
                 if (request.rootWorkEffortId) {
                     const vis = ec.service.sync().name('mantle.work.ProjectServices.get#VisibleProjectInfo').call() || {}
-                    if (vis.allProjects || Array.from(vis.visibleProjectIds || []).includes(request.rootWorkEffortId)) return true
+                    return !!vis.allProjects || Array.from(vis.visibleProjectIds || []).includes(request.rootWorkEffortId)
                 }
                 if (s.orgIds.length === 0) return false
-                const store = request.productStoreId ? ec.entity.find('mantle.product.store.ProductStore')
-                        .condition('productStoreId', request.productStoreId).disableAuthz().one() : null
-                if (store?.organizationPartyId && s.orgIds.includes(store.organizationPartyId)) return true
-                const facility = request.facilityId ? ec.entity.find('mantle.facility.Facility')
-                        .condition('facilityId', request.facilityId).disableAuthz().one() : null
-                if (facility?.ownerPartyId && s.orgIds.includes(facility.ownerPartyId)) return true
+                if (request.organizationPartyId) return s.orgIds.includes(request.organizationPartyId)
                 // IronStone Projects: one with no project, of a type the user's organization triages in Projects (its ProjIntake setting);
                 // not one in a service queue (a case or a request held for review there is Customer Service's: P6)
-                if (request.rootWorkEffortId || !request.requestTypeEnumId) return false
+                if (!request.requestTypeEnumId) return false
                 if (request.requestCategoryId && ec.entity.find('mantle.request.support.ServiceQueue').condition('requestCategoryId', request.requestCategoryId)
                         .condition(ec.entity.conditionFactory.makeCondition('fromDate', 'is-not-null', null)).condition(current()).disableAuthz().count() > 0) return false
                 for (const orgId of ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPolicy.js').execute('organizationsWith', {settingTypeId: 'ProjIntake',

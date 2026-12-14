@@ -73,7 +73,7 @@ function requireAny(permissions) {
 function operationOf(ctx, userScope, workEffortId, lock = false) {
     const operation = blank(workEffortId) ? null : find(WORK, {workEffortId}).forUpdate(lock).one()
     const run = operation && operation.workEffortTypeEnumId === "WetTask" ? time.runOfOperation(ctx, operation) : null
-    if (!run || !facilityScope.owns(userScope, run.ownerPartyId))
+    if (!run || !facilityScope.owns(userScope, run.organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Operation " + (workEffortId || "") + " is not available")
     if (lock) {
         const locked = find(WORK, {workEffortId: run.workEffortId}).forUpdate(true).one()
@@ -417,7 +417,7 @@ function notifyChange(run, operation, change, changeText) {
             payables().execute("notify", {
                 topic: "ProductionScheduleChange",
                 permission: "PRODUCTION_SUPERVISE",
-                organizationPartyId: run.ownerPartyId,
+                organizationPartyId: run.organizationPartyId,
                 recordEntityName: WORK,
                 recordId: run.workEffortId,
                 message
@@ -431,7 +431,7 @@ function notifyOverride(run, operation, change, preview) {
         payables().execute("notify", {
             topic: "ProductionScheduleOverride",
             permission: "PRODUCTION_SUPERVISE",
-            organizationPartyId: run.ownerPartyId,
+            organizationPartyId: run.organizationPartyId,
             recordEntityName: CHANGE,
             recordId: change.scheduleChangeId,
             message: {
@@ -484,7 +484,7 @@ function writeChange(operation, run, target, kind, p, checked, overrideApplied, 
         scheduleRevision: revisionOf(operation) + 1
     })
     const fields = {
-        organizationPartyId: run.ownerPartyId,
+        organizationPartyId: run.organizationPartyId,
         workEffortId: operation.workEffortId,
         runWorkEffortId: run.workEffortId,
         changeKindEnumId: kind,
@@ -612,7 +612,7 @@ function request(p) {
     if (answer.refusals.length) denied(answer.refusals[0].code, answer.refusalText)
     if (!answer.conflicts.length) denied("NO_CONFLICT", "The move has no conflict: apply it")
     const change = call("create#" + CHANGE, {
-        organizationPartyId: run.ownerPartyId,
+        organizationPartyId: run.organizationPartyId,
         workEffortId: operation.workEffortId,
         runWorkEffortId: run.workEffortId,
         changeKindEnumId: "SckMove",

@@ -1244,8 +1244,7 @@ along with this software (see the LICENSE.md file). If not, see
             possible of: emplPositionClassId, workTypeEnumId, payGradeId (from Employment if there is one for the partyId).
 
             A rate of no project may be an organization's (organizationPartyId, SEC-BOS-101): it applies only to the time of
-            that organization, a current Vendor of the work effort's project (or of the work effort) or else its owner (never the
-            client, which employerPartyId names for the employment), and is preferred to a shared one (no organization) of the
+            the work effort's recorded organization (the project's on a task), and is preferred to a shared one (no organization) of the
             same kind (with or without the party). A labor costing rate (RaprCost) keeps its own organization rule (get#CostingRate).
         </description>
         <in-parameters>
@@ -1282,12 +1281,9 @@ along with this software (see the LICENSE.md file). If not, see
                     <field-map field-name="workEffortId" from="taskWorkEffort.rootWorkEffortId"/></entity-find-one>
             </if>
             <script><![CDATA[
-                // the organizations whose rates of no project apply: the project's current Vendor parties, else its owner (SEC-BOS-101)
+                // A later vendor assignment does not change the organization whose rates apply (SEC-BOS-101).
                 const projectWork = rootWorkEffort || taskWorkEffort
-                const vendors = projectWork ? Array.from(ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', projectWork.workEffortId)
-                        .condition('roleTypeId', 'Vendor').conditionDate('fromDate', 'thruDate', fromDate || ec.user.nowTimestamp)
-                        .selectField('partyId').list()).map((row) => row.partyId) : []
-                rateOrgIds = Array.from(new Set(vendors.length ? vendors : [projectWork?.ownerPartyId].filter(Boolean)))
+                rateOrgIds = [projectWork?.organizationPartyId].filter(Boolean)
             ]]></script>
             <set field="orgRatesApply" from="ratePurposeEnumId != 'RaprCost'"/>
 

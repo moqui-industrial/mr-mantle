@@ -156,6 +156,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="WorkEffort" package="mantle.work.effort" short-alias="workEfforts" cache="never" sequence-bank-size="10">
+        <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="universalId" type="text-medium"/>
         <field name="sourceReferenceId" type="text-short"/>
@@ -257,6 +258,8 @@ along with this software (see the LICENSE.md file). If not, see
 
         <!-- TODO replace this with something generic like a cron string: <field name="recurrenceInfoId" type="id"/> -->
 
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="Parent" related="mantle.work.effort.WorkEffort" short-alias="parent">
             <key-map field-name="parentWorkEffortId" related="workEffortId"/></relationship>
         <relationship type="one" title="Root" related="mantle.work.effort.WorkEffort" short-alias="root">
@@ -319,6 +322,7 @@ along with this software (see the LICENSE.md file). If not, see
 
         <index name="WORK_EFF_ST_WET" unique="false"><index-field name="statusId"/><index-field name="workEffortTypeEnumId"/></index>
 
+        <index name="WORK_ORG_STATUS"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
         <seed-data>
             <!-- Work Effort Type -->
             <moqui.basic.EnumerationType description="Work Effort Type" enumTypeId="WorkEffortType"/>

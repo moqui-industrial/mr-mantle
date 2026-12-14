@@ -309,7 +309,7 @@ feature("a mail to the RFQ address delivered twice makes one request in the team
             second,
             reader,
             request,
-            organization: roleOf("OrgInternal"),
+            organization: request.organizationPartyId,
             team: roleOf("SalesTeam"),
             customer: roleOf("Customer"),
             contact: roleOf("Contact"),
@@ -559,13 +559,13 @@ feature("a warranty claim's chargeable line becomes a quote without its diagnosi
                 const requestId = prefix + "_CLAIM_" + kind
                 make(REQUEST, {
                     requestId,
+                    organizationPartyId: orgA,
                     requestTypeEnumId: "RqtWarranty",
                     statusId: "ReqSubmitted",
                     requestName: "Counter display dead: water damage",
                     description: "Diagnosis: liquid ingress, not covered",
                     claimRevision: 1
                 })
-                make("mantle.request.RequestParty", {requestId, partyId: orgA, roleTypeId: "OrgInternal", fromDate: 0})
                 make("mantle.request.RequestParty", {requestId, partyId: ids.account, roleTypeId: "Customer", fromDate: 0})
                 make("mantle.request.RequestParty", {requestId, partyId: users.agent, roleTypeId: "Assignee", fromDate: 0})
                 make("mantle.request.RequestItem", {

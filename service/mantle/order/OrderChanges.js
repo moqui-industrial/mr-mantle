@@ -1,6 +1,6 @@
 // Order changes (CS-ORDER-CHANGE, CX-ORDER-CHANGE; design-customer-service §4 OrderChanges and OrderChangeDetail, D9, D7;
 // impl-customer-service §4, P10; OrderChangeServices.xml, entity/request/RequestAndRequirementAndSupportExtensions.xml). A proposal is the RqtOrderChange Request
-// of a sales order: its organization the order's seller (an OrgInternal RequestParty), its customer a Customer RequestParty,
+// of a sales order: its organization the order's seller, its customer a Customer RequestParty,
 // its lines RequestItems linked to the order's lines by RequestItemOrder. Its revision is the time of the last change to its
 // audit-logged key fields (the kind, the consent, the order revision it binds, the commercial fields, and each line's action,
 // product, quantity, unit, ship date, proposed price and status), so a decision made before a change no longer counts. A
@@ -681,6 +681,7 @@ function save(p) {
             "create#" + REQUEST,
             Object.assign(values, {
                 requestTypeEnumId: changeType,
+                organizationPartyId: so.organizationPartyId,
                 statusId: "ReqSubmitted",
                 requestName: enumText(kind) + " · order " + so.orderId,
                 requestDate: ec.user.nowTimestamp,
@@ -692,7 +693,6 @@ function save(p) {
             })
         ).requestId
         const since = ec.user.nowTimestamp
-        call("create#" + REQUEST_PARTY, {requestId, partyId: so.organizationPartyId, roleTypeId: "OrgInternal", fromDate: since})
         for (const customerPartyId of so.customerPartyIds)
             call("create#" + REQUEST_PARTY, {requestId, partyId: customerPartyId, roleTypeId: "Customer", fromDate: since})
     }
@@ -1414,7 +1414,7 @@ function findChanges(p) {
     if (!blank(p.orderChangeKindEnumId)) query = query.condition("orderChangeKindEnumId", p.orderChangeKindEnumId)
     if (p.kindGroup === "applied") query = query.condition("orderChangeKindEnumId", "in", appliedKinds)
     else if (p.kindGroup === "owner" || ownerKindsOnly) query = query.condition("orderChangeKindEnumId", "not-in", appliedKinds)
-    // the user's organizations' orders: their OrgInternal party, read in the query
+    // the user's organizations' orders: their organization, read in the query
     const orgIds = userScope.organizationPartyIds
     const partyFilter = (roleTypeId, partyIds) =>
         Array.from(
@@ -1427,8 +1427,8 @@ function findChanges(p) {
         ).map(row => row.requestId)
     let ids = null
     const narrow = list => (ids = ids == null ? list : ids.filter(id => list.includes(id)))
-    if (orgIds) narrow(partyFilter("OrgInternal", orgIds))
-    if (!blank(p.organizationPartyId)) narrow(partyFilter("OrgInternal", [p.organizationPartyId]))
+    if (orgIds) query = query.condition("organizationPartyId", "in", orgIds.length ? orgIds : ["_NA_"])
+    if (!blank(p.organizationPartyId)) query = query.condition("organizationPartyId", p.organizationPartyId)
     if (!blank(p.customerPartyId)) narrow(partyFilter("Customer", [p.customerPartyId]))
     if (!blank(p.approverUserId))
         narrow(

@@ -618,14 +618,14 @@ function afterVerify(inspection) {
         return payables().execute("notify", {
             topic: "ProductionQualityBlock",
             permission: "PRODUCTION_SUPERVISE",
-            organizationPartyId: run.ownerPartyId,
+            organizationPartyId: run.organizationPartyId,
             recordEntityName: WORK,
             recordId: run.workEffortId,
             message: {
                 workEffortId: run.workEffortId,
                 workEffortName: run.workEffortName || run.workEffortId,
                 qualityInspectionId: current.qualityInspectionId,
-                organizationPartyId: run.ownerPartyId,
+                organizationPartyId: run.organizationPartyId,
                 quantityRejected: text(current.quantityRejected),
                 decision: "rejected " + text(current.quantityRejected) + ": it holds " + holds
             }
@@ -649,7 +649,7 @@ function scrapToRun(userScope, inspection, asset, quantity, p) {
     const line = one(LINE, {productionRunLineId: receipt.productionOutputLineId})
     const reason = str(p.reason)
     const loss = call("create#" + LOSS, {
-        organizationPartyId: run.ownerPartyId,
+        organizationPartyId: run.organizationPartyId,
         workEffortId: run.workEffortId,
         operationWorkEffortId: inspection.operationWorkEffortId || receipt.operationWorkEffortId || null,
         productionRunLineId: line.productionRunLineId,

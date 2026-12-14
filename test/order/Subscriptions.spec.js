@@ -42,12 +42,16 @@ feature("a product with a subscription resource: approving an order starts a sub
                 fromDate, thruDate, availableTime: 7, availableTimeUomId: "TF_mon" })
         call("create#mantle.product.subscription.ProductSubscriptionResource", { productId, subscriptionResourceId: "SUBTEST1", fromDate: effectiveTime - 86400000,
                 thruDate: effectiveTime + 1000, availableTime: 3, availableTimeUomId: "TF_mon" })
+        // A legacy term without a known trading organization cannot delay a new vendor's access.
+        call("create#mantle.product.subscription.Subscription", {subscriptionResourceId: "SUBTEST1", subscriberPartyId: customerId,
+            fromDate: effectiveTime - 86400000, thruDate: sixMonthsAfter(effectiveTime)})
         first = approvedOrder(2)
         return { list: subscriptions() }
     },
     then({ list }) {
         list.length == 1
         list[0].orderId == first
+        list[0].organizationPartyId == vendorId
         list[0].subscriptionResourceId == "SUBTEST1"
         list[0].subscriptionTypeEnumId == "StProduct"
         // the subscription starts when the order is approved (the product resource's from date is when the product began

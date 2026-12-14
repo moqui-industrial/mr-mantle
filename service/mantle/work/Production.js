@@ -55,7 +55,8 @@ function runOf(userScope, workEffortId, lock = false) {
     if (
         !run ||
         run.purposeEnumId !== "WepProductionRun" ||
-        !facilityScope.owns(userScope, run.ownerPartyId) ||
+        run.organizationPartyId !== run.ownerPartyId ||
+        !facilityScope.owns(userScope, run.organizationPartyId) ||
         (facility && !facilityScope.owns(userScope, facility.ownerPartyId))
     )
         denied("RECORD_UNAVAILABLE", "Production run " + (workEffortId || "") + " is not available")

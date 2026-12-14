@@ -23,6 +23,7 @@
  *   line paid for (ShopSubscriptions.js revokeLine), never an independent grant.
  * Reads and writes are the authority's own (authorization disabled), after these checks.
  */
+const ownership = ec.resource.script("component://mr-mantle/service/mantle/product/StoreOwnership.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const externalAccess = () => ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js")
 const catalog = () => ec.resource.script("component://mr-mantle/service/mantle/product/ShopCatalog.js")
@@ -83,7 +84,10 @@ const firstLine = value =>
 
 // ===== which lines =====
 // The order's Shop checkout, when Shop placed it (the rules here act only on what Shop makes).
-const checkoutOf = orderId => (orderId ? one(C, {orderId, statusId: "ScoCompleted"}) : null)
+function checkoutOf(orderId) {
+    const row = orderId ? one(C, {orderId, statusId: "ScoCompleted"}) : null
+    return ownership.owned(row) ? row : null
+}
 const productLines = orderId =>
     rows("mantle.order.OrderItem", {orderId})
         .filter(item => item.productId && !item.parentItemSeqId && item.isPromo !== "Y" && item.itemTypeEnumId === "ItemProduct")
@@ -514,7 +518,7 @@ function grantsReached(reached) {
         ? rows(G, {orderId: reached.orderId})
         : rows(G, {recipientPartyId: reached.partyId, productStoreId: reached.shop.productStoreId})
     return found
-        .filter(row => row.productStoreId === reached.shop.productStoreId && row.recipientPartyId === reached.partyId)
+        .filter(row => ownership.matches(row, reached.shop.store) && row.recipientPartyId === reached.partyId)
         .sort((a, b) => (ms(b.createdDate) ?? 0) - (ms(a.createdDate) ?? 0))
 }
 // A file's public facts: its name, type and size (from the resource), never its location.
@@ -569,7 +573,7 @@ function grantOf(reached, downloadGrantId) {
     const row = text(downloadGrantId) ? one(G, {downloadGrantId: text(downloadGrantId)}) : null
     if (!row || !grantsReached(reached).some(grant => grant.downloadGrantId === row.downloadGrantId)) notAvailable()
     const fulfillment = row.fulfillmentId ? one(F, {fulfillmentId: row.fulfillmentId}) : null
-    if (!activeGrant(row) || !fulfillment || fulfillment.stepEnumId !== "SifCompleted") notAvailable()
+    if (!activeGrant(row) || !ownership.matches(fulfillment, reached.shop.store) || fulfillment.stepEnumId !== "SifCompleted") notAvailable()
     return row
 }
 // issue#Download (DownloadAction): a capability of ten minutes for one reached grant (SalesOrder, DownloadFile, the grant's

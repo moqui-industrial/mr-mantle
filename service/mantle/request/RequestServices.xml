@@ -36,11 +36,12 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- an internal stock request (impl-warehouse P15 WH-REQUEST): with the operation policy's inventoryRequestCheck
                 it names the facility the stock is for, one of the user's organizations' (FACILITY_REQUIRED,
-                RECORD_UNAVAILABLE), and that organization is its OrgInternal party; without it nothing changes -->
+                RECORD_UNAVAILABLE), and that organization is recorded on the request; without it nothing changes -->
             <!-- IronStone People P21: a confidential case is filed through create#PeopleCase alone, never as a request of another
                 path (CASE_TYPE_RESERVED) -->
             <if condition="requestTypeEnumId == 'RqtHrCase'"><return error="true"
                     message="CASE_TYPE_RESERVED: A confidential case is filed in People's Grievances"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js').checkRequestOwner(organizationPartyId)</script>
             <set field="createOperation" from="operationKey ? ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                     .operation(context, 'RequestCreate', null, {requestTypeEnumId:requestTypeEnumId, requestName:requestName, customerPartyId:customerPartyId}) : null"/>
             <if condition="createOperation?.old"><set field="requestId" from="createOperation.old.resultId"/>
@@ -51,10 +52,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="inventoryRequest" from="ec.resource.script(inventoryRequests).validate(context)"/>
             </if>
             <set field="visitId" from="ec.user.visitId"/>
+            <if condition="inventoryRequest?.checked"><set field="organizationPartyId" from="inventoryRequest.organizationPartyId"/></if>
             <service-call name="create#mantle.request.Request" out-map="context" in-map="context"/>
-            <if condition="inventoryRequest?.checked"><service-call name="create#mantle.request.RequestParty"
-                    in-map="{requestId:requestId, partyId:inventoryRequest.organizationPartyId, roleTypeId:'OrgInternal',
-                        fromDate:ec.user.nowTimestamp}"/></if>
             <if condition="filedByPartyId"><service-call name="create#mantle.request.RequestParty"
                     in-map="{requestId:requestId, partyId:filedByPartyId, roleTypeId:'Reporter', fromDate:ec.user.nowTimestamp}"/></if>
             <if condition="assignToPartyId"><service-call name="create#mantle.request.RequestParty"
@@ -153,7 +152,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="update" noun="Request">
         <in-parameters>
-            <auto-parameters include="nonpk"/>
+            <auto-parameters include="nonpk"><exclude field-name="organizationPartyId"/></auto-parameters>
             <parameter name="requestId" required="true"/>
             <parameter name="assignToPartyId"/>
             <parameter name="customerPartyId"/>
@@ -1575,6 +1574,7 @@ along with this software (see the LICENSE.md file). If not, see
                         .condition(ec.entity.conditionFactory.makeCondition('fromDate', 'is-not-null', null)).conditionDate('fromDate', 'thruDate', ec.user.nowTimestamp).count() > 0)) {
                     // a request in a service queue (a case, or one held for review: Customer Service P6) is the queue's, never Projects' triage
                     for (const orgId of ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPolicy.js').execute('organizationsWith', {settingTypeId: 'ProjIntake'}).organizationPartyIdList) {
+                        if (request.organizationPartyId && request.organizationPartyId !== orgId) continue
                         const settings = ec.service.sync().name('mantle.request.RequestServices.get#IntakeSettings').parameters({organizationPartyId: orgId}).call()?.settings || {}
                         if (settings.triagePartyId && Array.from(settings.triagedTypes || []).includes(request.requestTypeEnumId)) partyIds.add(settings.triagePartyId)
                     }
@@ -1668,8 +1668,8 @@ along with this software (see the LICENSE.md file). If not, see
             Closed; a Cancelled one counts as neither, and at least one must be done) it moves to Completed with the resolution
             Fixed for a bug, else Completed. The followers of the request and its Reporter's and Assignee's users are told on the
             topic RequestUpdate. Run by the WorkEffort status rule of entity/Work.eecas.xml for the item whose status changed;
-            each request on its own, a failure logged. A purchase request (RqtPurchase with its organization as an OrgInternal
-            RequestParty, as Purchasing's are), purchase RFQ (RqtPurchaseRfq), customer RFQ (RqtQuote, IronStone Sales P8) or stock
+            each request on its own, a failure logged. A purchase request (RqtPurchase with an organization),
+            purchase RFQ (RqtPurchaseRfq), customer RFQ (RqtQuote, IronStone Sales P8) or stock
             request (RqtInventory) is left alone: its
             progress is its sourcing or movements (CX-REQUEST, R-XC-40); a Purchase-type request of Commons or Projects with no
             organization follows its work as before. A support case (one with a CaseProfile, impl-customer-service P2), a
@@ -1698,10 +1698,7 @@ along with this software (see the LICENSE.md file). If not, see
                         if (request.requestTypeEnumId === 'RqtQuote') continue
                         // a confidential case (IronStone People P21, F20) is decided by its handlers alone, never by its work
                         if (request.requestTypeEnumId === 'RqtHrCase') continue
-                        // a purchase request is Purchasing's when it names its organization (an OrgInternal RequestParty);
-                        // a Commons or Projects request of the Purchase type, with none, follows its work as before
-                        if (request.requestTypeEnumId === 'RqtPurchase' && ec.entity.find('mantle.request.RequestParty')
-                                .condition({requestId: request.requestId, roleTypeId: 'OrgInternal'}).count() > 0) continue
+                        if (request.requestTypeEnumId === 'RqtPurchase' && request.organizationPartyId) continue
                         // a support case (impl-customer-service P2, F48, design CaseDetail): its work never resolves it, a
                         // project's case among them; a linked item done or cancelled tells only the case's assignee
                         if (ec.entity.find('mantle.request.support.CaseProfile').condition('requestId', request.requestId).count() > 0) {

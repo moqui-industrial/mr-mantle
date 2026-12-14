@@ -550,6 +550,7 @@ function split(p) {
         }
     }
     const requestId = call(R + "create#Request", {
+        organizationPartyId,
         requestName: name.substring(0, 255),
         description: p.description || null,
         requestTypeEnumId,
@@ -561,12 +562,6 @@ function split(p) {
         customerPartyId: source.customerPartyId
     }).requestId
     setReporter(requestId, cases.roleParty(source.parties, "Reporter"))
-    call("create#mantle.request.RequestParty", {
-        requestId,
-        partyId: organizationPartyId,
-        roleTypeId: "OrgInternal",
-        fromDate: now()
-    })
     const made = cases.ensureCase({
         requestId,
         communicationEventId: start.communicationEventId,
@@ -633,7 +628,7 @@ function split(p) {
 function makeFollowUp(requestId, o = {}) {
     const request = one(REQUEST, {requestId})
     const parties = cases.partiesOf(requestId)
-    const organizationPartyId = cases.roleParty(parties, "OrgInternal")
+    const organizationPartyId = request.organizationPartyId
     const customerPartyId = cases.roleParty(parties, "Customer")
     let requestCategoryId = request.requestCategoryId
     let queue = cases.queueOf(requestCategoryId)
@@ -648,6 +643,7 @@ function makeFollowUp(requestId, o = {}) {
         !offered.length || offered.includes(request.requestTypeEnumId) ? request.requestTypeEnumId : offered[0]
     const name = text(o.requestName) || L("Follow-up") + ": " + (request.requestName || requestId)
     const newId = call(R + "create#Request", {
+        organizationPartyId,
         requestName: name.substring(0, 255),
         description: o.description || null,
         requestTypeEnumId,
@@ -664,13 +660,6 @@ function makeFollowUp(requestId, o = {}) {
     const reporterPartyId =
         sender && sender !== customerPartyId && customerSide(sender, parties) ? sender : cases.roleParty(parties, "Reporter")
     if (reporterPartyId !== customerPartyId) setReporter(newId, reporterPartyId)
-    if (!cases.partiesOf(newId).some(row => row.roleTypeId === "OrgInternal"))
-        call("create#mantle.request.RequestParty", {
-            requestId: newId,
-            partyId: organizationPartyId,
-            roleTypeId: "OrgInternal",
-            fromDate: now()
-        })
     const made = cases.ensureCase({
         requestId: newId,
         emailMessageId: o.emailMessageId || null,
@@ -771,7 +760,7 @@ function replyArrived(requestId, communicationEventId) {
             linkMessage(kept, communicationEventId)
             return {action: "redirect", requestId: kept}
         }
-        const state = finishState(request, profile, cases.roleParty(parties, "OrgInternal"))
+        const state = finishState(request, profile, request.organizationPartyId)
         if (!state.resolved && !state.cancelled) return {}
         const atMs = receiptOf(event) ?? nowMs()
         if (atMs < state.finishedMs) return {}
@@ -819,7 +808,7 @@ function mailTarget(requestId, sender, automatic) {
     if (!request || automatic || !sender?.partyId) return {action: "join", requestId}
     const parties = cases.partiesOf(requestId)
     if (!customerSide(sender.partyId, parties)) return {action: "join", requestId}
-    const state = finishState(request, profile, cases.roleParty(parties, "OrgInternal"))
+    const state = finishState(request, profile, request.organizationPartyId)
     if ((!state.resolved && !state.cancelled) || state.reopenable(nowMs())) return {action: "join", requestId}
     const open = openFollowUp(requestId)
     if (open) return {action: "join", requestId: open, followUpOf: requestId}
@@ -846,9 +835,8 @@ function closeResolved(p) {
     for (const policy of policies) {
         if (scanned >= limit) break
         const days = Number(policy.autoCloseDays)
-        let query = find(CASE_ORG, {partyId: policy.organizationPartyId, roleTypeId: "OrgInternal", statusId: "ReqCompleted"})
+        let query = find(CASE_ORG, {organizationPartyId: policy.organizationPartyId, statusId: "ReqCompleted"})
             .condition("closedDate", "is-null", null)
-            .conditionDate("fromDate", "thruDate", null)
             .condition("lastUpdatedStamp", "less", stamp(at - days * dayMs))
         if (scope.length) query = query.condition("requestId", "in", scope)
         const ids = Array.from(

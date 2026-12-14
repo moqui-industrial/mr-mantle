@@ -406,7 +406,7 @@ function senderOf(address, organizationPartyId) {
 // referenced message was from or to (To, Cc), the request's customer, reporter or a contact of its customer, or staff of the
 // queue's organization. A Message-ID is no secret (every recipient has it), so a stranger naming one in forged headers
 // joins nothing: the message goes on as a new one of its own sender. Only a request of the queue's organization is joined
-// (its OrgInternal party, or its queue's owner): another organization's case is never one, whoever writes (SEC-BAP-97).
+// (its recorded organization): another organization's case is never one, whoever writes (SEC-BAP-97).
 const addressesOf = (...values) =>
     new Set(
         values
@@ -429,10 +429,7 @@ function senderOnRequest(requestId, referencedIds, message, sender, organization
 }
 const ofOrganization = (requestId, organizationPartyId) => {
     if (!organizationPartyId) return false
-    if (cases.currentRows(PARTY, {requestId, roleTypeId: "OrgInternal"}).some(row => row.partyId === organizationPartyId))
-        return true
-    const categoryId = one(REQUEST, {requestId})?.requestCategoryId
-    return !!categoryId && one(CATEGORY, {requestCategoryId: categoryId})?.ownerPartyId === organizationPartyId
+    return one(REQUEST, {requestId})?.organizationPartyId === organizationPartyId
 }
 function referencedRequest(message, sender, organizationPartyId) {
     const ids = new Set(
@@ -467,8 +464,7 @@ function referencedRequest(message, sender, organizationPartyId) {
 // other request by its references alone (SEC-BAP-97).
 function mayJoinByReference(message, requestId, referencedIds) {
     if (!one(PROFILE, {requestId})) return true
-    const organizationPartyId =
-        cases.currentRows(PARTY, {requestId, roleTypeId: "OrgInternal"}).map(row => row.partyId)[0] || null
+    const organizationPartyId = one(REQUEST, {requestId})?.organizationPartyId || null
     const sender = senderOf(message.fromAddress, organizationPartyId)
     return senderOnRequest(requestId, referencedIds, message, sender, organizationPartyId)
 }
@@ -480,7 +476,7 @@ function tokenCase(subject, sender, organizationPartyId) {
     const requestId = match[1]
     if (!one(PROFILE, {requestId})) return null
     const parties = cases.currentRows(PARTY, {requestId})
-    if (!parties.some(row => row.roleTypeId === "OrgInternal" && row.partyId === organizationPartyId)) return null
+    if (!ofOrganization(requestId, organizationPartyId)) return null
     const customerPartyId = parties.find(row => row.roleTypeId === "Customer")?.partyId
     const verified =
         parties.some(row => ["Customer", "Reporter"].includes(row.roleTypeId) && row.partyId === sender.partyId) ||

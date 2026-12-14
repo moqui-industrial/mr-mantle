@@ -28,6 +28,7 @@ const CLP = "mantle.marketing.contact.ContactListParty"
 const LIST = "mantle.marketing.contact.ContactList"
 const SETTING = "mantle.product.store.ProductStoreSetting"
 const STORE = "mantle.product.store.ProductStore"
+const ownership = ec.resource.script("component://mr-mantle/service/mantle/product/StoreOwnership.js")
 const C = "mantle.order.StoreCheckout"
 const SERVICES = "mantle.public.AccountHubServices."
 
@@ -392,7 +393,7 @@ function confirmVerified(productStoreId, partyId, email) {
     if (!productStoreId || !partyId || !address) return {confirmed: 0}
     // one indexed read on each account page; the verification is read only when a choice waits
     const waiting = rows(C, {customerPartyId: partyId, optInPending: "Y", productStoreId}).filter(
-        checkout => checkout.accountCheckout === "Y" && text(checkout.contactEmail).toLowerCase() === address
+        checkout => ownership.owned(checkout) && checkout.accountCheckout === "Y" && text(checkout.contactEmail).toLowerCase() === address
     )
     if (!waiting.length || !verifiedFor(partyId, address)) return {confirmed: 0}
     let confirmed = 0
@@ -409,7 +410,7 @@ function confirmVerified(productStoreId, partyId, email) {
 // link carrying it; any other order, or a site without Account, none. {confirmUrl}.
 function makeConfirmLink(p) {
     const checkout = text(p.orderId) ? one(C, {orderId: text(p.orderId), statusId: "ScoCompleted"}) : null
-    if (!checkout || checkout.optInPending !== "Y") return {}
+    if (!ownership.owned(checkout) || checkout.optInPending !== "Y") return {}
     const code = checkout.checkoutId + "." + ec.user.randomString(32)
     const confirmUrl = publicApps().pageUrl(checkout.siteId, "account", "/EmailPreferences?confirmToken=" + encodeURIComponent(code))
     if (!confirmUrl) return {}
@@ -430,7 +431,7 @@ function checkoutOfCode(siteId, code) {
     const match = /^([A-Za-z0-9_-]{1,40})\.([A-Za-z0-9_-]{16,128})$/.exec(value)
     if (!match) return null
     const checkout = one(C, {checkoutId: match[1]})
-    if (!checkout || checkout.siteId !== siteId || !checkout.optInCodeDigest) return null
+    if (!ownership.owned(checkout) || checkout.siteId !== siteId || !checkout.optInCodeDigest) return null
     if (checkout.optInCodeDigest !== ec.user.singleUseCodeHash(value)) return null
     if (ms(ec.user.nowTimestamp) - (ms(checkout.optInCodeDate) ?? 0) > limits.confirmDays * 86400000) return null
     return checkout

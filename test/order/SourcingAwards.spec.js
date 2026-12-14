@@ -166,14 +166,9 @@ spec({
         // an approved purchase request line of 10 and its requirement
         call("create#mantle.request.Request", {
             requestId: purchaseRequest,
+            organizationPartyId: org,
             requestTypeEnumId: "RqtPurchase",
             statusId: "ReqInProgress"
-        })
-        call("create#mantle.request.RequestParty", {
-            requestId: purchaseRequest,
-            partyId: org,
-            roleTypeId: "OrgInternal",
-            fromDate: since
         })
         call("create#mantle.request.RequestItem", {
             requestId: purchaseRequest,

@@ -202,7 +202,7 @@ function factsOf(requestId) {
     const parties = cases().currentRows("mantle.request.RequestParty", {requestId})
     return {
         requestId,
-        organizationPartyId: parties.find(row => row.roleTypeId === "OrgInternal")?.partyId || null,
+        organizationPartyId: request.organizationPartyId,
         requestCategoryId: request?.requestCategoryId || null,
         requestTypeEnumId: request?.requestTypeEnumId || null,
         priority: request?.priority ?? null,

@@ -317,7 +317,7 @@ feature(
             r.requirement.requirementTypeEnumId == "RqTpProduct"
             r.requirement.quantity.toNumber() == 5
             r.requirement.quantityUomId == "OTH_ea"
-            r.requirementParty.some(row => row.partyId == org && row.roleTypeId == "OrgInternal")
+            r.requirement.organizationPartyId == org && !r.requirementParty.some(row => row.roleTypeId == "OrgInternal")
             r.reserved.length == 1
             r.reserved[0].amount.toNumber() == 60
             r.reserved[0].statusId == "BcReserved"

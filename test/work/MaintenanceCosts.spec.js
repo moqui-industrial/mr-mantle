@@ -78,7 +78,7 @@ function user(kind, permissions) {
     return id
 }
 // a row written directly (no posting SECA: the spec's organization keeps no ledger mapping)
-const write = (entity, fields) => ec.entity.makeValue(entity).setAll(fields).create()
+const write = (entity, fields) => ec.transaction.runUseOrBegin(null, "Write maintenance fixture", () => ec.entity.makeValue(entity).setAll(fields).create())
 // a time entry of the technician through the work order's own entry point
 const recordTime = (username, workEffortId, from, thru) =>
     as(username, S + "record#MaintenanceTime", {workEffortId, fromDate: hoursAgo(from), thruDate: hoursAgo(thru)}).timeEntryId

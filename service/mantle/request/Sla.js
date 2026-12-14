@@ -116,7 +116,7 @@ function caseOf(requestId) {
     const request = requestId ? one(REQUEST, {requestId}) : null
     const profile = request ? one(PROFILE, {requestId}) : null
     if (!profile) unavailable()
-    const organizationPartyId = roleParty(requestId, "OrgInternal")
+    const organizationPartyId = request?.organizationPartyId
     if (!organizationPartyId || !facilityScope.owns(facilityScope.requestScope(), organizationPartyId)) unavailable()
     return {request, profile, requestId: String(requestId), organizationPartyId}
 }
@@ -283,7 +283,7 @@ function startEpisode(p) {
     if (episodesOf(requestId).length || one(EVENT, {eventKey: "nopolicy:" + requestId}))
         return {started: false, reason: "STARTED"}
     const request = one(REQUEST, {requestId})
-    const organizationPartyId = roleParty(requestId, "OrgInternal")
+    const organizationPartyId = request?.organizationPartyId
     const intakeMs = msOf(profile.intakeDate) ?? msOf(request.requestDate) ?? nowMs()
     const facts = {
         organizationPartyId,

@@ -523,6 +523,7 @@ function requestMaintenance(userScope, p) {
     if (p.createRequest === true || p.createRequest === "true" || p.createRequest === "Y") {
         const assetName = asset.assetName || asset.assetId
         requestId = call("mantle.request.RequestServices.create#Request", {
+            organizationPartyId,
             requestTypeEnumId: "RqtMaintenance",
             statusId: "ReqSubmitted",
             requestName: "Maintenance of " + assetName,
@@ -530,12 +531,6 @@ function requestMaintenance(userScope, p) {
             priority: blank(p.priority) ? null : Number(p.priority),
             facilityId: downtime?.facilityId || asset.facilityId
         }).requestId
-        call("create#mantle.request.RequestParty", {
-            requestId,
-            partyId: organizationPartyId,
-            roleTypeId: "OrgInternal",
-            fromDate: ec.user.nowTimestamp
-        })
         const links = [
             [ASSET, assetId],
             [MAINTENANCE, maintenance.assetMaintenanceId]

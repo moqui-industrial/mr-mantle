@@ -616,22 +616,21 @@ function storelessRows(userScope, p) {
     let query = find(SUBSCRIPTION).condition("orderId", "is-not-null", null).orderBy("-fromDate").limit(limits.candidates)
     if (text(p.customerPartyId)) query = query.condition("subscriberPartyId", text(p.customerPartyId))
     const out = []
-    const orders = {}
+    const orders = new Map()
     for (const sub of query.list()) {
-        if (!Object.hasOwn(orders, sub.orderId)) {
+        if (!sub.organizationPartyId || !salesAccess.covers(userScope, sub.organizationPartyId)) continue
+        if (!orders.has(sub.orderId)) {
             const order = one(ORDER, {orderId: sub.orderId})
-            const part = order
-                ? Array.from(find(PART).condition("orderId", sub.orderId).orderBy("orderPartSeqId").list())[0]
-                : null
             const parent = order?.parentOrderId ? one(ORDER, {orderId: order.parentOrderId}) : null
             const base = parent && parent.recurCronExpression ? parent : null
-            orders[sub.orderId] =
-                order && !order.productStoreId && part && salesAccess.covers(userScope, part.vendorPartyId)
-                    ? {order, part, base, agreementIds: baseAgreementIds(base || order)}
-                    : null
+            orders.set(sub.orderId, order && !order.productStoreId
+                ? {order, base, agreementIds: baseAgreementIds(base || order), parts: rows(PART, {orderId: sub.orderId})}
+                : null)
         }
-        const source = orders[sub.orderId]
-        if (!source) continue
+        const record = orders.get(sub.orderId)
+        const part = record?.parts.find(row => row.vendorPartyId === sub.organizationPartyId)
+        if (!part) continue
+        const source = {...record, part}
         if (text(p.organizationPartyId) && source.part.vendorPartyId !== text(p.organizationPartyId)) continue
         if (text(p.agreementId) && !source.agreementIds.includes(text(p.agreementId))) continue
         out.push({sub, source})
@@ -687,7 +686,9 @@ function contractRows(userScope, p) {
         .limit(limits.candidates)
     if (text(p.customerPartyId)) query = query.condition("customerPartyId", text(p.customerPartyId))
     const storeOf = Object.fromEntries(stores.map(store => [store.productStoreId, store]))
-    return Array.from(query.list()).map(contract => {
+    return Array.from(query.list()).filter(contract =>
+        contract.organizationPartyId && contract.organizationPartyId === storeOf[contract.productStoreId]?.organizationPartyId
+    ).map(contract => {
         const subs = shop().subscriptionsOf(contract.contractId)
         const hasAccess = subs.some(shop().accessActive)
         const renews = contract.autoRenew === "Y" && shop().renewableStates.includes(contract.stateEnumId)
@@ -748,7 +749,8 @@ function addSubscriptionFollowUp(p) {
     if (text(p.contractId)) {
         const contract = one(CONTRACT, {contractId: text(p.contractId)})
         const store = contract ? one(STORE, {productStoreId: contract.productStoreId}) : null
-        if (store && salesAccess.covers(userScope, store.organizationPartyId))
+        if (contract?.organizationPartyId && store?.organizationPartyId === contract.organizationPartyId &&
+            salesAccess.covers(userScope, contract.organizationPartyId))
             row = {
                 customerPartyId: contract.customerPartyId,
                 organizationPartyId: store.organizationPartyId,
@@ -757,9 +759,9 @@ function addSubscriptionFollowUp(p) {
     } else if (text(p.subscriptionId)) {
         const sub = one(SUBSCRIPTION, {subscriptionId: text(p.subscriptionId)})
         const order = sub?.orderId ? one(ORDER, {orderId: sub.orderId}) : null
-        const part = order ? Array.from(find(PART).condition("orderId", order.orderId).orderBy("orderPartSeqId").list())[0] : null
-        if (order && !order.productStoreId && part && salesAccess.covers(userScope, part.vendorPartyId))
-            row = {customerPartyId: sub.subscriberPartyId, organizationPartyId: part.vendorPartyId, label: sub.subscriptionId}
+        if (order && !order.productStoreId && sub.organizationPartyId && salesAccess.covers(userScope, sub.organizationPartyId) &&
+            find(PART, {orderId: order.orderId, vendorPartyId: sub.organizationPartyId}).count())
+            row = {customerPartyId: sub.subscriberPartyId, organizationPartyId: sub.organizationPartyId, label: sub.subscriptionId}
     }
     if (!row)
         denied("RECORD_UNAVAILABLE", "Subscription " + (text(p.contractId) || text(p.subscriptionId) || "") + " is not available")

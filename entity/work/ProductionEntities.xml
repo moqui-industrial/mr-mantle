@@ -213,6 +213,7 @@ along with this software (see the LICENSE.md file). If not, see
         effective-dated ProductionAllocationPolicy row it applied, with the posting's operation key, its ledger link and the
         allocation it reverses. What is allocated of an event never exceeds its amount; P6 seeds the record only. -->
     <entity entity-name="ProductionCostAllocation" package="mantle.work.production" cache="never">
+        <field name="organizationPartyId" type="id" create-only="true"/>
         <field name="productionCostAllocationId" type="id" is-pk="true"/>
         <field name="productionCostEventId" type="id"/>
         <field name="workEffortId" type="id"/>
@@ -241,6 +242,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="reversalOfAllocationId" related="productionCostAllocationId"/></relationship>
         <index name="PRODCOSTALLOC_EVENT"><index-field name="productionCostEventId"/></index>
         <index name="PRODCOSTALLOC_RUN"><index-field name="workEffortId"/></index>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     </entity>
 
 <!-- Manufacturing's production downtime (design-manufacturing Downtime, §12 M6, D24, review Y3; impl-manufacturing P11): a
@@ -318,6 +321,7 @@ along with this software (see the LICENSE.md file). If not, see
         the run's operation child from release. Written by create#ProductionOrder, frozen by release#ProductionOrder
         (frozenDate); key fields audit-logged. -->
     <entity entity-name="ProductionRunLine" package="mantle.work.production" cache="never">
+        <field name="organizationPartyId" type="id" create-only="true"/>
         <field name="productionRunLineId" type="id" is-pk="true"/>
         <field name="workEffortId" type="id" enable-audit-log="true"/>
         <field name="lineRoleEnumId" type="id" enable-audit-log="true"/>
@@ -359,6 +363,8 @@ along with this software (see the LICENSE.md file). If not, see
             <mantle.work.calendar.EventManager eventManagerId="ProductionRun" entityName="mantle.work.effort.WorkEffort"
                     purposeEnumId="WepProductionRun" managedByText="its production run in Manufacturing"/>
         </seed-data>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     </entity>
 
 <!-- Manufacturing's production policy and reason codes (design-manufacturing ProductionSettings and ReasonCodes, §12 M1,
@@ -546,6 +552,7 @@ along with this software (see the LICENSE.md file). If not, see
         unrelease; never changed otherwise. Its state (required, pending, passed, failed) is read from its inspections
         (mantle.product.QualityServices.get#SourceInspectionStatus). -->
     <entity entity-name="ProductionQualityGate" package="mantle.work.production" cache="never">
+        <field name="organizationPartyId" type="id" create-only="true"/>
         <field name="productionQualityGateId" type="id" is-pk="true"/>
         <field name="workEffortId" type="id"/>
         <field name="operationWorkEffortId" type="id"/>
@@ -570,6 +577,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" title="ProductionStage" related="moqui.basic.Enumeration">
             <key-map field-name="productionStageEnumId" related="enumId"/></relationship>
         <index name="PROD_QGATE_RUN"><index-field name="workEffortId"/></index>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     </entity>
 
 <!-- Manufacturing's quantities, by-products and loss (design-manufacturing Quantities, ByProducts, ScrapLoss and §12.2; §12 M4
@@ -581,6 +590,7 @@ along with this software (see the LICENSE.md file). If not, see
         after it, or an overproduction request a supervisor decides. Never updated but for its approval: a correction is a
         new event. The quantity is in the line's stock unit; a target change's quantity is its delta. -->
     <entity entity-name="ProductionQuantityEvent" package="mantle.work.production" cache="never">
+        <field name="organizationPartyId" type="id" create-only="true"/>
         <field name="productionQuantityEventId" type="id" is-pk="true"/>
         <field name="workEffortId" type="id"/>
         <field name="operationWorkEffortId" type="id"/>
@@ -611,6 +621,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.receipt.AssetReceipt" short-alias="assetReceipt"/>
         <relationship type="one" related="mantle.work.production.ProductionLoss" short-alias="productionLoss"/>
         <index name="PRODQTYEVT_RUN"><index-field name="workEffortId"/></index>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     </entity>
 
     <!-- A production loss (M6, R-MFG-20) by one of its paths: issued components scrapped in WIP (PltComponentScrap: a scrap

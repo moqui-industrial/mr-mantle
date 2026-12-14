@@ -77,7 +77,7 @@ function chargeLines(bill) {
 // shipment, order or product.
 function candidateReceipts(org, text, selectedIds = []) {
     const cf = ec.entity.conditionFactory
-    let query = find("mantle.product.receipt.AssetReceiptValuation", {ownerPartyId: org, assetTypeEnumId: "AstTpInventory"})
+    let query = find("mantle.product.receipt.AssetReceiptValuation", {organizationPartyId: org, assetTypeEnumId: "AstTpInventory"})
         .condition("quantityAccepted", "greater", 0)
         .condition("acctgTransResultEnumId", "AtrSuccess")
     const term = String(text || "").trim()
@@ -93,7 +93,7 @@ function candidateReceipts(org, text, selectedIds = []) {
     const found = Array.from(query.orderBy("-receivedDate,assetReceiptId").limit(RECEIPT_LIMIT).list()).map(lib.display)
     const missing = selectedIds.filter(id => !found.some(r => r.assetReceiptId === id))
     if (missing.length)
-        for (const row of find("mantle.product.receipt.AssetReceiptValuation", {ownerPartyId: org})
+        for (const row of find("mantle.product.receipt.AssetReceiptValuation", {organizationPartyId: org})
             .condition("assetReceiptId", "in", missing)
             .list())
             found.push(lib.display(row))
@@ -143,19 +143,19 @@ const CHAIN_LIMIT = 50
 function successors(asset, org, cap) {
     const out = []
     const moved = new Set(
-        rows("mantle.product.asset.AssetDetail", {otherAssetId: asset.assetId})
+        rows("mantle.product.asset.AssetDetail", {otherAssetId: asset.assetId, organizationPartyId: org})
             .filter(r => toDecimal(r.quantityOnHandDiff || 0).compare(0) > 0)
             .map(r => r.assetId)
     )
     for (const id of [...moved].sort()) out.push({assetId: id, cap})
     let inTransit = toDecimal(0)
-    for (const issue of rows("mantle.product.issuance.AssetIssuance", {assetId: asset.assetId})
+    for (const issue of rows("mantle.product.issuance.AssetIssuance", {assetId: asset.assetId, organizationPartyId: org})
         .filter(r => r.shipmentId)
         .sort((a, b) => a.assetIssuanceId.localeCompare(b.assetIssuanceId))) {
         if (one("mantle.shipment.Shipment", {shipmentId: issue.shipmentId})?.shipmentTypeEnumId !== "ShpTpTransfer") continue
         let sent = toDecimal(issue.quantity ?? 0).subtract(toDecimal(issue.quantityCancelled ?? 0))
         if (cap != null && sent.compare(cap) > 0) sent = cap
-        for (const receipt of rows("mantle.product.receipt.AssetReceipt", {shipmentId: issue.shipmentId})
+        for (const receipt of rows("mantle.product.receipt.AssetReceipt", {shipmentId: issue.shipmentId, organizationPartyId: org})
             .filter(r => r.productId === asset.productId)
             .sort((a, b) => a.assetReceiptId.localeCompare(b.assetReceiptId))) {
             if (sent.compare(0) <= 0) break
@@ -189,10 +189,10 @@ function heldBy(asset, org, lock, state = {visited: new Set(), inTransit: toDeci
 }
 // What left a chain's own assets by issue (not those a transfer reached, which other sources also fed; a transfer itself
 // stays held): to work, and otherwise (a sale, a return to a supplier).
-function issuedByKind(chain) {
+function issuedByKind(chain, org) {
     const out = {run: toDecimal(0), other: toDecimal(0)}
     for (const {asset} of chain.filter(r => r.cap == null))
-        for (const issue of rows("mantle.product.issuance.AssetIssuance", {assetId: asset.assetId})) {
+        for (const issue of rows("mantle.product.issuance.AssetIssuance", {assetId: asset.assetId, organizationPartyId: org})) {
             const quantity = toDecimal(issue.quantity ?? 0).subtract(toDecimal(issue.quantityCancelled ?? 0))
             if (quantity.compare(0) <= 0) continue
             if (
@@ -288,7 +288,7 @@ function calculate(p, lock = false) {
         try {
             const receipt = one("mantle.product.receipt.AssetReceipt", {assetReceiptId})
             const asset = receipt && one(ASSET, {assetId: receipt.assetId})
-            if (!asset || asset.ownerPartyId !== org)
+            if (!asset || receipt.organizationPartyId !== org || asset.ownerPartyId !== org)
                 denied("RECEIPT_UNAVAILABLE", "Receipt " + assetReceiptId + " is not available")
             if (asset.assetTypeEnumId !== "AstTpInventory")
                 denied("RECEIPT_KIND", "Receipt " + assetReceiptId + " is not inventory")
@@ -344,7 +344,7 @@ function calculate(p, lock = false) {
         const issuedAmount = share.subtract(onHandAmount)
         const accounts = assetAccounts(org, m.asset)
         // the issued share by what took the stock: work to production variance, the rest to cost of goods sold
-        const kinds = issuedByKind(chain)
+        const kinds = issuedByKind(chain, org)
         const kindTotal = kinds.run.add(kinds.other)
         const runAmount =
             kindTotal.compare(0) > 0 && issuedAmount.compare(0) !== 0

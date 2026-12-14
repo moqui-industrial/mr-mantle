@@ -228,7 +228,7 @@ function record(p) {
     const created = call(
         "create#" + EVENT,
         Object.assign(event, {
-            organizationPartyId: run.ownerPartyId,
+            organizationPartyId: run.organizationPartyId,
             workEffortId: run.workEffortId,
             sourceEntityName: p.sourceEntityName,
             sourceId,
@@ -510,13 +510,13 @@ function review(run, p) {
     const notice = ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js").execute("notify", {
         topic: "ProductionCostReview",
         permission: "PRODUCTION_COST_POST",
-        organizationPartyId: run.ownerPartyId,
+        organizationPartyId: run.organizationPartyId,
         recordEntityName: WORK,
         recordId: run.workEffortId,
         message: {
             workEffortId: run.workEffortId,
             workEffortLabel: run.workEffortName ? run.workEffortName + " (" + run.workEffortId + ")" : run.workEffortId,
-            organizationPartyId: run.ownerPartyId,
+            organizationPartyId: run.organizationPartyId,
             sourceRevision: revision,
             accountingDate,
             note,

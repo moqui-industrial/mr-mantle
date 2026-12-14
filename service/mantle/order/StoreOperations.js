@@ -25,6 +25,7 @@
 //   support queue;
 // - deliveries: the delivery ledger's notices of the store (MessageDelivery.productStoreId), exceptions by default
 //   (impl-shop F91); their resolution stays MESSAGE_DELIVERY_REVIEW's (resolve#Delivery), which no Commerce group holds.
+const ownership = ec.resource.script("component://mr-mantle/service/mantle/product/StoreOwnership.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const stores = ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
 const {find, one, rows, denied, call, ms, dateText, access} = lib
@@ -207,8 +208,7 @@ const stuck = checkout =>
 function stuckCheckouts(storeIds) {
     if (!storeIds.length) return []
     return Array.from(
-        find(CHECKOUT, {statusId: "ScoPlacementPending"})
-            .condition("productStoreId", "in", storeIds)
+        ownership.scoped(find(CHECKOUT, {statusId: "ScoPlacementPending"}), storeIds)
             .orderBy("frozenDate")
             .limit(limits.ids)
             .list()
@@ -485,12 +485,15 @@ function getStoreOrder(p) {
             statusText: statusText(row.statusId)
         }))
     const returnIds = unique(rows("mantle.order.return.ReturnItem", {orderId}).map(row => row.returnId))
-    const returns = rowsIn("mantle.order.return.ReturnHeader", "returnId", returnIds).map(row => ({
-        returnId: row.returnId,
-        statusText: statusText(row.statusId),
-        dateText: dateText(row.entryDate)
-    }))
-    const checkout = rows(CHECKOUT, {orderId}).sort((a, b) => (ms(b.createdDate) ?? 0) - (ms(a.createdDate) ?? 0))[0]
+    const returns = rowsIn("mantle.order.return.ReturnHeader", "returnId", returnIds)
+        .filter(row => storeReturnItems(s, row, s.storeIds).items.length)
+        .map(row => ({
+            returnId: row.returnId,
+            statusText: statusText(row.statusId),
+            dateText: dateText(row.entryDate)
+        }))
+    const checkout = Array.from(ownership.scoped(find(CHECKOUT, {orderId}), [order.productStoreId]).list())
+        .sort((a, b) => (ms(b.createdDate) ?? 0) - (ms(a.createdDate) ?? 0))[0]
     return {
         order: Object.assign(header, {
             entryText: dateText(order.entryDate),
@@ -662,10 +665,13 @@ function delayMinutes(facts, productStoreId) {
     facts.delays[productStoreId] = minutes
     return minutes
 }
-function cartFacts(orderIds) {
+function cartFacts(orderIds, storeIds) {
+    const inScope = entity => orderIds.length
+        ? Array.from(ownership.scoped(find(entity).condition("orderId", "in", orderIds), storeIds).list())
+        : []
     return {
-        access: rowsIn(CART, "orderId", orderIds),
-        checkouts: rowsIn(CHECKOUT, "orderId", orderIds),
+        access: inScope(CART),
+        checkouts: inScope(CHECKOUT),
         delays: {}
     }
 }
@@ -733,7 +739,7 @@ function findStoreCarts(p) {
             )
         )
     const candidates = Array.from(query.orderBy("-entryDate").limit(limits.ids).list())
-    const facts = cartFacts(candidates.map(order => order.orderId))
+    const facts = cartFacts(candidates.map(order => order.orderId), storeIds)
     const lastActivity = row => ms(facts.access.find(a => a.orderId === row.orderId)?.lastActivityDate) ?? ms(row.entryDate) ?? 0
     const states = {
         active: row => row.stateText === "Active",
@@ -755,7 +761,7 @@ function findStoreCarts(p) {
 function getStoreCart(p) {
     const s = scope()
     const order = storeOrder(s, p.orderId, true)
-    const facts = cartFacts([order.orderId])
+    const facts = cartFacts([order.orderId], [order.productStoreId])
     const row = cartRow(order, facts)
     const lines = rows(ITEM, {orderId: order.orderId})
         .sort((a, b) => String(a.orderItemSeqId).localeCompare(String(b.orderItemSeqId)))
@@ -802,6 +808,23 @@ function getStoreCart(p) {
     }
 }
 
+// A store only handles returns on the selling side. The original vendor is also the seller on an intercompany order.
+function returnOfStore(header, organizationPartyId) {
+    return !!organizationPartyId && header?.vendorPartyId === organizationPartyId &&
+        (header.organizationPartyId === organizationPartyId || header.intercompany === "Y")
+}
+function storeReturnItems(s, header, storeIds) {
+    if (!header) return {items: []}
+    const items = rows("mantle.order.return.ReturnItem", {returnId: header.returnId})
+    const orders = rowsIn(ORDER, "orderId", unique(items.map(item => item.orderId)))
+    if (!orders.length || items.some(item => !orders.some(order => order.orderId === item.orderId))) return {items: []}
+    for (const order of orders) {
+        if (!storeIds.includes(order.productStoreId) || !s.owned(order.orderId) ||
+            !returnOfStore(header, ownership.storeOwner(order.productStoreId))) return {items: []}
+    }
+    return {items, orders}
+}
+
 // ===== find#StoreReturns =====
 // The returns whose lines come from the user's stores' orders (or one store's), Requested first then newest, by status,
 // customer and id or source order.
@@ -821,7 +844,8 @@ function findStoreReturns(p) {
     )
     const names = lib.partyNames(headers.map(row => row.customerPartyId))
     const shaped = headers.map(header => {
-        const items = rows("mantle.order.return.ReturnItem", {returnId: header.returnId})
+        const {items} = storeReturnItems(s, header, storeIds)
+        if (!items.length) return null
         const sum = field => items.reduce((total, item) => total + num(item[field]), 0)
         const orderIds = unique(items.map(item => item.orderId))
         const store = found.find(row => row.returnId === header.returnId)?.productStoreId
@@ -845,17 +869,15 @@ function findStoreReturns(p) {
                   : "Not settled"
         }
     })
-    return Object.assign(lib.pageList(shaped, p, "returns"), {truncated: found.length >= limits.ids})
+    return Object.assign(lib.pageList(shaped.filter(Boolean), p, "returns"), {truncated: found.length >= limits.ids})
 }
 // get#StoreReturn (ReturnDetail's Commerce branch): a return of the user's stores' orders, read only: its lines with what was
 // asked, received and how each is settled; Customer Service authorizes it, Accounting settles it.
 function getStoreReturn(p) {
     const s = scope()
     const header = p.returnId ? one("mantle.order.return.ReturnHeader", {returnId: p.returnId}) : null
-    const items = header ? rows("mantle.order.return.ReturnItem", {returnId: header.returnId}) : []
-    const orders = rowsIn(ORDER, "orderId", unique(items.map(item => item.orderId)))
-    if (!header || !orders.length || !orders.every(order => s.storeIds.includes(order.productStoreId) && s.owned(order.orderId)))
-        unavailable("Return", p.returnId)
+    const {items, orders} = storeReturnItems(s, header, s.storeIds)
+    if (!items.length) unavailable("Return", p.returnId)
     const names = lib.partyNames([header.customerPartyId])
     return {
         returnHeader: {
@@ -903,8 +925,7 @@ function customerStoreIds(s, partyId, storeIds) {
             .list()
     ).map(row => row.productStoreId)
     const carts = Array.from(
-        find(CART, {customerPartyId: partyId})
-            .condition("productStoreId", "in", storeIds)
+        ownership.scoped(find(CART, {customerPartyId: partyId}), storeIds)
             .selectField("productStoreId")
             .distinct(true)
             .list()
@@ -950,8 +971,7 @@ function findStoreCustomers(p) {
             .list()
     ).map(row => row.customerPartyId)
     const fromCarts = Array.from(
-        find(CART)
-            .condition("productStoreId", "in", storeIds)
+        ownership.scoped(find(CART), storeIds)
             .condition("customerPartyId", "is-not-null", null)
             .selectField("customerPartyId")
             .distinct(true)
@@ -1029,7 +1049,8 @@ function getStoreCustomer(p) {
     const facts = {holds: openHolds(ids), cancels: cancelRequests(ids)}
     const placed = orders.filter(order => order.statusId !== "OrderOpen").map(order => orderRow(order, facts))
     const cartOrders = orders.filter(order => order.statusId === "OrderOpen")
-    const carts = cartOrders.map(order => cartRow(order, cartFacts(cartOrders.map(o => o.orderId))))
+    const cartData = cartFacts(cartOrders.map(o => o.orderId), storeIds)
+    const carts = cartOrders.map(order => cartRow(order, cartData))
     const addresses = Array.from(
         find("mantle.party.contact.PartyContactMechPostalAddress", {partyId})
             .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
@@ -1079,11 +1100,13 @@ function getStoreCustomer(p) {
                 .list()
         ).map(row => row.returnId)
     )
-    const returns = rowsIn("mantle.order.return.ReturnHeader", "returnId", returnIds).map(row => ({
-        returnId: row.returnId,
-        statusText: statusText(row.statusId),
-        entryText: dateText(row.entryDate)
-    }))
+    const returns = rowsIn("mantle.order.return.ReturnHeader", "returnId", returnIds)
+        .filter(row => storeReturnItems(s, row, s.storeIds).items.length)
+        .map(row => ({
+            returnId: row.returnId,
+            statusText: statusText(row.statusId),
+            entryText: dateText(row.entryDate)
+        }))
     const state = accountState(partyId)
     return {
         customer: {

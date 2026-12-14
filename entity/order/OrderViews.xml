@@ -411,6 +411,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="OITM" entity-name="mantle.order.OrderItem" join-from-alias="ASI">
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></member-entity>
 
+        <alias entity-alias="PROD" name="productOwnerPartyId" field="ownerPartyId"/>
         <alias-all entity-alias="ASI"><exclude field="productId"/><exclude field="quantity"/><exclude field="facilityId"/></alias-all>
         <alias-all entity-alias="AST"><exclude field="quantityOnHandTotal"/><exclude field="availableToPromiseTotal"/>
             <exclude field="receivedDate"/><exclude field="manufacturedDate"/><exclude field="expectedEndOfLife"/></alias-all>
@@ -455,6 +456,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="OIB" entity-name="mantle.order.OrderItemBilling" join-from-alias="OITM" join-optional="true" sub-select="true">
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></member-entity>
 
+        <alias entity-alias="ASI" name="joinedAssetIssuanceId" field="assetIssuanceId" function="min"/>
+        <alias entity-alias="ASI" name="issuanceOrganizationPartyId" field="organizationPartyId"/>
         <alias-all entity-alias="OITM"/>
         <alias name="placedDate" entity-alias="OHDR"/>
         <alias name="statusId" entity-alias="OHDR"/>

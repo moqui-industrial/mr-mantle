@@ -13,7 +13,7 @@
 //   call, impl-maintenance P1 review).
 // - A facility's organization is its owner, else its nearest owning ancestor (parentFacilityId); an asset's is its owner when
 //   that is an internal organization, else its facility's (equipment in the organization's custody); a work order's root is
-//   the WorkEffort's rootWorkEffortId (or itself), and its service organization the root's owner, else its facility's.
+//   the WorkEffort's rootWorkEffortId (or itself), and its service organization the root's organizationPartyId.
 // - Assignment is a current WorkEffortParty row of the caller's party on the root, or on the step or the root for a step.
 // - Refusals carry reason codes (EntityLib.js denied): a record that does not exist and one outside the scope alike
 //   RECORD_UNAVAILABLE, an organization outside it ORGANIZATION_DENIED, a missing permission PERMISSION_DENIED, an unassigned
@@ -145,11 +145,11 @@ function rootOf(workEffortId) {
     const rootId = workEffort.rootWorkEffortId || workEffort.workEffortId
     return rootId === workEffort.workEffortId ? workEffort : one("mantle.work.effort.WorkEffort", {workEffortId: rootId})
 }
-// A root's service organization: its owner, else its facility's organization.
+// The service organization recorded on the root.
 function rootOrganization(workEffortId) {
     const root = rootOf(workEffortId)
     if (!root) return null
-    return root.ownerPartyId || (root.facilityId ? facilityOrganization(root.facilityId) : null)
+    return root.organizationPartyId || null
 }
 
 // ===== assignment =====
@@ -220,7 +220,7 @@ function workHidden(workEffortId, partyId) {
 // check of get#RecordLinkInfo and search#Universal, in every app): a Request of type RqtMaintenance that Maintenance's intake made
 // (a report or a mail; no AssetMaintenance of Manufacturing's is linked to it) is reached by its filer, a current party of it in
 // person (its Reporter, Assignee or a Watcher), a maintenance planner, supervisor or reader of its organization, or one Maintenance
-// admits to its work order (workHidden); its organization's other members do not reach it through its OrgInternal party or its
+// admits to its work order (workHidden); its organization's other members do not reach it through its organization or its
 // facility. Manufacturing's production request (an AssetMaintenance linked, ProductionDowntime.js requestMaintenance) keeps its
 // owner's rule, and any other request, or a missing one, answers false (their own rules apply).
 function requestHidden(request, partyId) {
@@ -238,10 +238,7 @@ function requestHidden(request, partyId) {
     const userScope = scope()
     const caps = userScope.capabilities
     if (caps.plan || caps.supervise || caps.view) {
-        const organizations = Array.from(
-            find("mantle.request.RequestParty", {requestId, roleTypeId: "OrgInternal"}).conditionDate("fromDate", "thruDate", now).list()
-        ).map(row => row.partyId)
-        if (organizations.some(organizationPartyId => covers(userScope, organizationPartyId))) return false
+        if (covers(userScope, request.organizationPartyId)) return false
     }
     const workIds = Array.from(find("mantle.request.RequestWorkEffort", {requestId}).list()).map(row => row.workEffortId)
     const managed = workIds.length

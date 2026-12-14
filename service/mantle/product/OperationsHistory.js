@@ -76,7 +76,7 @@ function allowedFacilities(userScope, p) {
 }
 
 // The documents of the period, filtered in the query (type, facility, party, carrier, product and dates) before the limit.
-function documentIds(p, facilityIds, dates) {
+function documentIds(userScope, p, facilityIds, dates) {
     const factory = ec.entity.conditionFactory
     const condition = (field, operator, value) => factory.makeCondition(field, operator, value)
     const types = p.operation ? operations[p.operation]?.types : Object.values(operations).flatMap(entry => entry.types)
@@ -122,7 +122,7 @@ function documentIds(p, facilityIds, dates) {
     } else {
         // the receipts (by their asset's facility) and issues (by theirs) in the period, in the facilities first
         const moved = (entity, dateField) => {
-            let query = find(entity)
+            let query = stock.history(userScope, find(entity))
                 .condition(dateField, "greater-equals", dates.from)
                 .condition(dateField, "less", dates.before)
                 .condition("shipmentId", "is-not-null", null)
@@ -157,7 +157,7 @@ function operationsHistory(p) {
     const userScope = stock.scope()
     const dates = period(p)
     const facilityIds = allowedFacilities(userScope, p)
-    const documents = documentIds(p, facilityIds, dates)
+    const documents = documentIds(userScope, p, facilityIds, dates)
     const ids = documents.ids
     const shipments = new Map(rowsIn("mantle.shipment.Shipment", "shipmentId", ids).map(row => [row.shipmentId, row]))
     const segments = new Map()
@@ -188,7 +188,7 @@ function operationsHistory(p) {
     const later = (current, value) => (value != null && (current == null || ms(value) > ms(current)) ? value : current)
     for (const item of rowsIn("mantle.shipment.ShipmentItem", "shipmentId", ids))
         if (wanted(item.productId)) line(item.shipmentId, item.productId).expected = toDecimal(item.quantity ?? 0)
-    for (const receipt of rowsIn("mantle.product.receipt.AssetReceipt", "shipmentId", ids)) {
+    for (const receipt of rowsIn("mantle.product.receipt.AssetReceipt", "shipmentId", ids, query => stock.history(userScope, query))) {
         if (!wanted(receipt.productId)) continue
         const entry = line(receipt.shipmentId, receipt.productId)
         entry.accepted = entry.accepted.add(toDecimal(receipt.quantityAccepted ?? 0))
@@ -196,7 +196,7 @@ function operationsHistory(p) {
         entry.received = later(entry.received, receipt.receivedDate)
         entry.returnId = entry.returnId || receipt.returnId || null
     }
-    for (const issuance of rowsIn("mantle.product.issuance.AssetIssuance", "shipmentId", ids)) {
+    for (const issuance of rowsIn("mantle.product.issuance.AssetIssuance", "shipmentId", ids, query => stock.history(userScope, query))) {
         if (!wanted(issuance.productId)) continue
         const entry = line(issuance.shipmentId, issuance.productId)
         entry.shipped = entry.shipped.add(toDecimal(issuance.quantity ?? 0)).subtract(toDecimal(issuance.quantityCancelled ?? 0))

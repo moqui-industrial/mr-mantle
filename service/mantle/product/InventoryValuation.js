@@ -76,17 +76,15 @@ function ledgerNet(org, accounts, afterDay, byField, conditions = {}) {
 }
 // The organization's inventory through a day, by asset: its quantity then, at its cost then. The cost is the asset's
 // current cost, back to the cost before each revaluation or landed cost dated after the day (a repair reposts history,
-// so it is not undone). Today it reads the assets holding stock; for an earlier day those received by then that hold
-// stock now or moved after it. Up to ASSET_LIMIT assets (MOVED_LIMIT moved ones); beyond that the stock is incomplete,
-// and its difference with the ledger is unavailable.
-const ASSET_LIMIT = 5000,
-    MOVED_LIMIT = 20000
+// so it is not undone). Live inventory belongs to the current owner. Earlier days sum that organization's
+// movements, even when a serialized asset has since transferred. Beyond ASSET_LIMIT the valuation is incomplete.
+const ASSET_LIMIT = 5000
 function stockOf(org, afterDay, p = {}) {
     const currency = lib.preference(org).baseCurrencyUomId
     const before = midnight(afterDay)
     const cf = ec.entity.conditionFactory
-    const owned = entity => {
-        let q = find(entity, {ownerPartyId: org, assetTypeEnumId: "AstTpInventory"})
+    const owned = (entity, field) => {
+        let q = find(entity, {[field]: org, assetTypeEnumId: "AstTpInventory"})
         if (p.facilityId) q = q.condition("facilityId", p.facilityId)
         if (p.productId) q = q.condition("productId", p.productId)
         return q
@@ -94,7 +92,7 @@ function stockOf(org, afterDay, p = {}) {
     let complete = true,
         assets
     if (afterDay > today()) {
-        let q = owned("mantle.product.asset.Asset").condition("quantityOnHandTotal", "not-equals", 0)
+        let q = owned("mantle.product.asset.Asset", "ownerPartyId").condition("quantityOnHandTotal", "not-equals", 0)
         for (const field of ["assetId", "productId", "acquireCost", "acquireCostUomId", "quantityOnHandTotal"])
             q = q.selectField(field)
         const found = Array.from(
@@ -106,38 +104,14 @@ function stockOf(org, afterDay, p = {}) {
         complete = found.length <= ASSET_LIMIT
         assets = found.slice(0, ASSET_LIMIT).map(r => Object.assign(map(r), {quantityOnHandDiff: r.quantityOnHandTotal}))
     } else {
-        const moved = Array.from(
-            find("mantle.product.asset.AssetDetail")
-                .condition("effectiveDate", "greater-equals", before)
-                .selectField("assetId")
-                .distinct(true)
-                .limit(MOVED_LIMIT + 1)
-                .list()
-        ).map(r => r.assetId)
-        if (moved.length > MOVED_LIMIT) complete = false
-        const held = [cf.makeCondition("quantityOnHandTotal", "not-equals", 0)]
-        if (moved.length) held.push(cf.makeCondition("assetId", "in", moved.slice(0, MOVED_LIMIT)))
-        const candidates = Array.from(
-            owned("mantle.product.asset.Asset")
-                .condition(cf.makeCondition(held, "or"))
-                .condition(
-                    cf.makeCondition(
-                        [cf.makeCondition("receivedDate", "is-null", null), cf.makeCondition("receivedDate", "less", before)],
-                        "or"
-                    )
-                )
-                .selectField("assetId")
-                .orderBy("assetId")
-                .limit(ASSET_LIMIT + 1)
-                .list()
-        ).map(r => r.assetId)
-        if (candidates.length > ASSET_LIMIT) complete = false
-        let q = owned("mantle.product.asset.AssetValuationSummary")
-            .condition("assetId", "in", candidates.length ? candidates.slice(0, ASSET_LIMIT) : ["_NA_"])
+        let q = owned("mantle.product.asset.AssetValuationSummary", "organizationPartyId")
             .condition("effectiveDate", "less", before)
+            .havingCondition(cf.makeCondition("quantityOnHandDiff", "not-equals", 0))
         for (const field of ["assetId", "productId", "acquireCost", "acquireCostUomId", "quantityOnHandDiff"])
             q = q.selectField(field)
-        assets = Array.from(q.orderBy("assetId").list())
+        const found = Array.from(q.orderBy("assetId").limit(ASSET_LIMIT + 1).list())
+        complete = found.length <= ASSET_LIMIT
+        assets = found.slice(0, ASSET_LIMIT)
     }
     assets = assets.filter(r => toDecimal(r.quantityOnHandDiff ?? 0).compare(0) !== 0)
     const earlierCost = {}
@@ -348,7 +322,7 @@ function exceptions(org, afterDay, p = {}) {
     const before = midnight(afterDay)
     const out = []
     const scoped = (entity, dateField) => {
-        let q = find(entity, {ownerPartyId: org}).condition(dateField, "less", before)
+        let q = find(entity, {organizationPartyId: org}).condition(dateField, "less", before)
         if (p.facilityId) q = q.condition("facilityId", p.facilityId)
         if (p.productId) q = q.condition("productId", p.productId)
         return q
@@ -459,7 +433,7 @@ function wipByRun(org, afterDay, p = {}) {
     const net = {}
     let complete = true
     const add = (entity, quantityField, dateField, sign) => {
-        let q = find(entity, {ownerPartyId: org})
+        let q = find(entity, {organizationPartyId: org})
             .condition("workEffortId", "is-not-null", null)
             .condition(dateField, "less", midnight(afterDay))
         if (p.facilityId) q = q.condition("facilityId", p.facilityId)
@@ -551,7 +525,7 @@ function stockTransactions(p) {
         if (!source) denied("KIND_INVALID", "Choose receipts, issues or count variances")
         const [entity, idField, dateField, quantityField, kindText, sign] = source
         const query = () => {
-            let q = find(entity, {ownerPartyId: org, assetTypeEnumId: "AstTpInventory"})
+            let q = find(entity, {organizationPartyId: org, assetTypeEnumId: "AstTpInventory"})
                 .condition(dateField, "greater-equals", from)
                 .condition(dateField, "less", before)
             if (kind === "variance") q = q.condition("physicalInventoryId", "is-not-null", null)
@@ -751,7 +725,7 @@ function closeCheck(p) {
         const cf = ec.entity.conditionFactory
         const query = () =>
             find(RECEIPT)
-                .condition("ownerPartyId", "in", c.organizations)
+                .condition("organizationPartyId", "in", c.organizations)
                 .condition("assetTypeEnumId", "AstTpInventory")
                 .condition("quantityAccepted", "greater", 0)
                 .condition(close.stampInPeriod(c, "receivedDate"))
@@ -772,7 +746,7 @@ function closeCheck(p) {
                 )
         const items = Array.from(query().orderBy("assetReceiptId").limit(20).list()).map(r => ({
             recordKind: "inventoryValuation",
-            recordId: r.ownerPartyId,
+            recordId: r.organizationPartyId,
             text: "Receipt " + r.assetReceiptId + " of " + (r.productName || r.productId),
             detail: r.acctgTransResultEnumId === "AtrNoAcquireCost" ? "No acquire cost" : "Posted at zero cost"
         }))

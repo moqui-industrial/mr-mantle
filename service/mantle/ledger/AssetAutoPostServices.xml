@@ -25,7 +25,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="assetReceipt == null"><return error="true" message="Not posting inventory transaction, could not find Asset Receipt with ID ${assetReceiptId}"/></if>
             <if condition="assetReceipt.quantityAccepted == null || toDecimal(assetReceipt.quantityAccepted).isZero()"><return message="No quantity accepted on receipt, not posting inventory transaction to GL for receipt ${assetReceiptId}"/></if>
             <set field="asset" from="assetReceipt['mantle.product.asset.Asset']"/>
-            <set field="organizationPartyId" from="asset.ownerPartyId"/>
+            <set field="organizationPartyId" from="assetReceipt.organizationPartyId"/>
 
             <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="papOut"
                     in-map="{organizationPartyId:organizationPartyId}"/>
@@ -69,7 +69,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="asset.assetTypeEnumId == 'AstTpInventory'">
                 <then>
                     <set field="acctgTransTypeEnumId" from="assetTypeGlAccount?.receiptTransTypeEnumId || 'AttInventoryReceipt'"/>
-                    <!-- handle WorkEffort (Asset.ownerPartyId (should always) = WorkEffort.ownerPartyId for receipt from run, use WIP account) -->
+                    <!-- handle WorkEffort (the movement organization (should always) = WorkEffort.ownerPartyId for receipt from run, use WIP account) -->
                     <set field="receiptGlAccountTypeEnumId" from="assetReceipt.workEffortId ? 'GatWipInventory' : 'GatUnreceivedInventory'"/>
                     <set field="assetGlAccountTypeEnumId" value="GatInventory"/>
                 </then>
@@ -222,10 +222,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="mantle.ledger.LedgerServices.delete#AcctgTrans" in-map="{acctgTransId:acctgTrans.acctgTransId}"/>
             </iterate>
 
-            <!-- now post the AssetReceipt again (if has acquireCost and ownerPartyId) -->
+            <!-- now post the AssetReceipt again (if valued and scoped) -->
             <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset">
                 <field-map field-name="assetId" from="assetReceipt.assetId"/></entity-find-one>
-            <if condition="asset?.acquireCost != null &amp;&amp; !toDecimal(asset.acquireCost).isZero() &amp;&amp; asset.ownerPartyId">
+            <if condition="asset?.acquireCost != null &amp;&amp; !toDecimal(asset.acquireCost).isZero() &amp;&amp; assetReceipt.organizationPartyId">
                 <service-call name="mantle.ledger.AssetAutoPostServices.post#AssetReceipt" in-map="{assetReceiptId:assetReceiptId}"/></if>
         </actions>
     </service>
@@ -241,7 +241,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="assetIssuance.quantity == null || toDecimal(assetIssuance.quantity).isZero()"><return message="No quantity issued, not posting inventory transaction to GL for issuance ${assetIssuanceId}"/></if>
 
             <set field="asset" from="assetIssuance['mantle.product.asset.Asset']"/>
-            <set field="organizationPartyId" from="asset.ownerPartyId"/>
+            <set field="organizationPartyId" from="assetIssuance.organizationPartyId"/>
 
             <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="papOut"
                     in-map="{organizationPartyId:organizationPartyId}"/>
@@ -289,8 +289,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="asset.assetTypeEnumId == 'AstTpInventory'">
                 <then>
                     <set field="acctgTransTypeEnumId" from="assetTypeGlAccount?.issuanceTransTypeEnumId || 'AttInventoryIssuance'"/>
-                    <!-- handle WorkEffort with Asset.ownerPartyId = WorkEffort.ownerPartyId use WIP account, different parties treat as COGS -->
-                    <set field="issuanceGlAccountTypeEnumId" from="workEffort?.ownerPartyId == asset.ownerPartyId ? 'GatWipInventory' : 'GatCogs'"/>
+                    <!-- handle WorkEffort with the movement organization = WorkEffort.ownerPartyId use WIP account, different parties treat as COGS -->
+                    <set field="issuanceGlAccountTypeEnumId" from="workEffort?.ownerPartyId == assetIssuance.organizationPartyId ? 'GatWipInventory' : 'GatCogs'"/>
                     <set field="assetGlAccountTypeEnumId" value="GatInventory"/>
                 </then>
                 <!-- TODO: handle supplies issuance -->
@@ -322,7 +322,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- determine issuanceGlAccountId (debit) -->
-            <set field="issuanceGlAccountId" from="workEffort?.ownerPartyId == asset.ownerPartyId ?
+            <set field="issuanceGlAccountId" from="workEffort?.ownerPartyId == assetIssuance.organizationPartyId ?
                     assetTypeGlAccount?.wipAssetGlAccountId : assetTypeGlAccount?.issuanceGlAccountId"/>
 
             <!-- special handling for transfer shipments, use transferGlAccountId instead of issuanceGlAccountId -->
@@ -469,10 +469,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="mantle.ledger.LedgerServices.delete#AcctgTrans" in-map="{acctgTransId:acctgTrans.acctgTransId}"/>
             </iterate>
 
-            <!-- now post the AssetIssuance again (if has acquireCost and ownerPartyId) -->
+            <!-- now post the AssetIssuance again (if valued and scoped) -->
             <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset">
                 <field-map field-name="assetId" from="assetIssuance.assetId"/></entity-find-one>
-            <if condition="asset?.acquireCost != null &amp;&amp; !toDecimal(asset.acquireCost).isZero() &amp;&amp; asset.ownerPartyId">
+            <if condition="asset?.acquireCost != null &amp;&amp; !toDecimal(asset.acquireCost).isZero() &amp;&amp; assetIssuance.organizationPartyId">
                 <service-call name="mantle.ledger.AssetAutoPostServices.post#AssetIssuance" in-map="{assetIssuanceId:assetIssuanceId}"/></if>
         </actions>
     </service>
@@ -852,7 +852,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return message="Physical Inventory change in asset detail ${assetDetailId}, physical inventory ${assetDetail.physicalInventoryId} has already been posted in accounting transaction [${existingTransList.map((trans) =&gt; trans.acctgTransId).join(', ')}]"/></if>
 
             <set field="transactionDate" from="physicalInventory.physicalInventoryDate || assetDetail.effectiveDate"/>
-            <set field="organizationPartyId" from="asset.ownerPartyId"/>
+            <set field="organizationPartyId" from="assetDetail.organizationPartyId"/>
             <if condition="!organizationPartyId">
                 <log level="trace" message="Not posting Physical Inventory ${assetDetail.physicalInventoryId} variance for Asset Detail ${assetDetailId}, Asset ${assetId} has no Owner Party"/>
                 <set field="assetDetail.acctgTransResultEnumId" value="AtrNoAcctgPreference"/>
@@ -1006,10 +1006,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="mantle.ledger.LedgerServices.delete#AcctgTrans" in-map="{acctgTransId:acctgTrans.acctgTransId}"/>
             </iterate>
 
-            <!-- now post the PhysicalInventoryVariance again (if has acquireCost and ownerPartyId) -->
+            <!-- now post the PhysicalInventoryVariance again (if valued and scoped) -->
             <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset">
                 <field-map field-name="assetId" from="assetDetail.assetId"/></entity-find-one>
-            <if condition="asset?.acquireCost != null &amp;&amp; !toDecimal(asset.acquireCost).isZero() &amp;&amp; asset.ownerPartyId">
+            <if condition="asset?.acquireCost != null &amp;&amp; !toDecimal(asset.acquireCost).isZero() &amp;&amp; assetDetail.organizationPartyId">
                 <service-call name="mantle.ledger.AssetAutoPostServices.post#PhysicalInventoryVariance" in-map="{assetDetailId:assetDetailId}"/></if>
         </actions>
     </service>

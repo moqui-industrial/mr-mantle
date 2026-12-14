@@ -687,6 +687,8 @@ function storeRegistrationEvent(p) {
         marketingAccess.requireOrganization(userScope, organizationPartyId)
         if (!marketingAccess.internalOrganization(organizationPartyId))
             denied("ORGANIZATION_DENIED", "An internal organization offers registration")
+        if (workEffort.organizationPartyId && workEffort.organizationPartyId !== organizationPartyId)
+            denied("ORGANIZATION_FIXED", "The event belongs to another organization")
         call("create#" + EVENT, {
             workEffortId,
             organizationPartyId,

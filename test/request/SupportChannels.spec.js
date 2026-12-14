@@ -1113,12 +1113,14 @@ feature("a forum topic escalated through a route: in the queue on ScForum, held 
             revision: 1
         })
         for (const partyId of [poster, ec.user.userAccount.partyId]) {
-            call("create#mantle.marketing.contact.ContactListParty", {
-                contactListId: categoryId,
-                partyId,
-                statusId: "CLPT_ACCEPTED",
-                fromDate: at - 1000
-            })
+            // The site's owner already joined when the category was made.
+            if (partyId === poster)
+                call("create#mantle.marketing.contact.ContactListParty", {
+                    contactListId: categoryId,
+                    partyId,
+                    statusId: "CLPT_ACCEPTED",
+                    fromDate: at - 1000
+                })
             call("store#mantle.forum.ForumMemberState", {
                 siteId,
                 partyId,

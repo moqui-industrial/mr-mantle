@@ -124,8 +124,8 @@ function caseOf(requestId) {
     const unavailable = () => denied("RECORD_UNAVAILABLE", "Case " + (requestId || "") + " is not available")
     const profile = blank(requestId) ? null : one(PROFILE, {requestId})
     if (!profile) unavailable()
-    const organization = rows("mantle.request.RequestParty", {requestId, roleTypeId: "OrgInternal"}).find(row => lib.active(row))
-    if (!organization || !facilityScope.owns(facilityScope.requestScope(), organization.partyId)) unavailable()
+    const organizationPartyId = one("mantle.request.Request", {requestId})?.organizationPartyId
+    if (!organizationPartyId || !facilityScope.owns(facilityScope.requestScope(), organizationPartyId)) unavailable()
     return profile
 }
 // get#CaseTemplateValues: a case's values as submitted, with the form as it was at the response date (its labels and

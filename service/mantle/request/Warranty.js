@@ -1042,7 +1042,7 @@ function repairSummary(assetMaintenanceId) {
     if (!request) return null
     const parties = rows(REQUEST_PARTY, {requestId: request.requestId}).filter(row => lib.active(row))
     const customerPartyId = parties.find(row => row.roleTypeId === "Customer")?.partyId || null
-    const organizationPartyId = parties.find(row => row.roleTypeId === "OrgInternal")?.partyId || null
+    const organizationPartyId = request.organizationPartyId
     const current = currentDecisionOf(request.requestId, number(request.claimRevision))
     const chargeable = chargeableDecision(current)
     const maintenance = one(MAINTENANCE, {assetMaintenanceId})
@@ -1477,8 +1477,9 @@ function findClaims(p) {
     const recordIds = (entity, recordId) => rows(RECORD, {recordEntityName: entity, recordId}).map(row => row.requestId)
     let ids = null
     const narrow = list => (ids = ids == null ? list : ids.filter(id => list.includes(id)))
-    if (userScope.organizationPartyIds) narrow(partyIds("OrgInternal", userScope.organizationPartyIds))
-    if (!blank(p.organizationPartyId)) narrow(partyIds("OrgInternal", [p.organizationPartyId]))
+    if (userScope.organizationPartyIds)
+        query = query.condition("organizationPartyId", "in", userScope.organizationPartyIds.length ? userScope.organizationPartyIds : ["_NA_"])
+    if (!blank(p.organizationPartyId)) query = query.condition("organizationPartyId", p.organizationPartyId)
     if (!blank(p.customerPartyId)) narrow(partyIds("Customer", [p.customerPartyId]))
     if (!blank(p.assigneePartyId)) narrow(partyIds("Assignee", [p.assigneePartyId]))
     if (!blank(p.orderId)) narrow(recordIds(ORDER, p.orderId))
@@ -1502,7 +1503,7 @@ function findClaims(p) {
     for (const request of Array.from(query.orderBy("-requestDate").limit(500).list())) {
         const parties = rows(REQUEST_PARTY, {requestId: request.requestId}).filter(row => lib.active(row))
         const roleOf = roleTypeId => parties.find(row => row.roleTypeId === roleTypeId)?.partyId || null
-        const organizationPartyId = roleOf("OrgInternal")
+        const organizationPartyId = request.organizationPartyId
         if (!organizationPartyId || !facilityScope.owns(userScope, organizationPartyId)) continue
         const assigneePartyId = roleOf("Assignee")
         if (

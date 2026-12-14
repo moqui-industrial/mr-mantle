@@ -28,6 +28,7 @@
  *   PsstGuestCartsHourly setting (StoreCheckout.js settingAt; default limits.storeGuestCarts).
  * Reads and writes are the authority's own (authorization disabled), after these checks.
  */
+const ownership = ec.resource.script("component://mr-mantle/service/mantle/product/StoreOwnership.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const catalog = () => ec.resource.script("component://mr-mantle/service/mantle/product/ShopCatalog.js")
 const externalAccess = () => ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js")
@@ -88,7 +89,7 @@ function orderOpen(orderId) {
 // Whether an access row reaches a cart of this shop now: not retired or expired, the same site, store and currency, the
 // order still open.
 const usable = (shop, row) =>
-    !!row &&
+    ownership.matches(row, shop.store) &&
     !row.revokedDate &&
     (ms(row.expireDate) ?? 0) > shop.at &&
     row.siteId === shop.siteId &&

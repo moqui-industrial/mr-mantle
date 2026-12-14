@@ -369,7 +369,7 @@ function complete(run, p, why) {
             const left = outputFigures(run, line, losses).remaining
             if (left.compare(0) <= 0) continue
             const loss = call("create#" + LOSS, {
-                organizationPartyId: run.ownerPartyId,
+                organizationPartyId: run.organizationPartyId,
                 workEffortId: run.workEffortId,
                 productionRunLineId: line.productionRunLineId,
                 lossTypeEnumId: "PltProcessLoss",
@@ -453,7 +453,7 @@ function notifySupervisors(topic, run, recordEntityName, recordId, message) {
         return payables().execute("notify", {
             topic,
             permission: "PRODUCTION_SUPERVISE",
-            organizationPartyId: run.ownerPartyId,
+            organizationPartyId: run.organizationPartyId,
             recordEntityName,
             recordId,
             message: Object.assign(
@@ -578,7 +578,7 @@ function lossPlan(userScope, run, p) {
 function writeLoss(userScope, run, plan, p) {
     const asset = plan.asset
     const loss = call("create#" + LOSS, {
-        organizationPartyId: run.ownerPartyId,
+        organizationPartyId: run.organizationPartyId,
         workEffortId: run.workEffortId,
         operationWorkEffortId: plan.operationWorkEffortId,
         productionRunLineId: plan.line.productionRunLineId,
@@ -1483,7 +1483,7 @@ function findLosses(p) {
         const facility = run?.facilityId ? one(FACILITY, {facilityId: run.facilityId}) : null
         return (
             run &&
-            facilityScope.owns(userScope, run.ownerPartyId) &&
+            facilityScope.owns(userScope, run.organizationPartyId) &&
             (!facility || facilityScope.owns(userScope, facility.ownerPartyId))
         )
     })

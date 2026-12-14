@@ -260,7 +260,7 @@ const pagedOf = (report, list, field) => lib.pageList(list, report.p, field, {no
 function runsOf(report, conditions = q => q, orderBy = "workEffortId") {
     const build = () => {
         let query = find(WORK, {purposeEnumId: "WepProductionRun"})
-        if (report.organizationPartyIds) query = query.condition("ownerPartyId", "in", report.organizationPartyIds)
+        if (report.organizationPartyIds) query = query.condition("organizationPartyId", "in", report.organizationPartyIds)
         if (report.facilityIds) query = query.condition("facilityId", "in", report.facilityIds)
         return conditions(query)
     }
@@ -597,7 +597,7 @@ function creditsOf(report, ctx, centerIds) {
         rowsIn(WORK, "workEffortId", runIds).filter(
             run =>
                 run.purposeEnumId === "WepProductionRun" &&
-                (!report.organizationPartyIds || report.organizationPartyIds.includes(run.ownerPartyId))
+                (!report.organizationPartyIds || report.organizationPartyIds.includes(run.organizationPartyId))
         ),
         "workEffortId"
     )
@@ -694,7 +694,7 @@ function creditsOf(report, ctx, centerIds) {
         .filter(hasCounts)) {
         const run = one(WORK, {workEffortId: operation.parentWorkEffortId})
         if (!run || run.purposeEnumId !== "WepProductionRun") continue
-        if (report.organizationPartyIds && !report.organizationPartyIds.includes(run.ownerPartyId)) continue
+        if (report.organizationPartyIds && !report.organizationPartyIds.includes(run.organizationPartyId)) continue
         if (!blank(report.p.productId) && !runIdsOfProduct(report.p.productId).includes(run.workEffortId)) continue
         if (reworkRunIds.has(run.workEffortId)) continue
         if (!outputs.has(run.workEffortId))

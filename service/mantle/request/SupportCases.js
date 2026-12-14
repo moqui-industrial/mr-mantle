@@ -4,10 +4,10 @@
 // submitted (not a draft, not closed), has a current Customer RequestParty that is a Customer-role party of the service
 // organization (owned by it, or shared: _NA_, F74; never an internal party), and either is in one of the organization's
 // service queues or has no category and a type the organization service-enables (then it moves into the type's default
-// queue); a request with a project and such a customer is a case too. The organization is the request's OrgInternal party,
-// else the queue's owner, the customer's owner, the filer's organization or the project's owner, and it must have a current
-// ServicePolicy: nothing here acts where Customer Service is not configured. ensure makes the CaseProfile, the OrgInternal
-// party and the queue move; the rules of entity/Request.eecas.xml run it after the commit on a request made, on a type,
+// queue); a request with a project and such a customer is a case too. The serving organization is the request's organization,
+// else the queue's owner, the customer's owner, the filer's organization or the project's organization, and it must have a current
+// ServicePolicy: nothing here acts where Customer Service is not configured. ensure makes the CaseProfile, sets the organization
+// and moves the request into its queue; the rules of entity/Request.eecas.xml run it after the commit on a request made, on a type,
 // category or status change and on a Customer party added, so every entry point (Comms, Chat, Commons, Projects, email,
 // the public form, the forum) gets its case without calling anything new. The case services check SUPPORT_CASE_EDIT,
 // SUPPORT_CASE_MANAGE or SUPPORT_POLICY_EDIT and the case's organization (FacilityScope requestScope, get#PartyOrganizationInfo); they
@@ -115,16 +115,17 @@ const teamMembers = (teamPartyId, date) =>
 const isTeamMember = (partyId, teamPartyId) => teamMembers(teamPartyId).some(row => row.fromPartyId === partyId)
 
 // ===== the case rule =====
-// The organizations a request may be a case of, in order: its OrgInternal party, its category's owner, its customers'
-// owners, its filer's organizations, its project's owner.
+// The organizations a request may be a case of, in order: its stored organization, its category's owner, its customers'
+// owners, its filer's organizations, its project's organization.
 function candidateOrganizations(request, parties) {
-    const ids = [roleParty(parties, "OrgInternal")]
+    if (request.organizationPartyId) return [request.organizationPartyId]
+    const ids = []
     if (request.requestCategoryId) ids.push(one(CATEGORY, {requestCategoryId: request.requestCategoryId})?.ownerPartyId)
     for (const row of parties.filter(row => row.roleTypeId === "Customer"))
         ids.push(one("mantle.party.Party", {partyId: row.partyId})?.ownerPartyId)
     ids.push(...organizationsOf(request.filedByPartyId))
     if (request.rootWorkEffortId)
-        ids.push(one("mantle.work.effort.WorkEffort", {workEffortId: request.rootWorkEffortId})?.ownerPartyId)
+        ids.push(one("mantle.work.effort.WorkEffort", {workEffortId: request.rootWorkEffortId})?.organizationPartyId)
     return Array.from(new Set(ids.filter(id => id && id !== "_NA_" && isInternal(id))))
 }
 // The customers a filer stands for: itself when it is a customer, and the customers it is a current contact or employee of
@@ -145,7 +146,7 @@ function customerSidesOf(partyId) {
 // The case a request is or would be: its organization, policy, customer and queue (and whether it moves into the type's
 // default queue), or null with the reason it is not one.
 function route(request, parties = partiesOf(request.requestId)) {
-    if (!request) return {reason: "NO_REQUEST"}
+    if (!request || request.requestTypeEnumId === "RqtHrCase") return {reason: "NO_REQUEST"}
     if (request.statusId === "ReqDraft" || closedStatuses.includes(request.statusId)) return {reason: "NOT_SUBMITTED"}
     // a request becomes a case when it is Submitted (Nov 5 decision); one already in progress becomes one only by a move into a
     // service queue, so a policy set up later, or a Customer party added to a request in progress, converts no open request
@@ -199,20 +200,13 @@ function ensure(p) {
     const parties = partiesOf(p.requestId)
     const found = route(request, parties)
     if (!found.organizationPartyId) return {isCase: false, created: false, reason: found.reason}
-    const fields = {}
+    const fields = request.organizationPartyId ? {} : {organizationPartyId: found.organizationPartyId}
     if (found.move) fields.requestCategoryId = found.requestCategoryId
     const type = found.type || typeOf(found.organizationPartyId, request.requestTypeEnumId)
     if (request.priority == null && type?.defaultPriority != null) fields.priority = type.defaultPriority
     if (Object.keys(fields).length) call("update#" + REQUEST, Object.assign({requestId: p.requestId}, fields))
     if (found.inferred)
         call("create#" + PARTY, {requestId: p.requestId, partyId: found.customerPartyId, roleTypeId: "Customer", fromDate: now()})
-    if (!roleParty(parties, "OrgInternal"))
-        call("create#" + PARTY, {
-            requestId: p.requestId,
-            partyId: found.organizationPartyId,
-            roleTypeId: "OrgInternal",
-            fromDate: now()
-        })
     // the accepted intake time: the received date of the mail it came by (the one given, filed or not yet), else the request
     // date (F84: the clocks start from it, P6)
     const mail = rows("mantle.request.RequestEmailMessage", {requestId: p.requestId})[0] || null
@@ -271,7 +265,7 @@ function state(p) {
         return {
             isCase: !!profile,
             wouldBeCase: !!profile,
-            organizationPartyId: profile ? roleParty(partiesOf(p.requestId), "OrgInternal") : null,
+            organizationPartyId: profile ? request.organizationPartyId : null,
             requestCategoryId: request?.requestCategoryId || null,
             statusCategoryEnumId: profile
                 ? mappingFor(profile.caseWorkflowId, request.statusId)?.statusCategoryEnumId || null
@@ -288,7 +282,7 @@ function state(p) {
     }
     const parties = []
     if (p.customerPartyId) parties.push({roleTypeId: "Customer", partyId: p.customerPartyId})
-    if (p.organizationPartyId) parties.push({roleTypeId: "OrgInternal", partyId: p.organizationPartyId})
+    request.organizationPartyId = p.organizationPartyId || null
     const found = route(request, parties)
     return {
         isCase: false,
@@ -400,7 +394,7 @@ function caseOf(requestId, lock = false) {
     const profile = request ? one(PROFILE, {requestId}) : null
     if (!profile) unavailable()
     const parties = partiesOf(requestId)
-    const organizationPartyId = roleParty(parties, "OrgInternal")
+    const organizationPartyId = request.organizationPartyId
     if (!organizationPartyId || !facilityScope.owns(facilityScope.requestScope(), organizationPartyId)) unavailable()
     return {
         request,
@@ -537,6 +531,7 @@ function create(p) {
         templateValues = checked.values
     }
     const created = call("mantle.request.RequestServices.create#Request", {
+        organizationPartyId,
         requestName: name.substring(0, 255),
         description: p.description || null,
         requestTypeEnumId,
@@ -553,7 +548,6 @@ function create(p) {
             roleTypeId: "Reporter",
             newPartyId: p.contactPartyId
         })
-    call("create#" + PARTY, {requestId, partyId: organizationPartyId, roleTypeId: "OrgInternal", fromDate: now()})
     for (const record of Array.isArray(p.records) ? p.records : [])
         if (record?.recordEntityName && record?.recordId)
             call("mantle.request.RequestServices.link#RequestRecord", {

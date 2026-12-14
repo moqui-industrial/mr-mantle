@@ -106,7 +106,7 @@ function convertRequest(p, c) {
     let requestId = null
     if (!blank(p.requestId)) {
         const earlier = one(REQUEST, {requestId: p.requestId})
-        const organization = rows(REQUEST_PARTY, {requestId: p.requestId, roleTypeId: "OrgInternal"}).find(row => lib.active(row))?.partyId
+        const organization = earlier?.organizationPartyId
         if (
             earlier?.statusId === "ReqDraft" &&
             earlier.facilityId === suggestion.facilityId &&
@@ -325,9 +325,7 @@ function requestSupply(organizationPartyId, facilityIds, productId) {
     for (const item of items) {
         if (!requests.has(item.requestId)) {
             const request = one(REQUEST, {requestId: item.requestId})
-            const organization = rows(REQUEST_PARTY, {requestId: item.requestId, roleTypeId: "OrgInternal"}).find(row =>
-                lib.active(row)
-            )?.partyId
+            const organization = request?.organizationPartyId
             requests.set(
                 item.requestId,
                 request?.requestTypeEnumId === "RqtPurchase" &&

@@ -56,12 +56,13 @@ function requireAny(permissions) {
 }
 // The count, locked when asked, in a facility of the user's organizations: a missing count, an immediate posting (no count
 // mode, such as scrap or record#PhysicalInventoryQuantity's) and one outside the scope are refused alike.
-function countOf(userScope, physicalInventoryId, lock = false) {
+function countOf(userScope, physicalInventoryId, lock = false, historical = false) {
     let query = find(PI, {physicalInventoryId: physicalInventoryId || "_NA_"})
     if (lock) query = query.forUpdate(true)
     const count = blank(physicalInventoryId) ? null : query.one()
     const facility = count?.facilityId ? one(FACILITY, {facilityId: count.facilityId}) : null
-    if (!count || !count.countModeEnumId || !facility || !facilityScope.owns(userScope, facility.ownerPartyId))
+    if (!count?.countModeEnumId || !facility || !facilityScope.owns(userScope, count.organizationPartyId) ||
+        (!historical && facility.ownerPartyId !== count.organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Count " + (physicalInventoryId || "") + " is not available")
     return {count, facility}
 }
@@ -76,6 +77,8 @@ function lineOf(userScope, physicalInventoryCountId, physicalInventoryId) {
         denied("RECORD_UNAVAILABLE", "Count line " + (physicalInventoryCountId || "") + " is not available")
     const counted = countOf(userScope, found.physicalInventoryId, true)
     const line = find(LINE, {physicalInventoryCountId}).forUpdate(true).one()
+    if (!line || line.organizationPartyId !== counted.count.organizationPartyId)
+        denied("RECORD_UNAVAILABLE", "Count line " + physicalInventoryCountId + " is not available")
     return Object.assign({line}, counted)
 }
 // Expected quantities and variances are shown for a count that is not blind, and for a blind one once it is submitted, to
@@ -279,6 +282,7 @@ function createCount(p, userScope) {
         "create#" + PI,
         Object.assign({}, scope, {
             statusId: "PIInPlanning",
+            organizationPartyId: facility.ownerPartyId,
             facilityId: facility.facilityId,
             partyId: ec.user.userAccount?.partyId || null,
             comments: text(p.comments),
@@ -422,7 +426,7 @@ function record(p) {
     let found
     if (!blank(p.physicalInventoryCountId)) found = lineOf(userScope, p.physicalInventoryCountId, p.physicalInventoryId)
     else found = extraLine(userScope, p)
-    const {line, count, facility} = found
+    const {line, count} = found
     requireStatus(count, ["PIInProgress"], "COUNT_NOT_IN_PROGRESS", "is not being counted")
     if (begun) {
         const settled = posting.settled(begun.op)
@@ -465,7 +469,7 @@ function record(p) {
         physicalInventoryCountId: line.physicalInventoryCountId,
         line: lineView(stored, count, showsExpected(count), false)
     }
-    if (begun) return posting.complete(begun.op, facility.ownerPartyId, LINE, line.physicalInventoryCountId, answer)
+    if (begun) return posting.complete(begun.op, count.organizationPartyId, LINE, line.physicalInventoryCountId, answer)
     return answer
 }
 // The extra line of stock found: the open count's line for that product, location and lot, made when there is none. A
@@ -826,7 +830,7 @@ function post(p) {
         countStatusId = "PIComplete"
     }
     const failed = results.filter(row => !row.ok)
-    return posting.complete(begun.op, facility.ownerPartyId, PI, count.physicalInventoryId, {
+    return posting.complete(begun.op, count.organizationPartyId, PI, count.physicalInventoryId, {
         resultCode: !results.length
             ? "NOTHING_TO_POST"
             : failed.length
@@ -900,7 +904,7 @@ function postLines(p) {
     requireStatus(count, ["PIInValidation"], "COUNT_NOT_IN_REVIEW", "is not reviewed")
     if (p.reviewVersion == null || Number(p.reviewVersion) !== Number(count.reviewVersion || 0))
         denied("REVIEW_CHANGED", "Count " + count.physicalInventoryId + " was reviewed again; check the variances before posting")
-    if (lines.some(line => line.physicalInventoryId !== count.physicalInventoryId))
+    if (lines.some(line => line.physicalInventoryId !== count.physicalInventoryId || line.organizationPartyId !== count.organizationPartyId))
         denied("COUNT_INVALID", "Lines of one count post together")
     const open = lines.filter(line => line.statusId !== "PicPosted")
     if (!open.length) return {result: {resultCode: "ALREADY_POSTED", lineIds: ids}}
@@ -1165,7 +1169,8 @@ function headerView(count, facility) {
         statusText: statusNames([count.statusId]).get(count.statusId) || count.statusId,
         facilityId: count.facilityId,
         facilityName: facility.facilityName || facility.facilityId,
-        ownerPartyId: facility.ownerPartyId,
+        ownerPartyId: count.organizationPartyId,
+        organizationPartyId: count.organizationPartyId,
         countModeEnumId: count.countModeEnumId,
         countModeText: enums.get(count.countModeEnumId) || count.countModeEnumId,
         countSourceEnumId: count.countSourceEnumId || null,
@@ -1193,7 +1198,7 @@ function headerView(count, facility) {
 function get(p) {
     requireAny(["STOCK_COUNT", "STOCK_COUNT_REVIEW", "STOCK_ADJUST"])
     const userScope = posting.scope()
-    const {count, facility} = countOf(userScope, p.physicalInventoryId)
+    const {count, facility} = countOf(userScope, p.physicalInventoryId, false, true)
     if (p.facilityIds && !Array.from(p.facilityIds).includes(count.facilityId))
         denied("RECORD_UNAVAILABLE", "Count " + count.physicalInventoryId + " is not available")
     const expected = showsExpected(count)
@@ -1262,7 +1267,9 @@ function list(p) {
     const userScope = posting.scope()
     const countQuery = () => {
         let query = find(PI).condition("countModeEnumId", "is-not-null", null)
-        const facilityIds = facilityIdsOf(userScope, p.facilityIds)
+        const owners = userScope.organizationPartyIds
+        if (owners) query = query.condition("organizationPartyId", "in", owners.length ? owners : ["_NA_"])
+        const facilityIds = p.facilityIds == null ? null : Array.from(p.facilityIds).map(String)
         if (facilityIds) query = query.condition("facilityId", "in", facilityIds.length ? facilityIds : ["_NA_"])
         if (!blank(p.facilityId)) query = query.condition("facilityId", p.facilityId)
         if (!blank(p.statusId)) query = query.condition("statusId", p.statusId)

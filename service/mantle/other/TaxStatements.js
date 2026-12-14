@@ -32,8 +32,8 @@ function statementScope(p, need) {
     const timePeriod = statement?.timePeriodId
         ? one("mantle.party.time.TimePeriod", {timePeriodId: statement.timePeriodId})
         : null
-    if (!statement || !timePeriod) denied("STATEMENT_UNAVAILABLE", "Tax statement is not available")
-    const scope = policy.organization({organizationPartyId: timePeriod.partyId}, need)
+    if (!statement?.organizationPartyId || timePeriod?.partyId !== statement.organizationPartyId) denied("STATEMENT_UNAVAILABLE", "Tax statement is not available")
+    const scope = policy.organization({organizationPartyId: statement.organizationPartyId}, need)
     return {statement, timePeriod, organizationPartyId: scope.organizationPartyId}
 }
 

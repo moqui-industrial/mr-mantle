@@ -328,6 +328,7 @@ function rejectOnly(recv, sources, quantity, rejectionReasonEnumId) {
 }
 function writeRejection(recv, source, quantity, rejectionReasonEnumId) {
     return call("create#" + RECEIPT, {
+        organizationPartyId: recv.facility.ownerPartyId,
         productId: source.productId,
         shipmentId: recv.shipmentId,
         shipmentItemSourceId: source.shipmentItemSourceId || null,

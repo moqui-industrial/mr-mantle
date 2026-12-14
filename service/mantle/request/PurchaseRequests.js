@@ -1,12 +1,12 @@
 // Purchase requests and their sourcing (design-purchasing §4 Requests, RequestDetail and RequestSourcing; crosscut §3.11
 // PurchaseSourcingProgress and PurchaseRequestApproval; impl-purchasing P10, R-PUR-01, R-PUR-06, F3, F4): a Request of type
-// RqtPurchase whose organization is its OrgInternal RequestParty, its lines RequestItems with a unit and a cost centre
+// RqtPurchase whose organization is its organizationPartyId, its lines RequestItems with a unit and a cost centre
 // (entity/request/RequestAndRequirementAndSupportExtensions.xml). Its revision is the time of the last change to a line's audit-logged product, quantity,
 // unit, required date, supplier or cost centre. A requester files and submits their own request (no permission: the request
 // is their organization's demand, the approval its gate); a buyer (PURCHASE_ORDER_EDIT) edits any of the organization's.
 // Submitting sends the PurchaseRequestApproval topic to the approval policy's approvers (PasRequest rows, else the no-policy
 // rule; PurchaseApprovals.js); the last step's approval makes each line one approved Requirement of the organization
-// (RequirementRequestItem, RequirementParty OrgInternal) and reserves its maximum amount at the request stage
+// (RequirementRequestItem, Requirement.organizationPartyId) and reserves its maximum amount at the request stage
 // (reserve#Commitment); a refusal leaves the request Submitted; a cancel releases the unsourced demand and its commitment.
 // Sourcing makes one draft purchase order per supplier group through the buyer's order services (create#PurchaseOrder,
 // store#PurchaseOrderItem, so their line checks apply), each group in its own transaction under the lock of its
@@ -95,7 +95,7 @@ function requireOrganization(organizationPartyId) {
 }
 
 // ===== the request =====
-// A purchase request of one of the user's organizations (its OrgInternal RequestParty): the request, its organization and
+// A purchase request of one of the user's organizations (its organizationPartyId): the request, its organization and
 // whether the user is one of its people (the filer, or a party of it other than the organization). A missing request, one of
 // another type and one outside the user's organizations are refused alike (RECORD_UNAVAILABLE).
 function purchaseRequest(requestId, lock = false) {
@@ -104,7 +104,7 @@ function purchaseRequest(requestId, lock = false) {
     const request = lock ? find(REQUEST, {requestId}).forUpdate(true).one() : one(REQUEST, {requestId})
     if (!request || request.requestTypeEnumId !== purchaseType) unavailable()
     const parties = rows(REQUEST_PARTY, {requestId}).filter(row => lib.active(row))
-    const organizationPartyId = parties.find(row => row.roleTypeId === "OrgInternal")?.partyId || null
+    const organizationPartyId = request.organizationPartyId
     if (!organizationPartyId || !facilityScope.owns(facilityScope.scope(), organizationPartyId)) unavailable()
     const partyId = ec.user.userAccount?.partyId || null
     const own =
@@ -212,6 +212,7 @@ function create(p) {
     if (requestCategoryId && !one("mantle.request.RequestCategory", {requestCategoryId}))
         denied("CATEGORY_INVALID", "Choose a purpose")
     const created = call("mantle.request.RequestServices.create#Request", {
+        organizationPartyId,
         requestTypeEnumId: purchaseType,
         statusId: "ReqDraft",
         requestName,
@@ -222,12 +223,6 @@ function create(p) {
         rootWorkEffortId,
         responseRequiredDate: blank(p.responseRequiredDate) ? null : p.responseRequiredDate,
         assignToPartyId: text(p.assignToPartyId)
-    })
-    call("create#" + REQUEST_PARTY, {
-        requestId: created.requestId,
-        partyId: organizationPartyId,
-        roleTypeId: "OrgInternal",
-        fromDate: ec.user.nowTimestamp
     })
     return {requestId: created.requestId}
 }
@@ -475,7 +470,7 @@ function reserveRequest(pr, revision, overrideReason) {
     return reservedCount
 }
 // At the request's approval: each line one approved Requirement of the organization (a product line RqTpProduct, else
-// RqTpInternal), linked through RequirementRequestItem, with the organization as its OrgInternal RequirementParty; a line
+// RqTpInternal), linked through RequirementRequestItem, with the same organization; a line
 // already linked keeps its requirement, brought to the line's quantity, unit and date.
 function requirementsOf(pr) {
     const requirementIds = []
@@ -498,6 +493,7 @@ function requirementsOf(pr) {
             "create#" + REQUIREMENT,
             Object.assign(
                 {
+                    organizationPartyId: pr.organizationPartyId,
                     requirementTypeEnumId: item.productId ? "RqTpProduct" : "RqTpInternal",
                     statusId: "RqmtStApproved",
                     description:
@@ -514,12 +510,6 @@ function requirementsOf(pr) {
             requirementId: created.requirementId,
             requestId: pr.requestId,
             requestItemSeqId: item.requestItemSeqId
-        })
-        call("create#mantle.request.requirement.RequirementParty", {
-            requirementId: created.requirementId,
-            partyId: pr.organizationPartyId,
-            roleTypeId: "OrgInternal",
-            fromDate: ec.user.nowTimestamp
         })
         requirementIds.push(created.requirementId)
     }

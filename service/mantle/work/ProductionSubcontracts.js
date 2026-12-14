@@ -167,7 +167,7 @@ function setRequirementSupplier(requirementId, supplierPartyId) {
 const planning = () => ec.resource.script("component://mr-mantle/service/mantle/product/SupplyPlanning.js")
 
 // ===== request#SubcontractService =====
-// The operation's outside processing asked for: the subcontract, its requirement (the organization's OrgInternal party, the
+// The operation's outside processing asked for: the subcontract, its requirement (the same organization, the
 // supplier's Supplier party), the demand link to the operation, and its suggestion in the current supply plans.
 function request(p) {
     const userScope = facilityScope.scope()
@@ -194,6 +194,7 @@ function request(p) {
     const requiredByDate =
         p.requiredByDate || operation.estimatedCompletionDate || run.estimatedCompletionDate || ec.user.nowTimestamp
     const requirementId = call("create#" + REQUIREMENT, {
+        organizationPartyId: run.organizationPartyId,
         requirementTypeEnumId: "RqTpProduct",
         statusId: "RqmtStProposed",
         facilityId: run.facilityId || null,
@@ -208,12 +209,6 @@ function request(p) {
             " for work order " +
             run.workEffortId
     }).requirementId
-    call("create#" + REQUIREMENT_PARTY, {
-        requirementId,
-        partyId: run.ownerPartyId,
-        roleTypeId: "OrgInternal",
-        fromDate: ec.user.nowTimestamp
-    })
     setRequirementSupplier(requirementId, supplierPartyId)
     call("create#" + SUPPLY, {
         requirementId,
@@ -226,7 +221,7 @@ function request(p) {
         createdByUserId: ec.user.userId
     })
     const productionSubcontractId = call("create#" + SUBCONTRACT, {
-        organizationPartyId: run.ownerPartyId,
+        organizationPartyId: run.organizationPartyId,
         workEffortId: run.workEffortId,
         operationWorkEffortId: operation.workEffortId,
         requirementId,
@@ -250,7 +245,7 @@ function request(p) {
         resultCode: "REQUESTED",
         productionSubcontractId,
         requirementId,
-        organizationPartyId: run.ownerPartyId,
+        organizationPartyId: run.organizationPartyId,
         workEffortId: run.workEffortId,
         operationWorkEffortId: operation.workEffortId,
         planningRunIds
@@ -520,7 +515,7 @@ function materials(p) {
     return {
         workEffortId: run.workEffortId,
         operationWorkEffortId: operation.workEffortId,
-        organizationPartyId: run.ownerPartyId,
+        organizationPartyId: run.organizationPartyId,
         vendorFacilityId,
         vendorFacilityName: facilityName(vendorFacility),
         custodianName: partyName(vendorFacilityId ? transfers().custodianOf(vendorFacilityId) : null),
@@ -613,7 +608,7 @@ function status(p) {
             statusText: runText(run.statusId),
             facilityId: run.facilityId || null,
             facilityName: facilityName(facility),
-            organizationPartyId: run.ownerPartyId,
+            organizationPartyId: run.organizationPartyId,
             organizationName: partyName(run.ownerPartyId)
         },
         operation: {
@@ -705,7 +700,7 @@ function findOperations(p) {
         runQuery = runQuery.condition("facilityId", "in", tree)
     }
     const runs = Array.from(runQuery.orderBy("-createdDate").orderBy("-workEffortId").limit(listLimit).list()).filter(run =>
-        facilityScope.owns(userScope, run.ownerPartyId)
+        facilityScope.owns(userScope, run.organizationPartyId)
     )
     if (!runs.length) return Object.assign({canRequest: access.has("PRODUCTION_PLAN")}, lib.pageList([], p, "operationList"))
     const runById = new Map(runs.map(run => [run.workEffortId, run]))

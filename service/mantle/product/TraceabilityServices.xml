@@ -13,7 +13,7 @@ along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
 <!-- The stock ledger and lineage reads (WH-TRACE; Traceability.js). Both read the user's organizations only (StockScope.js:
-    an asset whose owner or facility owner is one of them), narrowed to the caller's facilities when it passes them, and
+    the movement's organization at posting), narrowed to the caller's facilities when it passes them, and
     answer cost only to a user with ACCOUNTING_VIEW. No stock read permission exists in Mantle: an app's own access check
     decides who may call these. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
@@ -23,7 +23,7 @@ along with this software (see the LICENSE.md file). If not, see
             document of the source (work effort, shipment, return, order or count), the variance reason, the user who
             received or issued it, and its correction chain: the later rows of the same receipt or issuance correct the first
             (a cancelled issuance, a changed receipt quantity). Unit and acquire cost only with ACCOUNTING_VIEW (costIncluded).
-            Refuses an asset outside the user's organizations (RECORD_UNAVAILABLE).</description>
+            Each row carries its original organizationPartyId. Refuses an asset with neither current access nor visible movement history (RECORD_UNAVAILABLE).</description>
         <in-parameters>
             <parameter name="assetId"/>
             <parameter name="productId"/>

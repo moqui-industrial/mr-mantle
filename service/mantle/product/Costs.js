@@ -559,7 +559,7 @@ function material(productId, quantity, unit, request, s, evidence) {
             )) {
             const candidate = one("mantle.product.asset.Asset", {assetId: receipt.assetId})
             if (
-                candidate?.ownerPartyId === s.organizationPartyId &&
+                candidate && receipt.organizationPartyId === s.organizationPartyId &&
                 (!request.facilityId || candidate.facilityId === request.facilityId)
             ) {
                 selected = receipt
@@ -1200,7 +1200,7 @@ function history(p) {
             const asset = one("mantle.product.asset.Asset", {assetId: receipt.assetId})
             if (
                 !asset ||
-                asset.ownerPartyId !== s.organizationPartyId ||
+                receipt.organizationPartyId !== s.organizationPartyId ||
                 (p.facilityId && asset.facilityId !== p.facilityId) ||
                 asset.acquireCost == null
             )

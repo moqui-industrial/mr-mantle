@@ -117,10 +117,11 @@ const itemOf = orderId => one("mantle.order.OrderItem", {orderId, orderItemSeqId
 const sourceOf = id => one("mantle.shipment.ShipmentItemSource", {shipmentItemSourceId: id})
 // units received on the order's line on its receipt (a receipt row, as the receive guard writes it)
 function receive(orderId, quantity) {
-    // the row alone (the receive's own posting needs an asset, which the revision does not read)
+    const {assetId} = call("create#mantle.product.asset.Asset", {productId: product, assetTypeEnumId: "AstTpInventory", ownerPartyId: org})
     const value = ec.entity.makeValue("mantle.product.receipt.AssetReceipt")
     const fields = {
         assetReceiptId: prefix + "_RCPT_" + ++keySeq,
+        assetId,
         productId: product,
         orderId,
         orderItemSeqId: "01",
@@ -130,7 +131,7 @@ function receive(orderId, quantity) {
         receivedDate: ec.user.nowTimestamp
     }
     for (const [field, input] of Object.entries(fields)) value.set(field, input)
-    value.create()
+    ec.transaction.runUseOrBegin(null, "Record delivery", () => value.create())
 }
 
 spec({

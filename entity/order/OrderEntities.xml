@@ -755,10 +755,11 @@ along with this software (see the LICENSE.md file). If not, see
       moved it into). merge#Parties moves customerPartyId and guestPartyId with the party; nothing moves a cart on an email
       address.</description>
     <field name="cartAccessId" type="id" is-pk="true"/>
-    <field name="orderId" type="id"/>
+    <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
+    <field name="orderId" type="id" create-only="true"/>
     <field name="siteId" type="id"/>
     <field name="appMountId" type="id"/>
-    <field name="productStoreId" type="id"/>
+    <field name="productStoreId" type="id" create-only="true"/>
     <field name="currencyUomId" type="id"/>
     <field name="customerPartyId" type="id"><description>The verified customer: the signed-in account's party that made or
       attached the cart; empty for a guest's.</description></field>
@@ -777,6 +778,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="revokeReasonEnumId" type="id"/>
     <field name="mergedToCartAccessId" type="id"/>
     <field name="createdDate" type="date-time"/>
+    <relationship type="one" title="Organization" related="mantle.party.Party">
+        <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     <relationship type="one" related="mantle.order.OrderHeader"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.product.store.ProductStore"/>
@@ -789,6 +792,7 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="StoreCartRevokeReason" related="moqui.basic.Enumeration">
       <key-map field-name="revokeReasonEnumId" related="enumId"/>
     </relationship>
+    <index name="ST_CART_ACCESS_ORG"><index-field name="organizationPartyId"/><index-field name="cartAccessId"/></index>
     <index name="STORE_CART_DIGEST" unique="true">
       <index-field name="capabilityDigest"/>
     </index>
@@ -826,11 +830,12 @@ along with this software (see the LICENSE.md file). If not, see
       the placement's intent and outcome, and the guest's order capability. One unresolved submission per frozen
       revision.</description>
     <field name="checkoutId" type="id" is-pk="true"/>
-    <field name="cartAccessId" type="id"/>
-    <field name="orderId" type="id"/>
+    <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
+    <field name="cartAccessId" type="id" create-only="true"/>
+    <field name="orderId" type="id" create-only="true"/>
     <field name="siteId" type="id"/>
     <field name="appMountId" type="id"/>
-    <field name="productStoreId" type="id"/>
+    <field name="productStoreId" type="id" create-only="true"/>
     <field name="currencyUomId" type="id"/>
     <field name="statusId" type="id"/>
     <field name="customerPartyId" type="id"><description>The order part's customer: the signed-in account's party, else
@@ -882,6 +887,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="expireDate" type="date-time"/>
     <field name="createdDate" type="date-time"/>
     <field name="completedDate" type="date-time"/>
+    <relationship type="one" title="Organization" related="mantle.party.Party">
+        <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     <relationship type="one" related="mantle.order.OrderHeader"/>
     <relationship type="one" related="mantle.order.StoreCartAccess"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
@@ -890,6 +897,7 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="StoreCheckout" related="moqui.basic.StatusItem">
       <key-map field-name="statusId"/>
     </relationship>
+    <index name="ST_CHECKOUT_ORG"><index-field name="organizationPartyId"/><index-field name="checkoutId"/></index>
     <index name="STORE_CHECKOUT_CART">
       <index-field name="cartAccessId"/>
       <index-field name="statusId"/>

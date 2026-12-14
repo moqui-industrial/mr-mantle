@@ -20,6 +20,7 @@
  * member's own stores); a record outside it and a missing one are refused alike (RECORD_UNAVAILABLE). Reads below the
  * checks run without artifact authorization.
  */
+const ownership = ec.resource.script("component://mr-mantle/service/mantle/product/StoreOwnership.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const stores = ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
 const shop = () => ec.resource.script("component://mr-mantle/service/mantle/product/ShopSubscriptions.js")
@@ -116,7 +117,7 @@ function contractOf(s, contractId, forUpdate = false) {
               .forUpdate(forUpdate)
               .one()
         : null
-    if (!row || !s.storeIds.includes(row.productStoreId))
+    if (!row?.organizationPartyId || !s.storeIds.includes(row.productStoreId) || row.organizationPartyId !== ownership.storeOwner(row.productStoreId))
         denied("RECORD_UNAVAILABLE", "Subscription " + text(contractId) + " is not available")
     return row
 }
@@ -144,13 +145,14 @@ function productOf(s, productId) {
 }
 
 // ===== contracts =====
-const latestOccurrence = contractId => Array.from(find(OCC, {contractId}).orderBy("-periodStartDate").limit(1).list())[0] || null
+const latestOccurrence = ({contractId, organizationPartyId}) =>
+    Array.from(find(OCC, {contractId, organizationPartyId}).orderBy("-periodStartDate").limit(1).list())[0] || null
 // The list's row: billing (the contract's state, next charge) and access (whether a paid term is current) apart.
 function contractRow(contract) {
     const subs = shop().subscriptionsOf(contract.contractId)
     const hasAccess = subs.some(shop().accessActive)
     const renews = contract.autoRenew === "Y" && shop().renewableStates.includes(contract.stateEnumId)
-    const latest = latestOccurrence(contract.contractId)
+    const latest = latestOccurrence(contract)
     return {
         contractId: contract.contractId,
         productStoreId: contract.productStoreId,
@@ -183,7 +185,7 @@ function findStoreSubscriptions(p) {
         storeIds = [text(p.productStoreId)]
     }
     if (!storeIds.length) return lib.pageList([], p, "subscriptions")
-    let query = find(CONTRACT).condition("productStoreId", "in", storeIds)
+    let query = ownership.scoped(find(CONTRACT), storeIds)
     for (const field of ["customerPartyId", "productId", "subscriptionResourceId", "stateEnumId"])
         if (text(p[field])) query = query.condition(field, text(p[field]))
     const from = dateParam(p.renewalFromDate, "the renewal period's start")
@@ -223,7 +225,7 @@ function getStoreSubscription(p) {
     const renews = contract.autoRenew === "Y" && shop().renewableStates.includes(contract.stateEnumId)
     const consented = shop().consentHolds(contract)
     const renewals = Array.from(
-        find(OCC, {contractId: contract.contractId}).orderBy("-periodStartDate").limit(limits.detail).list()
+        find(OCC, {contractId: contract.contractId, organizationPartyId: contract.organizationPartyId}).orderBy("-periodStartDate").limit(limits.detail).list()
     ).map(row => occurrenceRow(contract, row))
     const inFlight = renewals.some(row => ["SrsCharging", "SrsPlaced"].includes(row.stateEnumId))
     const accessRows = shop()
@@ -311,7 +313,7 @@ function retryRenewal(p) {
     const op = lib.operation(
         p,
         "StoreRenewalRetry",
-        one(STORE, {productStoreId: contract.productStoreId})?.organizationPartyId || null,
+        contract.organizationPartyId,
         {
             contractId: contract.contractId,
             occurrenceId: text(p.occurrenceId) || null
@@ -321,7 +323,7 @@ function retryRenewal(p) {
     if (again) return again
     if (contract.autoRenew !== "Y" || !shop().renewableStates.includes(contract.stateEnumId) || contract.cancelDate)
         denied("NOT_RENEWING", "Subscription " + contract.contractId + " does not renew")
-    const occurrences = rows(OCC, {contractId: contract.contractId})
+    const occurrences = rows(OCC, {contractId: contract.contractId, organizationPartyId: contract.organizationPartyId})
     if (occurrences.some(row => row.stateEnumId === "SrsPlaced" || (row.stateEnumId === "SrsCharging" && row.paymentId)))
         denied("PAYMENT_UNRESOLVED", "A renewal payment is still being processed; it is looked up, never charged again")
     const target = occurrences.find(
@@ -616,8 +618,7 @@ function findRecurringOffers(p) {
 function customerSubscriptions(storeIds, partyId) {
     if (!storeIds.length || !partyId) return []
     return Array.from(
-        find(CONTRACT, {customerPartyId: partyId})
-            .condition("productStoreId", "in", storeIds)
+        ownership.scoped(find(CONTRACT, {customerPartyId: partyId}), storeIds)
             .orderBy("-createdDate")
             .limit(limits.detail)
             .list()

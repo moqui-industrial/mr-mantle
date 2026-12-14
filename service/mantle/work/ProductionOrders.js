@@ -468,7 +468,7 @@ function notifySupervisors(topic, run, message) {
         return payables().execute("notify", {
             topic,
             permission: "PRODUCTION_SUPERVISE",
-            organizationPartyId: run.ownerPartyId,
+            organizationPartyId: run.organizationPartyId,
             recordEntityName: WORK,
             recordId: run.workEffortId,
             message: Object.assign(
@@ -512,7 +512,7 @@ function apply(run, action, p, key, gate) {
         // the shortage notice to the planners (impl-manufacturing P5b)
         ec.resource.script("component://mr-mantle/service/mantle/work/ProductionMaterials.js").notifyShortage(run, gate.shortages)
         clearStagedRequests(run)
-        notifySupervisors("ProductionRelease", run, {organizationPartyId: run.ownerPartyId, releasedByUserId: ec.user.userId})
+        notifySupervisors("ProductionRelease", run, {organizationPartyId: run.organizationPartyId, releasedByUserId: ec.user.userId})
         return Object.assign(answer, {
             resultCode: "RELEASED",
             statusId: "WeApproved",
@@ -561,7 +561,7 @@ function apply(run, action, p, key, gate) {
     } else if (action === "requestStaged") {
         clearStagedRequests(run)
         const sent = notifySupervisors("ProductionStagedRelease", run, {
-            organizationPartyId: run.ownerPartyId,
+            organizationPartyId: run.organizationPartyId,
             shortText: shortText(gate.shortages || []),
             requestedByUserId: ec.user.userId,
             reason: why
@@ -636,14 +636,13 @@ function kind(p) {
 function resourceRunOf(userScope, workEffortId, lock = false) {
     const run = blank(workEffortId) ? null : find(WORK, {workEffortId}).forUpdate(lock).one()
     if (run && run.purposeEnumId === "WepProductionRun" && !run.ownerPartyId && isLegacyRun(run)) {
-        const facility = run.facilityId ? one(FACILITY, {facilityId: run.facilityId}) : null
-        const organizationPartyId = facility ? facilityScope.facilityOrganization(facility) : null
+        const organizationPartyId = run.organizationPartyId
         if (!facilityScope.owns(userScope, organizationPartyId))
             denied("RECORD_UNAVAILABLE", "Production run " + workEffortId + " is not available")
         return {run, organizationPartyId}
     }
     const found = production().runOf(userScope, workEffortId, lock)
-    return {run: found, organizationPartyId: found.ownerPartyId}
+    return {run: found, organizationPartyId: found.organizationPartyId}
 }
 function transition(p) {
     const begun = posting.begin(
@@ -896,8 +895,8 @@ function findOrders(p) {
             return query
         }
     }
-    if (userScope.organizationPartyIds) query = query.condition("ownerPartyId", "in", userScope.organizationPartyIds)
-    if (!blank(p.organizationPartyId)) query = query.condition("ownerPartyId", p.organizationPartyId)
+    if (userScope.organizationPartyIds) query = query.condition("organizationPartyId", "in", userScope.organizationPartyIds)
+    if (!blank(p.organizationPartyId)) query = query.condition("organizationPartyId", p.organizationPartyId)
     // the facilities of the user's organizations; a plant takes the lines under it
     if (!blank(p.facilityId)) {
         const facilityIds = [p.facilityId, ...idsWhere(FACILITY, {parentFacilityId: p.facilityId}, "facilityId")]

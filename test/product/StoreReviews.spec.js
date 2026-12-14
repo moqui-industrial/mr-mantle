@@ -117,7 +117,7 @@ function staff(kind, permissions) {
 }
 // a completed Shop order of the product for a customer (shopCheckout: with its StoreCheckout, as Shop places one), delivered by
 // a shipment that is shipped and not yet delivered: {orderId, shipmentId}
-function order(customerPartyId, shopCheckout) {
+function order(customerPartyId, shopCheckout, guestEmail) {
     return system(() => {
         const orderId = make("mantle.order.OrderHeader", {
             productStoreId: ids.store,
@@ -156,8 +156,15 @@ function order(customerPartyId, shopCheckout) {
                 productStoreId: ids.store,
                 statusId: "ScoCompleted",
                 customerPartyId,
-                accountCheckout: "Y",
-                contactEmail: customerPartyId.toLowerCase() + "@strv.example.test"
+                cartAccessId: guestEmail ? make("mantle.order.StoreCartAccess", {
+                    orderId,
+                    siteId: ids.site,
+                    productStoreId: ids.store,
+                    guestPartyId: customerPartyId,
+                    createdDate: ec.user.nowTimestamp
+                }).cartAccessId : null,
+                accountCheckout: guestEmail ? "N" : "Y",
+                contactEmail: guestEmail || customerPartyId.toLowerCase() + "@strv.example.test"
             })
         const shipmentId = make("mantle.shipment.Shipment", {
             shipmentTypeEnumId: "ShpTpSales",
@@ -545,23 +552,7 @@ feature(
                 make("mantle.party.PartyRole", {partyId: guestPartyId, roleTypeId: "Customer"})
                 return guestPartyId
             })
-            const guestOrder = order(guest, true)
-            system(() => {
-                const cartAccessId = make("mantle.order.StoreCartAccess", {
-                    orderId: guestOrder.orderId,
-                    siteId: ids.site,
-                    productStoreId: ids.store,
-                    guestPartyId: guest,
-                    createdDate: ec.user.nowTimestamp
-                }).cartAccessId
-                const checkout = one("mantle.order.StoreCheckout", {orderId: guestOrder.orderId})
-                call("update#mantle.order.StoreCheckout", {
-                    checkoutId: checkout.checkoutId,
-                    cartAccessId,
-                    accountCheckout: "N",
-                    contactEmail: claimer.toLowerCase() + "@strv.example.test"
-                })
-            })
+            const guestOrder = order(guest, true, claimer.toLowerCase() + "@strv.example.test")
             deliver(guestOrder.shipmentId)
             const claimed = op(claimer, K + "get#Reviews", {productId: ids.product})
             // a removed photo: its row at once, its file after the commit

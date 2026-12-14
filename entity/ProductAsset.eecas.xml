@@ -13,6 +13,32 @@ along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
 <eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
+    <eeca id="AssetReceiptOrganization" entity="mantle.product.receipt.AssetReceipt" on-create="true" run-before="true" set-results="true">
+        <actions>
+            <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockOwnership.js').receipt(entityValue)"/>
+        </actions>
+    </eeca>
+    <eeca id="AssetIssuanceOrganization" entity="mantle.product.issuance.AssetIssuance" on-create="true" run-before="true" set-results="true">
+        <actions>
+            <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockOwnership.js').movement(entityValue)"/>
+        </actions>
+    </eeca>
+    <eeca id="AssetDetailOrganization" entity="mantle.product.asset.AssetDetail" on-create="true" run-before="true" set-results="true">
+        <actions>
+            <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockOwnership.js').detail(entityValue)"/>
+        </actions>
+    </eeca>
+    <eeca id="PhysicalInventoryOrganization" entity="mantle.product.asset.PhysicalInventory" on-create="true" run-before="true" set-results="true">
+        <actions>
+            <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockOwnership.js').inventory(entityValue)"/>
+        </actions>
+    </eeca>
+    <eeca id="PhysicalInventoryCountOrganization" entity="mantle.product.asset.PhysicalInventoryCount" on-create="true" run-before="true" set-results="true">
+        <actions>
+            <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockOwnership.js').count(entityValue)"/>
+        </actions>
+    </eeca>
+
     <!-- AssetDetail should never be updated or deleted, but handle those just in case -->
     <eeca id="AssetDetailUpdateAsset" entity="mantle.product.asset.AssetDetail" on-create="true">
         <!-- NOTE: only runs on-create, AssetDetail records should not be updated or deleted, if they are needs to be supported somehow -->

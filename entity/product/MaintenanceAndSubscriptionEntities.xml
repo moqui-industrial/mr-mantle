@@ -267,6 +267,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="Subscription" package="mantle.product.subscription" short-alias="subscriptions" cache="never">
         <field name="subscriptionId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
         <field name="subscriptionTypeEnumId" type="id"/>
         <field name="subscriptionResourceId" type="id"/>
         <field name="subscriberPartyId" type="id"/>
@@ -295,6 +296,8 @@ along with this software (see the LICENSE.md file). If not, see
             subscriber and resource continued the access.</description></field>
         <field name="destroyedDate" type="date-time"><description>When expire#SubscriptionAccess handled the destroy time,
             calling the resource's destroy service unless a later subscription continued it or none is configured.</description></field>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="SubscriptionType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="subscriptionTypeEnumId"/></relationship>
         <relationship type="one" related="mantle.product.subscription.SubscriptionResource" short-alias="resource">
@@ -310,6 +313,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="availableTimeUomId"/></relationship>
         <relationship type="one" title="UseTime" related="moqui.basic.Uom" short-alias="useTimeUom">
             <key-map field-name="useTimeUomId"/></relationship>
+        <index name="SUBSCRIPTION_ORG"><index-field name="organizationPartyId"/><index-field name="subscriptionId"/></index>
         <seed-data>
             <!-- Product Subscription Type -->
             <moqui.basic.EnumerationType description="Subscription Type" enumTypeId="SubscriptionType"/>
@@ -420,7 +424,8 @@ along with this software (see the LICENSE.md file). If not, see
       instance of every Subscription it pays for, so its renewals never extend another subscription of the same person. It
       keeps no money balance.</description>
     <field name="contractId" type="id" is-pk="true"/>
-    <field name="productStoreId" type="id"/>
+    <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
+    <field name="productStoreId" type="id" create-only="true"/>
     <field name="siteId" type="id"/>
     <field name="customerPartyId" type="id"/>
     <field name="offerId" type="id"/>
@@ -451,6 +456,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="cancelReason" type="text-medium"/>
     <field name="revision" type="number-integer"/>
     <field name="createdDate" type="date-time"/>
+    <relationship type="one" title="Organization" related="mantle.party.Party">
+        <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     <relationship type="one" related="mantle.product.store.ProductStore"/>
     <relationship type="one" related="mantle.product.subscription.StoreRecurringOffer"/>
     <relationship type="one" title="Customer" related="mantle.party.Party">
@@ -466,6 +473,7 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="StoreContractState" related="moqui.basic.Enumeration">
       <key-map field-name="stateEnumId" related="enumId"/>
     </relationship>
+    <index name="ST_RECURRING_CONTRACT_ORG"><index-field name="organizationPartyId"/><index-field name="contractId"/></index>
     <index name="STORE_CONTRACT_CUSTOMER">
       <index-field name="customerPartyId"/>
       <index-field name="productStoreId"/>
@@ -493,7 +501,8 @@ along with this software (see the LICENSE.md file). If not, see
       and the attempts made, the next retry after a failure, the term's Subscription once activated, the notices, and its
       state (StoreRenewalState). At most one renewal order per period; concurrent jobs and retries answer this row.</description>
     <field name="occurrenceId" type="id" is-pk="true"/>
-    <field name="contractId" type="id"/>
+    <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
+    <field name="contractId" type="id" create-only="true"/>
     <field name="periodStartDate" type="date-time"/>
     <field name="stateEnumId" type="id"/>
     <field name="orderId" type="id"/>
@@ -507,12 +516,15 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="failureMessage" type="text-medium"/>
     <field name="activatedDate" type="date-time"/>
     <field name="createdDate" type="date-time"/>
+    <relationship type="one" title="Organization" related="mantle.party.Party">
+        <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     <relationship type="one" related="mantle.product.subscription.StoreRecurringContract"/>
     <relationship type="one" related="mantle.order.OrderHeader"/>
     <relationship type="one" related="mantle.account.payment.Payment"/>
     <relationship type="one" title="StoreRenewalState" related="moqui.basic.Enumeration">
       <key-map field-name="stateEnumId" related="enumId"/>
     </relationship>
+    <index name="ST_RENEWAL_OCCURRENCE_ORG"><index-field name="organizationPartyId"/><index-field name="occurrenceId"/></index>
     <index name="STORE_RENEWAL_PERIOD" unique="true">
       <index-field name="contractId"/>
       <index-field name="periodStartDate"/>

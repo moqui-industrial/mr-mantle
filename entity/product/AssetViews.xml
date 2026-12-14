@@ -31,6 +31,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="assetId"/></member-entity>
         <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="AST">
             <key-map field-name="productId"/></member-entity>
+        <alias entity-alias="PROD" name="productOwnerPartyId" field="ownerPartyId"/>
         <alias-all entity-alias="AST"><exclude field="availableToPromiseTotal"/><exclude field="quantityOnHandTotal"/></alias-all>
         <alias-all entity-alias="ASD"><exclude field="productId"/></alias-all>
         <alias entity-alias="ASD" name="availableToPromiseTotal" field="availableToPromiseDiff" function="sum"/>
@@ -42,6 +43,7 @@ along with this software (see the LICENSE.md file). If not, see
     <view-entity entity-name="AssetDetailSummary" package="mantle.product.asset">
         <member-entity entity-alias="ASD" entity-name="mantle.product.asset.AssetDetail"/>
         <alias entity-alias="ASD" name="assetId"/>
+        <alias entity-alias="ASD" name="organizationPartyId"/>
         <alias entity-alias="ASD" name="effectiveDate"/>
         <alias entity-alias="ASD" name="availableToPromiseTotal" field="availableToPromiseDiff" function="sum"/>
         <alias entity-alias="ASD" name="quantityOnHandTotal" field="quantityOnHandDiff" function="sum"/>
@@ -55,6 +57,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="productId"/></member-entity>
         <member-entity entity-alias="ALOT" entity-name="mantle.product.asset.Lot" join-from-alias="AST" join-optional="true">
             <key-map field-name="lotId"/></member-entity>
+        <alias entity-alias="PRD" name="productOwnerPartyId" field="ownerPartyId"/>
         <alias-all entity-alias="AST"/>
         <alias-all entity-alias="ASD"><exclude field="productId"/><exclude field="availableToPromiseDiff"/>
             <exclude field="quantityOnHandDiff"/></alias-all>
@@ -78,6 +81,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="assetId"/></member-entity>
         <member-entity entity-alias="PRD" entity-name="mantle.product.Product" join-from-alias="AST">
             <key-map field-name="productId"/></member-entity>
+        <alias entity-alias="PRD" name="productOwnerPartyId" field="ownerPartyId"/>
         <alias-all entity-alias="AST"/>
         <alias-all entity-alias="ASD"><exclude field="productId"/><exclude field="availableToPromiseDiff"/></alias-all>
         <alias entity-alias="PRD" name="pseudoId"/>
@@ -141,6 +145,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="assetIssuanceId"/></member-entity>
         <member-entity entity-alias="AREC" entity-name="mantle.product.receipt.AssetReceipt" join-from-alias="ASD" join-optional="true">
             <key-map field-name="assetReceiptId"/></member-entity>
+        <alias entity-alias="AISS" name="joinedAssetIssuanceId" field="assetIssuanceId"/>
+        <alias entity-alias="AREC" name="joinedAssetReceiptId" field="assetReceiptId"/>
+        <alias entity-alias="AISS" name="issuanceOrganizationPartyId" field="organizationPartyId"/>
+        <alias entity-alias="AREC" name="receiptOrganizationPartyId" field="organizationPartyId"/>
         <alias-all entity-alias="AST"/>
         <alias-all entity-alias="ASD"><exclude field="productId"/></alias-all>
         <alias entity-alias="AISS" name="issOrderId" field="orderId"/>
@@ -396,6 +404,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="productId"/></member-entity>
         <member-entity entity-alias="AST" entity-name="mantle.product.asset.Asset" join-from-alias="ASRCT">
             <key-map field-name="assetId"/></member-entity>
+        <alias entity-alias="PROD" name="productOwnerPartyId" field="ownerPartyId"/>
         <alias-all entity-alias="ASRCT"><exclude field="quantityAccepted"/></alias-all>
         <alias name="quantityAccepted" entity-alias="ASRCT" function="sum"/>
         <alias entity-alias="PROD" name="pseudoId"/>
@@ -535,6 +544,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="assetId"/></member-entity>
         <member-entity entity-alias="PRD" entity-name="mantle.product.Product" join-from-alias="AST" join-optional="true">
             <key-map field-name="productId"/></member-entity>
+        <alias entity-alias="PRD" name="productOwnerPartyId" field="ownerPartyId"/>
         <alias-all entity-alias="ASD"><exclude field="productId"/></alias-all>
         <alias entity-alias="AST" name="productId"/>
         <alias entity-alias="AST" name="ownerPartyId"/>

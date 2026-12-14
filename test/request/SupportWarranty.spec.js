@@ -119,7 +119,7 @@ function soldSerial(key, productId, customerPartyId, daysAgo, options = {}) {
         serialNumber,
         statusId: "AstDelivered",
         facilityId: options.facilityId === undefined ? facility : options.facilityId,
-        ownerPartyId: options.ownerPartyId || customerPartyId
+        ownerPartyId: options.vendorPartyId || org
     })
     const shipMs = options.shipMs ?? nowMs() - daysAgo * dayMs
     call("create#mantle.product.issuance.AssetIssuance", {
@@ -130,6 +130,7 @@ function soldSerial(key, productId, customerPartyId, daysAgo, options = {}) {
         issuedDate: new Date(shipMs),
         quantity: 1
     })
+    call("update#mantle.product.asset.Asset", {assetId, ownerPartyId: options.ownerPartyId || customerPartyId})
     return {assetId, orderId, serialNumber, shipMs}
 }
 const claim = (username, fields) =>

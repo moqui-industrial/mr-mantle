@@ -814,7 +814,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="ProductReview" package="mantle.product" cache="never">
         <field name="productReviewId" type="id" is-pk="true"/>
-        <field name="productStoreId" type="id"/>
+        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
+        <field name="productStoreId" type="id" create-only="true"/>
         <field name="productId" type="id"/>
         <field name="userId" type="id"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
@@ -822,10 +823,13 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="postedDateTime" type="date-time"/>
         <field name="productRating" type="number-decimal"/>
         <field name="productReview" type="text-very-long"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.product.store.ProductStore"/>
         <relationship type="one" related="mantle.product.Product"/>
         <relationship type="one" related="moqui.security.UserAccount"/>
         <relationship type="one" title="ProductReview" related="moqui.basic.StatusItem"/>
+        <index name="PRODUCT_REVIEW_ORG"><index-field name="organizationPartyId"/><index-field name="productReviewId"/></index>
         <seed-data>
             <!-- Product Review Status -->
             <moqui.basic.StatusType description="Product Review" statusTypeId="ProductReview"/>

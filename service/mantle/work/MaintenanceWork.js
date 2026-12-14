@@ -666,7 +666,7 @@ function makeOrder(userScope, target, p, options) {
     // work's organization's, and the people named for its roles are the organization's
     let instantiatedId = null
     if (templateId) {
-        if (template?.isTemplate === "Y" && template.ownerPartyId && template.ownerPartyId !== target.organizationPartyId)
+        if (template?.isTemplate === "Y" && template.organizationPartyId && template.organizationPartyId !== target.organizationPartyId)
             denied("PROCESS_NOT_APPLICABLE", "Procedure " + templateId + " is another organization's")
         const roleParties = {}
         const named = p.roleParties && typeof p.roleParties === "object" ? p.roleParties : {}
@@ -826,7 +826,7 @@ function adoptWith(userScope, p) {
 function adoptRepair(userScope, maintenance, p) {
     const assetMaintenanceId = maintenance.assetMaintenanceId
     const task = maintenance.taskWorkEffortId ? one(WORK, {workEffortId: maintenance.taskWorkEffortId}) : null
-    const organizationPartyId = task?.ownerPartyId || null
+    const organizationPartyId = task?.organizationPartyId || null
     if (!task || !maintenanceAccess.covers(userScope, organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Maintenance " + assetMaintenanceId + " is not available")
     const earlier = one(ORDER, {workEffortId: task.workEffortId})
@@ -1710,7 +1710,7 @@ function scopedQuery(userScope, p) {
     )
     const scoped = listScope(userScope)
     if (scoped.organizationPartyIds != null)
-        query = query.condition("ownerPartyId", "in", Array.from(scoped.organizationPartyIds).concat(["_NA_"]))
+        query = query.condition("organizationPartyId", "in", Array.from(scoped.organizationPartyIds).concat(["_NA_"]))
     // a technician with the assigned view reads only their own
     if (!userScope.capabilities.view)
         query = query.condition("workEffortId", "in", assignedRootIds(userScope.partyId).concat(["_NA_"]))
@@ -1718,8 +1718,8 @@ function scopedQuery(userScope, p) {
     if (term) query = query.condition(anyOf([like("workEffortId", term), like("workEffortName", term)]))
     const organizationId = text(p.organizationPartyId)
     if (organizationId) {
-        if (!maintenanceAccess.covers(userScope, organizationId)) query = query.condition("ownerPartyId", "_NA_")
-        else query = query.condition("ownerPartyId", organizationId)
+        if (!maintenanceAccess.covers(userScope, organizationId)) query = query.condition("organizationPartyId", "_NA_")
+        else query = query.condition("organizationPartyId", organizationId)
     }
     if (text(p.facilityId)) query = query.condition("facilityId", "in", subtreeIds(text(p.facilityId)))
     if (text(p.assetId)) query = query.condition("assetId", text(p.assetId))
@@ -1824,7 +1824,7 @@ function displayRows(rowsList) {
               ])
             : []
     )
-    const names = partyNames(ids(parties.map(row => row.partyId).concat(rowsList.map(row => row.ownerPartyId))))
+    const names = partyNames(ids(parties.map(row => row.partyId).concat(rowsList.map(row => row.organizationPartyId))))
     const now = nowMs()
     return rowsList.map(row => {
         const mine = parties.filter(party => party.workEffortId === row.workEffortId)
@@ -1841,8 +1841,8 @@ function displayRows(rowsList) {
             facilityId: row.facilityId || null,
             targetName: row.assetId ? assets.get(row.assetId) || row.assetId : facilities.get(row.facilityId) || "",
             targetKind: row.assetId ? "Equipment" : "Facility",
-            organizationPartyId: row.ownerPartyId,
-            organizationName: names[row.ownerPartyId] || row.ownerPartyId,
+            organizationPartyId: row.organizationPartyId,
+            organizationName: names[row.organizationPartyId] || row.organizationPartyId,
             priority: row.priority ?? null,
             highPriority: row.priority != null && Number(row.priority) <= highPriority,
             statusId: row.statusId,

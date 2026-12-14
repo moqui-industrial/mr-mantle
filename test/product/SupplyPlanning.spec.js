@@ -327,9 +327,8 @@ feature("a sales demand yields a make suggestion, the sub-assembly netted agains
         byProduct(answer, "SPL_RM_D").planningLevel == 2
         requirement.statusId == "RqmtStProposed"
         requirement.quantityUomId == "OTH_ea"
-        party.length == 1
-        party[0].partyId == org
-        party[0].roleTypeId == "OrgInternal"
+        requirement.organizationPartyId == org
+        !party.some(row => row.roleTypeId == "OrgInternal")
         orderItems.map(row => row.orderId) == ["SPL_SO_FIN"]
         answer.pendingRelease.some(row => row.productId == "SPL_SUB" && row.quantity == "2" && row.nettedText == "Not netted")
     }

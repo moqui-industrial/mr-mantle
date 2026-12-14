@@ -114,7 +114,7 @@ function scopeOf(p) {
     if (facilityId && !facility) denied("RECORD_UNAVAILABLE", "Facility " + facilityId + " is not available")
     const organizationPartyId =
         str(p.organizationPartyId) ||
-        run?.ownerPartyId ||
+        run?.organizationPartyId ||
         facility?.ownerPartyId ||
         userScope.activeOrganizationPartyId ||
         userScope.memberPartyIds[0]
@@ -126,7 +126,7 @@ function scopeOf(p) {
         denied("RECORD_UNAVAILABLE", "Organization " + (organizationPartyId || "") + " is not available")
     if (facility && facility.ownerPartyId !== organizationPartyId)
         denied("RECORD_UNAVAILABLE", "Facility " + facilityId + " is not the organization's")
-    if (run && (run.ownerPartyId !== organizationPartyId || !facilityScope.owns(userScope, run.ownerPartyId)))
+    if (run && (run.organizationPartyId !== organizationPartyId || !facilityScope.owns(userScope, run.organizationPartyId)))
         denied("RECORD_UNAVAILABLE", "Production run " + p.workEffortId + " is not available")
     return {organizationPartyId, facility, run, canEdit: access.has("PRODUCTION_POLICY_EDIT")}
 }
@@ -195,7 +195,7 @@ function effective(organizationPartyId, facilityId, at) {
 }
 // The policy a run keeps: as of its release time (its owner, at its facility), or now for a draft. Internal.
 function runPolicy(run) {
-    return effective(run.ownerPartyId, run.facilityId, run.productionReleaseDate || ec.user.nowTimestamp).policy
+    return effective(run.organizationPartyId, run.facilityId, run.productionReleaseDate || ec.user.nowTimestamp).policy
 }
 // Self-approval (plans/Data-Model-Review.md, fault S3): whether the policy in effect now lets a supervisor approve what
 // they reported or asked for themselves (allowSelfApproval Y). With N, the default, another supervisor approves it, as

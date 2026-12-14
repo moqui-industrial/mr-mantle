@@ -18,6 +18,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- mantle.request.requirement -->
     <!-- ========================================================= -->
     <entity entity-name="Requirement" package="mantle.request.requirement" cache="never">
+        <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="requirementId" type="id" is-pk="true"/>
         <field name="requirementTypeEnumId" type="id"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
@@ -32,6 +33,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="quantity" type="number-decimal"/>
         <field name="useCase" type="text-very-long"/>
         <field name="reason" type="text-long"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="RequirementType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="requirementTypeEnumId"/></relationship>
         <relationship type="one" title="Requirement" related="moqui.basic.StatusItem" short-alias="status"/>
@@ -40,6 +43,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.asset.Asset" short-alias="asset"/>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
 
+        <index name="REQMT_ORG_STATUS"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
         <seed-data>
             <!-- Requirement Type -->
             <moqui.basic.EnumerationType description="Requirement Type" enumTypeId="RequirementType"/>

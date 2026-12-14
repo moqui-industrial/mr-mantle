@@ -371,7 +371,7 @@ feature("the case rule after the commit: a customer's submitted request moves in
         profile.caseWorkflowId == "CwfDefault"
         profile.intakeCategoryId == state.queue
         request.requestCategoryId == state.queue
-        orgParty.partyId == org
+        !orgParty && request.organizationPartyId == org
     }
 })
 
@@ -506,7 +506,7 @@ feature(
             r.profile != null
             r.request.statusId == "ReqSubmitted"
             r.request.priority == 4
-            r.parties.includes("OrgInternal:" + org)
+            r.request.organizationPartyId == org
             r.parties.includes("Customer:" + customer)
             r.parties.includes("Reporter:" + employee)
             r.parties.includes("Assignee:" + state.agent)

@@ -398,9 +398,8 @@ feature("the general search takes only its index's types, each under the user's 
 feature("the general search leaves out a maintenance request the user's Maintenance reach does not admit (SEC-DAT-98)", {
     when() {
         ec.entity.makeDataLoader().xmlText(`<entity-facade-xml>
-    <mantle.request.Request requestId="SF_MAINT_REQ" requestTypeEnumId="RqtMaintenance" statusId="ReqSubmitted"
+    <mantle.request.Request organizationPartyId="ORG_ZIZI_RETAIL" requestId="SF_MAINT_REQ" requestTypeEnumId="RqtMaintenance" statusId="ReqSubmitted"
             requestName="SFMAINTLEAK pump leak" requestDate="${day(2)}"/>
-    <mantle.request.RequestParty requestPartyId="SF_MAINT_REQ_ORG" requestId="SF_MAINT_REQ" partyId="ORG_ZIZI_RETAIL" roleTypeId="OrgInternal" fromDate="${day(2)}"/>
 </entity-facade-xml>`).load()
         const found = () => (call("mantle.GeneralServices.search#MantleFiltered",
             { indexName: "mantle", documentType: "MantleRequest", queryString: "SFMAINTLEAK", pageSize: 20 }).documentList || [])

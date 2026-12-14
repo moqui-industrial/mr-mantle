@@ -14,7 +14,7 @@ function repost(p) {
     const asset = lib.one("mantle.product.asset.Asset", {
         assetId: issuance.assetId
     })
-    if (!asset || lib.preference(asset.ownerPartyId).forwardIssuanceRepostEnabled !== "Y") return false
+    if (!asset || lib.preference(issuance.organizationPartyId).forwardIssuanceRepostEnabled !== "Y") return false
     const history = Array.from(
         lib
             .find(T, {
@@ -30,10 +30,10 @@ function repost(p) {
         })
         return true
     }
-    lib.find("mantle.party.Party", {partyId: asset.ownerPartyId}).forNoKeyUpdate(true).one()
+    lib.find("mantle.party.Party", {partyId: issuance.organizationPartyId}).forNoKeyUpdate(true).one()
     const mapped =
         lib.call("mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount", {
-            organizationPartyId: asset.ownerPartyId,
+            organizationPartyId: issuance.organizationPartyId,
             assetId: asset.assetId,
             assetTypeEnumId: asset.assetTypeEnumId,
             classEnumId: asset.classEnumId
@@ -44,11 +44,11 @@ function repost(p) {
           })
         : null
     const inventory = asset.assetTypeEnumId === "AstTpInventory",
-        wip = effort?.ownerPartyId === asset.ownerPartyId
+        wip = effort?.ownerPartyId === issuance.organizationPartyId
     const account = (specific, type) =>
         specific ||
         lib.call("mantle.ledger.LedgerServices.get#DefaultGlAccountByType", {
-            organizationPartyId: asset.ownerPartyId,
+            organizationPartyId: issuance.organizationPartyId,
             glAccountTypeEnumId: type
         }).glAccountId
     const credit = account(mapped.assetGlAccountId, inventory ? "GatInventory" : "GatFixedAsset")
@@ -86,7 +86,7 @@ function repost(p) {
     const operationKey = "ia:" + lib.hash([issuance.assetIssuanceId, requestHash]).slice(0, 37)
     if (lib.one(O, {operationKey})) return true
     const out = lib.call("mantle.ledger.LedgerServices.create#AcctgTrans", {
-        organizationPartyId: asset.ownerPartyId,
+        organizationPartyId: issuance.organizationPartyId,
         acctgTransTypeEnumId: history[0].acctgTransTypeEnumId,
         assetIssuanceId: issuance.assetIssuanceId,
         assetId: asset.assetId,
@@ -120,7 +120,7 @@ function repost(p) {
     lib.call("create#" + O, {
         operationKey,
         operationType: "IssuanceAdjustment",
-        organizationPartyId: asset.ownerPartyId,
+        organizationPartyId: issuance.organizationPartyId,
         userId: ec.user.userId,
         submittedDate: ec.user.nowTimestamp,
         requestHash,

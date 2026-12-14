@@ -250,13 +250,14 @@ spec({
             // one of no store
             for (const [returnId, orderId] of [
                 [ids.return1, ids.placed],
-                [ids.return2, ids.placed2]
+                [ids.return2, ids.placed2],
+                [prefix + "_WRONG_ORG", ids.placed]
             ]) {
                 make("mantle.order.return.ReturnHeader", {
                     returnId,
                     statusId: "ReturnRequested",
                     customerPartyId: ids.customer,
-                    vendorPartyId: orgA,
+                    vendorPartyId: returnId === prefix + "_WRONG_ORG" ? orgB : orgA,
                     entryDate: ec.user.nowTimestamp
                 })
                 make("mantle.order.return.ReturnItem", {
@@ -348,6 +349,7 @@ feature("carts, returns, cases and customers are the stores' own: abandoned and 
             returns: run(users.operator, O + "find#StoreReturns", {}),
             staffReturns: run(users.staff, O + "find#StoreReturns", {}),
             otherReturns: run(users.other, O + "find#StoreReturns", {}),
+            wrongReturn: run(users.operator, O + "get#StoreReturn", {returnId: prefix + "_WRONG_ORG"}),
             otherReturn: run(users.other, O + "get#StoreReturn", {returnId: ids.return1}),
             requests: run(users.operator, O + "find#StoreRequests", {}),
             staffRequests: run(users.staff, O + "find#StoreRequests", {}),
@@ -369,6 +371,7 @@ feature("carts, returns, cases and customers are the stores' own: abandoned and 
         idsOf(r.staffReturns.returns, "returnId") == [ids.return1]
         r.otherReturns.returns == []
         code(r.otherReturn) == "RECORD_UNAVAILABLE"
+        code(r.wrongReturn) == "RECORD_UNAVAILABLE"
         idsOf(r.requests.requests, "requestId").sort() == [ids.case1, ids.case2].sort()
         idsOf(r.staffRequests.requests, "requestId") == [ids.case1]
         code(r.staffCase) == "RECORD_UNAVAILABLE"

@@ -445,6 +445,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="AssetDetail" package="mantle.product.asset" create-only="true" cache="never">
         <field name="assetDetailId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" create-only="true" not-null="true" audit-identity="true"/>
         <field name="assetId" type="id"/>
         <!-- would be nice if effectiveDate was immutable but we allow update of issuedDate through service and this needs to be updated to match -->
         <field name="effectiveDate" type="date-time" create-only="false"/>
@@ -470,6 +471,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="varianceReasonEnumId" type="id"/>
         <field name="description" type="text-medium"/>
         <field name="acctgTransResultEnumId" type="id" create-only="false"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.product.asset.Asset" short-alias="asset"/>
         <relationship type="one-nofk" related="mantle.product.issuance.AssetReservation" short-alias="assetReservation"/><!-- no FK for when record is deleted -->
         <relationship type="one" title="Other" related="mantle.product.asset.Asset" short-alias="otherAsset">
@@ -489,6 +492,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="AcctgTransResult" related="moqui.basic.Enumeration" short-alias="acctgTransResultEnum">
             <key-map field-name="acctgTransResultEnumId"/></relationship>
 
+        <index name="AST_DET_ORG_DATE"><index-field name="organizationPartyId"/><index-field name="effectiveDate"/></index>
         <index name="AST_DET_EFF_DATE"><index-field name="effectiveDate"/></index>
         <seed-data>
             <!-- Inventory Variance Reason -->
@@ -738,14 +742,18 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="PhysicalInventory" package="mantle.product.asset" cache="never">
         <field name="physicalInventoryId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" create-only="true" not-null="true" audit-identity="true"/>
         <field name="physicalInventoryDate" type="date-time"/>
         <field name="statusId" type="id" default="PIInPlanning" enable-audit-log="true"/>
-        <field name="facilityId" type="id"/>
+        <field name="facilityId" type="id" create-only="true"/>
         <field name="partyId" type="id"/>
         <field name="comments" type="text-long"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" title="PhysicalInventory" related="moqui.basic.StatusItem" short-alias="status" fk-name="physicalInventoryStatusId"/>
         <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
+        <index name="AST_PHYS_ORG_DATE"><index-field name="organizationPartyId"/><index-field name="physicalInventoryDate"/></index>
         <seed-data>
             <moqui.basic.StatusType description="Physical Inventory Status" statusTypeId="PhysicalInventory"/>
             <moqui.basic.StatusItem description="In Planning" sequenceNum="1" statusId="PIInPlanning" statusTypeId="PhysicalInventory"/>
@@ -757,18 +765,22 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="PhysicalInventoryCount" package="mantle.product.asset" cache="never">
         <field name="physicalInventoryCountId" type="id" is-pk="true"/>
-        <field name="physicalInventoryId" type="id"/>
-        <field name="facilityId" type="id"/>
+        <field name="organizationPartyId" type="id" create-only="true" not-null="true" audit-identity="true"/>
+        <field name="physicalInventoryId" type="id" create-only="true"/>
+        <field name="facilityId" type="id" create-only="true"/>
         <field name="locationSeqId" type="id"/>
         <field name="productId" type="id"/>
         <field name="lotId" type="id"/>
         <field name="countDate" type="date-time"/>
         <field name="quantityOnHand" type="number-decimal"/>
         <field name="comments" type="text-medium"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.product.asset.PhysicalInventory" short-alias="physicalInventory"/>
         <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
         <relationship type="one-nofk" related="mantle.facility.FacilityLocation" short-alias="facilityLocation"/>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
         <relationship type="one" related="mantle.product.asset.Lot" short-alias="lot"/>
+        <index name="AST_CNT_ORG_DATE"><index-field name="organizationPartyId"/><index-field name="countDate"/></index>
     </entity>
 </entities>

@@ -349,7 +349,7 @@ function queue(p) {
     const userScope = posting.scope()
     const facilityIds = facilityIdsOf(userScope, p.facilityId)
     let runFind = find(WORK, {purposeEnumId: "WepProductionRun"}).condition("statusId", "in", runStatuses)
-    if (userScope.organizationPartyIds) runFind = runFind.condition("ownerPartyId", "in", userScope.organizationPartyIds)
+    if (userScope.organizationPartyIds) runFind = runFind.condition("organizationPartyId", "in", userScope.organizationPartyIds)
     if (facilityIds) runFind = runFind.condition("facilityId", "in", facilityIds)
     if (!blank(p.workEffortId)) runFind = runFind.condition("workEffortId", p.workEffortId)
     const partyId = myParty()
@@ -680,7 +680,7 @@ function recordStep(p) {
         workEffortContentId = found.current[0]?.workEffortContentId || null
     } else denied("STEP_INVALID", "Unknown instruction step " + stepTypeEnumId)
     const created = call("create#" + ACK, {
-        organizationPartyId: run.ownerPartyId,
+        organizationPartyId: run.organizationPartyId,
         workEffortId: run.workEffortId,
         operationWorkEffortId: op.workEffortId,
         workEffortContentId,
@@ -1040,7 +1040,7 @@ function machineRuntime(p) {
     const answer = {operationWorkEffortId: op.workEffortId, workEffortId: run.workEffortId}
     const create = (fromDate, thruDate) =>
         call("create#" + RUNTIME, {
-            organizationPartyId: run.ownerPartyId,
+            organizationPartyId: run.organizationPartyId,
             workEffortId: run.workEffortId,
             operationWorkEffortId: op.workEffortId,
             facilityId: op.workCenterFacilityId || run.facilityId || null,

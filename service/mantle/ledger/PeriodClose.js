@@ -386,7 +386,7 @@ const checks = {
         ]) {
             const query = () =>
                 find(entity)
-                    .condition("ownerPartyId", "in", c.organizations)
+                    .condition("organizationPartyId", "in", c.organizations)
                     .condition(results)
                     .condition(stampInPeriod(c, dateField))
             count += query().count()

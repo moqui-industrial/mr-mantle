@@ -1,6 +1,6 @@
 // Requests for quotation and supplier quotes (design-purchasing §5 QuoteRequests, QuoteRequestDetail, Quotes, QuoteDetail;
 // impl-purchasing P11, §4, R-PUR-13, R-PUR-21, F19, F35, F41): no RFQ, invitation or quote entity (entity/request/RequestAndRequirementAndSupportExtensions.xml).
-// An RFQ is a Request of type RqtPurchaseRfq whose organization is its OrgInternal RequestParty, one of the user's; its items
+// An RFQ is a Request of type RqtPurchaseRfq whose organization is its organizationPartyId, one of the user's; its items
 // are RequestItems, and an item made from an approved purchase request line is linked to it by RequestItemAssoc. Its
 // revision is the time of the last change to its audit-logged material fields (an item's product, quantity, unit, required
 // date, description or cancel; the response date, specification text, facility and currency). Each invited supplier's quote is a purchase
@@ -119,15 +119,14 @@ function productUsable(productId, quantity, facilityId, supplierPartyId, organiz
 }
 
 // ===== the RFQ =====
-// An RFQ of one of the user's organizations (its OrgInternal RequestParty); a missing request, one of another type and one
+// An RFQ of one of the user's organizations (its organizationPartyId); a missing request, one of another type and one
 // outside the user's organizations are refused alike (RECORD_UNAVAILABLE).
 function rfqOf(requestId, lock = false) {
     const unavailable = () => denied("RECORD_UNAVAILABLE", "RFQ " + (requestId || "") + " is not available")
     if (blank(requestId)) unavailable()
     const request = lock ? find(REQUEST, {requestId}).forUpdate(true).one() : one(REQUEST, {requestId})
     if (!request || request.requestTypeEnumId !== rfqType) unavailable()
-    const organizationPartyId =
-        rows(REQUEST_PARTY, {requestId}).find(row => row.roleTypeId === "OrgInternal" && lib.active(row))?.partyId || null
+    const organizationPartyId = request.organizationPartyId
     if (!organizationPartyId || !facilityScope.owns(facilityScope.scope(), organizationPartyId)) unavailable()
     return {request, requestId: String(requestId), organizationPartyId}
 }
@@ -207,6 +206,7 @@ function create(p) {
         ? new Date(Number(ec.user.nowTimestamp) + responseDays * dayMs)
         : p.responseRequiredDate
     const created = call("mantle.request.RequestServices.create#Request", {
+        organizationPartyId,
         requestTypeEnumId: rfqType,
         statusId: "ReqDraft",
         requestName,
@@ -214,12 +214,6 @@ function create(p) {
         facilityId,
         currencyUomId,
         responseRequiredDate
-    })
-    call("create#" + REQUEST_PARTY, {
-        requestId: created.requestId,
-        partyId: organizationPartyId,
-        roleTypeId: "OrgInternal",
-        fromDate: ec.user.nowTimestamp
     })
     const requestItemSeqIds = []
     for (const key of keyList(p.sourceRequestItemKeys)) requestItemSeqIds.push(itemFromSource(rfqOf(created.requestId), key))

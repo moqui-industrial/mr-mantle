@@ -4,6 +4,84 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Document organizations and filters
+
+Before restarting writers, fill the new scope fields and reconcile missing and conflicting
+evidence. For Java sources supply the snapshot time as UTC epoch milliseconds with
+`--set java-owners --owner-as-of MILLIS`. Keep the same cutoff on resume. Reload
+`data/15-seed-initial/OrganizationFilters.xml` explicitly on an existing system. An
+ordinary seed reload skips these initial grants. Verify both the user's organizations and
+the active organization with direct and joined reads before reopening access.
+
+Use the internal organization of the original period for a budget or tax statement.
+Keep the statement's filing party separate. Copy the budget organization to items,
+details, revisions, impacts, scenario applications, reviews, parties and content.
+For returns record the internal vendor or customer at creation. For two internal
+participants set `intercompany=Y` and leave the single owner empty. Otherwise set
+`intercompany=N`. Copy only the original internal participants to the return lines,
+billing, contacts, parties, content and system messages in `returnVendorPartyId` and
+`returnCustomerPartyId`. Keep each authorization decision private to its own
+organization. Later membership changes never grant access retroactively.
+
+## Request and work organizations
+
+Pause intake and scheduling while assigning the new `organizationPartyId` fields.
+For existing MR requests and requirements use the original internal organization from
+the dated `OrgInternal` assignment. Confirm it against the serving queue, project,
+facility and store when those links identify a service organization. Use the owning
+ancestor for a room without an owner. Keep the dated rows as evidence. New requests,
+requirements, visibility checks and reports use the field. Resolve disagreements before
+enabling access. An unassigned request may acquire its organization once, including
+when Customer Service opens a case. A confidential `RqtHrCase` always keeps it empty
+on the request. Its organization stays on `PeopleCase`.
+
+For a work root use its original internal owner. A project held for an external client
+takes the internal vendor at creation. Maintenance and legacy production may use
+their facility. An event offered for registration takes its `RegistrationEvent`
+organization. Leave personal tasks and calendar events unassigned. Copy each root's
+organization to its work tree and the production run lines, gates, quantity events and
+cost allocations. Copy the offer's organization to its tickets, terms, communications,
+reservations, registrations and their actions and content. Preserve the original
+`ownerPartyId` and business assignments. Later changes in these roles have no effect on
+the organization.
+
+For a Java snapshot use `--set java-owners` for the headers. Review ambiguous source
+links and unknown owners before enabling scoped reads. Reconcile request, requirement
+and project counts by organization, rebuild the search indexes and verify confidential
+cases remain absent from ordinary request results.
+
+## Stock movement and count organizations
+
+Before resuming writes, populate the required, immutable `organizationPartyId` on each
+`AssetReceipt`, `AssetIssuance` and `AssetDetail`. Use the internal asset owner at the
+movement, falling back to the owner of its facility at that time. Recover pre-sale
+ownership from the transfer or audit history for serialized stock. A correction or
+cancellation takes the original movement's organization. For a fully rejected delivery
+with no asset, use the final shipment destination facility's owner.
+
+For `PhysicalInventory` use the facility owner when the count started. Copy it to each
+`PhysicalInventoryCount` line. Keep the counter's `partyId` separate. Resolve missing
+owners, inconsistent source links and mismatched line facilities before loading.
+Reconcile quantities and postings by organization. Later moves and changes of owner
+leave existing movements and counts in their original organization.
+
+## Store transaction ownership
+
+Before enabling scoped reads or resuming jobs, populate each existing MR transaction's
+`organizationPartyId` in its original organization. Use the store's organization
+at the time of sale for `StoreCartAccess`, `StoreCheckout`, `StoreRecurringContract`,
+`StoreItemFulfillment`, `StoreDownloadGrant` and `ProductReview`. Verify that the
+checkout's cart and the grant's fulfillment identify the same store and order.
+Copy the contract's organization to each `StoreRenewalOccurrence`.
+
+For a `Subscription`, verify its contract if the resource instance identifies one.
+Otherwise use the order's store or, on a storeless order, the vendor of the
+order item's part. Without a specific part, require a single internal vendor.
+Reconcile counts by organization and record type. Keep missing ownership empty,
+report ambiguous or conflicting sources for review, and withhold access until
+resolved. A store with transactions keeps its organization. Start a separate
+store for trade under another organization.
+
 ## Product and store settings
 
 Rebuild the five settings tables and retain a full key map. Give each row a new

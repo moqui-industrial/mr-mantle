@@ -135,7 +135,7 @@ along with this software (see the LICENSE.md file). If not, see
                     const orgsOf = (id) => id ? Array.from(ec.service.sync().name('mantle.party.PartyServices.get#PartyOrganizationInfo')
                             .parameters({partyId: id}).disableAuthz().call()?.filterOrgIds || []) : []
                     const owner = row.ownerPartyId ? ec.entity.find('mantle.party.Party').condition('partyId', row.ownerPartyId).disableAuthz().one() : null
-                    const taskOrgs = !owner ? [] : owner.partyTypeEnumId === 'PtyOrganization' ? [owner.partyId] : orgsOf(owner.partyId)
+                    const taskOrgs = row.organizationPartyId ? [row.organizationPartyId] : !owner ? [] : owner.partyTypeEnumId === 'PtyOrganization' ? [owner.partyId] : orgsOf(owner.partyId)
                     const userOrgs = orgsOf(partyId)
                     canUpdate = !taskOrgs.length || taskOrgs.some((id) => userOrgs.includes(id))
                 }
@@ -901,7 +901,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             // the dependents, moved forward by business days
             const project = item.rootWorkEffortId ? one(item.rootWorkEffortId) : null
-            const organizationPartyId = project?.ownerPartyId || null
+            const organizationPartyId = project?.organizationPartyId || null
             const future = (day, days) => {
                 if (days <= 0) return day
                 const out = ec.service.sync().name('mantle.work.EventServices.get#FutureBusinessDay').parameters({startDate: day, businessDays: days,

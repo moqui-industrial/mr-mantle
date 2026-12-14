@@ -413,6 +413,7 @@ feature("a contact files and sees its own cases, an administrator the customer's
             colleagueAsBoss: page(state.boss, S + "get#CustomerCase", {requestId: colleague}).case?.requestId,
             otherAsBoss: page(state.boss, S + "get#CustomerCase", {requestId: other}).kind,
             visitor: page(null, S + "get#CustomerCase", {requestId: filed.requestId}).kind,
+            organizationPartyId: one("mantle.request.Request", {requestId: filed.requestId}).organizationPartyId,
             parties: rows("mantle.request.RequestParty", {requestId: filed.requestId}).map(
                 row => row.roleTypeId + ":" + row.partyId
             ),
@@ -436,7 +437,7 @@ feature("a contact files and sees its own cases, an administrator the customer's
         r.visitor === "AuthenticationRequired"
         r.parties.includes("Customer:" + customer) &&
             r.parties.includes("Reporter:" + state.contact) &&
-            r.parties.includes("OrgInternal:" + org)
+            r.organizationPartyId == org
         !!r.profile
     }
 })

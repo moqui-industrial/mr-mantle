@@ -551,7 +551,7 @@ function shortages(p) {
     requireAny(["PRODUCTION_VIEW"])
     const userScope = posting.scope()
     let query = find(WORK, {purposeEnumId: "WepProductionRun"}).condition("statusId", "in", openStatuses)
-    if (userScope.organizationPartyIds) query = query.condition("ownerPartyId", "in", userScope.organizationPartyIds)
+    if (userScope.organizationPartyIds) query = query.condition("organizationPartyId", "in", userScope.organizationPartyIds)
     if (!blank(p.facilityId)) {
         const lineIds = Array.from(find(FACILITY, {parentFacilityId: p.facilityId}).selectField("facilityId").list()).map(
             row => row.facilityId
@@ -599,13 +599,13 @@ function notifyShortage(run, short) {
         return payables().execute("notify", {
             topic: "ProductionShortage",
             permission: "PRODUCTION_PLAN",
-            organizationPartyId: run.ownerPartyId,
+            organizationPartyId: run.organizationPartyId,
             recordEntityName: WORK,
             recordId: run.workEffortId,
             message: {
                 workEffortId: run.workEffortId,
                 workEffortName: run.workEffortName || run.workEffortId,
-                organizationPartyId: run.ownerPartyId,
+                organizationPartyId: run.organizationPartyId,
                 facilityId: run.facilityId || null,
                 shortText: short.map(row => row.productName + " short " + row.short + " of " + row.required).join("; "),
                 lineIds: short.map(row => row.productionRunLineId)

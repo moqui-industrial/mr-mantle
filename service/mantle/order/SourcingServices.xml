@@ -14,14 +14,14 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <!-- Requests for quotation and supplier quotes (design-purchasing §5 QuoteRequests, QuoteRequestDetail, Quotes, QuoteDetail;
     impl-purchasing P11, §4, R-PUR-13, R-PUR-21, F19, F35, F41), over Sourcing.js. An RFQ is a Request of type RqtPurchaseRfq
-    of one of the user's organizations (its OrgInternal RequestParty; RECORD_UNAVAILABLE outside them); each invited
+    of one of the user's organizations (its organizationPartyId; RECORD_UNAVAILABLE outside them); each invited
     supplier's quote is a purchase order in OrderRequested and then OrderProposed, its lines linked to the RFQ items by
     RequestItemOrder. Every verb checks PURCHASE_ORDER_EDIT and the organization, but publish#SupplierQuotePrice, which
     checks SUPPLIER_PRICE_EDIT only. Quotes are never supply, never approved and never sent as purchase orders. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="create" noun="QuoteRequest" allow-remote="false">
         <description>A draft RFQ (RqtPurchaseRfq) of one of the user's organizations, filed by the user: the organization as its
-            OrgInternal RequestParty, its name, specification text, delivery facility, currency (the buying policy's, else the
+            organizationPartyId, its name, specification text, delivery facility, currency (the buying policy's, else the
             accounting one) and response date (the buying policy's rfqResponseDays from now by default). Given approved
             purchase request lines (sourceRequestItemKeys, requestId:requestItemSeqId), each becomes an item for the
             quantity left to source, linked to its line by RequestItemAssoc. Requires PURCHASE_ORDER_EDIT; refuses an

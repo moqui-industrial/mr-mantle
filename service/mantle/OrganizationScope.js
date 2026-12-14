@@ -1,0 +1,140 @@
+// Membership, assignments and later changes at a facility never transfer an existing record.
+const {find, one, denied, personCall} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const WORK = "mantle.work.effort.WorkEffort"
+const REQUEST = "mantle.request.Request"
+const REQUIREMENT = "mantle.request.requirement.Requirement"
+const ADOPT_EVENT = "adoptRegistrationEvent"
+const internal = id =>
+    id && id !== "_NA_" && one("mantle.party.PartyRole", {partyId: id, roleTypeId: "OrgInternal"}) ? id : null
+function facilityOwner(facilityId) {
+    if (!facilityId) return null
+    const access = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+    return internal(access.facilityOrganization(facilityId))
+}
+const refused = () => denied("ORGANIZATION_FIXED", "The organization's scope cannot be changed")
+
+function assign(row, original, entity, id, ...sources) {
+    const explicit = row.organizationPartyId
+    const candidates = new Set([explicit, ...sources].filter(Boolean))
+    if (candidates.size > 1) refused()
+    if (original?.organizationPartyId) {
+        if (explicit !== original.organizationPartyId) refused()
+        return
+    }
+    const [organizationPartyId] = candidates
+    if (!organizationPartyId) return
+    if (explicit && !internal(explicit)) denied("ORGANIZATION_INVALID", "Choose an internal organization")
+    if (original) {
+        // The row may have been claimed by another intake since this update first read it.
+        const locked = find(entity, {[id]: row[id]})
+            .useCache(false)
+            .forUpdate(true)
+            .one()
+        if (locked?.organizationPartyId && locked.organizationPartyId !== organizationPartyId) refused()
+    }
+    if (!explicit) row.organizationPartyId = organizationPartyId
+}
+
+// Generic request creation must not accept an arbitrary organization supplied by the caller.
+// The specialized Mantle entry points check their own scope, including authenticated portals.
+function checkRequestOwner(organizationPartyId) {
+    if (!organizationPartyId || !personCall()) return
+    const scope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+    if (!scope.owns(scope.requestScope(), organizationPartyId)) denied("ORGANIZATION_DENIED", "Choose an available organization")
+}
+function request(row, original) {
+    if (row.requestTypeEnumId === "RqtHrCase" || original?.requestTypeEnumId === "RqtHrCase") {
+        if (row.organizationPartyId || (original && row.requestTypeEnumId !== original.requestTypeEnumId)) refused()
+        return
+    }
+    const changed = key => !original?.organizationPartyId || original[key] !== row[key]
+    const category =
+        row.requestCategoryId && changed("requestCategoryId")
+            ? internal(one("mantle.request.RequestCategory", {requestCategoryId: row.requestCategoryId})?.ownerPartyId)
+            : null
+    const project =
+        row.rootWorkEffortId && changed("rootWorkEffortId")
+            ? one(WORK, {workEffortId: row.rootWorkEffortId})?.organizationPartyId
+            : null
+    const facility = changed("facilityId") ? facilityOwner(row.facilityId) : null
+    const store =
+        row.productStoreId && changed("productStoreId")
+            ? internal(one("mantle.product.store.ProductStore", {productStoreId: row.productStoreId})?.organizationPartyId)
+            : null
+    assign(row, original, REQUEST, "requestId", category, project, facility, store)
+}
+function requirement(row, original) {
+    const facility =
+        !original?.organizationPartyId || original.facilityId !== row.facilityId ? facilityOwner(row.facilityId) : null
+    assign(row, original, REQUIREMENT, "requirementId", facility)
+}
+function work(row, original) {
+    if (
+        original &&
+        original.rootWorkEffortId === row.rootWorkEffortId &&
+        original.parentWorkEffortId === row.parentWorkEffortId &&
+        original.organizationPartyId === row.organizationPartyId
+    )
+        return
+    const parents = new Set([row.rootWorkEffortId, row.parentWorkEffortId].filter(id => id && row.workEffortId !== id))
+    if (parents.size) {
+        const scopes = new Set(Array.from(parents, workEffortId => one(WORK, {workEffortId})?.organizationPartyId || null))
+        const [derived] = scopes
+        if (scopes.size > 1 || (row.organizationPartyId && row.organizationPartyId !== derived)) refused()
+        assign(row, original, WORK, "workEffortId", derived)
+        return
+    }
+    if (original) {
+        if (
+            row.organizationPartyId !== original.organizationPartyId &&
+            !(original.workEffortTypeEnumId === "WetEvent" && ec.context.sharedMap[ADOPT_EVENT] === row.workEffortId)
+        )
+            refused()
+        assign(row, original, WORK, "workEffortId")
+        return
+    }
+    const owner = internal(row.ownerPartyId)
+    const facility =
+        row.purposeEnumId === "WepMaintenance" ||
+        row.purposeEnumId === "WepProductionRun" ||
+        (!row.ownerPartyId && row.workEffortTypeEnumId === "WetTask")
+            ? facilityOwner(row.facilityId)
+            : null
+    if (!owner && !facility && ["WetEvent", "WetTask"].includes(row.workEffortTypeEnumId) && row.organizationPartyId) refused()
+    assign(row, original, WORK, "workEffortId", owner, facility)
+}
+
+// Only adoption by the registration service turns a personal calendar event into an organization event.
+function registration(row, original) {
+    if (original) {
+        if (row.organizationPartyId !== original.organizationPartyId) refused()
+        return
+    }
+    const {workEffortId, organizationPartyId} = row
+    const event = find(WORK, {workEffortId}).forNoKeyUpdate(true).one()
+    if (!event || event.workEffortTypeEnumId !== "WetEvent" || !organizationPartyId) refused()
+    if (event.organizationPartyId) {
+        if (event.organizationPartyId !== organizationPartyId) refused()
+        return
+    }
+    const shared = ec.context.sharedMap
+    const before = shared[ADOPT_EVENT]
+    shared[ADOPT_EVENT] = workEffortId
+    try {
+        event.set("organizationPartyId", organizationPartyId)
+        event.update()
+    } finally {
+        shared[ADOPT_EVENT] = before
+    }
+}
+function inherit(row, original, parent, key) {
+    if (original) {
+        if (row.organizationPartyId !== original.organizationPartyId || row[key] !== original[key]) refused()
+        return
+    }
+    const owner = row[key] && one(parent, {[key]: row[key]})?.organizationPartyId
+    if (row.organizationPartyId && row.organizationPartyId !== owner) refused()
+    if (owner) row.organizationPartyId = owner
+}
+
+;({request, requirement, work, registration, inherit, internal, checkRequestOwner})

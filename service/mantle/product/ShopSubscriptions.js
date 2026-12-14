@@ -22,6 +22,7 @@
  *   the term it paid for (reconcile#RefundedItem). A merge carries the contract but never its consent.
  * Reads and writes are the authority's own (authorization disabled), after these checks.
  */
+const ownership = ec.resource.script("component://mr-mantle/service/mantle/product/StoreOwnership.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const externalAccess = () => ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js")
 const catalog = () => ec.resource.script("component://mr-mantle/service/mantle/product/ShopCatalog.js")
@@ -286,7 +287,7 @@ function contractReached(reached, contractId, forUpdate = false) {
               .forUpdate(forUpdate)
               .one()
         : null
-    if (!row || row.productStoreId !== reached.shop.productStoreId || row.customerPartyId !== reached.partyId) notAvailable()
+    if (!ownership.matches(row, reached.shop.store) || row.customerPartyId !== reached.partyId) notAvailable()
     return row
 }
 function checkRevision(contract, expected) {
@@ -297,8 +298,11 @@ function checkRevision(contract, expected) {
 }
 
 // ===== the views =====
-const subscriptionsOf = contractId =>
-    rows(SUBSCRIPTION, {resourceInstanceId: contractId}).sort((a, b) => (ms(a.fromDate) ?? 0) - (ms(b.fromDate) ?? 0))
+function subscriptionsOf(contractId) {
+    const contract = one(CONTRACT, {contractId})
+    if (!contract?.organizationPartyId) return []
+    return rows(SUBSCRIPTION, {resourceInstanceId: contractId, organizationPartyId: contract.organizationPartyId}).sort((a, b) => (ms(a.fromDate) ?? 0) - (ms(b.fromDate) ?? 0))
+}
 const accessActive = sub =>
     !sub.accessRevokedDate && (ms(sub.fromDate) ?? 0) <= nowMs() && (ms(sub.thruDate) ?? Infinity) > nowMs()
 // Billing and access apart (design-shop §10): a cancelled renewal still has access until the paid term ends.
@@ -308,7 +312,7 @@ function summary(contract) {
         .filter(sub => !sub.accessRevokedDate)
         .reduce((latest, sub) => Math.max(latest, ms(sub.thruDate) ?? 0), 0)
     const hasAccess = subs.some(accessActive)
-    const waiting = rows(OCC, {contractId: contract.contractId}).find(row => reopenable(contract, row))
+    const waiting = rows(OCC, {contractId: contract.contractId, organizationPartyId: contract.organizationPartyId}).find(row => reopenable(contract, row))
     const offer = contract.offerId ? one(OFFER, {offerId: contract.offerId}) : null
     const term = termOf(contract.productId, contract.subscriptionResourceId)
     const renews = contract.autoRenew === "Y" && renewableStates.includes(contract.stateEnumId)
@@ -341,7 +345,7 @@ function summary(contract) {
 function getSubscriptions(p) {
     const reached = reach(p)
     const contracts = Array.from(
-        find(CONTRACT, {customerPartyId: reached.partyId, productStoreId: reached.shop.productStoreId})
+        find(CONTRACT, {customerPartyId: reached.partyId, productStoreId: reached.shop.productStoreId, organizationPartyId: reached.shop.store.organizationPartyId})
             .orderBy("-createdDate")
             .limit(limits.contracts)
             .list()
@@ -388,7 +392,7 @@ function getSubscription(p) {
             amount: money(contract.priceAmount ?? 0, contract.currencyUomId)
         }
     ].concat(
-        Array.from(find(OCC, {contractId: contract.contractId}).orderBy("-periodStartDate").limit(limits.history).list()).map(
+        Array.from(find(OCC, {contractId: contract.contractId, organizationPartyId: contract.organizationPartyId}).orderBy("-periodStartDate").limit(limits.history).list()).map(
             row => ({
                 kind: "renewal",
                 occurrenceId: row.occurrenceId,
@@ -553,6 +557,7 @@ function renewalSourceOf(orderId) {
     const occurrence = orderId ? one(OCC, {orderId}) : null
     if (!occurrence) return null
     const contract = one(CONTRACT, {contractId: occurrence.contractId})
+    if (!ownership.owned(contract) || contract.organizationPartyId !== occurrence.organizationPartyId) return null
     return {
         productStoreId: contract.productStoreId,
         siteId: contract.siteId,
@@ -575,23 +580,26 @@ function activate(p) {
     if (occurrence) contract = find(CONTRACT, {contractId: occurrence.contractId}).forUpdate(true).one()
     else {
         const checkout = one(C, {orderId: p.orderId, statusId: "ScoCompleted"})
-        if (!checkout) throw new Error("Order " + p.orderId + " is not a Shop order")
+        if (!ownership.owned(checkout)) throw new Error("Order " + p.orderId + " is not a Shop order")
         // another prepaid term extends its contract for that contract's product only; any other paid-access line of the
         // checkout is a contract of its own (review R3)
         const renewing = checkout.renewContractId
             ? find(CONTRACT, {contractId: checkout.renewContractId}).forUpdate(true).one()
             : null
+        if (renewing && !ownership.matches(renewing, checkout)) notAvailable()
         contract =
             renewing && renewing.productId === item.productId && renewing.customerPartyId === checkout.customerPartyId
                 ? renewing
                 : contractOfLine(checkout, item)
     }
+    if (!ownership.owned(contract) || (occurrence && occurrence.organizationPartyId !== contract.organizationPartyId)) notAvailable()
     const placed = one(ORDER, {orderId: item.orderId})?.placedDate ?? ec.user.nowTimestamp
     const terms = rows(SUB + "ProductSubscriptionResource", {productId: item.productId}).filter(row => lib.active(row, placed))
     if (!terms.length) throw new Error("Product " + item.productId + " grants no paid access")
     const subscriptionIds = []
     for (const term of terms) {
         const existing = rows(SUBSCRIPTION, {
+            organizationPartyId: contract.organizationPartyId,
             orderId: item.orderId,
             orderItemSeqId: item.orderItemSeqId,
             subscriptionResourceId: term.subscriptionResourceId
@@ -728,6 +736,7 @@ function lockedOccurrence(occurrenceId) {
     const plain = occurrenceId ? one(OCC, {occurrenceId}) : null
     if (!plain) return {contract: null, occurrence: null}
     const contract = find(CONTRACT, {contractId: plain.contractId}).forUpdate(true).one()
+    if (!ownership.owned(contract) || plain.organizationPartyId !== contract.organizationPartyId) notAvailable()
     return {contract, occurrence: find(OCC, {occurrenceId}).forUpdate(true).one()}
 }
 // A contract no longer renewing (cancelled): its unstarted occurrence is closed and its open order cancelled, never charged.
@@ -759,7 +768,7 @@ function dispatch(p) {
 // A due contract's period claimed (once: unique by contract and period, under the contract's lock, so the nightly hand-off
 // and the hourly job together make one occurrence) and advanced. {occurrenceId}, empty when nothing is due.
 function claimDue(contract, mode) {
-    if (!renewable(contract) || !dueNow(contract)) return {}
+    if (!renewable(contract) || !dueNow(contract) || !ownership.owned(contract)) return {}
     const claimed = step("claim", {contractId: contract.contractId})
     if (claimed.error) {
         ec.logger.error("Shop renewal of contract " + contract.contractId + " not claimed: " + firstLine(claimed.error))
@@ -771,7 +780,7 @@ function claimDue(contract, mode) {
 // claim: under the contract's lock, its due period's occurrence (unique by contract and period start), made once.
 function claimStep(p) {
     const contract = find(CONTRACT, {contractId: p.contractId}).forUpdate(true).one()
-    if (!renewable(contract) || !dueNow(contract)) return {}
+    if (!renewable(contract) || !dueNow(contract) || !ownership.owned(contract)) return {}
     const periodStartDate = contract.paidThroughDate
     const existing = one(OCC, {contractId: contract.contractId, periodStartDate})
     if (existing) return {occurrenceId: existing.occurrenceId}
@@ -1040,6 +1049,7 @@ function dueContracts(batch) {
     for (let offset = 0, pages = 0; contracts.length < batch && pages < 20; pages++, offset += batch) {
         const page = Array.from(
             find(CONTRACT, {autoRenew: "Y", stateEnumId: "ScsActive"})
+                .condition("organizationPartyId", "is-not-null", null)
                 .condition("cancelDate", "is-null", null)
                 .condition("baseOrderId", "is-not-null", null)
                 .condition("nextRenewalDate", "less-equals", ec.user.nowTimestamp)
@@ -1060,6 +1070,7 @@ function runRenewals(p) {
     const cf = ec.entity.conditionFactory
     const due = Array.from(
         find(OCC)
+            .condition("organizationPartyId", "is-not-null", null)
             .condition(
                 cf.makeCondition(
                     [
@@ -1146,6 +1157,7 @@ function changeSubscriptionMethod(p) {
 // consent: the contract's card and the customer's consent to renewal charges of it, at its revision.
 function consentStep(p) {
     const contract = find(CONTRACT, {contractId: p.contractId}).forUpdate(true).one()
+    if (!ownership.owned(contract)) notAvailable()
     checkRevision(contract, p.expectedRevision)
     call("update#" + CONTRACT, {
         contractId: contract.contractId,
@@ -1180,7 +1192,8 @@ function stepRefusal(message) {
 function resumeWaiting(contractId, occurrenceId = null, customer = false, later = false) {
     const contract = one(CONTRACT, {contractId})
     let limited = 0
-    for (const row of rows(OCC, {contractId}).filter(
+    if (!ownership.owned(contract)) notAvailable()
+    for (const row of rows(OCC, {contractId, organizationPartyId: contract.organizationPartyId}).filter(
         row => reopenable(contract, row) && (!occurrenceId || row.occurrenceId === occurrenceId)
     )) {
         if (customer && !customerResumeAllowed(row.occurrenceId)) {
@@ -1263,7 +1276,7 @@ function resumeRenewal(p) {
         refuse("Unprocessable", "CONSENT_REQUIRED", "Choose a card and agree to renewal charges first", "paymentMethodId")
     if (resumeWaiting(contract.contractId, null, true).limited)
         refuse("Tarpit", "RATE_LIMITED", "This renewal was tried again today. Try it again tomorrow")
-    for (const row of rows(OCC, {contractId: contract.contractId}).filter(row => row.stateEnumId === "SrsCharging"))
+    for (const row of rows(OCC, {contractId: contract.contractId, organizationPartyId: contract.organizationPartyId}).filter(row => row.stateEnumId === "SrsCharging"))
         advance(row.occurrenceId, "page")
     return getSubscription(Object.assign({}, p, {contractId: contract.contractId}))
 }
@@ -1287,7 +1300,7 @@ function cancelSubscription(p) {
 // and its open order cancelled; cancel-at the paid-through date; the base no longer scheduled. Access is kept.
 function stopRenewal(contract, reason, refuseInFlight = true) {
     const inFlight = row => row.stateEnumId === "SrsPlaced" || (row.stateEnumId === "SrsCharging" && !!row.paymentId)
-    const occurrences = Array.from(find(OCC, {contractId: contract.contractId}).forUpdate(true).list()).filter(
+    const occurrences = Array.from(find(OCC, {contractId: contract.contractId, organizationPartyId: contract.organizationPartyId}).forUpdate(true).list()).filter(
         row => !doneStates.includes(row.stateEnumId)
     )
     if (refuseInFlight && occurrences.some(inFlight))

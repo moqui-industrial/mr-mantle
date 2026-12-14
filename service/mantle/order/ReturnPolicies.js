@@ -102,7 +102,7 @@ function requireOrganization(organizationPartyId) {
 function customerReturn(returnId, lock = false) {
     const unavailable = () => denied("RECORD_UNAVAILABLE", "Return " + (returnId || "") + " is not available")
     const header = blank(returnId) ? null : lock ? find(HEADER, {returnId}).forUpdate(true).one() : one(HEADER, {returnId})
-    if (!header || !isInternal(header.vendorPartyId) || isInternal(header.customerPartyId)) unavailable()
+    if (!header?.organizationPartyId || header.organizationPartyId !== header.vendorPartyId) unavailable()
     if (supportClaim()) {
         if (!claimedFor(header.vendorPartyId, header.customerPartyId)) unavailable()
     } else if (!facilityScope.owns(facilityScope.scope(), header.vendorPartyId)) unavailable()

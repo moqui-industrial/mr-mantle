@@ -11,7 +11,7 @@
                 statusId="AstAvailable" containerId="ZWH_P199" ownerPartyId="ORG_ZIZI_RETAIL"
                 hasQuantity="Y" quantityOnHandTotal="0" availableToPromiseTotal="0"
                 acquireCost="0.50" acquireCostUomId="USD" receivedDate="1265184000000">
-            <mantle.product.asset.AssetDetail assetDetailId="DEMO_SA_1A" effectiveDate="1265184000000"
+            <mantle.product.asset.AssetDetail assetDetailId="DEMO_SA_1A" organizationPartyId="ORG_ZIZI_RETAIL" effectiveDate="1265184000000"
                     quantityOnHandDiff="100" availableToPromiseDiff="100"/>
         </mantle.product.asset.Asset>
         <prices productPriceId="DEMO_SA_1_CS1" vendorPartyId="ZiddlemanInc" pricePurposeEnumId="PppPurchase" priceTypeEnumId="PptCurrent"
@@ -24,7 +24,7 @@
                 statusId="AstAvailable" containerId="ZWH_P199" ownerPartyId="ORG_ZIZI_RETAIL"
                 hasQuantity="Y" quantityOnHandTotal="0" availableToPromiseTotal="0"
                 acquireCost="0.75" acquireCostUomId="USD" receivedDate="1265184000000">
-            <mantle.product.asset.AssetDetail assetDetailId="DEMO_SA_2A" effectiveDate="1265184000000"
+            <mantle.product.asset.AssetDetail assetDetailId="DEMO_SA_2A" organizationPartyId="ORG_ZIZI_RETAIL" effectiveDate="1265184000000"
                     quantityOnHandDiff="150" availableToPromiseDiff="150"/>
         </mantle.product.asset.Asset>
         <prices productPriceId="DEMO_SA_2_CS1" vendorPartyId="ZiddlemanInc" pricePurposeEnumId="PppPurchase" priceTypeEnumId="PptCurrent"
@@ -37,7 +37,7 @@
                 statusId="AstAvailable" facilityId="ZIRET_WH" ownerPartyId="ORG_ZIZI_RETAIL"
                 hasQuantity="Y" quantityOnHandTotal="0" availableToPromiseTotal="0"
                 acquireCost="0.10" acquireCostUomId="USD" receivedDate="1265184000000">
-            <mantle.product.asset.AssetDetail assetDetailId="DEMO_RM_1A" effectiveDate="1265184000000"
+            <mantle.product.asset.AssetDetail assetDetailId="DEMO_RM_1A" organizationPartyId="ORG_ZIZI_RETAIL" effectiveDate="1265184000000"
                     quantityOnHandDiff="500" availableToPromiseDiff="500"/>
         </mantle.product.asset.Asset>
         <prices productPriceId="DEMO_RM_1_CS1" vendorPartyId="ZiddlemanInc" pricePurposeEnumId="PppPurchase" priceTypeEnumId="PptCurrent"
@@ -58,7 +58,7 @@
             statusId="AstAvailable" productId="DEMO_UNIT" containerId="ZWH_P123" ownerPartyId="ORG_ZIZI_RETAIL"
             hasQuantity="Y" quantityOnHandTotal="0" availableToPromiseTotal="0"
             acquireCost="1" acquireCostUomId="USD" receivedDate="1265184000000"/>
-    <mantle.product.asset.AssetDetail assetDetailId="DEMO_UNITA" assetId="DEMO_UNITA" effectiveDate="1265184000000"
+    <mantle.product.asset.AssetDetail assetDetailId="DEMO_UNITA" organizationPartyId="ORG_ZIZI_RETAIL" assetId="DEMO_UNITA" effectiveDate="1265184000000"
             quantityOnHandDiff="1000" availableToPromiseDiff="1000" productId="DEMO_UNIT"/>
 
     <!-- DEMO_1_1 -->
@@ -87,7 +87,7 @@
                 statusId="AstAvailable" facilityId="ZIRET_WH" locationSeqId="01010101" ownerPartyId="ORG_ZIZI_RETAIL"
                 hasQuantity="Y" quantityOnHandTotal="0" availableToPromiseTotal="0"
                 acquireCost="7.50" acquireCostUomId="USD" receivedDate="1265184000000">
-            <mantle.product.asset.AssetDetail assetDetailId="DEMO_1_1A" effectiveDate="1265184000000"
+            <mantle.product.asset.AssetDetail assetDetailId="DEMO_1_1A" organizationPartyId="ORG_ZIZI_RETAIL" effectiveDate="1265184000000"
                     quantityOnHandDiff="100" availableToPromiseDiff="100"/>
         </mantle.product.asset.Asset>
         <!-- Inventory just for Joe Q. Public via AssetPool -->
@@ -149,7 +149,7 @@
             statusId="AstAvailable" productId="DEMO_1_2" facilityId="ZIRET_WH" locationSeqId="01010201" ownerPartyId="ORG_ZIZI_RETAIL"
             hasQuantity="Y" quantityOnHandTotal="0" availableToPromiseTotal="0" assetPoolId="ZIRET_POPC"
             acquireCost="6000.00" acquireCostUomId="USD" receivedDate="1265184000000"/>
-    <mantle.product.asset.AssetDetail assetDetailId="DEMO_1_2_POPC" assetId="DEMO_1_2_POPC" effectiveDate="1265184000000"
+    <mantle.product.asset.AssetDetail assetDetailId="DEMO_1_2_POPC" organizationPartyId="ORG_ZIZI_RETAIL" assetId="DEMO_1_2_POPC" effectiveDate="1265184000000"
             quantityOnHandDiff="5" availableToPromiseDiff="5" productId="DEMO_1_2"/>
 
     <!-- Product DEMO_2_1 -->
@@ -185,7 +185,7 @@
             statusId="AstAvailable" productId="DEMO_3_1" facilityId="ZIRET_WH" locationSeqId="01010301" ownerPartyId="ORG_ZIZI_RETAIL"
             hasQuantity="Y" quantityOnHandTotal="0" availableToPromiseTotal="0"
             acquireCost="4.00" acquireCostUomId="USD" receivedDate="1265184000000"/>
-    <mantle.product.asset.AssetDetail assetDetailId="DEMO_3_1A" assetId="DEMO_3_1A" effectiveDate="1265184000000"
+    <mantle.product.asset.AssetDetail assetDetailId="DEMO_3_1A" organizationPartyId="ORG_ZIZI_RETAIL" assetId="DEMO_3_1A" effectiveDate="1265184000000"
             quantityOnHandDiff="5" availableToPromiseDiff="5" productId="DEMO_3_1"/>
     <!-- DEMO_3_1 BOM -->
     <mantle.product.ProductAssoc productAssocId="DEMO_ASSOC_4" productId="DEMO_3_1" toProductId="DEMO_SA_1" productAssocTypeEnumId="PatMfgBom"
@@ -271,7 +271,7 @@
                 statusId="AstAvailable" facilityId="ZIRET_WH" ownerPartyId="ORG_ZIZI_RETAIL"
                 hasQuantity="N" acquireCost="4000.00" acquireCostUomId="USD" receivedDate="1577836800000"
                 acquiredDate="1577836800000" depreciationTypeEnumId="DtpStraightLine" expectedEndOfLife="2030-12-31">
-            <mantle.product.asset.AssetDetail assetDetailId="EQUIP_AB4_1_AD" effectiveDate="1577836800000"
+            <mantle.product.asset.AssetDetail assetDetailId="EQUIP_AB4_1_AD" organizationPartyId="ORG_ZIZI_RETAIL" effectiveDate="1577836800000"
                     quantityOnHandDiff="1" availableToPromiseDiff="1"/>
         </assets>
         <assets assetId="EQUIP_AB4_2" assetTypeEnumId="AstTpEquipment" classEnumId="AsClsMfgEquip"
@@ -279,7 +279,7 @@
                 statusId="AstAvailable" facilityId="ZIRET_WH" ownerPartyId="ORG_ZIZI_RETAIL"
                 hasQuantity="N" acquireCost="4000.00" acquireCostUomId="USD" receivedDate="1577836800000"
                 acquiredDate="1577836800000" depreciationTypeEnumId="DtpStraightLine" expectedEndOfLife="2030-12-31">
-            <mantle.product.asset.AssetDetail assetDetailId="EQUIP_AB4_2_AD" effectiveDate="1577836800000"
+            <mantle.product.asset.AssetDetail assetDetailId="EQUIP_AB4_2_AD" organizationPartyId="ORG_ZIZI_RETAIL" effectiveDate="1577836800000"
                     quantityOnHandDiff="1" availableToPromiseDiff="1"/>
         </assets>
     </mantle.product.Product>
@@ -291,7 +291,7 @@
         <assets assetId="DEMO_DIG_SER_1" assetTypeEnumId="AstTpInventory" classEnumId="AsClsInventoryDig"
                 serialNumber="1234567890987654321" statusId="AstAvailable" facilityId="ZIRET_WH" ownerPartyId="ORG_ZIZI_RETAIL"
                 acquireCost="90.00" acquireCostUomId="USD" receivedDate="1265184000000">
-            <mantle.product.asset.AssetDetail assetDetailId="DEMO_DIG_SER_1_AD" effectiveDate="1265184000000"
+            <mantle.product.asset.AssetDetail assetDetailId="DEMO_DIG_SER_1_AD" organizationPartyId="ORG_ZIZI_RETAIL" effectiveDate="1265184000000"
                     quantityOnHandDiff="1" availableToPromiseDiff="1"/>
         </assets>
     </mantle.product.Product>
