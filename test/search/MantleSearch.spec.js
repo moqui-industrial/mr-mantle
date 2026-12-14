@@ -34,7 +34,7 @@ function fixture() {
     <mantle.party.Party partyId="SF_CUST_B" partyTypeEnumId="PtyOrganization" ownerPartyId="ORG_ZIZI_RETAIL">
         <mantle.party.Organization organizationName="Sfixture Wholesale"/>
         <mantle.party.PartyRole roleTypeId="Customer"/>
-        <mantle.party.PartyClassificationAppl partyClassificationId="CustWholesale" fromDate="${d30}"/>
+        <mantle.party.PartyClassificationAppl partyClassificationApplId="SF_PCA_B" partyClassificationId="CustWholesale" fromDate="${d30}"/>
     </mantle.party.Party>
 
     <mantle.order.OrderHeader orderId="SF_ORD_1" entryDate="${d8}" placedDate="${d8}" statusId="OrderCompleted" currencyUomId="USD" productStoreId="POPC_DEFAULT">

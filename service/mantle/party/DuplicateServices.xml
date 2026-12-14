@@ -995,15 +995,8 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                 }
 
-                // PartyClassificationAppl
-                for (const value of ec.entity.find("mantle.party.PartyClassificationAppl").condition("partyId", fromPartyId).list()) {
-                    // see if to Party already has a PartyClassification of the same type
-                    const partyClassification = value.classification
-                    const pcaCount = ec.entity.find("mantle.party.PartyClassificationAndAppl").condition("partyId", toPartyId)
-                            .condition("classificationTypeEnumId", partyClassification.classificationTypeEnumId)
-                            .condition(ec.entity.conditionFactory.makeConditionDate("fromDate", "thruDate", null)).count()
-                    if (pcaCount === 0) copyToParty(value)
-                }
+                // The guard checked both histories under the party locks. Keep the period IDs and dates.
+                moveAll("mantle.party.PartyClassificationAppl", "partyId", "partyId")
 
                 // PartyContent
                 contentCount = moveAll("mantle.party.PartyContent", "partyId", "partyId")

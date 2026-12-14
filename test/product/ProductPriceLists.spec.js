@@ -371,6 +371,31 @@ feature("list scope combines dated counterparty roles classifications and a geog
         roles[0].fromDate != null
     }
 })
+feature("a returning customer classification prices each quote at its own date", {
+    when() {
+        product("P5B_CLASS_PRICE")
+        price("P5B_CLASS_PRICE", {price: 100})
+        const partyId = "P5B_DATED_BUYER"
+        create("mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization", ownerPartyId: "ORG_ZIZI_SERVICES"})
+        create("mantle.party.PartyRole", {partyId, roleTypeId: "Customer"})
+        const id = list("Preferred price", {partyClassificationId: "CustDistributor"})
+        rule(id, {productId: "P5B_CLASS_PRICE", baseType: "fixed", fixedPrice: 90, percentChange: 0, amountChange: 0})
+        publish(id)
+        for (const [partyClassificationId, fromDate] of [
+            ["CustDistributor", time - 3000],
+            ["CustConsumer", time - 2000],
+            ["CustDistributor", time - 1000]
+        ])
+            call("mantle.party.PartyServices.set#PartyClassification", {partyId, partyClassificationId, fromDate})
+        const at = validDate => resolve("P5B_CLASS_PRICE", {customerPartyId: partyId, validDate}).price
+        return {first: at(time - 3000), between: at(time - 2000), again: at(time - 1000)}
+    },
+    then(r) {
+        r.first == 90
+        r.between == 100
+        r.again == 90
+    }
+})
 feature("pricing defaults are audited dated rows with optimistic checks and do not change an existing price", {
     when() {
         const first = call(S + "store#PricingSettings", {

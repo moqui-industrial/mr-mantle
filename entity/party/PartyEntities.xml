@@ -1033,7 +1033,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="PartyClassification" package="mantle.party" cache="true">
         <field name="partyClassificationId" type="id" is-pk="true"/>
-        <field name="classificationTypeEnumId" type="id"/>
+        <!-- Retyping a shared class could move every historical period into a conflicting schedule. -->
+        <field name="classificationTypeEnumId" type="id" create-only="true"/>
         <field name="parentClassificationId" type="id"/>
         <field name="description" type="text-medium"/>
         <field name="standardCode" type="text-medium"/>
@@ -1066,12 +1067,23 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="PartyClassificationAppl" package="mantle.party">
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="partyClassificationId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <description>A classification period belongs to one party, with at most one active class of each type.
+            A correction retains the period ID. A return after a gap starts a new period.</description>
+        <field name="partyClassificationApplId" type="id" is-pk="true"
+                default="ec.entity.sequencedIdPrimary('mantle.party.PartyClassificationAppl')"/>
+        <field name="partyId" type="id" not-null="true" audit-identity="true" enable-audit-log="true"/>
+        <field name="partyClassificationId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp"
+                audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.PartyClassification" short-alias="classification"/>
+        <index name="PCA_PARTY_PERIOD" unique="true">
+            <index-field name="partyId"/><index-field name="partyClassificationId"/><index-field name="fromDate"/>
+        </index>
+        <index name="PCA_CLASS_PERIOD">
+            <index-field name="partyClassificationId"/><index-field name="fromDate"/><index-field name="thruDate"/>
+        </index>
     </entity>
 
     <!-- in general PartyClassificationAppl is better, enforce single through service while retaining history

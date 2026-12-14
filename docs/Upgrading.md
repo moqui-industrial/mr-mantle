@@ -4,6 +4,29 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Party classification periods
+
+`mantle.party.PartyClassificationAppl` uses a sequenced `partyClassificationApplId`. Recreate disposable
+pre-release databases and reload their data after this change. Give each period in shipped data a stable ID.
+
+- `mantle.party.PartyServices.set#PartyClassification` returns the selected period ID. It starts at
+  `fromDate` or now, ends the previous classification of that type and respects a scheduled successor.
+  Repeating a set already in effect returns the existing ID. A return after a gap gets a new ID.
+- Correct dates by ID. The start is inclusive and the end exclusive. An empty end leaves the period open.
+  Pass the ID to `remove#PartyClassification` to end the selected period. An older caller can identify it by
+  party, class and exact start. A future selection ends at its own start and an expired selection leaves its
+  successor alone. With just party and class the service only ends a current period.
+- Set the classification type on creation. To use another type, create a new classification so the existing
+  periods stay in their original schedule.
+- A party merge keeps existing period IDs and dates. Resolve conflicting periods of one type before merging.
+
+For an offline Java PostgreSQL snapshot, use `import-snapshot --set java-classifications` after loading
+the parties and matching classification catalog on a clean target. This mapping reads `party_classification`
+and `party_classification_appl`. It keeps a separate journal key for each original party, class and exact start.
+Imported IDs use the `JAVA_PCA_` prefix and source key order. Preserve the journal across retries and fresh targets.
+The importer retains both dates and the source update stamp. Resolve missing classifications, reversed dates and
+overlaps of one type before cutover. See the [offline import guide](https://github.com/moqui/mr-moqui/blob/master/docs/tools/Database.md#offline-snapshot-import).
+
 ## ProductStoreProduct: dated store publication (Commerce P3, November 2026)
 
 `mantle.product.store.ProductStoreProduct` is now effective dated: `fromDate` joined its key (store, product,
