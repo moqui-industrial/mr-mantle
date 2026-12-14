@@ -130,6 +130,29 @@ feature("a notification with no user records, posts and applies a customer's pay
     }
 })
 
+feature("an order's payment is not charged for an issued invoice by a call with no user, whose application could not post", {
+    when() {
+        const {orderId, orderPartSeqId} = call("mantle.order.OrderServices.create#Order", {vendorPartyId: f.org, customerPartyId: f.customer,
+            currencyUomId: "USD"})
+        const source = sources()[0]
+        // for the order, so it names no invoice: it is applied after its delivery, not with it
+        const paymentId = payment(source, "OK", {forInvoiceId: null, orderId, orderPartSeqId, effectiveDate: f.timestamp})
+        const apply = {orderId, orderPartSeqId, invoiceId: source.invoiceId}
+        const asked = () => rows("mantle.account.method.PaymentGatewayResponse", {paymentId}).length
+        nobody()
+        const refused = rejected(service + "apply#OrderPaymentsToInvoice", apply)
+        admin()
+        const before = {statusId: one(P, {paymentId}).statusId, asked: asked(), applied: applied(paymentId)}
+        call(service + "apply#OrderPaymentsToInvoice", apply)
+        return {refused, before, after: {statusId: one(P, {paymentId}).statusId, applied: applied(paymentId)}}
+    },
+    then({refused, before, after}) {
+        refused.includes("ORGANIZATION_DENIED")
+        before.statusId == "PmntAuthorized" && before.asked == 0 && before.applied == 0
+        after.statusId == "PmntDelivered" && after.applied == 1
+    }
+})
+
 feature("an ordinary delivery into a closed month is refused", {
     when() {
         const paymentId = payment(sources()[0], "OK", {paymentGatewayConfigId: null, statusId: "PmntPromised"})

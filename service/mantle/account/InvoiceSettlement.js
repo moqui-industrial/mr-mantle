@@ -50,8 +50,12 @@ function within(key, id, action) {
         context[key] = before
     }
 }
+// With no user it answers yes: a job's cash is recorded as taken. What posts on its own (an application) asks postsFor.
 const worksFor = organizationPartyId => !ec.user.userId || access.systemAdmin() || access.has("ACCOUNTING_ALL_ORGANIZATIONS") ||
     Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo").userOrgIds || []).includes(organizationPartyId)
+const postsFor = organizationPartyId => preference(organizationPartyId)?.postingGuardEnabled !== "Y" ||
+    (!!ec.user.userId && worksFor(organizationPartyId))
+const portal = (payment, organizationPartyId) => doing(guard.PORTAL_PAYMENT, payment.paymentId) && payment.toPartyId === organizationPartyId
 // A buyer's user who makes or issues the seller's invoice settles nothing as the seller.
 function issuing(invoiceId, action) {
     const ar = organizations.forInvoice(invoiceId).find(side => side.direction === "receivable")
@@ -187,9 +191,7 @@ function leaves(paymentId, invoiceId) {
     if (held) return unposted(paymentId, invoiceId)
     const sides = organizations.forInvoice(invoiceId)
     if (sides.length < 2 || doing(ISSUE, invoiceId)) return null
-    const closed = sides.filter(side => !(ec.user.userId && worksFor(side.organizationPartyId)) &&
-        preference(side.organizationPartyId)?.postingGuardEnabled === "Y")
-    return closed.length ? "PAYMENT_WAITS: Payment " + paymentId + " waits: a user of both organizations applies it to invoice " +
+    return sides.some(side => !postsFor(side.organizationPartyId)) ? "PAYMENT_WAITS: Payment " + paymentId + " waits: a user of both organizations applies it to invoice " +
         invoiceId : null
 }
 // A service that records what a gateway has done with a payment's money: its delivery, and what that applies.
@@ -221,8 +223,18 @@ function requireCash({paymentId, at}) {
     const legs = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js").legs(paymentId)
     for (const {organizationPartyId} of legs)
         if (preference(organizationPartyId)?.postingGuardEnabled === "Y" && !worksFor(organizationPartyId) &&
-            !(doing(guard.PORTAL_PAYMENT, paymentId) && payment.toPartyId === organizationPartyId))
+            !portal(payment, organizationPartyId))
             denied("ORGANIZATION_DENIED", "The organization is not available")
+}
+// Before a payment is charged to be applied to an invoice it does not name: its application posts after the delivery, as the
+// caller's own, so the posting guard must take the caller in each of the payment's books. One made for the invoice is applied
+// with its delivery.
+function requireApplicable(paymentId, invoiceId) {
+    if (billOf(paymentId) === invoiceId) return
+    const payment = one("mantle.account.payment.Payment", {paymentId})
+    const books = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js").forPayment(paymentId)
+    if (books.some(({organizationPartyId}) => !postsFor(organizationPartyId) && !portal(payment, organizationPartyId)))
+        denied("ORGANIZATION_DENIED", "The organization is not available")
 }
 // An order's bill that nothing can be applied to yet, so its payments are neither checked nor charged: a supplier's bill nobody
 // approved, whose approval applies its delivered payments, or another organization's draft.
@@ -258,4 +270,4 @@ function check(invoiceId) {
     paid(invoiceId, totals.unpaidTotal)
 }
 ;({seller, issue, issuing, returning, status, payable, finalizes, approve, delivering, waits, leaves, taken, charged, requireSide,
-    requireCash, requireChargeable, incoming, checked, paid, reopened, check})
+    requireCash, requireApplicable, requireChargeable, incoming, checked, paid, reopened, check})

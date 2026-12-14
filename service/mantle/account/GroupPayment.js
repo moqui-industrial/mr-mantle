@@ -225,6 +225,12 @@ function applyOffers(orderId, orderPartSeqId, invoiceId, side) {
     let remaining = toDecimal(call("mantle.account.InvoiceServices.get#InvoiceTotal", {invoiceId}).unpaidTotal)
     const invoice = one("mantle.account.invoice.Invoice", {invoiceId})
     const shipmentId = works().find(matches({step: "ship", invoiceId}))?.shipmentId
+    // all of them before the first is charged; a shared payment proves its sellers below
+    if (remaining.compare(0) > 0) {
+        const {requireApplicable} = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceSettlement.js")
+        for (const p of offers)
+            if (p.isGroupPayment !== "Y" && p.paymentTypeEnumId === "PtInvoicePayment" && charges(p)) requireApplicable(p.paymentId, invoiceId)
+    }
     for (const offer of orders.payments(orderId, orderPartSeqId, {lock: true})) {
         if (remaining.compare(0) <= 0) break
         if (offer.paymentTypeEnumId !== "PtInvoicePayment") continue

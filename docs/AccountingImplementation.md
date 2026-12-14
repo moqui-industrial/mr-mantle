@@ -250,7 +250,10 @@ the posting locks of each organization whose cash moves), so nothing it refuses 
 unapproved bills are captured one to a transaction (`BILL_BUSY`). A charge the gateway reports as made is delivered whatever
 the bill's state, and stays unapplied with a `PAYMENT_UNAPPROVED` warning until the bill's approval applies it; its posting,
 refused by the guard, is held in the error journal (`PAYMENT_UNPOSTED`) for finance to post. An approver of the buyer alone
-leaves it waiting for a user of both organizations (`PAYMENT_WAITS`). An order's unapproved bill takes no payment. Between two internal organizations the caller names the side it pays in (`organizationPartyId` or
+leaves it waiting for a user of both organizations (`PAYMENT_WAITS`). An order's unapproved bill takes no payment. An order's payment that does not name
+the invoice is applied after its delivery, as the caller's own posting, so with the posting guard on
+`apply#OrderPaymentsToInvoice` charges nothing for a caller the guard would refuse, one with no user included
+(`requireApplicable`, `ORGANIZATION_DENIED`). Between two internal organizations the caller names the side it pays in (`organizationPartyId` or
 `direction`); only a user of the seller, or no user, settles as the seller.
 
 **Receipt billing (D2).** `create#PurchaseShipmentInvoices` and `create#SalesShipmentInvoices` take `acceptedOnly`: a
