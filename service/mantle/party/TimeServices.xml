@@ -482,7 +482,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="get" noun="TimePeriodInfo">
-        <description>Get Timestamp values for fromDate/thruDate on a TimePeriod in a standardized way for TimeZone, etc</description>
+        <description>Get Timestamp values for fromDate/thruDate on a TimePeriod in a standardized way: the period's days in the
+            zone of its party (an organization's, service/mantle/party/TimeZones.js), not the user's</description>
         <in-parameters>
             <parameter name="timePeriodId"/>
             <parameter name="timePeriod" type="EntityValue"/>
@@ -520,10 +521,12 @@ along with this software (see the LICENSE.md file). If not, see
                 function textOf(dt) { return dt.toISOString().slice(0, 10); }
                 function plusDays(dt, n) { return new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate() + n)); }
             ]]></script>
-            <set field="fromTimestamp" from="ec.l10n.parseTimestamp(textOf(dateOf(timePeriod.fromDate)) + ' 00:00:00.000', 'yyyy-MM-dd HH:mm:ss.SSS')"/>
-            <set field="thruTimestamp" from="ec.l10n.parseTimestamp(textOf(dateOf(timePeriod.thruDate)) + ' 23:59:59.999', 'yyyy-MM-dd HH:mm:ss.SSS')"/>
-            <set field="thruTimestampExclusive" from="ec.l10n.parseTimestamp(textOf(plusDays(dateOf(timePeriod.thruDate), 1)) + ' 00:00:00.000', 'yyyy-MM-dd HH:mm:ss.SSS')"/>
-            <set field="thruTimestampLate" from="ec.l10n.parseTimestamp(textOf(dateOf(timePeriod.thruDate)) + ' 20:00:00.000', 'yyyy-MM-dd HH:mm:ss.SSS')"/>
+            <!-- the period's days in the zone of the party it belongs to (an organization's books, TimeZones.js), whoever asks -->
+            <set field="periodZone" from="ec.resource.script('component://mr-mantle/service/mantle/party/TimeZones.js').organizationZone(timePeriod.partyId)"/>
+            <set field="fromTimestamp" from="ec.l10n.parseTimestamp(textOf(dateOf(timePeriod.fromDate)) + ' 00:00:00.000', 'yyyy-MM-dd HH:mm:ss.SSS', null, periodZone)"/>
+            <set field="thruTimestamp" from="ec.l10n.parseTimestamp(textOf(dateOf(timePeriod.thruDate)) + ' 23:59:59.999', 'yyyy-MM-dd HH:mm:ss.SSS', null, periodZone)"/>
+            <set field="thruTimestampExclusive" from="ec.l10n.parseTimestamp(textOf(plusDays(dateOf(timePeriod.thruDate), 1)) + ' 00:00:00.000', 'yyyy-MM-dd HH:mm:ss.SSS', null, periodZone)"/>
+            <set field="thruTimestampLate" from="ec.l10n.parseTimestamp(textOf(dateOf(timePeriod.thruDate)) + ' 20:00:00.000', 'yyyy-MM-dd HH:mm:ss.SSS', null, periodZone)"/>
         </actions>
     </service>
     

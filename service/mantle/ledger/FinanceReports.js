@@ -38,6 +38,7 @@ function base(p, before = false) {
 function options(p) {
     const out = Object.assign({}, p)
     // Always recompute these internal bounds; comparison options may inherit the main report's values.
+    // the days the user picked, in the user's zone
     out.fromAccountingDate = p.fromDate ? ec.l10n.format(p.fromDate, "yyyy-MM-dd") : null
     out.thruAccountingDate = p.thruDate ? ec.l10n.format(p.thruDate, "yyyy-MM-dd") : null
     delete out.period
@@ -48,11 +49,11 @@ function options(p) {
             recordId: p.timePeriodId,
             organizationPartyId: p.organizationPartyId
         })
-        // the period's days start at midnight in the user's zone, as undated postings are booked by that zone's day
+        // the period's days start at midnight in its organization's zone, as undated postings are booked by that zone's day
         const fromDay = lib.calendarDateText(period.fromDate)
         const afterDay = lib.calendarDateText(Date.parse(lib.calendarDateText(period.thruDate)) + 86400000)
-        out.fromDate = ec.l10n.parseTimestamp(fromDay, "yyyy-MM-dd")
-        out.thruDate = ec.l10n.parseTimestamp(afterDay, "yyyy-MM-dd")
+        out.fromDate = lib.dayStartOf(fromDay, period.partyId)
+        out.thruDate = lib.dayStartOf(afterDay, period.partyId)
         out.fromAccountingDate = fromDay
         out.thruAccountingDate = afterDay
         out.period = period
@@ -182,7 +183,7 @@ function ledger(p) {
     if (selected.length > 10000) throw new Error("Narrow the ledger to at most 10,000 lines")
     // The bounded result must run in book-day order even when creators use different time zones.
     const effectiveDay = row =>
-        row.accountingDate ? lib.calendarDateText(row.accountingDate) : ec.l10n.format(row.transactionDate, "yyyy-MM-dd")
+        row.accountingDate ? lib.calendarDateText(row.accountingDate) : lib.bookDay(null, row.transactionDate, s.organizationPartyId)
     selected.sort(
         (a, b) =>
             a.glAccountId.localeCompare(b.glAccountId) ||
@@ -627,8 +628,8 @@ const SUMMARY_FIELDS = [
     "postedDebitsNoClosing",
     "postedCreditsNoClosing"
 ]
-// A fiscal period's days: fromDay and thruDay inclusive, afterDay the day after, and their midnights in the user's zone
-// for postings dated by timestamp.
+// A fiscal period's days: fromDay and thruDay inclusive, afterDay the day after, and their midnights in its organization's
+// zone for postings dated by timestamp.
 function periodDays(period) {
     const fromDay = lib.calendarDateText(period.fromDate)
     const thruDay = lib.calendarDateText(period.thruDate)
@@ -637,8 +638,8 @@ function periodDays(period) {
         fromDay,
         thruDay,
         afterDay,
-        fromStamp: ec.l10n.parseTimestamp(fromDay, "yyyy-MM-dd"),
-        afterStamp: ec.l10n.parseTimestamp(afterDay, "yyyy-MM-dd")
+        fromStamp: lib.dayStartOf(fromDay, period.partyId),
+        afterStamp: lib.dayStartOf(afterDay, period.partyId)
     }
 }
 function blankTotal() {
@@ -971,7 +972,7 @@ function partnerLedger(p) {
     const selected = Array.from(ordered.limit(PARTNER_LINE_LIMIT + 1).list())
     const complete = selected.length <= PARTNER_LINE_LIMIT
     const lines = selected.slice(0, PARTNER_LINE_LIMIT)
-    const day = row => lib.bookDay(row.accountingDate, row.transactionDate)
+    const day = row => lib.bookDay(row.accountingDate, row.transactionDate, org)
     lines.sort(
         (a, b) =>
             day(a).localeCompare(day(b)) ||

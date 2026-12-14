@@ -3861,7 +3861,9 @@ along with this software (see the LICENSE.md file). If not, see
                     partyLabel:incoming ? 'Received from' : 'Pay to',
                     amount:String(payment.amount ?? 0), currencyUomId:payment.amountUomId,
                     amountText:ec.l10n.formatCurrency(payment.amount ?? 0, payment.amountUomId),
-                    paymentDateText:payment.effectiveDate ? ec.l10n.format(payment.effectiveDate, 'yyyy-MM-dd') : null,
+                    paymentDateText:payment.effectiveDate ?
+                        ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                            .bookDay(null, payment.effectiveDate, access.organizationPartyId) : null,
                     methodLabel:methodLabel, referenceNumber:payment.paymentRefNum, comments:payment.comments}"/>
             <!-- an internal transfer names both of the organization's methods and its fee, as its review did (ACC-UI-010) -->
             <if condition="payment.paymentTypeEnumId == 'PtInternalTransfer'">
@@ -4565,7 +4567,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="REFUND_METHOD_UNAVAILABLE: Choose the organization's payment method"/>
             </if>
             <set field="paymentInstrumentEnumId" from="paymentInstrumentEnumId || payment.paymentInstrumentEnumId"/>
-            <set field="accountingDateText" from="ec.l10n.format(effectiveDate, 'yyyy-MM-dd')"/>
+            <!-- the refund's book day in the organization's zone -->
+            <set field="accountingDateText" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                .bookDay(null, effectiveDate, access.organizationPartyId)"/>
             <set field="request" from="{organizationPartyId:access.organizationPartyId, paymentId:paymentId,
                     amount:String(amount), effectiveDate:Number(effectiveDate), accountingDateText:accountingDateText,
                     reason:reason, referenceNumber:referenceNumber || null, paymentInstrumentEnumId:paymentInstrumentEnumId,
@@ -4764,10 +4768,12 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="DATE_INVALID: Choose a valid gateway date"/>
             </if>
             <set field="operationEnumId" from="action ? operationEnums[action] : null"/>
-            <set field="fromDate" from="fromDay ? ec.l10n.parseTimestamp(fromDay + ' 00:00:00.000',
-                    'yyyy-MM-dd HH:mm:ss.SSS') : null"/>
+            <!-- the days' start and end in the organization's zone -->
+            <set field="fromDate" from="fromDay ? ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                    .dayStartOf(fromDay, organizationPartyId) : null"/>
             <set field="thruDate" from="throughDay ? ec.l10n.parseTimestamp(throughDay + ' 23:59:59.999',
-                    'yyyy-MM-dd HH:mm:ss.SSS') : null"/>
+                    'yyyy-MM-dd HH:mm:ss.SSS', null, ec.resource.script('component://mr-mantle/service/mantle/party/TimeZones.js')
+                        .organizationZone(organizationPartyId)) : null"/>
             <set field="searchLike" from="'%' + String(text || '').trim().slice(0, 200) + '%'"/>
             <set field="systemAdmin" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductAccess.js')
                     .systemAdmin()"/>
@@ -5206,7 +5212,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="principalAmount" from="String(amount)"/>
             <set field="feeAmount" from="String(feeAmount)"/>
             <set field="totalAmount" from="String(toDecimal(amount).add(feeAmount))"/>
-            <set field="accountingDateText" from="ec.l10n.format(effectiveDate, 'yyyy-MM-dd')"/>
+            <!-- the transfer's book day in the organization's zone -->
+            <set field="accountingDateText" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                .bookDay(null, effectiveDate, organizationPartyId)"/>
             <set field="maskedMethods" from="{from:fromRow, to:toRow}"/>
             <set field="legRows" from="[{leg:'transfer', amount:principalAmount, currencyUomId:currencyUomId,
                     maskedMethodLabel:fromRow.label + ' → ' + toRow.label}].concat(hasFee ? [{leg:'fee', amount:feeAmount,
@@ -5484,12 +5492,13 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="paymentRefNum" operator="like" from="searchLike" ignore-case="true"/>
                 </econditions>
             </entity-find-count>
-            <set field="names" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
-                    .partyNames(Array.from(receiptList).map((row) =&gt; row.fromPartyId))"/>
+            <set field="entityLib" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')"/>
+            <set field="names" from="entityLib.partyNames(Array.from(receiptList).map((row) =&gt; row.fromPartyId))"/>
+            <!-- each receipt's day in the organization's zone -->
             <set field="receiptRows" from="Array.from(receiptList).map((row) =&gt; ({paymentId:row.paymentId,
                     partyId:row.fromPartyId, partyName:names[row.fromPartyId] || '', amount:String(row.amount),
                     currencyUomId:row.amountUomId, referenceNumber:row.paymentRefNum || '',
-                    effectiveDateText:ec.l10n.format(row.effectiveDate, 'yyyy-MM-dd'),
+                    effectiveDateText:entityLib.bookDay(null, row.effectiveDate, access.organizationPartyId),
                     label:[row.paymentId, names[row.fromPartyId], ec.l10n.formatCurrency(row.amount, row.amountUomId),
                         row.paymentRefNum].filter(Boolean).join(' · ')}))"/>
         </actions>

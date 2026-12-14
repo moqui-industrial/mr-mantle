@@ -1678,6 +1678,11 @@ along with this software (see the LICENSE.md file). If not, see
 
             <mantle.party.PartySettingType partySettingTypeId="OrgInvoiceProductStoreId" description="Default Invoice Product Store ID">
                 <roles roleTypeId="OrgInternal"/></mantle.party.PartySettingType>
+            <!-- the organization's time zone (an IANA name such as America/Chicago): its book days, business time and the local
+                time of its facilities and events (service/mantle/party/TimeZones.js); empty uses its working-hours calendar's,
+                else its owner's, else the instance's default -->
+            <mantle.party.PartySettingType partySettingTypeId="OrganizationTimeZone" description="Time zone">
+                <roles roleTypeId="OrgInternal"/></mantle.party.PartySettingType>
 
             <!-- Address validate and default shipment gateways -->
             <mantle.party.PartySettingType partySettingTypeId="ValidateAddressGatewayConfigId" description="Validate Address Gateway Config ID">

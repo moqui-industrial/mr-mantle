@@ -34,6 +34,7 @@
 // names no person and no amount. Each service checks its caller first and reads and writes with authorization off after it.
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {find, one, rows, denied, call, dateText} = lib
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Approvals.js")
 const leave = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Leave.js")
@@ -137,8 +138,9 @@ const shortText = value => {
 }
 
 // ===== days =====
-// A group's days are calendar days in its workweek's zone (else the user's): a time entry counts on the day it starts there.
-const zoneOf = group => text(group?.workweekTimeZone) || ec.user.timeZone
+// A group's days are calendar days in its workweek's zone (else its employer's, TimeZones.js): a time entry counts on the day
+// it starts there.
+const zoneOf = group => text(group?.workweekTimeZone) || zones.organizationZone(group?.organizationPartyId)
 const dayStart = (dayText, zone) => ms(ec.l10n.parseTimestamp(dayText + " 00:00:00", "yyyy-MM-dd HH:mm:ss", null, zone))
 const dayOf = (value, zone) => ec.l10n.format(new Date(ms(value)), "yyyy-MM-dd", null, zone)
 function addDays(dayText, count) {

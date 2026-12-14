@@ -12,8 +12,8 @@ const HOLD = "mantle.order.OrderHoldReason"
 const OPEN_INVOICE_STATUSES = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked"]
 const OPEN_ORDER_STATUSES = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold", "OrderSent"]
 const cf = () => ec.entity.conditionFactory
-const today = () => ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd")
-const startOf = day => ec.l10n.parseTimestamp(day + " 00:00:00", "yyyy-MM-dd HH:mm:ss")
+const today = organizationPartyId => lib.entityLib.todayOf(organizationPartyId)
+const startOf = (day, organizationPartyId) => lib.entityLib.dayStartOf(day, organizationPartyId)
 const dayNumber = day => {
     const [year, month, date] = String(day).split("-").map(Number)
     return Date.UTC(year, month - 1, date) / 86400000
@@ -99,11 +99,11 @@ function exposure(organizationPartyId, customerPartyId, currencyUomId, overdue =
             .list()
     )
     out.incomplete = invoices.length > OVERDUE_LIMIT
-    const late = aging().pastDue(invoices.slice(0, OVERDUE_LIMIT), today())
+    const late = aging().pastDue(invoices.slice(0, OVERDUE_LIMIT), today(organizationPartyId))
     const rows = Object.values(late)
     out.overdueInvoices = round(rows.reduce((total, row) => total.add(row.amount), toDecimal(0)))
     out.oldestDueDate = rows.map(row => row.oldestDueDay).sort()[0] || null
-    out.overdueDays = out.oldestDueDate ? dayNumber(today()) - dayNumber(out.oldestDueDate) : 0
+    out.overdueDays = out.oldestDueDate ? dayNumber(today(organizationPartyId)) - dayNumber(out.oldestDueDate) : 0
     return out
 }
 

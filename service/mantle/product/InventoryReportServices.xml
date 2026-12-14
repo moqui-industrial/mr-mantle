@@ -107,10 +107,9 @@ along with this software (see the LICENSE.md file). If not, see
             }
 
             if (getProdEstimateData) {
-                // ready from the start of today through estThruDate, if there is one
-                const today = new Date()
-                today.setHours(0, 0, 0, 0)
-                const readyRange = {name: 'readyDate', op: 'range', gte: today.getTime()}
+                // ready from the start of today (the user's day, as getPeriodRange counts it) through estThruDate, if there is one
+                const todayStart = Number(ec.user.getPeriodRange('day', 0)[0])
+                const readyRange = {name: 'readyDate', op: 'range', gte: todayStart}
                 if (estThruMillis != null) readyRange.lte = estThruMillis
                 sumsByProduct(prodEstimateDocumentName, [{field: readyRange}], {prodEstQuantitySum:'prodEstQuantity'})
             }

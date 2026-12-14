@@ -32,6 +32,7 @@
 // No one assesses or marks the attendance of their own enrollment (SELF_APPROVAL). Missing and unauthorized records are refused
 // alike (RECORD_UNAVAILABLE).
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Approvals.js")
 const development = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Development.js")
 const forms = () => ec.resource.script("component://mr-mantle/service/mantle/party/FormDefinitions.js")
@@ -1163,11 +1164,14 @@ const completionAnswer = (enrollment, result) => ({
 function grant(enrollment, course, now) {
     const nowMillis = ms(now)
     let thru = null
-    if (course.validityMonths) {
-        const date = new Date(nowMillis)
-        date.setMonth(date.getMonth() + Number(course.validityMonths))
-        thru = date
-    }
+    // valid for the course's calendar months in its organization's zone (TimeZones.plusPeriod), not the server's
+    if (course.validityMonths)
+        thru = zones.plusPeriod(
+            String(nowMillis),
+            Math.trunc(Number(course.validityMonths)),
+            "TF_mon",
+            zones.organizationZone(course.organizationPartyId)
+        )
     const earlier = rows(QUALIFICATION, {
         partyId: enrollment.partyId,
         qualificationTypeEnumId: course.qualificationTypeEnumId,

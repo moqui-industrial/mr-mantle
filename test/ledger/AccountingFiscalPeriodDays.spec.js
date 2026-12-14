@@ -1,4 +1,4 @@
-// The fiscal periods of a day in the user's zone at a period boundary (LedgerServices.get#OrganizationFiscalTimePeriods
+// The fiscal periods of a day in the organization's zone (Chicago here) at a period boundary (LedgerServices.get#OrganizationFiscalTimePeriods
 // and check#NextFiscalTimePeriods). Periods made for November 1 in UTC, as data loaded on the evening of October 31 in
 // the Americas makes them, have the year and quarter of October 31 but not its month; a Chicago user's lookup on October
 // 31 at 23:30 still finds October, linked into the chain, by type, for all types (a posting's lookup) and for an
@@ -57,6 +57,8 @@ function organization(partyId) {
     call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization"})
     call("create#mantle.party.Organization", {partyId, organizationName: partyId})
     call("create#mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+    // its books are kept in Chicago, where the lookups are made: a posting's day is counted there (EntityLib.bookDay)
+    call("create#mantle.party.PartySetting", {partyId, partySettingTypeId: "OrganizationTimeZone", settingValue: "America/Chicago"})
 }
 const period = (partyId, timePeriodTypeId, fromDate, extra = {}) =>
     call("mantle.party.TimeServices.create#TimePeriod", Object.assign({partyId, timePeriodTypeId, fromDate}, extra)).timePeriodId

@@ -8,7 +8,8 @@ const S = "mantle.account.invoice.InvoiceSchedule"
 const O = "mantle.account.invoice.InvoiceScheduleOccurrence"
 const INTERVALS = {TF_wk: "week", TF_mon: "month", TF_yr: "year"}
 const MAX_PER_RUN = 12
-const today = () => ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd")
+// today in the organization's zone
+const today = organizationPartyId => lib.policy.todayOf(organizationPartyId)
 const dayText = value =>
     value == null || value === ""
         ? null
@@ -104,7 +105,7 @@ function store(p) {
     const values = {
         intervalUomId: p.intervalUomId || existing?.intervalUomId || "TF_mon",
         intervalQuantity: Number(p.intervalQuantity ?? existing?.intervalQuantity ?? 1),
-        startDate: dayText(p.startDate) || dayText(existing?.startDate) || today(),
+        startDate: dayText(p.startDate) || dayText(existing?.startDate) || today(organizationPartyId),
         endDate: p.endDate === "" ? null : dayText(p.endDate) || dayText(existing?.endDate),
         settlementTermId: p.settlementTermId ?? existing?.settlementTermId ?? scope.template.settlementTermId ?? null,
         description:
@@ -248,7 +249,7 @@ function occurrence(p) {
         denied("TEMPLATE_UNAVAILABLE", "The template invoice is not available")
     const lines = templateLines(template.invoiceId)
     if (!lines.length) denied("TEMPLATE_EMPTY", "The template invoice has no lines")
-    const invoiceDate = ec.l10n.parseTimestamp(day + " 00:00:00", "yyyy-MM-dd HH:mm:ss")
+    const invoiceDate = lib.policy.dayStartOf(day, schedule.organizationPartyId)
     const made = call("mantle.account.InvoiceServices.create#Invoice", {
         fromPartyId: template.fromPartyId,
         toPartyId: template.toPartyId,
@@ -354,16 +355,22 @@ function generate(p) {
     if (out.failed) denied(out.reasonCode || "GENERATION_FAILED", out.errorMessage.replace(/^[A-Z_]+: /, ""))
     return out
 }
-// The job: every active schedule's periods due through today (at most 12 each), each its own draft; a failure is
-// recorded and the others go on.
+// The job: every active schedule's periods due through today in its organization's zone (at most 12 each), each its own
+// draft; a failure is recorded and the others go on. The schedules are read through the latest day any zone can be on (two
+// days after the instance's today), then each is held to its organization's today.
 function run() {
-    const now = today()
+    const todays = {}
+    const todayOf = organizationPartyId => (todays[organizationPartyId] ??= today(organizationPartyId))
+    const [year, month, date] = today(null).split("-").map(Number)
+    const latestValue = new Date(Date.UTC(year, month - 1, date + 2)),
+        latest = latestValue.getUTCFullYear() + "-" + pad(latestValue.getUTCMonth() + 1) + "-" + pad(latestValue.getUTCDate())
     const due = Array.from(
-        find(S, {statusId: "IschActive"}).condition("nextDate", "less-equals", now).orderBy("nextDate").limit(500).list()
-    )
+        find(S, {statusId: "IschActive"}).condition("nextDate", "less-equals", latest).orderBy("nextDate").limit(500).list()
+    ).filter(schedule => dayText(schedule.nextDate) <= todayOf(schedule.organizationPartyId))
     let generatedCount = 0,
         failedCount = 0
     for (const schedule of due) {
+        const now = todayOf(schedule.organizationPartyId)
         let day = dayText(schedule.nextDate)
         for (let count = 0; count < MAX_PER_RUN && day && day <= now; count++) {
             if (schedule.endDate && day > dayText(schedule.endDate)) break

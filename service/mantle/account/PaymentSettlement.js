@@ -15,12 +15,13 @@ const adjustmentTypes = ["ItemPromptDiscount", "ItemWriteOff"]
 const day = /^\d{4}-\d{2}-\d{2}$/
 const terms = () => ec.resource.script("component://mr-mantle/service/mantle/account/PaymentTerms.js")
 
-function dateInput(value, canonicalDay = null) {
+// An effective date as its book day and timestamp, the day in the organization's zone.
+function dateInput(value, canonicalDay = null, organizationPartyId = null) {
     if (!value) denied("EFFECTIVE_DATE_REQUIRED", "Choose an effective accounting date")
     const text = String(value),
-        bookDay = canonicalDay || (day.test(text) ? text : ec.l10n.format(value, "yyyy-MM-dd"))
-    const timestamp = day.test(text) ? ec.l10n.parseTimestamp(bookDay + " 00:00:00", "yyyy-MM-dd HH:mm:ss") : lib.ms(value)
-    if (!timestamp || !day.test(bookDay) || (!canonicalDay && ec.l10n.format(timestamp, "yyyy-MM-dd") !== bookDay))
+        bookDay = canonicalDay || (day.test(text) ? text : policy.bookDay(null, value, organizationPartyId))
+    const timestamp = day.test(text) ? policy.dayStartOf(bookDay, organizationPartyId) : lib.ms(value)
+    if (!timestamp || !day.test(bookDay) || (!canonicalDay && policy.bookDay(null, timestamp, organizationPartyId) !== bookDay))
         denied("DATE_INVALID", "Choose a valid accounting date")
     return {day: bookDay, timestamp}
 }
@@ -238,7 +239,7 @@ function adjustmentRow(scope, date, byKey, row, index, earlier = {}) {
         // open on the accounting date and today: a lapsed discount is not taken by dating the settlement back
         const invoice = one(I, {invoiceId: row.invoiceId})
         for (const onDate of [date.timestamp, ec.user.nowTimestamp]) {
-            const offered = terms().schedule(invoice, onDate).discountAvailable
+            const offered = terms().schedule(invoice, onDate, scope.organizationPartyId).discountAvailable
             if (offered.isZero() || amount.compare(offered) > 0)
                 denied("DISCOUNT_NOT_AVAILABLE", "The invoice's terms offer no discount of this amount on the date and today")
         }
@@ -273,9 +274,9 @@ function adjustmentRow(scope, date, byKey, row, index, earlier = {}) {
 // Check a settlement request against current balances and postings, and plan its applications and adjustments.
 function normalized(p, lock = false) {
     const scope = context(p, true, lock),
-        date = dateInput(p.effectiveDate, p.accountingDate),
+        date = dateInput(p.effectiveDate, p.accountingDate, scope.organizationPartyId),
         selectionThroughDate = p.asOfDate || ec.user.nowTimestamp,
-        selectionThroughDay = p.selectionThroughDay || ec.l10n.format(selectionThroughDate, "yyyy-MM-dd")
+        selectionThroughDay = p.selectionThroughDay || policy.bookDay(null, selectionThroughDate, scope.organizationPartyId)
     const allocations = Array.from(p.allocations || []),
         adjustments = Array.from(p.adjustments || [])
     if (!allocations.length && !adjustments.length) denied("SETTLEMENT_EMPTY", "Add at least one allocation or adjustment")
@@ -796,11 +797,16 @@ function checkApplication(p) {
         denied("TRANSFER_APPLICATION_REFUSED", "Internal transfers cannot fund trade applications or refunds")
     // the hold guard: nothing is applied to a bill on hold
     for (const invoice of invoices) lib.requireNotHeld(invoice.invoiceId)
-    // The book day: as reviewed, else the day the posting would take from its source, else the applied date's day.
+    // The book day: as reviewed, else the day the posting would take from its source, else the applied date's day in the
+    // organization's zone (the payment's internal organization, else the invoice's).
     const bookDay = p.accountingDate
         ? policy.calendarDateText(p.accountingDate)
         : guard.calendarDay({transactionDate: p.appliedDate}, {paymentId: map(payments[0]), invoiceId: map(invoices[0])}, true) ||
-          policy.bookDay(null, p.appliedDate)
+          policy.bookDay(
+              null,
+              p.appliedDate,
+              policy.internalOrganizationOf(payments[0]) || policy.internalOrganizationOf(invoices[0])
+          )
     if ([...invoices, ...payments].some(row => row.accountingDate && policy.calendarDateText(row.accountingDate) > bookDay))
         denied("APPLICATION_DATE_INVALID", "The application date cannot precede its financial records")
     const latest = latestPostingDay(invoices, payments)

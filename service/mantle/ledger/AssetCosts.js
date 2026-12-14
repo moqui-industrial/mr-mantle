@@ -5,6 +5,7 @@
 // once. Cost data repair is the finance administrator's audited rewrite of a product's acquire cost, which reposts its
 // history (update#AssetAcquireCost), in open periods only.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const books = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/AssetBooks.js")
 const forward = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/ForwardInventoryCosts.js")
 const {find, one, rows, map, call, ms, denied} = lib
@@ -246,8 +247,8 @@ function calculate(p, lock = false) {
     const basis = p.basisEnumId || "LcbQuantity"
     if (!one("moqui.basic.Enumeration", {enumId: basis, enumTypeId: "LandedCostBasis"}))
         denied("BASIS_INVALID", "Choose quantity, value, weight or volume")
-    const day = p.accountingDate ? lib.calendarDateText(p.accountingDate) : ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd")
-    const today = ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd")
+    const today = lib.todayOf(org)
+    const day = p.accountingDate ? lib.calendarDateText(p.accountingDate) : today
     if (day > today) denied("DATE_FUTURE", "A landed cost cannot be dated in the future")
     const receiptIds = [
         ...new Set(
@@ -524,9 +525,9 @@ function post(p) {
     if (!out.complete) denied("ALLOCATION_INCOMPLETE", out.findings.map(f => f.message).join("; ") || "Nothing to allocate")
     // today's landed cost is dated now, so a later revaluation or movement of today follows it; an earlier day at noon
     const stamp =
-        out.request.accountingDate === ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd")
+        out.request.accountingDate === lib.todayOf(org)
             ? ec.user.nowTimestamp
-            : ec.l10n.parseTimestamp(out.request.accountingDate + " 12:00:00", "yyyy-MM-dd HH:mm:ss")
+            : ec.l10n.parseTimestamp(out.request.accountingDate + " 12:00:00", "yyyy-MM-dd HH:mm:ss", null, zones.organizationZone(org))
     const transaction = call("mantle.ledger.LedgerServices.create#AcctgTrans", {
         organizationPartyId: org,
         acctgTransTypeEnumId: "AttLandedCost",
@@ -677,7 +678,7 @@ function repair(p) {
             .selectField("transactionDate")
             .list()
     )
-    const days = [...new Set(posted.map(r => ec.l10n.format(r.transactionDate, "yyyy-MM-dd")))].sort()
+    const days = [...new Set(posted.map(r => lib.bookDay(null, r.transactionDate, org)))].sort()
     for (const day of days)
         try {
             books().fiscal(org, ec.l10n.parseTimestamp(day + " 12:00:00", "yyyy-MM-dd HH:mm:ss"), true)

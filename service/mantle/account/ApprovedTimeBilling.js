@@ -362,7 +362,10 @@ function create(p) {
     call("update#" + lib.invoiceEntity, {
         invoiceId: made.invoiceId,
         ...(!p.invoiceId
-            ? {draftedByUserId: ec.user.userId, accountingDate: ec.l10n.format(created.invoiceDate, "yyyy-MM-dd")}
+            ? {
+                  draftedByUserId: ec.user.userId,
+                  accountingDate: lib.entityLib.bookDay(null, created.invoiceDate, p.organizationPartyId)
+              }
             : {}),
         workflowSourceKey: "approved-time:" + operation.requestHash.slice(0, 64)
     })

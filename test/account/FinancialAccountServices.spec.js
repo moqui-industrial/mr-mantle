@@ -1,7 +1,7 @@
 // Financial accounts (mantle.account.FinancialAccountServices): deposits, withdrawals, transfers, authorizations,
 // disbursement and replenishment through payments, statements. New spec, no Groovy original.
 // The pinned clock: the latest first of a month at 04:30 UTC, the evening of the month's last day in the Americas, so the
-// statement month is the user's calendar month and not the UTC one at any time of day.
+// statement month is the organization's calendar month in Chicago and not the UTC one at any time of day.
 const effectiveTime = (() => {
     const before = new Date(Date.now() - 4.5 * 3600000)
     return Date.UTC(before.getUTCFullYear(), before.getUTCMonth(), 1, 4, 30)
@@ -33,6 +33,8 @@ feature("create financial accounts, and get or create finds the same one", {
     when() {
         orgId = call("mantle.party.PartyServices.create#Organization", { organizationName: "FinAcct Org", roleTypeId: "Supplier" }).partyId
         call("create#mantle.party.PartyRole", { partyId: orgId, roleTypeId: "OrgInternal" })
+        // the organization keeps its books in Chicago, where the user is: the statement month is its month there
+        call("create#mantle.party.PartySetting", { partyId: orgId, partySettingTypeId: "OrganizationTimeZone", settingValue: "America/Chicago" })
         call("mantle.ledger.LedgerServices.init#PartyAccountingConfiguration", { sourcePartyId: "DefaultSettings", organizationPartyId: orgId, startYear: ec.l10n.format(effectiveTime, "yyyy") })
         ownerId = call("mantle.party.PartyServices.create#Person", { firstName: "Fin", lastName: "Owner" }).partyId
         finAccountId = call("mantle.account.FinancialAccountServices.create#FinancialAccount", { finAccountTypeId: "CustomerCredit", finAccountName: "Credit A",
@@ -128,9 +130,11 @@ feature("disburse and replenish through payments", {
 
 feature("statement print info", {
     when() {
-        // the statement month is the user's: the calendar month of today in the user's zone
+        // the month the user picks (today's in the user's zone), which starts at midnight in the zone of the account's
+        // organization: a statement is the organization's document (TimeZones.js)
         const year = ec.l10n.format(effectiveTime, "yyyy"), month = String(Number(ec.l10n.format(effectiveTime, "MM")))
-        const firstOfMonth = ec.l10n.parseTimestamp(year + "-" + month.padStart(2, "0") + "-01 00:00:00", "yyyy-MM-dd HH:mm:ss")
+        const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
+        const firstOfMonth = zones.dayStart(year + "-" + month.padStart(2, "0") + "-01", zones.organizationZone(orgId))
         return { info: call("mantle.account.FinancialAccountServices.get#StatementPrintInfo", { finAccountId, year, month }), firstOfMonth }
     },
     then({ info, firstOfMonth }) {

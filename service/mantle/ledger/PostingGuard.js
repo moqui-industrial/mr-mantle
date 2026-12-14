@@ -32,7 +32,7 @@ function fiscal(org, date, lock = false, visited = [], calendarDay = null) {
             periods: [],
             findings: [{code: "DATE_INVALID", message: "Choose a transaction date"}]
         }
-    const at = calendarDay || ec.l10n.format(date, "yyyy-MM-dd")
+    const at = calendarDay || lib.bookDay(null, date, org)
     const periods = Array.from(
         find("mantle.party.time.TimePeriodAndType", {
             partyId: org,
@@ -162,7 +162,7 @@ function postingLocks(tx, applicable, lock = false, sourceDay = null) {
             : initial
         if (
             !applicable.includes(row.lockScope) ||
-            (sourceDay || ec.l10n.format(tx.transactionDate, "yyyy-MM-dd")) > lib.calendarDateText(row.lockThroughDate)
+            (sourceDay || lib.bookDay(null, tx.transactionDate, tx.organizationPartyId)) > lib.calendarDateText(row.lockThroughDate)
         )
             continue
         const exceptions =
@@ -381,9 +381,11 @@ function validate(p, lock = false) {
         automatic: automatic(tx)
     }
 }
-// The book day of an application: its reviewed accounting day, else the day of its applied date in the user's zone.
+// The book day of an application: its reviewed accounting day, else the day of its applied date in its organization's zone
+// (its payment's, else its invoice's).
 function applicationDay(application) {
-    return lib.bookDay(application.accountingDate, application.appliedDate)
+    if (application.accountingDate) return lib.bookDay(application.accountingDate)
+    return lib.bookDay(null, application.appliedDate, lib.internalOrganizationOf(application))
 }
 // The positive applications that consume a posting's source documents. A cash posting consumes only its payment.
 function positiveApplications(tx) {

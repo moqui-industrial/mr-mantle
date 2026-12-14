@@ -19,7 +19,8 @@ const fail = (kind, message) => {
 }
 const unavailable = () => fail("NotFound", "This page is not available")
 const text = value => (value == null ? null : String(value))
-const day = value => (value == null ? null : lib.entityLib.dateText(value).slice(0, 10))
+// a document's day in its organization's zone, the same for every visitor
+const day = (value, organizationPartyId) => (value == null ? null : lib.entityLib.bookDay(null, value, organizationPartyId))
 const money = (value, currencyUomId) => lib.entityLib.money(value, currencyUomId)
 const moneyText = (value, currencyUomId) => ec.l10n.formatCurrency(money(value, currencyUomId), currencyUomId)
 const name = partyId => {
@@ -48,8 +49,9 @@ function operationId(p) {
 
 // ---- Billing: an invoice and its payment ----
 
-function invoiceView(invoiceId) {
+function invoiceView(invoiceId, organizationPartyId = null) {
     const invoice = one(I, {invoiceId})
+    const org = organizationPartyId || lib.entityLib.internalOrganizationOf(invoice)
     const totals = lib.totals(invoice),
         currency = invoice.currencyUomId
     const lines = rows("mantle.account.invoice.InvoiceItem", {invoiceId})
@@ -65,8 +67,8 @@ function invoiceView(invoiceId) {
         invoiceId,
         fromName: name(invoice.fromPartyId),
         toName: name(invoice.toPartyId),
-        invoiceDateText: day(invoice.invoiceDate),
-        dueDateText: day(invoice.dueDate),
+        invoiceDateText: day(invoice.invoiceDate, org),
+        dueDateText: day(invoice.dueDate, org),
         currencyUomId: currency,
         statusText: totals.unpaidTotal.compare(0) <= 0 ? "Paid" : "Open",
         lines,
@@ -109,7 +111,7 @@ const unknownOpen = paymentId =>
         .count() > 0
 const redirectOf = paymentId =>
     Array.from(find(R, {paymentId}).orderBy("-transactionDate").limit(10).list()).find(row => row.redirectUrl)?.redirectUrl || null
-function attemptView(payment) {
+function attemptView(payment, organizationPartyId = null) {
     const state = ["PmntDelivered", "PmntConfirmed"].includes(payment.statusId)
         ? "paid"
         : payment.statusId === "PmntDeclined"
@@ -122,7 +124,7 @@ function attemptView(payment) {
         attemptId: payment.paymentId,
         state,
         amountText: moneyText(payment.amount, payment.amountUomId),
-        dateText: day(payment.effectiveDate),
+        dateText: day(payment.effectiveDate, organizationPartyId || lib.entityLib.internalOrganizationOf(payment)),
         reference: state === "paid" ? payment.paymentRefNum || payment.paymentId : null,
         redirectUrl: redirectUrl && /^(https:\/\/|\/(?!\/))/.test(redirectUrl) ? redirectUrl : null,
         nextAction: state === "pending" ? (redirectUrl ? "continue" : "wait") : state === "paid" ? "none" : "retry"
@@ -201,10 +203,10 @@ function getInvoice(p) {
     const invoice = one(I, {invoiceId: checked.recordId})
     const gatewayId = payGateway(checked.organizationPartyId)
     const open = openAttempt(invoice.invoiceId)
-    const view = invoiceView(invoice.invoiceId)
+    const view = invoiceView(invoice.invoiceId, checked.organizationPartyId)
     return {
         invoice: view,
-        attempt: open ? attemptView(open) : null,
+        attempt: open ? attemptView(open, checked.organizationPartyId) : null,
         capabilities: {canPay: !!gatewayId && toDecimal(view.due).compare(0) > 0, canShare: checked.via === "contact"}
     }
 }
@@ -231,7 +233,7 @@ function findInvoices(p) {
     )
     return {
         invoiceList: list.map(row => {
-            const view = invoiceView(row.invoiceId)
+            const view = invoiceView(row.invoiceId, organizationPartyId)
             return {
                 invoiceId: row.invoiceId,
                 toName: view.toName,
@@ -336,7 +338,11 @@ function startInvoicePayment(p) {
         .call().result
     const paymentId = begun.attemptId
     if (!begun.returnKey)
-        return {attempt: attemptView(refresh(paymentId)), resumed: !!begun.resumed, alreadyApplied: !!begun.alreadyApplied}
+        return {
+            attempt: attemptView(refresh(paymentId), checked.organizationPartyId),
+            resumed: !!begun.resumed,
+            alreadyApplied: !!begun.alreadyApplied
+        }
     // a new attempt: the gateway, under the payment's lock only
     find(P, {paymentId}).forUpdate(true).one()
     // the key as returnToken, a name the request log's secret rule leaves out (SEC-PSS-27)
@@ -363,7 +369,7 @@ function startInvoicePayment(p) {
     const after = one(P, {paymentId})
     if (pending(after) && !after.paymentRefNum && !redirectOf(paymentId) && !unknownOpen(paymentId))
         call("update#" + P, {paymentId, statusId: "PmntCancelled"})
-    return {attempt: attemptView(settle(paymentId)), resumed: false}
+    return {attempt: attemptView(settle(paymentId), checked.organizationPartyId), resumed: false}
 }
 // An attempt's outcome, for its invoice's link or contact: the attempt and its invoice. For the reference its gateway return
 // carries (returnToken, or returnKey from a frontend before SEC-PSS-27: the authority's REST takes it as a query parameter,
@@ -388,11 +394,14 @@ function getPaymentResult(p) {
             settledLongAgo
         )
             unavailable()
-        const {attemptId, state} = attemptView(refresh(row.paymentId))
+        const {attemptId, state} = attemptView(refresh(row.paymentId), organizationPartyId)
         return {attempt: {attemptId, state}}
     }
-    checkInvoice(p, row.invoiceId)
-    return {attempt: attemptView(refresh(row.paymentId)), invoice: invoiceView(row.invoiceId)}
+    const checked = checkInvoice(p, row.invoiceId)
+    return {
+        attempt: attemptView(refresh(row.paymentId), checked.organizationPartyId),
+        invoice: invoiceView(row.invoiceId, checked.organizationPartyId)
+    }
 }
 // The job (resolve_PortalPayments): the portal payments still pending, oldest first, each asked of its gateway in its own
 // transaction; one that fails is named and the rest go on.
@@ -454,7 +463,7 @@ function orderView(orderId, checked) {
     return {
         orderId,
         orderName: order.orderName || null,
-        placedDateText: day(order.placedDate || order.entryDate),
+        placedDateText: day(order.placedDate || order.entryDate, checked?.organizationPartyId),
         totalText: order.grandTotal == null || behind || unsent ? null : moneyText(order.grandTotal, order.currencyUomId),
         currencyUomId: order.currencyUomId
     }

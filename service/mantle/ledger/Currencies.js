@@ -105,7 +105,7 @@ function documentRate(kind, id, organizationPartyId, exceptTxId = null, keep = t
     const record = id ? one(entity, {[key]: id}) : null
     const currency = record && (invoice ? record.currencyUomId : record.amountUomId)
     if (!record || !base || !currency || currency === base) return null
-    const day = lib.lib.bookDay(record.accountingDate, invoice ? record.invoiceDate : record.effectiveDate)
+    const day = lib.lib.bookDay(record.accountingDate, invoice ? record.invoiceDate : record.effectiveDate, organizationPartyId)
     const keptRate = record.exchangeRateToUomId === base ? positiveRate(record.exchangeRate) : null
     const kept = keptRate && {
         exchangeRate: rateText(keptRate),
@@ -115,7 +115,7 @@ function documentRate(kind, id, organizationPartyId, exceptTxId = null, keep = t
     if (
         kept &&
         (!record.exchangeRateDate ||
-            ec.l10n.format(record.exchangeRateDate, "yyyy-MM-dd") === day ||
+            lib.lib.bookDay(null, record.exchangeRateDate, organizationPartyId) === day ||
             hasDependents(kind, id, organizationPartyId, exceptTxId))
     )
         return kept
@@ -132,7 +132,7 @@ function documentRate(kind, id, organizationPartyId, exceptTxId = null, keep = t
 function assetRate(asset, base, fallbackDay) {
     const keptRate = asset.exchangeRateToUomId === base ? positiveRate(asset.exchangeRate) : null
     if (keptRate) return {rate: keptRate, rateDate: asset.exchangeRateDate, rateSource: asset.exchangeRateSource}
-    const day = lib.lib.bookDay(null, asset.acquiredDate || asset.receivedDate) || fallbackDay
+    const day = lib.lib.bookDay(null, asset.acquiredDate || asset.receivedDate, asset.ownerPartyId) || fallbackDay
     const found = rateOn(asset.acquireCostUomId, base, day)
     if (!found) return null
     call("update#mantle.product.asset.Asset", {

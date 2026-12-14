@@ -4,6 +4,7 @@
 // buckets the same on every database. More open invoices than one report reads are named (complete false), never cut
 // silently.
 const policy = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const invoiceLib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const terms = () => ec.resource.script("component://mr-mantle/service/mantle/account/PaymentTerms.js")
 const {find, denied} = policy
@@ -12,17 +13,19 @@ const RECEIVABLE_STATUSES = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked", 
 const PAYABLE_STATUSES = ["InvoiceApproved", "InvoicePmtSent", "InvoiceBilledThrough"]
 const INVOICE_LIMIT = 5000
 const BATCH = 500
-const today = () => ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd")
+// today in an organization's zone
+const today = organizationPartyId => policy.todayOf(organizationPartyId)
 const dayNumber = day => {
     const [year, month, date] = String(day).split("-").map(Number)
     return Date.UTC(year, month - 1, date) / 86400000
 }
-const dayOf = value =>
+// the day of a value: a day text as it is, else the timestamp's day in its organization's zone
+const dayOf = (value, organizationPartyId = null) =>
     value == null || value === ""
         ? null
         : /^\d{4}-\d{2}-\d{2}$/.test(String(value))
           ? String(value)
-          : policy.lib.bookDay(null, value)
+          : policy.lib.bookDay(null, value, organizationPartyId)
 
 function buckets(periodDays) {
     const labels = ["Current"]
@@ -52,7 +55,8 @@ function openPortions(invoices, asOfEnd = null) {
     for (const invoice of list) {
         const value = totals[invoice.invoiceId]
         if (!value || value.unpaidTotal.isZero()) continue
-        const fallbackDay = dayOf(invoice.dueDate) || dayOf(invoice.accountingDate) || dayOf(invoice.invoiceDate)
+        const org = policy.internalOrganizationOf(invoice)
+        const fallbackDay = dayOf(invoice.dueDate, org) || dayOf(invoice.accountingDate, org) || dayOf(invoice.invoiceDate, org)
         const portions = []
         const rows = schedules[invoice.invoiceId]?.rows || []
         if (!rows.length || value.unpaidTotal.compare(0) < 0) portions.push({dueDay: fallbackDay, amount: value.unpaidTotal})
@@ -102,10 +106,15 @@ function aging(p) {
         denied("PERMISSION_DENIED", (payable ? "Payables" : "Receivables") + " or report read authority is required")
     const organizationPartyId = s.organizationPartyId
     // a calendar day (a Date parameter), not a moment in the user's zone
-    const asOf = p.asOfDate ? policy.calendarDateText(p.asOfDate) : today()
-    if (asOf > today()) denied("AS_OF_FUTURE", "Age as of today or an earlier day")
+    const asOf = p.asOfDate ? policy.calendarDateText(p.asOfDate) : today(organizationPartyId)
+    if (asOf > today(organizationPartyId)) denied("AS_OF_FUTURE", "Age as of today or an earlier day")
     const periodDays = Math.max(1, Math.min(365, Number(p.periodDays) || 30))
-    const asOfEnd = ec.l10n.parseTimestamp(asOf + " 23:59:59.999", "yyyy-MM-dd HH:mm:ss.SSS")
+    const asOfEnd = ec.l10n.parseTimestamp(
+        asOf + " 23:59:59.999",
+        "yyyy-MM-dd HH:mm:ss.SSS",
+        null,
+        zones.organizationZone(organizationPartyId)
+    )
     const statuses = payable ? PAYABLE_STATUSES : RECEIVABLE_STATUSES
     const orgField = payable ? "toPartyId" : "fromPartyId",
         partyField = payable ? "fromPartyId" : "toPartyId"
@@ -183,13 +192,14 @@ function aging(p) {
                 detailRows.push({
                     invoiceId: invoice.invoiceId,
                     referenceNumber: invoice.referenceNumber || "",
-                    invoiceDateText: dayOf(invoice.accountingDate) || dayOf(invoice.invoiceDate) || "",
-                    dueDateText: dayOf(invoice.dueDate) || "",
+                    invoiceDateText:
+                        dayOf(invoice.accountingDate, organizationPartyId) || dayOf(invoice.invoiceDate, organizationPartyId) || "",
+                    dueDateText: dayOf(invoice.dueDate, organizationPartyId) || "",
                     currencyUomId: currency,
                     invoiceTotal: value.invoiceTotal,
                     openAmount: value.unpaidTotal,
                     bucket: index < 0 ? 0 : index,
-                    daysPastDue: Math.max(0, dayNumber(asOf) - dayNumber(dayOf(invoice.dueDate) || asOf))
+                    daysPastDue: Math.max(0, dayNumber(asOf) - dayNumber(dayOf(invoice.dueDate, organizationPartyId) || asOf))
                 })
             }
         }

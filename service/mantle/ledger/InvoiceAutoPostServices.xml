@@ -204,7 +204,8 @@ along with this software (see the LICENSE.md file). If not, see
                             <set field="policy"
                                     from="ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js')"/>
                             <set field="saleDay"
-                                    from="policy.bookDay(fromAcctgTrans.accountingDate, fromAcctgTrans.transactionDate)"/>
+                                    from="policy.bookDay(fromAcctgTrans.accountingDate, fromAcctgTrans.transactionDate,
+                                        fromAcctgTrans.organizationPartyId)"/>
                             <service-call name="update#mantle.product.asset.Asset"
                                     in-map="{assetId:asset.assetId, actualEndOfLife:saleDay}"/>
                         </if>

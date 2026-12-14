@@ -406,17 +406,19 @@ feature("adopting controls leaves already posted legacy timestamps and fiscal mo
         !after.accountingDate
         JSON.stringify(after) == JSON.stringify(before)
         lib().ms(after.transactionDate) == sourceTime
-        legacyOctober.debits.isZero()
-        legacyOctober.credits.isZero()
-        legacyNovember.debits.eq(amount)
-        legacyNovember.credits.eq(amount)
-        adoptedOctober.debits.isZero()
-        adoptedOctober.credits.isZero()
-        adoptedNovember.debits.eq(amount)
-        adoptedNovember.credits.eq(amount)
-        october.debits.isZero()
-        october.credits.isZero()
-        november.debits.eq(amount)
-        november.credits.eq(amount)
+        // the organization keeps its books in Chicago, so the posting dated October 31 at 23:30 there is October's for every
+        // user, the UTC approver too, before and after the controls are adopted
+        legacyOctober.debits.eq(amount)
+        legacyOctober.credits.eq(amount)
+        legacyNovember.debits.isZero()
+        legacyNovember.credits.isZero()
+        adoptedOctober.debits.eq(amount)
+        adoptedOctober.credits.eq(amount)
+        adoptedNovember.debits.isZero()
+        adoptedNovember.credits.isZero()
+        october.debits.eq(amount)
+        october.credits.eq(amount)
+        november.debits.isZero()
+        november.credits.isZero()
     }
 })

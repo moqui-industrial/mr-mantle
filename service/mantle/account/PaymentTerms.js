@@ -1,6 +1,7 @@
 // Payment terms: a term's installment and discount lines (SettlementTermLine, effective-dated), the due schedule an
 // invoice keeps from them when it is issued (InvoiceDueSchedule), and the prompt-payment discount open on a day. Dates
-// are computed as checkSet#InvoiceDueDate computes the due date: calendar days after the invoice's day in the user's zone.
+// are computed as checkSet#InvoiceDueDate computes the due date: calendar days after the invoice's day in the
+// organization's zone.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const {find, one, rows, call, denied} = lib
 const I = lib.invoiceEntity,
@@ -137,15 +138,15 @@ function termLines(p) {
 // Calendar days (yyyy-MM-dd): an invoice's book day, a day some days later, and a date or timestamp's day. A schedule is
 // kept and compared in days, so the zone of the server or the user never moves a due or discount date.
 const day = value => (value == null || value === "" ? null : lib.policy.calendarDateText(value))
-// The day of a timestamp in the user's zone (a day text stays as it is).
-const stampDay = value =>
+// The day of a timestamp in the organization's zone (a day text stays as it is).
+const stampDay = (value, organizationPartyId) =>
     value == null || value === ""
         ? null
         : /^\d{4}-\d{2}-\d{2}$/.test(String(value))
           ? String(value)
-          : lib.entityLib.bookDay(null, value)
-function bookDay(invoice) {
-    return lib.entityLib.bookDay(invoice.accountingDate, invoice.invoiceDate || ec.user.nowTimestamp)
+          : lib.entityLib.bookDay(null, value, organizationPartyId)
+function bookDay(invoice, organizationPartyId = lib.entityLib.internalOrganizationOf(invoice)) {
+    return lib.entityLib.bookDay(invoice.accountingDate, invoice.invoiceDate || ec.user.nowTimestamp, organizationPartyId)
 }
 function addDays(dayText, days) {
     const [year, month, date] = dayText.split("-").map(Number)
@@ -153,12 +154,12 @@ function addDays(dayText, days) {
     const pad = n => String(n).padStart(2, "0")
     return value.getUTCFullYear() + "-" + pad(value.getUTCMonth() + 1) + "-" + pad(value.getUTCDate())
 }
-// The lines of a term in effect at the end of a calendar day in the user's zone, in sequence: an invoice takes the lines
+// The lines of a term in effect at the end of a calendar day in the organization's zone, in sequence: an invoice takes the lines
 // of its book day, as the rest of its schedule is in days, so a line changed later that day applies and the time of day
 // of the invoice's timestamp does not matter.
-function linesOfDay(settlementTermId, dayText) {
+function linesOfDay(settlementTermId, dayText, organizationPartyId = null) {
     if (!settlementTermId) return []
-    const next = ec.l10n.parseTimestamp(addDays(dayText, 1) + " 00:00:00", "yyyy-MM-dd HH:mm:ss")
+    const next = lib.entityLib.dayStartOf(addDays(dayText, 1), organizationPartyId)
     const cf = ec.entity.conditionFactory
     return Array.from(
         find(L, {settlementTermId})
@@ -175,13 +176,18 @@ function linesOfDay(settlementTermId, dayText) {
 }
 // The schedule an invoice's term gives it: each line's portion of the total and its discount, the last portion taking
 // what rounding leaves; a term without lines is one portion due on the invoice's due date.
-function plannedSchedule(invoice, total) {
+function plannedSchedule(invoice, total, organizationPartyId = lib.entityLib.internalOrganizationOf(invoice)) {
     const currency = invoice.currencyUomId,
-        start = bookDay(invoice),
-        lines = linesOfDay(invoice.settlementTermId, start)
+        start = bookDay(invoice, organizationPartyId),
+        lines = linesOfDay(invoice.settlementTermId, start, organizationPartyId)
     if (!lines.length)
         return [
-            {scheduleSeqId: "01", dueDate: stampDay(invoice.dueDate), amount: total, settlementTermId: invoice.settlementTermId}
+            {
+                scheduleSeqId: "01",
+                dueDate: stampDay(invoice.dueDate, organizationPartyId),
+                amount: total,
+                settlementTermId: invoice.settlementTermId
+            }
         ]
     let left = total
     return lines.map((line, index) => {
@@ -221,11 +227,18 @@ function clearSchedule(p) {
 const inIds = (entity, field, ids) => (ids.length ? Array.from(find(entity).condition(field, "in", ids).list()) : [])
 // The schedules of invoices by invoice ID (stored, else planned from the term without storing), read in a few queries:
 // each row with its discount open on the day given, the discount still available then (open discounts less prompt-payment
-// credits already issued, at most the unpaid total) and the next portion due on or after that day.
-function schedules(invoices, onDate = ec.user.nowTimestamp) {
+// credits already issued, at most the unpaid total) and the next portion due on or after that day. The day is in the zone of
+// the organization given, else of each invoice's internal organization, found once for each pair of parties.
+function schedules(invoices, onDate = ec.user.nowTimestamp, organizationPartyId = null) {
     const list = Array.from(invoices || [])
     const ids = list.map(row => row.invoiceId)
-    const onDay = stampDay(onDate)
+    const organizations = {}
+    const organizationOf = invoice => {
+        if (organizationPartyId) return organizationPartyId
+        const key = invoice.fromPartyId + "|" + invoice.toPartyId
+        if (!(key in organizations)) organizations[key] = lib.entityLib.internalOrganizationOf(invoice)
+        return organizations[key]
+    }
     const stored = {},
         taken = {}
     for (const row of inIds(S, "invoiceId", ids)) (stored[row.invoiceId] = stored[row.invoiceId] || []).push(lib.map(row))
@@ -245,7 +258,9 @@ function schedules(invoices, onDate = ec.user.nowTimestamp) {
     return Object.fromEntries(
         list.map(invoice => {
             const own = (stored[invoice.invoiceId] || []).sort((a, b) => a.scheduleSeqId.localeCompare(b.scheduleSeqId))
-            const scheduleRows = own.length ? own : plannedSchedule(invoice, totals[invoice.invoiceId].invoiceTotal)
+            const organization = organizationOf(invoice),
+                onDay = stampDay(onDate, organization)
+            const scheduleRows = own.length ? own : plannedSchedule(invoice, totals[invoice.invoiceId].invoiceTotal, organization)
             let open = toDecimal(0)
             const out = scheduleRows.map(row => {
                 const discountDateText = day(row.discountDate)
@@ -273,8 +288,8 @@ function schedules(invoices, onDate = ec.user.nowTimestamp) {
         })
     )
 }
-function schedule(invoice, onDate = ec.user.nowTimestamp) {
-    return schedules([invoice], onDate)[invoice.invoiceId]
+function schedule(invoice, onDate = ec.user.nowTimestamp, organizationPartyId = null) {
+    return schedules([invoice], onDate, organizationPartyId)[invoice.invoiceId]
 }
 // The account a prompt-payment discount posts to: the organization's ItemPromptDiscount account for the side (outgoing
 // for customer invoices, incoming for bills).
@@ -297,7 +312,7 @@ function checkPromptDiscount(p) {
     const invoice = find(I, {invoiceId: p.invoiceId}).forUpdate(true).one()
     const amount = toDecimal(p.amount ?? 0)
     for (const onDate of [p.onDate || ec.user.nowTimestamp, ec.user.nowTimestamp]) {
-        const offered = schedule(invoice, onDate).discountAvailable
+        const offered = schedule(invoice, onDate, p.organizationPartyId).discountAvailable
         if (offered.isZero() || amount.compare(offered) > 0)
             denied("DISCOUNT_NOT_AVAILABLE", "The invoice's terms offer no discount of this amount on the date and today")
     }
@@ -312,7 +327,7 @@ function checkPromptDiscount(p) {
 // The read service: an invoice's schedule for a user who may read it.
 function dueSchedule(p) {
     const scope = lib.readInvoice(p)
-    const out = schedule(scope.record, p.onDate || ec.user.nowTimestamp)
+    const out = schedule(scope.record, p.onDate || ec.user.nowTimestamp, scope.organizationPartyId)
     return {
         scheduleRows: out.rows.map(row =>
             Object.assign(lib.display(row), {

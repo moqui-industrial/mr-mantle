@@ -52,6 +52,7 @@
 //   audience editor.
 // Refusals carry reason codes (EntityLib.js denied).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const approvals = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingApprovals.js")
 const eligibility = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingEligibility.js")
@@ -389,7 +390,7 @@ function waitDue(startMs, step, automation) {
     const amount = Number(step.waitAmount || 0)
     if (step.waitUnitEnumId === "AwuMinutes") return startMs + amount * time.minuteMs
     if (step.waitUnitEnumId === "AwuHours") return startMs + amount * time.hourMs
-    const zone = automation.timeZone || ec.user.timeZone || null
+    const zone = automation.timeZone || zones.organizationZone(automation.organizationPartyId)
     const [day, clock] = wallOf(startMs, zone).split(" ")
     let days = amount
     if (step.waitUnitEnumId === "AwuBusinessDays")
@@ -1806,7 +1807,7 @@ function getAutomation(p) {
 function previewAutomation(p) {
     const userScope = readScope()
     const row = automationOf(userScope, p.marketingAutomationId)
-    const zone = row.timeZone || ec.user.timeZone || null
+    const zone = row.timeZone || zones.organizationZone(row.organizationPartyId)
     let partyId = text(p.partyId) || null
     if (partyId) {
         if (!userScope.capabilities.audienceRead)

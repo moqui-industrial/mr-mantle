@@ -72,11 +72,9 @@ along with this software (see the LICENSE.md file). If not, see
             const perMap = {d:'day', w:'week', M:'month', q:'quarter', y:'year'}
             const curPer = ec.user.getPeriodRange(perMap[interval], 0, thruDate)
             const thruMillis = Number(curPer[1])
-            const fromDate = new Date(Number(curPer[0]))
-            if (interval === 'd') fromDate.setDate(fromDate.getDate() - searchIntervalCount)
-            else if (interval === 'w') fromDate.setDate(fromDate.getDate() - searchIntervalCount * 7)
-            else if (interval === 'y') fromDate.setFullYear(fromDate.getFullYear() - searchIntervalCount)
-            else fromDate.setMonth(fromDate.getMonth() - searchIntervalCount)
+            // back on the calendar of the user's zone, as getPeriodRange counts the period (ec.l10n.addPeriod)
+            const backUnit = {d: 'TF_day', w: 'TF_wk', y: 'TF_yr'}[interval] || 'TF_mon'
+            const fromDate = new Date(ec.user.timestampMillis(ec.l10n.addPeriod(String(Number(curPer[0])), -searchIntervalCount, backUnit)))
 
             // weekly buckets start on Monday unless offset; weeks in getPeriodRange start on Sunday, so match that
             if (!offset && interval === 'w') offset = '-1d'
@@ -252,11 +250,9 @@ along with this software (see the LICENSE.md file). If not, see
             const perMap = {d:'day', w:'week', M:'month', q:'quarter', y:'year'}
             const curPer = ec.user.getPeriodRange(perMap[interval], 0, thruDate)
             const thruMillis = Number(curPer[1])
-            const fromDate = new Date(Number(curPer[0]))
-            if (interval === 'd') fromDate.setDate(fromDate.getDate() - searchIntervalCount)
-            else if (interval === 'w') fromDate.setDate(fromDate.getDate() - searchIntervalCount * 7)
-            else if (interval === 'y') fromDate.setFullYear(fromDate.getFullYear() - searchIntervalCount)
-            else fromDate.setMonth(fromDate.getMonth() - searchIntervalCount)
+            // back on the calendar of the user's zone, as getPeriodRange counts the period (ec.l10n.addPeriod)
+            const backUnit = {d: 'TF_day', w: 'TF_wk', y: 'TF_yr'}[interval] || 'TF_mon'
+            const fromDate = new Date(ec.user.timestampMillis(ec.l10n.addPeriod(String(Number(curPer[0])), -searchIntervalCount, backUnit)))
 
             // weekly buckets start on Monday unless offset; weeks in getPeriodRange start on Sunday, so match that
             if (!offset && interval === 'w') offset = '-1d'

@@ -5,6 +5,7 @@
 // each asset-period posted once, in its own transaction with its depreciation row. The organization is the asset's owner;
 // a book day in a closed fiscal period is refused.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {find, one, rows, call, display, denied, ms} = lib
 const ASSET = "mantle.product.asset.Asset",
     EVENT = "mantle.product.asset.AssetBookEvent",
@@ -43,14 +44,16 @@ const reversibleTypes = ["AbeCapitalize", "AbeAdjust", "AbeDispose"]
 // the events that decide which one is the latest: an acquire cost repair after an event keeps it from being reversed
 const latestTypes = [...reversibleTypes, "AbeCostRepair"]
 
-const today = () => ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd")
-// A book day's timestamp: noon in the user's zone, so its day is the same in every zone near it.
-const stamp = day => ec.l10n.parseTimestamp(day + " 12:00:00", "yyyy-MM-dd HH:mm:ss")
-const dayOf = value => (value == null || value === "" ? today() : lib.calendarDateText(value))
-const stampDay = value => (value == null || value === "" ? null : lib.bookDay(null, value))
-// The start of a moment's day in the user's zone: class versions change by day, so one added this afternoon applies to an
-// asset in service today.
-const dayStart = value => ec.l10n.parseTimestamp(lib.bookDay(null, value) + " 00:00:00", "yyyy-MM-dd HH:mm:ss")
+// Days are the organization's (TimeZones.js through EntityLib): today, and a book day's timestamp at noon in its zone, so
+// its day is the same in every zone near it.
+const today = org => lib.todayOf(org)
+const stamp = (day, org) =>
+    ec.l10n.parseTimestamp(day + " 12:00:00", "yyyy-MM-dd HH:mm:ss", null, zones.organizationZone(org))
+const dayOf = (value, org) => (value == null || value === "" ? today(org) : lib.calendarDateText(value))
+const stampDay = (value, org) => (value == null || value === "" ? null : lib.bookDay(null, value, org))
+// The start of a moment's day in the organization's zone: class versions change by day, so one added this afternoon applies
+// to an asset in service today.
+const dayStart = (value, org) => lib.dayStartOf(lib.bookDay(null, value, org), org)
 const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const decimal = value => toDecimal(value ?? 0)
 const negate = value => toDecimal(0).subtract(value)
@@ -159,7 +162,7 @@ function postBook(org, type, day, asset, lines, description) {
     const tx = call("mantle.ledger.LedgerServices.create#AcctgTrans", {
         organizationPartyId: org,
         acctgTransTypeEnumId: type,
-        transactionDate: stamp(day),
+        transactionDate: stamp(day, org),
         assetId: asset.assetId,
         description
     })
@@ -192,7 +195,7 @@ function createEvent(asset, org, day, values) {
                 productId: asset.productId || null,
                 organizationPartyId: org,
                 facilityId: asset.facilityId || null,
-                eventDate: stamp(day),
+                eventDate: stamp(day, org),
                 amountUomId: lib.preference(org).baseCurrencyUomId,
                 postedByUserId: ec.user.userId,
                 postedDate: ec.user.nowTimestamp
@@ -252,7 +255,7 @@ function storeClass(p) {
         denied("CLASS_UNAVAILABLE", "The asset class is not available")
     // only an end date: end the version
     if (replaced && p.usefulLifeYears == null) {
-        const end = dayStart(p.thruDate || ec.user.nowTimestamp)
+        const end = dayStart(p.thruDate || ec.user.nowTimestamp, org)
         if (ms(end) <= ms(replaced.fromDate)) denied("CLASS_DATES_INVALID", "A version must end after it starts")
         lib.audit(["thruDate"], why)
         call("update#" + CLASS, {fixedAssetClassId: replaced.fixedAssetClassId, thruDate: end})
@@ -282,8 +285,8 @@ function storeClass(p) {
         accounts[field] = p[field] || replaced?.[field] || null
         if (accounts[field]) lib.account(org, accounts[field])
     }
-    const fromDate = dayStart(p.fromDate || ec.user.nowTimestamp),
-        thruDate = p.thruDate ? dayStart(p.thruDate) : null
+    const fromDate = dayStart(p.fromDate || ec.user.nowTimestamp, org),
+        thruDate = p.thruDate ? dayStart(p.thruDate, org) : null
     if (thruDate && ms(thruDate) <= ms(fromDate)) denied("CLASS_DATES_INVALID", "A version must end after it starts")
     if (replaced && ms(fromDate) <= ms(replaced.fromDate))
         denied("CLASS_DATES_INVALID", "A new version starts after the one it replaces")
@@ -323,7 +326,7 @@ function storeClass(p) {
 
 function capitalize(p) {
     const {asset, org} = assetScope(p.assetId, "glPost", true)
-    const day = dayOf(p.inServiceDate)
+    const day = dayOf(p.inServiceDate, org)
     const why = String(p.changeReason || "").trim() || "Capitalized"
     const request = {day, why}
     for (const field of [
@@ -351,7 +354,7 @@ function capitalize(p) {
     if (p.acquireCostUomId && p.acquireCostUomId !== currency)
         denied("CURRENCY_UNSUPPORTED", "Capitalize in the organization's currency")
     const classEnumId = p.classEnumId || asset.classEnumId || null
-    const version = classEnumId ? classVersion(org, classEnumId, stamp(day)) : null
+    const version = classEnumId ? classVersion(org, classEnumId, stamp(day, org)) : null
     if (p.classEnumId && !version) denied("CLASS_UNAVAILABLE", "The class has no version in effect on the in-service day")
     // the source: a receipt of this asset, a purchase invoice of the organization
     const receipts = rows("mantle.product.receipt.AssetReceipt", {assetId: asset.assetId})
@@ -421,7 +424,7 @@ function capitalize(p) {
     call("update#" + ASSET, {
         assetId: asset.assetId,
         classEnumId,
-        acquiredDate: stamp(day),
+        acquiredDate: stamp(day, org),
         acquireCost: cost,
         acquireCostUomId: currency,
         salvageValue: salvage,
@@ -464,7 +467,7 @@ function checkDepreciationDue(asset, org, day) {
     if (!asset.depreciationTypeEnumId || !asset.acquiredDate) return
     const depreciable = decimal(asset.acquireCost).subtract(decimal(asset.salvageValue))
     if (decimal(asset.depreciation).compare(depreciable) >= 0) return
-    const inService = stampDay(asset.acquiredDate)
+    const inService = stampDay(asset.acquiredDate, org)
     const months = Array.from(
         find(PERIOD, {partyId: org, timePeriodTypeId: "FiscalMonth"})
             .condition("thruDate", "greater-equals", inService)
@@ -487,7 +490,7 @@ function bookedAsset(p, need = "glPost") {
 
 function adjust(p) {
     const {asset, org} = assetScope(p.assetId, "glPost", true)
-    const day = dayOf(p.effectiveDate)
+    const day = dayOf(p.effectiveDate, org)
     const op = lib.lib.operation(p, "AssetBookAdjust", org, {
         assetId: asset.assetId,
         day,
@@ -560,7 +563,7 @@ function adjust(p) {
 // itself (an ItemAsset line) posts that sale with the invoice, so it is not disposed here.
 function dispose(p) {
     const {asset, org} = assetScope(p.assetId, "glPost", true)
-    const day = dayOf(p.disposalDate)
+    const day = dayOf(p.disposalDate, org)
     const sale = p.disposalTypeEnumId === "AdtSale"
     const op = lib.lib.operation(p, "AssetDispose", org, {
         assetId: asset.assetId,
@@ -577,7 +580,7 @@ function dispose(p) {
     if (!["AdtSale", "AdtScrap"].includes(p.disposalTypeEnumId)) denied("DISPOSAL_TYPE_REQUIRED", "Choose scrap or sale")
     if (asset.actualEndOfLife) denied("ALREADY_DISPOSED", "The asset was already disposed")
     bookedAsset(p)
-    if (asset.acquiredDate && day < stampDay(asset.acquiredDate))
+    if (asset.acquiredDate && day < stampDay(asset.acquiredDate, org))
         denied("DISPOSAL_DATE_INVALID", "A disposal is dated on or after the asset went in service")
     checkNotDepreciatedAfter(asset.assetId, day)
     checkDepreciationDue(asset, org, day)
@@ -644,7 +647,7 @@ function reverse(p) {
     const initial = p.assetBookEventId && one(EVENT, {assetBookEventId: p.assetBookEventId})
     if (!initial) denied("EVENT_UNAVAILABLE", "The book event is not available")
     const {asset, org} = assetScope(initial.assetId, "glPost", true)
-    const day = dayOf(p.reversalDate)
+    const day = dayOf(p.reversalDate, org)
     const op = lib.lib.operation(p, "AssetBookReverse", org, {
         assetBookEventId: initial.assetBookEventId,
         day,
@@ -660,7 +663,7 @@ function reverse(p) {
     const latest = events.find(e => latestTypes.includes(e.eventTypeEnumId) && !reversed.has(e.assetBookEventId))
     if (latest?.assetBookEventId !== initial.assetBookEventId)
         denied("EVENT_NOT_LATEST", "Reverse the asset's later book events first")
-    const eventDay = stampDay(initial.eventDate)
+    const eventDay = stampDay(initial.eventDate, org)
     if (day < eventDay) denied("REVERSAL_DATE_INVALID", "A reversal is dated on or after its event")
     if (initial.eventTypeEnumId !== "AbeDispose" && depreciationsOf(asset.assetId).some(d => d.thruDay >= eventDay))
         denied("EVENT_DEPRECIATED", "Depreciation is posted on this book basis; adjust the book instead")
@@ -668,7 +671,7 @@ function reverse(p) {
     if (initial.acctgTransId) {
         acctgTransId = call("mantle.ledger.LedgerServices.post#ReverseAcctgTrans", {
             acctgTransId: initial.acctgTransId,
-            reversalDate: stamp(day),
+            reversalDate: stamp(day, org),
             changeReason: why,
             reviewed: true
         }).acctgTransId
@@ -719,7 +722,7 @@ function repairCost(p) {
     const previous = asset.acquireCost
     lib.audit(["acquireCost"], why)
     call("mantle.product.AssetServices.update#AssetAcquireCost", {assetId: asset.assetId, acquireCost: newCost})
-    const assetBookEventId = createEvent(asset, org, today(), {
+    const assetBookEventId = createEvent(asset, org, today(org), {
         eventTypeEnumId: "AbeCostRepair",
         previousUnitCost: previous,
         newUnitCost: newCost,
@@ -795,7 +798,7 @@ function book(p) {
     const latest = events.find(e => latestTypes.includes(e.eventTypeEnumId) && !reversed.has(e.assetBookEventId))
     const depreciations = depreciationsOf(asset.assetId)
     const lastDepreciatedDay = depreciations.length ? depreciations[depreciations.length - 1].thruDay : ""
-    const todayOpen = !closedPeriods(org, today()).length
+    const todayOpen = !closedPeriods(org, today(org)).length
     const mapping = mappingOf(asset)
     const facility = asset.facilityId ? one("mantle.facility.Facility", {facilityId: asset.facilityId}) : null
     const product = asset.productId ? one("mantle.product.Product", {productId: asset.productId}) : null
@@ -837,7 +840,7 @@ function book(p) {
         events: events.map(e =>
             Object.assign(display(e), {
                 typeText: enumText(e.eventTypeEnumId),
-                eventDateText: stampDay(e.eventDate),
+                eventDateText: stampDay(e.eventDate, org),
                 disposalText: enumText(e.disposalTypeEnumId),
                 buyerText: e.buyerPartyId ? names[e.buyerPartyId] || "" : "",
                 reversed: reversed.has(e.assetBookEventId),
@@ -846,7 +849,7 @@ function book(p) {
                     todayOpen &&
                     latest?.assetBookEventId === e.assetBookEventId &&
                     (e.eventTypeEnumId === "AbeDispose" ||
-                        !depreciations.some(d => d.thruDay >= stampDay(e.eventDate)))
+                        !depreciations.some(d => d.thruDay >= stampDay(e.eventDate, org)))
             })
         ),
         depreciations: depreciations
@@ -890,7 +893,7 @@ function calculateRun(p) {
     if (sourceIds.length) query = query.condition("assetId", "in", sourceIds)
     const results = []
     for (const asset of Array.from(query.orderBy("assetId").list())) {
-        if (asset.acquiredDate && stampDay(asset.acquiredDate) > thruDay) continue
+        if (asset.acquiredDate && stampDay(asset.acquiredDate, p.organizationPartyId) > thruDay) continue
         // disposed (here, or sold on an invoice that posted its sale) assets are not depreciated again
         if (asset.actualEndOfLife || soldByInvoice(asset)) continue
         if (one(DEPRECIATION, {assetId: asset.assetId, timePeriodId: period.timePeriodId})) continue
@@ -898,7 +901,7 @@ function calculateRun(p) {
         try {
             const out = lib.probe("mantle.ledger.AssetAutoPostServices.calculate#FixedAssetDepreciation", {
                 assetId: asset.assetId,
-                transactionDate: stamp(day)
+                transactionDate: stamp(day, p.organizationPartyId)
             })
             if (out.monthlyDepreciation == null || decimal(out.monthlyDepreciation).isZero()) continue
             const mapping = mappingOf(asset)
@@ -948,7 +951,7 @@ function postAssetPeriod(p) {
 }
 function postRun(p) {
     const run = one("mantle.ledger.transaction.AccountingPeriodRun", {periodRunId: p.periodRunId})
-    const transactionDate = stamp(lib.calendarDateText(run.effectiveDate))
+    const transactionDate = stamp(lib.calendarDateText(run.effectiveDate), run.organizationPartyId)
     let postedCount = 0,
         failedCount = 0
     for (const result of rows("mantle.ledger.transaction.AccountingPeriodRunResult", {
