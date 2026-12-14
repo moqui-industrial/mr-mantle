@@ -944,7 +944,7 @@ pre-release databases and reload their data after this change. Give each period 
 For an offline Java PostgreSQL snapshot, use `import-snapshot --set java-classifications` after loading
 the parties and matching classification catalog on a clean target. This mapping reads `party_classification`
 and `party_classification_appl`. It keeps a separate journal key for each original party, class and exact start.
-Imported IDs use the `JAVA_PCA_` prefix and source key order. Preserve the journal across retries and fresh targets.
+Imported IDs are derived from the source key (`JAVA_PD_`), whatever the source order. Preserve the journal across retries and fresh targets.
 The importer retains both dates and the source update stamp. Resolve missing classifications, reversed dates and
 overlaps of one type before cutover. See the [offline import guide](https://github.com/moqui/mr-moqui/blob/master/docs/tools/Database.md#offline-snapshot-import).
 
