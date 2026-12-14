@@ -194,7 +194,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="PMT" name="lastUpdatedStamp"/>
         <alias name="fromRoleTypeId" entity-alias="FPRL" field="roleTypeId"/>
         <alias name="toRoleTypeId" entity-alias="TPRL" field="roleTypeId"/>
-        <alias name="reconcileStatusId" entity-alias="LEGS"/>
+        <!-- an expression, so a condition on it is on the joined row, as InvoiceFinance.heldInvoiceId is -->
+        <alias name="reconcileStatusId" type="id"><complex-alias>
+            <complex-alias-field entity-alias="LEGS" field="reconcileStatusId"/></complex-alias></alias>
     </view-entity>
 
     <view-entity entity-name="PaymentSummary" package="mantle.account.payment">
