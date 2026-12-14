@@ -43,13 +43,13 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></member-entity>
         <member-relationship entity-alias="IITM" join-from-alias="OIBL" relationship="invoiceItem"/>
 
-        <alias entity-alias="OITM" name="oitmOrganizationPartyId" field="organizationPartyId"/>
-        <alias entity-alias="OITM" name="oitmBuyerOrganizationPartyId" field="buyerOrganizationPartyId"/>
-        <alias entity-alias="ORHD" name="orhdOrganizationPartyId" field="organizationPartyId"/>
-        <alias entity-alias="ORHD" name="orhdBuyerOrganizationPartyId" field="buyerOrganizationPartyId"/>
-        <alias entity-alias="ORHD" name="orhdOrderId" field="orderId"/>
-        <alias entity-alias="OPRT" name="oprtOrganizationPartyId" field="organizationPartyId"/>
-        <alias entity-alias="OPRT" name="oprtBuyerOrganizationPartyId" field="buyerOrganizationPartyId"/>
+        <alias entity-alias="OITM" name="oitmOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="OITM" name="oitmBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
+        <alias entity-alias="ORHD" name="orhdOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="ORHD" name="orhdBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
+        <alias entity-alias="ORHD" name="orhdOrderId" field="orderId" default-select="false"/>
+        <alias entity-alias="OPRT" name="oprtOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="OPRT" name="oprtBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
         <alias name="orderId" entity-alias="OITM"/>
         <alias name="orderItemSeqId" entity-alias="OITM"/>
         <alias name="itemTypeEnumId" entity-alias="OITM"/>

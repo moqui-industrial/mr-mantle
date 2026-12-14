@@ -214,9 +214,12 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="ATX" entity-name="mantle.ledger.transaction.AcctgTrans"/>
         <member-entity entity-alias="ATE" entity-name="mantle.ledger.transaction.AcctgTransEntry" join-from-alias="ATX">
             <key-map field-name="acctgTransId"/></member-entity>
-        <member-entity entity-alias="INV" entity-name="mantle.account.invoice.Invoice" join-from-alias="ATX" join-optional="true">
+        <!-- the transaction's own organization decides which rows are seen: a row can have no invoice, payment or other party -->
+        <member-entity entity-alias="INV" entity-name="mantle.account.invoice.Invoice" join-from-alias="ATX" join-optional="true"
+                filter-through="ATX">
             <key-map field-name="invoiceId"/></member-entity>
-        <member-entity entity-alias="PMT" entity-name="mantle.account.payment.Payment" join-from-alias="ATX" join-optional="true">
+        <member-entity entity-alias="PMT" entity-name="mantle.account.payment.Payment" join-from-alias="ATX" join-optional="true"
+                filter-through="ATX">
             <key-map field-name="paymentId"/></member-entity>
         <member-entity entity-alias="PTY" entity-name="mantle.party.Party" join-from-alias="ATX" join-optional="true">
             <key-map field-name="otherPartyId" related="partyId"/></member-entity>
@@ -236,6 +239,10 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="otherPartyOrderId" entity-alias="INV"/>
         <alias name="pseudoId" entity-alias="PTY"/>
         <alias name="privateOwnerUserId" entity-alias="PTY"/>
+        <!-- what the organization filter of Party compares, the shared owner for every row; the filter of private contacts
+            compares the alias above -->
+        <alias name="ownerPartyId" entity-alias="PTY" type="id" default-select="false">
+            <complex-alias expression="CAST('_NA_' AS VARCHAR(40))"/></alias>
         <alias name="organizationName" entity-alias="ORG"/>
         <alias name="firstName" entity-alias="PER"/>
         <alias name="lastName" entity-alias="PER"/>

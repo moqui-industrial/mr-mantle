@@ -227,8 +227,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="facilityId"/></member-entity>
         <member-relationship entity-alias="SMEN" join-from-alias="OPRT" relationship="shipmentMethod" join-optional="true"/>
         <member-relationship entity-alias="OITM" join-from-alias="OPRT" relationship="items"/>
-        <alias entity-alias="OPRT" name="oprtOrganizationPartyId" field="organizationPartyId"/>
-        <alias entity-alias="OPRT" name="oprtBuyerOrganizationPartyId" field="buyerOrganizationPartyId"/>
+        <alias entity-alias="OPRT" name="oprtOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="OPRT" name="oprtBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
         <alias-all entity-alias="FAC"/>
         <alias name="shipmentMethodEnumId" entity-alias="OPRT"/>
         <alias name="shipmentMethodSequenceNum" entity-alias="SMEN" field="sequenceNum"/>
@@ -248,8 +248,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-relationship entity-alias="ASR" join-from-alias="OITM" relationship="reservations"/>
         <member-relationship entity-alias="AST" join-from-alias="ASR" relationship="asset"/>
         <member-relationship entity-alias="FLOC" join-from-alias="AST" relationship="location" join-optional="true"/>
-        <alias entity-alias="OPRT" name="oprtOrganizationPartyId" field="organizationPartyId"/>
-        <alias entity-alias="OPRT" name="oprtBuyerOrganizationPartyId" field="buyerOrganizationPartyId"/>
+        <alias entity-alias="OPRT" name="oprtOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="OPRT" name="oprtBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
         <alias name="facilityId" entity-alias="OPRT"/>
         <!-- the order part and line and the product reserved, to sum by when selected (a find that leaves them out sums
             across them); the product is the reservation's, a pick assembly's components each reserved under its line -->

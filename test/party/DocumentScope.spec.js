@@ -460,3 +460,76 @@ feature("a seller holding a book of another organization's shared payment lists 
         seen.none.headers.length == 0 && seen.none.books.length == 0
     }
 })
+
+feature("item, settlement and ledger summaries answer their organization's rows, with and without an invoice or payment", {
+    when() {
+        const key = {}
+        system(() => {
+            const productId = prefix + "_VIEW_PRODUCT"
+            make("mantle.product.Product", {productId, productTypeEnumId: "PtAsset", productName: "Scope view", ownerPartyId: "_NA_"})
+            const contact = prefix + "_PRIVATE"
+            make("mantle.party.Party", {partyId: contact, partyTypeEnumId: "PtyPerson", privateOwnerUserId: users.both})
+            for (const partyId of [orgA, orgB]) {
+                const invoiceId = partyId + "_VIEW", paymentId = invoiceId, assetId = invoiceId
+                const external = prefix + "_EXTERNAL"
+                make("mantle.account.invoice.Invoice", {invoiceId, invoiceTypeEnumId: "InvoiceSales", statusId: "InvoiceInProcess",
+                    fromPartyId: partyId, toPartyId: external, currencyUomId: "USD", referenceNumber: invoiceId})
+                for (const [invoiceItemSeqId, quantity] of [["01", 1], ["02", 3]])
+                    make("mantle.account.invoice.InvoiceItem", {invoiceId, invoiceItemSeqId, itemTypeEnumId: "ItemProduct",
+                        productId, quantity, amount: 10})
+                make("mantle.product.asset.Asset", {assetId, assetTypeEnumId: "AstTpInventory", ownerPartyId: partyId, productId})
+                make("mantle.product.issuance.AssetIssuance", {assetIssuanceId: invoiceId, assetId, productId, invoiceId,
+                    invoiceItemSeqId: "01", quantity: 1, organizationPartyId: partyId})
+                make("mantle.account.payment.Payment", {paymentId, fromPartyId: external, toPartyId: partyId, amount: 40,
+                    amountUomId: "USD", statusId: "PmntPromised", paymentTypeEnumId: "PtInvoicePayment"})
+                // two applications to the one invoice
+                for (const amountApplied of [15, 25])
+                    make("mantle.account.payment.PaymentApplication", {paymentId, invoiceId, amountApplied,
+                        appliedDate: ec.user.nowTimestamp})
+                for (const [suffix, source] of [["_INV", {invoiceId, otherPartyId: external}], ["_PMT", {paymentId}], ["_NONE", {}],
+                    ["_PRIV", {otherPartyId: contact}]]) {
+                    const acctgTransId = partyId + suffix
+                    make("mantle.ledger.transaction.AcctgTrans", {acctgTransId, organizationPartyId: partyId, amountUomId: "USD",
+                        acctgTransTypeEnumId: "AttInternal", transactionDate: ec.user.nowTimestamp, isPosted: "N", ...source})
+                    make("mantle.ledger.transaction.AcctgTransEntry", {acctgTransId, acctgTransEntrySeqId: "01",
+                        glAccountId: "411000000", debitCreditFlag: "C", amount: 5})
+                }
+            }
+        })
+        const read = () => {
+            const rows = (entity, like, fields) => {
+                let query = ec.entity.find(entity).condition(like, "like", prefix + "%")
+                if (fields) query = query.selectField(fields)
+                return Array.from(query.list())
+            }
+            const invoice = "mantle.account.invoice."
+            const own = (list, field) => list.filter(row => /_(VIEW|INV|PMT|NONE|PRIV)$/.test(row[field]))
+            const sold = entity => own(rows(invoice + entity, "invoiceId", "invoiceId,productId,quantity"), "invoiceId")
+                .map(row => row.invoiceId + ":" + toDecimal(row.quantity).toNumber()).join()
+            return {
+                sales: sold("InvoiceItemSalesSummary"),
+                book: sold("InvoiceOrgItemSalesSummary"),
+                issued: sold("InvoiceItemIssuanceSummary"),
+                settled: own(rows("mantle.account.payment.SettlementInvoiceItems", "invoiceId"), "invoiceId")
+                    .map(row => row.invoiceId + ":" + toDecimal(row.original).toNumber()).join(),
+                ledger: own(rows("mantle.ledger.transaction.AcctgTransAndEntrySummary", "acctgTransId", "acctgTransId,amount"),
+                    "acctgTransId").map(row => row.acctgTransId).sort().join(),
+                // a find that names no fields gives a row for each group, not for each application or line
+                applied: own(rows("mantle.account.payment.PaymentApplicationInvoiceSummary", "paymentId"), "paymentId")
+                    .map(row => row.invoiceId + ":" + toDecimal(row.amountApplied).toNumber()).join()
+            }
+        }
+        return Object.fromEntries(["one", "other", "both", "none"].map(role => [role, found(users[role], null, read)]))
+    },
+    then(r) {
+        const seen = org => ({
+            sales: org + "_VIEW:4", book: org + "_VIEW:4", issued: org + "_VIEW:1", settled: org + "_VIEW:40",
+            ledger: ["_INV", "_NONE", "_PMT"].map(s => org + s).join(), applied: org + "_VIEW:40"
+        })
+        JSON.stringify(r.one) == JSON.stringify(seen(orgA))
+        JSON.stringify(r.other) == JSON.stringify(seen(orgB))
+        // the contact's owner sees the rows that name it
+        r.both.ledger == [orgA, orgB].flatMap(org => ["_INV", "_NONE", "_PMT", "_PRIV"].map(s => org + s)).join()
+        Object.values(r.none).join("") == ""
+    }
+})
