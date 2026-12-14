@@ -284,7 +284,7 @@ function orderSource(po) {
 // user who submitted it is the one who started the profile row in effect.
 function supplierSource(organizationPartyId, supplierPartyId) {
     const profileRows = rows(PROFILE, {organizationPartyId, supplierPartyId})
-    const current = profileRows.filter(row => lib.active(row)).sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0] || null
+    const current = lib.rowInEffect(profileRows)
     return {
         sourceEntityName: PARTY,
         sourceId: String(supplierPartyId),

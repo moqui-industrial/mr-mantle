@@ -278,9 +278,9 @@ const mountBase = mount => (mount.pathPrefix === "/" ? "" : mount.pathPrefix || 
 // restrictUpdate when it has none and create is set. A space without restrictUpdate is refused: anyone could change or
 // wiki-publish its pages outside Commerce.
 function pageSpaceOf(store, create) {
-    const binding = rows(STORE_SPACE, {productStoreId: store.productStoreId, spaceTypeEnumId: "PstFull"})
-        .filter(row => !row.locale && lib.active(row))
-        .sort((a, b) => (ms(b.fromDate) || 0) - (ms(a.fromDate) || 0))[0]
+    const binding = lib.rowInEffect(
+        rows(STORE_SPACE, {productStoreId: store.productStoreId, spaceTypeEnumId: "PstFull"}).filter(row => !row.locale)
+    )
     if (binding) {
         const space = one(SPACE, {wikiSpaceId: binding.wikiSpaceId})
         if (!space) refuse("SPACE_UNAVAILABLE", "The store's page space " + binding.wikiSpaceId + " is missing")
@@ -316,9 +316,7 @@ function pageSpaceOf(store, create) {
 // it has none and create is set; a space without restrictUpdate is refused, as a store's is.
 function organizationSpaceOf(organizationPartyId, create) {
     if (create) find("mantle.party.Party", {partyId: organizationPartyId}).forNoKeyUpdate(true).one()
-    const binding = rows(ORG_SPACE, {organizationPartyId})
-        .filter(row => lib.active(row))
-        .sort((a, b) => (ms(b.fromDate) || 0) - (ms(a.fromDate) || 0))[0]
+    const binding = lib.rowInEffect(rows(ORG_SPACE, {organizationPartyId}))
     if (binding) {
         const space = one(SPACE, {wikiSpaceId: binding.wikiSpaceId})
         if (!space) refuse("SPACE_UNAVAILABLE", "The organization's page space " + binding.wikiSpaceId + " is missing")

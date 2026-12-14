@@ -653,10 +653,8 @@ const organizationListIds = organizationPartyId =>
             .list()
     ).map(row => row.contactListId)
 // The current filter of a segment, or null.
-const currentFilterRow = marketSegmentId =>
-    Array.from(find(FILTER, {marketSegmentId}).orderBy("-fromDate").list()).find(row => lib.active(row)) || null
-const filterAt = (marketSegmentId, asOf) =>
-    Array.from(find(FILTER, {marketSegmentId}).orderBy("-fromDate").list()).find(row => lib.active(row, asOf)) || null
+const currentFilterRow = marketSegmentId => lib.rowInEffect(rows(FILTER, {marketSegmentId}))
+const filterAt = (marketSegmentId, asOf) => lib.rowInEffect(rows(FILTER, {marketSegmentId}), asOf)
 
 // ===== evaluation =====
 // An evaluation context: the caller's scope, the organization and the time, with the Sales scope read once when a source needs it.

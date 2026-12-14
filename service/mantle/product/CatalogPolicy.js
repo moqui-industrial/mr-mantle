@@ -9,6 +9,8 @@ const find = (n, p = {}) => method().find(n, p),
     ms = v => method().ms(v),
     iso = v => method().iso(v),
     active = (r, d) => method().active(r, d),
+    rowInEffect = (list, d) =>
+        ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").rowInEffect(list, d),
     pick = (p, f) => method().pick(p, f),
     fingerprint = v => method().fingerprint(v)
 function scope(p = {}, need = "read") {
@@ -44,4 +46,23 @@ const reason = p => method().reason(p),
     audit = (f, r) => method().audit(f, r),
     convert = (q, a, b, d) => method().convert(q, a, b, d),
     unit = id => method().unit(id)
-;({scope, product, organization, find, one, rows, call, map, ms, iso, active, pick, fingerprint, reason, audit, convert, unit})
+;({
+    scope,
+    product,
+    organization,
+    find,
+    one,
+    rows,
+    call,
+    map,
+    ms,
+    iso,
+    active,
+    rowInEffect,
+    pick,
+    fingerprint,
+    reason,
+    audit,
+    convert,
+    unit
+})

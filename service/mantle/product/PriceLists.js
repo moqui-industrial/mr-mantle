@@ -10,7 +10,7 @@ const one = (name, where) => find(name, where).one()
 const rows = (name, where) => Array.from(find(name, where).list())
 const map = r => (r?.getMap ? r.getMap() : Object.assign({}, r))
 const ms = v => (v == null || v === "" ? null : Number.isFinite(Number(String(v))) ? Number(String(v)) : Date.parse(String(v)))
-const {active: at, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {active: at, rowInEffect, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const iso = v => new Date(ms(v)).toISOString()
 const call = (name, params = {}) => {
     const out = ec.service.sync().name(name).parameters(params).disableAuthz().call() || {}
@@ -91,9 +91,7 @@ function validateList(r) {
         throw new Error("Choose an internal organization")
     if (one("moqui.basic.Uom", {uomId: r.priceUomId})?.uomTypeEnumId !== "UT_CURRENCY_MEASURE")
         throw new Error("Choose a currency")
-    const setting = rows(S, {organizationPartyId: r.organizationPartyId})
-        .filter(s => at(s, r.fromDate))
-        .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0]
+    const setting = rowInEffect(rows(S, {organizationPartyId: r.organizationPartyId}), r.fromDate)
     if (
         setting?.allowedPurposeIds &&
         r.pricePurposeEnumId &&
@@ -380,9 +378,7 @@ function storeRule(p) {
     if (!data.fromDate) data.fromDate = ec.user.nowTimestamp
     if (data.roundingIncrement == null) {
         const list = getList(data.priceListId, true),
-            setting = rows(S, {organizationPartyId: list.organizationPartyId})
-                .filter(r => at(r, data.fromDate))
-                .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0]
+            setting = rowInEffect(rows(S, {organizationPartyId: list.organizationPartyId}), data.fromDate)
         if (setting?.roundingIncrement != null) data.roundingIncrement = setting.roundingIncrement
     }
     validateRule(data, old?.priceRuleId)
@@ -447,8 +443,7 @@ function settings(p) {
         })
     const date = p.asOfDate || ec.user.nowTimestamp,
         schedule = rows(S, {organizationPartyId: org}),
-        r = schedule.filter(r => at(r, date))
-            .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0]
+        r = rowInEffect(schedule, date)
     return {
         organizationPartyId: org,
         ...periods.tokens(schedule, "productPricingSettingId", r),
@@ -473,8 +468,7 @@ function storeSettings(p) {
     find("mantle.party.Party", {partyId: org}).forNoKeyUpdate(true).one()
     const now = ms(ec.user.nowTimestamp),
         schedule = rows(S, {organizationPartyId: org}),
-        old = schedule.filter(r => at(r, now))
-            .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0]
+        old = rowInEffect(schedule, now)
     periods.check(periods.tokens(schedule, "productPricingSettingId", old), p, "productPricingSettingId", "Pricing settings")
     const data = Object.assign({}, old ? map(old) : {}, pick(p, settingFields)),
         date = p.fromDate || now

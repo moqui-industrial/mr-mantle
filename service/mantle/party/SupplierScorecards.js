@@ -136,10 +136,10 @@ function policyAt(organizationPartyId, at = now(), schedule = rows(POLICY, {orga
 // Each measure's weight, target and floor at a time: the criterion row in effect, else the built-in.
 function criteriaAt(organizationPartyId, at = now(), all = rows(CRITERION, {organizationPartyId})) {
     return metrics.map(metric => {
-        const row =
-            all
-                .filter(each => each.metricEnumId === metric.metricEnumId && current(each, at))
-                .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0] || null
+        const row = lib.rowInEffect(
+            all.filter(each => each.metricEnumId === metric.metricEnumId),
+            at
+        )
         return {
             metricEnumId: metric.metricEnumId,
             label: metric.label,

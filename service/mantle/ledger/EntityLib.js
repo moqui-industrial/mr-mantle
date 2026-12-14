@@ -27,6 +27,13 @@ const ms = value =>
 // with no end when it has none. Use this in place of a copy. Calendar days with an inclusive end (TimePeriod) are not it.
 const active = (row, date = ec.user.nowTimestamp) =>
     (ms(row.fromDate) ?? -Infinity) <= ms(date) && (ms(row.thruDate) ?? Infinity) > ms(date)
+// The policy row in effect at a time (now by default) among the rows that apply, or null: the most specific, by rank when the
+// rows may be of several scopes (a higher one wins), then the one that started last. Leave out the rows that do not apply and
+// the drafts first. A policy whose narrower row sets only some values (ProductionPolicy, WarehousePolicy) is read scope by
+// scope instead.
+const startOf = row => ms(row.fromDate) ?? 0
+const rowInEffect = (candidates, date = ec.user.nowTimestamp, rank = () => 0) =>
+    candidates.filter(row => active(row, date)).sort((a, b) => rank(b) - rank(a) || startOf(b) - startOf(a))[0] || null
 const pick = (row, fields) => Object.fromEntries(fields.filter(key => row[key] !== undefined).map(key => [key, row[key]]))
 // A drop-down's options ({value, label}) for its term: a term that is an option's value answers that option alone. A caption
 // asks for a value's label with the value as the term and takes the first option; a search that types an exact value gets
@@ -387,6 +394,7 @@ function previous(op) {
     map,
     ms,
     active,
+    rowInEffect,
     pick,
     selectedOption,
     hash,

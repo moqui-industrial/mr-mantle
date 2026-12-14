@@ -97,9 +97,7 @@ function record(id, need = "read", entity = P + "Product") {
 }
 function settings(p) {
     const at = p.asOfDate || ec.user.nowTimestamp,
-        row = list(P + "ProductCatalogSetting", {organizationPartyId: p.organizationPartyId})
-            .filter(r => policy().active(r, at))
-            .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0],
+        row = policy().rowInEffect(list(P + "ProductCatalogSetting", {organizationPartyId: p.organizationPartyId}), at),
         out = Object.assign({}, defaults)
     // the defaults of an organization with no policy row are CatalogSettings.js's
     if (!row)

@@ -90,19 +90,14 @@ function store(p, decided = false) {
     const fromMillis = blank(p.fromDate) ? ms(ec.user.nowTimestamp) : ms(p.fromDate)
     if (!Number.isFinite(fromMillis)) denied("DATE_INVALID", "Choose a valid start")
     const all = Array.from(find(PROFILE, {organizationPartyId, supplierPartyId}).forUpdate(true).list())
-    const currentRow = all.filter(row => current(row, fromMillis)).sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0] || null
+    const currentRow = lib.rowInEffect(all, fromMillis)
     // a supplier's first row takes the organization's self-billing default (its match policy row)
     let selfBillingDefault = "N"
     if (!currentRow) {
-        const matchPolicy = Array.from(
-            find("mantle.account.invoice.InvoiceMatchPolicy", {
-                organizationPartyId,
-                productId: null,
-                productCategoryId: null
-            }).list()
+        const matchPolicy = lib.rowInEffect(
+            rows("mantle.account.invoice.InvoiceMatchPolicy", {organizationPartyId, productId: null, productCategoryId: null}),
+            fromMillis
         )
-            .filter(row => current(row, fromMillis))
-            .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0]
         selfBillingDefault = matchPolicy?.selfBillingDefault || "N"
     }
     // an approval decision that changes the status is the purchase approver's, and so is clearing a status (no status is

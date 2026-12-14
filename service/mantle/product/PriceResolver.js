@@ -5,7 +5,7 @@ const find = (name, where = {}) => ec.entity.find(name).condition(where).disable
 const one = (name, where) => find(name, where).one()
 const rows = (name, where) => Array.from(find(name, where).list())
 const ms = v => (v == null || v === "" ? null : Number.isFinite(Number(String(v))) ? Number(String(v)) : Date.parse(String(v)))
-const {active} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {active, rowInEffect} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const policy = () => ec.resource.script("component://mr-mantle/service/mantle/product/PriceLists.js")
 const call = (name, p) => {
     const out =
@@ -637,9 +637,7 @@ function applyList(p) {
         if (!listEligible(selected, c)) throw new Error("Selected price list is not effective for the transaction context")
     } else {
         const defaults = c.organizationPartyId
-            ? rows(P + "ProductPricingSetting", {organizationPartyId: c.organizationPartyId})
-                  .filter(r => active(r, c.validDate))
-                  .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0]
+            ? rowInEffect(rows(P + "ProductPricingSetting", {organizationPartyId: c.organizationPartyId}), c.validDate)
             : null
         if (defaults?.defaultPriceListId && c.direction === "sales") {
             const candidate = getList(defaults.defaultPriceListId)

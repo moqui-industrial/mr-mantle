@@ -155,10 +155,10 @@ function selectPolicy(facts, date) {
         (!policy.customerPartyId || policy.customerPartyId === facts.customerPartyId) &&
         (!policy.requestCategoryId || policy.requestCategoryId === facts.requestCategoryId) &&
         (!policy.requestTypeEnumId || policy.requestTypeEnumId === facts.requestTypeEnumId)
-    return (
-        currentRows(POLICY, {organizationPartyId: facts.organizationPartyId}, date)
-            .filter(holds)
-            .sort((a, b) => rankOf(b) - rankOf(a) || Number(ms(b.fromDate)) - Number(ms(a.fromDate)))[0] || null
+    return lib.rowInEffect(
+        currentRows(POLICY, {organizationPartyId: facts.organizationPartyId}, date).filter(holds),
+        date,
+        rankOf
     )
 }
 // A policy row's target for a band (the targets are its row's, dated with it).

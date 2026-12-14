@@ -158,12 +158,7 @@ function requireRevision(order, given) {
 // ===== policies =====
 // The organization's SalesPolicy in effect at a time (now when not given), or null.
 function policyOf(organizationPartyId, at = nowMs()) {
-    if (!organizationPartyId) return null
-    return (
-        rows(POLICY, {organizationPartyId})
-            .filter(row => inEffect(row, at))
-            .sort((a, b) => (ms(b.fromDate) ?? 0) - (ms(a.fromDate) ?? 0))[0] || null
-    )
+    return organizationPartyId ? lib.rowInEffect(rows(POLICY, {organizationPartyId}), at) : null
 }
 function thresholdsOf(salesPolicyId) {
     return salesPolicyId

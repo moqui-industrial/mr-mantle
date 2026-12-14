@@ -133,10 +133,7 @@ function effective(organizationPartyId, at) {
     const when = at == null || at === "" ? ms(ec.user.nowTimestamp) : ms(at)
     const policy = Object.fromEntries(fields.map(field => [field.name, field.default]))
     if (!organizationPartyId) return {policy, row: null}
-    const row =
-        rows(POLICY, {organizationPartyId})
-            .filter(policyRow => current(policyRow, when))
-            .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0] || null
+    const row = lib.rowInEffect(rows(POLICY, {organizationPartyId}), when)
     if (row) for (const name of fieldNames) if (row[name] != null && row[name] !== "") policy[name] = row[name]
     return {policy, row}
 }
@@ -252,11 +249,7 @@ function store(p) {
 // ===== the supplier check =====
 // The organization's profile of a supplier in effect at a time, else null. Internal.
 function profileAt(organizationPartyId, supplierPartyId, at) {
-    return (
-        rows(PROFILE, {organizationPartyId, supplierPartyId})
-            .filter(row => current(row, at))
-            .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0] || null
-    )
+    return lib.rowInEffect(rows(PROFILE, {organizationPartyId, supplierPartyId}), at)
 }
 // Whether the organization may send the supplier an RFQ or a purchase order at a time (now by default): a purchase block in
 // effect or a Suspended profile stops (SUPPLIER_BLOCKED, SUPPLIER_SUSPENDED); a supplier that is not Approved (Pending,

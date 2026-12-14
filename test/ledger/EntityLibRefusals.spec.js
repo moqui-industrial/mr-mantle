@@ -227,3 +227,33 @@ feature("a row is found only with the owner asked for: another owner, or none gi
         !missing && !empty
     }
 })
+
+feature("the policy row in effect: started and not ended, the most specific first, then the latest; none is null", {
+    when() {
+        const at = 1000
+        const rows = [
+            {id: "ended", fromDate: 0, thruDate: at},
+            {id: "wide", fromDate: 0},
+            {id: "wideLater", fromDate: 500},
+            {id: "narrow", fromDate: 100, store: "S"},
+            {id: "narrowNext", fromDate: at + 1, store: "S"}
+        ]
+        const rank = row => (row.store ? 1 : 0)
+        const id = (...parameters) => lib.rowInEffect(...parameters)?.id ?? null
+        return {
+            newest: id(rows, at),
+            ranked: id(rows, at, rank),
+            rankedNext: id(rows, at + 1, rank),
+            // the end is not in the row, its start is
+            atStart: id([rows[0]], 0),
+            atEnd: id([rows[0]], at),
+            order: rows.map(row => row.id).join()
+        }
+    },
+    then({newest, ranked, rankedNext, atStart, atEnd, order}) {
+        newest == "wideLater" && ranked == "narrow" && rankedNext == "narrowNext"
+        atStart == "ended" && atEnd == null
+        // the caller's list keeps its order
+        order == "ended,wide,wideLater,narrow,narrowNext"
+    }
+})

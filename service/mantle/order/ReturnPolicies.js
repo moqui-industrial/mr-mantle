@@ -173,7 +173,7 @@ function holds(policy, facts, date) {
 // manual review.
 function selectPolicy(organizationPartyId, facts, date = ec.user.nowTimestamp) {
     const candidates = currentRows(POLICY, {organizationPartyId}, date).filter(row => holds(row, facts, date))
-    return candidates.sort((a, b) => rankOf(b) - rankOf(a) || msOf(b.fromDate) - msOf(a.fromDate))[0] || null
+    return lib.rowInEffect(candidates, date, rankOf)
 }
 const policyState = (row, now = nowMs()) =>
     !row.fromDate

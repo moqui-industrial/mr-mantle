@@ -105,7 +105,7 @@ function requireRevision(row, expectedRevision, label) {
 }
 // The list's policy in effect, or null.
 function currentPolicy(contactListId) {
-    return Array.from(find(POLICY, {contactListId}).orderBy("-fromDate").list()).find(row => lib.active(row)) || null
+    return lib.rowInEffect(rows(POLICY, {contactListId}))
 }
 // P7: the PASS sites whose enabled Marketing mount targets an organization, which a list of it may be offered on.
 function offerSites(organizationPartyId) {
