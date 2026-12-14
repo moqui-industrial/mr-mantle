@@ -99,14 +99,14 @@ function bom(productId, items, header = {}) {
     call(B + "release#BomDraft", {productBomId, expectedRevision: detail.expectedRevision, changeReason: "Spec release"})
     return productBomId
 }
-function salesOrder(orderId, productId, quantity, requiredByDate) {
+function salesOrder(orderId, productId, quantity, requiredByDate, vendorPartyId = org, facilityId = warehouse) {
     call("create#mantle.order.OrderHeader", {orderId, statusId: "OrderApproved", currencyUomId: "USD"})
     call("create#mantle.order.OrderPart", {
         orderId,
         orderPartSeqId: "01",
-        vendorPartyId: org,
+        vendorPartyId,
         customerPartyId: customer,
-        facilityId: warehouse,
+        facilityId,
         statusId: "OrderApproved"
     })
     call("create#mantle.order.OrderItem", {
@@ -828,6 +828,44 @@ function planOrganization(name, demand) {
                 facilityId: facility(key),
                 parentFacilityId: under ? facility(under) : null
             }),
+        // a made product, its BOM released, with a demand at a warehouse: a make suggestion
+        make(key, quantity, productId = organizationPartyId + "_FIN") {
+            const part = organizationPartyId + "_RM"
+            if (!one("mantle.product.Product", {productId})) {
+                for (const id of [productId, part])
+                    call("create#mantle.product.Product", {
+                        productId: id,
+                        productName: id,
+                        productTypeEnumId: "PtAsset",
+                        assetTypeEnumId: "AstTpInventory",
+                        amountUomId: "OTH_ea",
+                        ownerPartyId: organizationPartyId,
+                        statusId: "PrdActive"
+                    })
+                call("create#mantle.product.ProductPrice", {
+                    productId: part,
+                    vendorPartyId: supplier,
+                    pricePurposeEnumId: "PppPurchase",
+                    priceTypeEnumId: "PptCurrent",
+                    fromDate: since,
+                    price: 1,
+                    priceUomId: "USD"
+                })
+                user(organizationPartyId + "_M", ["METHOD_VIEW", "METHOD_EDIT", "METHOD_APPROVE"], organizationPartyId)
+                as(organizationPartyId.toLowerCase() + "_m", () =>
+                    bom(productId, [{productId: part, quantity: 2}], {organizationPartyId})
+                )
+            }
+            const orderId = "SO_" + facility(key) + "_" + productId
+            salesOrder(orderId, productId, quantity, new Date(Date.now() + 10 * dayMs), organizationPartyId, facility(key))
+            return {error: "", productId}
+        },
+        // a planner of the organization who cannot read a method
+        plainUser() {
+            const id = organizationPartyId + "_P"
+            if (!one("moqui.security.UserAccount", {userId: id})) user(id, ["SUPPLY_PLAN_RUN"], organizationPartyId)
+            return id
+        },
         remove: planScheduleId => run(username, S + "delete#PlanSchedule", {planScheduleId}),
         // runs of the schedules in turn, with what is proposed after each
         after: (...planScheduleIds) =>
@@ -1018,5 +1056,70 @@ feature("what a run leaves of another plan's facility keeps its exceptions for i
         left.exceptionCode == "METHOD_INVALID" && n(left.quantity) == 5 && due
         !!solved.productId && !solved.exceptionCode && n(solved.quantity) == 5
         !!approvedId && approved == "RqmtStApproved"
+    }
+})
+
+feature("the scheduled job holds no schedule's row between runs: one that fails first neither blocks nor undoes another's plan", {
+    when() {
+        const at = planOrganization("JOB", {WH: 7, WH2: 10})
+        at.move("WH2", "WH")
+        const a = at.save(["WH"], {active: "Y", nextRunDate: later()}).planScheduleId
+        at.runOf(a)
+        const makes = at.make("WH", 3)
+        at.runOf(a)
+        const b = at.save(["WH2"], {active: "Y", nextRunDate: later()}).planScheduleId
+        // the first's user cannot sign in; the second's cannot read a method, so its run has the first's row to write
+        call("update#mantle.request.requirement.PlanSchedule", {planScheduleId: a, nextRunDate: past(), runAsUserId: null})
+        call("update#mantle.request.requirement.PlanSchedule", {
+            planScheduleId: b,
+            nextRunDate: past(),
+            runAsUserId: at.plainUser()
+        })
+        const started = Date.now()
+        const ran = runDue(at.organizationPartyId)
+        const seconds = (Date.now() - started) / 1000
+        const rowA = scheduleRowOf(a)
+        const rowB = scheduleRowOf(b)
+        for (const planScheduleId of [a, b])
+            call("update#mantle.request.requirement.PlanSchedule", {planScheduleId, active: "N"})
+        return {a, b, makes, ran, seconds, rowA, rowB, run: one("mantle.request.requirement.PlanningRun", {planningRunId: rowB.lastPlanningRunId})}
+    },
+    then({a, b, makes, ran, seconds, rowA, rowB, run}) {
+        makes.error == ""
+        ran[a]?.error.includes("SCHEDULE_USER_UNAVAILABLE") && ran[b]?.error == null && seconds < 10
+        rowA.lastRunMessage.includes("SCHEDULE_USER_UNAVAILABLE")
+        run.isCurrent == "Y" && run.planningRunId == ran[b].planningRunId && msOf(rowB.nextRunDate) > Date.now()
+    }
+})
+
+feature("a make suggestion's order goes on no line another schedule's plan has taken over", {
+    when() {
+        const at = planOrganization("LINE", {WH: 7, L1: 1})
+        call("update#mantle.facility.Facility", {facilityId: at.facility("L1"), facilityTypeEnumId: "FcTpLine"})
+        at.move("L1", "WH")
+        const {productId} = at.make("WH", 3)
+        call("create#mantle.work.production.WorkCenter", {facilityId: at.facility("L1")})
+        const a = at.save(["WH"], {nextRunDate: later()}).planScheduleId
+        at.runOf(a)
+        const b = at.save(["L1"], {nextRunDate: later()}).planScheduleId
+        at.runOf(b)
+        const suggestion = byProduct(run(at.username, S + "get#SupplyPlan", {planScheduleId: a}), productId)
+        call("create#moqui.security.UserGroupPermission", {
+            userGroupId: at.username.toUpperCase() + "_G",
+            userPermissionId: "PRODUCTION_PLAN",
+            fromDate: since
+        })
+        const converted = run(at.username, S + "convert#PlanningSuggestions", {
+            operationKey: key(),
+            planningSuggestionIds: [suggestion.planningSuggestionId]
+        })
+        at.runOf(a)
+        const again = byProduct(run(at.username, S + "get#SupplyPlan", {planScheduleId: a}), productId)
+        return {warehouseId: at.facility("WH"), result: converted.results?.[0] || converted, again}
+    },
+    then({warehouseId, result, again}) {
+        result.ok == true && result.facilityId == warehouseId
+        // the order's output counts where the demand is, so it is not proposed again
+        again.productId == null
     }
 })

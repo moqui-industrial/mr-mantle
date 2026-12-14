@@ -1693,7 +1693,9 @@ function deleteSchedule(p) {
     return {organizationPartyId}
 }
 // The scheduled run (the run_ScheduledSupplyPlans job): each active schedule that is due runs as the user who last saved it, with
-// that user's permissions and organizations; one that fails is logged and named on its schedule and the others go on.
+// that user's permissions and organizations; one that fails is logged and named on its schedule and the others go on. Each run
+// and each schedule's result is a transaction of its own: a result kept open here would hold its row from the later runs, which
+// may write it (runNow), and from a person saving it.
 function runScheduled() {
     const now = ec.user.nowTimestamp
     const due = Array.from(find(SCHEDULE, {active: "Y"}).condition("nextRunDate", "less-equals", now).list())
@@ -1734,15 +1736,14 @@ function runScheduled() {
                 error: message
             })
         }
-        const disabled = ec.artifactExecution.disableAuthz()
         try {
-            call("update#" + SCHEDULE, {
+            probe("update#" + SCHEDULE, {
                 planScheduleId: schedule.planScheduleId,
                 nextRunDate: new Date(ms(now) + Number(schedule.intervalHours || 24) * 3600000),
                 lastRunMessage: message
             })
-        } finally {
-            if (!disabled) ec.artifactExecution.enableAuthz()
+        } catch (error) {
+            ec.logger.error("Scheduled supply plan " + schedule.planScheduleId + ": its result was not kept: " + error.message)
         }
     }
     // back to the job's own user, or none: a schedule's user never outlives its run
@@ -1955,9 +1956,9 @@ function convertOne(p) {
 // else the only work center under it, else the facility itself (a run on a line nets against its warehouse, F16).
 function runFacilityOf(suggestion, run) {
     // those the suggestion was netted over, so the order's output counts where its demand does
-    const tree = rows(RUN_FACILITY, {planningRunId: run.planningRunId, nodeFacilityId: suggestion.facilityId}).map(
-        row => row.facilityId
-    )
+    const tree = liveFacilities(run.planningRunId)
+        .filter(row => row.nodeFacilityId === suggestion.facilityId)
+        .map(row => row.facilityId)
     if (suggestion.routingWorkEffortId)
         try {
             const operations = Array.from(routings().released(suggestion.routingWorkEffortId, run.planDate).operations || [])
