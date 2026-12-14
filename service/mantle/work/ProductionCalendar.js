@@ -10,6 +10,7 @@
 // else the user's) and a recurring shift expands in its recurrence's zone (else the user's), so a plant's calendar with its
 // zone reads alike to users in any zone (F-P12-1). The interval functions and a calendar's work hours less holidays are the
 // shared business time module's (BusinessTime.js, impl-customer-service P4, F65), which Customer Service's service levels use.
+const standards = ec.resource.script("component://mr-mantle/service/mantle/work/RoutingStandards.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, ms, dateText} = lib
 const policy = ec.resource.script("component://mr-mantle/service/mantle/product/MethodPolicy.js")
@@ -39,7 +40,7 @@ const facilityName = facility => (facility ? facility.facilityName || facility.f
 // ===== the call's context =====
 function forCall() {
     // extraOffline: blocks not recorded yet that a preview counts as offline, by work center
-    return {centers: new Map(), calendars: new Map(), offline: new Map(), runs: new Map(), outputs: new Map(), extraOffline: {}}
+    return {centers: new Map(), calendars: new Map(), offline: new Map(), runs: new Map(), standards: new Map(), outputs: new Map(), extraOffline: {}}
 }
 
 // A center: its facility, WorkCenter row, parallel slots in effect at the date (one when none is set) and efficiency.
@@ -206,12 +207,8 @@ function operationHours(ctx, operation, run) {
     const date = run.productionMethodDate || run.productionReleaseDate
     const routingOperation = one(WORK, {workEffortId: operation.routingOperationWorkEffortId || "_NA_"})
     if (!routingOperation) throw new Error("its routing operation is not found")
-    const assoc = rows("mantle.work.effort.WorkEffortAssoc", {
-        workEffortId: routingOperation.parentWorkEffortId,
-        toWorkEffortId: routingOperation.workEffortId,
-        workEffortAssocTypeEnumId: "WeatRoutingComp"
-    }).filter(row => lib.active(row, date))[0]
-    if (!assoc) throw new Error("its routing operation has no released standards on " + dateText(date))
+    const standard = standards.forOperation(routingOperation, date, ctx.standards)
+    if (!standard) throw new Error("its routing operation has no released standards on " + dateText(date))
     if (!ctx.outputs.has(run.workEffortId)) {
         const output = rows(LINE, {workEffortId: run.workEffortId, lineRoleEnumId: "PrlrOutput"})[0]
         ctx.outputs.set(run.workEffortId, output || null)
@@ -219,15 +216,15 @@ function operationHours(ctx, operation, run) {
     const output = ctx.outputs.get(run.workEffortId)
     if (!output) throw new Error("its work order has no output line")
     const quantity =
-        assoc.quantityUomId && output.quantityUomId && assoc.quantityUomId !== output.quantityUomId
-            ? policy.convert(output.quantity, output.quantityUomId, assoc.quantityUomId, date).quantity
+        standard.quantityUomId && output.quantityUomId && standard.quantityUomId !== output.quantityUomId
+            ? policy.convert(output.quantity, output.quantityUomId, standard.quantityUomId, date).quantity
             : decimal(output.quantity)
     const batches =
-        assoc.batchQuantity && decimal(assoc.batchQuantity).compare(0) > 0 ? quantity.divide(assoc.batchQuantity) : quantity
-    const machine = decimal(assoc.machineSetupTime).add(decimal(assoc.machineRunTime).multiply(batches))
-    const labor = decimal(assoc.setupTime).add(decimal(assoc.runTime).multiply(batches))
+        standard.batchQuantity && decimal(standard.batchQuantity).compare(0) > 0 ? quantity.divide(standard.batchQuantity) : quantity
+    const machine = decimal(standard.machineSetupTime).add(decimal(standard.machineRunTime).multiply(batches))
+    const labor = decimal(standard.setupTime).add(decimal(standard.runTime).multiply(batches))
     const time = machine.compare(0) > 0 ? machine : labor
-    return policy.convert(time, assoc.timeUomId || "TF_min", "TF_hr", date).quantity.toNumber()
+    return policy.convert(time, standard.timeUomId || "TF_min", "TF_hr", date).quantity.toNumber()
 }
 // The open operations at the centers whose estimated dates overlap fromMs to thruMs, and with unscheduled true also those
 // with no start date; only a released run's (a draft has none, and anything else at a center is not production work).

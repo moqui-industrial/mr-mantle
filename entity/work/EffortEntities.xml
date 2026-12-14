@@ -561,29 +561,24 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="WorkEffortAssoc" package="mantle.work.effort" cache="never">
-        <field name="workEffortId" type="id" is-pk="true"/>
-        <field name="toWorkEffortId" type="id" is-pk="true"/>
-        <field name="workEffortAssocTypeEnumId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="workEffortAssocId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.work.effort.WorkEffortAssoc')"/>
+        <field name="workEffortId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="toWorkEffortId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="workEffortAssocTypeEnumId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer"/>
         <field name="lagDays" type="number-decimal"><description>For WeatDependsOn (workEffortId depends on toWorkEffortId,
             finish to start): the working days between the end of toWorkEffortId and the start of workEffortId</description></field>
-        <field name="setupTime" type="number-decimal" enable-audit-log="true"/>
-        <field name="runTime" type="number-decimal" enable-audit-log="true"/>
-        <field name="machineSetupTime" type="number-decimal" enable-audit-log="true"/>
-        <field name="machineRunTime" type="number-decimal" enable-audit-log="true"/>
-        <field name="batchQuantity" type="number-decimal" enable-audit-log="true"/>
-        <field name="quantityUomId" type="id" enable-audit-log="true"/>
-        <field name="timeUomId" type="id" enable-audit-log="true"/>
-        <field name="workCenterFacilityId" type="id" enable-audit-log="true"/>
-        <field name="predecessorWorkEffortIds" type="text-long" enable-audit-log="true"/>
-        <field name="methodReleaseDecisionId" type="id" enable-audit-log="true"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" title="To" related="mantle.work.effort.WorkEffort" short-alias="toWorkEffort">
             <key-map field-name="toWorkEffortId"/></relationship>
         <relationship type="one" title="WorkEffortAssocType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="workEffortAssocTypeEnumId"/></relationship>
+        <index name="WE_ASSOC_FROM"><index-field name="workEffortId"/><index-field name="toWorkEffortId"/>
+            <index-field name="workEffortAssocTypeEnumId"/><index-field name="fromDate"/></index>
+        <index name="WE_ASSOC_TO"><index-field name="toWorkEffortId"/><index-field name="workEffortAssocTypeEnumId"/>
+            <index-field name="fromDate"/></index>
         <seed-data>
             <!-- Work Effort Association Type -->
             <moqui.basic.EnumerationType description="Work Effort Association Type" enumTypeId="WorkEffortAssocType"/>
@@ -596,7 +591,6 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Caused By" enumId="WeatCausedBy" parentEnumId="WeatRelatesTo" enumTypeId="WorkEffortAssocType"/>
             <moqui.basic.Enumeration description="Independent Of (Concurrent)" enumId="WeatIndependentOf" parentEnumId="WeatRelatesTo" enumTypeId="WorkEffortAssocType"/>
 
-            <moqui.basic.Enumeration description="Routing Component" enumId="WeatRoutingComp" enumTypeId="WorkEffortAssocType"/>
             <moqui.basic.Enumeration description="Milestone" enumId="WeatMilestone" enumTypeId="WorkEffortAssocType"/>
             <moqui.basic.Enumeration description="Release" enumId="WeatRelease" enumTypeId="WorkEffortAssocType"/>
             <moqui.basic.Enumeration description="Component" enumId="WeatComponent" enumTypeId="WorkEffortAssocType"/>
@@ -606,7 +600,6 @@ along with this software (see the LICENSE.md file). If not, see
                 the instance's own WorkEffort, which replaces the generated instance, and fromDate the start of the instance it
                 replaces (the iCalendar RECURRENCE-ID), so these rows are not date-filtered; a cancelled instance (WeCancelled)
                 takes it out of the series -->
-            <moqui.basic.Enumeration description="Recurrence Instance" enumId="WeatRecurrenceInstance" enumTypeId="WorkEffortAssocType"/>
         </seed-data>
     </entity>
 
@@ -971,7 +964,7 @@ along with this software (see the LICENSE.md file). If not, see
             its dates are the first instance (DTSTART and its duration). rrule is the RRULE value (FREQ=WEEKLY;BYDAY=MO,WE),
             exdates and rdates the EXDATE and RDATE values (comma separated DATE-TIME or DATE values, as in an ICS file), all
             read in timeZone (an IANA name; empty for the calendar's or the user's). An instance changed on its own is a
-            WorkEffort linked from the series by WorkEffortAssoc WeatRecurrenceInstance. The framework's ICalendar tool
+            WorkEffort linked from the series by WorkEffortRecurrenceInstance. The framework's ICalendar tool
             expands the rule; the older WorkEffort.recurStartCron, recurLimit and recurEndDate stay for jobs.</description>
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="rrule" type="text-long"/>
@@ -981,6 +974,19 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="recurFromCompletion" type="text-indicator"><description>Y for a recurring task whose next dates count
             from the day the last one was completed rather than from its due date</description></field>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+    </entity>
+
+    <entity entity-name="WorkEffortRecurrenceInstance" package="mantle.work.effort" cache="never">
+        <description>A changed event or a task generated by a recurrence rule. The occurrence keeps its own work effort
+            when the rule moves or splits.</description>
+        <field name="workEffortId" type="id" is-pk="true"/>
+        <field name="seriesWorkEffortId" type="id" not-null="true" enable-audit-log="true"/>
+        <field name="recurrenceDate" type="date-time" not-null="true" enable-audit-log="true">
+            <description>The start generated by the rule (RECURRENCE-ID), or the due date of a generated task.</description></field>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" title="Series" related="mantle.work.effort.WorkEffort" short-alias="series">
+            <key-map field-name="seriesWorkEffortId" related="workEffortId"/></relationship>
+        <index name="WE_RECURRENCE_SLOT" unique="true"><index-field name="seriesWorkEffortId"/><index-field name="recurrenceDate"/></index>
     </entity>
 
     <entity entity-name="WorkEffortReminder" package="mantle.work.effort" cache="never">

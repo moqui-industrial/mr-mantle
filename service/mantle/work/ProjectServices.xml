@@ -2521,10 +2521,7 @@ along with this software (see the LICENSE.md file). If not, see
                     assoc.set('thruDate', now)
                     assoc.update()
                     if (carriedToSprintId) {
-                        const same = ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('workEffortId', carriedToSprintId).condition('toWorkEffortId', item.workEffortId)
-                                .condition('workEffortAssocTypeEnumId', 'WeatSprint').condition('fromDate', now).one()
-                        if (same != null) { same.set('thruDate', null); same.update() }
-                        else ec.service.sync().name('create#mantle.work.effort.WorkEffortAssoc').parameters({workEffortId: carriedToSprintId, toWorkEffortId: item.workEffortId,
+                        ec.service.sync().name('create#mantle.work.effort.WorkEffortAssoc').parameters({workEffortId: carriedToSprintId, toWorkEffortId: item.workEffortId,
                             workEffortAssocTypeEnumId: 'WeatSprint', fromDate: now}).call()
                     }
                     carriedIds.push(item.workEffortId)

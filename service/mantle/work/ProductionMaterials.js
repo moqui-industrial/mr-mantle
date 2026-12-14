@@ -5,6 +5,7 @@
 // and the shortage notice. Stock moves only through mantle.work.ProductionServices.issue#ProductionMaterial (Production.js
 // issuePlan): the backflush issues each chosen lot through it, inside its own transaction, so a held asset, a shortfall or
 // a staged short line refuses the whole backflush and nothing is issued.
+const standards = ec.resource.script("component://mr-mantle/service/mantle/work/RoutingStandards.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
@@ -12,7 +13,6 @@ const {find, one, rows, call, denied, access} = lib
 
 const WORK = "mantle.work.effort.WorkEffort",
     LINE = "mantle.work.production.ProductionRunLine",
-    ASSOC = "mantle.work.effort.WorkEffortAssoc",
     ASSET = "mantle.product.asset.Asset",
     PRODUCT = "mantle.product.Product",
     FACILITY = "mantle.facility.Facility",
@@ -133,16 +133,14 @@ const assetLabel = (asset, free) =>
     ec.l10n.format(Number(String(free)), "#,##0.###")
 
 // ===== get#ProductionMaterials =====
-// The draft's routing operations a line may name (WeatRoutingComp rows as of the method date), by sequence.
+// The draft's routing operations a line may name (released as of the method date), by sequence.
 function draftOperations(run, lines) {
     const methodDate = run.productionMethodDate || ec.user.nowTimestamp
     const out = []
     for (const routingId of production().routingsOf(run, lines))
-        for (const assoc of rows(ASSOC, {workEffortId: routingId, workEffortAssocTypeEnumId: "WeatRoutingComp"})
-            .filter(row => lib.active(row, methodDate))
-            .sort((a, b) => Number(a.sequenceNum || 0) - Number(b.sequenceNum || 0))) {
-            const op = one(WORK, {workEffortId: assoc.toWorkEffortId})
-            out.push({value: assoc.toWorkEffortId, label: op?.workEffortName || assoc.toWorkEffortId})
+        for (const standard of standards.forRouting(routingId, methodDate)) {
+            const op = one(WORK, {workEffortId: standard.routingOperationWorkEffortId})
+            out.push({value: standard.routingOperationWorkEffortId, label: op?.workEffortName || standard.routingOperationWorkEffortId})
         }
     return out
 }

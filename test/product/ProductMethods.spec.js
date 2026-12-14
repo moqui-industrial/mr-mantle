@@ -391,6 +391,49 @@ feature("resources and hourly rates require separate roles and released operatio
         denied.error.includes("resources")
     }
 })
+feature("a release keeps distinct ordered predecessors, even for operations listed later, and seals the standards", {
+    when() {
+        const {id, first, second, last} = as("mth_engineer", () => {
+            const id = call(R + "store#Routing", {
+                organizationPartyId: "MTH_ORG",
+                workEffortName: "Finish",
+                changeReason: "Join operations"
+            }).routing.workEffortId
+            const add = (workEffortName, sequenceNum, methodPredecessorIds) =>
+                call(R + "store#RoutingOperation", {
+                    workEffortId: id, workEffortName, sequenceNum, methodPredecessorIds, changeReason: "Dependency"
+                }).operationWorkEffortId
+            const first = add("Cut", 20, null), second = add("Weld", 30, null)
+            const last = add("Inspect", 10, second + ", " + first + "," + second)
+            return {id, first, second, last}
+        })
+        const approved = as("mth_approver", () => {
+            const d = call(R + "get#RoutingDetail", {workEffortId: id})
+            return call(R + "release#RoutingDraft", {
+                workEffortId: id, expectedRevision: d.expectedRevision, changeReason: "Seal dependencies"
+            })
+        })
+        const inspection = approved.releasedOperationRows.find(row => row.workEffortId === last)
+        const links = Array.from(find("mantle.work.method.RoutingOperationPredecessor", {
+            routingOperationStandardId: inspection.routingOperationStandardId
+        }).orderBy("sequenceNum").list())
+        const standard = "mantle.work.method.RoutingOperationStandard"
+        const key = {routingOperationStandardId: approved.releasedOperationRows.find(r => r.workEffortId === first).routingOperationStandardId}
+        const forged = invoke("create#mantle.work.method.RoutingOperationPredecessor", {
+            ...key, predecessorWorkEffortId: second, sequenceNum: 1
+        })
+        const ended = invoke("update#" + standard, {...key, thruDate: Date.now() + 60000})
+        const removed = invoke("delete#" + standard, key)
+        return {inspection, links, expected: [first, second].sort().join(","), forged, ended, removed}
+    },
+    then({inspection, links, expected, forged, ended, removed}) {
+        inspection.predecessorWorkEffortIds == expected
+        links.map(link => link.predecessorWorkEffortId).join(",") == expected
+        forged.error.includes("cannot be extended")
+        ended.error.includes("Only the next routing release")
+        removed.error.includes("cannot be removed")
+    }
+})
 feature("recursive methods apply feature conditions, add scrap and reject cycles at approval", {
     when() {
         const sub = as("mth_engineer", () =>
@@ -545,14 +588,39 @@ feature("routing dependency and resource changes retain dated evidence and canno
             })
         )
         const historical = as("mth_reader", () => invoke(R + "get#RoutingDetail", {workEffortId: routeId, asOfDate: date}))
-        return {equipment, cycle, refused, approved, historical}
+        const before = as("mth_engineer", () =>
+            invoke(R + "get#RoutingDetail", {workEffortId: routeId, asOfDate: approved.releaseHistory?.[1]?.fromDate})
+        )
+        const standard = "mantle.work.method.RoutingOperationStandard"
+        const previousId = before.releasedOperationRows?.[0]?.routingOperationStandardId
+        const currentId = approved.releasedOperationRows?.[0]?.routingOperationStandardId
+        const stamps = as("john.doe", () => {
+            const items = Array.from(find("mantle.work.method.MethodReleaseItem", {
+                methodReleaseDecisionId: approved.methodReleaseDecisionId,
+                lineEntityName: standard
+            }).list())
+            const previous = one(standard, {routingOperationStandardId: previousId})
+            const current = one(standard, {routingOperationStandardId: currentId})
+            return {
+                boundary: String(previous.thruDate) === String(current.fromDate),
+                closed: items.some(item => item.action === "end" && item.lineId === previousId && !item.previousFromDate),
+                opened: items.some(item => item.action === "start" && item.lineId === currentId)
+            }
+        })
+        return {equipment, cycle, refused, approved, historical, before, previousId, currentId, stamps}
     },
-    then({equipment, cycle, refused, approved, historical}) {
+    then({equipment, cycle, refused, approved, historical, before, previousId, currentId, stamps}) {
         equipment.error == ""
         cycle.error == ""
         refused.error.includes("cycle")
         approved.error == ""
         historical.error == ""
+        before.releasedOperationRows[0].runTime == 12
+        previousId != currentId
+        stamps.closed == true
+        stamps.opened == true
+        stamps.boundary == true
+        historical.releasedOperationRows[0].routingOperationStandardId == currentId
         historical.releasedOperationRows[0].resources[0].estimatedQuantity == "2"
         historical.operationRows[0].resources[0].estimatedQuantity == 5
     }

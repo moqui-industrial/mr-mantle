@@ -17,6 +17,7 @@
 //   run owner's laborCostSync policy flag (off by default, so Projects is unchanged); get#ProductionTime: a run's time.
 // Each verb checks its permission and the run's organization (Production.js runOf); writes take an operation key, and a
 // retry answers the first result.
+const standards = ec.resource.script("component://mr-mantle/service/mantle/work/RoutingStandards.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
@@ -25,7 +26,6 @@ const {find, one, rows, call, denied, access} = lib
 const WORK = "mantle.work.effort.WorkEffort",
     LINE = "mantle.work.production.ProductionRunLine",
     PARTY = "mantle.work.effort.WorkEffortParty",
-    ASSOC = "mantle.work.effort.WorkEffortAssoc",
     ASSIGN = "mantle.work.effort.WorkEffortAssetAssign",
     CONTENT = "mantle.work.effort.WorkEffortContent",
     SKILL_STANDARD = "mantle.work.effort.WorkEffortSkillStandard",
@@ -123,18 +123,12 @@ function methodOf(op) {
     const template = routingOp?.methodSourceWorkEffortId ? one(WORK, {workEffortId: routingOp.methodSourceWorkEffortId}) : null
     return {routingOp, template, ids: [routingOp?.workEffortId, template?.workEffortId].filter(Boolean)}
 }
-// The operation's named predecessors (its routing operation's WeatRoutingComp predecessorWorkEffortIds as of the run's
-// method date), as the run's operations.
+// The operation's named predecessors as of the method date, resolved to this run's operations.
 function predecessorsOf(run, op, operations = operationsOfRun(run.workEffortId)) {
     if (!op.routingOperationWorkEffortId) return []
     const methodDate = run.productionMethodDate || ec.user.nowTimestamp
-    const comp = rows(ASSOC, {
-        toWorkEffortId: op.routingOperationWorkEffortId,
-        workEffortAssocTypeEnumId: "WeatRoutingComp"
-    }).find(row => lib.active(row, methodDate))
-    const ids = String(comp?.predecessorWorkEffortIds || "")
-        .split(/[\s,]+/)
-        .filter(Boolean)
+    const routingOp = one(WORK, {workEffortId: op.routingOperationWorkEffortId})
+    const ids = standards.forOperation(routingOp, methodDate)?.predecessorIds || []
     return operations.filter(other => ids.includes(other.routingOperationWorkEffortId))
 }
 // The operation that receives the run's output: the output line's operation, else the last one.

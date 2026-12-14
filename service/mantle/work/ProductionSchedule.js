@@ -22,6 +22,7 @@
 // center's next free time after the block, after its moved predecessors, within its slots. With moveOperations the moves are
 // applied, each its own schedule#ProductionOperation (one that fails is named and the others go on); posted labor and machine
 // facts are never changed.
+const standards = ec.resource.script("component://mr-mantle/service/mantle/work/RoutingStandards.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
@@ -33,7 +34,6 @@ const productionPolicy = () => ec.resource.script("component://mr-mantle/service
 
 const WORK = "mantle.work.effort.WorkEffort",
     CHANGE = "mantle.work.production.ProductionScheduleChange",
-    ASSOC = "mantle.work.effort.WorkEffortAssoc",
     PARTY = "mantle.work.effort.WorkEffortParty",
     ASSIGN = "mantle.work.effort.WorkEffortAssetAssign",
     ASSET = "mantle.product.asset.Asset",
@@ -98,37 +98,24 @@ const siblingsOf = run =>
             .condition("statusId", "not-equals", "WeCancelled")
             .list()
     )
-// The WeatRoutingComp row of an operation's routing operation as of the run's method date.
+// A call may schedule multiple runs of the same routing at different method dates.
 function compOf(ctx, operation, run) {
-    const key = "comp|" + operation.routingOperationWorkEffortId
-    if (ctx.runs.has(key)) return ctx.runs.get(key)
-    const routingOperation = one(WORK, {workEffortId: operation.routingOperationWorkEffortId || "_NA_"})
+    const id = operation.routingOperationWorkEffortId
+    if (!id) return {routingOperation: null, comp: null}
+    const routingOperation = time.runOf(ctx, id)
     const date = run.productionMethodDate || run.productionReleaseDate
-    const comp = routingOperation
-        ? rows(ASSOC, {
-              workEffortId: routingOperation.parentWorkEffortId,
-              toWorkEffortId: routingOperation.workEffortId,
-              workEffortAssocTypeEnumId: "WeatRoutingComp"
-          }).find(row => lib.active(row, date)) || null
-        : null
-    const value = {routingOperation, comp}
-    ctx.runs.set(key, value)
-    return value
+    return {routingOperation, comp: standards.forOperation(routingOperation, date, ctx.standards)}
 }
-const idList = value =>
-    String(value || "")
-        .split(/[\s,]+/)
-        .filter(Boolean)
 // The operation's predecessors and successors among its run's operations (the routing's predecessor ids).
 function neighborsOf(ctx, operation, run) {
     const siblings = siblingsOf(run)
     const byRouting = new Map(siblings.map(row => [row.routingOperationWorkEffortId, row]))
-    const own = idList(compOf(ctx, operation, run).comp?.predecessorWorkEffortIds)
+    const own = compOf(ctx, operation, run).comp?.predecessorIds || []
     const predecessors = own.map(id => byRouting.get(id)).filter(Boolean)
     const successors = siblings.filter(
         row =>
             row.workEffortId !== operation.workEffortId &&
-            idList(compOf(ctx, row, run).comp?.predecessorWorkEffortIds).includes(operation.routingOperationWorkEffortId)
+            compOf(ctx, row, run).comp?.predecessorIds.includes(operation.routingOperationWorkEffortId)
     )
     return {predecessors, successors}
 }

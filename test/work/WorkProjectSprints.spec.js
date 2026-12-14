@@ -116,9 +116,8 @@ feature("start#Sprint begins a planned sprint with its items; another start is r
         const other = errorOf(`${PROJECT}.start#Sprint`, { workEffortId: "PSP-SP-2" })
         // a sprint not started has no actuals: its committed size is what is in it
         const planned = call(`${REPORT}.get#SprintBurndown`, { workEffortId: "PSP-SP-2" })
-        // no scope-change rows for a sprint not yet started
-        const audits = ec.entity.find("moqui.entity.EntityAuditLog").condition("changedEntityName", "mantle.work.effort.WorkEffortAssoc")
-                .condition("pkPrimaryValue", "PSP-SP-1").count()
+        // Planned memberships already have identities and audits, but are outside the scope changes.
+        const audits = call(`${REPORT}.get#SprintBurndown`, {workEffortId: "PSP-SP-1"}).scopeChangeList.length
         return { moved, started, sprint: we("PSP-SP-1"), other, planned, audits }
     },
     then({ moved, started, sprint, other, planned, audits }) {
@@ -230,5 +229,57 @@ feature("a project that allows several sprints starts two at once; open items go
         toBacklog.carriedToSprintId == null
         toBacklog.carriedIds == ["PSP-2"]
         two == []
+    },
+})
+
+feature("remove and return at the same instant retain both periods and identify each actor", {
+    when() {
+        ec.user.setEffectiveTime(at(28, 12))
+        const sprint = call(`${PROJECT}.create#Sprint`, {rootWorkEffortId: "PSP"}).workEffortId
+        call(`${PROJECT}.start#Sprint`, {workEffortId: sprint})
+        const change = (id) => call(`${TASK}.set#TaskSprint`, {workEffortId: "PSP-6", sprintWorkEffortId: id})
+        ec.user.setEffectiveTime(at(28, 13) + 137)
+        change(sprint)
+        login("joe.developer")
+        ec.user.setEffectiveTime(at(28, 13) + 137)
+        const second = ec.user.userId
+        change(null)
+        change(sprint)
+        const changes = call(`${REPORT}.get#SprintBurndown`, {workEffortId: sprint}).scopeChangeList
+        const logs = changes.map(row => ec.entity.find("moqui.entity.EntityAuditLog").condition("changeId", row.changeId).one())
+        return {changes, logs, second}
+    },
+    then({changes, logs, second}) {
+        changes.length == 3
+        new Set(changes.map(row => row.workEffortAssocId)).size == 2
+        new Set(changes.map(row => row.changeId)).size == 3
+        changes.filter(row => row.change == "removed")[0].userId == second
+        changes.find(row => row.userId == "EX_JOHN_DOE").change == "added"
+        changes.filter(row => row.userId == second).length == 2
+        logs.every((log, i) => log.pkPrimaryValue == changes[i].workEffortAssocId)
+        logs.every(log => JSON.parse(log.businessIdentityJson).fields.toWorkEffortId == "PSP-6")
+    },
+})
+
+feature("planned scope counts a bounded current period and excludes a scheduled return", {
+    allowMessageErrors: true,
+    when() {
+        const sprint = call(`${PROJECT}.create#Sprint`, {rootWorkEffortId: "PSP"}).workEffortId
+        const link = {workEffortId: sprint, toWorkEffortId: "PSP-2", workEffortAssocTypeEnumId: "WeatSprint"}
+        const create = "create#mantle.work.effort.WorkEffortAssoc"
+        ec.user.setEffectiveTime(at(29, 12))
+        const first = call(create, {...link, fromDate: at(29, 11), thruDate: at(29, 13)})
+        call(create, {...link, fromDate: at(29, 14)})
+        const overlap = errorOf(create, {...link, workEffortId: "PSP-SP-4", fromDate: at(29, 13)})
+        const planned = call(`${REPORT}.get#SprintBurndown`, {workEffortId: sprint})
+        return {planned, first, overlap}
+    },
+    then({planned, first, overlap}) {
+        overlap.includes("overlaps")
+        planned.committed == 5
+        planned.itemCount == 1
+        planned.itemList.length == 1
+        planned.itemList[0].outcome == "open"
+        planned.itemList[0].workEffortAssocId == first.workEffortAssocId
     },
 })

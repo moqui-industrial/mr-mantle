@@ -21,6 +21,7 @@
 //   over add#/remove#WorkEffortParty), each with an operation key and the expected revision.
 // - get#ProductionOperations: the run's operations with their readiness and its reason; get#ProductionPickList: the stock to
 //   pick for each material line.
+const standards = ec.resource.script("component://mr-mantle/service/mantle/work/RoutingStandards.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
@@ -33,7 +34,6 @@ const WORK = "mantle.work.effort.WorkEffort",
     TIME = "mantle.work.time.TimeEntry",
     PARTY = "mantle.work.effort.WorkEffortParty",
     ASSIGN = "mantle.work.effort.WorkEffortAssetAssign",
-    ASSOC = "mantle.work.effort.WorkEffortAssoc",
     ASSET = "mantle.product.asset.Asset",
     PRODUCT = "mantle.product.Product",
     FACILITY = "mantle.facility.Facility",
@@ -1320,23 +1320,17 @@ function resources(p) {
 }
 
 // ===== get#ProductionOperations =====
-const idList = value =>
-    String(value || "")
-        .split(/[\s,]+/)
-        .filter(Boolean)
 function operations(p) {
     requireAny(["PRODUCTION_VIEW", "PRODUCTION_OPERATE"])
     const run = production().runOf(posting.scope(), p.workEffortId)
     const lines = production().linesOf(run.workEffortId)
     const methodDate = run.productionMethodDate || ec.user.nowTimestamp
-    // the routing operations' sequence, predecessors and work center as of the method date (WeatRoutingComp rows)
+    // the routing operations' sequence, predecessors and work center as of the method date
     const routingIds = production().routingsOf(run, lines)
     const comps = new Map()
     for (const routingId of routingIds)
-        for (const assoc of rows(ASSOC, {workEffortId: routingId, workEffortAssocTypeEnumId: "WeatRoutingComp"}).filter(row =>
-            lib.active(row, methodDate)
-        ))
-            comps.set(assoc.toWorkEffortId, assoc)
+        for (const standard of standards.forRouting(routingId, methodDate))
+            comps.set(standard.routingOperationWorkEffortId, standard)
     const centerNames = new Map()
     const centerName = facilityId => {
         if (!facilityId) return ""
@@ -1348,14 +1342,14 @@ function operations(p) {
     const base = draft
         ? Array.from(comps.values())
               .sort((a, b) => Number(a.sequenceNum || 0) - Number(b.sequenceNum || 0))
-              .map(assoc => {
-                  const op = one(WORK, {workEffortId: assoc.toWorkEffortId})
+              .map(standard => {
+                  const op = one(WORK, {workEffortId: standard.routingOperationWorkEffortId})
                   return {
                       workEffortId: null,
-                      routingOperationWorkEffortId: assoc.toWorkEffortId,
-                      workEffortName: op?.workEffortName || assoc.toWorkEffortId,
-                      sequenceNum: assoc.sequenceNum == null ? null : Number(assoc.sequenceNum),
-                      workCenterFacilityId: assoc.workCenterFacilityId || op?.methodWorkCenterId || null,
+                      routingOperationWorkEffortId: standard.routingOperationWorkEffortId,
+                      workEffortName: op?.workEffortName || standard.routingOperationWorkEffortId,
+                      sequenceNum: standard.sequenceNum == null ? null : Number(standard.sequenceNum),
+                      workCenterFacilityId: standard.workCenterFacilityId || op?.methodWorkCenterId || null,
                       statusId: null
                   }
               })
@@ -1376,7 +1370,7 @@ function operations(p) {
     const gateBlocks = draft ? {} : productionQuality().operationBlocks(run)
     const shortLines = lines.filter(line => dec(line.stagedShortQuantity).compare(0) > 0)
     const operationRows = base.map(row => {
-        const predecessorIds = idList(comps.get(row.routingOperationWorkEffortId)?.predecessorWorkEffortIds)
+        const predecessorIds = comps.get(row.routingOperationWorkEffortId)?.predecessorIds || []
         const predecessors = predecessorIds.map(id => byRouting.get(id)).filter(Boolean)
         // Ready means what Start allows (ProductionShopFloor.js startChecks): the operations before it started, not completed (an
         // operation may overlap the one before it; its completion waits for it)

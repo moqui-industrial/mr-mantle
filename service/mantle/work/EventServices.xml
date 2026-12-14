@@ -42,7 +42,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             A recurring event is expanded by get#EventInstances: an RFC 5545 rule (WorkEffortRecurrence) through the
             framework's ICalendar tool, without which only the series' own first instance shows; an instance changed on its
-            own (WorkEffortAssoc WeatRecurrenceInstance) replaces the generated one; the older recurStartCron with
+            own (WorkEffortRecurrenceInstance) replaces the generated one; the older recurStartCron with
             recurLimit (the number of instances) and recurEndDate.
 
             An event: id (the work effort, a recurring event's for each instance), title (titleGString, Busy for free/busy),
@@ -445,8 +445,8 @@ along with this software (see the LICENSE.md file). If not, see
               millis; it returns the instance starts (epoch millis, ascending, dtstart among them as RFC 5545 counts it)
               from rangeStart to rangeEnd, the rule's COUNT and UNTIL applied, the EXDATEs left out and the RDATEs added.
               Without the tool only the series' first instance is returned (logged once).
-            - An instance changed on its own is a WorkEffort linked from the series by WorkEffortAssoc
-              WeatRecurrenceInstance whose fromDate is the start of the instance it replaces: the generated instance gives
+            - An instance changed on its own is a WorkEffort linked from the series by WorkEffortRecurrenceInstance
+              whose recurrenceDate is the start of the instance it replaces: the generated instance gives
               way to it, and it is returned with its own dates (a cancelled one, WeCancelled, removes the instance).
             - The older recurStartCron: the cron's fire times after the start's day, at most recurLimit of them and none
               after recurEndDate, each as long as the first instance.
@@ -534,12 +534,12 @@ along with this software (see the LICENSE.md file). If not, see
                     .condition(cf.makeCondition('workEffortId', 'in', ids)).list()).map((row) => [row.workEffortId, row]))
             const seriesIds = ids.filter((id) => recurrences.get(id)?.rrule)
             // the instances changed on their own: of the series asked for, and those asked for themselves
-            const links = Array.from(ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('workEffortAssocTypeEnumId', 'WeatRecurrenceInstance')
-                    .condition(cf.makeCondition(seriesIds.length ? [cf.makeCondition('workEffortId', 'in', seriesIds),
-                        cf.makeCondition('toWorkEffortId', 'in', ids)] : [cf.makeCondition('toWorkEffortId', 'in', ids)], 'or')).list())
+            const links = Array.from(ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance')
+                    .condition(cf.makeCondition(seriesIds.length ? [cf.makeCondition('seriesWorkEffortId', 'in', seriesIds),
+                        cf.makeCondition('workEffortId', 'in', ids)] : [cf.makeCondition('workEffortId', 'in', ids)], 'or')).list())
             const overrides = new Map()
-            for (const link of links) if (!overrides.has(link.toWorkEffortId)) overrides.set(link.toWorkEffortId,
-                    {seriesId: link.workEffortId, recurrenceStart: toMillis(link.fromDate)})
+            for (const link of links) if (!overrides.has(link.workEffortId)) overrides.set(link.workEffortId,
+                    {seriesId: link.seriesWorkEffortId, recurrenceStart: toMillis(link.recurrenceDate)})
             const replacedBySeries = new Map()
             for (const [, override] of overrides) {
                 if (!replacedBySeries.has(override.seriesId)) replacedBySeries.set(override.seriesId, new Set())
@@ -864,10 +864,10 @@ along with this software (see the LICENSE.md file). If not, see
                 return new Date(Date.UTC(y, m - 1, d + days)).toISOString().substring(0, 10)
             }
             const splitValues = (text) => text ? String(text).split(/[,\s]+/).filter((part) => part) : []
-            const links = Array.from(ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('workEffortAssocTypeEnumId', 'WeatRecurrenceInstance')
-                    .condition(cf.makeCondition([cf.makeCondition('workEffortId', 'in', ids), cf.makeCondition('toWorkEffortId', 'in', ids)], 'or')).list())
-            const recurrenceIdOf = new Map(links.map((link) => [link.toWorkEffortId, {seriesId: link.workEffortId, at: toMillis(link.fromDate)}]))
-            const allIds = Array.from(new Set(ids.concat(links.map((link) => link.toWorkEffortId))))
+            const links = Array.from(ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance')
+                    .condition(cf.makeCondition([cf.makeCondition('seriesWorkEffortId', 'in', ids), cf.makeCondition('workEffortId', 'in', ids)], 'or')).list())
+            const recurrenceIdOf = new Map(links.map((link) => [link.workEffortId, {seriesId: link.seriesWorkEffortId, at: toMillis(link.recurrenceDate)}]))
+            const allIds = Array.from(new Set(ids.concat(links.map((link) => link.workEffortId))))
             const rows = Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition(cf.makeCondition('workEffortId', 'in', allIds)).list())
             const byId = new Map(rows.map((row) => [row.workEffortId, row]))
             const recurrences = new Map(Array.from(ec.entity.find('mantle.work.effort.WorkEffortRecurrence')
@@ -988,8 +988,8 @@ along with this software (see the LICENSE.md file). If not, see
             day); allDay Y or N changes the kind. A recurring event (WorkEffortRecurrence) changes by scope, for the
             instance that starts at instanceStart (its start as the rule gives it, yyyy-MM-dd HH:mm or a day; the series'
             first without it):
-            - this: that instance alone, as an instance WorkEffort linked from the series (WorkEffortAssoc
-              WeatRecurrenceInstance, fromDate the rule's start) with the series' people, calendars, rooms and equipment; an
+            - this: that instance alone, as an instance WorkEffort linked from the series (WorkEffortRecurrenceInstance
+              with recurrenceDate set to the rule's start) with the series' people, calendars, rooms and equipment; an
               instance already changed (its own workEffortId, or the series' with its instanceStart) is changed;
             - following: the series ends before the instance (UNTIL, its COUNT counted down into the new series) and a new
               series with the same rule, people, calendars, rooms, equipment and reminders starts at the new time, taking
@@ -1065,9 +1065,8 @@ along with this software (see the LICENSE.md file). If not, see
             const userDay = (millis) => ec.l10n.format(String(millis), 'yyyy-MM-dd')
 
             const row = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
-            const link = ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('toWorkEffortId', workEffortId)
-                    .condition('workEffortAssocTypeEnumId', 'WeatRecurrenceInstance').list()[0] ?? null
-            const series = link ? ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', link.workEffortId).one() : row
+            const link = ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance').condition('workEffortId', workEffortId).one()
+            const series = link ? ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', link.seriesWorkEffortId).one() : row
             if (series == null) { ec.message.addError(`Event ${workEffortId} not found`); return }
             const recurrence = ec.entity.find('mantle.work.effort.WorkEffortRecurrence').condition('workEffortId', series.workEffortId).one()
             const isRecurring = !!(recurrence?.rrule) || !!link
@@ -1109,7 +1108,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
             // the instance's start as the rule gives it; without instanceStart the series' first (the series itself)
             const instanceMillis = () => {
-                if (link) return toMillis(link.fromDate)
+                if (link) return toMillis(link.recurrenceDate)
                 const instanceWall = wall(instanceStart)
                 if (!instanceWall) {
                     if (seriesStartMs == null) throw new Error(L('Which instance of the recurring event: instanceStart is missing'))
@@ -1178,15 +1177,10 @@ along with this software (see the LICENSE.md file). If not, see
                     if (base[field] != null) copy[field] = base[field]
                 return call('create#mantle.work.effort.WorkEffort', Object.assign(copy, fields))?.workEffortId
             }
-            const relink = (overrideId, fromSeriesId, toSeriesId, newKeyMs) => {
-                const old = ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('workEffortId', fromSeriesId).condition('toWorkEffortId', overrideId)
-                        .condition('workEffortAssocTypeEnumId', 'WeatRecurrenceInstance').list()
-                for (const assoc of old) assoc.delete()
-                call('create#mantle.work.effort.WorkEffortAssoc', {workEffortId: toSeriesId, toWorkEffortId: overrideId,
-                    workEffortAssocTypeEnumId: 'WeatRecurrenceInstance', fromDate: new Date(newKeyMs)})
-            }
-            const overridesOf = (seriesId) => Array.from(ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('workEffortId', seriesId)
-                    .condition('workEffortAssocTypeEnumId', 'WeatRecurrenceInstance').list())
+            const relink = (overrideId, toSeriesId, newKeyMs) =>
+                call('update#mantle.work.effort.WorkEffortRecurrenceInstance', {workEffortId: overrideId,
+                    seriesWorkEffortId: toSeriesId, recurrenceDate: new Date(newKeyMs)})
+            const overridesOf = (seriesId) => Array.from(ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance').condition('seriesWorkEffortId', seriesId).list())
 
             let splitSeriesId = null
             try {
@@ -1196,9 +1190,9 @@ along with this software (see the LICENSE.md file). If not, see
                 } else if (scope === 'this') {
                     // the instance already changed: by its own id, or the series' with the instance's start
                     const keyMs = instanceMillis()
-                    const changed = link ? null : overridesOf(series.workEffortId).find((assoc) => toMillis(assoc.fromDate) === keyMs)
+                    const changed = link ? null : overridesOf(series.workEffortId).find((assoc) => toMillis(assoc.recurrenceDate) === keyMs)
                     if (link || changed) {
-                        const target = link ? row : ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', changed.toWorkEffortId).one()
+                        const target = link ? row : ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', changed.workEffortId).one()
                         apply(target, fieldsFor(target))
                         targetWorkEffortId = target.workEffortId
                     } else {
@@ -1215,8 +1209,8 @@ along with this software (see the LICENSE.md file). If not, see
                         }
                         const base = Object.assign(series.getMap(), instanceFields)
                         const overrideId = newWorkEffort(series.getMap(), Object.assign(instanceFields, fieldsFor(base)))
-                        call('create#mantle.work.effort.WorkEffortAssoc', {workEffortId: series.workEffortId, toWorkEffortId: overrideId,
-                            workEffortAssocTypeEnumId: 'WeatRecurrenceInstance', fromDate: new Date(keyMs)})
+                        call('create#mantle.work.effort.WorkEffortRecurrenceInstance', {workEffortId: overrideId,
+                            seriesWorkEffortId: series.workEffortId, recurrenceDate: new Date(keyMs)})
                         copyRows(series.workEffortId, overrideId, false)
                         targetWorkEffortId = overrideId
                     }
@@ -1256,8 +1250,13 @@ along with this software (see the LICENSE.md file). If not, see
                         apply(series, seriesFields)
                         if (dayDelta && recurrence) { recurrence.set('rrule', ruleText(shiftRule(parts, dayDelta))); recurrence.update() }
                         // the instances changed on their own stay with their instance: keyed again by the move
-                        if (deltaMs) for (const assoc of overridesOf(series.workEffortId))
-                            relink(assoc.toWorkEffortId, series.workEffortId, series.workEffortId, toMillis(assoc.fromDate) + deltaMs)
+                        if (deltaMs) {
+                            // Free the destination first when shifting by a whole recurrence interval.
+                            const moved = overridesOf(series.workEffortId).sort((a, b) => toMillis(a.recurrenceDate) - toMillis(b.recurrenceDate))
+                            if (deltaMs > 0) moved.reverse()
+                            for (const instance of moved)
+                                relink(instance.workEffortId, series.workEffortId, toMillis(instance.recurrenceDate) + deltaMs)
+                        }
                         targetWorkEffortId = series.workEffortId
                     } else {
                         // this and following: the series ends before the instance, a new one starts with it
@@ -1267,7 +1266,7 @@ along with this software (see the LICENSE.md file). If not, see
                             const before = call('mantle.work.EventServices.get#EventInstances', {workEffortList: [series.getMap()],
                                 rangeStart: new Date(seriesStartMs), rangeEnd: new Date(keyMs - 1)})?.instanceList || []
                             const generated = Array.from(before).filter((instance) => instance.workEffortId === series.workEffortId && toMillis(instance.start) < keyMs).length
-                            const changedBefore = overridesOf(series.workEffortId).filter((assoc) => toMillis(assoc.fromDate) < keyMs).length
+                            const changedBefore = overridesOf(series.workEffortId).filter((assoc) => toMillis(assoc.recurrenceDate) < keyMs).length
                             countLeft = Math.max(1, Number(countPart[1]) - generated - changedBefore)
                         }
                         const untilValue = seriesAllDay ? addDays(userDay(keyMs), -1).replace(/-/g, '')
@@ -1287,8 +1286,8 @@ along with this software (see the LICENSE.md file). If not, see
                         copyRows(series.workEffortId, nextId, true)
                         // the instances changed after it go with the new series
                         for (const assoc of overridesOf(series.workEffortId)) {
-                            const oldKey = toMillis(assoc.fromDate)
-                            if (oldKey >= keyMs) relink(assoc.toWorkEffortId, series.workEffortId, nextId, oldKey + deltaMs)
+                            const oldKey = toMillis(assoc.recurrenceDate)
+                            if (oldKey >= keyMs) relink(assoc.workEffortId, nextId, oldKey + deltaMs)
                         }
                         splitSeriesId = series.workEffortId
                         targetWorkEffortId = nextId
@@ -1377,24 +1376,22 @@ along with this software (see the LICENSE.md file). If not, see
                 return Number.isNaN(parsed) ? null : parsed
             }
             const row = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
-            const link = ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('toWorkEffortId', workEffortId)
-                    .condition('workEffortAssocTypeEnumId', 'WeatRecurrenceInstance').list()[0] ?? null
-            const seriesId = link ? link.workEffortId : workEffortId
+            const link = ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance').condition('workEffortId', workEffortId).one()
+            const seriesId = link ? link.seriesWorkEffortId : workEffortId
             const series = link ? ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', seriesId).one() : row
             const recurrence = ec.entity.find('mantle.work.effort.WorkEffortRecurrence').condition('workEffortId', seriesId).one()
             const cancel = (target) => {
                 if (target.statusId !== 'WeCancelled') { target.set('statusId', 'WeCancelled'); target.update() }
                 if (!cancelledWorkEffortIds.includes(target.workEffortId)) cancelledWorkEffortIds.push(target.workEffortId)
             }
-            const overrides = () => Array.from(ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('workEffortId', seriesId)
-                    .condition('workEffortAssocTypeEnumId', 'WeatRecurrenceInstance').list())
+            const overrides = () => Array.from(ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance').condition('seriesWorkEffortId', seriesId).list())
             const workEffortOf = (id) => ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', id).one()
             const seriesAllDay = toMillis(series.actualStartDate || series.estimatedStartDate) == null && series.allDayStart != null
             const seriesStartMs = seriesAllDay ? toMillis(ec.l10n.parseTimestamp(String(series.allDayStart).substring(0, 10) + ' 00:00:00.000', pattern))
                     : toMillis(series.actualStartDate || series.estimatedStartDate)
             // the instance's start as the rule gives it, and its day
             const instanceKey = () => {
-                if (link) return {keyMs: toMillis(link.fromDate), day: ec.l10n.format(String(toMillis(link.fromDate)), 'yyyy-MM-dd')}
+                if (link) return {keyMs: toMillis(link.recurrenceDate), day: ec.l10n.format(String(toMillis(link.recurrenceDate)), 'yyyy-MM-dd')}
                 const match = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(String(instanceStart || ''))
                 if (!match) return null
                 return {keyMs: toMillis(ec.l10n.parseTimestamp(match[1] + ' ' + (match[2] ? match[2] + ':' + match[3] : '00:00') + ':00.000', pattern)), day: match[1]}
@@ -1409,8 +1406,8 @@ along with this software (see the LICENSE.md file). If not, see
                 if (!key) { ec.message.addError(L('Which instance of the recurring event: instanceStart is missing')); return }
                 seriesWorkEffortId = seriesId
                 // the instance changed on its own, if it is one, is cancelled; the series leaves the instance out (EXDATE)
-                const changed = link ? link : overrides().find((assoc) => toMillis(assoc.fromDate) === key.keyMs)
-                if (changed) { const target = workEffortOf(changed.toWorkEffortId); if (target) cancel(target) }
+                const changed = link ? link : overrides().find((assoc) => toMillis(assoc.recurrenceDate) === key.keyMs)
+                if (changed) { const target = workEffortOf(changed.workEffortId); if (target) cancel(target) }
                 if (recurrence) {
                     exdate = seriesAllDay ? key.day.replace(/-/g, '') : new Date(key.keyMs).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
                     const values = String(recurrence.exdates || '').split(/[,\s]+/).filter((value) => value)
@@ -1425,15 +1422,15 @@ along with this software (see the LICENSE.md file). If not, see
                 seriesWorkEffortId = seriesId
                 if (key.keyMs <= seriesStartMs) {
                     cancel(series)
-                    for (const assoc of overrides()) { const target = workEffortOf(assoc.toWorkEffortId); if (target) cancel(target) }
+                    for (const assoc of overrides()) { const target = workEffortOf(assoc.workEffortId); if (target) cancel(target) }
                 } else {
                     const parts = String(recurrence.rrule).replace(/^RRULE:/i, '').split(';').filter((piece) => piece && !/^(COUNT|UNTIL)=/i.test(piece))
                     const until = seriesAllDay ? ec.l10n.format(String(key.keyMs - 43200000), 'yyyyMMdd') : new Date(key.keyMs - 1000).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
                     recurrence.set('rrule', parts.concat(['UNTIL=' + until]).join(';'))
                     recurrence.update()
                     for (const assoc of overrides()) {
-                        if (toMillis(assoc.fromDate) < key.keyMs) continue
-                        const target = workEffortOf(assoc.toWorkEffortId)
+                        if (toMillis(assoc.recurrenceDate) < key.keyMs) continue
+                        const target = workEffortOf(assoc.workEffortId)
                         if (target) cancel(target)
                     }
                     resendAll = false
@@ -1442,7 +1439,7 @@ along with this software (see the LICENSE.md file). If not, see
             } else {
                 seriesWorkEffortId = seriesId
                 cancel(series)
-                for (const assoc of overrides()) { const target = workEffortOf(assoc.toWorkEffortId); if (target) cancel(target) }
+                for (const assoc of overrides()) { const target = workEffortOf(assoc.workEffortId); if (target) cancel(target) }
                 notifyIds = [seriesId]
             }
             if (ec.message.hasError()) return
@@ -1514,18 +1511,16 @@ along with this software (see the LICENSE.md file). If not, see
             }
             const workEffortOf = (id) => ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', id).one()
             const row = workEffortOf(workEffortId)
-            const link = ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('toWorkEffortId', workEffortId)
-                    .condition('workEffortAssocTypeEnumId', 'WeatRecurrenceInstance').list()[0] ?? null
-            const seriesId = link ? link.workEffortId : workEffortId
+            const link = ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance').condition('workEffortId', workEffortId).one()
+            const seriesId = link ? link.seriesWorkEffortId : workEffortId
             const series = link ? workEffortOf(seriesId) : row
             const recurrence = ec.entity.find('mantle.work.effort.WorkEffortRecurrence').condition('workEffortId', seriesId).one()
-            const overrides = () => Array.from(ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('workEffortId', seriesId)
-                    .condition('workEffortAssocTypeEnumId', 'WeatRecurrenceInstance').list())
+            const overrides = () => Array.from(ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance').condition('seriesWorkEffortId', seriesId).list())
             const seriesAllDay = toMillis(series.actualStartDate || series.estimatedStartDate) == null && series.allDayStart != null
             // the EXDATE value of an instance, as cancel#EventOccurrence writes it
             const exdateOf = (keyMs, day) => seriesAllDay ? day.replace(/-/g, '') : new Date(keyMs).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
             const exdateValues = String(recurrence?.exdates || '').split(/[,\s]+/).filter((value) => value)
-            const keyOf = (assoc) => ({keyMs: toMillis(assoc.fromDate), day: ec.l10n.format(String(toMillis(assoc.fromDate)), 'yyyy-MM-dd')})
+            const keyOf = (assoc) => ({keyMs: toMillis(assoc.recurrenceDate), day: ec.l10n.format(String(toMillis(assoc.recurrenceDate)), 'yyyy-MM-dd')})
             // the status before the cancel, from the audit log
             const restore = (target) => {
                 if (target.statusId !== 'WeCancelled') return
@@ -1550,8 +1545,8 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 if (!key || key.keyMs == null) { ec.message.addError(L('Which instance of the recurring event: instanceStart is missing')); return }
                 seriesWorkEffortId = seriesId
-                const changed = link ? link : overrides().find((assoc) => toMillis(assoc.fromDate) === key.keyMs)
-                const target = changed ? workEffortOf(changed.toWorkEffortId) : null
+                const changed = link ? link : overrides().find((assoc) => toMillis(assoc.recurrenceDate) === key.keyMs)
+                const target = changed ? workEffortOf(changed.workEffortId) : null
                 const value = exdateOf(key.keyMs, key.day)
                 const excluded = !!recurrence && exdateValues.includes(value)
                 if (!excluded && target?.statusId !== 'WeCancelled') { ec.message.addError(L('This event is not cancelled')); return }
@@ -1571,7 +1566,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (isRecurring) for (const assoc of overrides()) {
                     const key = keyOf(assoc)
                     if (exdateValues.includes(exdateOf(key.keyMs, key.day))) continue
-                    const target = workEffortOf(assoc.toWorkEffortId)
+                    const target = workEffortOf(assoc.workEffortId)
                     if (target) restore(target)
                 }
                 notifyIds = [seriesId]
@@ -2414,9 +2409,8 @@ along with this software (see the LICENSE.md file). If not, see
             if (startMs == null) return
             const endMs = toMillis(span?.endDate) ?? startMs + 3600000
             // the series the event is of, or is: its other instances are the same meeting
-            const link = ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('toWorkEffortId', workEffortId)
-                    .condition('workEffortAssocTypeEnumId', 'WeatRecurrenceInstance').list()[0] ?? null
-            const own = new Set([workEffortId, link?.workEffortId].filter((id) => id))
+            const link = ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance').condition('workEffortId', workEffortId).one()
+            const own = new Set([workEffortId, link?.seriesWorkEffortId].filter((id) => id))
             const dayText = (millis) => ec.l10n.format(String(millis), 'yyyy-MM-dd')
             const userPartyId = ec.user.userAccount?.partyId || null
             const changes = []

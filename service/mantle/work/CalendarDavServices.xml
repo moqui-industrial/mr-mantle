@@ -56,17 +56,17 @@ along with this software (see the LICENSE.md file). If not, see
             objectList = []
             if (!rows.length) { ctag = hash(`${calendarId}|empty`); return }
             const ids = rows.map((row) => row.workEffortId)
-            const instanceIds = new Set(Array.from(ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('workEffortAssocTypeEnumId', 'WeatRecurrenceInstance')
-                    .condition(cf.makeCondition('toWorkEffortId', 'in', ids)).selectField('toWorkEffortId').list()).map((link) => link.toWorkEffortId))
+            const instanceIds = new Set(Array.from(ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance')
+                    .condition(cf.makeCondition('workEffortId', 'in', ids)).selectField('workEffortId').list()).map((link) => link.workEffortId))
             const series = rows.filter((row) => !instanceIds.has(row.workEffortId))
             const seriesIds = series.map((row) => row.workEffortId)
             const overridesOf = new Map()
             const overrideIds = []
-            if (seriesIds.length) for (const link of Array.from(ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('workEffortAssocTypeEnumId', 'WeatRecurrenceInstance')
-                    .condition(cf.makeCondition('workEffortId', 'in', seriesIds)).list())) {
-                if (!overridesOf.has(link.workEffortId)) overridesOf.set(link.workEffortId, [])
-                overridesOf.get(link.workEffortId).push(link.toWorkEffortId)
-                overrideIds.push(link.toWorkEffortId)
+            if (seriesIds.length) for (const link of Array.from(ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance')
+                    .condition(cf.makeCondition('seriesWorkEffortId', 'in', seriesIds)).orderBy('recurrenceDate').list())) {
+                if (!overridesOf.has(link.seriesWorkEffortId)) overridesOf.set(link.seriesWorkEffortId, [])
+                overridesOf.get(link.seriesWorkEffortId).push(link)
+                overrideIds.push(link.workEffortId)
             }
             const allIds = Array.from(new Set(seriesIds.concat(overrideIds)))
             const stamps = new Map()
@@ -88,7 +88,8 @@ along with this software (see the LICENSE.md file). If not, see
             for (const row of series) {
                 const id = row.workEffortId
                 const parts = [id].concat((stamps.get(id) || []).sort())
-                for (const override of overridesOf.get(id) || []) parts.push(override, ...(stamps.get(override) || []).sort())
+                for (const override of overridesOf.get(id) || [])
+                    parts.push(override.workEffortId, millis(override.recurrenceDate), ...(stamps.get(override.workEffortId) || []).sort())
                 const allDay = row.estimatedStartDate == null && row.allDayStart != null
                 const start = allDay ? Date.parse(String(row.allDayStart).substring(0, 10)) : millis(row.estimatedStartDate)
                 const end = allDay ? Date.parse(String(row.allDayEnd || row.allDayStart).substring(0, 10)) + 86400000 : millis(row.estimatedCompletionDate)
@@ -479,8 +480,7 @@ along with this software (see the LICENSE.md file). If not, see
             const moved = []
             const millis = (value) => value == null || value === '' ? null : (value instanceof Date ? value.getTime() : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value))))
             const seriesRow = Array.from(ec.entity.find('mantle.work.calendar.CalendarWorkEffortDetail').condition('calendarId', collectionId).condition('universalId', uid).list())
-                    .find((row) => ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('toWorkEffortId', row.workEffortId)
-                        .condition('workEffortAssocTypeEnumId', 'WeatRecurrenceInstance').count() === 0) ?? null
+                    .find((row) => ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance').condition('workEffortId', row.workEffortId).count() === 0) ?? null
             // an event of the calendar the user may not change (one it only shows, one its organizer or an application keeps) is
             // refused before anything is checked or stored
             for (const id of Array.from(new Set([existing?.workEffortId, seriesRow?.workEffortId].filter((id) => id)))) {
@@ -494,8 +494,8 @@ along with this software (see the LICENSE.md file). If not, see
             }
             if (seriesRow != null) {
                 // the series and the instances it changed on their own, by their recurrence start (store#CalendarFeedEvents' keys)
-                const overrideOf = new Map(Array.from(ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('workEffortId', seriesRow.workEffortId)
-                        .condition('workEffortAssocTypeEnumId', 'WeatRecurrenceInstance').list()).map((link) => [millis(link.fromDate), link.toWorkEffortId]))
+                const overrideOf = new Map(Array.from(ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance')
+                        .condition('seriesWorkEffortId', seriesRow.workEffortId).list()).map((link) => [millis(link.recurrenceDate), link.workEffortId]))
                 const dayBefore = (text) => {
                     const [y, m, d] = String(text).substring(0, 10).split('-').map(Number)
                     return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().substring(0, 10)
@@ -637,8 +637,8 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.service.sync().name('mantle.work.CalendarServices.remove#CalendarEvent').parameters({calendarId: collectionId, workEffortId: object.workEffortId}).call()
                 return
             }
-            const ids = [object.workEffortId].concat(Array.from(ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('workEffortId', object.workEffortId)
-                    .condition('workEffortAssocTypeEnumId', 'WeatRecurrenceInstance').selectField('toWorkEffortId').list()).map((link) => link.toWorkEffortId))
+            const ids = [object.workEffortId].concat(Array.from(ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance')
+                    .condition('seriesWorkEffortId', object.workEffortId).selectField('workEffortId').list()).map((link) => link.workEffortId))
             for (const row of Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition(cf.makeCondition('workEffortId', 'in', ids)).list())) {
                 if (row.statusId !== 'WeCancelled') { row.set('statusId', 'WeCancelled'); row.update() }
             }

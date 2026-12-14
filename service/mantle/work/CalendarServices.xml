@@ -1022,8 +1022,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>
             Writes parsed iCalendar events (the event maps of the ICalendar tool's parse, see the file comment) into a
             calendar: a WorkEffort (WetEvent) per UID (universalId) with its WorkEffortRecurrence, and an override instance
-            (one with recurrenceId) as its own WorkEffort linked from its series by WorkEffortAssoc WeatRecurrenceInstance
-            (fromDate the recurrenceId). An override with recurrenceRange THISANDFUTURE (RANGE=THISANDFUTURE) splits its
+            (one with recurrenceId) as its own WorkEffort linked from its series by WorkEffortRecurrenceInstance
+            (recurrenceDate holds the recurrenceId). An override with recurrenceRange THISANDFUTURE (RANGE=THISANDFUTURE) splits its
             series, when the series is in the list: the series ends before the instance (UNTIL the second before it, a day
             before for an all-day series, or a COUNT of the instances before it, counted with the ICalendar tool's expand) and
             a new series with the override's fields and start takes the rest of the rule, stored by the UID
@@ -1068,15 +1068,15 @@ along with this software (see the LICENSE.md file). If not, see
             const keptIds = new Set(existing.filter((row) => row.viewOnly === 'Y').map((row) => row.workEffortId))
             if (existingIds.length) for (const id of Object.keys(ec.service.sync().name('mantle.work.EventServices.get#ManagedEvents')
                     .parameters({workEffortIdList: existingIds}).call()?.managedMap || {})) keptIds.add(id)
-            const instanceLinks = existingIds.length ? Array.from(ec.entity.find('mantle.work.effort.WorkEffortAssoc')
-                    .condition('workEffortAssocTypeEnumId', 'WeatRecurrenceInstance').condition(cf.makeCondition('toWorkEffortId', 'in', existingIds)).list()) : []
-            const linkOf = new Map(instanceLinks.map((link) => [link.toWorkEffortId, link]))
+            const instanceLinks = existingIds.length ? Array.from(ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance')
+                    .condition(cf.makeCondition('workEffortId', 'in', existingIds)).list()) : []
+            const linkOf = new Map(instanceLinks.map((link) => [link.workEffortId, link]))
             const seriesByUid = new Map()
             const overrideByKey = new Map()
             for (const row of existing) {
                 if (!row.universalId) continue
                 const link = linkOf.get(row.workEffortId)
-                if (link) overrideByKey.set(`${row.universalId}|${toMillis(link.fromDate)}`, row.workEffortId)
+                if (link) overrideByKey.set(`${link.seriesWorkEffortId}|${toMillis(link.recurrenceDate)}`, row.workEffortId)
                 else seriesByUid.set(row.universalId, row.workEffortId)
             }
             const seenIds = new Set()
@@ -1207,11 +1207,15 @@ along with this software (see the LICENSE.md file). If not, see
                         if (!seriesId) throw new Error(`an instance of ${uid} without its series`)
                         if (keptIds.has(seriesId)) throw new Error(`event ${seriesId} is only shown in this calendar or kept by an application; it is changed by its organizer there`)
                         const recurrenceMillis = toMillis(event.recurrenceId)
-                        const key = `${uid}|${recurrenceMillis}`
+                        if (!Number.isFinite(recurrenceMillis)) throw new Error('an override without a valid recurrence date')
+                        const key = `${seriesId}|${recurrenceMillis}`
                         const known = overrideByKey.get(key)
+                        if (!known && ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance')
+                                .condition({seriesWorkEffortId: seriesId, recurrenceDate: new Date(recurrenceMillis)}).count())
+                            throw new Error('the occurrence is already changed outside this calendar')
                         const id = upsert(known, fields)
-                        if (!known) ec.service.sync().name('create#mantle.work.effort.WorkEffortAssoc').parameters({workEffortId: seriesId,
-                            toWorkEffortId: id, workEffortAssocTypeEnumId: 'WeatRecurrenceInstance', fromDate: new Date(recurrenceMillis)}).call()
+                        if (!known) ec.service.sync().name('create#mantle.work.effort.WorkEffortRecurrenceInstance').parameters({workEffortId: id,
+                            seriesWorkEffortId: seriesId, recurrenceDate: new Date(recurrenceMillis)}).call()
                         overrideByKey.set(key, id)
                         seenIds.add(id)
                     }
@@ -1230,6 +1234,11 @@ along with this software (see the LICENSE.md file). If not, see
                 const link = ec.entity.find('mantle.work.calendar.CalendarWorkEffort').condition('calendarId', calendarId)
                         .condition('workEffortId', row.workEffortId).one()
                 if (link != null) link.delete()
+                // An omitted override leaves the generated occurrence in its place. Free its slot if the
+                // override belongs to this calendar alone, so the feed may supply it again on a later read.
+                const instance = linkOf.get(row.workEffortId)
+                if (instance && !ec.entity.find('mantle.work.calendar.CalendarWorkEffort').condition('workEffortId', row.workEffortId).count())
+                    instance.delete()
                 const event = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', row.workEffortId).one()
                 if (event != null && event.statusId !== 'WeCancelled') { event.set('statusId', 'WeCancelled'); event.update() }
                 removedCount++

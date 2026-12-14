@@ -776,9 +776,18 @@ feature("the operations of a released run show their readiness and predecessors;
         act("po5_planner", workEffortId, "release")
         const released = run("po5_reader", P + "get#ProductionOperations", {workEffortId})
         const picks = run("po5_reader", P + "get#ProductionPickList", {workEffortId})
-        return {planned, released, picks}
+        const second = one("mantle.work.method.RoutingOperationStandard", {
+            routingWorkEffortId: state.routeId,
+            routingOperationWorkEffortId: state.operationIds[1]
+        })
+        const links = rows("mantle.work.method.RoutingOperationPredecessor", {
+            routingOperationStandardId: second.routingOperationStandardId
+        })
+        return {planned, released, picks, links}
     },
-    then({planned, released, picks}) {
+    then({planned, released, picks, links}) {
+        links.length == 1
+        links[0].predecessorWorkEffortId == state.operationIds[0]
         planned.error == ""
         planned.draft == true
         planned.operationRows.length == 2

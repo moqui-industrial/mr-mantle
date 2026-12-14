@@ -428,6 +428,48 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.work.method.MethodReleaseDecision"/>
     </entity>
 
+    <entity entity-name="RoutingOperationStandard" package="mantle.work.method" cache="never">
+        <description>One operation under one routing approval. A later release closes its period and stamps new standards.</description>
+        <field name="routingOperationStandardId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.work.method.RoutingOperationStandard')"/>
+        <field name="routingWorkEffortId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="routingOperationWorkEffortId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="methodReleaseDecisionId" type="id" not-null="true" create-only="true" enable-audit-log="true"/>
+        <field name="fromDate" type="date-time" not-null="true" create-only="true" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
+        <field name="sequenceNum" type="number-integer" not-null="true" create-only="true" enable-audit-log="true"/>
+        <field name="setupTime" type="number-decimal" create-only="true" enable-audit-log="true"/>
+        <field name="runTime" type="number-decimal" create-only="true" enable-audit-log="true"/>
+        <field name="machineSetupTime" type="number-decimal" create-only="true" enable-audit-log="true"/>
+        <field name="machineRunTime" type="number-decimal" create-only="true" enable-audit-log="true"/>
+        <field name="batchQuantity" type="number-decimal" not-null="true" create-only="true" enable-audit-log="true"/>
+        <field name="quantityUomId" type="id" not-null="true" create-only="true" enable-audit-log="true"/>
+        <field name="timeUomId" type="id" not-null="true" create-only="true" enable-audit-log="true"/>
+        <field name="workCenterFacilityId" type="id" create-only="true" enable-audit-log="true"/>
+        <relationship type="one" title="Routing" related="mantle.work.effort.WorkEffort" short-alias="routing">
+            <key-map field-name="routingWorkEffortId"/></relationship>
+        <relationship type="one" title="RoutingOperation" related="mantle.work.effort.WorkEffort" short-alias="operation">
+            <key-map field-name="routingOperationWorkEffortId"/></relationship>
+        <relationship type="one" related="mantle.work.method.MethodReleaseDecision"/>
+        <relationship type="one" title="Quantity" related="moqui.basic.Uom"><key-map field-name="quantityUomId"/></relationship>
+        <relationship type="one" title="Time" related="moqui.basic.Uom"><key-map field-name="timeUomId"/></relationship>
+        <relationship type="one" related="mantle.work.production.WorkCenter"><key-map field-name="workCenterFacilityId"/></relationship>
+        <index name="ROUTING_STD_OP_DATE" unique="true"><index-field name="routingWorkEffortId"/>
+            <index-field name="routingOperationWorkEffortId"/><index-field name="fromDate"/></index>
+        <index name="ROUTING_STD_APPROVAL" unique="true"><index-field name="methodReleaseDecisionId"/>
+            <index-field name="routingOperationWorkEffortId"/></index>
+    </entity>
+
+    <entity entity-name="RoutingOperationPredecessor" package="mantle.work.method" create-only="true">
+        <field name="routingOperationStandardId" type="id" is-pk="true"/>
+        <field name="predecessorWorkEffortId" type="id" is-pk="true"/>
+        <field name="sequenceNum" type="number-integer" not-null="true" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.work.method.RoutingOperationStandard"/>
+        <relationship type="one" title="Predecessor" related="mantle.work.effort.WorkEffort">
+            <key-map field-name="predecessorWorkEffortId"/></relationship>
+        <index name="ROUTING_PREDECESSOR_SEQ" unique="true"><index-field name="routingOperationStandardId"/>
+            <index-field name="sequenceNum"/></index>
+    </entity>
+
     <!-- ========================================================= -->
     <!-- mantle.work.time -->
     <!-- ========================================================= -->

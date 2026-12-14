@@ -2528,8 +2528,9 @@ along with this software (see the LICENSE.md file). If not, see
                 // an event the user sees on the calendar: visible to all users, or in a calendar the user may view (an
                 // instance changed on its own is in its series' calendars)
                 if (workEffort.visibilityEnumId === 'WevAllUsers') return true
-                const calendarOf = ids.concat(Array.from(ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('toWorkEffortId', workEffort.workEffortId)
-                        .condition('workEffortAssocTypeEnumId', 'WeatRecurrenceInstance').disableAuthz().list()).map((assoc) => assoc.workEffortId))
+                const instance = ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance')
+                        .condition('workEffortId', workEffort.workEffortId).disableAuthz().one()
+                const calendarOf = instance ? ids.concat([instance.seriesWorkEffortId]) : ids
                 const calendarIds = Array.from(new Set(Array.from(ec.entity.find('mantle.work.calendar.CalendarWorkEffort')
                         .condition('workEffortId', 'in', calendarOf).disableAuthz().list()).map((row) => row.calendarId)))
                 if (!calendarIds.length) return false

@@ -1,7 +1,9 @@
-// Routing templates are drafts. Approved standards live on dated WeatRoutingComp rows.
+// Routing templates are drafts. Each release stamps its operation standards and predecessor links.
 const policy = () => ec.resource.script("component://mr-mantle/service/mantle/product/MethodPolicy.js")
+const {STANDARD, PREDECESSOR, releases, decisionAt, forRouting} = ec.resource.script(
+    "component://mr-mantle/service/mantle/work/RoutingStandards.js"
+)
 const W = "mantle.work.effort.WorkEffort",
-    A = "mantle.work.effort.WorkEffortAssoc",
     D = "mantle.work.method.MethodReleaseDecision",
     DI = "mantle.work.method.MethodReleaseItem",
     WC = "mantle.work.production.WorkCenter",
@@ -40,9 +42,6 @@ function ops(id) {
         .map(map)
         .sort((a, b) => Number(a.sequenceNum || 0) - Number(b.sequenceNum || 0) || a.workEffortId.localeCompare(b.workEffortId))
 }
-function releases(id) {
-    return rows(D, {methodEntityName: W, methodId: id}).sort((a, b) => ms(b.fromDate) - ms(a.fromDate))
-}
 function revision(r) {
     return policy().fingerprint({
         routing: pick(r, [...names, "workEffortId", "lastUpdatedStamp"]),
@@ -64,14 +63,13 @@ function lock(g, expected, required = false) {
     if (required && !expected) throw new Error("Review the routing and provide its expected revision")
     if (expected && revision(g.routing) !== expected) throw new Error("Routing changed; reload and review")
 }
-function released(id, date) {
-    const g = get(id),
-        decision = releases(id).find(r => ms(r.fromDate) <= ms(date))
+function released(id, date, decision = decisionAt(id, date)) {
+    const g = get(id)
     if (!decision) throw new Error("Routing has no released operations at this date")
     const refs = JSON.parse(decision.auditRefsJson || "{}"),
         operations = []
-    for (const assoc of rows(A, {workEffortId: id, workEffortAssocTypeEnumId: "WeatRoutingComp"}).filter(r => active(r, date))) {
-        const op = one(W, {workEffortId: assoc.toWorkEffortId})
+    for (const standard of forRouting(id, date, decision)) {
+        const op = one(W, {workEffortId: standard.routingOperationWorkEffortId})
         if (!op || op.ownerPartyId !== g.scope.organizationPartyId || op.parentWorkEffortId !== id)
             throw new Error("Released operation is not available")
         const reference = refs.operations?.[op.workEffortId]
@@ -80,7 +78,8 @@ function released(id, date) {
             Object.assign(
                 {workEffortId: op.workEffortId},
                 policy().atAudit(W, op.workEffortId, names, reference.names),
-                pick(map(assoc), [
+                pick(standard, [
+                    "routingOperationStandardId",
                     "sequenceNum",
                     "setupTime",
                     "runTime",
@@ -89,10 +88,10 @@ function released(id, date) {
                     "batchQuantity",
                     "quantityUomId",
                     "timeUomId",
-                    "workCenterFacilityId",
-                    "predecessorWorkEffortIds"
+                    "workCenterFacilityId"
                 ]),
                 {
+                    predecessorWorkEffortIds: standard.predecessorIds.join(","),
                     resources: (reference.resources || []).map(r =>
                         Object.assign(
                             {kind: r.keyField === "assetProductId" ? "Equipment" : "Skill", [r.keyField]: r.key},
@@ -151,8 +150,8 @@ function withoutTimes(row) {
 function detail(p) {
     const g = get(p.workEffortId || p.routingWorkEffortId),
         date = p.asOfDate || ec.user.nowTimestamp,
-        decision = releases(g.routing.workEffortId).find(r => ms(r.fromDate) <= ms(date)),
-        approved = decision ? released(g.routing.workEffortId, date) : null,
+        decision = decisionAt(g.routing.workEffortId, date),
+        approved = decision ? released(g.routing.workEffortId, date, decision) : null,
         times = g.scope.costRead || g.scope.edit,
         shown = row => (times ? row : withoutTimes(row))
     return {
@@ -379,27 +378,6 @@ function release(p) {
     const id = "mrd-" + ec.user.randomString(24),
         refs = {header: policy().capture(W, g.routing.workEffortId, names), operations: {}},
         stamped = []
-    policy().audit(["thruDate", "fromDate", "methodDraft", "methodFromDate", "methodChangeReason"], why)
-    for (const row of rows(A, {workEffortId: g.routing.workEffortId, workEffortAssocTypeEnumId: "WeatRoutingComp"}).filter(
-        r => !r.thruDate
-    )) {
-        call(
-            "update#" + A,
-            Object.assign(pick(map(row), ["workEffortId", "toWorkEffortId", "workEffortAssocTypeEnumId"]), {
-                fromDate: iso(row.fromDate),
-                thruDate: iso(date)
-            })
-        )
-        policy().recordAudit(
-            A,
-            pick(map(row), ["workEffortId", "toWorkEffortId", "workEffortAssocTypeEnumId", "fromDate"]),
-            ["thruDate"],
-            map(row),
-            {thruDate: iso(date)},
-            why
-        )
-        stamped.push({lineId: row.toWorkEffortId, action: "end", previousFromDate: row.fromDate})
-    }
     for (const op of operations) {
         if (op.methodRemoved !== "Y") {
             refs.operations[op.workEffortId] = {names: policy().capture(W, op.workEffortId, names), resources: []}
@@ -416,40 +394,10 @@ function release(p) {
                         auditRefs: refsByField
                     })
                 }
-            call("create#" + A, {
-                workEffortId: g.routing.workEffortId,
-                toWorkEffortId: op.workEffortId,
-                workEffortAssocTypeEnumId: "WeatRoutingComp",
-                fromDate: iso(date),
-                sequenceNum: op.sequenceNum,
-                setupTime: op.estimatedSetupTime || 0,
-                runTime: op.estimatedWorkTime || 0,
-                machineSetupTime: op.methodMachineSetupTime || 0,
-                machineRunTime: op.methodMachineRunTime || 0,
-                batchQuantity: op.methodBatchQuantity,
-                quantityUomId: op.methodQuantityUomId,
-                timeUomId: op.timeUomId,
-                workCenterFacilityId: op.methodWorkCenterId,
-                predecessorWorkEffortIds: op.methodPredecessorIds,
-                methodReleaseDecisionId: id
-            })
-            policy().recordAudit(
-                A,
-                {
-                    workEffortId: g.routing.workEffortId,
-                    toWorkEffortId: op.workEffortId,
-                    workEffortAssocTypeEnumId: "WeatRoutingComp",
-                    fromDate: date
-                },
-                ["fromDate", "sequenceNum"],
-                {},
-                {fromDate: iso(date), sequenceNum: op.sequenceNum},
-                why
-            )
-            stamped.push({lineId: op.workEffortId, action: "start"})
         }
-        call("update#" + W, {workEffortId: op.workEffortId, methodDraft: "N", methodFromDate: iso(date), methodChangeReason: why})
     }
+    policy().audit(["thruDate", "fromDate", "sequenceNum", "methodDraft", "methodFromDate", "methodChangeReason"], why)
+    const previous = forRouting(g.routing.workEffortId, date)
     call("create#" + D, {
         methodReleaseDecisionId: id,
         methodEntityName: W,
@@ -461,10 +409,40 @@ function release(p) {
         inputFingerprint: p.expectedRevision,
         auditRefsJson: JSON.stringify(refs)
     })
+    for (const row of previous) {
+        call("update#" + STANDARD, {routingOperationStandardId: row.routingOperationStandardId, thruDate: iso(date)})
+        stamped.push({lineId: row.routingOperationStandardId, action: "end"})
+    }
+    const links = []
+    for (const op of operations) {
+        if (op.methodRemoved !== "Y") {
+            const {routingOperationStandardId} = call("create#" + STANDARD, {
+                routingWorkEffortId: g.routing.workEffortId,
+                routingOperationWorkEffortId: op.workEffortId,
+                fromDate: iso(date),
+                sequenceNum: op.sequenceNum,
+                setupTime: op.estimatedSetupTime || 0,
+                runTime: op.estimatedWorkTime || 0,
+                machineSetupTime: op.methodMachineSetupTime || 0,
+                machineRunTime: op.methodMachineRunTime || 0,
+                batchQuantity: op.methodBatchQuantity,
+                quantityUomId: op.methodQuantityUomId,
+                timeUomId: op.timeUomId,
+                workCenterFacilityId: op.methodWorkCenterId,
+                methodReleaseDecisionId: id
+            })
+            const predecessors = String(op.methodPredecessorIds || "").split(",").filter(Boolean)
+            for (const [index, predecessorWorkEffortId] of predecessors.entries())
+                links.push({routingOperationStandardId, predecessorWorkEffortId, sequenceNum: index + 1})
+            stamped.push({lineId: routingOperationStandardId, action: "start"})
+        }
+        call("update#" + W, {workEffortId: op.workEffortId, methodDraft: "N", methodFromDate: iso(date), methodChangeReason: why})
+    }
+    for (const link of links) call("create#" + PREDECESSOR, link)
     for (let i = 0; i < stamped.length; i++)
         call(
             "create#" + DI,
-            Object.assign({methodReleaseDecisionId: id, itemSeqId: i + 1, lineEntityName: A, fromDate: iso(date)}, stamped[i])
+            Object.assign({methodReleaseDecisionId: id, itemSeqId: i + 1, lineEntityName: STANDARD, fromDate: iso(date)}, stamped[i])
         )
     call("update#" + W, {workEffortId: g.routing.workEffortId, methodDraft: "N", methodChangeReason: why})
     // the release decides what was asked for: its approvers' RoutingRelease notices are read (MethodReleases.js)

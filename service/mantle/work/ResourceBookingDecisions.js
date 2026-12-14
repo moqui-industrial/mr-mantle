@@ -329,13 +329,8 @@ function decide(p) {
     } else {
         // the availability again, under the lock: blocks, the managed rules and the assigned bookings over the span (a request
         // waiting holds nothing against this one); the series' meetings for a recurring event
-        const link = Array.from(
-            find("mantle.work.effort.WorkEffortAssoc", {
-                toWorkEffortId: workEffortId,
-                workEffortAssocTypeEnumId: "WeatRecurrenceInstance"
-            }).list()
-        )[0]
-        const own = new Set([workEffortId, link?.workEffortId].filter(Boolean))
+        const link = find("mantle.work.effort.WorkEffortRecurrenceInstance", { workEffortId }).one()
+        const own = new Set([workEffortId, link?.seriesWorkEffortId].filter(Boolean))
         const conflicts = policies()
             .bookingsOver(resource, span[0], span[1])
             .filter(other => !own.has(other.workEffortId) && !own.has(other.recurringEventId))
