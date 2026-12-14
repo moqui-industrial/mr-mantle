@@ -1575,7 +1575,9 @@ function planningReport(p) {
         planRuns = Array.from(query.orderBy("-startedDate").limit(50).list())
         if (report.facilityIds) {
             const withFacility = new Set(
-                rowsIn(PLAN_RUN_FACILITY, "facilityId", report.facilityIds).map(row => row.planningRunId)
+                rowsIn(PLAN_RUN_FACILITY, "facilityId", report.facilityIds)
+                    .filter(row => !row.supersededByRunId)
+                    .map(row => row.planningRunId)
             )
             planRuns = planRuns.filter(run => withFacility.has(run.planningRunId))
         }
@@ -1591,7 +1593,7 @@ function planningReport(p) {
     for (const run of planRuns)
         partition(report, "Supply plan " + run.planningRunId, () => {
             const stale = planning.staleOf(run)
-            const facilities = rows(PLAN_RUN_FACILITY, {planningRunId: run.planningRunId}).map(row => row.facilityId)
+            const facilities = planning.setOf(run)
             const names = facilityNames(facilities)
             planRows.push({
                 planningRunId: run.planningRunId,
@@ -1605,6 +1607,7 @@ function planningReport(p) {
                 staleText: stale.stale ? stale.reason : "Current"
             })
             let query = find(SUGGESTION, {planningRunId: run.planningRunId})
+            if (run.isCurrent === "Y") query = query.condition("stateEnumId", "not-equal", "PssSuperseded")
             if (!blank(p.productId)) query = query.condition("productId", p.productId)
             if (!blank(p.methodEnumId)) query = query.condition("methodEnumId", p.methodEnumId)
             if (report.facilityIds) query = query.condition("facilityId", "in", report.facilityIds)

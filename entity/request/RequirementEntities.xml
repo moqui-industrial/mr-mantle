@@ -141,9 +141,10 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="PlanningRun" package="mantle.request.requirement" cache="never">
         <description>One calculation of the supply plan for an organization and a set of facilities (each a warehouse or
             plant, with the lines and other facilities under it): when it was made and as of when, its horizon and time
-            fence, whether held quantity was netted, and its counts. One run per organization and facility set is current
-            (isCurrent Y); a new run supersedes the last, whose unconverted suggestions it ends. A run older than the
-            production policy's freshness limit, or superseded, is stale: its suggestions cannot be converted.</description>
+            fence, whether held quantity was netted, and its counts. A facility is in one current run of the organization
+            (PlanningRunFacility): a later run that plans it takes it over and ends the unconverted suggestions for it. A run
+            is current (isCurrent Y) while it has a facility left. A run older than the production policy's freshness limit,
+            or superseded, is stale: its suggestions cannot be converted.</description>
         <field name="planningRunId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
         <field name="facilitySetKey" type="text-medium"><description>The facility ids of the run, sorted and joined with
@@ -181,12 +182,22 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="PlanningRunFacility" package="mantle.request.requirement" cache="never">
-        <description>A facility of a planning run's set: a warehouse or plant whose stock, demand and supply are netted
-            together with those of the facilities under it (its lines, F16).</description>
+        <description>A facility a planning run planned: one of its set (nodeFacilityId is its own id), a warehouse or plant, or
+            one under it whose stock, demand and supply were netted with it (its lines, F16). The run is the facility's
+            current plan until another takes it over.</description>
         <field name="planningRunId" type="id" is-pk="true"/>
         <field name="facilityId" type="id" is-pk="true"/>
+        <field name="nodeFacilityId" type="id" not-null="true"><description>The facility of the set it is netted at, which the
+            suggestions are for</description></field>
+        <field name="supersededByRunId" type="id"><description>The run that plans the facility now; empty while this one
+            does</description></field>
         <relationship type="one" related="mantle.request.requirement.PlanningRun"/>
         <relationship type="one" related="mantle.facility.Facility"/>
+        <relationship type="one" title="Node" related="mantle.facility.Facility">
+            <key-map field-name="nodeFacilityId" related="facilityId"/></relationship>
+        <relationship type="one" title="SupersededBy" related="mantle.request.requirement.PlanningRun">
+            <key-map field-name="supersededByRunId" related="planningRunId"/></relationship>
+        <index name="PLANRUN_FAC"><index-field name="facilityId"/><index-field name="supersededByRunId"/></index>
     </entity>
 
     <entity entity-name="PlanningSuggestion" package="mantle.request.requirement" cache="never">
@@ -314,10 +325,10 @@ along with this software (see the LICENSE.md file). If not, see
         <description>When an organization's supply is planned for some of its facilities (D20; it replaces Purchasing's
             proposed ReorderSchedule): its facilities (PlanScheduleFacility), how often (every intervalHours) and when next,
             the horizon, whether it is active, and the option to net held quantity whose inspection is due within the lead
-            time (off by default). An organization may have several. No facility is put in two of them, counting those under a
-            facility named; when a move brings one into the reach of two, the active one made first plans it. A schedule that names none, at most one of an organization, plans the rest: the top warehouses
-            and plants that share nothing with another schedule. Written by store#PlanSchedule; the run_ScheduledSupplyPlans
-            job runs the active schedules that are due. It is changed in place, its fields audit-logged.</description>
+            time (off by default). An organization may have several. A facility is the schedule's that names it, else of the
+            one that names its nearest parent, else of the one that names none (the rest; at most one of an organization): no
+            facility is in two, whatever is moved or paused. Written by store#PlanSchedule; the run_ScheduledSupplyPlans job
+            runs the active schedules that are due. It is changed in place, its fields audit-logged.</description>
         <field name="planScheduleId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" not-null="true" create-only="true" enable-audit-log="true"/>
         <field name="intervalHours" type="number-integer" enable-audit-log="true"/>
@@ -342,8 +353,8 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="PlanScheduleFacility" package="mantle.request.requirement" cache="never">
-        <description>A facility a plan schedule names: a warehouse or plant planned together with the facilities under it, as
-            PlanningRunFacility.</description>
+        <description>A facility a plan schedule names, of one schedule of an organization at most: planned together with the
+            facilities under it that no other schedule names.</description>
         <field name="planScheduleId" type="id" is-pk="true"/>
         <field name="facilityId" type="id" is-pk="true" enable-audit-log="true"/>
         <relationship type="one" related="mantle.request.requirement.PlanSchedule"/>

@@ -20,8 +20,11 @@
 // inspection's due date) is a pending-release line, left out of netting unless the organization's plan schedule nets what
 // is due within the lead time (§4). check#ProductUsable is called for each suggestion, so an obsolete product is an
 // exception, never a silent zero. Each suggestion stands on a Requirement of the organization
-// (Requirement.organizationPartyId), in the stock unit (Requirement.quantityUomId); a new run supersedes the last run's unconverted suggestions
-// and reuses their requirements.
+// (Requirement.organizationPartyId), in the stock unit (Requirement.quantityUomId).
+//
+// Each facility is in one current plan (PlanningRunFacility): a new run ends the unconverted suggestions for what it plans,
+// whichever run made them, and reuses their requirements; what an earlier plan keeps of a facility netted with one the run
+// took is netted again there. Which schedule plans a facility is fixed by who names it (schedulesOf), never by which runs.
 //
 // Conversion turns make suggestions into draft runs through mantle.work.ProductionServices.create#ProductionOrder (never a
 // release), each suggestion on its own: the requirement locked, its covered quantity read, the run created with the method
@@ -36,7 +39,7 @@
 // falls below the minimum; a snoozed rule still shows its shortage, and only an automatic conversion skips it
 // (SUGGESTION_SNOOZED). An outside-processing requirement (request#SubcontractService's
 // RqTpProduct requirement of a service, with its RstOperationDemand link to the operation; impl-manufacturing P14) is a
-// PsmOutside suggestion of every run of a set that covers its facility, never netted; a buyer converts it into a line of a
+// PsmOutside suggestion of the run that plans its facility, never netted; a buyer converts it into a line of a
 // draft purchase order of its supplier, with OrderItemWorkEffort to the operation (convertOutside). A buy suggestion's other
 // routes (impl-purchasing P14b, SupplyPlanningRoutes.js): where the buying policy sends plan buys to purchase requests
 // (planBuyToRequest), a purchase request of the organization's facility sent to its approval; for customer-order demand on
@@ -108,76 +111,83 @@ function requireAny(permissions) {
     if (!ec.user.userId) denied("PERMISSION_DENIED", "A signed-in user is required")
     if (!permissions.some(access.has)) denied("PERMISSION_DENIED", permissions.join(" or ") + " is required")
 }
-// The organization's top facilities that are warehouses or plants.
+// The organization's warehouses and plants that are under no other of them.
+const planned = facility => ["FcTpWarehouse", "FcTpPlant"].includes(facility.facilityTypeEnumId)
 function topFacilities(organizationPartyId) {
     return rows(FACILITY, {ownerPartyId: organizationPartyId})
-        .filter(row => ["FcTpWarehouse", "FcTpPlant"].includes(row.facilityTypeEnumId))
-        .filter(row => {
-            const parent = row.parentFacilityId ? one(FACILITY, {facilityId: row.parentFacilityId}) : null
-            return !parent || parent.ownerPartyId !== organizationPartyId
-        })
+        .filter(planned)
+        .filter(facility => !ancestorsOf(facility.facilityId).some(planned))
 }
-// The facilities given with those under them, as a plan nets them together.
-function coveredBy(facilityIds) {
-    return new Set(
-        facilityIds.flatMap(facilityId => {
-            const facility = one(FACILITY, {facilityId})
-            return facility ? facilityTree(facility) : [facilityId]
-        })
-    )
+// The facilities a facility is under, the nearest first, as long as their owner is the same.
+function ancestorsOf(facilityId) {
+    const out = []
+    let facility = one(FACILITY, {facilityId})
+    while (facility?.parentFacilityId && out.length < 20) {
+        const parent = one(FACILITY, {facilityId: facility.parentFacilityId})
+        if (!parent || parent.ownerPartyId !== facility.ownerPartyId || out.some(row => row.facilityId === parent.facilityId)) break
+        out.push(parent)
+        facility = parent
+    }
+    return out
 }
 const inOrder = (a, b) => String(a).localeCompare(String(b))
-// What is left for a schedule that names no facility: the top warehouses and plants with nothing in another schedule.
-function restOf(organizationPartyId, others) {
-    return topFacilities(organizationPartyId)
-        .filter(facility => !facilityTree(facility).some(id => others.some(other => other.covered.has(id))))
-        .map(facility => facility.facilityId)
-        .sort(inOrder)
+// The facilities given as the nodes of a plan: each with those under it that are planned with it, down to one that
+// namedElsewhere(facilityId, the node's) says another schedule names (without). One under another node is part of it.
+function nodesOf(facilityIds, namedElsewhere) {
+    const nodes = facilityIds
+        .map(facilityId => one(FACILITY, {facilityId}))
+        .filter(Boolean)
+        .map(facility => {
+            const without = []
+            const ids = facilityTree(facility, id => {
+                const elsewhere = namedElsewhere(id, facility.facilityId)
+                if (elsewhere) without.push(id)
+                return elsewhere
+            })
+            return {facilityId: facility.facilityId, facilityName: facilityName(facility), facilityIds: ids, without}
+        })
+    return nodes.filter(node => !nodes.some(other => other !== node && other.facilityIds.includes(node.facilityId)))
 }
-// The organization's plan schedules, each with the facilities it names, those it plans (the rest when it names none) and
-// all it covers.
+// The organization's plan schedules with the facilities each names, its set (facilityIds) and its nodes. A facility is the
+// schedule's that names it, else of the one that names its nearest parent, else of the one that names none (the rest); it is
+// named by one at most, so no facility is ever in two, whatever is moved, paused or run first.
 function schedulesOf(organizationPartyId) {
     const schedules = rows(SCHEDULE, {organizationPartyId})
         .sort((a, b) => inOrder(a.planScheduleId, b.planScheduleId))
-        .map(row => {
-            const named = rows(SCHEDULE_FACILITY, {planScheduleId: row.planScheduleId})
+        .map(row => ({
+            row,
+            named: rows(SCHEDULE_FACILITY, {planScheduleId: row.planScheduleId})
                 .map(each => each.facilityId)
                 .sort(inOrder)
-            return {row, named, facilityIds: named, covered: coveredBy(named)}
-        })
-    const open = schedules.find(schedule => !schedule.named.length)
-    if (open) {
-        open.facilityIds = restOf(
-            organizationPartyId,
-            schedules.filter(schedule => schedule !== open)
-        )
-        open.covered = coveredBy(open.facilityIds)
+        }))
+    const own = (schedule, facilityIds) => {
+        schedule.facilityIds = facilityIds
+        schedule.nodes = nodesOf(facilityIds, id => namesOf(schedules, id, schedule))
+        schedule.owned = new Set(schedule.nodes.flatMap(node => node.facilityIds))
     }
+    const naming = schedules.filter(schedule => schedule.named.length)
+    for (const schedule of naming) own(schedule, schedule.named)
+    for (const schedule of schedules.filter(each => !each.named.length))
+        own(schedule, restOf(organizationPartyId, naming))
     return schedules
 }
-// The one schedule that covers every facility given, or null: what a run of them takes its horizon and options from.
-function scheduleFor(schedules, facilityIds) {
-    if (!facilityIds.length) return null
-    return schedules.find(schedule => facilityIds.every(id => schedule.covered.has(id))) || null
+// Whether a schedule other than the one given names a facility.
+const namesOf = (schedules, facilityId, schedule) => schedules.some(each => each !== schedule && each.named.includes(facilityId))
+// The set of a schedule that names no facility: the top warehouses and plants that are not another schedule's.
+const restOf = (organizationPartyId, naming) =>
+    topFacilities(organizationPartyId)
+        .map(facility => facility.facilityId)
+        .filter(facilityId => !naming.some(schedule => schedule.owned.has(facilityId)))
+        .sort(inOrder)
+// The one schedule every facility given is of, or null: what a run of them takes its horizon and options from.
+const scheduleFor = (schedules, facilityIds) =>
+    (facilityIds.length && schedules.find(schedule => facilityIds.every(id => schedule.owned.has(id)))) || null
+// The schedules that have facilities another gave up run now.
+function runNow(schedules, facilityIds) {
+    for (const schedule of schedules)
+        if (facilityIds.some(id => schedule.owned.has(id)))
+            call("update#" + SCHEDULE, {planScheduleId: schedule.row.planScheduleId, nextRunDate: ec.user.nowTimestamp})
 }
-// What a schedule leaves to others, as a map of the facility to the schedule that plans it. Schedules are kept apart when they
-// are saved, but a facility moved under another can bring one into the reach of two: the active one made first plans it, and
-// a later one, or one that is paused, does not.
-function plannedByOthers(schedules, schedule) {
-    const others = new Map()
-    const at = schedules.indexOf(schedule)
-    schedules.forEach((other, index) => {
-        if (other === schedule || other.row.active !== "Y" || (schedule.row.active === "Y" && index > at)) return
-        for (const facilityId of other.covered) if (!others.has(facilityId)) others.set(facilityId, other)
-    })
-    return others
-}
-// The schedules that leave a schedule's facilities to it.
-const yieldingTo = (schedules, schedule) =>
-    schedules.filter(other => other !== schedule && plannedByOthers(schedules, other).size > 0)
-const namesOf = facilityIds => facilityIds.map(facilityId => facilityName(one(FACILITY, {facilityId})) || facilityId).join(", ")
-const scheduleLabel = schedule =>
-    schedule.named.length ? "the plan schedule of " + namesOf(schedule.named) : "the plan schedule of the other facilities"
 // A plan schedule of one of the user's organizations.
 function requireSchedule(planScheduleId) {
     const row = one(SCHEDULE, {planScheduleId})
@@ -231,8 +241,9 @@ function scopeOf(p, mayBeEmpty = false) {
     facilities.sort((a, b) => String(a.facilityId).localeCompare(String(b.facilityId)))
     return {userScope, organizationPartyId, facilities, setKey: facilities.map(row => row.facilityId).join(",")}
 }
-// A facility and those under it of the same owner (its lines), at most a few levels down.
-function facilityTree(facility) {
+// A facility and those under it of the same owner (its lines), at most a few levels down; one left out is left out with what
+// is under it.
+function facilityTree(facility, leaveOut) {
     const ids = [facility.facilityId]
     let level = [facility.facilityId]
     for (let depth = 0; depth < facilityDepth && level.length; depth++) {
@@ -240,7 +251,7 @@ function facilityTree(facility) {
             find(FACILITY, {ownerPartyId: facility.ownerPartyId}).condition("parentFacilityId", "in", level).list()
         )
             .map(row => row.facilityId)
-            .filter(id => !ids.includes(id))
+            .filter(id => !ids.includes(id) && !leaveOut(id))
         ids.push(...children)
         level = children
     }
@@ -737,98 +748,41 @@ function assignLevels(ctx, productIds) {
 }
 
 // ===== run#SupplyPlan =====
+// A run plans the facilities of its schedule, or those given, each with what is under it that is the same schedule's. A
+// facility is in one current plan at a time: the run takes those it plans over from the plans they were in, whoever made them.
 function runPlan(p) {
     requireAny(["SUPPLY_PLAN_RUN"])
     const scope = scopeOf(p, true)
     const organizationPartyId = scope.organizationPartyId
-    // one run at a time per organization (the current run per facility set is decided under it)
+    // one run at a time per organization (which plan a facility is in is decided under it)
     find("mantle.party.Party", {partyId: organizationPartyId}).forNoKeyUpdate(true).one()
     const now = ec.user.nowTimestamp
     const planDate = p.planDate || now
-    // the schedule given, else the one that covers the facilities; a run is a schedule's own when it plans its whole set
+    // the schedule given, else the one the facilities are of; a run is a schedule's own when it plans its whole set
     const schedules = schedulesOf(organizationPartyId)
+    const facilityIds = scope.facilities.map(row => row.facilityId)
     const schedule = str(p.planScheduleId)
         ? schedules.find(each => each.row.planScheduleId === str(p.planScheduleId))
-        : scheduleFor(
-              schedules,
-              scope.facilities.map(row => row.facilityId)
-          )
+        : scheduleFor(schedules, facilityIds)
     const ownRun = !!schedule && schedule.facilityIds.join(",") === scope.setKey
-    const others = ownRun ? plannedByOthers(schedules, schedule) : new Map()
-    const skipped = ownRun ? Array.from(schedule.covered).filter(facilityId => others.has(facilityId)) : []
-    const skippedText = skippedTextOf(skipped, others, ownRun && !scope.facilities.length)
-    if (!scope.facilities.length) {
-        // nothing to plan: what its last run proposed is no longer its
-        endRun(schedule.row.lastPlanningRunId, null, now, "No facility is left to its plan schedule")
-        call("update#" + SCHEDULE, {planScheduleId: schedule.row.planScheduleId, lastRunMessage: skippedText})
-        return {planningRunId: null, suggestionCount: 0, exceptionCount: 0, findings: [], skippedText}
-    }
-    const policy = productionPolicy().effective(
-        organizationPartyId,
-        scope.facilities.length === 1 ? scope.facilities[0].facilityId : null,
-        planDate
-    ).policy
+    // the schedule of the rest when there is none
+    if (!facilityIds.length) return {planningRunId: null, suggestionCount: 0, exceptionCount: 0, findings: []}
+    const nodes = ownRun
+        ? schedule.nodes
+        : nodesOf(facilityIds, (id, nodeId) => namesOf(schedules, id, scheduleFor(schedules, [nodeId])))
+    const policy = policyFor(organizationPartyId, facilityIds, planDate)
     const horizonDays = Number(p.horizonDays ?? schedule?.row.horizonDays ?? policy.planningHorizonDays ?? 90)
     if (!Number.isFinite(horizonDays) || horizonDays < 1 || horizonDays > 730)
         denied("PLAN_INVALID", "The horizon is from 1 to 730 days")
-    const ctx = {
+    const ctx = contextOf({
         organizationPartyId,
         planDate,
         horizonMs: daysFrom(ms(planDate), horizonDays, zones.organizationZone(organizationPartyId)),
         timeFenceDays: Number(policy.timeFenceDays || 0),
         policy,
-        netHeld: schedule?.row.netHeldQuantity === "Y",
-        structures: new Map(),
-        levels: new Map(),
-        cycles: new Set(),
-        findings: []
-    }
+        netHeld: schedule?.row.netHeldQuantity === "Y"
+    })
     const productScope = listOf(p.productIds).concat(listOf(p.productId))
-    // each facility once: one under another of the set is planned with it, and what another schedule plans is left out
-    const trees = scope.facilities.map(facility => ({facility, ids: facilityTree(facility)}))
-    const nodes = trees
-        .filter(tree => !trees.some(other => other !== tree && other.ids.includes(tree.facility.facilityId)))
-        .map(tree => ({
-            facilityId: tree.facility.facilityId,
-            facilityName: facilityName(tree.facility),
-            facilityIds: tree.ids.filter(facilityId => !others.has(facilityId))
-        }))
-        .filter(node => node.facilityIds.length)
-    for (const node of nodes) {
-        node.sales = salesDemand(ctx, node)
-        node.runs = runRows(ctx, node)
-        node.minimum = minimumStock(ctx, node)
-        node.transfers = transferRows(ctx, node)
-    }
-    // the products with demand (or the scope given), and every component below them
-    let productIds = productScope.length
-        ? productScope
-        : Array.from(
-              new Set(
-                  nodes.flatMap(node => [
-                      ...node.sales.keys(),
-                      ...Array.from(node.runs.entries())
-                          .filter(([, lines]) => lines.some(line => line.netted && !line.supply))
-                          .map(([productId]) => productId),
-                      ...node.minimum.keys()
-                  ])
-              )
-          )
-    productIds = productIds.filter(productId => !!one(PRODUCT, {productId})).sort()
-    try {
-        assignLevels(ctx, productIds)
-    } catch (error) {
-        if (String(error.message) !== "PRODUCT_LIMIT") throw error
-        ctx.findings.push({code: "PRODUCT_LIMIT", message: "The plan reads at most " + productLimit + " products; narrow it"})
-    }
-    // the previous current run of the set, and the schedule's last one when its set has changed: superseded, its open
-    // suggestions ended and their requirements kept for reuse
-    const previous = new Set(
-        Array.from(find(RUN, {organizationPartyId, facilitySetKey: scope.setKey, isCurrent: "Y"}).forUpdate(true).list()).map(
-            row => row.planningRunId
-        )
-    )
-    if (ownRun && schedule.row.lastPlanningRunId) previous.add(schedule.row.lastPlanningRunId)
     const revision = find(RUN, {organizationPartyId, facilitySetKey: scope.setKey}).count() + 1
     const planningRunId = call("create#" + RUN, {
         organizationPartyId,
@@ -846,20 +800,166 @@ function runPlan(p) {
         startedByUserId: ec.user.userId,
         startedDate: now
     }).planningRunId
-    for (const facility of scope.facilities) call("create#" + RUN_FACILITY, {planningRunId, facilityId: facility.facilityId})
+    // the requirements of the suggestions ended, for the new ones of the same facility and product
     const reusable = new Map()
-    for (const oldRunId of previous) supersede(oldRunId, planningRunId, now, reusable)
-    // what a schedule that leaves facilities to this one proposed for them before, so a demand has one requirement at once:
-    // all of a facility planned here whole, and the products planned here of one planned here in part
-    if (ownRun && schedule.row.active === "Y") {
-        const planned = new Set(nodes.flatMap(node => node.facilityIds))
-        const plannedHere = suggestion => {
-            const ids = Array.from(coveredBy([suggestion.facilityId]))
-            return ids.every(id => planned.has(id)) || (ctx.levels.has(suggestion.productId) && ids.some(id => planned.has(id)))
+    const left = takeOver(organizationPartyId, planningRunId, nodes, now, reusable)
+    for (const node of nodes)
+        for (const facilityId of node.facilityIds)
+            call("create#" + RUN_FACILITY, {planningRunId, facilityId, nodeFacilityId: node.facilityId})
+    const {suggestionCount, exceptionCount} = netNodes(ctx, planningRunId, nodes, productScope, reusable)
+    for (const {run, nodes: rest} of left) netAgain(run, rest, planDate, schedules, reusable)
+    // the requirements no new suggestion took: no longer required
+    for (const requirement of reusable.values())
+        call("update#" + REQUIREMENT, {
+            requirementId: requirement.requirementId,
+            statusId: "RqmtStRejected",
+            reason: "No longer required by supply plan " + planningRunId
+        })
+    call("update#" + RUN, {
+        planningRunId,
+        completedDate: ec.user.nowTimestamp,
+        suggestionCount,
+        exceptionCount,
+        findingsJson: ctx.findings.length ? JSON.stringify(ctx.findings) : null
+    })
+    // the last run of a schedule is one of its own facility set
+    if (ownRun)
+        call("update#" + SCHEDULE, {
+            planScheduleId: schedule.row.planScheduleId,
+            lastRunDate: now,
+            lastPlanningRunId: planningRunId,
+            lastRunMessage: null
+        })
+    return {planningRunId, suggestionCount, exceptionCount, findings: ctx.findings}
+}
+const policyFor = (organizationPartyId, facilityIds, planDate) =>
+    productionPolicy().effective(organizationPartyId, facilityIds.length === 1 ? facilityIds[0] : null, planDate).policy
+const contextOf = options =>
+    Object.assign({structures: new Map(), levels: new Map(), cycles: new Set(), findings: []}, options)
+// Takes the facilities of a run's nodes over from the plans they were in. A node of an earlier plan that loses one has its
+// open suggestions ended, as they were for all of it; what it keeps is answered ({run, nodes}) to be netted again in that
+// plan, so no demand is left without its proposal. A plan that keeps no facility is superseded.
+function takeOver(organizationPartyId, planningRunId, nodes, now, reusable) {
+    const taken = new Map()
+    for (const row of Array.from(
+        find(RUN_FACILITY)
+            .condition("facilityId", "in", nodes.flatMap(node => node.facilityIds))
+            .condition("supersededByRunId", "is-null", null)
+            .list()
+    ))
+        taken.set(row.planningRunId, (taken.get(row.planningRunId) || []).concat(row))
+    const left = []
+    for (const [oldRunId, rowsTaken] of Array.from(taken).sort((a, b) => inOrder(a[0], b[0]))) {
+        const run = find(RUN, {planningRunId: oldRunId}).forUpdate(true).one()
+        if (run?.organizationPartyId !== organizationPartyId || run.isCurrent !== "Y") continue
+        const nodeOf = new Map(rows(RUN_FACILITY, {planningRunId: oldRunId}).map(row => [row.facilityId, row.nodeFacilityId]))
+        const kept = new Set(liveFacilities(oldRunId).map(row => row.facilityId))
+        for (const {facilityId} of rowsTaken) {
+            kept.delete(facilityId)
+            call("update#" + RUN_FACILITY, {planningRunId: oldRunId, facilityId, supersededByRunId: planningRunId})
         }
-        for (const other of yieldingTo(schedules, schedule))
-            if (other.row.lastPlanningRunId && !previous.has(other.row.lastPlanningRunId))
-                endSuggestions(other.row.lastPlanningRunId, reusable, plannedHere)
+        const changed = new Set(rowsTaken.map(row => row.nodeFacilityId))
+        endSuggestions(oldRunId, suggestion => changed.has(nodeOf.get(suggestion.facilityId)), reusable)
+        if (!kept.size) {
+            call("update#" + RUN, {
+                planningRunId: oldRunId,
+                isCurrent: "N",
+                supersededByRunId: planningRunId,
+                supersededDate: now
+            })
+            continue
+        }
+        left.push({run, nodes: regroup(Array.from(kept).filter(facilityId => changed.has(nodeOf.get(facilityId))))})
+    }
+    return left
+}
+// The facilities a plan is still the current one of.
+const liveFacilities = planningRunId =>
+    rows(RUN_FACILITY, {planningRunId}).filter(row => !row.supersededByRunId)
+// Facilities as nodes: each under the highest of them it is below.
+function regroup(facilityIds) {
+    const nodes = new Map()
+    for (const facilityId of facilityIds) {
+        const above = ancestorsOf(facilityId).filter(row => facilityIds.includes(row.facilityId))
+        const nodeId = above.length ? above[above.length - 1].facilityId : facilityId
+        if (!nodes.has(nodeId))
+            nodes.set(nodeId, {facilityId: nodeId, facilityName: facilityName(one(FACILITY, {facilityId: nodeId})), facilityIds: []})
+        nodes.get(nodeId).facilityIds.push(facilityId)
+    }
+    return Array.from(nodes.values())
+}
+// The open suggestions of a plan's nodes ended; the requirements only they stand on are kept in reusable for the new ones.
+function endSuggestions(planningRunId, matches, reusable) {
+    for (const suggestion of Array.from(
+        find(SUGGESTION, {planningRunId}).condition("stateEnumId", "in", openSuggestionStates).list()
+    ).filter(matches)) {
+        call("update#" + SUGGESTION, {planningSuggestionId: suggestion.planningSuggestionId, stateEnumId: "PssSuperseded"})
+        const requirement = suggestion.requirementId ? one(REQUIREMENT, {requirementId: suggestion.requirementId}) : null
+        // an outside-processing requirement is the planner's request, not the plan's: planned again, never rejected
+        if (suggestion.methodEnumId === "PsmOutside") continue
+        if (requirement?.statusId !== "RqmtStProposed" || coveredOf(requirement.requirementId).compare(0) !== 0) continue
+        // a second one of a facility and product has a key of its own, so it is rejected, not lost
+        const key = suggestion.facilityId + "|" + suggestion.productId
+        reusable.set(reusable.has(key) ? key + "|" + requirement.requirementId : key, requirement)
+    }
+}
+// What an earlier plan keeps of a node that lost a facility, netted again in that plan with its own horizon and options.
+function netAgain(run, nodes, planDate, schedules, reusable) {
+    const {planningRunId, organizationPartyId} = run
+    for (const node of nodes)
+        for (const facilityId of node.facilityIds)
+            call("update#" + RUN_FACILITY, {planningRunId, facilityId, nodeFacilityId: node.facilityId})
+    const ctx = contextOf({
+        organizationPartyId,
+        planDate,
+        horizonMs: ms(run.horizonDate),
+        timeFenceDays: Number(run.timeFenceDays || 0),
+        policy: policyFor(organizationPartyId, nodes.map(node => node.facilityId), planDate),
+        netHeld: run.netHeldQuantity === "Y"
+    })
+    netNodes(ctx, planningRunId, nodes, listOf(run.productScope), reusable)
+    const suggestions = rows(SUGGESTION, {planningRunId}).filter(row => row.stateEnumId !== "PssSuperseded")
+    const findings = lib.json(run.findingsJson, []).concat(ctx.findings)
+    call("update#" + RUN, {
+        planningRunId,
+        suggestionCount: suggestions.length,
+        exceptionCount: suggestions.filter(row => row.exceptionCode).length,
+        findingsJson: findings.length ? JSON.stringify(findings) : null
+    })
+    // a runner without a method read leaves what is made as an exception: its own schedule plans it again now
+    if (ctx.methodRead === false) runNow(schedules, nodes.map(node => node.facilityId))
+}
+// Nets the nodes of a plan and writes their suggestions, with the open outside-processing requests under them.
+function netNodes(ctx, planningRunId, nodes, productScope, reusable) {
+    for (const node of nodes) {
+        node.sales = salesDemand(ctx, node)
+        node.runs = runRows(ctx, node)
+        node.minimum = minimumStock(ctx, node)
+        node.transfers = transferRows(ctx, node)
+    }
+    // the products with demand (or the scope given), and every component below them
+    const productIds = (
+        productScope.length
+            ? productScope
+            : Array.from(
+                  new Set(
+                      nodes.flatMap(node => [
+                          ...node.sales.keys(),
+                          ...Array.from(node.runs.entries())
+                              .filter(([, lines]) => lines.some(line => line.netted && !line.supply))
+                              .map(([productId]) => productId),
+                          ...node.minimum.keys()
+                      ])
+                  )
+              )
+    )
+        .filter(productId => !!one(PRODUCT, {productId}))
+        .sort()
+    try {
+        assignLevels(ctx, productIds)
+    } catch (error) {
+        if (String(error.message) !== "PRODUCT_LIMIT") throw error
+        ctx.findings.push({code: "PRODUCT_LIMIT", message: "The plan reads at most " + productLimit + " products; narrow it"})
     }
     // net each product once, after all its parents, at each facility of the set
     const suggestions = plan(ctx, nodes)
@@ -880,7 +980,7 @@ function runPlan(p) {
     // the open outside-processing requests under the set, each its own suggestion (P14)
     let outsideCount = 0
     for (const node of nodes)
-        for (const requirement of outsideRequirements(organizationPartyId, node.facilityIds))
+        for (const requirement of outsideRequirements(ctx.organizationPartyId, node.facilityIds))
             try {
                 if (writeOutsideSuggestion(planningRunId, requirement, node.facilityId)) outsideCount++
             } catch (error) {
@@ -893,85 +993,7 @@ function runPlan(p) {
                     message: String(error.message || error)
                 })
             }
-    // requirements of the last run no new suggestion took: no longer required
-    rejectAll(reusable, "No longer required by supply plan " + planningRunId)
-    call("update#" + RUN, {
-        planningRunId,
-        completedDate: ec.user.nowTimestamp,
-        suggestionCount: suggestions.length + outsideCount,
-        exceptionCount,
-        findingsJson: ctx.findings.length ? JSON.stringify(ctx.findings) : null
-    })
-    // the last run of a schedule is one of its own facility set
-    if (ownRun)
-        call("update#" + SCHEDULE, {
-            planScheduleId: schedule.row.planScheduleId,
-            lastRunDate: now,
-            lastPlanningRunId: planningRunId,
-            lastRunMessage: skippedText
-        })
-    return {
-        planningRunId,
-        suggestionCount: suggestions.length + outsideCount,
-        exceptionCount,
-        findings: ctx.findings,
-        skippedText
-    }
-}
-// What a schedule's run left to others, or null: the facilities and the schedules that plan them.
-function skippedTextOf(skipped, others, nothingLeft) {
-    if (nothingLeft) return "Nothing to plan: every warehouse and plant is in another schedule"
-    if (!skipped.length) return null
-    const bySchedule = new Map()
-    for (const facilityId of skipped) {
-        const other = others.get(facilityId)
-        if (!bySchedule.has(other)) bySchedule.set(other, [])
-        bySchedule.get(other).push(facilityId)
-    }
-    return (
-        "Not planned here: " +
-        Array.from(bySchedule.entries())
-            .map(([other, facilityIds]) => namesOf(facilityIds) + ", planned by " + scheduleLabel(other))
-            .join("; ")
-    )
-}
-// The open suggestions of a run ended; the requirements only they stand on are kept in reusable for the next run.
-function endSuggestions(planningRunId, reusable, matches = () => true) {
-    for (const suggestion of Array.from(
-        find(SUGGESTION, {planningRunId}).condition("stateEnumId", "in", openSuggestionStates).list()
-    )) {
-        if (!matches(suggestion)) continue
-        call("update#" + SUGGESTION, {planningSuggestionId: suggestion.planningSuggestionId, stateEnumId: "PssSuperseded"})
-        const requirement = suggestion.requirementId ? one(REQUIREMENT, {requirementId: suggestion.requirementId}) : null
-        // an outside-processing requirement is the planner's request, not the plan's: planned again, never rejected
-        if (suggestion.methodEnumId === "PsmOutside") continue
-        if (requirement?.statusId !== "RqmtStProposed" || coveredOf(requirement.requirementId).compare(0) !== 0) continue
-        // two runs can each have one for a product and facility: the second has a key of its own, so it is rejected, not lost
-        const key = suggestion.facilityId + "|" + suggestion.productId
-        reusable.set(reusable.has(key) ? key + "|" + requirement.requirementId : key, requirement)
-    }
-}
-function supersede(oldRunId, planningRunId, now, reusable) {
-    const old = find(RUN, {planningRunId: oldRunId}).forUpdate(true).one()
-    if (old?.isCurrent !== "Y") return
-    call("update#" + RUN, {
-        planningRunId: oldRunId,
-        isCurrent: "N",
-        supersededByRunId: planningRunId,
-        supersededDate: now
-    })
-    endSuggestions(oldRunId, reusable)
-}
-function rejectAll(reusable, reason) {
-    for (const requirement of reusable.values())
-        call("update#" + REQUIREMENT, {requirementId: requirement.requirementId, statusId: "RqmtStRejected", reason})
-}
-// A schedule's last run ended with no new one.
-function endRun(oldRunId, planningRunId, now, reason) {
-    if (!oldRunId) return
-    const reusable = new Map()
-    supersede(oldRunId, planningRunId, now, reusable)
-    rejectAll(reusable, reason)
+    return {suggestionCount: suggestions.length + outsideCount, exceptionCount}
 }
 // The netting, level by level: for each product and facility its demand over the horizon (sales, a run's material, the
 // minimum stock, and the planned makes of its parents) less its stock and open supply; a shortage is first met by a
@@ -1407,7 +1429,8 @@ function nameCache() {
         }
     }
 }
-// The run of a request: the one given (of the user's organizations), else the current run of the scope's facility set.
+// The run of a request: the one given (of the user's organizations), else the current run that plans every facility of the
+// scope, else the current run of the scope's facility set.
 function runOf(p) {
     if (!blank(p.planningRunId)) {
         const run = one(RUN, {planningRunId: p.planningRunId})
@@ -1416,16 +1439,35 @@ function runOf(p) {
             denied("RECORD_UNAVAILABLE", "Supply plan " + p.planningRunId + " is not available")
         return run
     }
-    const scope = scopeOf(p, true)
+    const {organizationPartyId, facilities, setKey} = scopeOf(p, true)
+    if (!facilities.length) return null
+    const runs = facilities.map(({facilityId}) => runPlanning(organizationPartyId, facilityId)?.run)
+    if (runs[0] && runs.every(run => run?.planningRunId === runs[0].planningRunId)) return runs[0]
     return (
         Array.from(
-            find(RUN, {organizationPartyId: scope.organizationPartyId, facilitySetKey: scope.setKey, isCurrent: "Y"})
-                .orderBy("-startedDate")
-                .limit(1)
-                .list()
+            find(RUN, {organizationPartyId, facilitySetKey: setKey, isCurrent: "Y"}).orderBy("-startedDate").limit(1).list()
         )[0] || null
     )
 }
+// The current run of the organization that plans a facility, and the facility it is netted at there; or null.
+function runPlanning(organizationPartyId, facilityId) {
+    for (const row of Array.from(
+        find(RUN_FACILITY, {facilityId}).condition("supersededByRunId", "is-null", null).orderBy("-planningRunId").list()
+    )) {
+        const run = one(RUN, {planningRunId: row.planningRunId})
+        if (run?.isCurrent === "Y" && run.organizationPartyId === organizationPartyId)
+            return {run, nodeFacilityId: row.nodeFacilityId}
+    }
+    return null
+}
+// The facilities of a run's set: those it is still the plan of, or all it had once superseded.
+const setOf = run =>
+    Array.from(
+        new Set(
+            (run.isCurrent === "Y" ? liveFacilities(run.planningRunId) : rows(RUN_FACILITY, {planningRunId: run.planningRunId}))
+                .map(row => row.nodeFacilityId)
+        )
+    ).sort(inOrder)
 function scheduleRow(organizationPartyId, schedule, names = nameCache()) {
     if (!schedule)
         return {organizationPartyId, exists: false, active: "N", netHeldQuantity: "N", facilityIds: [], intervalHours: 24}
@@ -1436,6 +1478,12 @@ function scheduleRow(organizationPartyId, schedule, names = nameCache()) {
         exists: true,
         facilityIds: schedule.facilityIds,
         facilityNames: schedule.facilityIds.map(names.facility).join(", "),
+        namedFacilityIds: schedule.named,
+        // under its facilities, but another schedule's, which names them
+        withoutFacilityNames: schedule.nodes
+            .flatMap(node => node.without)
+            .map(names.facility)
+            .join(", "),
         // names no facility: it plans what the organization's other schedules do not
         plansRest: !schedule.named.length,
         intervalHours: row.intervalHours,
@@ -1451,17 +1499,16 @@ function scheduleRow(organizationPartyId, schedule, names = nameCache()) {
     }
 }
 // get#SupplyPlan: the run (the given or current one) with its freshness, its suggestions filtered by method, product or
-// state, the held lines pending release, a product's demand and supply, the schedule given (else the one that covers the
-// facilities) and all the organization's schedules.
+// state, the held lines pending release, a product's demand and supply, the schedule given (else the one the facilities are
+// of) and all the organization's schedules.
 function getPlan(p) {
     requireAny(readPermissions)
     const run = runOf(p)
-    const scope = run ? null : scopeOf(p, true)
-    const organizationPartyId = run?.organizationPartyId || scope.organizationPartyId
+    const scope = blank(p.planningRunId) ? scopeOf(p, true) : null
+    const organizationPartyId = scope?.organizationPartyId || run.organizationPartyId
     const names = nameCache()
-    const facilityIds = run
-        ? rows(RUN_FACILITY, {planningRunId: run.planningRunId}).map(row => row.facilityId)
-        : scope.facilities.map(row => row.facilityId)
+    // the facilities asked for; those of the run may be more (run.facilityNames), until each is planned by its own schedule
+    const facilityIds = scope ? scope.facilities.map(row => row.facilityId) : setOf(run)
     const schedules = schedulesOf(organizationPartyId)
     const schedule = str(p.planScheduleId)
         ? schedules.find(each => each.row.planScheduleId === str(p.planScheduleId))
@@ -1489,6 +1536,7 @@ function getPlan(p) {
     const stale = staleOf(run)
     answer.run = {
         planningRunId: run.planningRunId,
+        facilityNames: setOf(run).map(names.facility).join(", "),
         revision: run.revision,
         planDateText: dateText(run.planDate),
         horizonText: dateText(run.horizonDate),
@@ -1509,6 +1557,8 @@ function getPlan(p) {
         findings: lib.json(run.findingsJson, [])
     }
     let query = find(SUGGESTION, {planningRunId: run.planningRunId})
+    // a current run's ended suggestions are of facilities another run plans now, or were netted again
+    if (run.isCurrent === "Y") query = query.condition("stateEnumId", "not-equal", "PssSuperseded")
     if (!blank(p.methodEnumId)) query = query.condition("methodEnumId", p.methodEnumId)
     if (!blank(p.productId)) query = query.condition("productId", p.productId)
     if (p.exceptionsOnly === true || p.exceptionsOnly === "true" || p.exceptionsOnly === "Y")
@@ -1559,7 +1609,7 @@ function getPlan(p) {
 // ===== store#PlanSchedule =====
 // A new schedule, or a change of the one named by planScheduleId, with the facilities given (none: the rest). A change that
 // gives no facilities keeps its own; an empty list makes it the one of the rest. Only the facilities a save adds are checked,
-// for the user and against the other schedules, so a schedule can always be paused or edited, whatever became of its own.
+// so a schedule can always be paused or edited, whatever became of its own.
 function storeSchedule(p) {
     requireAny(["SUPPLY_PLAN_RUN"])
     const kept = str(p.planScheduleId) ? requireSchedule(str(p.planScheduleId)) : null
@@ -1579,12 +1629,15 @@ function storeSchedule(p) {
     const added = named.filter(facilityId => !before?.named.includes(facilityId))
     if (kept && added.length) scopeOf({organizationPartyId, facilityIds: added})
     if (named.length) {
-        for (const facilityId of coveredBy(added)) {
-            const taken = others.find(each => each.named.length && each.covered.has(facilityId))
+        for (const facilityId of added) {
+            const taken = others.find(each => each.named.includes(facilityId))
             if (taken)
                 denied(
                     "FACILITY_SCHEDULED",
-                    namesOf([facilityId]) + " is in " + scheduleLabel(taken) + "; change that one"
+                    facilityName(one(FACILITY, {facilityId})) +
+                        " is in the plan schedule of " +
+                        taken.named.map(id => facilityName(one(FACILITY, {facilityId: id}))).join(", ") +
+                        "; change that one"
                 )
         }
     } else if (!before || before.named.length) {
@@ -1618,26 +1671,32 @@ function storeSchedule(p) {
         if (!named.includes(facilityId)) call("delete#" + SCHEDULE_FACILITY, {planScheduleId, facilityId})
     for (const facilityId of named)
         if (!before?.named.includes(facilityId)) call("create#" + SCHEDULE_FACILITY, {planScheduleId, facilityId})
-    const stored = schedulesOf(organizationPartyId).find(each => each.row.planScheduleId === planScheduleId)
+    const after = schedulesOf(organizationPartyId)
+    const stored = after.find(each => each.row.planScheduleId === planScheduleId)
+    runNow(
+        after.filter(each => each !== stored),
+        Array.from(before?.owned || [])
+    )
     return {planScheduleId, schedule: scheduleRow(organizationPartyId, stored)}
 }
-// delete#PlanSchedule: the schedule goes and its facilities are free for another; the runs it made stay.
+// delete#PlanSchedule: the schedule goes; the plans it made stay until its facilities are planned again, which the schedules
+// they are of now (their nearest parent's, else the rest's) do at once.
 function deleteSchedule(p) {
     requireAny(["SUPPLY_PLAN_RUN"])
     const {planScheduleId, organizationPartyId} = requireSchedule(str(p.planScheduleId))
     find("mantle.party.Party", {partyId: organizationPartyId}).forNoKeyUpdate(true).one()
+    const {owned} = schedulesOf(organizationPartyId).find(each => each.row.planScheduleId === planScheduleId)
     for (const {facilityId} of rows(SCHEDULE_FACILITY, {planScheduleId}))
         call("delete#" + SCHEDULE_FACILITY, {planScheduleId, facilityId})
     call("delete#" + SCHEDULE, {planScheduleId})
+    runNow(schedulesOf(organizationPartyId), Array.from(owned))
     return {organizationPartyId}
 }
 // The scheduled run (the run_ScheduledSupplyPlans job): each active schedule that is due runs as the user who last saved it, with
 // that user's permissions and organizations; one that fails is logged and named on its schedule and the others go on.
 function runScheduled() {
     const now = ec.user.nowTimestamp
-    const due = Array.from(
-        find(SCHEDULE, {active: "Y"}).condition("nextRunDate", "less-equals", now).orderBy("planScheduleId").list()
-    )
+    const due = Array.from(find(SCHEDULE, {active: "Y"}).condition("nextRunDate", "less-equals", now).list())
     const results = []
     const previousUsername = ec.user.username
     for (const schedule of due) {
@@ -1662,8 +1721,7 @@ function runScheduled() {
             results.push({
                 planScheduleId: schedule.planScheduleId,
                 organizationPartyId: schedule.organizationPartyId,
-                planningRunId: out.planningRunId || null,
-                skippedText: out.skippedText || null
+                planningRunId: out.planningRunId || null
             })
         } catch (error) {
             message = String(error.message || error).replace(/^(Error: )+/, "")
@@ -1678,13 +1736,11 @@ function runScheduled() {
         }
         const disabled = ec.artifactExecution.disableAuthz()
         try {
-            const fields = {
+            call("update#" + SCHEDULE, {
                 planScheduleId: schedule.planScheduleId,
-                nextRunDate: new Date(ms(now) + Number(schedule.intervalHours || 24) * 3600000)
-            }
-            // a run that went through left its own message: what it skipped, or none
-            if (message != null) fields.lastRunMessage = message
-            call("update#" + SCHEDULE, fields)
+                nextRunDate: new Date(ms(now) + Number(schedule.intervalHours || 24) * 3600000),
+                lastRunMessage: message
+            })
         } finally {
             if (!disabled) ec.artifactExecution.enableAuthz()
         }
@@ -1898,8 +1954,10 @@ function convertOne(p) {
 // The facility a make suggestion's run goes on: its routing's last work center when it is under the suggestion's facility,
 // else the only work center under it, else the facility itself (a run on a line nets against its warehouse, F16).
 function runFacilityOf(suggestion, run) {
-    const facility = one(FACILITY, {facilityId: suggestion.facilityId})
-    const tree = facility ? facilityTree(facility) : [suggestion.facilityId]
+    // those the suggestion was netted over, so the order's output counts where its demand does
+    const tree = rows(RUN_FACILITY, {planningRunId: run.planningRunId, nodeFacilityId: suggestion.facilityId}).map(
+        row => row.facilityId
+    )
     if (suggestion.routingWorkEffortId)
         try {
             const operations = Array.from(routings().released(suggestion.routingWorkEffortId, run.planDate).operations || [])
@@ -1990,24 +2048,15 @@ function writeOutsideSuggestion(planningRunId, requirement, facilityId) {
     else call("create#" + SUGGESTION, fields)
     return true
 }
-// A new or changed outside-processing request in the current runs of its organization whose facility set covers its
-// facility, so a buyer can convert it before the next calculation (request#SubcontractService, store#ProductionSubcontract).
-// The runs it is in now.
+// A new or changed outside-processing request in the current run of its organization that plans its facility, so a buyer can
+// convert it before the next calculation (request#SubcontractService, store#ProductionSubcontract). The runs it is in now.
 function planOutside(requirementId) {
     const requirement = one(REQUIREMENT, {requirementId})
-    const organizationPartyId = requirement?.organizationPartyId
-    if (!requirement || !organizationPartyId) return []
-    const planned = []
-    for (const run of Array.from(find(RUN, {organizationPartyId, isCurrent: "Y"}).list())) {
-        const setIds = rows(RUN_FACILITY, {planningRunId: run.planningRunId}).map(row => row.facilityId)
-        const facilityIds = setIds.flatMap(facilityId => {
-            const facility = one(FACILITY, {facilityId})
-            return facility ? facilityTree(facility) : []
-        })
-        if (!facilityIds.includes(requirement.facilityId)) continue
-        if (writeOutsideSuggestion(run.planningRunId, requirement, setIds[0])) planned.push(run.planningRunId)
-    }
-    return planned
+    const planning = requirement?.organizationPartyId
+        ? runPlanning(requirement.organizationPartyId, requirement.facilityId)
+        : null
+    if (!planning || !writeOutsideSuggestion(planning.run.planningRunId, requirement, planning.nodeFacilityId)) return []
+    return [planning.run.planningRunId]
 }
 
 // One outside-processing suggestion converted: a line of a draft purchase order of its supplier (the order an earlier group
@@ -2235,6 +2284,7 @@ const operations = {runPlan, getPlan, storeSchedule, deleteSchedule, runSchedule
     readPermissions,
     convertPermissions,
     coveredOf,
+    setOf,
     planOutside,
     staleOf,
     execute: (op, parameters) => {

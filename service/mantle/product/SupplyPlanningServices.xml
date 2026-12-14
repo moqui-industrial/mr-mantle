@@ -33,8 +33,9 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
     </service>
     <service verb="run" noun="SupplyPlan" transaction="cache" allow-remote="false">
-        <description>Calculate the supply plan of an organization's facility set (one current run per organization and
-            facility set; the last one is superseded, its unconverted suggestions ended and their requirements reused or
+        <description>Calculate the supply plan of an organization's facility set. A facility is in one current run: those this
+            run plans it takes over from the runs they were in, whichever made them, whose unconverted suggestions for them
+            are ended and their requirements reused or
             rejected). Nets each product once, after its parents, at each facility with the facilities under it: open sales
             demand less its reservations (a kit's as its components'), each run's remaining WeptConsume and WeptProduce
             (drafts included; a kit assembly's shown, not netted), transfers in transit to it, open purchase order lines,
@@ -52,10 +53,11 @@ along with this software (see the LICENSE.md file). If not, see
             is due within the lead time. Each suggestion stands on a Requirement of the organization (RequirementParty
             OrgInternal) in the stock unit. Requires SUPPLY_PLAN_RUN (PERMISSION_DENIED); refuses an organization or facility
             outside the user's (RECORD_UNAVAILABLE) and a horizon outside 1 to 730 days (PLAN_INVALID). With
-            planScheduleId the run is that schedule's: it takes its horizon and option, ends what its last run proposed, and
-            never plans a facility another schedule plans. A facility moved under another can bring one into the reach of two
-            schedules: the active one made first plans it and the other says what it left out (skippedText, and its
-            lastRunMessage). A schedule with nothing left to plan makes no run (planningRunId empty).</description>
+            planScheduleId the run is that schedule's, with its horizon and option, and plans the facilities that are its
+            (store#PlanSchedule); a facility given is planned with what is under it, without what another schedule names.
+            Where an earlier run netted a facility this one plans together with others, it nets the others again by
+            themselves. A requirement approved, converted or covered is never ended. The schedule of the rest makes no run
+            when there is none (planningRunId empty).</description>
         <implements service="mantle.product.SupplyPlanningServices.define#PlanScope"/>
         <in-parameters>
             <parameter name="productIds" type="List"><description>Plan these products (and their components) only; every
@@ -70,13 +72,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="suggestionCount" type="Integer"/>
             <parameter name="exceptionCount" type="Integer"/>
             <parameter name="findings" type="List"/>
-            <parameter name="skippedText"><description>What a schedule's run left to other schedules; empty when
-                nothing</description></parameter>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/product/SupplyPlanning.js')
                     .execute('runPlan', context)"/>
-            <set field="skippedText" from="out.skippedText || null"/>
             <set field="planningRunId" from="out.planningRunId"/>
             <set field="suggestionCount" from="out.suggestionCount"/>
             <set field="exceptionCount" from="out.exceptionCount"/>
@@ -84,12 +83,12 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="get" noun="SupplyPlan" allow-remote="false">
-        <description>A supply plan as SupplyPlanning shows it: the run given, else the current run of the scope's facility
-            set (none before the first), with its freshness (stale when superseded or older than the production policy's
+        <description>A supply plan as SupplyPlanning shows it: the run given, else the current run that plans the scope's
+            facilities (run.facilityNames may name more; none before the first), with its freshness (stale when superseded or older than the production policy's
             freshness limit); its suggestions (filtered by method, product or exceptions) with their requirement, covered and
             remaining quantity, supply links, dates, source and exception, and whether the user may convert each; the held
-            lines pending release; the selected suggestion's demand and supply as of the run; the plan schedule given, else the one that covers
-            the facilities (exists false when none does) and all the organization's schedules. Requires SUPPLY_PLAN_RUN, SUPPLY_PLAN_VIEW, PRODUCTION_PLAN, PRODUCTION_VIEW or PURCHASE_ORDER_EDIT (a
+            lines pending release; the selected suggestion's demand and supply as of the run; the plan schedule given, else the one the
+            facilities are of (exists false when they are of none) and all the organization's schedules. Requires SUPPLY_PLAN_RUN, SUPPLY_PLAN_VIEW, PRODUCTION_PLAN, PRODUCTION_VIEW or PURCHASE_ORDER_EDIT (a
             buyer); refuses an organization, facility or run
             outside the user's (RECORD_UNAVAILABLE).</description>
         <implements service="mantle.product.SupplyPlanningServices.define#PlanScope"/>
@@ -147,10 +146,12 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A plan schedule of an organization (D20): a new one, or with planScheduleId a change of one: the
             facilities it plans, every how many hours, the next run, the horizon (the production policy's when empty),
             whether it is active, and the option to net held quantity whose inspection is due within the lead time (off by
-            default), each change audit-logged with who made it. An organization may have several. No facility is in two of
-            them, counting those under a facility named (FACILITY_SCHEDULED, naming the other). A schedule with no
-            facilities plans the rest, the top warehouses and plants that share nothing with another schedule: one at most
-            (FACILITY_SCHEDULED), and refused when there is no rest (FACILITY_REQUIRED). A change that gives no facilities
+            default), each change audit-logged with who made it. An organization may have several. A facility is the
+            schedule's that names it, else of the one that names its nearest parent, else of the one that names none, which
+            plans the rest of the warehouses and plants. A facility named by another schedule is refused (FACILITY_SCHEDULED,
+            naming the other); one under another schedule's facility may be named, and leaves it. One schedule at most names
+            none (FACILITY_SCHEDULED), and it is refused when there is no rest (FACILITY_REQUIRED). The schedule that gets a
+            facility this one gives up runs now. A change that gives no facilities
             keeps its own; an empty list makes it the one of the rest. Only facilities a save adds are checked, so a schedule
             can always be paused or edited. The run_ScheduledSupplyPlans job runs an active
             schedule when due, as the user who last saved it. Requires SUPPLY_PLAN_RUN (PERMISSION_DENIED); refuses an
@@ -177,7 +178,8 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="delete" noun="PlanSchedule" allow-remote="false">
-        <description>Remove a plan schedule, so its facilities are free for another; the runs it made stay. Requires
+        <description>Remove a plan schedule. Its facilities are of their nearest parent's schedule then, else the rest's,
+            which runs now; until then the plans it made stay. Requires
             SUPPLY_PLAN_RUN (PERMISSION_DENIED); refuses a schedule outside the user's organizations
             (RECORD_UNAVAILABLE).</description>
         <in-parameters>
@@ -196,7 +198,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The run_ScheduledSupplyPlans job: each active plan schedule that is due runs run#SupplyPlan as the user who
             last saved it (with that user's permissions), in its own transaction, and moves its next run on by its interval;
             one that fails is logged and its message kept on the schedule, and the others go on. Each result has its
-            planScheduleId, organizationPartyId, planningRunId, skippedText and, when it failed, error.</description>
+            planScheduleId, organizationPartyId, planningRunId and, when it failed, error.</description>
         <out-parameters>
             <parameter name="results" type="List"/>
         </out-parameters>
