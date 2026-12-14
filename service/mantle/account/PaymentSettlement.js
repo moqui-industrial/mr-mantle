@@ -568,7 +568,13 @@ function writeApplication(row, plan, request) {
         source.kind === "credit"
             ? call(services + "apply#InvoiceToInvoice", Object.assign({invoiceId: source.id, toInvoiceId: target.id}, dates))
             : target.kind === "invoice"
-              ? call(services + "apply#InvoicePayment", Object.assign({paymentId: source.id, invoiceId: target.id}, dates))
+              ? call(
+                    services + "apply#InvoicePayment",
+                    Object.assign(
+                        {paymentId: source.id, invoiceId: target.id, organizationPartyId: request.organizationPartyId},
+                        dates
+                    )
+                )
               : call(services + "apply#PaymentToPayment", Object.assign({paymentId: source.id, toPaymentId: target.id}, dates))
     if (!made.paymentApplicationId || !toDecimal(made.amountApplied ?? 0).eq(row.amount))
         denied("APPLICATION_AMOUNT_MISMATCH", "The actual applied amount differs from the reviewed amount")

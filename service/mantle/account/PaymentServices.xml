@@ -492,8 +492,10 @@ along with this software (see the LICENSE.md file). If not, see
                 .overrides(paymentId,organizationPartyId,direction,overrideGlAccountId,overrideTypeGlAccountId)</script>
             <!-- if target status is PmntConfirmed go to PmntDelivered first for GL posting, etc -->
             <if condition="statusId == 'PmntConfirmed'">
-                <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:'PmntDelivered'}"/></if>
-            <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:statusId}"/>
+                <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:'PmntDelivered',
+                        organizationPartyId:organizationPartyId, direction:direction}"/></if>
+            <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:statusId,
+                    organizationPartyId:organizationPartyId, direction:direction}"/>
             <if condition="createOperation"><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                 .complete(createOperation, 'mantle.account.payment.Payment', paymentId, {paymentId:paymentId})</script></if>
         </actions>
@@ -605,8 +607,9 @@ along with this software (see the LICENSE.md file). If not, see
             If the amount is greater than the unpaid Invoice total the full amount will be set on the Payment, but only
             the unpaid Invoice total will be applied to the Invoice.
 
-            If the Invoice statusId is InvoiceInProcess updates it to InvoiceFinalized. A bill in InvoiceReceived is approved by
-            its payer, or refused, as check#InvoiceStatusForPayment says.
+            If the Invoice statusId is InvoiceInProcess updates it to InvoiceFinalized. A bill nobody approved is approved by its
+            payer, or refused, when the payment is delivered (check#InvoiceStatusForPayment); a proposed or promised payment
+            may wait for the approval.
 
             If the amount (alone or combined with previously applied Payments) is the full invoiceTotal also updates
             the Invoice statusId to InvoicePmtRecvd.
@@ -639,7 +642,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js')
                 .requireNotHeld(invoiceId)</script>
             <service-call name="mantle.account.PaymentServices.check#InvoiceStatusForPayment"
-                    in-map="{invoiceId:invoiceId, organizationPartyId:organizationPartyId, direction:direction}"/>
+                    in-map="{invoiceId:invoiceId, moneyMoves:false}"/>
 
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
 
@@ -672,10 +675,13 @@ along with this software (see the LICENSE.md file). If not, see
 
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js')
                 .overrides(paymentId,organizationPartyId,direction,paymentOverrideGlAccountId,null)</script>
-            <!-- if target status is PmntConfirmed go to PmntDelivered first for GL posting, etc -->
+            <!-- if target status is PmntConfirmed go to PmntDelivered first for GL posting, etc; the organization and direction
+                name the side the payment is made in (the PaymentBillApproval SECA) -->
             <if condition="statusId == 'PmntConfirmed'">
-                <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:'PmntDelivered'}"/></if>
-            <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:statusId}"/>
+                <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:'PmntDelivered',
+                        organizationPartyId:organizationPartyId, direction:direction}"/></if>
+            <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:statusId,
+                    organizationPartyId:organizationPartyId, direction:direction}"/>
 
             <!-- NOTE: Because we set Payment.forInvoiceId the Payment will be automatically applied when status set to Delivered or Confirmed if not already applied -->
             <entity-find entity-name="mantle.account.payment.PaymentApplication" list="paymentAppList">
@@ -854,13 +860,17 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="amount" type="BigDecimal"><description>Defaults to Payment.amount and if different from
                 Payment.amount sets the value there. The rest of the invoice, if needed, can be paid with
                 create#InvoicePayment.</description></parameter>
+            <parameter name="organizationPartyId"/>
+            <parameter name="direction"/>
         </in-parameters>
         <out-parameters>
             <parameter name="paymentApplicationId"/>
             <parameter name="amountApplied" type="BigDecimal"/>
         </out-parameters>
         <actions>
-            <service-call name="mantle.account.PaymentServices.check#InvoiceStatusForPayment" in-map="{invoiceId:invoiceId}"/>
+            <service-call name="mantle.account.PaymentServices.check#InvoiceStatusForPayment" in-map="{invoiceId:invoiceId,
+                    organizationPartyId:organizationPartyId, direction:direction,
+                    moneyMoves:['PmntDelivered', 'PmntConfirmed'].includes(statusId)}"/>
 
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
             <if condition="amount == null || toDecimal(amount).isZero()"><set field="amount" from="payment.amount"/></if>
@@ -871,14 +881,18 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="check" noun="InvoiceStatusForPayment">
         <description>Check that an invoice can be paid, and finalize a sales invoice still in process. A received bill
-            nobody approved is refused where its organization's invoiceApprovalRequired is Y, and for a payment with no user
-            (APPROVAL_REQUIRED); otherwise the payer is recorded as its approver, self-approved. Between two internal
-            organizations that is the buyer's bill only for a payment made in the buyer's book (organizationPartyId or
-            direction): the seller's receipt does not wait for the buyer's approval, nor give it.</description>
+            nobody approved is refused where its organization's invoiceApprovalRequired is Y, and for a payment with no user or
+            by one without INVOICE_APPROVE (APPROVAL_REQUIRED); otherwise the payer is recorded as its approver, self-approved,
+            as approve#Payable would approve it (its checks, posting and budget conversion). Between two internal
+            organizations that is for a payment made in the buyer's book: organizationPartyId or direction names the side, else
+            the active organization is it, else the payment is refused (ORGANIZATION_REQUIRED). The seller's receipt does not
+            wait for the buyer's approval, nor give it.</description>
         <in-parameters>
             <parameter name="invoiceId"/>
             <parameter name="organizationPartyId"/>
             <parameter name="direction"/>
+            <parameter name="moneyMoves" type="Boolean" default="true"><description>False where no money moves yet (a payment
+                proposed or promised, a credit applied): the bill's approval is not asked for then.</description></parameter>
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
@@ -889,12 +903,8 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="effectiveStatus == 'InvoiceInProcess'">
                 <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoiceFinalized'}"/></if>
-            <script>
-                const settlement = ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
-                const unapproved = settlement.unapproved(invoiceId, organizationPartyId, direction)
-                if (unapproved) ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js')
-                    .execute('approveByPayer', {invoiceId, organizationPartyId:unapproved.organizationPartyId})
-            </script>
+            <if condition="moneyMoves"><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
+                .approve({invoiceId, organizationPartyId, direction})</script></if>
         </actions>
     </service>
     <service verb="update" noun="Payment">
@@ -943,6 +953,9 @@ along with this software (see the LICENSE.md file). If not, see
                 paidDate.</description></parameter>
             <parameter name="accountingDate" type="Date"><description>The book day of the application and its posting, as
                 reviewed by the caller; defaults to the day of the posting's transaction date.</description></parameter>
+            <parameter name="organizationPartyId"><description>With direction, the side the payment is made in, for an invoice
+                between two internal organizations (check#InvoiceStatusForPayment)</description></parameter>
+            <parameter name="direction"/>
         </in-parameters>
         <out-parameters>
             <parameter name="paymentApplicationId"/>
@@ -985,7 +998,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <return message="Not applying payment ${paymentId} to invoice ${invoiceId} in status ${invoice.status?.description}, invoice must be Finalized, Sent, Acknowledged, or Payment Received for Receivable OR Approved or Payment Sent for Payable"/>
             </if>
 
-            <service-call name="mantle.account.PaymentServices.check#InvoiceStatusForPayment" in-map="{invoiceId:invoiceId}"/>
+            <service-call name="mantle.account.PaymentServices.check#InvoiceStatusForPayment"
+                    in-map="{invoiceId:invoiceId, organizationPartyId:organizationPartyId, direction:direction}"/>
 
             <set field="amountApplied" from="amount"/>
             <set field="paidDate" from="appliedDate"/>
@@ -1012,7 +1026,11 @@ along with this software (see the LICENSE.md file). If not, see
             unapplied, with a warning naming the bill (PAYMENT_HELD). One for an invoice not issued yet (a return's credit memo
             is paid out before it is finalized) is left for the invoice's issue, which applies it
             (apply#InvoiceForPayments), with no message.</description>
-        <in-parameters><parameter name="paymentId" required="true"/></in-parameters>
+        <in-parameters>
+            <parameter name="paymentId" required="true"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="direction"/>
+        </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             <if condition="payment.forInvoiceId">
@@ -1036,7 +1054,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <return/>
                 </if>
                 <service-call name="mantle.account.PaymentServices.apply#InvoicePayment" out-map="context"
-                        in-map="{paymentId:paymentId, invoiceId:payment.forInvoiceId}"/>
+                        in-map="{paymentId:paymentId, invoiceId:payment.forInvoiceId, organizationPartyId:organizationPartyId,
+                            direction:direction}"/>
             </if>
         </actions>
     </service>
@@ -1222,8 +1241,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <return message="Not applying invoice ${invoiceId} to invoice ${toInvoiceId} in status ${toInvoice.statusId}, to invoice must be Finalized, Sent, Acknowledged, or Payment Received for Receivable OR Approved or Payment Sent for Payable"/>
             </if>
 
-            <service-call name="mantle.account.PaymentServices.check#InvoiceStatusForPayment" in-map="{invoiceId:invoiceId}"/>
-            <service-call name="mantle.account.PaymentServices.check#InvoiceStatusForPayment" in-map="{invoiceId:toInvoiceId}"/>
+            <service-call name="mantle.account.PaymentServices.check#InvoiceStatusForPayment" in-map="{invoiceId:invoiceId, moneyMoves:false}"/>
+            <service-call name="mantle.account.PaymentServices.check#InvoiceStatusForPayment" in-map="{invoiceId:toInvoiceId, moneyMoves:false}"/>
 
             <set field="amountApplied" from="amount"/>
             <set field="paidDate" from="appliedDate"/>
@@ -5041,7 +5060,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.account.PaymentServices.check#InternalTransferAccess"
                     in-map="{organizationPartyId:organizationPartyId}"/>
             <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="preferenceOut"
-                    in-map="{organizationPartyId:organizationPartyId, asOfDate:effectiveDate}"/>
+                    in-map="{organizationPartyId:organizationPartyId}"/>
             <if condition="currencyUomId != preferenceOut.partyAcctgPreference?.baseCurrencyUomId">
                 <return error="true" message="CURRENCY_MISMATCH: Internal transfers are in the organization's base currency"/>
             </if>

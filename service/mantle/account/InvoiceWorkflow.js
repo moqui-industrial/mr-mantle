@@ -252,16 +252,25 @@ function approveBill(p) {
     recordApproval(record, !!ec.user.userId && changedByCurrentUser(record), {statusId: "InvoiceApproved"})
 }
 // A payment of a received bill nobody approved (R39): refused where the organization requires invoice approval. Where it does
-// not, the payer is its approver, marked self-approved, after the checks of any bill's approval; a payment with no user (a
-// job, a gateway's callback) has nobody to record and is refused too.
+// not, the payer is its approver, marked self-approved, by the permission, the checks, the posting and the budget conversion
+// of any bill's approval (a Stop budget refuses the payment); a payment with no user (a job, a gateway's callback) has nobody to record and is
+// refused too.
 function approveByPayer(p) {
     const record = payable(p)
     const bill = "Bill " + record.invoiceId
     if (lib.policy.preference(record.organizationPartyId).invoiceApprovalRequired === "Y")
         denied("APPROVAL_REQUIRED", bill + " is not approved: a finance approver must approve it before it is paid")
+    // a bill still being entered is approved once received; its payment waits for it (apply#PaymentForInvoice)
+    if (record.statusId === "InvoiceIncoming") return
     if (!ec.user.userId) denied("APPROVAL_REQUIRED", bill + " is not approved: an automatic payment cannot approve it")
-    requireBillReady(record.invoiceId)
+    if (!has("INVOICE_APPROVE")) denied("APPROVAL_REQUIRED", bill + " is not approved: a finance approver must approve or pay it")
+    const scope = {record, organizationPartyId: record.organizationPartyId, receivable: false}
+    period(scope)
+    if (intercompanyBill(scope)) requireSellerPosting(scope)
+    requireComplete(scope)
     recordApproval(record, true, {statusId: "InvoiceApproved", statusId_changeReason: "Approved by its payer"})
+    requirePosting(scope)
+    call("mantle.other.BudgetServices.convert#Commitment", {invoiceId: record.invoiceId})
 }
 // SEC-BOS-127: a customer credit linked to an issued invoice (creditForInvoiceId) clears its balance, so it is issued only by
 // an approver (approve: INVOICE_APPROVE, never its drafter or a changer), unless it is a return's credit (its
@@ -356,18 +365,31 @@ function requireBillReady(invoiceId) {
 function requirePayRunComplete(invoiceId) {
     ec.resource.script("component://mr-mantle/service/mantle/humanres/PayrollObligations.js").approvalCheck(invoiceId)
 }
+function requireSellerPosting(scope) {
+    if (!livePosting(scope.record.invoiceId, scope.organizationPartyId))
+        denied(
+            "INTERCOMPANY_NOT_POSTED",
+            "The seller's issue posted nothing for " +
+                scope.organizationPartyId +
+                "; its accounting setup (PartyAcctgPreference) is needed before it approves the bill"
+        )
+}
+// What any invoice needs before it is approved or finalized.
+function requireComplete(scope) {
+    const record = scope.record
+    if (scope.receivable) requirePayRunComplete(record.invoiceId)
+    else requireBillReady(record.invoiceId)
+    if (!find("mantle.account.invoice.InvoiceItem", {invoiceId: record.invoiceId}).count())
+        denied("INVOICE_EMPTY", "An invoice needs at least one line")
+    if (lib.totals(record).invoiceTotal.compare(0) < 0) denied("INVOICE_NEGATIVE", "Reverse a negative draft before finalizing")
+    creditCap(record)
+}
 function issue(scope, p, preference, action) {
     const record = scope.record
     // an intercompany bill is approved as issued by its seller: posted for the buying organization, not on hold, by an
     // approver who did not draft or change it; the seller's approval fields stay as they are
     if (action === "approve" && intercompanyBill(scope)) {
-        if (!livePosting(record.invoiceId, scope.organizationPartyId))
-            denied(
-                "INTERCOMPANY_NOT_POSTED",
-                "The seller's issue posted nothing for " +
-                    scope.organizationPartyId +
-                    "; its accounting setup (PartyAcctgPreference) is needed before it approves the bill"
-            )
+        requireSellerPosting(scope)
         lib.requireNotHeld(record.invoiceId)
         lib.requirePermission("INVOICE_APPROVE")
         const refusal = selfApprovalRefusal(record, preference)
@@ -377,12 +399,7 @@ function issue(scope, p, preference, action) {
     }
     if (!draftStatuses.includes(record.statusId) || (!scope.receivable && record.statusId === "InvoiceInProcess"))
         denied("STATE_TRANSITION_INVALID", "This invoice cannot be finalized now")
-    if (scope.receivable) requirePayRunComplete(record.invoiceId)
-    else requireBillReady(record.invoiceId)
-    if (!find("mantle.account.invoice.InvoiceItem", {invoiceId: record.invoiceId}).count())
-        denied("INVOICE_EMPTY", "An invoice needs at least one line")
-    if (lib.totals(record).invoiceTotal.compare(0) < 0) denied("INVOICE_NEGATIVE", "Reverse a negative draft before finalizing")
-    creditCap(record)
+    requireComplete(scope)
     // A sales invoice gets its tax lines before it is issued; one whose tax cannot be calculated is refused (AC-08).
     if (scope.receivable) call("mantle.other.TaxServices.calculate#InvoiceSalesTax", {invoiceId: record.invoiceId})
     if (action === "approve" || !scope.receivable) approve(scope, preference)

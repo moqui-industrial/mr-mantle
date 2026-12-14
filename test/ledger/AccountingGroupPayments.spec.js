@@ -321,3 +321,53 @@ feature("a shared payment reconciles in each seller's book, and a missing postin
         missing.billing.rows.join() === "20/0" && missing.billing.report.join() === "20/0"
     }
 })
+feature("an internal sale is paid in the side named: the buyer's payment needs its approval, the seller's receipt gives none", {
+    when() {
+        const h = helper()
+        const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+        const effectiveDate = ec.user.nowTimestamp, pay = service + "create#InvoicePayment"
+        const buyer = {organizationPartyId: lead.org, direction: "payable"}
+        const sale = () => h.invoice(seller, "12", "receivable", {toPartyId: lead.org})
+        const states = invoiceId => books.forInvoice(invoiceId).map(row => row.direction + ":" + row.statusId).sort().join()
+        const canPay = (invoiceId, activeOrgId) =>
+            h.call("mantle.account.InvoiceServices.get#InvoiceBasicInfo", {invoiceId, activeOrgId}).canRecordPayments
+        const set = invoiceApprovalRequired => h.call("update#mantle.ledger.config.PartyAcctgPreference",
+            {organizationPartyId: lead.org, invoiceApprovalRequired})
+        const invoiceId = sale()
+        set("Y")
+        try {
+            const payment = h.payment(seller, "12", "receivable", {fromPartyId: lead.org})
+            const refusals = {
+                unnamed: h.rejected(pay, {invoiceId, amount: "12", effectiveDate}),
+                unnamedApply: h.rejected(service + "apply#InvoicePayment", {paymentId: payment, invoiceId}),
+                pay: h.rejected(pay, {...buyer, invoiceId, amount: "12", effectiveDate}),
+                apply: h.rejected(service + "apply#InvoicePayment", {...buyer, paymentId: payment, invoiceId})
+            }
+            // a buyer's clerk does not pass as the seller
+            login(lead.users.treasury)
+            refusals.posing = h.rejected(pay, {invoiceId, amount: "12", effectiveDate, direction: "receivable"})
+            login("john.doe")
+            const offered = [canPay(invoiceId, lead.org), canPay(invoiceId, seller.org)]
+            const waiting = states(invoiceId)
+            h.call(pay, {invoiceId, amount: "12", effectiveDate, organizationPartyId: seller.org, direction: "receivable"})
+            const received = states(invoiceId)
+            set("N")
+            const paidId = sale()
+            h.call(pay, {...buyer, invoiceId: paidId, amount: "12", effectiveDate})
+            return {refusals, offered, waiting, received, paid: states(paidId), book: books.requireSide(paidId, lead.org, "payable")}
+        } finally {
+            login("john.doe")
+            set("N")
+        }
+    },
+    then({refusals, offered, waiting, received, paid, book}) {
+        refusals.unnamed.includes("ORGANIZATION_REQUIRED") && refusals.unnamedApply.includes("ORGANIZATION_REQUIRED")
+        refusals.pay.includes("APPROVAL_REQUIRED") && refusals.apply.includes("APPROVAL_REQUIRED")
+        refusals.posing.includes("ORGANIZATION_DENIED")
+        offered.join() === "false,true"
+        waiting === "payable:InvoiceFinalized,receivable:InvoiceFinalized"
+        received === "payable:InvoiceFinalized,receivable:InvoicePmtRecvd"
+        paid === "payable:InvoicePmtSent,receivable:InvoicePmtRecvd"
+        book.approvedByUserId != null && book.isSelfApproved === "Y"
+    }
+})

@@ -187,11 +187,15 @@ function billings(payment) {
         .orderBy("invoiceId,invoiceItemSeqId")
         .list()
 }
+// The seller settles the invoice it issues for an order part from the order's payments, made or authorized before it.
+function applyIssue({orderId, orderPartSeqId, invoiceId}) {
+    ec.resource
+        .script("component://mr-mantle/service/mantle/account/InvoiceSettlement.js")
+        .issuing(invoiceId, () => call(service + "apply#OrderPaymentsToInvoice", {orderId, orderPartSeqId, invoiceId}))
+}
 // The shipment's own invoice takes the order part's payments. A shared one then crosses the shipper's organization.
 function applyShipment({shipmentId, orderId, orderPartSeqId, invoiceId}) {
-    within({step: "ship", shipmentId, invoiceId}, () =>
-        call(service + "apply#OrderPaymentsToInvoice", {orderId, orderPartSeqId, invoiceId})
-    )
+    within({step: "ship", shipmentId, invoiceId}, () => applyIssue({orderId, orderPartSeqId, invoiceId}))
 }
 function applyOrder(orderId, orderPartSeqId, invoiceId) {
     const result = {}
@@ -237,4 +241,4 @@ function applyOrder(orderId, orderPartSeqId, invoiceId) {
     }
     return result
 }
-;({within, application, apply, unapply, applyShipment, applyOrder, guardApplication, shipmentPosting, checkRefund, undo, billings})
+;({within, application, apply, unapply, applyIssue, applyShipment, applyOrder, guardApplication, shipmentPosting, checkRefund, undo, billings})

@@ -882,3 +882,48 @@ feature("budget writers need BUDGET_EDIT in the budget's organization, and the c
         n(preview.budgetAmount) == 1000
     }
 })
+
+feature("a payment that approves its bill records the budget actual, and a Stop refuses the payment", {
+    when() {
+        user("payer", ["PAYMENT_EDIT", "INVOICE_APPROVE"])
+        user("cashier", ["PAYMENT_EDIT"])
+        const received = invoiceId => {
+            login("john.doe")
+            const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+            if (books.side(invoiceId, org, "payable").statusId !== "InvoiceReceived")
+                books.set({invoiceId, organizationPartyId: org, direction: "payable", statusId: "InvoiceReceived"})
+            return invoiceId
+        }
+        const pay = (invoiceId, amount, payer = users.payer) => {
+            login(payer)
+            return refused("mantle.account.PaymentServices.create#InvoicePayment", {invoiceId, amount, effectiveDate: ec.user.nowTimestamp})
+        }
+        const state = invoiceId => ({
+            statusId: one("mantle.account.invoice.InvoiceAndOrganization", {direction: "payable", invoiceId}).statusId,
+            payments: rows("mantle.account.payment.Payment", {forInvoiceId: invoiceId}).length,
+            actual: actualSum(invoiceId)
+        })
+        login(users.ap)
+        const overId = received(svc("mantle.account.InvoiceServices.import#Bill", {organizationPartyId: org,
+            supplierPartyId: supplier, referenceNumber: "BUDGET-PAID-OVER", amount: "900000"}).invoiceId)
+        const over = pay(overId, "900000")
+        // the bill of an order whose commitment is reserved
+        const line = orderLine(1, 5)
+        const reserved = reserveLine(line, 5)
+        login(users.ap)
+        const withinId = received(svc("mantle.account.InvoiceServices.create#InvoiceFromSource", {
+            orderId: line.orderId, organizationPartyId: org
+        }).invoiceId)
+        const cashier = pay(withinId, "5", users.cashier)
+        const within = pay(withinId, "5")
+        return {cashier, over, overBill: state(overId), within, withinBill: state(withinId), order: openOf(reserved.budgetCommitmentId)}
+    },
+    then({cashier, over, overBill, within, withinBill, order}) {
+        cashier.includes("APPROVAL_REQUIRED")
+        over.includes("BUDGET_EXCEEDED")
+        overBill.statusId == "InvoiceReceived" && overBill.payments == 0 && overBill.actual == 0
+        within == ""
+        withinBill.statusId == "InvoicePmtSent" && withinBill.payments == 1 && withinBill.actual == 5
+        order.open == 0 && order.statusId == "BcConverted"
+    }
+})

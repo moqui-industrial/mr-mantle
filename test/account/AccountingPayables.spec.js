@@ -316,9 +316,11 @@ feature("a held bill cannot be approved or paid, and a payment that names it sta
 
 feature("paying a received bill nobody approved records its payer, or is refused where the organization requires approval", {
     when() {
-        const preference = "update#mantle.ledger.config.PartyAcctgPreference"
-        const pay = "mantle.account.PaymentServices.create#InvoicePayment"
+        const P = "mantle.account.payment.Payment", service = "mantle.account.PaymentServices."
+        const pay = service + "create#InvoicePayment", effectiveDate = ec.user.nowTimestamp
         const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+        const requireApproval = invoiceApprovalRequired =>
+            svc("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org, invoiceApprovalRequired})
         const received = (reference, amount) => {
             const {invoiceId} = bill(reference, amount)
             login("john.doe")
@@ -328,32 +330,59 @@ feature("paying a received bill nobody approved records its payer, or is refused
         }
         const view = invoiceId => one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId, organizationPartyId: org})
         const canPay = invoiceId => native("get#InvoiceBasicInfo", {invoiceId, activeOrgId: org}).canRecordPayments
+        const payment = (forInvoiceId, statusId, amount = "45") => ({forInvoiceId, statusId, amount, effectiveDate, amountUomId: "USD",
+            fromPartyId: org, toPartyId: supplier, paymentInstrumentEnumId: "PiCompanyCheck", paymentTypeEnumId: "PtInvoicePayment"})
+        const moved = invoiceId => rows(P, {forInvoiceId: invoiceId}).filter(row => row.statusId === "PmntDelivered").length
         const invoiceId = received("SUP-2101", "45")
-        svc(preference, {organizationPartyId: org, invoiceApprovalRequired: "Y"})
-        const refusal = refused(pay, {invoiceId, amount: "45"})
-        const promised = svc("mantle.account.PaymentServices.create#Payment", {fromPartyId: org, toPartyId: supplier, amount: "45",
-            amountUomId: "USD", paymentInstrumentEnumId: "PiCompanyCheck", statusId: "PmntPromised"}).paymentId
-        const send = refused("mantle.account.PaymentServices.send#PromisedPayment", {paymentId: promised, invoiceId})
-        const waiting = {book: view(invoiceId), canPay: canPay(invoiceId), paid: rows("mantle.account.payment.Payment", {forInvoiceId: invoiceId}).length}
-        svc(preference, {organizationPartyId: org, invoiceApprovalRequired: "N"})
+
+        requireApproval("Y")
+        const refusals = {
+            record: refused(pay, {invoiceId, amount: "45", effectiveDate}),
+            created: refused(service + "create#Payment", payment(invoiceId, "PmntDelivered"))
+        }
+        // one that waits for the approval is made, and its money does not move
+        const promised = svc(service + "create#Payment", payment(invoiceId, "PmntPromised")).paymentId
+        refusals.delivered = refused(service + "update#Payment", {paymentId: promised, statusId: "PmntDelivered"})
+        refusals.direct = refused("update#" + P, {paymentId: promised, statusId: "PmntDelivered"})
+        refusals.sent = refused(service + "send#PromisedPayment", {paymentId: promised, invoiceId})
+        const prepayment = one(P, {paymentId: svc(service + "create#Payment", payment(null, "PmntDelivered")).paymentId}).statusId
+        const waiting = {book: view(invoiceId), canPay: canPay(invoiceId), moved: moved(invoiceId),
+            posted: rows("mantle.ledger.transaction.AcctgTrans", {paymentId: promised}).length}
+
+        requireApproval("N")
+        // the promised payment covers the bill, so no payment is made, and nothing is approved
+        svc(pay, {invoiceId, amount: "45", effectiveDate})
+        const noPayment = view(invoiceId).statusId
+        svc(service + "update#Payment", {paymentId: promised, statusId: "PmntCancelled"})
+        const proposedId = svc(pay, {invoiceId, amount: "45", statusId: "PmntProposed"}).paymentId
+        const proposed = view(invoiceId).statusId
+        svc(service + "update#Payment", {paymentId: proposedId, statusId: "PmntCancelled"})
         ec.user.logoutUser()
         ec.artifactExecution.disableAuthz()
-        const automatic = refused(pay, {invoiceId, amount: "45"})
+        const automatic = refused(pay, {invoiceId, amount: "45", effectiveDate})
         login("john.doe")
         const open = canPay(invoiceId)
-        svc(pay, {invoiceId, amount: "45", effectiveDate: ec.user.nowTimestamp})
+        svc(service + "create#Payment", payment(invoiceId, "PmntDelivered"))
         const book = view(invoiceId)
-        return {refusal, send, waiting, automatic, open, book, userId: ec.user.userId,
+        const emptyId = received("SUP-2102", "0")
+        ec.entity.find("mantle.account.invoice.InvoiceItem").condition("invoiceId", emptyId).deleteAll()
+        const empty = refused(service + "create#Payment", payment(emptyId, "PmntDelivered"))
+        return {refusals, prepayment, waiting, noPayment, proposed, automatic, open, book, empty, userId: ec.user.userId,
             version: ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js").fingerprint(book)}
     },
-    then({refusal, send, waiting, automatic, open, book, userId, version}) {
-        refusal.includes("APPROVAL_REQUIRED") && refusal.includes(book.invoiceId)
-        send.includes("APPROVAL_REQUIRED") && automatic.includes("APPROVAL_REQUIRED")
+    then({refusals, prepayment, waiting, noPayment, proposed, automatic, open, book, empty, userId, version}) {
+        Object.values(refusals).length == 5 && Object.values(refusals).every(text => text.includes("APPROVAL_REQUIRED"))
+        refusals.record.includes(book.invoiceId)
+        prepayment == "PmntDelivered"
         waiting.book.statusId == "InvoiceReceived" && waiting.book.approvedByUserId == null
-        waiting.paid == 0 && waiting.canPay == false && open == true
+        waiting.moved == 0 && waiting.posted == 0 && waiting.canPay == false && open == true
+        noPayment == "InvoiceReceived" && proposed == "InvoiceReceived"
+        automatic.includes("APPROVAL_REQUIRED")
         book.statusId == "InvoicePmtSent"
         book.approvedByUserId == userId && book.approvedDate != null && book.isSelfApproved == "Y"
         book.approvedSourceVersion == version
+        // the checks of any bill's approval
+        empty.includes("INVOICE_EMPTY")
     }
 })
 

@@ -70,12 +70,10 @@ along with this software (see the LICENSE.md file). If not, see
                 .execute('editable', {invoiceId:invoiceId, statusId:invoice.statusId})"/>
             <set field="recordPaymentStatusIds" from="['InvoiceInProcess', 'InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked', 'InvoiceWriteOff', 'InvoiceReceived', 'InvoiceApproved']"/>
             <set field="canRecordPayments" from="recordPaymentStatusIds.includes(invoice.statusId) &amp;&amp; toDecimal(unpaidTotal ?? 0).compare(0) > 0"/>
-            <!-- a received bill waits for its approval where the organization requires one (check#InvoiceStatusForPayment) -->
-            <if condition="canRecordPayments &amp;&amp; isPayableInvoice &amp;&amp; invoice.statusId == 'InvoiceReceived'">
-                <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="payerPreference"
-                        in-map="{organizationPartyId:organizationPartyId}"/>
-                <set field="canRecordPayments" from="payerPreference.partyAcctgPreference?.invoiceApprovalRequired != 'Y'"/>
-            </if>
+            <!-- not a bill nobody approved, unless this user approves it by paying it (check#InvoiceStatusForPayment) -->
+            <if condition="canRecordPayments &amp;&amp; isPayableInvoice">
+                <set field="canRecordPayments" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
+                    .payable(invoice)"/></if>
 
             <!-- statusFlowId used in StatusChangeSection, see entity/account/InvoiceEntities.xml -->
             <set field="statusFlowId" from="isPayableInvoice ? 'InvoicePayable' : 'InvoiceReceivable'"/>
@@ -1241,8 +1239,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="statusId"><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').change({invoiceId,statusId})</script></if>
 
             <!-- try to apply order payments to new invoices -->
-            <service-call name="mantle.account.PaymentServices.apply#OrderPaymentsToInvoice"
-                    in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, invoiceId:invoiceId}"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js')
+                .applyIssue({orderId, orderPartSeqId, invoiceId})</script>
         </actions>
     </service>
 
