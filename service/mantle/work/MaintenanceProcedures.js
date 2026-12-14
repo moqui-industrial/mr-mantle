@@ -683,11 +683,12 @@ function requirementsOf(nodeIds) {
     if (!nodeIds.length) return []
     const at = nowMs()
     const out = []
-    for (const row of Array.from(find(PRODUCT).condition("workEffortId", "in", nodeIds).list()).filter(row => openAt(row, at))) {
+    for (const row of Array.from(find(PRODUCT, {typeEnumId: "WeptConsume"}).condition("workEffortId", "in", nodeIds).list()).filter(row => openAt(row, at))) {
         const product = one("mantle.product.Product", {productId: row.productId})
         out.push({
             workEffortId: row.workEffortId,
             kind: "product",
+            workEffortProductId: row.workEffortProductId,
             key: row.productId,
             name: product?.productName || row.productId,
             quantity: number(row.estimatedQuantity),
@@ -744,8 +745,11 @@ function storeRequirements(p) {
     if (kind === "product") {
         const productId = text(p.productId)
         if (!productId || !one("mantle.product.Product", {productId})) denied("VALUE_INVALID", "Choose the part")
-        for (const row of Array.from(find(PRODUCT, {workEffortId: nodeId, productId}).list()).filter(row => openAt(row, ms(now))))
-            call("update#" + PRODUCT, {workEffortId: nodeId, productId, fromDate: row.fromDate, thruDate: now})
+        const current = Array.from(find(PRODUCT, {workEffortId: nodeId, productId, typeEnumId: "WeptConsume"})
+            .conditionDate("fromDate", "thruDate", now).list())
+        if ((p.workEffortProductId || remove) && (!p.workEffortProductId || current[0]?.workEffortProductId !== p.workEffortProductId))
+            denied("RECORD_CHANGED", "Choose the current part requirement")
+        for (const row of current) call("update#" + PRODUCT, {workEffortProductId: row.workEffortProductId, thruDate: now})
         if (!remove)
             call("create#" + PRODUCT, {
                 workEffortId: nodeId,
@@ -815,7 +819,7 @@ function copyRequirements(idMap) {
     const now = ec.user.nowTimestamp
     const templateIds = Object.keys(idMap)
     if (!templateIds.length) return
-    for (const row of Array.from(find(PRODUCT).condition("workEffortId", "in", templateIds).list()).filter(row =>
+    for (const row of Array.from(find(PRODUCT, {typeEnumId: "WeptConsume"}).condition("workEffortId", "in", templateIds).list()).filter(row =>
         openAt(row, at)
     ))
         call("create#" + PRODUCT, {

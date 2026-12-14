@@ -1892,7 +1892,9 @@ kit => {
                 const mr = one(GMR, {mergeRequestId: row.mergeRequestId}, true)
                 if (mr && account.userId) update(mr, {authorUserId: account.userId})
             }),
-            moveKeyed(WORK + "WorkEffortParty", from, to, ["workEffortId", "partyId", "roleTypeId", "fromDate"]),
+            moveAll(WORK + "WorkEffortParty", "partyId", from, to, row =>
+                ec.resource.script("component://mr-mantle/service/mantle/work/WorkPartyPeriods.js").transfer(row, to)
+            ),
             moveKeyed(F + "ForumReaction", from, to, ["communicationEventId", "partyId", "reactionKey"], reactionDropped)
         ]
         // the placeholder stays while anything still names it: the claim of this site is rolled back, and runs again

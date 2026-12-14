@@ -624,8 +624,17 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </if>
             <service-call name="store#mantle.work.effort.WorkEffort" in-map="context" out-map="context"/>
-            <service-call name="mantle.work.WorkEffortServices.replace#WorkEffortParty"
-                          in-map="{workEffortId:workEffortId, roleTypeId:'Customer', newPartyId:clientPartyId}"/>
+            <!-- A newly recorded shift can predate entry. Its client must already be in effect at that start. -->
+            <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="clients" limit="1">
+                <econdition field-name="workEffortId"/><econdition field-name="roleTypeId" value="Customer"/>
+            </entity-find>
+            <if condition="clients.length"><then>
+                <service-call name="mantle.work.WorkEffortServices.replace#WorkEffortParty"
+                        in-map="{workEffortId:workEffortId, roleTypeId:'Customer', newPartyId:clientPartyId}"/>
+            </then><else>
+                <service-call name="mantle.work.WorkEffortServices.add#WorkEffortParty"
+                        in-map="{workEffortId:workEffortId, roleTypeId:'Customer', partyId:clientPartyId, fromDate:actualStartDate}"/>
+            </else></if>
             <if condition="actualPaidBreakDuration != null &amp;&amp; !toDecimal(actualPaidBreakDuration).isZero()"><then>
                 <service-call name="store#mantle.work.effort.WorkEffort"
                               in-map="Object.assign({}, context, {workEffortId:childWorkEffortId,actualWorkDuration:actualPaidBreakDuration,actualBreakDuration:null,parentWorkEffortId:workEffortId,workTypeEnumId:'WktpPaidBreak'})"/>
@@ -667,7 +676,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="facilityId" from="null"/>
             </if>
 
+            <if condition="!fromDate"><set field="fromDate" from="workEffort.actualStartDate || workEffort.estimatedStartDate"/></if>
             <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="wepList">
+                <date-filter valid-date="fromDate"/>
                 <econdition field-name="workEffortId"/><econdition field-name="partyId"/>
                 <order-by field-name="-fromDate"/>
             </entity-find>
@@ -675,11 +686,11 @@ along with this software (see the LICENSE.md file). If not, see
 
             <if condition="!workTypeEnumId">
                 <set field="workTypeEnumId" from="workEffortParty?.workTypeEnumId || workEffort.workTypeEnumId"/></if>
-            <if condition="!fromDate"><set field="fromDate" from="workEffort.actualStartDate || workEffort.estimatedStartDate"/></if>
             <if condition="hours == null"><set field="hours" from="workEffort.actualWorkDuration"/></if>
             <if condition="(breakHours == null || toDecimal(breakHours).isZero()) &amp;&amp; (hours == null || !toDecimal(hours).isZero())"><set field="breakHours" from="workEffort.actualBreakDuration"/></if>
             <if condition="!clientPartyId">
                 <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="clientWepList">
+                    <date-filter valid-date="fromDate"/>
                     <econdition field-name="workEffortId"/>
                     <econdition field-name="roleTypeId" operator="in" value="Customer,CustomerBillTo"/>
                     <order-by field-name="-fromDate"/>

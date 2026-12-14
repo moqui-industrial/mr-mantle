@@ -255,7 +255,8 @@ function evaluate(ctx, userScope, operation, run, target) {
     }
     // equipment: the run's assigned equipment then
     const assigned = rows(ASSIGN, {workEffortId: run.workEffortId}).filter(
-        row => row.thruDate == null || ms(row.thruDate) > target.fromMs
+        row => row.statusId !== "WeaaRequestDenied" && ms(row.fromDate) < target.thruMs &&
+            (row.thruDate == null || ms(row.thruDate) > Math.max(ms(row.fromDate), target.fromMs))
     )
     for (const assignment of assigned) {
         const asset = one(ASSET, {assetId: assignment.assetId})
@@ -272,6 +273,7 @@ function evaluate(ctx, userScope, operation, run, target) {
         if (outage) conflicts.push(conflict("EQUIPMENT", label + " is out of service from " + wall(ms(outage.fromDate))))
         const clash = rows(ASSIGN, {assetId: asset.assetId}).find(row => {
             if (row.workEffortId === run.workEffortId) return false
+            if (row.statusId === "WeaaRequestDenied" || (row.thruDate != null && ms(row.fromDate) >= ms(row.thruDate))) return false
             if ((ms(row.fromDate) ?? -Infinity) >= target.thruMs || (ms(row.thruDate) ?? Infinity) <= target.fromMs) return false
             const other = one(WORK, {workEffortId: row.workEffortId})
             return other?.purposeEnumId === "WepProductionRun" && openRunStatuses.concat("WeInPlanning").includes(other.statusId)

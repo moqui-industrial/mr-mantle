@@ -586,6 +586,28 @@ feature("room approver edits target one period and an expired selection cannot e
     }
 })
 
+feature("a booking approver returning to an asset gets a new, asset-scoped assignment", {
+    when() {
+        const save = params => as(state.resources, R + "store#ResourceApprover", {
+            assetId: projector, partyId: state.APPROVER_PARTY, ...params
+        })
+        const first = save({})
+        const ended = save({assetPartyAssignmentId: first.assetPartyAssignmentId, end: "Y"})
+        const next = save({})
+        const stale = save({assetPartyAssignmentId: first.assetPartyAssignmentId, end: "Y"})
+        const wrong = save({assetId: compressor, assetPartyAssignmentId: next.assetPartyAssignmentId, end: "Y"})
+        const list = as(state.resources, R + "get#ResourceBookingPolicy", {assetId: projector}).approverList
+        return {first, ended, next, stale, wrong, list}
+    },
+    then(r) {
+        !!r.first.assetPartyAssignmentId && r.ended.ended
+        r.next.added && r.next.assetPartyAssignmentId !== r.first.assetPartyAssignmentId
+        code(r.stale) === "APPROVER_NONE"
+        code(r.wrong) === "APPROVER_NONE"
+        r.list.some(row => row.assetPartyAssignmentId === r.next.assetPartyAssignmentId)
+    }
+})
+
 feature("a party merger needs the facility's policy authority to transfer booking approvals", {
     when() {
         const check = username => {

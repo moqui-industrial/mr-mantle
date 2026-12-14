@@ -88,6 +88,7 @@
 
     <dataDocuments dataDocumentId="MantleInventoryRunConsume" indexName="mantle_inventory" documentName="RunConsume"
             primaryEntityName="mantle.work.effort.WorkEffortProduct" documentTitle="${workEffortId}:${productId}">
+        <fields fieldSeqId="07" fieldPath="workEffortProductId"/>
         <fields fieldSeqId="01" fieldPath="workEffortId"/>
         <fields fieldSeqId="02" fieldPath="productId"/>
         <fields fieldSeqId="03" fieldPath="estimatedQuantity" fieldNameAlias="estimatedConsumeQuantity"/>
@@ -113,6 +114,7 @@
 
     <dataDocuments dataDocumentId="MantleInventoryRunProduce" indexName="mantle_inventory" documentName="RunProduce"
             primaryEntityName="mantle.work.effort.WorkEffortProduct" documentTitle="${workEffortId}:${productId}">
+        <fields fieldSeqId="07" fieldPath="workEffortProductId"/>
         <fields fieldSeqId="01" fieldPath="workEffortId"/>
         <fields fieldSeqId="02" fieldPath="productId"/>
         <fields fieldSeqId="03" fieldPath="estimatedQuantity" fieldNameAlias="estimatedProduceQuantity"/>

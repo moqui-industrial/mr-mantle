@@ -266,6 +266,7 @@ function read(p) {
         const net = total.issued.subtract(total.returned)
         const left = dec(row.estimatedQuantity).subtract(net)
         return {
+            workEffortProductId: row.workEffortProductId,
             lineKey: lineKey(row.workEffortId, row.productId),
             workEffortId: row.workEffortId,
             stepName: nodeName(row.workEffortId),
@@ -417,15 +418,20 @@ function store(p) {
         if (facilityOrganization !== organizationPartyId)
             denied("VALUE_INVALID", "Facility " + p.sourceFacilityId + " is not the work organization's")
     }
+    ec.resource.script("component://mr-mantle/service/mantle/work/WorkPeriods.js").lockWork(node.workEffortId)
     const current = openLine(productId)
-    // a change names the line it read (its from date): another change since is refused
-    const second = value => Math.floor(ms(value) / 1000)
-    if (!blank(p.fromDate) && current.length && !current.some(row => second(row.fromDate) === second(p.fromDate)))
-        denied("RECORD_CHANGED", "The part line was changed; reload it")
-    for (const row of current)
-        call("update#" + LINE, {workEffortId: row.workEffortId, productId, fromDate: row.fromDate, thruDate: now})
+    // A form names its exact period. Accept an old timestamp only for an unambiguous former key.
+    if (p.workEffortProductId) {
+        if (current.length !== 1 || current[0].workEffortProductId !== p.workEffortProductId)
+            denied("RECORD_CHANGED", "The part line changed. Reload it")
+    } else if (!blank(p.fromDate)) {
+        const prior = lib.rows(LINE, {workEffortId: node.workEffortId, productId, fromDate: p.fromDate})
+        if (prior.length !== 1 || current[0]?.workEffortProductId !== prior[0].workEffortProductId)
+            denied("RECORD_CHANGED", "The part line changed. Reload it")
+    } else if (remove || current.length) denied("RECORD_CHANGED", "Choose the current part line")
+    for (const row of current) call("update#" + LINE, {workEffortProductId: row.workEffortProductId, thruDate: now})
     if (remove) return {workEffortId: node.workEffortId, productId, fromDate: null}
-    call("create#" + LINE, {
+    const saved = call("create#" + LINE, {
         workEffortId: node.workEffortId,
         productId,
         fromDate: now,
@@ -435,7 +441,7 @@ function store(p) {
         requiredDate: blank(p.requiredDate) ? null : p.requiredDate,
         sourceFacilityId: text(p.sourceFacilityId)
     })
-    return {workEffortId: node.workEffortId, productId, fromDate: now}
+    return {workEffortId: node.workEffortId, productId, fromDate: now, workEffortProductId: saved.workEffortProductId}
 }
 
 // ===== issue#MaintenanceMaterial =====

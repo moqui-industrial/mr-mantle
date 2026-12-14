@@ -850,6 +850,7 @@ function equipmentRows(assignments) {
         const asset = assets.get(row.assetId) || {}
         return {
             assetId: row.assetId,
+            assetPartyAssignmentId: row.assetPartyAssignmentId,
             assetName: asset.assetName || row.assetId,
             productName: products.get(asset.productId)?.productName || "",
             serialNumber: asset.serialNumber || "",
@@ -908,13 +909,16 @@ function returnEquipment(p) {
     const partyId = text(p.partyId)
     const roleTypeId = text(p.roleTypeId)
     const holding = rows(CUSTODY, {assetId, partyId, roleTypeId}).find(row => openAt(row, nowMs()))
-    if (!holding || !hrReads(userScope, partyId)) denied("RECORD_UNAVAILABLE", "This holding is not available")
+    if (!holding || !hrReads(userScope, partyId) || (p.assetPartyAssignmentId && p.assetPartyAssignmentId !== holding.assetPartyAssignmentId))
+        denied("RECORD_UNAVAILABLE", "This holding is not available")
     const newPartyId = text(p.newPartyId)
     if (!newPartyId || newPartyId === partyId) denied("CUSTODIAN_INVALID", "Choose who receives the equipment")
     const employers = people.employersOfParties([newPartyId], null)[newPartyId] || []
     if (!employers.some(org => userScope.organizationPartyIds.includes(org)))
         denied("CUSTODIAN_INVALID", "The person receiving it is not employed by one of your employers")
-    call("mantle.product.AssetServices.replace#AssetPartyAssignment", {assetId, roleTypeId, newPartyId})
+    call("mantle.product.AssetServices.replace#AssetPartyAssignment", {
+        assetId, roleTypeId, newPartyId, assetPartyAssignmentId: holding.assetPartyAssignmentId
+    })
     return {completed: !openReturnTasks(assetId, partyId, roleTypeId).length}
 }
 

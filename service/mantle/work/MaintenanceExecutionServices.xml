@@ -53,13 +53,14 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A planned part of a work order's root or step (MAINTENANCE_PLAN or _SUPERVISE; open work only, WORK_CLOSED): a
             WorkEffortProduct row (WeptConsume) with its quantity (QUANTITY_INVALID), unit, required date and source facility (one of
             the work organization's, VALUE_INVALID); a change ends the open row of the product and starts the next, naming the row it
-            read by fromDate (RECORD_CHANGED); remove ends it. A supplies part is planned as inventory is (its issue posts to the
+            read by workEffortProductId (RECORD_CHANGED); remove ends it. A supplies part is planned as inventory is (its issue posts to the
             maintenance expense, AC-24). With addSuggested, the equipment model's spare parts (PatSparePart) not yet planned on the
             work are added to the node at their association's quantity.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="productId"/>
-            <parameter name="fromDate" type="Timestamp"><description>The line read, when changing or removing one</description></parameter>
+            <parameter name="workEffortProductId"/>
+            <parameter name="fromDate" type="Timestamp"><description>Legacy line key, only when unambiguous</description></parameter>
             <parameter name="estimatedQuantity" type="BigDecimal"/>
             <parameter name="quantityUomId"/>
             <parameter name="requiredDate" type="Timestamp"/>
@@ -70,6 +71,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="workEffortId"/>
             <parameter name="productId"/>
+            <parameter name="workEffortProductId"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="addedProductIds" type="List"/>
         </out-parameters>

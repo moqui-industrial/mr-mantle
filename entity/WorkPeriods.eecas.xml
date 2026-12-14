@@ -13,11 +13,57 @@ along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
 <eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
+    <eeca id="WorkEffortPartyPeriod" entity="mantle.work.effort.WorkEffortParty" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPartyPeriods.js').guard(
+                {workEffortId, partyId, roleTypeId}, {workEffortPartyId, fromDate, thruDate}, originalValue)</script>
+        </actions>
+    </eeca>
     <eeca id="WorkEffortAssocPeriod" entity="mantle.work.effort.WorkEffortAssoc" on-create="true" on-update="true"
             run-before="true" get-entire-entity="true" get-original-value="true">
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').association(
                 {workEffortId, toWorkEffortId, workEffortAssocTypeEnumId}, {workEffortAssocId, fromDate, thruDate}, originalValue)</script>
+        </actions>
+    </eeca>
+    <eeca id="WorkEffortGitRefPeriod" entity="mantle.work.effort.WorkEffortGitRef" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').link(
+                'mantle.work.effort.WorkEffortGitRef', {workEffortId, repositoryId, refName}, 'workEffortGitRefId',
+                {workEffortGitRefId, linkedDate, thruDate}, originalValue, 'linkedDate')</script>
+        </actions>
+    </eeca>
+    <eeca id="WorkEffortGitRepositoryPeriod" entity="mantle.work.effort.WorkEffortGitRepository" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').link(
+                'mantle.work.effort.WorkEffortGitRepository', {workEffortId, repositoryId}, 'workEffortGitRepositoryId',
+                {workEffortGitRepositoryId, fromDate, thruDate}, originalValue, 'fromDate')</script>
+        </actions>
+    </eeca>
+    <eeca id="WorkEffortContactMechPeriod" entity="mantle.work.effort.WorkEffortContactMech" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').link(
+                'mantle.work.effort.WorkEffortContactMech', {workEffortId, contactMechId, contactMechPurposeId}, 'workEffortContactMechId',
+                {workEffortContactMechId, fromDate, thruDate}, originalValue, 'fromDate')</script>
+        </actions>
+    </eeca>
+    <eeca id="WorkEffortProductPeriod" entity="mantle.work.effort.WorkEffortProduct" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').link(
+                'mantle.work.effort.WorkEffortProduct', {workEffortId, productId, typeEnumId: typeEnumId || null}, 'workEffortProductId',
+                {workEffortProductId, fromDate, thruDate}, originalValue, 'fromDate')</script>
+        </actions>
+    </eeca>
+    <eeca id="WorkEffortAssetPeriod" entity="mantle.work.effort.WorkEffortAssetAssign" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkAssetPeriods.js').guard(
+                {workEffortId, assetId, workEffortAssetAssignId, statusId, fromDate, thruDate}, originalValue)</script>
         </actions>
     </eeca>
 </eecas>

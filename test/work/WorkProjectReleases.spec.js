@@ -141,7 +141,7 @@ feature("a project's documentation space in its repository is a docs folder besi
         call("create#mantle.work.effort.WorkEffortParty", { workEffortId: PROJECT, partyId: BOB, roleTypeId: "QualityAnalyst", fromDate: ec.user.nowTimestamp })
         const bobJoined = spaceUser(userIdOf(BOB))
         const joeRow = ec.entity.find("mantle.work.effort.WorkEffortParty").condition({ workEffortId: PROJECT, partyId: JOE, roleTypeId: "Programmer" }).one()
-        call("update#mantle.work.effort.WorkEffortParty", { workEffortId: PROJECT, partyId: JOE, roleTypeId: "Programmer", fromDate: joeRow.fromDate,
+        call("update#mantle.work.effort.WorkEffortParty", { workEffortPartyId: joeRow.workEffortPartyId,
             thruDate: ec.user.nowTimestamp })
         const joeLeft = spaceUser(userIdOf(JOE))
         // a page saved in the space is a file under docs/ of the repository, the code as it was

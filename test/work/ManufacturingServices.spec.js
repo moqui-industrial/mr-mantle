@@ -22,7 +22,7 @@ function errorOf(name, params) {
     return null
 }
 const we = (id) => ec.entity.find("mantle.work.effort.WorkEffort").condition("workEffortId", id).one()
-const wep = (id, type) => Array.from(ec.entity.find("mantle.work.effort.WorkEffortProduct").condition("workEffortId", id).condition("typeEnumId", type).list())
+const wep = (id, type) => Array.from(ec.entity.find("mantle.work.effort.WorkEffortProduct").condition("workEffortId", id).condition("typeEnumId", type).conditionDate("fromDate", "thruDate", null).list())
 
 feature("the BOM of a product", {
     when() {
@@ -130,5 +130,38 @@ feature("break down a produced assembly, reducing what the run produced", {
         receipts.length >= 1
         n(receipts.reduce((sum, r) => sum + n(r.quantityAccepted), 0)) == 1
         n(asset.quantityOnHandTotal) == 1
+    },
+})
+
+feature("one product consumed and produced at the same instant keeps both planning totals and its ended inputs", {
+    when() {
+        const id = call("mantle.work.ManufacturingServices.create#ProductionRun", {workEffortName: "Rework", facilityId}).workEffortId
+        const {writeProducts} = ec.resource.script("component://mr-mantle/service/mantle/work/Production.js")
+        const productId = "DEMO_1_1"
+        const output = {productId, lineRoleEnumId: "PrlrOutput", stockQuantity: 4}
+        const input = {productId, lineRoleEnumId: "PrlrMaterial", stockQuantity: 2}
+        writeProducts(id, [input, output, input])
+        const first = wep(id, "WeptConsume")[0]
+        const result = wep(id, "WeptProduce")[0]
+        writeProducts(id, [output])
+        const added = call("mantle.work.WorkEffortServices.add#WorkEffortProduct", {
+            workEffortId: id, productId, typeEnumId: "WeptConsume", estimatedQuantity: 3
+        })
+        const raised = call("mantle.work.WorkEffortServices.add#WorkEffortProduct", {
+            workEffortId: id, productId, typeEnumId: "WeptConsume", estimatedQuantity: 1
+        })
+        const history = ec.entity.find("mantle.work.effort.WorkEffortProduct").condition("workEffortId", id).list()
+        return {first, result, added, raised, history, next: wep(id, "WeptConsume")[0], current: wep(id, "WeptProduce")[0]}
+    },
+    then({first, result, added, raised, history, next, current}) {
+        n(first.estimatedQuantity) == 4
+        n(result.estimatedQuantity) == 4
+        n(next.estimatedQuantity) == 4
+        history.length == 3
+        history.find(row => row.workEffortProductId === first.workEffortProductId).thruDate != null
+        first.workEffortProductId != added.workEffortProductId
+        next.workEffortProductId == added.workEffortProductId
+        raised.workEffortProductId == next.workEffortProductId
+        current.workEffortProductId == result.workEffortProductId
     },
 })

@@ -81,7 +81,7 @@
             const requestLinks = includeLinks ? group(list(ec.entity.find(E + 'WorkEffortGitMergeRequest').condition('workEffortId', 'in', shown)
                     .limit(2000)), 'workEffortId') : none
             const refs = includeLinks ? group(list(ec.entity.find(E + 'WorkEffortGitRef').condition('workEffortId', 'in', shown)
-                    .condition('thruDate', null).limit(2000)), 'workEffortId') : none
+                    .conditionDate('linkedDate', 'thruDate', null).limit(2000)), 'workEffortId') : none
             const REQUEST_STATES = {GmrOpen: 'open', GmrDraft: 'draft', GmrMerged: 'merged', GmrClosed: 'closed'}
             const requestOf = (link) => {
                 const request = ec.entity.find('moqui.resource.GitMergeRequest').condition('mergeRequestId', link.mergeRequestId).disableAuthz().one()

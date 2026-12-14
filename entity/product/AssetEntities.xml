@@ -573,11 +573,12 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="AssetPartyAssignment" package="mantle.product.asset" cache="never">
-        <field name="assetId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="roleTypeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="assetPartyAssignmentId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.asset.AssetPartyAssignment')"/>
+        <field name="assetId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="allocatedDate" type="date-time"/>
         <field name="statusId" type="id"/>
         <field name="comments" type="text-medium"/>
@@ -585,6 +586,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.RoleType"/>
         <relationship type="one" related="mantle.product.asset.Asset"/>
         <relationship type="one" related="moqui.basic.StatusItem"/>
+        <index name="ASSET_ASSIGNMENT_DATES"><index-field name="assetId"/><index-field name="partyId"/>
+            <index-field name="roleTypeId"/><index-field name="fromDate"/></index>
     </entity>
 
     <!-- unused and probably not useful 20170417:
@@ -639,26 +642,32 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="ASSET_POOL_PSEUDO" unique="true"><index-field name="pseudoId"/><index-field name="ownerPartyId"/></index>
     </entity>
 
-    <entity entity-name="AssetPoolParty" package="mantle.product.asset">
-        <field name="assetPoolId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
+    <entity entity-name="AssetPoolParty" package="mantle.product.asset" cache="never">
+        <field name="assetPoolPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.asset.AssetPoolParty')"/>
+        <field name="assetPoolId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="roleTypeId" type="id" enable-audit-log="true"/>
-        <field name="fromDate" type="date-time" enable-audit-log="true"><description>When set, the party qualifies from
+        <field name="fromDate" type="date-time" audit-identity="true" enable-audit-log="true"><description>When set, the party qualifies from
             then (get#AssetPools); empty is always</description></field>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.product.asset.AssetPool" short-alias="pool"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.RoleType" short-alias="roleType"/>
+        <index name="ASSET_POOL_PARTY_DATES"><index-field name="assetPoolId"/><index-field name="partyId"/>
+            <index-field name="fromDate"/></index>
     </entity>
 
-    <entity entity-name="AssetPoolStore" package="mantle.product.asset">
-        <field name="assetPoolId" type="id" is-pk="true"/>
-        <field name="productStoreId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" enable-audit-log="true"><description>When set, the store qualifies from
+    <entity entity-name="AssetPoolStore" package="mantle.product.asset" cache="never">
+        <field name="assetPoolStoreId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.asset.AssetPoolStore')"/>
+        <field name="assetPoolId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="productStoreId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" audit-identity="true" enable-audit-log="true"><description>When set, the store qualifies from
             then (get#AssetPools); empty is always</description></field>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.product.asset.AssetPool" short-alias="pool"/>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="productStore"/>
+        <index name="ASSET_POOL_STORE_DATES"><index-field name="assetPoolId"/><index-field name="productStoreId"/>
+            <index-field name="fromDate"/></index>
     </entity>
 
     <!-- Retired under Data-Model-Review K1 and R2. Keep the Java table in the source snapshot.

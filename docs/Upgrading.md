@@ -4,6 +4,69 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Asset assignments, pool memberships and readings
+
+Use `import-snapshot --set java-asset-links` after the assets, pools, parties, stores and
+meter definitions are present. For an existing MR database, allocate and retain a distinct ID
+for each original row. Preserve the dates, including unbounded starts on pool memberships.
+
+- Give each assignment of a party in an asset role an `assetPartyAssignmentId`. A returning
+  custodian or booking approver gets a new assignment. Resolve overlapping periods for the
+  same party in a role, and overlapping custodians of one asset, before cutover.
+- Give each membership an `assetPoolPartyId` or `assetPoolStoreId`. Qualifying dates may meet
+  at a boundary. Rejoining after a gap creates another membership. Supply the ID to change
+  or close it. A party's role is part of its pool terms.
+- Give each reading an `assetMeterId` and use that ID for corrections and audit lookups.
+  Keep the old asset and timestamp to ID mapping for earlier audit records. Different meters
+  can be read at the same instant. For one asset and meter, each timestamp accepts one reading.
+  For equipment without a model meter, the meter type distinguishes readings. A caller still
+  passing `correctReadingDate` must identify the asset and meter unambiguously.
+
+## Work products and equipment
+
+Use `import-snapshot --set java-work-assignments` after the work efforts, products and
+assets exist. For an existing MR database retain a map from the original work effort,
+product or asset and start date to each new ID. Preserve dates, status, quantities, costs,
+comments and earlier audit keys. A clone or a new assignment receives a fresh ID.
+
+- Give each product line a `workEffortProductId`. Check for overlaps within the same work
+  effort, product and role. A product can be both input and output at once. Preserve untyped
+  lines separately. Rebuild the `MantleInventoryRunConsume` and `MantleInventoryRunProduce`
+  documents with their new keys.
+- Give each equipment assignment a `workEffortAssetAssignId`. Check assignment dates on the
+  same work effort and asset. Also check overlapping equipment holds across open production
+  runs and, separately, across active shipments. Denied requests and empty periods hold nothing.
+  Meetings reserve their event time. Review `exclusive-asset-booking` conflicts and resolve
+  `review-event-schedule` rows against the event times and recurrence before enabling bookings.
+- Pass the selected assignment ID for equipment edits, cancellations and decisions. Refresh
+  booking requests before deciding them. An old notice without an assignment ID cannot
+  approve a new booking of the same equipment for the same meeting.
+
+## Work effort assignments
+
+Run `import-snapshot --set java-work-assignments` after loading work efforts, parties and roles.
+Keep one `workEffortPartyId` for each source work effort, party, role and original start. Keep the
+source key for audit translation. Preserve the status, invitation details, snooze dates, work type
+and position class of that period. Resolve overlapping assignments of one person in one role on one
+work effort before import or party merge. A cancelled assignment may end at its own start.
+
+Assignment edits use the ID and the owning work effort, party and role. Refresh old team, event,
+work order and picklist forms. Shipment assignment services can still accept an exact original
+start when it identifies a single row. Check backdated time entries across a role change, including
+the worker's class and work type, customer, vendor and rates in effect at the start of the entry.
+
+## Work contacts and Git links
+
+Map each work effort, address, purpose and original start to a `workEffortContactMechId`.
+A cloned work effort gets fresh contact and association IDs. Use `java-work-assignments` for
+Java contact links after loading the work efforts, addresses and purposes.
+
+For a project repository allocate one `workEffortGitRepositoryId` per link and original start.
+For a branch or tag allocate a `workEffortGitRefId` per work effort, repository, full ref name and
+original `linkedDate`. Review missing start times. Preserve the object, actor and end of each link.
+Unlink actions require the selected ID. Recreating a deleted ref starts a new link. Past links that
+were previously overwritten require a backup or other evidence to recover.
+
 ## Work links and sprint history
 
 Separate routing and recurrence first. For each remaining work link keep a map from both work

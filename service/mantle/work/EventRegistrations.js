@@ -882,7 +882,7 @@ function ticketProductOf(productId, organizationPartyId) {
 }
 function linkProduct(workEffortId, productId) {
     if (!productId) return
-    const linked = rows("mantle.work.effort.WorkEffortProduct", {workEffortId, productId}).some(row => lib.active(row))
+    const linked = rows("mantle.work.effort.WorkEffortProduct", {workEffortId, productId, typeEnumId: "WeptSales"}).some(row => lib.active(row))
     if (!linked)
         call("create#mantle.work.effort.WorkEffortProduct", {
             workEffortId,
@@ -897,11 +897,9 @@ function unlinkProduct(workEffortId, productId) {
     const policyIds = rows(POLICY, {workEffortId}).map(row => row.registrationPolicyId)
     const stillUsed = policyIds.some(id => currentTickets(id).some(ticket => ticket.productId === productId))
     if (stillUsed) return
-    for (const link of rows("mantle.work.effort.WorkEffortProduct", {workEffortId, productId}).filter(row => lib.active(row)))
+    for (const link of rows("mantle.work.effort.WorkEffortProduct", {workEffortId, productId, typeEnumId: "WeptSales"}).filter(row => lib.active(row)))
         call("update#mantle.work.effort.WorkEffortProduct", {
-            workEffortId,
-            productId,
-            fromDate: link.fromDate,
+            workEffortProductId: link.workEffortProductId,
             thruDate: ec.user.nowTimestamp
         })
 }

@@ -141,7 +141,12 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="copyAssetAssign">
                 <entity-find entity-name="mantle.work.effort.WorkEffortAssetAssign" list="valueList">
                     <date-filter/><econdition field-name="workEffortId" from="baseWorkEffortId"/></entity-find>
-                <iterate list="valueList" entry="value"><set field="value.workEffortId" from="workEffortId"/><entity-create value-field="value"/></iterate>
+                <iterate list="valueList" entry="value">
+                    <set field="value.workEffortAssetAssignId" from="null"/>
+                    <entity-sequenced-id-primary value-field="value"/>
+                    <set field="value.workEffortId" from="workEffortId"/>
+                    <entity-create value-field="value"/>
+                </iterate>
             </if>
             <if condition="copyAssetNeeded">
                 <entity-find entity-name="mantle.work.effort.WorkEffortAssetNeeded" list="valueList">
@@ -151,7 +156,12 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="copyAssoc">
                 <entity-find entity-name="mantle.work.effort.WorkEffortAssoc" list="valueList">
                     <date-filter/><econdition field-name="workEffortId" from="baseWorkEffortId"/></entity-find>
-                <iterate list="valueList" entry="value"><set field="value.workEffortId" from="workEffortId"/><entity-create value-field="value"/></iterate>
+                <iterate list="valueList" entry="value">
+                    <set field="value.workEffortAssocId" from="null"/>
+                    <entity-sequenced-id-primary value-field="value"/>
+                    <set field="value.workEffortId" from="workEffortId"/>
+                    <entity-create value-field="value"/>
+                </iterate>
             </if>
             <if condition="copyCommEvent">
                 <entity-find entity-name="mantle.work.effort.WorkEffortCommEvent" list="valueList">
@@ -161,7 +171,12 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="copyContactMech">
                 <entity-find entity-name="mantle.work.effort.WorkEffortContactMech" list="valueList">
                     <date-filter/><econdition field-name="workEffortId" from="baseWorkEffortId"/></entity-find>
-                <iterate list="valueList" entry="value"><set field="value.workEffortId" from="workEffortId"/><entity-create value-field="value"/></iterate>
+                <iterate list="valueList" entry="value">
+                    <set field="value.workEffortContactMechId" from="null"/>
+                    <entity-sequenced-id-primary value-field="value"/>
+                    <set field="value.workEffortId" from="workEffortId"/>
+                    <entity-create value-field="value"/>
+                </iterate>
             </if>
             <if condition="copyContent">
                 <entity-find entity-name="mantle.work.effort.WorkEffortContent" list="valueList">
@@ -181,12 +196,22 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="copyParty">
                 <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="valueList">
                     <date-filter/><econdition field-name="workEffortId" from="baseWorkEffortId"/></entity-find>
-                <iterate list="valueList" entry="value"><set field="value.workEffortId" from="workEffortId"/><entity-create value-field="value"/></iterate>
+                <iterate list="valueList" entry="value">
+                    <set field="value.workEffortPartyId" from="null"/>
+                    <entity-sequenced-id-primary value-field="value"/>
+                    <set field="value.workEffortId" from="workEffortId"/>
+                    <entity-create value-field="value"/>
+                </iterate>
             </if>
             <if condition="copyProduct">
                 <entity-find entity-name="mantle.work.effort.WorkEffortProduct" list="valueList">
                     <date-filter/><econdition field-name="workEffortId" from="baseWorkEffortId"/></entity-find>
-                <iterate list="valueList" entry="value"><set field="value.workEffortId" from="workEffortId"/><entity-create value-field="value"/></iterate>
+                <iterate list="valueList" entry="value">
+                    <set field="value.workEffortProductId" from="null"/>
+                    <entity-sequenced-id-primary value-field="value"/>
+                    <set field="value.workEffortId" from="workEffortId"/>
+                    <entity-create value-field="value"/>
+                </iterate>
             </if>
             <if condition="copySkillStandard">
                 <entity-find entity-name="mantle.work.effort.WorkEffortSkillStandard" list="valueList">
@@ -296,8 +321,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <iterate list="workEffortParties" entry="workEffortParty">
                 <service-call name="delete#mantle.work.effort.WorkEffortParty" ignore-error="true"
-                              in-map="{workEffortId:workEffortId,partyId:workEffortParty.partyId,
-                                           roleTypeId:workEffortParty.roleTypeId,fromDate:workEffortParty.fromDate}"/></iterate>
+                              in-map="{workEffortPartyId:workEffortParty.workEffortPartyId}"/></iterate>
 
             <service-call name="delete#mantle.work.effort.WorkEffort" in-map="context"/>
         </actions>
@@ -314,9 +338,11 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="partyId" required="true"/>
             <parameter name="roleTypeId" required="true"/>
             <auto-parameters entity-name="mantle.work.effort.WorkEffortParty" include="nonpk">
-                <exclude field-name="fromDate"/><exclude field-name="thruDate"/></auto-parameters>
+                <exclude field-name="workEffortId"/><exclude field-name="partyId"/><exclude field-name="roleTypeId"/>
+            </auto-parameters>
         </in-parameters>
         <out-parameters>
+            <parameter name="workEffortPartyId"/>
             <parameter name="fromDate" type="Timestamp"/>
         </out-parameters>
         <actions>
@@ -328,19 +354,44 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <!-- who may add it (WorkAccess.js requirePartyAdd; Mantle's own callers pass) -->
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requirePartyAdd(context)"><return/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
             <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="wepList" limit="1">
-                <date-filter/>
+                <date-filter valid-date="fromDate ?? ec.user.nowTimestamp"/>
                 <econdition field-name="workEffortId"/>
                 <econdition field-name="partyId"/>
                 <econdition field-name="roleTypeId"/>
                 <order-by field-name="-fromDate"/>
             </entity-find>
             <if condition="(wepList?.length > 0)"><then>
+                <set field="workEffortPartyId" from="wepList[0].workEffortPartyId"/>
                 <set field="fromDate" from="wepList[0].fromDate"/>
             </then><else>
-                <set field="fromDate" from="ec.user.nowTimestamp"/>
-                <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="context"/>
+                <set field="fromDate" from="fromDate ?? ec.user.nowTimestamp"/>
+                <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="context" out-map="context"/>
             </else></if>
+        </actions>
+    </service>
+    <service verb="update" noun="WorkEffortParty" allow-remote="false">
+        <description>Change the selected assignment on the authorized work effort. Its effective start is displayed by the
+            editor and is not resubmitted as identity.</description>
+        <in-parameters>
+            <parameter name="workEffortPartyId" required="true"/>
+            <parameter name="workEffortId" required="true"/>
+            <parameter name="partyId" required="true"/>
+            <parameter name="roleTypeId" required="true"/>
+            <auto-parameters entity-name="mantle.work.effort.WorkEffortParty" include="nonpk">
+                <exclude field-name="workEffortId"/><exclude field-name="partyId"/><exclude field-name="roleTypeId"/>
+                <exclude field-name="fromDate"/><exclude field-name="invitationSentDate"/><exclude field-name="invitationDigest"/>
+            </auto-parameters>
+        </in-parameters>
+        <actions>
+            <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requirePartyAdd(context)"><return/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPartyPeriods.js').selected(context)</script>
+            <service-call name="update#mantle.work.effort.WorkEffortParty" in-map="context"/>
         </actions>
     </service>
     <service verb="remove" noun="WorkEffortParty">
@@ -348,18 +399,22 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="workEffortId" required="true"/>
             <parameter name="partyId" required="true"/>
             <parameter name="roleTypeId"/>
+            <parameter name="workEffortPartyId"/>
         </in-parameters>
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
             <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="wepList">
                 <date-filter/>
                 <econdition field-name="workEffortId"/>
                 <econdition field-name="partyId"/>
                 <econdition field-name="roleTypeId" ignore-if-empty="true"/>
+                <econdition field-name="workEffortPartyId" ignore-if-empty="true"/>
             </entity-find>
+            <if condition="workEffortPartyId &amp;&amp; !wepList.length"><return error="true" message="Choose a current assignment on this work effort"/></if>
             <iterate list="wepList" entry="wepValue">
                 <set field="wepValue.thruDate" from="ec.user.nowTimestamp"/>
                 <entity-update value-field="wepValue"/>
@@ -385,6 +440,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <service-call name="mantle.smithy.SmithyIssueServices.check#TaskParty" in-map="{workEffortId:workEffortId, partyId:newPartyId}" disable-authz="true"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
             <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="wepList">
                 <date-filter/><econdition field-name="workEffortId"/><econdition field-name="roleTypeId"/>
             </entity-find>
@@ -921,13 +977,16 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="add" noun="WorkEffortProduct">
+        <description>Add quantity to the current work product of this role, or start a new period when none is active.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="productId" required="true"/>
-            <auto-parameters entity-name="mantle.work.effort.WorkEffortProduct" include="nonpk"/>
+            <auto-parameters entity-name="mantle.work.effort.WorkEffortProduct" include="nonpk">
+                <exclude field-name="fromDate"/>
+            </auto-parameters>
             <parameter name="typeEnumId" required="true"/>
         </in-parameters>
-        <out-parameters><parameter name="fromDate" type="Timestamp"/></out-parameters>
+        <out-parameters><parameter name="workEffortProductId"/><parameter name="fromDate" type="Timestamp"/></out-parameters>
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
@@ -935,6 +994,7 @@ along with this software (see the LICENSE.md file). If not, see
                 P7, F159): refused here but through the owner (WorkProcesses.js asManagedOwner) -->
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
             <entity-find entity-name="mantle.work.effort.WorkEffortProduct" list="existingWepList">
                 <date-filter/><econdition field-name="workEffortId"/><econdition field-name="productId"/>
                 <econdition field-name="typeEnumId"/></entity-find>
@@ -943,8 +1003,13 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="estimatedQuantity" from="toDecimal(estimatedQuantity ?? 0).add(existingWep.estimatedQuantity ?? 0)"/>
                 <entity-set value-field="existingWep" include="nonpk"/>
                 <entity-update value-field="existingWep"/>
+                <set field="workEffortProductId" from="existingWep.workEffortProductId"/>
+                <set field="fromDate" from="existingWep.fromDate"/>
 
-                <else><service-call name="create#mantle.work.effort.WorkEffortProduct" in-map="context" out-map="context"/></else>
+                <else>
+                    <set field="fromDate" from="ec.user.nowTimestamp"/>
+                    <service-call name="create#mantle.work.effort.WorkEffortProduct" in-map="context" out-map="context"/>
+                </else>
             </if>
         </actions>
     </service>

@@ -177,13 +177,13 @@ feature("a planner plans the model's suggested part, changes a line and plans su
         const changed = as(state.planner, X + "store#MaintenanceMaterial", {
             workEffortId: state.work,
             productId: prefix + "_BELT",
-            fromDate: added.fromDate,
+            workEffortProductId: added.workEffortProductId,
             estimatedQuantity: 2
         })
         const stale = as(state.planner, X + "store#MaintenanceMaterial", {
             workEffortId: state.work,
             productId: prefix + "_BELT",
-            fromDate: "2001-01-01 00:00:00",
+            workEffortProductId: added.workEffortProductId,
             estimatedQuantity: 3
         })
         const supplies = as(state.planner, X + "store#MaintenanceMaterial", {
@@ -198,9 +198,9 @@ feature("a planner plans the model's suggested part, changes a line and plans su
         })
         const after = as(state.planner, X + "get#MaintenanceMaterials", {workEffortId: state.work})
         const beltRows = rows("mantle.work.effort.WorkEffortProduct", {workEffortId: state.work, productId: prefix + "_BELT"})
-        return {before, suggested, after, beltRows, stale, supplies, byTech}
+        return {before, suggested, after, beltRows, stale, supplies, byTech, added, changed}
     },
-    then({before, suggested, after, beltRows, stale, supplies, byTech}) {
+    then({before, suggested, after, beltRows, stale, supplies, byTech, added, changed}) {
         before.suggestedList.length == 1 && before.suggestedList[0].productId == prefix + "_FILTER"
         suggested.addedProductIds.length == 1
         after.suggestedList.length == 0
@@ -209,6 +209,8 @@ feature("a planner plans the model's suggested part, changes a line and plans su
         after.plannedList.find(row => row.productId == prefix + "_BELT").quantity == "2"
         // a change ends the line and starts the next: two rows, one open
         beltRows.length == 2 && beltRows.filter(row => row.thruDate == null).length == 1
+        !!added.workEffortProductId && added.workEffortProductId != changed.workEffortProductId
+        after.plannedList.find(row => row.productId == prefix + "_BELT").workEffortProductId == changed.workEffortProductId
         stale == "RECORD_CHANGED"
         // supplies are planned as any part (their issue posts to the maintenance expense, the user's call of Nov 12)
         supplies.productId == prefix + "_RAGS" && supplies.fromDate != null

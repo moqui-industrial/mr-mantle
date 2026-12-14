@@ -872,13 +872,14 @@ along with this software (see the LICENSE.md file). If not, see
             run outside the user's organizations (RECORD_UNAVAILABLE), a run done or cancelled (RUN_CLOSED), a changed revision
             (REVISION_CHANGED, REVISION_REQUIRED), equipment not at a facility of the run's owner (RECORD_UNAVAILABLE), stock
             (EQUIPMENT_INVALID), equipment deactivated, on hold, delivered or in maintenance (an AssetMaintenance in process, not a planned one; EQUIPMENT_BLOCKED), equipment
-            another open run holds over the same time (EQUIPMENT_OVERLAP), dates out of order (DATES_INVALID), a second
+            another open run holds over the same time (EQUIPMENT_OVERLAP), dates out of order (DATES_INVALID), an overlapping
             assignment (ALREADY_ASSIGNED) and an end of none (NOT_ASSIGNED).</description>
         <in-parameters>
             <parameter name="operationKey" required="true"/>
             <parameter name="workEffortId" required="true"/>
             <parameter name="expectedRevision" type="Integer"/>
             <parameter name="assetId" required="true"/>
+            <parameter name="workEffortAssetAssignId"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="thruDate" type="Timestamp"/>
             <parameter name="end" type="Boolean" default-value="false"/>
@@ -907,12 +908,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="operationKey" required="true"/>
             <parameter name="workEffortId" required="true"/>
             <parameter name="expectedRevision" type="Integer"/>
+            <parameter name="workEffortPartyId"/>
             <parameter name="partyId" required="true"/>
             <parameter name="roleTypeId" required="true"/>
             <parameter name="remove" type="Boolean" default-value="false"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="result" type="Map"><description>resultCode ASSIGNED or REMOVED, workEffortId, partyId,
+            <parameter name="result" type="Map"><description>resultCode ASSIGNED or REMOVED, workEffortId, workEffortPartyId, partyId,
                 roleTypeId, revision, warnings and the operation fields.</description></parameter>
         </out-parameters>
         <actions>

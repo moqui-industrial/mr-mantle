@@ -846,3 +846,43 @@ feature("closed locations: no default, refused when newly named, a close blocked
         warned.some(row => row.code === "LOCATION_CLOSED" && row.locationSeqId === "C3")
     }
 })
+
+feature("pool memberships keep previous periods, reject stale IDs and allow a scheduled successor", {
+    when() {
+        return as("wop_manager", () => {
+            const start = Date.now() + 60000
+            const split = new Date(start + 60000)
+            const pool = call(AP + "store#AssetPool", {pseudoId: "WOP-DATES", ownerPartyId: "WOP_ORG", changeReason: "Dates"})
+            const results = []
+            for (const [kind, member] of [["Party", {partyId: "WOP_CUSTOMER"}], ["Store", {productStoreId: "WOP_STORE"}]]) {
+                const id = "assetPool" + kind + "Id"
+                const save = p => invoke(AP + "store#AssetPool" + kind, {
+                    assetPoolId: pool.pool.assetPoolId, ...member, changeReason: "Dates", ...p
+                })
+                const first = save({thruDate: split})
+                const second = save({addOnly: true, fromDate: split})
+                const ambiguous = save({endNow: true})
+                const overlap = save({[id]: first[id], clearThruDate: true})
+                const closed = save({[id]: first[id], endNow: true})
+                const stale = save({[id]: first[id], endNow: true})
+                const gap = save({addOnly: true, fromDate: new Date(start), thruDate: split})
+                const kept = kind === "Party" ? gap.parties : gap.stores
+                const moved = save({[id]: second[id], fromDate: new Date(start + 120000)})
+                const cancelled = save({[id]: second[id], endNow: true})
+                const expired = save({[id]: second[id], clearThruDate: true})
+                results.push({
+                    first, second, ambiguous, overlap, closed, stale, gap, count: new Set(kept?.map(row => row[id])).size,
+                    corrected: moved[id] === second[id], cancelled, expired
+                })
+            }
+            return {results}
+        })
+    },
+    then({results}) {
+        results.every(r => !r.first.error && !r.second.error && !r.closed.error && !r.gap.error && r.count === 3)
+        results.every(r => r.ambiguous.error.includes("DATED_AMBIGUOUS"))
+        results.every(r => r.overlap.error.includes("DATED_OVERLAP"))
+        results.every(r => r.stale.error.includes("RECORD_UNAVAILABLE"))
+        results.every(r => r.corrected && !r.cancelled.error && r.expired.error.includes("RECORD_UNAVAILABLE"))
+    }
+})

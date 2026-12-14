@@ -264,3 +264,26 @@ feature("a user moves a task only into a project they see, and a root that is no
         we("WPS-JOE").rootWorkEffortId == "WPS-OPEN"
     },
 })
+
+feature("cloning work copies only effective contact and relation periods with new IDs", {
+    when() {
+        const work = "mantle.work.effort.WorkEffort"
+        const source = call("create#" + work, {workEffortTypeEnumId: "WetTask", workEffortName: "Clone this task"}).workEffortId
+        const target = call("create#" + work, {workEffortTypeEnumId: "WetTask", workEffortName: "Related task"}).workEffortId
+        const address = call("create#mantle.party.contact.ContactMech", {contactMechTypeEnumId: "CmtEmailAddress", infoString: "clone@example.org"})
+        const key = {workEffortId: source, contactMechId: address.contactMechId, contactMechPurposeId: "EmailPrimary"}
+        call("create#" + work + "ContactMech", {...key, fromDate: day(2011, 1, 1), thruDate: day(2012, 1, 1)})
+        const active = call("create#" + work + "ContactMech", {...key, fromDate: day(2012, 1, 1)})
+        const link = call("create#" + work + "Assoc", {workEffortId: source, toWorkEffortId: target, workEffortAssocTypeEnumId: "WeatRelatesTo"})
+        const copy = call("mantle.work.WorkEffortServices.clone#WorkEffort", {baseWorkEffortId: source, copyAssoc: true, copyContactMech: true})
+        const copied = suffix => Array.from(ec.entity.find(work + suffix).condition("workEffortId", copy.workEffortId).list())
+        return {active, link, contacts: copied("ContactMech"), links: copied("Assoc"), target}
+    },
+    then({active, link, contacts, links, target}) {
+        contacts.length == 1
+        contacts[0].workEffortContactMechId != active.workEffortContactMechId
+        links.length == 1
+        links[0].workEffortAssocId != link.workEffortAssocId
+        links[0].toWorkEffortId == target
+    },
+})

@@ -10,10 +10,8 @@
 //   AssetServices.update#Asset, which check nothing themselves (F11): only identity, name, comments, parent, class and the
 //   supplier warranty, never quantity, owner, location, cost or book fields, and not AssetRecordServices.update#AssetMetadata,
 //   which is Warehouse's under STOCK_ADJUST (F17).
-// - A meter reading is an AssetMeter row, keyed by the asset and the reading time (F19): two readings at one time are refused,
-//   not overwritten; a cumulative meter (ProductMeter.isCumulative) only counts up, unless the reading is a reset (a lower value
-//   from then on) or a correction of a reading already taken, each with its reason in the audit log (AssetMeter.meterValue);
-//   the reason enumeration is AssetMeterReadingReason (F70).
+// - Each AssetMeter reading has its own ID. A meter accepts one reading per instant. A cumulative meter counts up
+//   unless it is reset or corrected. The audit log keeps the reason for either change with the value (F19, F70).
 // - A custody change ends the role's current holders and starts the new one at one effective date, now or earlier, never later
 //   (F61: People's rule completes a separation's return task when the end is written), through
 //   AssetServices.replace#AssetPartyAssignment, which checks nothing itself (F18).
@@ -529,9 +527,9 @@ function enumOf(enumId, enumTypeId, label) {
 // A meter reading of one of the caller's pieces of equipment: MAINTENANCE_RESOURCE_EDIT, or MAINTENANCE_EXECUTE with the work
 // (workEffortId) assigned to the caller. The meter is one of the equipment model's (ProductMeter) or, for equipment with no model
 // meter, a meter type; its unit is the model's (a different unit given is UNIT_MISMATCH). The reading time is now or earlier
-// (DATE_FUTURE) and no other reading of the equipment has it (READING_EXISTS: AssetMeter's key is the asset and the time). On a
+// (DATE_FUTURE) and no other reading of the same meter has it (READING_EXISTS). On a
 // cumulative meter a reading below the one before it, or above the one after it, is refused (READING_DECREASING) unless it is a
-// reset; a correction changes a reading already taken (correctReadingDate). A reset and a correction need a reason
+// reset; a correction changes a reading already taken (assetMeterId, or its former key). A reset and a correction need a reason
 // (REASON_REQUIRED), which the audit log keeps with the value.
 function recordMeter(p) {
     if (!ec.user.userId) denied("PERMISSION_DENIED", "Sign in to record a reading")
@@ -574,29 +572,31 @@ function recordMeter(p) {
     const sameMeter = query =>
         meter.productMeterId
             ? query.condition("productMeterId", meter.productMeterId)
-            : query.condition("productMeterTypeId", meter.productMeterTypeId)
+            : query.condition("productMeterId", "is-null", null).condition("productMeterTypeId", meter.productMeterTypeId)
 
-    // a correction of a reading already taken
-    if (!blank(p.correctReadingDate)) {
+    // An ID cannot cross equipment or meters. Legacy callers must still identify exactly one reading.
+    if (!blank(p.assetMeterId) || !blank(p.correctReadingDate)) {
         if (reasonEnumId !== "AmrCorrection") denied("VALUE_INVALID", "A change of a reading is a correction")
-        const old = find(METER, {assetId: asset.assetId, readingDate: p.correctReadingDate}).forUpdate(true).one()
-        if (!old || (old.productMeterTypeId || null) !== meter.productMeterTypeId)
-            denied("RECORD_UNAVAILABLE", "That reading is not available")
+        const query = sameMeter(find(METER, {assetId: asset.assetId}))
+        if (!blank(p.assetMeterId)) query.condition("assetMeterId", p.assetMeterId)
+        if (!blank(p.correctReadingDate)) query.condition("readingDate", p.correctReadingDate)
+        const matches = Array.from(query.forUpdate(true).list())
+        if (matches.length !== 1) denied("RECORD_UNAVAILABLE", "That reading is not available")
+        const old = matches[0]
         call("update#" + METER, {
-            assetId: asset.assetId,
-            readingDate: old.readingDate,
+            assetMeterId: old.assetMeterId,
             meterValue: value,
             meterValue_changeReason: changeReason,
             readingReasonEnumId: reasonEnumId
         })
-        return {assetId: asset.assetId, readingDate: old.readingDate, corrected: true}
+        return {assetMeterId: old.assetMeterId, assetId: asset.assetId, readingDate: old.readingDate, corrected: true}
     }
     if (reasonEnumId === "AmrCorrection") denied("VALUE_INVALID", "Name the reading the correction changes")
 
     const readingDate = blank(p.readingDate) ? ec.user.nowTimestamp : p.readingDate
     if (ms(readingDate) > ms(ec.user.nowTimestamp) + 60 * 1000) denied("DATE_FUTURE", "A reading is taken now or earlier")
-    if (one(METER, {assetId: asset.assetId, readingDate}))
-        denied("READING_EXISTS", "A reading of this equipment is already recorded at that time")
+    if (sameMeter(find(METER, {assetId: asset.assetId, readingDate})).count())
+        denied("READING_EXISTS", "A reading of this meter is already recorded at that time")
     if (meter.isCumulative && reasonEnumId !== "AmrReset") {
         const before = sameMeter(find(METER, {assetId: asset.assetId}))
             .condition("readingDate", "less", readingDate)
@@ -613,7 +613,7 @@ function recordMeter(p) {
         if (after?.meterValue != null && after.readingReasonEnumId !== "AmrReset" && value.compare(after.meterValue) > 0)
             denied("READING_DECREASING", "The reading is above the one after it (" + String(after.meterValue) + ")")
     }
-    call("create#" + METER, {
+    const {assetMeterId} = call("create#" + METER, {
         meterValue_changeReason: changeReason,
         assetId: asset.assetId,
         readingDate,
@@ -624,7 +624,7 @@ function recordMeter(p) {
         workEffortId: text(p.workEffortId),
         assetMaintenanceId: text(p.assetMaintenanceId)
     })
-    return {assetId: asset.assetId, readingDate, corrected: false}
+    return {assetMeterId, assetId: asset.assetId, readingDate, corrected: false}
 }
 // The meter of a reading: the model's meter (productMeterId, or the model's meter of the type given), else a meter type for
 // equipment whose model has none.
@@ -632,7 +632,14 @@ function meterOf(asset, p) {
     const modelMeters = asset.productId ? Array.from(find(PRODUCT_METER, {productId: asset.productId}).list()) : []
     let meter = null
     if (!blank(p.productMeterId)) meter = modelMeters.find(row => row.productMeterId === p.productMeterId) || null
-    else if (!blank(p.productMeterTypeId)) meter = modelMeters.find(row => row.productMeterTypeId === p.productMeterTypeId) || null
+    else if (!blank(p.productMeterTypeId)) {
+        const matches = modelMeters.filter(row => row.productMeterTypeId === p.productMeterTypeId)
+        if (matches.length > 1) denied("METER_UNAVAILABLE", "Choose one meter of this type")
+        meter = matches[0]
+    }
+    if (!blank(p.productMeterId) && !meter) denied("METER_UNAVAILABLE", "Choose one of this equipment's meters")
+    if (meter && !blank(p.productMeterTypeId) && meter.productMeterTypeId !== p.productMeterTypeId)
+        denied("METER_UNAVAILABLE", "Choose a matching meter type")
     if (meter)
         return {
             productMeterId: meter.productMeterId,
@@ -707,13 +714,14 @@ function changeCustody(p) {
         .one()
     if (overlapped)
         denied("DATE_BEFORE_HOLDING", "An earlier holding ended " + lib.dateText(overlapped.thruDate) + ", after that date")
-    call("mantle.product.AssetServices.replace#AssetPartyAssignment", {
+    const saved = call("mantle.product.AssetServices.replace#AssetPartyAssignment", {
+        assetPartyAssignmentId: p.assetPartyAssignmentId || null,
         assetId: asset.assetId,
         roleTypeId,
         newPartyId: party.partyId,
         effectiveDate
     })
-    return {assetId: asset.assetId, endedCount: ending.length, effectiveDate}
+    return {assetId: asset.assetId, assetPartyAssignmentId: saved.assetPartyAssignmentId, endedCount: ending.length, effectiveDate}
 }
 
 // Whether a party may hold equipment of the scope (the user's call, R7): one of the scope's internal organizations, a person

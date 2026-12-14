@@ -1048,7 +1048,10 @@ along with this software (see the LICENSE.md file). If not, see
                 }
 
                 // WorkEffortParty, RequestParty, CommunicationEventParty, ContactListParty
-                workCount = moveKeyed("mantle.work.effort.WorkEffortParty", "partyId")
+                const workParties = ec.resource.script('component://mr-mantle/service/mantle/work/WorkPartyPeriods.js')
+                const assignments = ec.entity.find('mantle.work.effort.WorkEffortParty').condition('partyId', fromPartyId).orderBy('workEffortId').list()
+                for (const assignment of assignments) workParties.transfer(assignment, toPartyId)
+                workCount = assignments.length
                 if (workCount) ec.message.addMessage(`Moved ${workCount} Work Effort parties from Party ${fromPartyId} to ${toPartyId}`)
                 requestCount = moveKeyed("mantle.request.RequestParty", "partyId")
                 if (requestCount) ec.message.addMessage(`Moved ${requestCount} Request parties from Party ${fromPartyId} to ${toPartyId}`)

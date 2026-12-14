@@ -21,7 +21,6 @@ spec({
         "mantle.party.Party": 10,
         "mantle.request.Request": 10,
         "mantle.work.time.TimeEntry": 10,
-        "moqui.entity.EntityAuditLog": 100,
         "moqui.security.UserAccount": 10 } },
     setupSpec() {
         login("john.doe")
@@ -31,6 +30,23 @@ spec({
     setup() { ec.artifactExecution.disableAuthz() },
     cleanup() { ec.artifactExecution.enableAuthz() },
 })
+
+// This fixture has one period per business key. Check its generated ID and preserve the original date assertions.
+const assignment = (workEffortId, partyId, roleTypeId) => ec.entity.find("mantle.work.effort.WorkEffortParty")
+        .condition({workEffortId, partyId, roleTypeId}).one().workEffortPartyId
+const milestone = (toWorkEffortId) => ec.entity.find("mantle.work.effort.WorkEffortAssoc")
+        .condition({workEffortId: "TEST-MS-01", toWorkEffortId, workEffortAssocTypeEnumId: "WeatMilestone"}).one().workEffortAssocId
+const contact = (partyId, contactMechId, contactMechPurposeId) => ec.entity.find("mantle.party.contact.PartyContactMech")
+        .condition({partyId, contactMechId, contactMechPurposeId}).one().partyContactMechId
+
+// Look up the specific change. Auditing more fields on a contact or assignment shifts later sequence numbers.
+function audit(changedEntityName, pkPrimaryValue, changedFieldName, newValueText, oldValueText, checkDate = true) {
+    const expected = {changedEntityName, pkPrimaryValue, changedFieldName, newValueText, changedByUserId: "EX_JOHN_DOE"}
+    if (oldValueText !== undefined) expected.oldValueText = oldValueText
+    if (checkDate) expected.changedDate = new Date(effectiveTime)
+    const changes = ec.entity.find("moqui.entity.EntityAuditLog").condition(expected).list()
+    if (changes.length !== 1) throw new Error("Expected one audit change for " + JSON.stringify(expected) + ", found " + changes.length)
+}
 
 function check(name, xml) {
     const dataCheckErrors = checkData(xml)
@@ -71,16 +87,19 @@ feature("create Vendor", {
             <mantle.party.contact.ContactMech contactMechId="${vendorCiResult.postalContactMechId}" contactMechTypeEnumId="CmtPostalAddress"/>
             <mantle.party.contact.PostalAddress contactMechId="${vendorCiResult.postalContactMechId}" address1="51 W. Center St." unitNumber="1234"
                 city="Orem" stateProvinceGeoId="USA_UT" countryGeoId="USA" postalCode="84057" postalCodeExt="4605"/>
-            <mantle.party.contact.PartyContactMech partyId="${vendorResult.partyId}" contactMechId="${vendorCiResult.postalContactMechId}"
+            <mantle.party.contact.PartyContactMech partyContactMechId="${contact(vendorResult.partyId, vendorCiResult.postalContactMechId, "PostalPayment")}"
+                partyId="${vendorResult.partyId}" contactMechId="${vendorCiResult.postalContactMechId}"
                 contactMechPurposeId="PostalPayment" fromDate="${effectiveTime}"/>
             <mantle.party.contact.ContactMech contactMechId="${vendorCiResult.telecomContactMechId}" contactMechTypeEnumId="CmtTelecomNumber"/>
-            <mantle.party.contact.PartyContactMech partyId="${vendorResult.partyId}" contactMechId="${vendorCiResult.telecomContactMechId}"
+            <mantle.party.contact.PartyContactMech partyContactMechId="${contact(vendorResult.partyId, vendorCiResult.telecomContactMechId, "PhonePayment")}"
+                partyId="${vendorResult.partyId}" contactMechId="${vendorCiResult.telecomContactMechId}"
                 contactMechPurposeId="PhonePayment" fromDate="${effectiveTime}"/>
             <mantle.party.contact.TelecomNumber contactMechId="${vendorCiResult.telecomContactMechId}" countryCode="1"
                 areaCode="801" contactNumber="123-4567"/>
             <mantle.party.contact.ContactMech contactMechId="${vendorCiResult.emailContactMechId}"
                 contactMechTypeEnumId="CmtEmailAddress" infoString="vendor.ar@test.com"/>
-            <mantle.party.contact.PartyContactMech partyId="${vendorResult.partyId}"
+            <mantle.party.contact.PartyContactMech partyContactMechId="${contact(vendorResult.partyId, vendorCiResult.emailContactMechId, "EmailPayment")}"
+                partyId="${vendorResult.partyId}"
                 contactMechId="${vendorCiResult.emailContactMechId}" contactMechPurposeId="EmailPayment" fromDate="${effectiveTime}"/>
 
             <mantle.ledger.transaction.GlJournal glJournalId="${vendorResult.partyId}Error"
@@ -116,22 +135,16 @@ feature("create Vendor", {
             <!-- the salt is generated randomly so can't easily validate the actual password or salt: currentPassword="32ce60c14d9e72c1fb17938ede30fe9de04390409cce7310743c2716a2c7bf89" passwordSalt="{.rqlPt8x" -->
             <mantle.party.contact.ContactMech contactMechId="${vendorRepResult.emailContactMechId}"
                 contactMechTypeEnumId="CmtEmailAddress" infoString="vendor.rep@test.com"/>
-            <mantle.party.contact.PartyContactMech partyId="${vendorRepResult.partyId}"
+            <mantle.party.contact.PartyContactMech partyContactMechId="${contact(vendorRepResult.partyId, vendorRepResult.emailContactMechId, "EmailPrimary")}"
+                partyId="${vendorRepResult.partyId}"
                 contactMechId="${vendorRepResult.emailContactMechId}" contactMechPurposeId="EmailPrimary" fromDate="${effectiveTime}"/>
             <mantle.party.PartyRelationship partyRelationshipId="${repRelResult.partyRelationshipId}"
                 relationshipTypeEnumId="PrtRepresentative" fromPartyId="${vendorRepResult.partyId}" fromRoleTypeId="Manager"
                 toPartyId="${vendorResult.partyId}" toRoleTypeId="Vendor" fromDate="${effectiveTime}"/>
-
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55901" changedEntityName="mantle.party.Party"
-                changedFieldName="disabled" pkPrimaryValue="${vendorRepResult.partyId}" newValueText="N" changedDate="${effectiveTime}"
-                changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55902" changedEntityName="moqui.security.UserAccount"
-                changedFieldName="username" pkPrimaryValue="${vendorRepResult.userId}" newValueText="vendor.rep" changedDate="${effectiveTime}"
-                changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55903" changedEntityName="moqui.security.UserAccount"
-                changedFieldName="requirePasswordChange" pkPrimaryValue="${vendorRepResult.userId}" newValueText="N" changedDate="${effectiveTime}"
-                changedByUserId="EX_JOHN_DOE"/>
         </entity-facade-xml>`)
+        audit("mantle.party.Party", vendorRepResult.partyId, "disabled", "N")
+        audit("moqui.security.UserAccount", vendorRepResult.userId, "username", "vendor.rep")
+        audit("moqui.security.UserAccount", vendorRepResult.userId, "requirePasswordChange", "N")
         return { dataCheckErrors }
     },
     then({ dataCheckErrors }) {
@@ -174,7 +187,8 @@ feature("create Worker and Rates", {
             <!-- the salt is generated randomly so can't easily validate the actual password or salt: currentPassword="32ce60c14d9e72c1fb17938ede30fe9de04390409cce7310743c2716a2c7bf89" passwordSalt="{.rqlPt8x" -->
             <mantle.party.contact.ContactMech contactMechId="${workerResult.emailContactMechId}"
                 contactMechTypeEnumId="CmtEmailAddress" infoString="worker@test.com"/>
-            <mantle.party.contact.PartyContactMech partyId="${workerResult.partyId}"
+            <mantle.party.contact.PartyContactMech partyContactMechId="${contact(workerResult.partyId, workerResult.emailContactMechId, "EmailPrimary")}"
+                partyId="${workerResult.partyId}"
                 contactMechId="${workerResult.emailContactMechId}" contactMechPurposeId="EmailPrimary" fromDate="${effectiveTime}"/>
             <mantle.party.PartyRelationship partyRelationshipId="${workerRelResult.partyRelationshipId}"
                 relationshipTypeEnumId="PrtAgent" fromPartyId="${workerResult.partyId}" fromRoleTypeId="Worker"
@@ -186,17 +200,10 @@ feature("create Worker and Rates", {
             <mantle.humanres.rate.RateAmount rateAmountId="${vendorRateResult.rateAmountId}" rateTypeEnumId="RatpStandard"
                 ratePurposeEnumId="RaprVendor" timePeriodUomId="TF_hr" partyId="${workerResult.partyId}"
                 emplPositionClassId="Programmer" fromDate="1265184000000" rateAmount="40.00" rateCurrencyUomId="USD"/>
-
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55904" changedEntityName="mantle.party.Party"
-                changedFieldName="disabled" pkPrimaryValue="${workerResult.partyId}" newValueText="N" changedDate="${effectiveTime}"
-                changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55905" changedEntityName="moqui.security.UserAccount"
-                changedFieldName="username" pkPrimaryValue="${workerResult.userId}" newValueText="worker" changedDate="${effectiveTime}"
-                changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55906" changedEntityName="moqui.security.UserAccount"
-                changedFieldName="requirePasswordChange" pkPrimaryValue="${workerResult.userId}" newValueText="N" changedDate="${effectiveTime}"
-                changedByUserId="EX_JOHN_DOE"/>
         </entity-facade-xml>`)
+        audit("mantle.party.Party", workerResult.partyId, "disabled", "N")
+        audit("moqui.security.UserAccount", workerResult.userId, "username", "worker")
+        audit("moqui.security.UserAccount", workerResult.userId, "requirePasswordChange", "N")
         return { dataCheckErrors }
     },
     then({ dataCheckErrors }) {
@@ -232,16 +239,19 @@ feature("create Client", {
             <mantle.party.contact.PostalAddress contactMechId="${clientCiResult.postalContactMechId}"
                 address1="1350 E. Flamingo Rd." unitNumber="1234" city="Las Vegas" stateProvinceGeoId="USA_NV"
                 countryGeoId="USA" postalCode="89119" postalCodeExt="5263"/>
-            <mantle.party.contact.PartyContactMech partyId="${clientResult.partyId}" contactMechId="${clientCiResult.postalContactMechId}"
+            <mantle.party.contact.PartyContactMech partyContactMechId="${contact(clientResult.partyId, clientCiResult.postalContactMechId, "PostalBilling")}"
+                partyId="${clientResult.partyId}" contactMechId="${clientCiResult.postalContactMechId}"
                 contactMechPurposeId="PostalBilling" fromDate="${effectiveTime}"/>
             <mantle.party.contact.ContactMech contactMechId="${clientCiResult.telecomContactMechId}" contactMechTypeEnumId="CmtTelecomNumber"/>
-            <mantle.party.contact.PartyContactMech partyId="${clientResult.partyId}" contactMechId="${clientCiResult.telecomContactMechId}"
+            <mantle.party.contact.PartyContactMech partyContactMechId="${contact(clientResult.partyId, clientCiResult.telecomContactMechId, "PhoneBilling")}"
+                partyId="${clientResult.partyId}" contactMechId="${clientCiResult.telecomContactMechId}"
                 contactMechPurposeId="PhoneBilling" fromDate="${effectiveTime}"/>
             <mantle.party.contact.TelecomNumber contactMechId="${clientCiResult.telecomContactMechId}" countryCode="1"
                 areaCode="702" contactNumber="123-4567"/>
             <mantle.party.contact.ContactMech contactMechId="${clientCiResult.emailContactMechId}"
                 contactMechTypeEnumId="CmtEmailAddress" infoString="client.ap@test.com"/>
-            <mantle.party.contact.PartyContactMech partyId="${clientResult.partyId}"
+            <mantle.party.contact.PartyContactMech partyContactMechId="${contact(clientResult.partyId, clientCiResult.emailContactMechId, "EmailBilling")}"
+                partyId="${clientResult.partyId}"
                 contactMechId="${clientCiResult.emailContactMechId}" contactMechPurposeId="EmailBilling" fromDate="${effectiveTime}"/>
 
             <mantle.party.Party partyId="${clientRepResult.partyId}" partyTypeEnumId="PtyPerson" disabled="N"/>
@@ -252,23 +262,16 @@ feature("create Client", {
             <!-- the salt is generated randomly so can't easily validate the actual password or salt: currentPassword="32ce60c14d9e72c1fb17938ede30fe9de04390409cce7310743c2716a2c7bf89" passwordSalt="{.rqlPt8x" -->
             <mantle.party.contact.ContactMech contactMechId="${clientRepResult.emailContactMechId}"
                 contactMechTypeEnumId="CmtEmailAddress" infoString="client.rep@test.com"/>
-            <mantle.party.contact.PartyContactMech partyId="${clientRepResult.partyId}"
+            <mantle.party.contact.PartyContactMech partyContactMechId="${contact(clientRepResult.partyId, clientRepResult.emailContactMechId, "EmailPrimary")}"
+                partyId="${clientRepResult.partyId}"
                 contactMechId="${clientRepResult.emailContactMechId}" contactMechPurposeId="EmailPrimary" fromDate="${effectiveTime}"/>
             <mantle.party.PartyRelationship partyRelationshipId="${repRelResult.partyRelationshipId}"
                 relationshipTypeEnumId="PrtRepresentative" fromPartyId="${clientRepResult.partyId}"
                 fromRoleTypeId="ClientBilling" toPartyId="${clientResult.partyId}" toRoleTypeId="Customer" fromDate="${effectiveTime}"/>
-
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55908" changedEntityName="mantle.party.Party"
-                changedFieldName="disabled" pkPrimaryValue="55904" newValueText="N" changedDate="${effectiveTime}"
-                changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55909" changedEntityName="moqui.security.UserAccount"
-                changedFieldName="username" pkPrimaryValue="55902" newValueText="client.rep" changedDate="${effectiveTime}"
-                changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55910" changedEntityName="moqui.security.UserAccount"
-                changedFieldName="requirePasswordChange" pkPrimaryValue="${clientRepResult.userId}" newValueText="N" changedDate="${effectiveTime}"
-                changedByUserId="EX_JOHN_DOE"/>
-
         </entity-facade-xml>`)
+        audit("mantle.party.Party", "55904", "disabled", "N")
+        audit("moqui.security.UserAccount", "55902", "username", "client.rep")
+        audit("moqui.security.UserAccount", clientRepResult.userId, "requirePasswordChange", "N")
         return { dataCheckErrors }
     },
     then({ dataCheckErrors }) {
@@ -290,28 +293,20 @@ feature("create TEST Project", {
 
         const dataCheckErrors = check("Project", `<entity-facade-xml>
             <mantle.work.effort.WorkEffort workEffortId="TEST" workEffortTypeEnumId="WetProject" statusId="WeInProgress" workEffortName="Test Project"/>
-            <mantle.work.effort.WorkEffortParty workEffortId="TEST" partyId="EX_JOHN_DOE" roleTypeId="Manager" fromDate="${effectiveTime}" statusId="WeptAssigned"/>
-            <mantle.work.effort.WorkEffortParty workEffortId="TEST" partyId="${clientResult.partyId}" roleTypeId="Customer" fromDate="${effectiveTime}"/>
-            <mantle.work.effort.WorkEffortParty workEffortId="TEST" partyId="${vendorResult.partyId}" roleTypeId="Vendor" fromDate="${effectiveTime}"/>
-            <mantle.work.effort.WorkEffortParty workEffortId="TEST" partyId="${workerResult.partyId}" roleTypeId="Assignee"
+            <mantle.work.effort.WorkEffortParty workEffortPartyId="${assignment("TEST", "EX_JOHN_DOE", "Manager")}"
+                workEffortId="TEST" partyId="EX_JOHN_DOE" roleTypeId="Manager" fromDate="${effectiveTime}" statusId="WeptAssigned"/>
+            <mantle.work.effort.WorkEffortParty workEffortPartyId="${assignment("TEST", clientResult.partyId, "Customer")}"
+                workEffortId="TEST" partyId="${clientResult.partyId}" roleTypeId="Customer" fromDate="${effectiveTime}"/>
+            <mantle.work.effort.WorkEffortParty workEffortPartyId="${assignment("TEST", vendorResult.partyId, "Vendor")}"
+                workEffortId="TEST" partyId="${vendorResult.partyId}" roleTypeId="Vendor" fromDate="${effectiveTime}"/>
+            <mantle.work.effort.WorkEffortParty workEffortPartyId="${assignment("TEST", workerResult.partyId, "Assignee")}"
+                workEffortId="TEST" partyId="${workerResult.partyId}" roleTypeId="Assignee"
                 fromDate="${assignFromDate}" statusId="WeptAssigned" emplPositionClassId="Programmer"/>
-
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55911" changedEntityName="mantle.work.effort.WorkEffort"
-                changedFieldName="statusId" pkPrimaryValue="TEST" newValueText="WeInPlanning" changedDate="${effectiveTime}"
-                changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55912" changedEntityName="mantle.work.effort.WorkEffortParty"
-                changedFieldName="statusId" pkPrimaryValue="TEST" pkSecondaryValue="EX_JOHN_DOE"
-                pkRestCombinedValue="roleTypeId:'Manager',fromDate:'${effectiveTime}'" newValueText="WeptAssigned"
-                changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55913" changedEntityName="mantle.work.effort.WorkEffort"
-                changedFieldName="statusId" pkPrimaryValue="TEST" oldValueText="WeInPlanning" newValueText="WeInProgress"
-                changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55914" changedEntityName="mantle.work.effort.WorkEffortParty"
-                changedFieldName="statusId" pkPrimaryValue="TEST" pkSecondaryValue="${workerResult.partyId}"
-                pkRestCombinedValue="roleTypeId:'Assignee',fromDate:'${assignFromDate}'" newValueText="WeptAssigned"
-                changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-
             </entity-facade-xml>`)
+        audit("mantle.work.effort.WorkEffort", "TEST", "statusId", "WeInPlanning")
+        audit("mantle.work.effort.WorkEffortParty", assignment("TEST", "EX_JOHN_DOE", "Manager"), "statusId", "WeptAssigned")
+        audit("mantle.work.effort.WorkEffort", "TEST", "statusId", "WeInProgress", "WeInPlanning")
+        audit("mantle.work.effort.WorkEffortParty", assignment("TEST", workerResult.partyId, "Assignee"), "statusId", "WeptAssigned")
         return { dataCheckErrors }
     },
     then({ dataCheckErrors }) {
@@ -333,14 +328,9 @@ feature("create TEST Milestones", {
                 statusId="WeInProgress" workEffortName="Test Milestone 1" estimatedStartDate="${startYear}-11-01 00:00:00.0" estimatedCompletionDate="${startYear}-11-30 00:00:00.0"/>
             <mantle.work.effort.WorkEffort workEffortId="TEST-MS-02" rootWorkEffortId="TEST" workEffortTypeEnumId="WetMilestone"
                 statusId="WeApproved" workEffortName="Test Milestone 2" estimatedStartDate="${startYear}-12-01 00:00:00.0" estimatedCompletionDate="${startYear}-12-31 00:00:00.0"/>
-
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55915" changedEntityName="mantle.work.effort.WorkEffort"
-                changedFieldName="statusId" pkPrimaryValue="TEST-MS-01" newValueText="WeInProgress"
-                changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55916" changedEntityName="mantle.work.effort.WorkEffort"
-                changedFieldName="statusId" pkPrimaryValue="TEST-MS-02" newValueText="WeApproved"
-                changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
             </entity-facade-xml>`)
+        audit("mantle.work.effort.WorkEffort", "TEST-MS-01", "statusId", "WeInProgress")
+        audit("mantle.work.effort.WorkEffort", "TEST-MS-02", "statusId", "WeApproved")
         return { dataCheckErrors }
     },
     then({ dataCheckErrors }) {
@@ -370,55 +360,41 @@ feature("create TEST Project Tasks", {
                 purposeEnumId="WepTask" resolutionEnumId="WerUnresolved" statusId="WeApproved" priority="3"
                 workEffortName="Test Task 1" description="Will be really great when it's done"
                 estimatedWorkTime="10" remainingWorkTime="10" timeUomId="TF_hr"/>
-            <mantle.work.effort.WorkEffortParty workEffortId="TEST-001" partyId="${workerResult.partyId}" roleTypeId="Assignee"
+            <mantle.work.effort.WorkEffortParty workEffortPartyId="${assignment("TEST-001", workerResult.partyId, "Assignee")}"
+                workEffortId="TEST-001" partyId="${workerResult.partyId}" roleTypeId="Assignee"
                 fromDate="${effectiveTime}" statusId="WeptAssigned"/>
-            <mantle.work.effort.WorkEffortAssoc workEffortId="TEST-MS-01" toWorkEffortId="TEST-001"
+            <mantle.work.effort.WorkEffortAssoc workEffortAssocId="${milestone("TEST-001")}"
+                workEffortId="TEST-MS-01" toWorkEffortId="TEST-001"
                 workEffortAssocTypeEnumId="WeatMilestone" fromDate="${effectiveTime}"/>
 
             <mantle.work.effort.WorkEffort workEffortId="TEST-001A" parentWorkEffortId="TEST-001" rootWorkEffortId="TEST"
                 workEffortTypeEnumId="WetTask" purposeEnumId="WepNewFeature" resolutionEnumId="WerUnresolved"
                 statusId="WeInPlanning" priority="4" workEffortName="Test Task 1A" description="One piece of the puzzle"
                 estimatedWorkTime="2" remainingWorkTime="2" timeUomId="TF_hr"/>
-            <mantle.work.effort.WorkEffortParty workEffortId="TEST-001A" partyId="${workerResult.partyId}" roleTypeId="Assignee"
+            <mantle.work.effort.WorkEffortParty workEffortPartyId="${assignment("TEST-001A", workerResult.partyId, "Assignee")}"
+                workEffortId="TEST-001A" partyId="${workerResult.partyId}" roleTypeId="Assignee"
                 fromDate="${effectiveTime}" statusId="WeptAssigned"/>
-            <mantle.work.effort.WorkEffortAssoc workEffortId="TEST-MS-01" toWorkEffortId="TEST-001A"
+            <mantle.work.effort.WorkEffortAssoc workEffortAssocId="${milestone("TEST-001A")}"
+                workEffortId="TEST-MS-01" toWorkEffortId="TEST-001A"
                 workEffortAssocTypeEnumId="WeatMilestone" fromDate="${effectiveTime}"/>
 
             <mantle.work.effort.WorkEffort workEffortId="TEST-001B" parentWorkEffortId="TEST-001" rootWorkEffortId="TEST"
                 workEffortTypeEnumId="WetTask" purposeEnumId="WepFix" resolutionEnumId="WerUnresolved" statusId="WeApproved"
                 priority="4" workEffortName="Test Task 1B" description="Broken piece of the puzzle"
                 estimatedWorkTime="2" remainingWorkTime="2" timeUomId="TF_hr"/>
-            <mantle.work.effort.WorkEffortParty workEffortId="TEST-001B" partyId="${workerResult.partyId}" roleTypeId="Assignee"
+            <mantle.work.effort.WorkEffortParty workEffortPartyId="${assignment("TEST-001B", workerResult.partyId, "Assignee")}"
+                workEffortId="TEST-001B" partyId="${workerResult.partyId}" roleTypeId="Assignee"
                 fromDate="${effectiveTime}" statusId="WeptAssigned"/>
-            <mantle.work.effort.WorkEffortAssoc workEffortId="TEST-MS-01" toWorkEffortId="TEST-001B"
+            <mantle.work.effort.WorkEffortAssoc workEffortAssocId="${milestone("TEST-001B")}"
+                workEffortId="TEST-MS-01" toWorkEffortId="TEST-001B"
                 workEffortAssocTypeEnumId="WeatMilestone" fromDate="${effectiveTime}"/>
-
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55917" changedEntityName="mantle.work.effort.WorkEffort"
-                changedFieldName="statusId" pkPrimaryValue="TEST-001" newValueText="WeApproved" changedDate="${effectiveTime}"
-                changedByUserId="EX_JOHN_DOE"/>
-
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55922" changedEntityName="mantle.work.effort.WorkEffortParty"
-                changedFieldName="statusId" pkPrimaryValue="TEST-001" pkSecondaryValue="${workerResult.partyId}"
-                pkRestCombinedValue="roleTypeId:'Assignee',fromDate:'${effectiveTime}'" newValueText="WeptAssigned"
-                changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55923" changedEntityName="mantle.work.effort.WorkEffort"
-                changedFieldName="statusId" pkPrimaryValue="TEST-001A" newValueText="WeInPlanning"
-                changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55928" changedEntityName="mantle.work.effort.WorkEffortParty"
-                changedFieldName="statusId" pkPrimaryValue="TEST-001A" pkSecondaryValue="${workerResult.partyId}"
-                pkRestCombinedValue="roleTypeId:'Assignee',fromDate:'${effectiveTime}'" newValueText="WeptAssigned"
-                changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55929" changedEntityName="mantle.work.effort.WorkEffort"
-                changedFieldName="statusId" pkPrimaryValue="TEST-001B" newValueText="WeApproved"
-                changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55934" changedEntityName="mantle.work.effort.WorkEffortParty"
-                changedFieldName="statusId" pkPrimaryValue="TEST-001B" pkSecondaryValue="${workerResult.partyId}"
-                pkRestCombinedValue="roleTypeId:'Assignee',fromDate:'${effectiveTime}'" newValueText="WeptAssigned"
-                changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-
             </entity-facade-xml>`)
+        audit("mantle.work.effort.WorkEffort", "TEST-001", "statusId", "WeApproved")
+        audit("mantle.work.effort.WorkEffortParty", assignment("TEST-001", workerResult.partyId, "Assignee"), "statusId", "WeptAssigned")
+        audit("mantle.work.effort.WorkEffort", "TEST-001A", "statusId", "WeInPlanning")
+        audit("mantle.work.effort.WorkEffortParty", assignment("TEST-001A", workerResult.partyId, "Assignee"), "statusId", "WeptAssigned")
+        audit("mantle.work.effort.WorkEffort", "TEST-001B", "statusId", "WeApproved")
+        audit("mantle.work.effort.WorkEffortParty", assignment("TEST-001B", workerResult.partyId, "Assignee"), "statusId", "WeptAssigned")
         return { dataCheckErrors }
     },
     then({ dataCheckErrors }) {
@@ -478,43 +454,18 @@ feature("record TimeEntries and complete Tasks", {
             <mantle.work.time.TimeEntry timeEntryId="55902" partyId="${workerResult.partyId}" rateTypeEnumId="RatpStandard"
                 rateAmountId="${clientRateResult.rateAmountId}" vendorRateAmountId="${vendorRateResult.rateAmountId}"
                 hours="2" breakHours="1" workEffortId="TEST-001B"/>
-
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55935" changedEntityName="mantle.work.effort.WorkEffort"
-                changedFieldName="statusId" pkPrimaryValue="TEST-001" oldValueText="WeApproved"
-                newValueText="WeInProgress" changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55936" changedEntityName="mantle.work.effort.WorkEffort"
-                changedFieldName="statusId" pkPrimaryValue="TEST-001A" oldValueText="WeInPlanning"
-                newValueText="WeInProgress" changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55937" changedEntityName="mantle.work.effort.WorkEffort"
-                changedFieldName="statusId" pkPrimaryValue="TEST-001B" oldValueText="WeApproved"
-                newValueText="WeInProgress" changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55938" changedEntityName="mantle.work.effort.WorkEffort"
-                changedByUserId="EX_JOHN_DOE" pkPrimaryValue="TEST-001" changedFieldName="remainingWorkTime"
-                oldValueText="10" newValueText="3"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55939" changedEntityName="mantle.work.effort.WorkEffort"
-                changedByUserId="EX_JOHN_DOE" pkPrimaryValue="TEST" changedFieldName="remainingWorkTime"
-                oldValueText="14" newValueText="7"/>
-
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55944" changedEntityName="mantle.work.effort.WorkEffort"
-                changedByUserId="EX_JOHN_DOE" pkPrimaryValue="TEST-001" changedFieldName="resolutionEnumId"
-                oldValueText="WerUnresolved" newValueText="WerCompleted"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55945" changedEntityName="mantle.work.effort.WorkEffort"
-                changedFieldName="statusId" pkPrimaryValue="TEST-001" oldValueText="WeInProgress"
-                newValueText="WeComplete" changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55946" changedEntityName="mantle.work.effort.WorkEffort"
-                changedByUserId="EX_JOHN_DOE" pkPrimaryValue="TEST-001A" changedFieldName="resolutionEnumId"
-                oldValueText="WerUnresolved" newValueText="WerCompleted"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55947" changedEntityName="mantle.work.effort.WorkEffort"
-                changedFieldName="statusId" pkPrimaryValue="TEST-001A" oldValueText="WeInProgress"
-                newValueText="WeComplete" changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55948" changedEntityName="mantle.work.effort.WorkEffort"
-                changedByUserId="EX_JOHN_DOE" pkPrimaryValue="TEST-001B" changedFieldName="resolutionEnumId"
-                oldValueText="WerUnresolved" newValueText="WerCompleted"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55949" changedEntityName="mantle.work.effort.WorkEffort"
-                changedFieldName="statusId" pkPrimaryValue="TEST-001B" oldValueText="WeInProgress"
-                newValueText="WeComplete" changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-
         </entity-facade-xml>`)
+        audit("mantle.work.effort.WorkEffort", "TEST-001", "statusId", "WeInProgress", "WeApproved")
+        audit("mantle.work.effort.WorkEffort", "TEST-001A", "statusId", "WeInProgress", "WeInPlanning")
+        audit("mantle.work.effort.WorkEffort", "TEST-001B", "statusId", "WeInProgress", "WeApproved")
+        audit("mantle.work.effort.WorkEffort", "TEST-001", "remainingWorkTime", "3", "10", false)
+        audit("mantle.work.effort.WorkEffort", "TEST", "remainingWorkTime", "7", "14", false)
+        audit("mantle.work.effort.WorkEffort", "TEST-001", "resolutionEnumId", "WerCompleted", "WerUnresolved", false)
+        audit("mantle.work.effort.WorkEffort", "TEST-001", "statusId", "WeComplete", "WeInProgress")
+        audit("mantle.work.effort.WorkEffort", "TEST-001A", "resolutionEnumId", "WerCompleted", "WerUnresolved", false)
+        audit("mantle.work.effort.WorkEffort", "TEST-001A", "statusId", "WeComplete", "WeInProgress")
+        audit("mantle.work.effort.WorkEffort", "TEST-001B", "resolutionEnumId", "WerCompleted", "WerUnresolved", false)
+        audit("mantle.work.effort.WorkEffort", "TEST-001B", "statusId", "WeComplete", "WeInProgress")
         return { dataCheckErrors }
     },
     then({ dataCheckErrors }) {
@@ -555,33 +506,16 @@ feature("create Request and Task for Request", {
                 workEffortTypeEnumId="WetTask" purposeEnumId="WepTask" resolutionEnumId="WerCompleted" statusId="WeComplete"
                 priority="7" workEffortName="Test Request 1 Task"
                 estimatedWorkTime="2" remainingWorkTime="2" timeUomId="TF_hr"/>
-            <mantle.work.effort.WorkEffortParty workEffortId="${createReqTskResult.workEffortId}" partyId="${workerResult.partyId}"
+            <mantle.work.effort.WorkEffortParty workEffortPartyId="${assignment(createReqTskResult.workEffortId, workerResult.partyId, "Assignee")}"
+                workEffortId="${createReqTskResult.workEffortId}" partyId="${workerResult.partyId}"
                 roleTypeId="Assignee" fromDate="${effectiveTime}" statusId="WeptAssigned"/>
-
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55950" changedEntityName="mantle.request.Request"
-                changedFieldName="statusId" pkPrimaryValue="55900" newValueText="ReqSubmitted"
-                changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55951" changedEntityName="mantle.request.Request"
-                changedFieldName="statusId" pkPrimaryValue="55900" oldValueText="ReqSubmitted"
-                newValueText="ReqReviewed" changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55952" changedEntityName="mantle.work.effort.WorkEffort"
-                changedFieldName="statusId" pkPrimaryValue="${createReqTskResult.workEffortId}" newValueText="WeApproved"
-                changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55957" changedEntityName="mantle.work.effort.WorkEffortParty"
-                changedFieldName="statusId" pkPrimaryValue="${createReqTskResult.workEffortId}"
-                pkSecondaryValue="${workerResult.partyId}"
-                pkRestCombinedValue="roleTypeId:'Assignee',fromDate:'${effectiveTime}'" newValueText="WeptAssigned"
-                changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55959" changedEntityName="mantle.work.effort.WorkEffort"
-                changedFieldName="statusId" pkPrimaryValue="${createReqTskResult.workEffortId}" oldValueText="WeApproved"
-                newValueText="WeComplete" changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55960" changedEntityName="mantle.request.Request"
-                changedFieldName="statusId" pkPrimaryValue="55900" oldValueText="ReqReviewed"
-                newValueText="ReqCompleted" changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-
         </entity-facade-xml>`)
+        audit("mantle.request.Request", "55900", "statusId", "ReqSubmitted")
+        audit("mantle.request.Request", "55900", "statusId", "ReqReviewed", "ReqSubmitted")
+        audit("mantle.work.effort.WorkEffort", createReqTskResult.workEffortId, "statusId", "WeApproved")
+        audit("mantle.work.effort.WorkEffortParty", assignment(createReqTskResult.workEffortId, workerResult.partyId, "Assignee"), "statusId", "WeptAssigned")
+        audit("mantle.work.effort.WorkEffort", createReqTskResult.workEffortId, "statusId", "WeComplete", "WeApproved")
+        audit("mantle.request.Request", "55900", "statusId", "ReqCompleted", "ReqReviewed")
         return { dataCheckErrors }
     },
     then({ dataCheckErrors }) {
@@ -675,37 +609,16 @@ feature("create Worker Time and Expense Invoice and record Payment", {
             <mantle.account.payment.PaymentApplication paymentApplicationId="${expPmtResult.paymentApplicationId}"
                 paymentId="${expPmtResult.paymentId}" invoiceId="${expInvResult.invoiceId}" amountApplied="1009.12"
                 appliedDate="${startYear + '-11-10 12:00:00'}"/>
-
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55961" changedEntityName="mantle.account.invoice.Invoice"
-                changedFieldName="statusId" pkPrimaryValue="${expInvResult.invoiceId}" newValueText="InvoiceIncoming"
-                changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55962" changedEntityName="mantle.account.invoice.Invoice"
-                changedFieldName="statusId" pkPrimaryValue="${expInvResult.invoiceId}" oldValueText="InvoiceIncoming"
-                newValueText="InvoiceReceived" changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55963" changedEntityName="mantle.account.invoice.Invoice"
-                changedFieldName="statusId" pkPrimaryValue="${expInvResult.invoiceId}" oldValueText="InvoiceReceived"
-                newValueText="InvoiceApproved" changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55964" changedEntityName="mantle.ledger.transaction.AcctgTrans"
-                changedFieldName="isPosted" pkPrimaryValue="55900" newValueText="N" changedDate="${effectiveTime}"
-                changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55965" changedEntityName="mantle.ledger.transaction.AcctgTrans"
-                changedFieldName="isPosted" pkPrimaryValue="55900" oldValueText="N" newValueText="Y"
-                changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55966" changedEntityName="mantle.account.payment.Payment"
-                changedFieldName="statusId" pkPrimaryValue="${expPmtResult.paymentId}" newValueText="PmntPromised"
-                changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55967" changedEntityName="mantle.account.payment.Payment"
-                changedFieldName="statusId" pkPrimaryValue="${expPmtResult.paymentId}" oldValueText="PmntPromised"
-                newValueText="PmntDelivered" changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55969" changedEntityName="mantle.ledger.transaction.AcctgTrans"
-                changedFieldName="isPosted" pkPrimaryValue="55901" newValueText="N" changedDate="${effectiveTime}"
-                changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55970" changedEntityName="mantle.ledger.transaction.AcctgTrans"
-                changedFieldName="isPosted" pkPrimaryValue="55901" oldValueText="N" newValueText="Y"
-                changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-
         </entity-facade-xml>`)
+        audit("mantle.account.invoice.Invoice", expInvResult.invoiceId, "statusId", "InvoiceIncoming")
+        audit("mantle.account.invoice.Invoice", expInvResult.invoiceId, "statusId", "InvoiceReceived", "InvoiceIncoming")
+        audit("mantle.account.invoice.Invoice", expInvResult.invoiceId, "statusId", "InvoiceApproved", "InvoiceReceived")
+        audit("mantle.ledger.transaction.AcctgTrans", "55900", "isPosted", "N")
+        audit("mantle.ledger.transaction.AcctgTrans", "55900", "isPosted", "Y", "N")
+        audit("mantle.account.payment.Payment", expPmtResult.paymentId, "statusId", "PmntPromised")
+        audit("mantle.account.payment.Payment", expPmtResult.paymentId, "statusId", "PmntDelivered", "PmntPromised")
+        audit("mantle.ledger.transaction.AcctgTrans", "55901", "isPosted", "N")
+        audit("mantle.ledger.transaction.AcctgTrans", "55901", "isPosted", "Y", "N")
         return { dataCheckErrors }
     },
     then({ dataCheckErrors }) {
@@ -766,25 +679,12 @@ feature("create Client Time and Expense Invoice and Finalize", {
                 amount="123.45" glAccountId="681100000" reconcileStatusId="AterNot" isSummary="N" invoiceItemSeqId="06"/>
             <mantle.ledger.transaction.AcctgTransEntry acctgTransId="55902" acctgTransEntrySeqId="06" debitCreditFlag="D"
                 amount="1,039.12" glAccountTypeEnumId="GatAccountsReceivable" glAccountId="121000000" reconcileStatusId="AterNot" isSummary="N"/>
-
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55968" changedEntityName="mantle.account.invoice.Invoice"
-                changedFieldName="statusId" pkPrimaryValue="${expInvResult.invoiceId}" oldValueText="InvoiceApproved"
-                newValueText="InvoicePmtSent" changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55971" changedEntityName="mantle.account.invoice.Invoice"
-                changedFieldName="statusId" pkPrimaryValue="${clientInvResult.invoiceId}" newValueText="InvoiceInProcess"
-                changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55972" changedEntityName="mantle.account.invoice.Invoice"
-                changedFieldName="statusId" pkPrimaryValue="${expInvResult.invoiceId}" oldValueText="InvoicePmtSent"
-                newValueText="InvoiceBilledThrough" changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55974" changedEntityName="mantle.ledger.transaction.AcctgTrans"
-                changedFieldName="isPosted" pkPrimaryValue="55902" newValueText="N" changedDate="${effectiveTime}"
-                changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55975" changedEntityName="mantle.ledger.transaction.AcctgTrans"
-                changedFieldName="isPosted" pkPrimaryValue="55902" oldValueText="N" newValueText="Y"
-                changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-
         </entity-facade-xml>`)
+        audit("mantle.account.invoice.Invoice", expInvResult.invoiceId, "statusId", "InvoicePmtSent", "InvoiceApproved")
+        audit("mantle.account.invoice.Invoice", clientInvResult.invoiceId, "statusId", "InvoiceInProcess")
+        audit("mantle.account.invoice.Invoice", expInvResult.invoiceId, "statusId", "InvoiceBilledThrough", "InvoicePmtSent")
+        audit("mantle.ledger.transaction.AcctgTrans", "55902", "isPosted", "N")
+        audit("mantle.ledger.transaction.AcctgTrans", "55902", "isPosted", "Y", "N")
         return { dataCheckErrors }
     },
     then({ dataCheckErrors }) {
@@ -815,15 +715,9 @@ feature("record Payment for Client Time and Expense Invoice", {
                 amount="1,039.12" glAccountId="121000000" reconcileStatusId="AterNot" isSummary="N"/>
             <mantle.ledger.transaction.AcctgTransEntry acctgTransId="55903" acctgTransEntrySeqId="02" debitCreditFlag="D"
                 amount="1,039.12" glAccountId="111100000" reconcileStatusId="AterNot" isSummary="N"/>
-
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55979" changedEntityName="mantle.ledger.transaction.AcctgTrans"
-                changedFieldName="isPosted" pkPrimaryValue="55903" newValueText="N" changedDate="${effectiveTime}"
-                changedByUserId="EX_JOHN_DOE"/>
-            <moqui.entity.EntityAuditLog auditHistorySeqId="55980" changedEntityName="mantle.ledger.transaction.AcctgTrans"
-                changedFieldName="isPosted" pkPrimaryValue="55903" oldValueText="N" newValueText="Y"
-                changedDate="${effectiveTime}" changedByUserId="EX_JOHN_DOE"/>
-
         </entity-facade-xml>`)
+        audit("mantle.ledger.transaction.AcctgTrans", "55903", "isPosted", "N")
+        audit("mantle.ledger.transaction.AcctgTrans", "55903", "isPosted", "Y", "N")
         return { dataCheckErrors }
     },
     then({ dataCheckErrors }) {

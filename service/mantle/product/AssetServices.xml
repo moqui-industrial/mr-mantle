@@ -648,24 +648,24 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="assetPoolIdSet" from="[]"/>
             <if condition="productStoreId">
-                <entity-find entity-name="mantle.product.asset.AssetPoolStore" list="assetPoolStoreList" cache="true">
+                <entity-find entity-name="mantle.product.asset.AssetPoolStore" list="assetPoolStoreList">
                     <!-- a member row qualifies between its dates (Warehouse AssetPools); undated rows always -->
                     <date-filter/><econdition field-name="productStoreId"/></entity-find>
                 <if condition="(assetPoolStoreList?.length > 0)">
                     <script>for (const aps of assetPoolStoreList) if (!assetPoolIdSet.includes(aps.assetPoolId)) assetPoolIdSet.push(aps.assetPoolId)</script></if>
             </if>
             <if condition="vendorPartyId">
-                <entity-find entity-name="mantle.product.asset.AssetPoolParty" list="vendorPoolPartyList" cache="true">
+                <entity-find entity-name="mantle.product.asset.AssetPoolParty" list="vendorPoolPartyList">
                     <date-filter/><econdition field-name="partyId" from="vendorPartyId"/></entity-find>
-                <!-- filter by role or null after for better caching -->
+                <!-- filter by role or null -->
                 <set field="vendorPoolPartyList" from="Array.from(vendorPoolPartyList).filter((it) =&gt; it.roleTypeId == null || it.roleTypeId === 'Vendor')"/>
                 <if condition="(vendorPoolPartyList?.length > 0)">
                     <script>for (const app of vendorPoolPartyList) if (!assetPoolIdSet.includes(app.assetPoolId)) assetPoolIdSet.push(app.assetPoolId)</script></if>
             </if>
             <if condition="customerPartyId">
-                <entity-find entity-name="mantle.product.asset.AssetPoolParty" list="customerPoolPartyList" cache="true">
+                <entity-find entity-name="mantle.product.asset.AssetPoolParty" list="customerPoolPartyList">
                     <date-filter/><econdition field-name="partyId" from="customerPartyId"/></entity-find>
-                <!-- filter by role or null after for better caching -->
+                <!-- filter by role or null -->
                 <set field="customerPoolPartyList" from="Array.from(customerPoolPartyList).filter((it) =&gt; it.roleTypeId == null || it.roleTypeId === 'Customer')"/>
                 <if condition="(customerPoolPartyList?.length > 0)">
                     <script>for (const app of customerPoolPartyList) if (!assetPoolIdSet.includes(app.assetPoolId)) assetPoolIdSet.push(app.assetPoolId)</script></if>
@@ -2414,6 +2414,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- check consume product -->
             <entity-find entity-name="mantle.work.effort.WorkEffortProduct" list="consumeProductList">
+                <date-filter/>
                 <econdition field-name="workEffortId"/><econdition field-name="productId" from="asset.productId"/>
                 <econdition field-name="typeEnumId" value="WeptConsume"/>
             </entity-find>
@@ -3241,28 +3242,37 @@ along with this software (see the LICENSE.md file). If not, see
             (DATE_FUTURE), since the end of a holding completes its return task when written (impl-maintenance F61).</description>
         <in-parameters>
             <parameter name="assetId" required="true"/>
+            <parameter name="assetPartyAssignmentId"><description>The current holding selected for replacement.</description></parameter>
             <parameter name="roleTypeId" required="true"/>
             <parameter name="newPartyId" required="true"/>
             <parameter name="effectiveDate" type="Timestamp"/>
         </in-parameters>
+        <out-parameters>
+            <parameter name="assetPartyAssignmentId"><description>The assignment of the new holder.</description></parameter>
+        </out-parameters>
         <actions>
             <if condition="!effectiveDate"><set field="effectiveDate" from="ec.user.nowTimestamp"/></if>
             <!-- never later than now (a minute's clock skew allowed): the service is on the /mantle REST asset path too -->
             <if condition="Number(effectiveDate) &gt; Number(ec.user.nowTimestamp) + 60000">
                 <return error="true" message="DATE_FUTURE: A custody change takes effect now or earlier"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/AssetPeriods.js').lock('Asset', {assetId})</script>
             <entity-find entity-name="mantle.product.asset.AssetPartyAssignment" list="apaList">
                 <date-filter/><econdition field-name="assetId"/><econdition field-name="roleTypeId"/></entity-find>
-            <set field="foundExisting" from="false"/>
+            <if condition="assetPartyAssignmentId &amp;&amp; !apaList.some(row => row.assetPartyAssignmentId === assetPartyAssignmentId)">
+                <return error="true" message="RECORD_UNAVAILABLE: The selected holding is no longer current"/></if>
+            <if condition="apaList.some(row => row.partyId !== newPartyId &amp;&amp; Number(row.fromDate) &gt; Number(effectiveDate))">
+                <return error="true" message="DATE_BEFORE_HOLDING: The current holding started after that date"/></if>
+            <set field="assetPartyAssignmentId" from="null"/>
             <iterate list="apaList" entry="apaValue">
                 <if condition="apaValue.partyId != newPartyId"><then>
                     <set field="apaValue.thruDate" from="effectiveDate"/>
                     <entity-update value-field="apaValue"/>
                 </then><else>
-                    <set field="foundExisting" from="true"/>
+                    <set field="assetPartyAssignmentId" from="apaValue.assetPartyAssignmentId"/>
                 </else></if>
             </iterate>
-            <if condition="!foundExisting">
-                <service-call name="create#mantle.product.asset.AssetPartyAssignment" in-map="{assetId:assetId,
+            <if condition="!assetPartyAssignmentId">
+                <service-call name="create#mantle.product.asset.AssetPartyAssignment" out-map="context" in-map="{assetId:assetId,
                     partyId:newPartyId, roleTypeId:roleTypeId, fromDate:effectiveDate}"/>
             </if>
         </actions>

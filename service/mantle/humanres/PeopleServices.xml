@@ -1134,6 +1134,7 @@ along with this software (see the LICENSE.md file). If not, see
             employer (PERMISSION_DENIED; RECORD_UNAVAILABLE for a holding outside the scope); refuses no or a wrong custodian
             (CUSTODIAN_INVALID).</description>
         <in-parameters>
+            <parameter name="assetPartyAssignmentId"/>
             <parameter name="assetId" required="true"/>
             <parameter name="partyId" required="true"/>
             <parameter name="roleTypeId" required="true"/>

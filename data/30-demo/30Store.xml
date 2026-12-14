@@ -281,7 +281,7 @@
     <!-- ========== Demo Asset Pools ========== -->
 
     <mantle.product.asset.AssetPool assetPoolId="ZIRET_JJD" description="ZIRET Pool for J&amp;J Distributing" ownerPartyId="ORG_ZIZI_RETAIL">
-        <poolParties partyId="JoeDist" roleTypeId="Customer"/></mantle.product.asset.AssetPool>
+        <poolParties assetPoolPartyId="ZIRET_JJD_DIST" partyId="JoeDist" roleTypeId="Customer"/></mantle.product.asset.AssetPool>
     <mantle.product.asset.AssetPool assetPoolId="ZIRET_POPC" description="ZIRET Pool for POPC Default Store" ownerPartyId="ORG_ZIZI_RETAIL">
-        <poolStores productStoreId="POPC_DEFAULT"/></mantle.product.asset.AssetPool>
+        <poolStores assetPoolStoreId="ZIRET_POPC_DEFAULT" productStoreId="POPC_DEFAULT"/></mantle.product.asset.AssetPool>
 </entity-facade-xml>

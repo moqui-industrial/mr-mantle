@@ -151,9 +151,9 @@ along with this software (see the LICENSE.md file). If not, see
             assigned to the user, or MAINTENANCE_SUPERVISE with work of the user's organizations (the supervisor who completes it;
             impl-maintenance P14 review). The meter is one of the equipment model's (productMeterId, or productMeterTypeId) or a meter
             type for equipment whose model has none (METER_UNAVAILABLE), in its unit (UNIT_MISMATCH). The reading time is now
-            or earlier (DATE_FUTURE) and no other reading of the equipment has it (READING_EXISTS: a reading is never
+            or earlier (DATE_FUTURE) and no other reading of this meter has it (READING_EXISTS: a reading is never
             overwritten). On a cumulative meter a reading below the one before or above the one after is READING_DECREASING
-            unless the reason is a reset; a correction changes a reading taken (correctReadingDate). A reset and a correction
+            unless the reason is a reset; a correction names its assetMeterId. A reset and a correction
             need changeReason (REASON_REQUIRED), kept by the audit log with the value.</description>
         <in-parameters>
             <parameter name="assetId" required="true"/>
@@ -165,18 +165,22 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="readingReasonEnumId"><description>AmrReading (default), AmrWork (the default in work), AmrReset or
                 AmrCorrection.</description></parameter>
             <parameter name="changeReason"/>
-            <parameter name="correctReadingDate" type="Timestamp"/>
+            <parameter name="assetMeterId"/>
+            <parameter name="correctReadingDate" type="Timestamp"><description>Legacy correction key, scoped to the asset and
+                meter. If supplied with the ID both must identify the same reading.</description></parameter>
             <parameter name="workEffortId"/>
             <parameter name="assetMaintenanceId"/>
         </in-parameters>
         <out-parameters>
             <parameter name="assetId"/>
             <parameter name="readingDate" type="Timestamp"/>
+            <parameter name="assetMeterId"/>
             <parameter name="corrected" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="saved" from="ec.resource.script('component://mr-mantle/service/mantle/product/MaintenanceResources.js')
                     .execute('recordMeter', context)"/>
+            <set field="assetMeterId" from="saved.assetMeterId"/>
             <set field="readingDate" from="saved.readingDate"/>
             <set field="corrected" from="saved.corrected"/>
         </actions>
@@ -216,18 +220,21 @@ along with this software (see the LICENSE.md file). If not, see
             customer's equipment); anything else is HOLDER_UNAVAILABLE, a party that is no enabled person or organization
             PARTY_UNAVAILABLE.</description>
         <in-parameters>
+            <parameter name="assetPartyAssignmentId"/>
             <parameter name="assetId" required="true"/>
             <parameter name="roleTypeId"/>
             <parameter name="newPartyId" required="true"/>
             <parameter name="effectiveDate" type="Timestamp"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="assetPartyAssignmentId"/>
             <parameter name="endedCount" type="Integer"/>
             <parameter name="effectiveDate" type="Timestamp"/>
         </out-parameters>
         <actions>
             <set field="saved" from="ec.resource.script('component://mr-mantle/service/mantle/product/MaintenanceResources.js')
                     .execute('changeCustody', context)"/>
+            <set field="assetPartyAssignmentId" from="saved.assetPartyAssignmentId"/>
             <set field="endedCount" from="saved.endedCount"/>
             <set field="effectiveDate" from="saved.effectiveDate"/>
         </actions>

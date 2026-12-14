@@ -256,7 +256,7 @@ function writeProducts(workEffortId, lines) {
     const wanted = new Map()
     for (const line of lines) {
         const typeEnumId = line.lineRoleEnumId === "PrlrMaterial" ? "WeptConsume" : "WeptProduce"
-        const key = line.productId
+        const key = JSON.stringify([line.productId, typeEnumId])
         const row = wanted.get(key) || {productId: line.productId, typeEnumId, quantity: zero()}
         row.quantity = row.quantity.add(dec(line.stockQuantity))
         wanted.set(key, row)
@@ -265,16 +265,15 @@ function writeProducts(workEffortId, lines) {
         row => lib.active(row, now) && ["WeptConsume", "WeptProduce"].includes(row.typeEnumId)
     )
     for (const row of current) {
-        const keep = wanted.get(row.productId)
-        if (keep && keep.typeEnumId === row.typeEnumId) {
+        const key = JSON.stringify([row.productId, row.typeEnumId])
+        const keep = wanted.get(key)
+        if (keep) {
             call("update#" + WEP, {
-                workEffortId,
-                productId: row.productId,
-                fromDate: row.fromDate,
+                workEffortProductId: row.workEffortProductId,
                 estimatedQuantity: keep.quantity
             })
-            wanted.delete(row.productId)
-        } else call("update#" + WEP, {workEffortId, productId: row.productId, fromDate: row.fromDate, thruDate: now})
+            wanted.delete(key)
+        } else call("update#" + WEP, {workEffortProductId: row.workEffortProductId, thruDate: now})
     }
     for (const row of wanted.values())
         call("create#" + WEP, {

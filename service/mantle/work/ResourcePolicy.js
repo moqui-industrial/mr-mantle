@@ -574,6 +574,7 @@ function requireEditor(resource) {
 function approverList(resource) {
     return approverRows(resource, true).map(row => ({
         facilityPartyId: row.facilityPartyId ?? null,
+        assetPartyAssignmentId: row.assetPartyAssignmentId ?? null,
         partyId: row.partyId,
         partyName: partyName(row.partyId),
         fromDate: row.fromDate,
@@ -770,7 +771,9 @@ function pendingRequests(resource) {
 function storeApprover(p) {
     const partyId = text(p.partyId)
     const replacementPartyId = text(p.replacementPartyId)
-    const periodId = text(p.facilityPartyId)
+    const id = p.assetId ? "assetPartyAssignmentId" : "facilityPartyId"
+    if (p.assetId ? p.facilityPartyId : p.assetPartyAssignmentId) denied("APPROVER_NONE", "Choose an approver of this resource")
+    const periodId = text(p[id])
     // A facility role can move with a party merge. Lock the parties first, including a handover's recipient.
     if (p.facilityId && partyId)
         find("mantle.party.Party")
@@ -791,7 +794,7 @@ function storeApprover(p) {
     const from = ms(p.fromDate)
     const at = from ?? now
     const selected = rows.filter(row => {
-        if (periodId) return row.facilityPartyId === periodId
+        if (periodId) return row[id] === periodId
         if (ending && from != null) return ms(row.fromDate) === from
         return lib.active(row, at)
     })
@@ -805,15 +808,15 @@ function storeApprover(p) {
             if (periodId && from != null && ms(row.fromDate) !== from) {
                 if (lib.active(row, now) && from > now && pending.length && !approversOf(resource).some(id => id !== partyId))
                     denied("APPROVER_PENDING", "Hand over the pending requests before moving this start")
-                call("update#" + entity, {facilityPartyId: periodId, fromDate: p.fromDate})
+                call("update#" + entity, {[id]: periodId, fromDate: p.fromDate})
             }
-            return {added: false, ended: false, facilityPartyId: row.facilityPartyId, pendingCount: pending.length}
+            return {added: false, ended: false, [id]: row[id], pendingCount: pending.length}
         }
         const next = rows.find(
             other => ms(other.fromDate) > at && (other.thruDate == null || ms(other.fromDate) < ms(other.thruDate))
         )
         const result = call("create#" + entity, {...match, fromDate: new Date(at), thruDate: next?.fromDate ?? null})
-        return {added: true, ended: false, facilityPartyId: result.facilityPartyId, pendingCount: pending.length}
+        return {added: true, ended: false, [id]: result[id], pendingCount: pending.length}
     }
     if (!row || (row.thruDate != null && ms(row.thruDate) <= Math.max(now, ms(row.fromDate)))) none()
     const thru = ms(p.thruDate) ?? Math.max(now, ms(row.fromDate))
@@ -830,8 +833,7 @@ function storeApprover(p) {
                 resource.name +
                 " wait for approval: name another approver or say why they are left unresolved"
         )
-    const key = resource.assetId ? {...match, fromDate: row.fromDate} : {facilityPartyId: row.facilityPartyId}
-    call("update#" + entity, {...key, thruDate: new Date(thru)})
+    call("update#" + entity, {[id]: row[id], thruDate: new Date(thru)})
     if (replacementPartyId) storeApprover({...keyOf(resource), partyId: replacementPartyId, fromDate: new Date(thru)})
     if (pending.length && lastCurrent && !replacementPartyId)
         ec.logger.warn(
@@ -844,7 +846,7 @@ function storeApprover(p) {
                 " request(s) unresolved: " +
                 text(p.unresolvedReason)
         )
-    return {added: false, ended: true, facilityPartyId: row.facilityPartyId, pendingCount: pending.length}
+    return {added: false, ended: true, [id]: row[id], pendingCount: pending.length}
 }
 // find#BookableResources: the bookable equipment and facilities of the user's scope (a policy reader or resource reader; a booking
 // approver, the resources they approve), with their policy in words, approvers, capacity and features, what blocks them now and

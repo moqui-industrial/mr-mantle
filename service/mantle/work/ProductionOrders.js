@@ -1127,6 +1127,7 @@ function storeEquipment(p) {
     const begun = posting.begin(p, "ProductionEquipment", "PRODUCTION_PLAN", [
         "workEffortId",
         "expectedRevision",
+        "workEffortAssetAssignId",
         "assetId",
         "fromDate",
         "thruDate",
@@ -1149,21 +1150,23 @@ function storeEquipment(p) {
         denied("EQUIPMENT_INVALID", "Asset " + asset.assetId + " is stock, not equipment")
     const now = ec.user.nowTimestamp
     const current = rows(ASSIGN, {workEffortId: run.workEffortId, assetId: asset.assetId}).filter(
-        row => row.thruDate == null || lib.ms(row.thruDate) > lib.ms(now)
+        row => row.statusId !== "WeaaRequestDenied" && (row.thruDate == null ||
+            lib.ms(row.thruDate) > Math.max(lib.ms(row.fromDate), lib.ms(now)))
     )
-    let resultCode
+    let resultCode, workEffortAssetAssignId
     if (yes(p.end)) {
-        if (!current.length) denied("NOT_ASSIGNED", "Equipment " + asset.assetId + " is not assigned to this work order")
-        for (const row of current)
-            call("update#" + ASSIGN, {
-                workEffortId: row.workEffortId,
-                assetId: row.assetId,
-                fromDate: row.fromDate,
-                thruDate: lib.ms(row.fromDate) > lib.ms(now) ? row.fromDate : now
-            })
+        const row = p.workEffortAssetAssignId
+            ? current.find(item => item.workEffortAssetAssignId === p.workEffortAssetAssignId)
+            : current.length === 1 ? current[0] : null
+        if (!row) denied("NOT_ASSIGNED", "Choose the equipment assignment on this work order")
+        workEffortAssetAssignId = row.workEffortAssetAssignId
+        call("update#" + ASSIGN, {
+            workEffortAssetAssignId,
+            thruDate: lib.ms(row.fromDate) > lib.ms(now) ? row.fromDate : now
+        })
         resultCode = "ENDED"
     } else {
-        if (current.length) denied("ALREADY_ASSIGNED", "Equipment " + asset.assetId + " is assigned to this work order already")
+        if (p.workEffortAssetAssignId) denied("NOT_ASSIGNED", "Choose an assignment to end")
         if (blockedEquipment.includes(asset.statusId))
             denied("EQUIPMENT_BLOCKED", "Equipment " + asset.assetId + " is " + statusText(asset.statusId))
         if (openMaintenance(asset.assetId))
@@ -1172,8 +1175,11 @@ function storeEquipment(p) {
         const thruDate = p.thruDate || run.estimatedCompletionDate || null
         if (thruDate != null && lib.ms(thruDate) <= lib.ms(fromDate))
             denied("DATES_INVALID", "The assignment ends before it starts")
+        if (current.some(row => overlaps(fromDate, thruDate, row.fromDate, row.thruDate)))
+            denied("ALREADY_ASSIGNED", "Equipment " + asset.assetId + " is assigned to this work order over that time")
         // another open run holding the same equipment over the same time
         const clash = rows(ASSIGN, {assetId: asset.assetId}).find(row => {
+            if (row.statusId === "WeaaRequestDenied" || (row.thruDate != null && lib.ms(row.fromDate) >= lib.ms(row.thruDate))) return false
             if (row.workEffortId === run.workEffortId || !overlaps(fromDate, thruDate, row.fromDate, row.thruDate)) return false
             const other = one(WORK, {workEffortId: row.workEffortId})
             return other?.purposeEnumId === "WepProductionRun" && openStatuses.includes(other.statusId)
@@ -1183,7 +1189,7 @@ function storeEquipment(p) {
                 "EQUIPMENT_OVERLAP",
                 "Equipment " + asset.assetId + " is assigned to work order " + clash.workEffortId + " over that time"
             )
-        call("create#" + ASSIGN, {
+        const created = call("create#" + ASSIGN, {
             workEffortId: run.workEffortId,
             assetId: asset.assetId,
             fromDate,
@@ -1191,11 +1197,13 @@ function storeEquipment(p) {
             statusId: "WeaaAssigned",
             comments: str(p.comments)
         })
+        workEffortAssetAssignId = created.workEffortAssetAssignId
         resultCode = "ASSIGNED"
     }
     call("update#" + WORK, {workEffortId: run.workEffortId, productionRevision: revisionOf(run) + 1})
     return posting.complete(begun.op, organizationPartyId, WORK, run.workEffortId, {
         resultCode,
+        workEffortAssetAssignId,
         workEffortId: run.workEffortId,
         assetId: asset.assetId,
         revision: revisionOf(run) + 1
@@ -1231,7 +1239,7 @@ function storeParty(p) {
         p,
         "ProductionParty",
         ["PRODUCTION_PLAN", "PRODUCTION_SUPERVISE"],
-        ["workEffortId", "expectedRevision", "partyId", "roleTypeId", "remove"]
+        ["workEffortId", "expectedRevision", "workEffortPartyId", "partyId", "roleTypeId", "remove"]
     )
     if (begun.previous) return begun.previous
     const userScope = posting.scope()
@@ -1253,19 +1261,21 @@ function storeParty(p) {
         )
     if (!member) denied("PARTY_UNAVAILABLE", "Person " + (p.partyId || "") + " is not available for this work order")
     let warnings = []
+    let workEffortPartyId = p.workEffortPartyId
     if (yes(p.remove)) {
         call("mantle.work.WorkEffortServices.remove#WorkEffortParty", {
+            workEffortPartyId,
             workEffortId: run.workEffortId,
             partyId: person.partyId,
             roleTypeId
         })
     } else {
-        call("mantle.work.WorkEffortServices.add#WorkEffortParty", {
+        workEffortPartyId = call("mantle.work.WorkEffortServices.add#WorkEffortParty", {
             workEffortId: run.workEffortId,
             partyId: person.partyId,
             roleTypeId,
             statusId: "WeptAssigned"
-        })
+        }).workEffortPartyId
         if (roleTypeId === "Assignee")
             warnings = missingSkills(run, person.partyId).map(
                 skill => "Not qualified in " + skill + " (required by an operation)"
@@ -1274,6 +1284,7 @@ function storeParty(p) {
     call("update#" + WORK, {workEffortId: run.workEffortId, productionRevision: revisionOf(run) + 1})
     return posting.complete(begun.op, organizationPartyId, WORK, run.workEffortId, {
         resultCode: yes(p.remove) ? "REMOVED" : "ASSIGNED",
+        workEffortPartyId,
         workEffortId: run.workEffortId,
         partyId: person.partyId,
         roleTypeId,
@@ -1291,12 +1302,14 @@ function resources(p) {
         .map(row => {
             const asset = one(ASSET, {assetId: row.assetId})
             return {
+                workEffortAssetAssignId: row.workEffortAssetAssignId,
                 assetId: row.assetId,
                 assetName: asset?.assetName || row.assetId,
                 fromDate: row.fromDate,
                 fromText: when(row.fromDate),
                 thruText: when(row.thruDate),
-                current: row.thruDate == null || lib.ms(row.thruDate) > lib.ms(now),
+                current: row.statusId !== "WeaaRequestDenied" && (row.thruDate == null ||
+                    lib.ms(row.thruDate) > Math.max(lib.ms(row.fromDate), lib.ms(now))),
                 statusText: statusText(row.statusId),
                 comments: row.comments || null
             }
@@ -1307,13 +1320,14 @@ function resources(p) {
         .map(row => {
             const person = one("mantle.party.Person", {partyId: row.partyId})
             return {
+                workEffortPartyId: row.workEffortPartyId,
                 partyId: row.partyId,
                 partyName: person ? [person.firstName, person.lastName].filter(Boolean).join(" ") || row.partyId : row.partyId,
                 roleTypeId: row.roleTypeId,
                 roleText: partyRoles[row.roleTypeId],
                 fromText: when(row.fromDate),
                 thruText: when(row.thruDate),
-                current: row.thruDate == null || lib.ms(row.thruDate) > lib.ms(now)
+                current: lib.active(row)
             }
         })
     return {equipmentRows, peopleRows, revision: revisionOf(run), statusId: run.statusId}

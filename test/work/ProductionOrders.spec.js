@@ -718,7 +718,7 @@ feature("the draft header, equipment and people are stored with the revision; a 
                 thruDate: "2030-01-03T08:00:00Z"
             })
         const clash = otherEquipment()
-        const ended = equipment("PO5_ROBOT", {end: true})
+        const ended = equipment("PO5_ROBOT", {end: true, workEffortAssetAssignId: resources.equipmentRows.find(row => row.assetId == "PO5_ROBOT").workEffortAssetAssignId})
         const afterEnd = otherEquipment()
         act("po5_planner", workEffortId, "release")
         const releasedStore = run("po5_planner", P + "store#ProductionOrder", {

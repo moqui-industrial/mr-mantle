@@ -370,7 +370,7 @@ function recordStep(p) {
                 workEffortId: node.workEffortId,
                 assetMaintenanceId: order.assetMaintenanceId || null
             })
-            productMeterId = one(METER, {assetId: order.assetId, readingDate: meter.readingDate})?.productMeterId || null
+            productMeterId = one(METER, {assetMeterId: meter.assetMeterId})?.productMeterId || null
         }
         measurementId = call("create#" + MEASUREMENT, {
             measurementTypeId: policy.measurementTypeId || null,

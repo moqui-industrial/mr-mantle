@@ -819,13 +819,7 @@ function addAttendee(workEffortId, partyId, remind) {
 function removeAttendee(workEffortId, partyId) {
     if (!partyId) return
     for (const row of Array.from(people.current(find(WORK_PARTY).condition({workEffortId, partyId}), nowMs()).list()))
-        call("update#" + WORK_PARTY, {
-            workEffortId,
-            partyId,
-            roleTypeId: row.roleTypeId,
-            fromDate: row.fromDate,
-            thruDate: ec.user.nowTimestamp
-        })
+        call("update#" + WORK_PARTY, {workEffortPartyId: row.workEffortPartyId, thruDate: ec.user.nowTimestamp})
     for (const row of rows(REMINDER, {workEffortId, partyId}))
         call("delete#" + REMINDER, {workEffortId, partyId, reminderSeqId: row.reminderSeqId})
 }

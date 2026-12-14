@@ -556,9 +556,8 @@ kit => {
             find(M + "SmithyReleaseTag", {
                 repositoryId,
                 refName: tagRefName(tag),
-                workEffortTypeEnumId: "WetRelease",
-                thruDate: null
-            })
+                workEffortTypeEnumId: "WetRelease"
+            }).conditionDate("linkedDate", "thruDate", null)
                 .condition("statusId", "not-equals", "WeCancelled")
                 .orderBy("workEffortId")
                 .limit(1)
@@ -578,7 +577,7 @@ kit => {
         if (!repositories.length) return []
         const byId = new Map(repositories.map(r => [r.repo.repositoryId, r]))
         return Array.from(
-            find(M + "SmithyReleaseTag", {workEffortTypeEnumId: "WetRelease", refType: "tag", thruDate: null})
+            find(M + "SmithyReleaseTag", {workEffortTypeEnumId: "WetRelease", refType: "tag"}).conditionDate("linkedDate", "thruDate", null)
                 .condition("repositoryId", "in", [...byId.keys()])
                 .condition("statusId", "in", PUBLISHED)
                 .orderBy("-actualCompletionDate,workEffortId")
@@ -627,9 +626,8 @@ kit => {
             find(WORK + "WorkEffortGitRef", {
                 workEffortId: release.workEffortId,
                 repositoryId: r.repo.repositoryId,
-                refType: "tag",
-                thruDate: null
-            })
+                refType: "tag"
+            }).conditionDate("linkedDate", "thruDate", null)
                 .limit(1)
                 .list()
         )[0]
@@ -670,7 +668,7 @@ kit => {
                 )
             )
         const found = Array.from(
-            find(M + "SmithyReleaseTag", {workEffortTypeEnumId: "WetRelease", refType: "tag", thruDate: null})
+            find(M + "SmithyReleaseTag", {workEffortTypeEnumId: "WetRelease", refType: "tag"}).conditionDate("linkedDate", "thruDate", null)
                 .condition("statusId", "not-equals", "WeCancelled")
                 .condition(any(shown))
                 .orderBy("-actualStartDate,-workEffortId")
@@ -893,9 +891,8 @@ kit => {
         for (const link of Array.from(
             find(WORK + "WorkEffortGitRef", {
                 workEffortId: release.workEffortId,
-                repositoryId: r.repo.repositoryId,
-                thruDate: null
-            }).list()
+                repositoryId: r.repo.repositoryId
+            }).conditionDate("linkedDate", "thruDate", null).list()
         ))
             update(link, {thruDate: now()})
         return {deleted: true}
@@ -1220,7 +1217,7 @@ kit => {
     /* The tag of a repository's latest published release, or null. */
     function latestTag(repositoryId) {
         const link = Array.from(
-            find(M + "SmithyReleaseTag", {repositoryId, workEffortTypeEnumId: "WetRelease", refType: "tag", thruDate: null})
+            find(M + "SmithyReleaseTag", {repositoryId, workEffortTypeEnumId: "WetRelease", refType: "tag"}).conditionDate("linkedDate", "thruDate", null)
                 .condition("statusId", "in", PUBLISHED)
                 .orderBy("-actualCompletionDate,workEffortId")
                 .limit(1)
@@ -1898,7 +1895,7 @@ kit => {
         const release = one(WORK + "WorkEffort", {workEffortId: link.sourceId})
         const ref = release
             ? Array.from(
-                  find(WORK + "WorkEffortGitRef", {workEffortId: release.workEffortId, refType: "tag", thruDate: null})
+                  find(WORK + "WorkEffortGitRef", {workEffortId: release.workEffortId, refType: "tag"}).conditionDate("linkedDate", "thruDate", null)
                       .limit(1)
                       .list()
               )[0]

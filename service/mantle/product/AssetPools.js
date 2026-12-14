@@ -16,6 +16,7 @@ const listLimit = 100,
     previewLimit = 200
 const roles = ["Vendor", "Customer"]
 const blank = value => value == null || value === ""
+const flagged = value => value === true || value === "true" || value === "Y"
 const current = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
 
 // The organizations whose pools the user reads; null for every one.
@@ -28,7 +29,7 @@ function owners() {
 }
 // A pool the user may read (manage: and change), refused alike when missing or another organization's.
 function pool(assetPoolId, manage = false) {
-    const found = assetPoolId ? one(A + "AssetPool", {assetPoolId}) : null,
+    const found = assetPoolId ? find(A + "AssetPool", {assetPoolId}).forNoKeyUpdate(manage).one() : null,
         ownerIds = owners()
     if (!found || (ownerIds && !ownerIds.includes(found.ownerPartyId)))
         denied("POOL_UNAVAILABLE", "Asset pool " + (assetPoolId || "") + " is not available")
@@ -89,7 +90,10 @@ function getPool(p) {
     const found = pool(p.assetPoolId),
         now = ms(ec.user.nowTimestamp)
     const withState = row =>
-        Object.assign(map(row), {current: current(row, now), ended: ms(row.thruDate) != null && ms(row.thruDate) <= now})
+        Object.assign(map(row), {
+            current: current(row, now),
+            ended: ms(row.thruDate) != null && ms(row.thruDate) <= Math.max(now, ms(row.fromDate) ?? -Infinity)
+        })
     return {
         pool: map(found),
         parties: rows(A + "AssetPoolParty", {assetPoolId: found.assetPoolId}).map(withState),
@@ -129,24 +133,22 @@ function storePool(p) {
     })
     return getPool({assetPoolId: created.assetPoolId})
 }
-// A member's dates: a membership in effect keeps its start; a new one, a future one or one that has ended starts now or
-// later; an end is now or later and after the start. No change reaches back before now, so no reservation already made
-// is rewritten.
+// Keep an active member's start. A scheduled member keeps its start unless the caller moves it.
+// Ending a future membership cancels it at its start. Rejoining creates a separate period.
 function memberDates(p, old) {
     const now = ms(ec.user.nowTimestamp),
         inEffect = old && (blank(old.fromDate) || ms(old.fromDate) <= now) && (blank(old.thruDate) || ms(old.thruDate) > now)
     let fromDate
-    if (inEffect) {
+    if (inEffect || (old && (blank(p.fromDate) || flagged(p.endNow)))) {
         fromDate = blank(old.fromDate) ? null : ms(old.fromDate)
     } else {
         fromDate = blank(p.fromDate) ? now : ms(p.fromDate)
         if (!Number.isFinite(fromDate)) denied("POLICY_INVALID", "Choose a valid start date")
         if (fromDate < now) denied("POLICY_INVALID", "A membership starts now or later")
     }
-    const flag = value => value === true || value === "true" || value === "Y"
     // an empty end keeps a membership's scheduled end; clearThruDate opens it again
-    const keptEnd = old && !blank(old.thruDate) && ms(old.thruDate) > now && !flag(p.clearThruDate) ? ms(old.thruDate) : null
-    const thruDate = flag(p.endNow) ? now : blank(p.thruDate) ? keptEnd : ms(p.thruDate)
+    const keptEnd = old && !blank(old.thruDate) && ms(old.thruDate) > now && !flagged(p.clearThruDate) ? ms(old.thruDate) : null
+    const thruDate = flagged(p.endNow) ? Math.max(now, fromDate ?? now) : blank(p.thruDate) ? keptEnd : ms(p.thruDate)
     if (thruDate != null && !Number.isFinite(thruDate)) denied("POLICY_INVALID", "Choose a valid end date")
     if (thruDate != null && thruDate < now) denied("POLICY_INVALID", "A membership ends now or later")
     if (thruDate != null && fromDate != null && thruDate < fromDate) denied("POLICY_INVALID", "A membership ends after it starts")
@@ -176,22 +178,37 @@ function storeMember(p, kind) {
             denied("POLICY_INVALID", "Store " + store.productStoreId + " belongs to another organization than the pool")
         key.productStoreId = store.productStoreId
     }
-    const old = find(entity, key).forUpdate(true).one()
-    // addOnly: an add, refused for a member in effect or scheduled (an app's Add, which would otherwise change the
-    // member's role or dates without saying so)
-    const flagged = value => value === true || value === "true" || value === "Y"
-    if (flagged(p.addOnly) && old && (blank(old.thruDate) || ms(old.thruDate) > ms(ec.user.nowTimestamp)))
+    const id = kind === "party" ? "assetPoolPartyId" : "assetPoolStoreId"
+    const now = ms(ec.user.nowTimestamp)
+    const open = rows(entity, key).filter(row => (ms(row.thruDate) ?? Infinity) > Math.max(now, ms(row.fromDate) ?? -Infinity))
+    const add = flagged(p.addOnly)
+    const candidates = open.filter(row => {
+        if (p[id]) return row[id] === p[id]
+        if (add) return false
+        return blank(p.fromDate) || ms(row.fromDate) === ms(p.fromDate)
+    })
+    if (candidates.length > 1) denied("DATED_AMBIGUOUS", "Choose the membership by ID")
+    const old = candidates[0]
+    if ((p[id] || flagged(p.endNow) || flagged(p.clearThruDate)) && (!old || add))
+        denied("RECORD_UNAVAILABLE", "Choose an open membership in this pool")
+    const dates = memberDates(p, old)
+    const existing = add && open.find(row =>
+        Math.max(ms(row.fromDate) ?? -Infinity, ms(dates.fromDate)) <
+        Math.min(ms(row.thruDate) ?? Infinity, ms(dates.thruDate) ?? Infinity)
+    )
+    if (existing)
         denied(
             "MEMBER_EXISTS",
             (kind === "party" ? "Party " + key.partyId : "Store " + key.productStoreId) +
                 " is already in pool " +
                 (found.pseudoId || found.assetPoolId) +
-                (kind === "party" && old.roleTypeId ? " as " + old.roleTypeId : "")
+                (kind === "party" && existing.roleTypeId ? " as " + existing.roleTypeId : "")
         )
-    Object.assign(values, memberDates(p, old))
+    if (kind === "party" && old && (flagged(p.endNow) || !Object.hasOwn(p, "roleTypeId"))) delete values.roleTypeId
+    Object.assign(values, dates)
     audit(Object.keys(values), why)
-    call((old ? "update#" : "create#") + entity, Object.assign({}, key, values))
-    return getPool({assetPoolId: found.assetPoolId})
+    const saved = call((old ? "update#" : "create#") + entity, {...(old ? {[id]: old[id]} : key), ...values})
+    return {...getPool({assetPoolId: found.assetPoolId}), [id]: old?.[id] || saved[id]}
 }
 const storeParty = p => storeMember(p, "party"),
     storeStore = p => storeMember(p, "store")

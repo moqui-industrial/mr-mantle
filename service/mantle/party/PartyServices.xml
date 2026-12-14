@@ -445,7 +445,7 @@ along with this software (see the LICENSE.md file). If not, see
             For the entity ECAs of ShellCounts.eecas.xml: whether a write changed what get#ShellCounts counts and, when it
             did, the counts of the users it touches published (publish#PartyShellCounts). A create or a delete is a change;
             an update is one when a counted field of newValues differs from oldValues, the row before the write (none is a
-            change). The counted fields: WorkEffortParty statusId, thruDate and snoozedThruDate; WorkEffort statusId,
+            change). The counted fields: WorkEffortParty partyId, statusId, fromDate, thruDate and snoozedThruDate; WorkEffort statusId,
             workEffortTypeEnumId, estimatedStartDate, estimatedCompletionDate, allDayStart and allDayEnd;
             NotificationMessageUser viewedDate; CommunicationEventParty readDate, archivedDate and snoozedThruDate;
             EmailMessage isRead, archivedDate, emailFolderId and snoozedThruDate, of an unread message (before or after the
@@ -471,7 +471,7 @@ along with this software (see the LICENSE.md file). If not, see
             changed = false
             publishedUserIds = []
             const counted = {
-                'mantle.work.effort.WorkEffortParty': ['statusId', 'thruDate', 'snoozedThruDate'],
+                'mantle.work.effort.WorkEffortParty': ['partyId', 'fromDate', 'statusId', 'thruDate', 'snoozedThruDate'],
                 'mantle.work.effort.WorkEffort': ['statusId', 'workEffortTypeEnumId', 'estimatedStartDate', 'estimatedCompletionDate',
                     'allDayStart', 'allDayEnd'],
                 'moqui.security.user.NotificationMessageUser': ['viewedDate'],
@@ -507,7 +507,8 @@ along with this software (see the LICENSE.md file). If not, see
                             .condition(ec.entity.conditionFactory.makeConditionDate('fromDate', 'thruDate', ec.user.nowTimestamp))
                             .selectField('partyId').disableAuthz().list()).map((row) => row.partyId)
                 } else {
-                    parameters.partyIdList = [partyId]
+                    parameters.partyIdList = entityName === 'mantle.work.effort.WorkEffortParty' && oldValues?.partyId && oldValues.partyId !== partyId
+                            ? [oldValues.partyId, partyId] : [partyId]
                 }
                 const out = ec.service.sync().name('mantle.party.PartyServices.publish#PartyShellCounts').parameters(parameters).call()
                 publishedUserIds = out?.publishedUserIds ?? []

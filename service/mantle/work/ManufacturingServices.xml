@@ -245,11 +245,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="(produceWepList?.length > 0)"><then>
                     <set field="produceWep" from="produceWepList[0]"/>
                     <service-call name="update#mantle.work.effort.WorkEffortProduct"
-                            in-map="{workEffortId:workEffortId, productId:productId, fromDate:produceWep.fromDate,
+                            in-map="{workEffortProductId:produceWep.workEffortProductId,
                                 estimatedQuantity:toDecimal(produceWep.estimatedQuantity ?? 0).add(estimatedQuantity.subtract(currentQty))}"/>
                 </then><else>
                     <service-call name="create#mantle.work.effort.WorkEffortProduct"
-                            in-map="{workEffortId:workEffortId, productId:productId, fromDate:'0',
+                            in-map="{workEffortId:workEffortId, productId:productId, fromDate:ec.user.nowTimestamp,
                                 typeEnumId:'WeptProduce', statusId:'WepdCreated', estimatedQuantity:estimatedQuantity}"/>
                 </else></if>
 
@@ -266,7 +266,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="quantityRemaining" from="quantityRemaining.compare(quantityToReduce) &gt; 0 ? quantityRemaining.subtract(quantityToReduce) : toDecimal(0)"/>
 
                     <service-call name="update#mantle.work.effort.WorkEffortProduct"
-                            in-map="{workEffortId:workEffortId, productId:productId, fromDate:produceWep.fromDate,
+                            in-map="{workEffortProductId:produceWep.workEffortProductId,
                                 estimatedQuantity:toDecimal(produceWep.estimatedQuantity ?? 0).subtract(quantityToReduce)}"/>
                 </iterate>
 
@@ -291,11 +291,18 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="workEffortId" required="true"/>
         </in-parameters>
         <actions>
-            <!-- delete all existing Consume products -->
-            <entity-delete-by-condition entity-name="mantle.work.effort.WorkEffortProduct">
+            <!-- Rebuilding a BOM supersedes only the current inputs. Keep historical and scheduled lines. -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
+            <set field="changeDate" from="ec.user.nowTimestamp"/>
+            <entity-find entity-name="mantle.work.effort.WorkEffortProduct" list="oldInputs">
+                <date-filter valid-date="changeDate"/>
                 <econdition field-name="workEffortId"/>
                 <econdition field-name="typeEnumId" value="WeptConsume"/>
-            </entity-delete-by-condition>
+            </entity-find>
+            <iterate list="oldInputs" entry="oldInput">
+                <service-call name="update#mantle.work.effort.WorkEffortProduct"
+                        in-map="{workEffortProductId:oldInput.workEffortProductId, thruDate:changeDate}"/>
+            </iterate>
 
             <!-- get BOM data for all Produce products -->
             <entity-find entity-name="mantle.work.effort.WorkEffortProductAssoc" list="produceBomAssocList">
@@ -324,7 +331,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <iterate list="componentQtyById" key="componentProductId" entry="componentQty">
                 <service-call name="create#mantle.work.effort.WorkEffortProduct"
-                        in-map="{workEffortId:workEffortId, productId:componentProductId, fromDate:'0',
+                        in-map="{workEffortId:workEffortId, productId:componentProductId, fromDate:changeDate,
                             typeEnumId:'WeptConsume', statusId:'WepdCreated', estimatedQuantity:componentQty}"/>
             </iterate>
         </actions>

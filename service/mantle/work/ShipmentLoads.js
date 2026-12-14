@@ -354,7 +354,7 @@ function assignParty(workEffortId, partyId, roleTypeId, facility, fromDate = nul
     if (!["Worker", "Manager"].includes(roleTypeId)) denied("ROLE_INVALID", "Choose picker (Worker) or supervisor (Manager)")
     if (!one("mantle.party.PartyRole", {partyId, roleTypeId})) call("create#mantle.party.PartyRole", {partyId, roleTypeId})
     const start = fromDate || ec.user.nowTimestamp
-    call("create#mantle.work.effort.WorkEffortParty", {
+    const {workEffortPartyId} = call("create#mantle.work.effort.WorkEffortParty", {
         workEffortId,
         partyId,
         roleTypeId,
@@ -362,10 +362,10 @@ function assignParty(workEffortId, partyId, roleTypeId, facility, fromDate = nul
         thruDate: thruDate || null,
         statusId: "WeptAssigned"
     })
-    return {partyId, roleTypeId, fromDate: start}
+    return {workEffortPartyId, partyId, roleTypeId, fromDate: start}
 }
 // store#ShipmentLoadAssignment: a person or a piece of equipment assigned to the load, or an assignment ended now
-// (endAssignment Y with its fromDate). Equipment is a non-stock asset of the load's facility that has not left, not on
+// (endAssignment Y with its assignment ID). Equipment is a non-stock asset of the load's facility that has not left, not on
 // another open load for the same time (EQUIPMENT_BUSY).
 function storeAssignment(p) {
     posting.requirePermission(PERMISSION)
@@ -374,56 +374,62 @@ function storeAssignment(p) {
     requireOpen(load)
     const kind = String(p.assignmentKind || "")
     if (truthy(p.endAssignment)) {
-        if (blank(p.fromDate)) denied("ASSIGNMENT_REQUIRED", "Name the assignment to end")
+        if (kind !== "equipment" && kind !== "party") denied("ACTION_INVALID", "Assign a person or equipment")
         const entity = kind === "equipment" ? "mantle.work.effort.WorkEffortAssetAssign" : "mantle.work.effort.WorkEffortParty"
-        const keyField = kind === "equipment" ? "assetId" : "partyId"
-        const found = rows(entity, {workEffortId: load.workEffortId, [keyField]: p[keyField]}).find(
-            row => lib.ms(row.fromDate) === lib.ms(p.fromDate) && (kind === "equipment" || row.roleTypeId === p.roleTypeId)
+        const key = kind === "equipment" ? "workEffortAssetAssignId" : "workEffortPartyId"
+        if (blank(p[key]) && blank(p.fromDate)) denied("ASSIGNMENT_REQUIRED", "Name the assignment to end")
+        const scope = kind === "equipment" ? {assetId: p.assetId} : {partyId: p.partyId, roleTypeId: p.roleTypeId}
+        if (Object.values(scope).some(value => blank(value))) denied("ASSIGNMENT_REQUIRED", "Name the assignment to end")
+        const matches = rows(entity, {workEffortId: load.workEffortId, ...scope}).filter(row =>
+            blank(p[key]) ? lib.ms(row.fromDate) === lib.ms(p.fromDate) : row[key] === p[key]
         )
-        if (!found) denied("ASSIGNMENT_REQUIRED", "That assignment is not on picklist " + load.workEffortId)
-        call("update#" + entity, Object.assign(lib.pick(found, ["workEffortId", keyField, "roleTypeId", "fromDate"]),
-            {thruDate: ec.user.nowTimestamp}))
-        return {workEffortId: load.workEffortId, ended: true}
+        if (matches.length !== 1 || !lib.active(matches[0]))
+            denied("ASSIGNMENT_REQUIRED", "Choose a current assignment on picklist " + load.workEffortId)
+        const selected = {[key]: matches[0][key]}
+        call("update#" + entity, {...selected, thruDate: ec.user.nowTimestamp})
+        return {workEffortId: load.workEffortId, ...selected, ended: true}
     }
     if (kind === "party") {
         const done = assignParty(load.workEffortId, p.partyId, p.roleTypeId || "Worker", facility, p.fromDate, p.thruDate)
         return Object.assign({workEffortId: load.workEffortId, ended: false}, done)
     }
     if (kind !== "equipment") denied("ACTION_INVALID", "Assign a person or equipment")
-    // an equipment assignment's comments (PicklistDetail's LoadEquipment)
-    if (p.comments !== undefined && !blank(p.fromDate)) {
-        const found = rows("mantle.work.effort.WorkEffortAssetAssign", {workEffortId: load.workEffortId, assetId: p.assetId}).find(
-            row => lib.ms(row.fromDate) === lib.ms(p.fromDate)
-        )
-        if (!found) denied("ASSIGNMENT_REQUIRED", "That assignment is not on picklist " + load.workEffortId)
+    // A current equipment comment names its period. Accept a prior key only when unique.
+    if (p.workEffortAssetAssignId || (p.comments !== undefined && !blank(p.fromDate))) {
+        const matches = rows("mantle.work.effort.WorkEffortAssetAssign", {workEffortId: load.workEffortId, assetId: p.assetId})
+            .filter(row => p.workEffortAssetAssignId
+                ? row.workEffortAssetAssignId === p.workEffortAssetAssignId
+                : lib.ms(row.fromDate) === lib.ms(p.fromDate))
+        if (matches.length !== 1 || !lib.active(matches[0]))
+            denied("ASSIGNMENT_REQUIRED", "Choose current equipment on picklist " + load.workEffortId)
+        const workEffortAssetAssignId = matches[0].workEffortAssetAssignId
         call("update#mantle.work.effort.WorkEffortAssetAssign", {
-            workEffortId: found.workEffortId,
-            assetId: found.assetId,
-            fromDate: found.fromDate,
+            workEffortAssetAssignId,
             comments: blank(p.comments) ? null : String(p.comments)
         })
-        return {workEffortId: load.workEffortId, ended: false}
+        return {workEffortId: load.workEffortId, workEffortAssetAssignId, ended: false}
     }
     const asset = blank(p.assetId) ? null : one("mantle.product.asset.Asset", {assetId: p.assetId})
     if (!asset || asset.facilityId !== facility.facilityId || posting.stockTypes.includes(asset.assetTypeEnumId || "AstTpInventory") ||
         ["AstDeactivated", "AstDelivered"].includes(asset.statusId) || asset.actualEndOfLife)
         denied("EQUIPMENT_UNAVAILABLE", "Asset " + (p.assetId || "") + " is not equipment at " + facility.facilityId)
+    const start = p.fromDate || ec.user.nowTimestamp
     const busy = rows("mantle.work.effort.WorkEffortAssetAssign", {assetId: asset.assetId})
-        .filter(row => row.workEffortId !== load.workEffortId && lib.active(row))
+        .filter(row => row.workEffortId !== load.workEffortId && row.statusId !== "WeaaRequestDenied" &&
+            Math.max(lib.ms(row.fromDate), lib.ms(start)) < Math.min(lib.ms(row.thruDate) ?? Infinity, lib.ms(p.thruDate) ?? Infinity))
         .find(row => {
             const other = one(LOAD, {workEffortId: row.workEffortId})
             return other?.purposeEnumId === "WepShipmentShip" && !closedLoad.includes(other.statusId)
         })
     if (busy) denied("EQUIPMENT_BUSY", "Asset " + asset.assetId + " is on picklist " + busy.workEffortId)
-    const start = p.fromDate || ec.user.nowTimestamp
-    call("create#mantle.work.effort.WorkEffortAssetAssign", {
+    const created = call("create#mantle.work.effort.WorkEffortAssetAssign", {
         workEffortId: load.workEffortId,
         assetId: asset.assetId,
         fromDate: start,
         thruDate: p.thruDate || null,
         statusId: "WeaaAssigned"
     })
-    return {workEffortId: load.workEffortId, assetId: asset.assetId, fromDate: start, ended: false}
+    return {workEffortId: load.workEffortId, workEffortAssetAssignId: created.workEffortAssetAssignId, fromDate: start, ended: false}
 }
 
 ;({

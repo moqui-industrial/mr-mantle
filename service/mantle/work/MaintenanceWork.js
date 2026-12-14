@@ -1003,13 +1003,7 @@ function scheduleWorkOrder(p) {
                 .list()
         ).filter(row => !doneSteps.has(row.workEffortId))
         for (const row of held) {
-            call("update#" + PARTY, {
-                workEffortId: row.workEffortId,
-                partyId: row.partyId,
-                roleTypeId: row.roleTypeId,
-                fromDate: row.fromDate,
-                thruDate: now
-            })
+            call("update#" + PARTY, {workEffortPartyId: row.workEffortPartyId, thruDate: now})
             if (!currentParties(row.workEffortId, assigneeRole).some(other => other.partyId === byId))
                 call("create#" + PARTY, {
                     workEffortId: row.workEffortId,
@@ -1031,13 +1025,7 @@ function scheduleWorkOrder(p) {
         const current = currentParties(root.workEffortId, assigneeRole)
         for (const row of current)
             if (!wanted.includes(row.partyId)) {
-                call("update#" + PARTY, {
-                    workEffortId: row.workEffortId,
-                    partyId: row.partyId,
-                    roleTypeId: row.roleTypeId,
-                    fromDate: row.fromDate,
-                    thruDate: now
-                })
+                call("update#" + PARTY, {workEffortPartyId: row.workEffortPartyId, thruDate: now})
                 removed.push(row.partyId)
             }
         for (const partyId of wanted)
@@ -1058,13 +1046,7 @@ function scheduleWorkOrder(p) {
         if (teamId) requireTeam(organizationPartyId, teamId)
         for (const row of currentParties(root.workEffortId, teamRole))
             if (row.partyId !== teamId)
-                call("update#" + PARTY, {
-                    workEffortId: row.workEffortId,
-                    partyId: row.partyId,
-                    roleTypeId: row.roleTypeId,
-                    fromDate: row.fromDate,
-                    thruDate: now
-                })
+                call("update#" + PARTY, {workEffortPartyId: row.workEffortPartyId, thruDate: now})
         if (teamId && !currentParties(root.workEffortId, teamRole).some(row => row.partyId === teamId))
             call("create#" + PARTY, {
                 workEffortId: root.workEffortId,

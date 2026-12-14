@@ -10,17 +10,25 @@ function association({workEffortId, toWorkEffortId, workEffortAssocTypeEnumId}, 
     if (!task) denied("RECORD_UNAVAILABLE", "Choose an existing work effort")
     guard("mantle.work.effort.WorkEffortAssoc", key, "workEffortAssocId", row, original)
 }
-function guard(entity, key, id, row, original) {
+function lockWork(workEffortId) {
+    if (!find("mantle.work.effort.WorkEffort", {workEffortId}).forNoKeyUpdate(true).one())
+        denied("RECORD_UNAVAILABLE", "Choose an existing work effort")
+}
+function link(entity, key, id, row, original, startField) {
+    lockWork(key.workEffortId)
+    guard(entity, key, id, row, original, startField)
+}
+function guard(entity, key, id, row, original, startField = "fromDate") {
     if (original) {
         const stored = find(entity, {[id]: row[id]}).forUpdate(true).one()
-        if (!stored || ms(stored.fromDate) !== ms(original.fromDate) || end(stored) !== end(original))
+        if (!stored || ms(stored[startField]) !== ms(original[startField]) || end(stored) !== end(original))
             denied("STALE_REVISION", "The assignment changed. Reload before saving")
     }
-    const start = ms(row.fromDate)
+    const start = ms(row[startField])
     if (!Number.isFinite(start) || !(start <= end(row))) denied("VALUE_INVALID", "Check the assignment dates")
     for (const other of rows(entity, key)) {
-        if (row[id] !== other[id] && Math.max(start, ms(other.fromDate)) < Math.min(end(row), end(other)))
+        if (row[id] !== other[id] && Math.max(start, ms(other[startField])) < Math.min(end(row), end(other)))
             denied("DATED_OVERLAP", "This assignment overlaps another period")
     }
 }
-;({association, guard})
+;({association, guard, lockWork, link})
