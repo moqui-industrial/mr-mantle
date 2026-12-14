@@ -144,7 +144,7 @@ feature("paid at a higher rate, the payment posts at its own rate and the applic
             application,
             applicationLines: lines(application.acctgTransId),
             ar: receivableNet(chfInvoice.invoiceId),
-            stored: one("mantle.account.payment.Payment", {paymentId: chfPayment.paymentId})
+            stored: one("mantle.account.payment.PaymentOrganization", {paymentId: chfPayment.paymentId, organizationPartyId: f.org, direction: "receivable"})
         }
     },
     then({payment, paymentLines, application, applicationLines, ar, stored}) {

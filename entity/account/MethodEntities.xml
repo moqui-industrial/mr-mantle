@@ -209,6 +209,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="checkNumber" type="text-short"><description>Check number, rarely included but very useful for reconciliation (OFX STMTTRN.CHECKNUM)</description></field>
         <field name="refNumber" type="text-short"><description>Reference number (OFX STMTTRN.REFNUM)</description></field>
         <!-- for reconciliation these refer to the records the PaymentMethodTrans matches -->
+        <field name="organizationPartyId" type="id" not-null="true"/>
+        <field name="paymentLegId" type="id"/>
         <field name="paymentId" type="id"/>
         <field name="acctgTransId" type="id"/>
         <field name="acctgTransEntrySeqId" type="id"/>
@@ -218,8 +220,14 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" title="PaymentMethodTransType" related="moqui.basic.Enumeration" short-alias="transTypeEnum">
             <key-map field-name="transType"/></relationship>
         <relationship type="one" related="mantle.account.payment.Payment"/>
+        <relationship type="one" related="mantle.account.payment.PaymentLeg"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.ledger.transaction.AcctgTransEntry">
             <key-map field-name="acctgTransId"/><key-map field-name="acctgTransEntrySeqId"/></relationship>
+
+        <index name="PMT_TRANS_LEG"><index-field name="paymentLegId"/></index>
+        <index name="PMT_TRANS_ORG"><index-field name="organizationPartyId"/><index-field name="postedDate"/></index>
 
         <seed-data>
             <!-- Payment Method Trans Type from OFX STMTTRN.TRNTYPE (transType) possible values -->

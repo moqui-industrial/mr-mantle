@@ -1,5 +1,6 @@
 // Payment-specific trade settlement scope and narrow balance projections. No bank or gateway data leaves these reads.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
+const books = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {find, one, rows, call, denied, has} = lib
 const I = "mantle.account.invoice.Invoice",
@@ -86,23 +87,15 @@ function query(scope, kind, filters = {}) {
     else {
         q = q.condition(sideCondition(org, scope.direction)).condition("paymentTypeEnumId", "not-equals", "PtInternalTransfer")
     }
-    q = q
-        .condition(
-            cf.makeCondition(
-                [
-                    cf.makeCondition(
-                        [cf.makeCondition("fromPartyId", "equals", org), cf.makeCondition("toPartyId", "equals", scope.partyId)],
-                        "and"
-                    ),
-                    cf.makeCondition(
-                        [cf.makeCondition("toPartyId", "equals", org), cf.makeCondition("fromPartyId", "equals", scope.partyId)],
-                        "and"
-                    )
-                ],
-                "or"
-            )
-        )
-        .condition(invoice ? "currencyUomId" : "amountUomId", scope.currencyUomId)
+    const pairs = invoice
+        ? [["fromPartyId", "toPartyId"], ["toPartyId", "fromPartyId"]]
+        : [["incoming", "fromPartyId"], ["outgoing", "toPartyId"]]
+    q = q.condition(cf.makeCondition(pairs.map(([owner, other]) =>
+        cf.makeCondition([
+            invoice ? cf.makeCondition(owner, "equals", org) : cf.makeCondition("legRole", "equals", owner),
+            cf.makeCondition(other, "equals", scope.partyId)
+        ], "and")
+    ), "or")).condition(invoice ? "currencyUomId" : "amountUomId", scope.currencyUomId)
     q = privateQuery(q)
     // People P27 review (AC-23): a payroll-origin invoice or payment (its payrollOrigin mark) is no open item, nor a linked record
     // a payment's detail shows, for a user without PAYROLL_VIEW (PayrollOrigin.js)
@@ -111,8 +104,8 @@ function query(scope, kind, filters = {}) {
     if (originCondition) q = q.condition(originCondition)
     if (invoice) q = q.condition("invoiceTypeEnumId", kind === "credit" ? "equals" : "not-equals", "InvoiceCreditMemo")
     else {
-        const sourceField = scope.direction === "receivable" ? "toPartyId" : "fromPartyId"
-        q = q.condition(sourceField, kind === "payment" ? "equals" : "not-equals", org)
+        const source = scope.direction === "receivable" ? "incoming" : "outgoing"
+        q = q.condition("legRole", kind === "payment" ? "equals" : "not-equals", source)
     }
     if (filters.ids) q = q.condition(invoice ? "invoiceId" : "paymentId", "in", filters.ids)
     if (!filters.selected) {
@@ -371,6 +364,11 @@ const paymentFields = [
     "refundForPaymentId",
     "orderId",
     "orderPartSeqId",
+    "organizationPartyId",
+    "direction",
+    "legRole",
+    "paymentLegId",
+    "legPaymentMethodId",
     "reconcileStatusId",
     "feeForPaymentId",
     "lastUpdatedStamp"
@@ -405,54 +403,28 @@ function paymentContext(p, write = false, lock = false) {
         denied("PERMISSION_DENIED", "Payment editing and payment view authority are required")
     return {organizationPartyId, broad}
 }
-// The internal organization of a payment: the one of its parties with the OrgInternal role, as set#PaymentAutoInfo reads
-// it, the payer first.
+// A payment has a default owner only if all its books belong to one organization.
 function paymentOrganization(payment) {
-    return (
-        [payment.fromPartyId, payment.toPartyId].find(
-            partyId => partyId && one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
-        ) || null
-    )
+    const orgs = [...new Set(books.forPayment(payment.paymentId).map(row => row.organizationPartyId))]
+    return orgs.length === 1 ? orgs[0] : null
 }
-// The trade side of a payment for its organization: receivable when the organization receives it, payable when it pays;
-// a refund keeps its original's side and an internal transfer is "transfer".
-function paymentDirection(payment, org, original = null) {
+function paymentDirection(payment, org) {
     if (payment.paymentTypeEnumId === "PtInternalTransfer") return "transfer"
-    const source = payment.refundForPaymentId ? original || one(P, {paymentId: payment.refundForPaymentId}) : payment
-    return (source || payment).toPartyId === org ? "receivable" : "payable"
+    return books.requireSide(payment.paymentId, org).direction
 }
-// The payments of one trade side of an organization (paymentDirection, in a query of PaymentFinance or a view on it).
 function sideCondition(org, direction) {
-    const cf = ec.entity.conditionFactory,
-        receivable = direction === "receivable"
-    return cf.makeCondition(
-        [
-            cf.makeCondition(
-                [
-                    cf.makeCondition("refundForPaymentId", "is-null", null),
-                    cf.makeCondition(receivable ? "toPartyId" : "fromPartyId", "equals", org)
-                ],
-                "and"
-            ),
-            cf.makeCondition(
-                [
-                    cf.makeCondition("refundForPaymentId", "is-not-null", null),
-                    cf.makeCondition(receivable ? "originalToPartyId" : "originalFromPartyId", "equals", org)
-                ],
-                "and"
-            )
-        ],
-        "or"
-    )
+    const cf = ec.entity.conditionFactory
+    return cf.makeCondition([cf.makeCondition("organizationPartyId","equals",org),cf.makeCondition("direction","equals",direction)],"and")
 }
 function paymentQuery(scope, p = {}) {
-    const cf = ec.entity.conditionFactory,
-        org = scope.organizationPartyId
-    let q = privateQuery(
-        find("mantle.account.payment.PaymentLifecycleBalance").condition(
-            cf.makeCondition([cf.makeCondition("fromPartyId", "equals", org), cf.makeCondition("toPartyId", "equals", org)], "or")
-        )
-    )
+    const cf = ec.entity.conditionFactory, org = scope.organizationPartyId
+    let q = privateQuery(find("mantle.account.payment.PaymentLifecycleBalance", {organizationPartyId: org}))
+    // The lifecycle lists the movement once. Bank reconciliation still reads both transfer legs.
+    if (p.direction && ["receivable","payable"].includes(p.direction)) q=q.condition("direction",p.direction)
+    else q=q.condition(cf.makeCondition([
+        cf.makeCondition("fromPartyId","not-equals",org), cf.makeCondition("toPartyId","not-equals",org),
+        cf.makeCondition("direction","equals","payable")
+    ],"or"))
     if (!scope.broad) {
         const sides = []
         if (has("RECEIVABLE_VIEW")) sides.push(sideCondition(org, "receivable"))
@@ -465,8 +437,8 @@ function paymentQuery(scope, p = {}) {
     const queue = p.queue || "all"
     if (!["all", "incoming", "outgoing", "toValidate", "unapplied", "refunds", "transfers"].includes(queue))
         denied("PAYMENT_QUEUE_INVALID", "Choose a payment queue")
-    if (queue === "incoming") q = q.condition("toPartyId", org).condition("fromPartyId", "not-equals", org)
-    if (queue === "outgoing") q = q.condition("fromPartyId", org).condition("toPartyId", "not-equals", org)
+    if (queue === "incoming" || queue === "outgoing")
+        q = q.condition("legRole", queue).condition("paymentTypeEnumId", "not-equals", "PtInternalTransfer")
     if (queue === "toValidate") q = q.condition("statusId", "PmntProposed")
     if (queue === "unapplied")
         q = q
@@ -532,24 +504,23 @@ function paymentScope(p, write = false, lock = false) {
     if (!p.organizationPartyId && !lib.policy.access().activeOrganizationPartyId) {
         const source = one(P, {paymentId: p.paymentId})
         if (!source) denied("PAYMENT_UNAVAILABLE", "Payment is not available")
-        const internal = [...new Set([source.fromPartyId, source.toPartyId])].filter(partyId =>
-            one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
-        )
-        const organizationPartyId = internal.length === 1 ? internal[0] : null
+        const organizationPartyId = paymentOrganization(source)
         if (!organizationPartyId) denied("ORGANIZATION_REQUIRED", "Choose the organization for this payment")
         parameters = Object.assign({}, p, {organizationPartyId})
     }
     const scope = paymentContext(parameters, write, lock)
-    let record = paymentQuery(scope).condition("paymentId", p.paymentId).one()
-    if (!record) denied("PAYMENT_UNAVAILABLE", "Payment is not available")
-    // The balance view authorizes selection; financial revisions always use the same base entity as locked writers.
-    record = find(P, {paymentId: p.paymentId}).forUpdate(lock).one()
-    if (!record || ![record.fromPartyId, record.toPartyId].includes(scope.organizationPartyId))
-        denied("PAYMENT_UNAVAILABLE", "Payment is not available")
-    const org = scope.organizationPartyId,
-        original = record.refundForPaymentId ? one(P, {paymentId: record.refundForPaymentId}) : null
-    const financeDirection = paymentDirection(record, org, original)
-    const partyId = record.fromPartyId === org ? record.toPartyId : record.fromPartyId
+    const selected = paymentQuery(scope, {direction:p.direction}).condition("paymentId", p.paymentId).one()
+    if (!selected) denied("PAYMENT_UNAVAILABLE", "Payment is not available")
+    // Resolve the exact book again after locking. A concurrent ownership change cannot redirect the action.
+    const org = scope.organizationPartyId
+    const header = find(P, {paymentId: p.paymentId}).forUpdate(lock).one()
+    const book = books.requireSide(p.paymentId,org,selected.direction)
+    if (!header) denied("PAYMENT_UNAVAILABLE", "Payment is not available")
+    const record = books.project(header,book)
+    if (lock) ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js").requirePayment(record)
+    const original = record.refundForPaymentId ? one(P, {paymentId: record.refundForPaymentId}) : null
+    const financeDirection = record.paymentTypeEnumId==="PtInternalTransfer" ? "transfer" : book.direction
+    const partyId = record.legRole === "outgoing" ? record.toPartyId : record.fromPartyId
     const party = one("mantle.party.Party", {partyId})
     if (!party || (party.privateOwnerUserId && party.privateOwnerUserId !== ec.user.userId && !lib.access.systemAdmin()))
         denied("PAYMENT_UNAVAILABLE", "Payment is not available")
@@ -562,9 +533,9 @@ function paymentScope(p, write = false, lock = false) {
         record,
         original,
         financeDirection,
-        tradeExcluded: partyId === org || Boolean(one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})),
+        tradeExcluded: !record.paymentLegId || partyId === org || Boolean(one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})),
         cashDirection:
-            record.paymentTypeEnumId === "PtInternalTransfer" ? "transfer" : record.fromPartyId === org ? "outgoing" : "incoming",
+            record.paymentTypeEnumId === "PtInternalTransfer" ? "transfer" : record.legRole,
         partyId
     })
 }
@@ -699,6 +670,18 @@ function paymentCapabilities(scope, applicationRows = [], posted = false) {
     }
     return capabilities
 }
+// Shared commercial method references are used by gateways. A finance screen must not follow another
+// organization's bank account or signature through them.
+function mask(record, org) {
+    const out = lib.map(record)
+    for (const [id, party] of [["paymentMethodId",record.fromPartyId],["toPaymentMethodId",record.toPartyId]]) {
+        if (!out[id]) continue
+        const owner = one("mantle.account.method.PaymentMethod", {paymentMethodId:out[id]})?.ownerPartyId
+        if (!owner || (owner !== org && (owner !== party || one("mantle.party.PartyRole",{partyId:owner,roleTypeId:"OrgInternal"}))))
+            delete out[id]
+    }
+    return out
+}
 function paymentProjection(scope, record, appRows, names = {}) {
     if (!scope.labels)
         scope.labels = {
@@ -711,20 +694,19 @@ function paymentProjection(scope, record, appRows, names = {}) {
         }
     const org = scope.organizationPartyId,
         cashDirection =
-            record.paymentTypeEnumId === "PtInternalTransfer" ? "transfer" : record.fromPartyId === org ? "outgoing" : "incoming",
+            record.paymentTypeEnumId === "PtInternalTransfer" ? "transfer" : record.legRole,
         partyId = cashDirection === "outgoing" ? record.toPartyId : record.fromPartyId,
-        financeDirection =
-            record.paymentTypeEnumId === "PtInternalTransfer"
-                ? "transfer"
-                : (record.refundForPaymentId ? record.originalToPartyId || scope.original?.toPartyId : record.toPartyId) === org
-                  ? "receivable"
-                  : "payable",
+        financeDirection = record.paymentTypeEnumId === "PtInternalTransfer" ? "transfer" : record.direction,
         out = lib.policy.pick(
             lib.display(record),
             paymentFields
                 .filter(field => !["forInvoiceId", "refundForPaymentId", "orderId", "orderPartSeqId"].includes(field))
                 .concat(paymentFields.filter(field => /Date$|Stamp$/.test(field)).map(field => field + "Text"))
         )
+    if (record.fromPartyId !== org && one("mantle.party.PartyRole",{partyId:record.fromPartyId,roleTypeId:"OrgInternal"}))
+        delete out.paymentMethodId
+    if (record.toPartyId !== org && one("mantle.party.PartyRole",{partyId:record.toPartyId,roleTypeId:"OrgInternal"}))
+        delete out.toPaymentMethodId
     out.effectiveDateValue = record.effectiveDate ? lib.policy.bookDay(null, record.effectiveDate, org) : null
     out.accountingDateText = out.effectiveDateValue
     out.effectiveDateText = out.effectiveDateValue || ""
@@ -858,9 +840,9 @@ function methodVersion(method, identities = null) {
 function transferProjection(record, organizationPartyId = lib.policy.internalOrganizationOf(record)) {
     const label = paymentMethodId => {
             const method = paymentMethodId && one("mantle.account.method.PaymentMethod", {paymentMethodId})
-            return method ? methodRows([method])[0].label : null
+            return method?.ownerPartyId === organizationPartyId ? methodRows([method])[0].label : null
         },
-        fee = find(P, {feeForPaymentId: record.paymentId}).orderBy("paymentId").limit(1).one(),
+        fee = find(P, {feeForPaymentId: record.paymentId, fromPartyId:organizationPartyId}).orderBy("paymentId").limit(1).one(),
         summary = {
             paymentId: record.paymentId,
             principalAmount: String(record.amount ?? 0),
@@ -928,7 +910,7 @@ function methodRows(records) {
 }
 // Treasury reads issued checks: payment view and payment edit (or accounting administration).
 function treasury(scope) {
-    return scope.broad && (has("PAYMENT_EDIT") || has("ACCOUNTING_ADMIN") || lib.access.systemAdmin())
+    return scope.record?.legRole === "outgoing" && scope.broad && (has("PAYMENT_EDIT") || has("ACCOUNTING_ADMIN") || lib.access.systemAdmin())
 }
 // The payment's content the user may read: check images only with treasury authority.
 function contentQuery(scope) {
@@ -1018,7 +1000,8 @@ function paymentDetailRead(p) {
                 .list()
         ),
         posted = transactions.some(row => row.isPosted === "Y" && !row.reversedByAcctgTransId && !row.reverseOfAcctgTransId),
-        methodIds = [record.paymentMethodId, record.toPaymentMethodId].filter(Boolean),
+        methodIds = (scope.tradeExcluded && scope.partyId !== scope.organizationPartyId
+            ? [record.legPaymentMethodId] : [record.paymentMethodId, record.toPaymentMethodId]).filter(Boolean),
         maskedMethodRows = methodIds.length
             ? methodRows(
                   Array.from(find("mantle.account.method.PaymentMethod").condition("paymentMethodId", "in", methodIds).list())
@@ -1211,6 +1194,7 @@ const paymentDetail = paymentDetailRead
     paymentTotals,
     paymentCapabilities,
     numberedCheck,
+    mask,
     paymentProjection,
     payments,
     methodVersion,

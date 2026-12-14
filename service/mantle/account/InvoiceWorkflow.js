@@ -466,7 +466,7 @@ function cancelPaymentWithInvoices(p) {
         denied("PAYMENT_SLICE_UNAVAILABLE", "This payment uses a later lifecycle workflow")
     if (find("mantle.account.method.PaymentGatewayResponse", {paymentId: record.paymentId}).count() > 0)
         denied("GATEWAY_PAYMENT_MANAGED", "Existing provider instructions require the gateway workflow")
-    if (record.reconcileStatusId && record.reconcileStatusId !== "PmtrNot")
+    if (ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js").hasMatch(record.paymentId))
         denied("PAYMENT_RECONCILED", "A reconciled payment needs a reconciliation correction first")
     const invoiceIds = new Set(record.forInvoiceId ? [record.forInvoiceId] : [])
     for (const row of rows("mantle.account.payment.PaymentApplication", {paymentId: record.paymentId}))

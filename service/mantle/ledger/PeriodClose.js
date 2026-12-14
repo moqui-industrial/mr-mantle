@@ -144,19 +144,16 @@ const checks = {
                         .list()
                 )
                 if (!docs.length) break
-                const ids = docs.map(row => row[field])
-                const postingKey = row => field === "invoiceId" ? row.organizationPartyId + ":" + row[field] : row[field]
-                const posted = new Set(
-                    Array.from(
-                        find(T)
-                            .condition(field, "in", ids)
-                            .condition("isPosted", "Y")
-                            .condition("paymentApplicationId", "is-null", null)
-                            .selectField(field).selectField("organizationPartyId")
-                            .distinct(true)
-                            .list()
-                    ).map(postingKey)
-                )
+                const cash = field === "paymentId"
+                const postingKey = row => row.organizationPartyId + ":" + (cash ? row.acctgTransId : row.invoiceId)
+                const ids = docs.map(row => cash ? row.acctgTransId : row.invoiceId).filter(Boolean)
+                const key = cash ? "acctgTransId" : "invoiceId"
+                let postings = find(T).condition("isPosted", "Y")
+                    .condition("reversedByAcctgTransId", "is-null", null)
+                    .condition("reverseOfAcctgTransId", "is-null", null)
+                if (!cash) postings = postings.condition("paymentApplicationId", "is-null", null)
+                const posted = new Set(ids.length ? Array.from(postings.condition(key, "in", ids)
+                    .selectField(key).selectField("organizationPartyId").distinct(true).list()).map(postingKey) : [])
                 for (const doc of docs) {
                     if (posted.has(postingKey(doc))) continue
                     if (field === "invoiceId" && doc.invoiceTotal != null && toDecimal(doc.invoiceTotal).isZero()) continue
@@ -195,11 +192,12 @@ const checks = {
         )
         unpostedOf(
             () =>
-                find("mantle.account.payment.Payment")
-                    .condition(either(["fromPartyId", "toPartyId"], c.organizations))
+                find("mantle.account.payment.PaymentAndOrganization")
+                    .condition("organizationPartyId", "in", c.organizations)
+                    .condition("paymentLegId", "is-not-null", null)
                     .condition("statusId", "in", ["PmntDelivered", "PmntConfirmed"])
                     .condition(stampInPeriod(c, "effectiveDate"))
-                    .orderBy("paymentId"),
+                    .orderBy("paymentId,organizationPartyId,legRole"),
             "paymentId",
             payment => ({
                 recordKind: "payments",
@@ -288,8 +286,8 @@ const checks = {
                     text: invoice.invoiceId + ": no " + invoice.currencyUomId + " rate",
                     detail: null
                 })
-        for (const payment of find("mantle.account.payment.Payment")
-            .condition(either(["fromPartyId", "toPartyId"], c.organizations))
+        for (const payment of find("mantle.account.payment.PaymentAndOrganization")
+            .condition("organizationPartyId", "in", c.organizations)
             .condition("amountUomId", "not-equals", baseCurrency)
             .condition("statusId", "not-in", ["PmntCancelled", "PmntVoid"])
             .condition(stampInPeriod(c, "effectiveDate"))

@@ -404,7 +404,8 @@ function invoiceReconciliation(p) {
         "paymentVsGl",
         Array.from(
             lib
-                .find("mantle.account.payment.Payment", {[payable ? "fromPartyId" : "toPartyId"]: org})
+                .find("mantle.account.payment.PaymentAndOrganization", {organizationPartyId: org, direction: payable ? "payable" : "receivable"})
+                .condition("paymentTypeEnumId", "not-equals", "PtInternalTransfer")
                 .condition("statusId", "in", ["PmntDelivered", "PmntConfirmed"])
                 .condition("effectiveDate", "greater-equals", fromStamp)
                 .condition("effectiveDate", "less", afterStamp)

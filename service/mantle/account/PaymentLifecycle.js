@@ -853,7 +853,7 @@ function applicationDocuments(scope, applications, lock) {
             // Use the same side projection for the locked and reviewed versions.
             document.record = document.kind === "invoice"
                 ? lib.invoice({organizationPartyId: scope.organizationPartyId, invoiceId: document.id}, null, true).record
-                : find(document.entity, {paymentId: document.id}).forUpdate(true).one()
+                : paymentScope({organizationPartyId: scope.organizationPartyId, paymentId: document.id}, false, true).record
     return documents
 }
 function allDocumentApplications(documents, lock = false) {
@@ -942,7 +942,7 @@ function unapplyNormalized(p, lock = false, voidPayment = false) {
         if (matches.length > 1 || (!matches.length && !direct))
             denied("APPLICATION_POSTING_UNAVAILABLE", "The exact original application posting could not be identified")
     }
-    if (voidPayment && r.reconcileStatusId && r.reconcileStatusId !== "PmtrNot")
+    if (voidPayment && ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js").hasMatch(r.paymentId))
         denied("PAYMENT_RECONCILED", "A reconciled payment needs a reconciliation correction first")
     if (voidPayment && rows(ENTRY, {acctgTransId: cash[0].acctgTransId}).some(isReconciledEntry))
         denied("PAYMENT_RECONCILED", "Reconciled cash entries cannot be reversed here")

@@ -249,7 +249,7 @@ function validate(p, lock = false) {
             lock && enabled ? find(entity, {[key]: tx[field]}).forUpdate(true) : find(entity, {[key]: tx[field]})
         ).one()
         sourceEvidence[field] = map(source)
-        if (enabled && (!source || ![source.fromPartyId, source.toPartyId].includes(tx.organizationPartyId)))
+        if (enabled && (!source || !find(entity + "Organization", {[key]: tx[field], organizationPartyId: tx.organizationPartyId}).count()))
             fail("SOURCE_SCOPE", "The posting source does not belong to this organization")
     }
     const applicationSource = tx.paymentApplicationId

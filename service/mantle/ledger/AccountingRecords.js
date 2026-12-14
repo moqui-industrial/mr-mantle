@@ -25,8 +25,8 @@ function statusNames(ids) {
         ])
     )
 }
-// The document rows' display values: party and status names, the counterparty (the party that is not one of the
-// user's organizations), and the date, amount and currency of an invoice or payment alike. A draft invoice with no
+// The document rows' display values: party and status names, the counterparty of the selected
+// book, and the date, amount and currency of an invoice or payment alike. A draft invoice with no
 // stored total gets its computed one.
 function nameDocuments(rows, organizationPartyIds) {
     const parties = partyNames(rows.flatMap(row => [row.fromPartyId, row.toPartyId]))
@@ -37,7 +37,10 @@ function nameDocuments(rows, organizationPartyIds) {
         row.fromPartyName = parties[row.fromPartyId] || null
         row.toPartyName = parties[row.toPartyId] || null
         row.statusText = statuses[row.statusId] || row.statusId || ""
-        row.counterpartyName = organizationPartyIds.includes(row.fromPartyId) ? row.toPartyName : row.fromPartyName
+        const from = row.legRole ? row.legRole === "outgoing"
+            : row.direction ? (row.direction === "receivable") !== (row.invoiceTypeEnumId === "InvoiceCreditMemo")
+            : organizationPartyIds.includes(row.fromPartyId)
+        row.counterpartyName = from ? row.toPartyName : row.fromPartyName
         row.documentDateText = row.invoiceDateText || row.effectiveDateText || ""
         row.documentAmount = row.invoiceId ? row.invoiceTotal : row.amount
         row.documentCurrencyUomId = row.currencyUomId || row.amountUomId || null

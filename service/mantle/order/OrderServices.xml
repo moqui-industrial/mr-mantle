@@ -1056,8 +1056,7 @@ General Order Placement and eCommerce Usage
     <service verb="add" noun="OrderPartPayment">
         <in-parameters>
             <auto-parameters entity-name="mantle.account.payment.Payment" include="nonpk"><exclude field-name="amountUomId"/>
-                <exclude field-name="fromPartyId"/><exclude field-name="toPartyId"/><exclude field-name="acctgTransResultEnumId"/>
-                <exclude field-name="reconcileStatusId"/><exclude field-name="paymentMethodFileId"/></auto-parameters>
+                <exclude field-name="fromPartyId"/><exclude field-name="toPartyId"/></auto-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId" required="true"/>
             <parameter name="paymentTypeEnumId" default-value="PtInvoicePayment"/>
@@ -1112,9 +1111,7 @@ General Order Placement and eCommerce Usage
 
     <service verb="create" noun="OrderPayments50Split">
         <in-parameters>
-            <auto-parameters entity-name="mantle.account.payment.Payment" include="nonpk"><exclude field-name="amountUomId"/>
-                <exclude field-name="acctgTransResultEnumId"/><exclude field-name="reconcileStatusId"/>
-                <exclude field-name="paymentMethodFileId"/></auto-parameters>
+            <auto-parameters entity-name="mantle.account.payment.Payment" include="nonpk"><exclude field-name="amountUomId"/></auto-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId"/>
             <parameter name="dueDate" type="Timestamp"/>

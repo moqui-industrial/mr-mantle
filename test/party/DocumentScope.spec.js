@@ -276,3 +276,85 @@ feature("a shared invoice exposes the line to either book and the approval only 
         JSON.stringify(failures) == "[]"
     }
 })
+
+feature("one shared payment and two applications expose only the reader's own books and bank legs", {
+    when() {
+        const paymentId = "PAY_" + prefix
+        const payment = "mantle.account.payment.Payment"
+        const invoiceId = "SALE_" + prefix
+        system(() => {
+            make("mantle.account.invoice.Invoice", {invoiceId, fromPartyId: orgA, toPartyId: orgB, statusId: "InvoiceInProcess"})
+            make("mantle.account.invoice.InvoiceItem", {invoiceId, invoiceItemSeqId: "01", quantity: 1, amount: 100})
+            make(payment, {paymentId, fromPartyId: orgB, toPartyId: orgA, statusId: "PmntProposed",
+                paymentTypeEnumId: "PtInvoicePayment", amount: 100, amountUomId: "USD"})
+            for (const amountApplied of [12, 28])
+                make(payment + "Application", {paymentId, invoiceId, amountApplied, scopeFromPartyId: users.none})
+        })
+        const failures = []
+        for (const [who, active, allowed] of [["one", null, [orgA]], ["other", null, [orgB]], ["both", null, [orgA, orgB]],
+            ["none", null, []], ["admin", orgA, [orgA]], ["admin", orgB, [orgB]]]) {
+            found(users[who], active, () => {
+                const byId = suffix => ec.entity.find(payment + suffix).condition("paymentId", paymentId)
+                for (const suffix of ["Organization", "Leg", "AndOrganization", "Finance", "OrgFindView"]) {
+                    const rows = Array.from(byId(suffix).orderBy("organizationPartyId").list())
+                    if (rows.map(row => row.organizationPartyId).join() !== allowed.join()) failures.push([who, suffix, rows.length])
+                }
+                if (byId("").count() !== Number(!!allowed.length) || byId("Application").count() !== (allowed.length ? 2 : 0))
+                    failures.push([who, "shared"])
+                const summary = Array.from(byId("OrgAndApplicationSummary")
+                    .selectField("organizationPartyId,paymentId,amountApplied,toAmountApplied").orderBy("organizationPartyId").list())
+                if (summary.map(row => row.organizationPartyId).join() !== allowed.join() ||
+                    summary.some(row => !row.amountApplied?.eq(40))) failures.push([who, "summary", summary.length])
+                const sum = Array.from(ec.entity.find("mantle.account.payment.SettlementAppliedPaymentId")
+                    .condition("paymentId", paymentId).selectField("consumed").list())
+                if (allowed.length ? sum.length !== 1 || !sum[0].consumed?.eq(40) : sum.some(r => r.consumed != null))
+                    failures.push([who, "total", sum.length, String(sum[0]?.consumed)])
+            })
+        }
+        return {failures}
+    },
+    then({failures}) {
+        JSON.stringify(failures) == "[]"
+    }
+})
+
+feature("a shared payment edit by one book updates the other leg without exposing it", {
+    when() {
+        const paymentId = "EDIT_" + prefix
+        const payment = "mantle.account.payment.Payment"
+        system(() => make(payment, {paymentId, fromPartyId: orgB, toPartyId: orgA, statusId: "PmntProposed",
+            paymentTypeEnumId: "PtInvoicePayment", amount: 10, amountUomId: "USD"}))
+        const change = () => ec.entity.find(payment).condition("paymentId", paymentId).one().set("amount", 24).update()
+        const read = () => Array.from(ec.entity.find(payment + "Leg").condition("paymentId", paymentId).list())
+        const visible = found(users.one, null, () => {
+            ec.transaction.runUseOrBegin(null, "Change payment amount", change)
+            return read()
+        })
+        const other = found(users.other, null, read)
+        return {visible, other}
+    },
+    then({visible, other}) {
+        visible.length == 1 && visible[0].organizationPartyId == orgA && visible[0].amount.eq(24)
+        other.length == 1 && other[0].organizationPartyId == orgB && other[0].amount.eq(24)
+    }
+})
+
+feature("an issuer's shared status reaches the other book without granting access to it", {
+    when() {
+        const invoiceId = "ISSUE_" + prefix
+        const invoice = "mantle.account.invoice.Invoice"
+        system(() => make(invoice, {invoiceId, fromPartyId: orgA, toPartyId: orgB, statusId: "InvoiceInProcess"}))
+        const read = () => Array.from(ec.entity.find(invoice + "Organization").condition("invoiceId", invoiceId).list())
+        const seller = found(users.one, null, () => {
+            ec.transaction.runUseOrBegin(null, "Change invoice status", () =>
+                ec.entity.find(invoice).condition("invoiceId", invoiceId).one().set("statusId", "InvoiceSent").update())
+            return read()
+        })
+        const buyer = found(users.other, null, read)
+        return {seller, buyer}
+    },
+    then({seller, buyer}) {
+        seller.length == 1 && seller[0].organizationPartyId == orgA && seller[0].statusId == "InvoiceSent"
+        buyer.length == 1 && buyer[0].organizationPartyId == orgB && buyer[0].statusId == "InvoiceSent"
+    }
+})

@@ -21,7 +21,7 @@ function line(bankId, fitId) {
         .one()
 }
 function payment(paymentId) {
-    return ec.entity.find("mantle.account.payment.Payment").condition("paymentId", paymentId).disableAuthz().one()
+    return ec.entity.find("mantle.account.payment.PaymentAndOrganization").condition({paymentId, organizationPartyId: f.org}).disableAuthz().one()
 }
 // A receipt from the customer into the bank account, delivered.
 function receipt(amount, extra = {}) {

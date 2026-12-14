@@ -96,6 +96,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="T" entity-name="mantle.account.method.PaymentMethodTrans" join-from-alias="L">
             <key-map field-name="paymentMethodId"/><key-map field-name="fitId"/></member-entity>
         <alias entity-alias="L" name="bankReconciliationId"/>
+        <alias entity-alias="T" name="organizationPartyId"/>
+        <alias entity-alias="T" name="paymentLegId"/>
         <alias entity-alias="T" name="clearedTotal" field="transAmount" function="sum"/>
         <alias entity-alias="L" name="clearedCount" field="fitId" function="count"/>
     </view-entity>
@@ -109,6 +111,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="R"/>
         <alias entity-alias="P" name="fromPartyId"/>
         <alias entity-alias="P" name="toPartyId"/>
+        <alias entity-alias="P" name="organizationPartyId"/>
         <alias entity-alias="P" name="paymentStatusId" field="statusId"/>
         <alias entity-alias="P" name="fromPrivateOwnerUserId"/>
         <alias entity-alias="P" name="toPrivateOwnerUserId"/>
@@ -117,6 +120,30 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.account.payment -->
     <!-- ========================================================= -->
+    <view-entity entity-name="PaymentAndOrganization" package="mantle.account.payment" cache="never">
+        <member-entity entity-alias="BOOK" entity-name="mantle.account.payment.PaymentOrganization"/>
+        <member-entity entity-alias="PMT" entity-name="mantle.account.payment.Payment" join-from-alias="BOOK">
+            <key-map field-name="paymentId"/></member-entity>
+        <member-entity entity-alias="LEG" entity-name="mantle.account.payment.PaymentLeg" join-from-alias="BOOK" join-optional="true">
+            <key-map field-name="paymentId"/><key-map field-name="organizationPartyId"/><key-map field-name="direction"/>
+        </member-entity>
+        <alias-all entity-alias="BOOK"><exclude field="lastUpdatedStamp"/></alias-all>
+        <alias-all entity-alias="PMT"><exclude field="paymentId"/><exclude field="statusId"/></alias-all>
+        <alias entity-alias="PMT" name="lastUpdatedStamp"/>
+        <alias entity-alias="BOOK" name="organizationLastUpdatedStamp" field="lastUpdatedStamp"/>
+        <alias entity-alias="LEG" name="legLastUpdatedStamp" field="lastUpdatedStamp"/>
+        <alias entity-alias="LEG" name="paymentLegId"/>
+        <alias entity-alias="LEG" name="legRole"/>
+        <alias entity-alias="LEG" name="legOrganizationPartyId" field="organizationPartyId"/>
+        <alias entity-alias="LEG" name="legPaymentMethodId" field="paymentMethodId"/>
+        <alias entity-alias="LEG" name="legAmount" field="amount"/>
+        <alias entity-alias="LEG" name="legAmountUomId" field="amountUomId"/>
+        <alias entity-alias="LEG" name="reconcileStatusId"/>
+        <alias entity-alias="LEG" name="paymentDepositId"/>
+        <alias entity-alias="LEG" name="paymentMethodFileId"/>
+        <alias entity-alias="LEG" name="acctgTransId"/>
+    </view-entity>
+
     <view-entity entity-name="PaymentFindView" package="mantle.account.payment">
         <member-entity entity-alias="PMT" entity-name="mantle.account.payment.Payment"/>
         <member-entity entity-alias="FPRL" entity-name="mantle.party.PartyRole" join-from-alias="PMT" join-optional="true">
@@ -124,6 +151,18 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="TPRL" entity-name="mantle.party.PartyRole" join-from-alias="PMT" join-optional="true">
             <key-map field-name="toPartyId" related="partyId"/></member-entity>
         <alias-all entity-alias="PMT"/>
+        <alias name="fromRoleTypeId" entity-alias="FPRL" field="roleTypeId"/>
+        <alias name="toRoleTypeId" entity-alias="TPRL" field="roleTypeId"/>
+    </view-entity>
+
+    <view-entity entity-name="PaymentOrgFindView" package="mantle.account.payment">
+        <member-entity entity-alias="PMT" entity-name="mantle.account.payment.PaymentAndOrganization"/>
+        <member-entity entity-alias="FPRL" entity-name="mantle.party.PartyRole" join-from-alias="PMT" join-optional="true">
+            <key-map field-name="fromPartyId" related="partyId"/></member-entity>
+        <member-entity entity-alias="TPRL" entity-name="mantle.party.PartyRole" join-from-alias="PMT" join-optional="true">
+            <key-map field-name="toPartyId" related="partyId"/></member-entity>
+        <alias-all entity-alias="PMT"/>
+        <alias entity-alias="PMT" name="lastUpdatedStamp"/>
         <alias name="fromRoleTypeId" entity-alias="FPRL" field="roleTypeId"/>
         <alias name="toRoleTypeId" entity-alias="TPRL" field="roleTypeId"/>
     </view-entity>
@@ -143,11 +182,61 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="unappliedTotal" entity-alias="PMT" function="sum"/>
     </view-entity>
 
+    <view-entity entity-name="PaymentOrgSummary" package="mantle.account.payment">
+        <member-entity entity-alias="PMT" entity-name="mantle.account.payment.PaymentAndOrganization"/>
+        <alias name="direction" entity-alias="PMT"/>
+        <alias name="organizationPartyId" entity-alias="PMT"/>
+        <alias name="legRole" entity-alias="PMT"/>
+        <alias name="fromPartyId" entity-alias="PMT"/>
+        <alias name="toPartyId" entity-alias="PMT"/>
+        <alias name="paymentTypeEnumId" entity-alias="PMT"/>
+        <alias name="statusId" entity-alias="PMT"/>
+        <alias name="amountUomId" entity-alias="PMT"/>
+        <alias name="timePeriodId" entity-alias="PMT"/>
+        <alias name="effectiveDate" entity-alias="PMT"><description>For summary use conditions for range, but don't select</description></alias>
+        <alias name="paymentCount" entity-alias="PMT" field="paymentId" function="count-distinct" type="number-decimal"/>
+        <alias name="amountTotal" entity-alias="PMT" field="amount" function="sum"/>
+        <alias name="appliedTotal" entity-alias="PMT" function="sum"/>
+        <alias name="unappliedTotal" entity-alias="PMT" function="sum"/>
+    </view-entity>
+
     <view-entity entity-name="PaymentAndApplicationSummary" package="mantle.account.payment">
         <member-entity entity-alias="PMT" entity-name="mantle.account.payment.Payment"/>
         <member-relationship entity-alias="PAPP" join-from-alias="PMT" relationship="applications" join-optional="true" sub-select="true"/>
         <member-relationship entity-alias="TPAPP" join-from-alias="PMT" relationship="toApplications" join-optional="true" sub-select="true"/>
         <alias-all entity-alias="PMT"/>
+        <alias name="appScopeFromPartyId" entity-alias="PAPP" field="scopeFromPartyId"/>
+        <alias name="appScopeToPartyId" entity-alias="PAPP" field="scopeToPartyId"/>
+        <alias name="appScopeOverrideOrgPartyId" entity-alias="PAPP" field="scopeOverrideOrgPartyId"/>
+        <alias name="appPaymentApplicationId" entity-alias="PAPP" field="paymentApplicationId"/>
+        <alias name="targetAppScopeFromPartyId" entity-alias="TPAPP" field="scopeFromPartyId"/>
+        <alias name="targetAppScopeToPartyId" entity-alias="TPAPP" field="scopeToPartyId"/>
+        <alias name="targetAppScopeOverrideOrgPartyId" entity-alias="TPAPP" field="scopeOverrideOrgPartyId"/>
+        <alias name="targetAppPaymentApplicationId" entity-alias="TPAPP" field="paymentApplicationId"/>
+        <alias name="appliedDate" entity-alias="PAPP"/>
+        <alias name="amountApplied" entity-alias="PAPP" function="sum"/>
+        <alias name="toAppliedDate" entity-alias="TPAPP" field="appliedDate"/>
+        <alias name="toAmountApplied" entity-alias="TPAPP" field="amountApplied" function="sum"/>
+    </view-entity>
+
+    <view-entity entity-name="PaymentOrgAndApplicationSummary" package="mantle.account.payment">
+        <member-entity entity-alias="PMT" entity-name="mantle.account.payment.PaymentAndOrganization"/>
+        <member-entity entity-alias="PAPP" entity-name="mantle.account.payment.PaymentApplication"
+                join-from-alias="PMT" join-optional="true" sub-select="true">
+            <key-map field-name="paymentId" related="paymentId"/></member-entity>
+        <member-entity entity-alias="TPAPP" entity-name="mantle.account.payment.PaymentApplication"
+                join-from-alias="PMT" join-optional="true" sub-select="true">
+            <key-map field-name="paymentId" related="toPaymentId"/></member-entity>
+        <alias-all entity-alias="PMT"/>
+        <alias entity-alias="PMT" name="lastUpdatedStamp"/>
+        <alias name="appScopeFromPartyId" entity-alias="PAPP" field="scopeFromPartyId"/>
+        <alias name="appScopeToPartyId" entity-alias="PAPP" field="scopeToPartyId"/>
+        <alias name="appScopeOverrideOrgPartyId" entity-alias="PAPP" field="scopeOverrideOrgPartyId"/>
+        <alias name="appPaymentApplicationId" entity-alias="PAPP" field="paymentApplicationId"/>
+        <alias name="targetAppScopeFromPartyId" entity-alias="TPAPP" field="scopeFromPartyId"/>
+        <alias name="targetAppScopeToPartyId" entity-alias="TPAPP" field="scopeToPartyId"/>
+        <alias name="targetAppScopeOverrideOrgPartyId" entity-alias="TPAPP" field="scopeOverrideOrgPartyId"/>
+        <alias name="targetAppPaymentApplicationId" entity-alias="TPAPP" field="paymentApplicationId"/>
         <alias name="appliedDate" entity-alias="PAPP"/>
         <alias name="amountApplied" entity-alias="PAPP" function="sum"/>
         <alias name="toAppliedDate" entity-alias="TPAPP" field="appliedDate"/>
@@ -165,7 +254,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="PMT" entity-name="mantle.account.payment.Payment" join-from-alias="PAPP">
             <key-map field-name="paymentId"/></member-entity>
         <alias-all entity-alias="PAPP"/>
-        <alias-all entity-alias="PMT"><exclude field="overrideGlAccountId"/><exclude field="acctgTransResultEnumId"/></alias-all>
+        <alias-all entity-alias="PMT"/>
     </view-entity>
 
     <view-entity entity-name="PaymentApplicationAndInvoice" package="mantle.account.payment">
@@ -181,6 +270,10 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="INVC" entity-name="mantle.account.invoice.Invoice" join-from-alias="PAPP">
             <key-map field-name="invoiceId"/></member-entity>
         <alias-all entity-alias="INVC"/>
+        <alias entity-alias="PAPP" name="scopeFromPartyId"/>
+        <alias entity-alias="PAPP" name="scopeToPartyId"/>
+        <alias entity-alias="PAPP" name="scopeOverrideOrgPartyId"/>
+        <alias entity-alias="PAPP" name="paymentApplicationId"/>
         <alias entity-alias="PAPP" name="paymentId"/>
         <alias entity-alias="PAPP" name="amountApplied" function="sum"/>
     </view-entity>
@@ -237,6 +330,10 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="INV" name="statusId"/>
         <alias entity-alias="INV" name="invoiceDate"/>
         <alias entity-alias="INV" name="currencyUomId"/>
+        <alias entity-alias="PAPP" name="scopeFromPartyId"/>
+        <alias entity-alias="PAPP" name="scopeToPartyId"/>
+        <alias entity-alias="PAPP" name="scopeOverrideOrgPartyId"/>
+        <alias entity-alias="PAPP" name="paymentApplicationId"/>
         <alias entity-alias="PAPP" name="appliedDate"/>
         <alias entity-alias="PAPP" name="amountAppliedSum" field="amountApplied" function="sum"/>
     </view-entity>
@@ -256,6 +353,10 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="INV" name="statusId"/>
         <alias entity-alias="INV" name="invoiceDate"/>
         <alias entity-alias="INV" name="currencyUomId"/>
+        <alias entity-alias="PAPP" name="scopeFromPartyId"/>
+        <alias entity-alias="PAPP" name="scopeToPartyId"/>
+        <alias entity-alias="PAPP" name="scopeOverrideOrgPartyId"/>
+        <alias entity-alias="PAPP" name="paymentApplicationId"/>
         <alias entity-alias="PAPP" name="appliedDate"/>
         <alias entity-alias="PAPP" name="amountAppliedSum" field="amountApplied" function="sum"/>
     </view-entity>
@@ -284,9 +385,18 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="PMT" name="unappliedSum" field="unappliedTotal" function="sum"/>
     </view-entity>
 
-    <view-entity entity-name="PaymentFinance" package="mantle.account.payment" cache="never">
+    <!-- An optional refund source. Filtering the absent source as a required payment drops ordinary rows. -->
+    <view-entity entity-name="PaymentOriginalParties" package="mantle.account.payment" cache="never">
         <member-entity entity-alias="P" entity-name="mantle.account.payment.Payment"/>
-        <member-entity entity-alias="O" entity-name="mantle.account.payment.Payment" join-from-alias="P" join-optional="true">
+        <alias entity-alias="P" name="paymentId"/>
+        <alias entity-alias="P" name="fromPartyId"/>
+        <alias entity-alias="P" name="toPartyId"/>
+        <alias entity-alias="P" name="overrideOrgPartyId"/>
+    </view-entity>
+
+    <view-entity entity-name="PaymentFinance" package="mantle.account.payment" cache="never">
+        <member-entity entity-alias="P" entity-name="mantle.account.payment.PaymentAndOrganization"/>
+        <member-entity entity-alias="O" entity-name="mantle.account.payment.PaymentOriginalParties" join-from-alias="P" join-optional="true">
             <key-map field-name="refundForPaymentId" related="paymentId"/>
         </member-entity>
         <member-entity entity-alias="F" entity-name="mantle.party.Party" join-from-alias="P">
@@ -296,8 +406,11 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="toPartyId" related="partyId"/>
         </member-entity>
         <alias-all entity-alias="P"/>
+        <alias entity-alias="P" name="lastUpdatedStamp"/>
         <alias entity-alias="O" name="originalFromPartyId" field="fromPartyId"/>
         <alias entity-alias="O" name="originalToPartyId" field="toPartyId"/>
+        <alias entity-alias="F" name="fromOwnerPartyId" field="ownerPartyId"/>
+        <alias entity-alias="T" name="toOwnerPartyId" field="ownerPartyId"/>
         <alias entity-alias="F" name="fromPrivateOwnerUserId" field="privateOwnerUserId"/>
         <alias entity-alias="T" name="toPrivateOwnerUserId" field="privateOwnerUserId"/>
     </view-entity>
@@ -311,6 +424,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="toPartyId" related="partyId"/>
         </member-entity>
         <alias-all entity-alias="P"/>
+        <alias entity-alias="P" name="lastUpdatedStamp"/>
         <alias entity-alias="F" name="fromOrganizationName" field="organizationName"/>
         <alias entity-alias="F" name="fromFirstName" field="firstName"/>
         <alias entity-alias="F" name="fromLastName" field="lastName"/>
@@ -347,24 +461,40 @@ along with this software (see the LICENSE.md file). If not, see
 
     <view-entity entity-name="SettlementAppliedInvoiceId" package="mantle.account.payment" cache="never">
         <member-entity entity-alias="A" entity-name="mantle.account.payment.PaymentApplication"/>
+        <alias entity-alias="A" name="scopeFromPartyId"/>
+        <alias entity-alias="A" name="scopeToPartyId"/>
+        <alias entity-alias="A" name="scopeOverrideOrgPartyId"/>
+        <alias entity-alias="A" name="paymentApplicationId"/>
         <alias entity-alias="A" name="invoiceId"/>
         <alias entity-alias="A" name="consumed" field="amountApplied" function="sum"/>
     </view-entity>
 
     <view-entity entity-name="SettlementAppliedToInvoiceId" package="mantle.account.payment" cache="never">
         <member-entity entity-alias="A" entity-name="mantle.account.payment.PaymentApplication"/>
+        <alias entity-alias="A" name="scopeFromPartyId"/>
+        <alias entity-alias="A" name="scopeToPartyId"/>
+        <alias entity-alias="A" name="scopeOverrideOrgPartyId"/>
+        <alias entity-alias="A" name="paymentApplicationId"/>
         <alias entity-alias="A" name="toInvoiceId"/>
         <alias entity-alias="A" name="consumed" field="amountApplied" function="sum"/>
     </view-entity>
 
     <view-entity entity-name="SettlementAppliedPaymentId" package="mantle.account.payment" cache="never">
         <member-entity entity-alias="A" entity-name="mantle.account.payment.PaymentApplication"/>
+        <alias entity-alias="A" name="scopeFromPartyId"/>
+        <alias entity-alias="A" name="scopeToPartyId"/>
+        <alias entity-alias="A" name="scopeOverrideOrgPartyId"/>
+        <alias entity-alias="A" name="paymentApplicationId"/>
         <alias entity-alias="A" name="paymentId"/>
         <alias entity-alias="A" name="consumed" field="amountApplied" function="sum"/>
     </view-entity>
 
     <view-entity entity-name="SettlementAppliedToPaymentId" package="mantle.account.payment" cache="never">
         <member-entity entity-alias="A" entity-name="mantle.account.payment.PaymentApplication"/>
+        <alias entity-alias="A" name="scopeFromPartyId"/>
+        <alias entity-alias="A" name="scopeToPartyId"/>
+        <alias entity-alias="A" name="scopeOverrideOrgPartyId"/>
+        <alias entity-alias="A" name="paymentApplicationId"/>
         <alias entity-alias="A" name="toPaymentId"/>
         <alias entity-alias="A" name="consumed" field="amountApplied" function="sum"/>
     </view-entity>
@@ -399,6 +529,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="paymentId" related="toPaymentId"/>
         </member-entity>
         <alias-all entity-alias="D"/>
+        <alias entity-alias="D" name="lastUpdatedStamp"/>
         <alias name="balanceRemaining" type="number-decimal">
             <complex-alias operator="-">
                 <complex-alias-field entity-alias="D" field="amount" default-value="0"/>

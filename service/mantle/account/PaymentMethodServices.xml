@@ -790,11 +790,11 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod"/>
 
             <iterate list="paymentList" entry="payment">
-                <!-- set paymentMethodFileId and update statusId on all Payment records -->
-                <set field="outgoing" from="payment.fromPartyId == paymentMethod.ownerPartyId"/>
+                <set field="assignment" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js')
+                    .assignFile(payment.paymentId,paymentMethod.ownerPartyId,paymentMethodId,paymentMethodFileId)"/>
                 <service-call name="update#mantle.account.payment.Payment"
-                        in-map="{paymentId:payment.paymentId, paymentMethodFileId:paymentMethodFileId,
-                            statusId:(outgoing ? outgoingStatusId : incomingStatusId)}"/>
+                        in-map="{paymentId:payment.paymentId, lastUpdatedStamp:assignment.lastUpdatedStamp,
+                            statusId:(assignment.outgoing ? outgoingStatusId : incomingStatusId)}"/>
             </iterate>
 
             <!-- save full file text, etc to PaymentMethodFile -->
@@ -837,25 +837,13 @@ along with this software (see the LICENSE.md file). If not, see
                 </iterate>
             </if>
 
-            <!-- for all Payment with paymentMethodFileId
-            - set paymentMethodFileId to null
-            - for outgoing or incoming Payment if status Delivered set to Authorized
-            -->
-            <entity-find entity-name="mantle.account.payment.Payment" list="paymentList" for-update="true">
+            <entity-find entity-name="mantle.account.payment.PaymentLeg" list="paymentLegList">
                 <econdition field-name="paymentMethodFileId"/>
-                <order-by field-name="paymentId"/>
+                <order-by field-name="paymentId,paymentLegId"/>
             </entity-find>
-            <iterate list="paymentList" entry="payment">
-                <set field="payment.paymentMethodFileId" from="null"/>
-                <if condition="payment.statusId == 'PmntDelivered' &amp;&amp; fileTypeEnum?.optionIndicator == 'Y'">
-                    <if condition="payment.paymentMethodId == paymentMethodFile.paymentMethodId"><then>
-                        <!-- outgoing -->
-                        <set field="payment.statusId" from="outgoingStatusId"/>
-                    </then><else>
-                        <set field="payment.statusId" from="incomingStatusId"/>
-                    </else></if>
-                </if>
-                <entity-update value-field="payment"/>
+            <iterate list="paymentLegList" entry="leg">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js')
+                    .cancelFile(leg.paymentLegId,paymentMethodFileId,outgoingStatusId,incomingStatusId,fileTypeEnum?.optionIndicator == 'Y')</script>
             </iterate>
 
             <set field="paymentMethodFile.entryCount" from="0"/>

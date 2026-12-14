@@ -250,3 +250,47 @@ feature("method and fee account searches page after filtering; a user without le
         payments.capabilities.canTransfer == true
     }
 })
+
+feature("finishing the outgoing statement leaves the same owner's incoming match independently reversible", {
+    when() {
+        const h = helper()
+        const {paymentId} = h.confirm(h.preview(f, {amount: "37"}), "two-bank-lines")
+        const rec = (name, params) => h.call("mantle.account.ReconciliationServices." + name, params)
+        const outgoing = {paymentMethodId: f.methodId, fitId: "OUT-37"}
+        const incoming = {paymentMethodId: f.toMethodId, fitId: "IN-37"}
+        const lookup = key => h.lib.one("mantle.account.method.PaymentMethodTrans", key)
+        const status = id => h.lib.one("mantle.account.payment.PaymentLeg", {paymentLegId: id}).reconcileStatusId
+        for (const [key, transAmount] of [[outgoing, "-37"], [incoming, "37"]]) {
+            rec("create#PaymentMethodTrans", {...key, postedDate: f.timestamp, transAmount,
+                transType: key === outgoing ? "PMTT_DEBIT" : "PMTT_CREDIT"})
+            rec("reconcile#PaymentMethodTrans", {...key, paymentId})
+        }
+        const debit = lookup(outgoing), credit = lookup(incoming)
+        const direct = h.lifecycle.settlement.rejected("create#mantle.account.method.PaymentMethodTrans", {
+            paymentMethodId: f.methodId, fitId: "NO-LEG", paymentId, postedDate: f.timestamp, transAmount: "-37"
+        })
+        const wrong = h.lifecycle.settlement.rejected("create#mantle.account.method.PaymentMethodTrans", {
+            paymentMethodId: f.methodId, fitId: "WRONG-LEG", paymentId, paymentLegId: credit.paymentLegId,
+            postedDate: f.timestamp, transAmount: "-37"
+        })
+        const day = ec.l10n.format(f.timestamp, "yyyy-MM-dd")
+        const {bankReconciliationId} = rec("create#Reconciliation", {
+            paymentMethodId: f.methodId, statementFromDate: day, statementThruDate: day,
+            statementReference: "Transfer out", openingBalance: 100, closingBalance: 63
+        })
+        rec("store#Reconciliation", {bankReconciliationId, clearFitIdList: [outgoing.fitId]})
+        rec("finish#Reconciliation", {bankReconciliationId})
+        rec("unreconcile#PaymentMethodTrans", incoming)
+        return {direct, wrong, debit, credit, paymentId, outgoingLine: lookup(outgoing), incomingLine: lookup(incoming),
+            outgoingState: status(debit.paymentLegId), incomingState: status(credit.paymentLegId)}
+    },
+    then({direct, wrong, debit, credit, paymentId, outgoingLine, incomingLine, outgoingState, incomingState}) {
+        direct.includes("PAYMENT_MISMATCH") && wrong.includes("PAYMENT_MISMATCH")
+        debit.paymentId == paymentId && credit.paymentId == paymentId
+        debit.organizationPartyId == f.org && credit.organizationPartyId == f.org
+        debit.paymentLegId != credit.paymentLegId
+        !!debit.acctgTransId && !!credit.acctgTransId && debit.acctgTransId != credit.acctgTransId
+        outgoingLine.paymentLegId == debit.paymentLegId && outgoingState == "PmtrRec"
+        incomingLine.paymentLegId == null && incomingState == "PmtrNot"
+    }
+})

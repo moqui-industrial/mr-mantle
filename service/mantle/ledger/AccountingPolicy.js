@@ -242,7 +242,7 @@ function currency(id) {
 const kinds = {
     invoices: ["mantle.account.invoice.InvoiceFinance", "invoiceId", "fromPartyId", "arRead"],
     bills: ["mantle.account.invoice.InvoiceFinance", "invoiceId", "toPartyId", "apRead"],
-    payments: ["mantle.account.payment.Payment", "paymentId", "fromPartyId", "paymentRead"],
+    payments: ["mantle.account.payment.PaymentAndOrganization", "paymentId", "organizationPartyId", "paymentRead"],
     accounts: ["mantle.ledger.account.GlAccountAndOrganization", "glAccountId", "organizationPartyId", "glPost"],
     journals: ["mantle.ledger.transaction.AcctgTrans", "acctgTransId", "organizationPartyId", "glPost"],
     entries: ["mantle.ledger.transaction.AcctgTransAndEntry", "acctgTransId", "organizationPartyId", "glPost"],
@@ -302,16 +302,8 @@ function query(p) {
                 )
         }
     } else if (p.kind === "payments") {
-        const cf = ec.entity.conditionFactory
-        q = q.condition(
-            cf.makeCondition(
-                [
-                    cf.makeCondition("fromPartyId", "in", ids.length ? ids : ["_DENIED_"]),
-                    cf.makeCondition("toPartyId", "in", ids.length ? ids : ["_DENIED_"])
-                ],
-                "or"
-            )
-        )
+        q = q.condition("organizationPartyId", "in", ids.length ? ids : ["_DENIED_"])
+        if (p.direction) q = q.condition("direction", p.direction)
     } else q = q.condition(kind[2], "in", ids.length ? ids : ["_DENIED_"])
     // People P27 (AC-23, the payroll-origin projection): payroll-origin invoices, payments and ledger lines are a holder of
     // PAYROLL_VIEW's; for anyone else a list leaves them out and a record read (a locked one too) finds none, by the payrollOrigin
@@ -347,7 +339,10 @@ function record(p, need = "read", lock = false) {
     if (!p.recordId) denied("RECORD_REQUIRED", "An accounting record ID is required")
     const {q, s} = query(p)
     if (need !== "read" && !s.capabilities[need]) denied("PERMISSION_DENIED", "Accounting " + need + " authority is required")
-    const row = (lock ? q.forUpdate(true) : q).one()
+    // PaymentAndOrganization joins an optional leg. Lock the commercial parent and recheck its book.
+    if (lock && p.kind === "payments" && q.count())
+        find("mantle.account.payment.Payment", {paymentId: p.recordId}).forUpdate(true).one()
+    const row = (lock && p.kind !== "payments" ? q.forUpdate(true) : q).one()
     if (!row) denied("RECORD_UNAVAILABLE", "Accounting record is not available")
     return row
 }

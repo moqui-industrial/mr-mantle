@@ -145,6 +145,16 @@ function insert(key, statusId, draftedByUserId) {
 }
 function sync(row, original) {
     if (original && !keyChanged(row, original) && row.statusId === original.statusId) return
+    // The authorized shared change reaches both books. Return no private values
+    // and restore the caller's filters before returning from the entity rule.
+    const disabled = ec.artifactExecution.disableAuthz()
+    try {
+        syncBooks(row, original)
+    } finally {
+        if (!disabled) ec.artifactExecution.enableAuthz()
+    }
+}
+function syncBooks(row, original) {
     const invoiceId = row.invoiceId
     const existing = forInvoice(invoiceId)
     if (!original || (keyChanged(row, original) && !externalOnly(row, original))) {

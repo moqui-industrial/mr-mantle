@@ -4,6 +4,39 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Payment books and bank accounts
+
+Keep one payment and one row per application. Move GL overrides, the posting result and
+exchange-rate evidence to the relevant `PaymentOrganization`. Keep the payment method
+references on the shared transaction for the gateway. Match each internal account to
+its own `PaymentLeg`, by payment, organization and physical role. An internal transfer
+can have two legs in the same organization. A refund reverses the movement and keeps
+the original book direction.
+
+Load the existing postings and original amounts before attaching the legs. Match each
+statement entry by account, payment, leg and posting. Preserve the bank file, deposit
+and reconciliation status on the leg. Set the statement owner from the account. Resolve
+ambiguous private state before allowing any postings or statement matching.
+
+Stamp applications, content and gateway responses with the payment parties and override
+in `scopeFromPartyId`, `scopeToPartyId` and `scopeOverrideOrgPartyId`. Use the source
+invoice for credit applications. Reconcile both standard and customized grants, including
+filters on finance and settlement views. A grant on the header alone does not cover books,
+legs or nested views. Use the book for reports and aggregate applications by the original
+document ID before joining the book.
+
+## Bank statements and payment postings
+
+Stamp each `PaymentMethodTrans.organizationPartyId` from its bank account owner. A payment
+match also needs the matching `paymentLegId`. Resolve it by payment, organization, account and
+incoming or outgoing role. Review ambiguous entries before enabling the statement filters.
+Preserve each bank's match and closed statements separately, including the two sides of a transfer.
+
+Link each leg to its cash transaction, keeping reversals and the rate of its book. Resolve a
+partial posting by the missing book and purpose before undoing the application. The posting
+services complete missing sides under lock. Reversing an incomplete pair fails, so an operator
+can investigate its missing history before either book changes.
+
 ## Invoice books
 
 Keep one invoice and one set of items and applications. Load the original commercial
