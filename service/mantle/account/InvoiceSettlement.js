@@ -16,6 +16,15 @@ function status(invoiceId) {
     const ap = sides.find(side => side.direction === "payable")
     return ap && issued.includes(ap.statusId) && !credit(invoiceId) ? "InvoiceReceived" : ap?.statusId
 }
+// The payable book a payment finds not approved: a supplier's bill, or the buyer's side of an internal sale when the payment
+// is made in that book. An organization's own payable credit needs no approval.
+function unapproved(invoiceId, organizationPartyId, direction) {
+    const sides = organizations.forInvoice(invoiceId)
+    const ap = sides.find(side => side.direction === "payable")
+    if (!ap || (ap.statusId !== "InvoiceReceived" && !(issued.includes(ap.statusId) && !credit(invoiceId)))) return null
+    const buying = direction ? direction === "payable" : organizationPartyId === ap.organizationPartyId
+    return buying || !sides.some(side => side.direction === "receivable") ? ap : null
+}
 function paid(invoiceId, unpaidTotal, paidDate = null) {
     if (unpaidTotal == null || !toDecimal(unpaidTotal).isZero()) return
     for (const side of organizations.forInvoice(invoiceId)) {
@@ -34,4 +43,4 @@ function check(invoiceId) {
     if (toDecimal(totals.invoiceTotal ?? 0).compare(0) < 0) throw new Error("Invoice total cannot be negative (less than zero)")
     paid(invoiceId, totals.unpaidTotal)
 }
-;({seller, issue, status, paid, reopened, check})
+;({seller, issue, status, unapproved, paid, reopened, check})

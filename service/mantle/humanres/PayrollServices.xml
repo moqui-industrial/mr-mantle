@@ -286,6 +286,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="approve" noun="PeriodInvoices">
+        <description>Approve the received payroll invoices of a pay period, recording the user as their approver.</description>
         <in-parameters><parameter name="timePeriodId" required="true"/></in-parameters>
         <actions>
             <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="invoiceList">
@@ -295,8 +296,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="statusId" value="InvoiceReceived"/>
             </entity-find>
             <iterate list="invoiceList" entry="invoice">
-                <service-call name="mantle.account.InvoiceServices.update#InvoiceOrganization"
-                        in-map="{invoiceId:invoice.invoiceId, direction:'payable', statusId:'InvoiceApproved'}"/>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('approveBill',
+                    {invoiceId:invoice.invoiceId, organizationPartyId:invoice.organizationPartyId})</script>
             </iterate>
         </actions>
     </service>

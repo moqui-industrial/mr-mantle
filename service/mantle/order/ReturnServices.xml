@@ -1229,11 +1229,11 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </iterate>
 
-            <!-- if returnInvoiceId set statusId to InvoiceApproved, trigger payment applications based on forInvoiceId -->
+            <!-- if returnInvoiceId approve it, by the user who responds to the return, trigger payment applications based on forInvoiceId -->
             <!-- a settlement's credit memo is finalized by settle#Return through change#InvoiceState -->
             <if condition="returnInvoiceId &amp;&amp; !settlement">
-                <service-call name="mantle.account.InvoiceServices.update#InvoiceOrganization"
-                        in-map="{invoiceId:returnInvoiceId, direction:'payable', statusId:'InvoiceApproved'}"/>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js')
+                    .execute('approveBill', {invoiceId:returnInvoiceId})</script>
             </if>
             <set field="creditPaymentId" from="faPaymentOut?.paymentId"/>
             <set field="refundPaymentId" from="refundPmntOut?.paymentId"/>

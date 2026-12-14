@@ -314,6 +314,49 @@ feature("a held bill cannot be approved or paid, and a payment that names it sta
     }
 })
 
+feature("paying a received bill nobody approved records its payer, or is refused where the organization requires approval", {
+    when() {
+        const preference = "update#mantle.ledger.config.PartyAcctgPreference"
+        const pay = "mantle.account.PaymentServices.create#InvoicePayment"
+        const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+        const received = (reference, amount) => {
+            const {invoiceId} = bill(reference, amount)
+            login("john.doe")
+            if (books.side(invoiceId, org, "payable").statusId !== "InvoiceReceived")
+                books.set({invoiceId, organizationPartyId: org, direction: "payable", statusId: "InvoiceReceived"})
+            return invoiceId
+        }
+        const view = invoiceId => one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId, organizationPartyId: org})
+        const canPay = invoiceId => native("get#InvoiceBasicInfo", {invoiceId, activeOrgId: org}).canRecordPayments
+        const invoiceId = received("SUP-2101", "45")
+        svc(preference, {organizationPartyId: org, invoiceApprovalRequired: "Y"})
+        const refusal = refused(pay, {invoiceId, amount: "45"})
+        const promised = svc("mantle.account.PaymentServices.create#Payment", {fromPartyId: org, toPartyId: supplier, amount: "45",
+            amountUomId: "USD", paymentInstrumentEnumId: "PiCompanyCheck", statusId: "PmntPromised"}).paymentId
+        const send = refused("mantle.account.PaymentServices.send#PromisedPayment", {paymentId: promised, invoiceId})
+        const waiting = {book: view(invoiceId), canPay: canPay(invoiceId), paid: rows("mantle.account.payment.Payment", {forInvoiceId: invoiceId}).length}
+        svc(preference, {organizationPartyId: org, invoiceApprovalRequired: "N"})
+        ec.user.logoutUser()
+        ec.artifactExecution.disableAuthz()
+        const automatic = refused(pay, {invoiceId, amount: "45"})
+        login("john.doe")
+        const open = canPay(invoiceId)
+        svc(pay, {invoiceId, amount: "45", effectiveDate: ec.user.nowTimestamp})
+        const book = view(invoiceId)
+        return {refusal, send, waiting, automatic, open, book, userId: ec.user.userId,
+            version: ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js").fingerprint(book)}
+    },
+    then({refusal, send, waiting, automatic, open, book, userId, version}) {
+        refusal.includes("APPROVAL_REQUIRED") && refusal.includes(book.invoiceId)
+        send.includes("APPROVAL_REQUIRED") && automatic.includes("APPROVAL_REQUIRED")
+        waiting.book.statusId == "InvoiceReceived" && waiting.book.approvedByUserId == null
+        waiting.paid == 0 && waiting.canPay == false && open == true
+        book.statusId == "InvoicePmtSent"
+        book.approvedByUserId == userId && book.approvedDate != null && book.isSelfApproved == "Y"
+        book.approvedSourceVersion == version
+    }
+})
+
 feature("the placer cannot release a hold; a release asked for notifies, and an approver's release is recorded", {
     when() {
         login(users.holder)

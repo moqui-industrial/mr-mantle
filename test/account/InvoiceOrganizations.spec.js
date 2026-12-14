@@ -106,3 +106,23 @@ feature("reopening a supplier credit that settled as issued does not grant appro
         r.account.statusId == "InvoiceFinalized" && r.account.approvedByUserId == null && r.account.paidDate == null
     }
 })
+
+feature("a payment in the buyer's book needs the buyer's approval, and the seller's receipt neither waits for it nor gives it", {
+    when() {
+        call("create#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: buyer, invoiceApprovalRequired: "Y"})
+        const {invoiceId} = call("create#" + I, {
+            fromPartyId: seller,
+            toPartyId: buyer,
+            statusId: "InvoiceFinalized",
+            invoiceTypeEnumId: "InvoiceSales"
+        })
+        const check = "mantle.account.PaymentServices.check#InvoiceStatusForPayment"
+        const paying = rejected(check, {invoiceId, organizationPartyId: buyer, direction: "payable"})
+        const receiving = rejected(check, {invoiceId, organizationPartyId: seller, direction: "receivable"})
+        return {paying, receiving, account: books.requireSide(invoiceId, buyer, "payable")}
+    },
+    then(r) {
+        r.paying.includes("APPROVAL_REQUIRED") && r.receiving == ""
+        r.account.statusId == "InvoiceFinalized" && r.account.approvedByUserId == null
+    }
+})

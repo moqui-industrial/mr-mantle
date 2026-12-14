@@ -229,15 +229,39 @@ function approve(scope, preference) {
     const selfApproved = changedByCurrentUser(record)
     const refusal = selfApprovalRefusal(record, preference)
     if (refusal) denied("SELF_APPROVAL_DENIED", refusal)
+    recordApproval(record, selfApproved)
+}
+// The approver of this version of an invoice on its organization's book, with the book's new status where one is given.
+function recordApproval(record, selfApproved, change = {}) {
     books.set({
         invoiceId: record.invoiceId,
-        organizationPartyId: scope.organizationPartyId,
-        direction:record.direction,
-        approvedByUserId: ec.user.userId,
+        organizationPartyId: record.organizationPartyId,
+        direction: record.direction,
+        approvedByUserId: ec.user.userId || null,
         approvedDate: ec.user.nowTimestamp,
         approvedSourceVersion: lib.fingerprint(record),
-        isSelfApproved: selfApproved ? "Y" : "N"
+        isSelfApproved: selfApproved ? "Y" : "N",
+        ...change
     })
+}
+const payable = p => books.project(one(I, {invoiceId: p.invoiceId}), books.requireSide(p.invoiceId, p.organizationPartyId, "payable"))
+// A received bill approved as a step of another Mantle service, which checked its caller (a pay period's invoices, a
+// return's credit): the user running it is the approver, and with no user (a job) the approval names none.
+function approveBill(p) {
+    const record = payable(p)
+    recordApproval(record, !!ec.user.userId && changedByCurrentUser(record), {statusId: "InvoiceApproved"})
+}
+// A payment of a received bill nobody approved (R39): refused where the organization requires invoice approval. Where it does
+// not, the payer is its approver, marked self-approved, after the checks of any bill's approval; a payment with no user (a
+// job, a gateway's callback) has nobody to record and is refused too.
+function approveByPayer(p) {
+    const record = payable(p)
+    const bill = "Bill " + record.invoiceId
+    if (lib.policy.preference(record.organizationPartyId).invoiceApprovalRequired === "Y")
+        denied("APPROVAL_REQUIRED", bill + " is not approved: a finance approver must approve it before it is paid")
+    if (!ec.user.userId) denied("APPROVAL_REQUIRED", bill + " is not approved: an automatic payment cannot approve it")
+    requireBillReady(record.invoiceId)
+    recordApproval(record, true, {statusId: "InvoiceApproved", statusId_changeReason: "Approved by its payer"})
 }
 // SEC-BOS-127: a customer credit linked to an issued invoice (creditForInvoiceId) clears its balance, so it is issued only by
 // an approver (approve: INVOICE_APPROVE, never its drafter or a changer), unless it is a return's credit (its
@@ -319,6 +343,19 @@ function reinstate(scope, p) {
     if (!String(p.changeReason || "").trim()) denied("REASON_REQUIRED", "Give a reason for this invoice change")
     return scope.receivable ? "InvoiceInProcess" : "InvoiceReceived"
 }
+// The records that hold a bill back from approval: a hold, an expense claim or a pay run not ready for payment.
+function requireBillReady(invoiceId) {
+    lib.requireNotHeld(invoiceId)
+    // People P15 (design-people §9, design-accounting §5 ExpensePosting): an employee's expense claim is approved for payment only
+    // once its business approval is done and no payroll run has reserved it; the approval reserves it for accounts payable
+    ec.resource.script("component://mr-mantle/service/mantle/humanres/Expense.js").financeApproval(invoiceId)
+    requirePayRunComplete(invoiceId)
+}
+// People P27 (design-people §8.3, AC-23's owner contract): an invoice a pay run's obligation names (one its finalization made, or
+// an expense claim it settles) is approved or finalized only once that finalization is complete (PAYROLL_NOT_FINALIZED)
+function requirePayRunComplete(invoiceId) {
+    ec.resource.script("component://mr-mantle/service/mantle/humanres/PayrollObligations.js").approvalCheck(invoiceId)
+}
 function issue(scope, p, preference, action) {
     const record = scope.record
     // an intercompany bill is approved as issued by its seller: posted for the buying organization, not on hold, by an
@@ -340,14 +377,8 @@ function issue(scope, p, preference, action) {
     }
     if (!draftStatuses.includes(record.statusId) || (!scope.receivable && record.statusId === "InvoiceInProcess"))
         denied("STATE_TRANSITION_INVALID", "This invoice cannot be finalized now")
-    if (!scope.receivable) lib.requireNotHeld(record.invoiceId)
-    // People P15 (design-people §9, design-accounting §5 ExpensePosting): an employee's expense claim is approved for payment only
-    // once its business approval is done and no payroll run has reserved it; the approval reserves it for accounts payable
-    if (!scope.receivable)
-        ec.resource.script("component://mr-mantle/service/mantle/humanres/Expense.js").financeApproval(record.invoiceId)
-    // People P27 (design-people §8.3, AC-23's owner contract): an invoice a pay run's obligation names (one its finalization made, or
-    // an expense claim it settles) is approved or finalized only once that finalization is complete (PAYROLL_NOT_FINALIZED)
-    ec.resource.script("component://mr-mantle/service/mantle/humanres/PayrollObligations.js").approvalCheck(record.invoiceId)
+    if (scope.receivable) requirePayRunComplete(record.invoiceId)
+    else requireBillReady(record.invoiceId)
     if (!find("mantle.account.invoice.InvoiceItem", {invoiceId: record.invoiceId}).count())
         denied("INVOICE_EMPTY", "An invoice needs at least one line")
     if (lib.totals(record).invoiceTotal.compare(0) < 0) denied("INVOICE_NEGATIVE", "Reverse a negative draft before finalizing")
@@ -891,6 +922,8 @@ const operations = {
     check,
     recordChange,
     changeState,
+    approveBill,
+    approveByPayer,
     cancelPaymentWithInvoices,
     creditLines,
     applyCredit,

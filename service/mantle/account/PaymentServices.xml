@@ -605,7 +605,8 @@ along with this software (see the LICENSE.md file). If not, see
             If the amount is greater than the unpaid Invoice total the full amount will be set on the Payment, but only
             the unpaid Invoice total will be applied to the Invoice.
 
-            If the Invoice statusId is InvoiceInProcess/InvoiceReceived updates it to InvoiceFinalized/InvoiceApproved.
+            If the Invoice statusId is InvoiceInProcess updates it to InvoiceFinalized. A bill in InvoiceReceived is approved by
+            its payer, or refused, as check#InvoiceStatusForPayment says.
 
             If the amount (alone or combined with previously applied Payments) is the full invoiceTotal also updates
             the Invoice statusId to InvoicePmtRecvd.
@@ -637,7 +638,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- the hold guard: no payment is made for a bill on hold -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js')
                 .requireNotHeld(invoiceId)</script>
-            <service-call name="mantle.account.PaymentServices.check#InvoiceStatusForPayment" in-map="{invoiceId:invoiceId}"/>
+            <service-call name="mantle.account.PaymentServices.check#InvoiceStatusForPayment"
+                    in-map="{invoiceId:invoiceId, organizationPartyId:organizationPartyId, direction:direction}"/>
 
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
 
@@ -868,7 +870,16 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="check" noun="InvoiceStatusForPayment">
-        <in-parameters><parameter name="invoiceId"/></in-parameters>
+        <description>Check that an invoice can be paid, and finalize a sales invoice still in process. A received bill
+            nobody approved is refused where its organization's invoiceApprovalRequired is Y, and for a payment with no user
+            (APPROVAL_REQUIRED); otherwise the payer is recorded as its approver, self-approved. Between two internal
+            organizations that is the buyer's bill only for a payment made in the buyer's book (organizationPartyId or
+            direction): the seller's receipt does not wait for the buyer's approval, nor give it.</description>
+        <in-parameters>
+            <parameter name="invoiceId"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="direction"/>
+        </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
 
@@ -878,8 +889,12 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="effectiveStatus == 'InvoiceInProcess'">
                 <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoiceFinalized'}"/></if>
-            <if condition="effectiveStatus == 'InvoiceReceived'">
-                <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').set({invoiceId, direction:'payable', statusId:'InvoiceApproved'})</script></if>
+            <script>
+                const settlement = ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
+                const unapproved = settlement.unapproved(invoiceId, organizationPartyId, direction)
+                if (unapproved) ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js')
+                    .execute('approveByPayer', {invoiceId, organizationPartyId:unapproved.organizationPartyId})
+            </script>
         </actions>
     </service>
     <service verb="update" noun="Payment">

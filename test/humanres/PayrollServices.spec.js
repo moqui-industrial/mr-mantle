@@ -151,6 +151,7 @@ feature("approve PeriodInvoices and create PeriodPayments", {
     },
     then({ approved, payments }) {
         approved.length == 2
+        approved.every(i => i.approvedByUserId == ec.user.userId && i.approvedDate != null && i.approvedSourceVersion && i.isSelfApproved)
         payments.length == 2
     },
 })
