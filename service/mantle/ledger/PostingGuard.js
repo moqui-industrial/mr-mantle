@@ -246,7 +246,7 @@ function validate(p, lock = false) {
     ]) {
         if (!tx[field]) continue
         const source = (
-            lock && enabled ? find(entity, {[key]: tx[field]}).forUpdate(true) : find(entity, {[key]: tx[field]})
+            lock && enabled ? find(entity, {[key]: tx[field]}).forNoKeyUpdate(true) : find(entity, {[key]: tx[field]})
         ).one()
         sourceEvidence[field] = map(source)
         if (enabled && (!source || !find(entity + "Organization", {[key]: tx[field], organizationPartyId: tx.organizationPartyId}).count()))

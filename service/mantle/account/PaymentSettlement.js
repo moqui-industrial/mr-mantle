@@ -793,7 +793,7 @@ function lockApplication(p) {
     if (orgs.length)
         Array.from(find("mantle.party.Party").condition("partyId", "in", orgs).orderBy("partyId").forNoKeyUpdate(true).list())
     if (invoiceIds.length)
-        Array.from(find(I).condition("invoiceId", "in", invoiceIds).orderBy("invoiceId").forUpdate(true).list())
+        Array.from(find(I).condition("invoiceId", "in", invoiceIds).orderBy("invoiceId").forNoKeyUpdate(true).list())
     if (paymentIds.length)
         Array.from(find(P).condition("paymentId", "in", paymentIds).orderBy("paymentId").forUpdate(true).list())
 }
