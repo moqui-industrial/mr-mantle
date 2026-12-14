@@ -686,6 +686,8 @@ function storeRegistration(p) {
 // organizations, a person they employ now, or the asset's owner organization (HOLDER_UNAVAILABLE otherwise; the user's call, R7).
 function changeCustody(p) {
     const userScope = scopeWith("resourceEdit")
+    // the party before the asset, as a party merge locks them
+    ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(p.newPartyId)
     const asset = equipmentOf(userScope, p.assetId, true)
     const roleTypeId = text(p.roleTypeId) || "Custodian"
     if (!one("mantle.party.RoleType", {roleTypeId})) denied("VALUE_INVALID", "Choose a valid role")

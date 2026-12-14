@@ -559,6 +559,7 @@ function editedPosition(emplPositionId, lock = false) {
 // holding that is not the position's (RECORD_UNAVAILABLE), has ended (HOLDER_ENDED), is on or before its start (DATE_STALE) or
 // moves later into another holder's period (POSITION_OCCUPIED). A holding ends with the position at the latest.
 function storePositionHolder(p) {
+    ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(text(p.partyId))
     const position = editedPosition(p.emplPositionId, true)
     const partyId = text(p.partyId)
     if (!partyId) denied("PERSON_REQUIRED", "Choose the person")

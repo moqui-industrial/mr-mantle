@@ -158,6 +158,7 @@ function memberDates(p, old) {
     }
 }
 function storeMember(p, kind) {
+    if (kind === "party") ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(p.partyId)
     const why = reason(p),
         found = pool(p.assetPoolId, true)
     const entity = A + (kind === "party" ? "AssetPoolParty" : "AssetPoolStore"),

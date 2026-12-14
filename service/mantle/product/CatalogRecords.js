@@ -351,6 +351,7 @@ function partyRow(p) {
         throw new Error("Party is not available")
     if (!["Customer", "Manufacturer", "Distributor"].includes(data.roleTypeId)) throw new Error("Choose a catalog party role")
     const periods = ec.resource.script("component://mr-mantle/service/mantle/product/ProductPeriods.js")
+    ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(p.partyId)
     const selected = periods.selected(spec.entity, key, spec.id, p.productPartyId, p.fromDate)
     // Adding a role at a withdrawn start creates a fresh period. Retain the cancelled row.
     const old = selected && (p.productPartyId || ms(selected.fromDate) !== ms(selected.thruDate)) ? selected : null

@@ -806,6 +806,8 @@ function setAssignee(returnId, partyId, selection = {}) {
 // assign#Return: a staff person of the return's organization follows it.
 function assign(p) {
     requirePermission(...enterPermissions)
+    // the assignee before the return, as a party merge locks them
+    ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(text(p.assigneePartyId))
     const header = customerReturn(p.returnId, true)
     const partyId = text(p.assigneePartyId)
     if (partyId) {
@@ -827,6 +829,10 @@ function submit(p) {
         line => line && (line.orderItemSeqId || line.productId || line.returnItemSeqId)
     )
     let header = blank(p.returnId) ? null : customerReturn(p.returnId)
+    if (!supportClaim())
+        ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(
+            text(p.assigneePartyId) || (header && assigneeOf(header.returnId)) || ec.user.userAccount?.partyId
+        )
     const so = header ? null : salesOrder(p.orderId, p.orderPartSeqId)
     const organizationPartyId = header ? header.vendorPartyId : so.part.vendorPartyId
     const request = {

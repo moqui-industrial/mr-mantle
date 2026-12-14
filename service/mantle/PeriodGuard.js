@@ -93,6 +93,14 @@ function check(id, row, others, options = {}, before = null) {
     }
     return true
 }
+// A merge holds its two parties' locks and then takes the parent's of each row it moves. A writer that locks the parent (an
+// asset, a store, a position) before it makes a row for a party locks that party first, as guard does, or the two can wait
+// for each other.
+function lockParties(...partyIds) {
+    const ids = Array.from(new Set(partyIds.filter(Boolean)))
+    if (ids.length)
+        find("mantle.party.Party").condition("partyId", "in", ids).orderBy("partyId").useCache(false).forNoKeyUpdate(true).list()
+}
 // A period keeps its party. Only merge#Parties, which holds both parties' locks, moves it to the surviving party.
 function checkParty(partyId, original, options) {
     const moved = original && original.partyId !== partyId
@@ -150,4 +158,4 @@ function revision(rows, idField) {
         )
     )
 }
-;({guard, check, overlaps, revision, beginMerge, merging, mergePeriods})
+;({guard, check, overlaps, lockParties, revision, beginMerge, merging, mergePeriods})

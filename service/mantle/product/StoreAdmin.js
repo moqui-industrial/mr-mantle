@@ -1139,6 +1139,7 @@ function storeStoreGroup(p) {
         })
         return {productStoreGroupId: created.productStoreGroupId, created: true}
     }
+    ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(p.partyId)
     storePeriods().lock({productStoreGroupId: p.productStoreGroupId})
     const {group, owner} = groupOf(s, p.productStoreGroupId)
     if ((p.productStoreGroupMemberId && !p.memberStoreId) || (p.productStoreGroupPartyId && !p.partyId) ||

@@ -415,3 +415,74 @@ feature("the preview compares the merged party's own periods too", {
         r.folded === 2
     }
 })
+
+// A merge holds the party and then asks for the store, asset, pool or seat. A writer holding one of those must not be waiting for
+// the party: each is started while the first thread holds the party, which then takes the parent.
+feature("a writer of a party's role waits for the party before it locks the parent, so it cannot deadlock with a merge", {
+    when() {
+        const A = "mantle.product.asset.",
+            S = "mantle.product.store."
+        const writers = [
+            [A + "Asset", {assetId: "PMP_LAPTOP"}, "replace#AssetPartyAssignment"],
+            [S + "ProductStore", {productStoreId: "PMP_STORE"}, "store"],
+            [A + "AssetPool", {assetPoolId: "PMP_POOL"}, "pool"],
+            ["mantle.humanres.position.EmplPosition", {emplPositionId: "PMP_SEAT_4"}, "seat"]
+        ].map(([parent, key, writer]) => ({parent, key, writer, partyId: "PMP_LOCK_" + writer.slice(0, 5)}))
+        for (const {partyId} of writers) {
+            call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyPerson"})
+            call("create#mantle.party.Person", {partyId, firstName: "Lock", lastName: partyId})
+        }
+        call("create#mantle.humanres.position.EmplPosition", {
+            emplPositionId: "PMP_SEAT_4",
+            emplPositionClassId: "Programmer",
+            organizationPartyId: org,
+            fromDate: now - 1000
+        })
+        call("create#mantle.party.PartyRelationship", {
+            fromPartyId: writers[3].partyId,
+            toPartyId: org,
+            relationshipTypeEnumId: "PrtEmployee",
+            fromDate: now - 1000
+        })
+        const results = parallel(
+            writers.length * 2,
+            (i, p) => {
+                ec.artifactExecution.disableAuthz()
+                const {parent, key, writer, partyId} = p.writers[i >> 1]
+                try {
+                    if (i % 2 === 0) {
+                        ec.entity.find("mantle.party.Party").condition({partyId}).forUpdate(true).one()
+                        sleep(300)
+                        ec.entity.find(parent).condition(key).forUpdate(true).one()
+                        return "merged"
+                    }
+                    login("john.doe")
+                    ec.artifactExecution.disableAuthz()
+                    sleep(100)
+                    if (writer === "replace#AssetPartyAssignment")
+                        call("mantle.product.AssetServices." + writer, {...key, roleTypeId: "Manager", newPartyId: partyId})
+                    else if (writer === "store")
+                        ec.resource
+                            .script("component://mr-mantle/service/mantle/product/StorePeriods.js")
+                            .save("mantle.product.store.ProductStoreParty", {...key, partyId, roleTypeId: "Manager"}, {}, {})
+                    else if (writer === "pool")
+                        call("mantle.product.AssetPoolServices.store#AssetPoolParty", {
+                            ...key,
+                            partyId,
+                            changeReason: "Lock order"
+                        })
+                    else call("mantle.humanres.PositionServices.store#PositionHolder", {...key, partyId})
+                    return "written"
+                } catch (error) {
+                    ec.message.clearErrors()
+                    return writer + ": " + error.message
+                }
+            },
+            {writers}
+        )
+        return {results}
+    },
+    then({results}) {
+        results == ["merged", "written", "merged", "written", "merged", "written", "merged", "written"]
+    }
+})

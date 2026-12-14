@@ -44,6 +44,7 @@ function guard(name, key, row, original) {
 // An explicit ID corrects its own period. A new date without an ID schedules a successor.
 // The former key remains usable only when it identifies one period in the supplied scope.
 function save(entity, key, values, p) {
+    periods.lockParties(key.partyId)
     lock(key)
     const now = ms(ec.user.nowTimestamp)
     const id = fieldOf(entity.slice(S.length))

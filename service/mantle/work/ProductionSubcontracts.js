@@ -303,6 +303,8 @@ function store(p) {
     if (vendorFacilityId && supplierPartyId && transfers().custodianOf(vendorFacilityId) !== supplierPartyId)
         denied("CUSTODIAN_MISMATCH", "The vendor facility is not in the custody of " + partyName(supplierPartyId))
     const revision = Number(subcontract.revision || 0) + 1
+    // the supplier before its requirement, as a party merge locks them
+    ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(supplierPartyId)
     call("update#" + SUBCONTRACT, {
         productionSubcontractId: subcontract.productionSubcontractId,
         supplierPartyId,
