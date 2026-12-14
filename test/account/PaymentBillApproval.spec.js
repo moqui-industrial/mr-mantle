@@ -340,3 +340,26 @@ feature("an approver of the buyer alone approves a bill its gateway was paid for
         applied == 1 && paid == "InvoicePmtSent"
     }
 })
+
+feature("a second bill captured in the transaction of the first is refused before its gateway, without waiting for it", {
+    when() {
+        const first = payment(bill(), "OK"), second = payment(bill(), "NONE"), started = Date.now()
+        let refused = ""
+        try {
+            ec.transaction.runRequireNew(null, "Pay two bills", () => {
+                call(service + "capture#SinglePayment", {paymentId: first})
+                call(service + "capture#SinglePayment", {paymentId: second})
+            })
+        } catch (error) {
+            refused = String(error.message)
+        }
+        ec.message.clearErrors()
+        return {refused, seconds: (Date.now() - started) / 1000, first: one(P, {paymentId: first}).statusId}
+    },
+    then({refused, seconds, first}) {
+        refused.includes("BILL_BUSY")
+        seconds < 10
+        // the refusal ends the transaction, with the record of the first charge
+        first == "PmntAuthorized"
+    }
+})

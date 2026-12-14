@@ -2020,7 +2020,10 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="capture" noun="SinglePayment">
         <description>Capture a payment's authorization at its gateway, authorized first when it is not, then deliver it. Before
             the gateway is asked it refuses what would refuse the payment after the charge: the approval of the bill it is for,
-            tried in full and rolled back, and its own book day in each organization whose cash moves. A charge the gateway reports as made is always recorded.</description>
+            tried in full and rolled back, and its own book day in each organization whose cash moves. Capture the payments of
+            bills nobody approved one to a transaction: the first one's approval holds its records until its transaction ends,
+            so a second in the same transaction is refused (BILL_BUSY) before its gateway is asked. The refusal ends the
+            transaction, with the record of the first charge. A charge the gateway reports as made is always recorded.</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
             <parameter name="payment" type="EntityValue"/>

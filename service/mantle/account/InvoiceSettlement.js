@@ -100,7 +100,10 @@ function approve(p) {
 // Why a payment cannot approve the book now, as an error, or null: its whole approval, with the posting and the budget, run in a
 // transaction of its own that is always rolled back. An invoice this transaction made or changed cannot be read there, so it
 // is approved first; this transaction may hold the payment, whose writes keep a key lock of its invoice, so what an approval
-// locks of an invoice is for no key update.
+// locks of an invoice is for no key update. Any other lock this transaction holds (an earlier bill it paid keeps its
+// organization's) would hold the trial forever, so it waits a few seconds and is refused: captures of bills go one to a
+// transaction.
+const LOCK_WAIT = "2s"
 function refusal(book, invoiceId) {
     const version = () => {
         const row = one("mantle.account.invoice.Invoice", {invoiceId})
@@ -113,12 +116,17 @@ function refusal(book, invoiceId) {
     let began = false
     try {
         began = ec.transaction.begin(null)
+        if (ec.entity.getDatabaseConfName("mantle.account.invoice.Invoice") === "postgres")
+            ec.entity.runSqlStatement(ec.entity.getEntityGroupName("mantle.account.invoice.Invoice") || "transactional",
+                "SET LOCAL lock_timeout = '" + LOCK_WAIT + "'", 1)
         if (version() !== current)
             denied("APPROVAL_REQUIRED", "Bill " + invoiceId + " is not approved: it was just changed, so approve it before it is paid")
         approveByPayer(book, invoiceId)
         return null
     } catch (error) {
-        return error
+        if (!/lock timeout/i.test(String(error.message) + ec.message.getErrorsString())) return error
+        const busy = "Bill " + invoiceId + " cannot be approved now: its records are being changed. Pay one bill to a transaction"
+        return Object.assign(new Error("BILL_BUSY: " + busy), {reason: "BILL_BUSY", moquiRefusal: true})
     } finally {
         if (began) ec.transaction.rollback("Checked the approval of bill " + invoiceId, null)
         ec.message.clearErrors()
