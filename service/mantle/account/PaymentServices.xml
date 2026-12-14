@@ -3870,7 +3870,7 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find-one>
             <set field="incoming" from="access.cashDirection == 'incoming'"/>
             <set field="methodId" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js')
-                .leg(paymentId,access.organizationPartyId,incoming ? 'incoming' : 'outgoing')?.paymentMethodId"/>
+                .movement(paymentId,access.organizationPartyId,incoming ? 'incoming' : 'outgoing')?.legPaymentMethodId"/>
             <set field="methodLabel" from="null"/>
             <if condition="methodId">
                 <entity-find entity-name="mantle.account.method.PaymentMethod" list="methodList" disable-authz="true">
@@ -5483,8 +5483,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="find" noun="DepositReceipts" allow-remote="false">
         <description>The receipts that can go on a deposit slip of the bank account, a page at a time: delivered or
-            confirmed payments to its organization into this bank account in its currency, from another party, not
-            reconciled and not on a deposit already; a payroll-origin receipt (an employee's repayment, PayrollOrigin.js) only
+            confirmed payments, and each capture of a shared payment, to its organization into this bank account in its
+            currency, from another party, not reconciled and not on a deposit already; a payroll-origin receipt (an employee's repayment, PayrollOrigin.js) only
             for a reader of payroll's (PAYROLL_VIEW, SEC-BOS-93). Needs payment edit and payment view authority in the
             organization.</description>
         <implements service="mantle.account.PaymentServices.define#DepositReceiptConditions"/>
@@ -5495,7 +5495,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="pageSize" type="Integer" default="20"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="receiptRows" type="List"/>
+            <parameter name="receiptRows" type="List"><description>Each with receiptKey, which create#DepositSlip takes: the
+                payment, or paymentId:paymentLegId for one capture</description></parameter>
             <parameter name="recordCount" type="Integer"/>
         </out-parameters>
         <actions>
@@ -5504,8 +5505,10 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="method" disable-authz="true"/>
             <set field="searchLike" from="'%' + String(text || '').trim().slice(0, 200) + '%'"/>
             <set field="selectedIdList" from="[...new Set(Array.from(selectedIdList || []).map(String))].slice(0, 200)"/>
+            <set field="selectedPaymentIds" from="selectedIdList.map((key) =&gt; key.split(':')[0])"/>
+            <set field="movedCondition" from="ec.resource.script('component://mr-mantle/service/mantle/account/BankLegs.js').movedCondition()"/>
             <set field="payrollReader" from="ec.user.hasPermission('PAYROLL_VIEW')"/>
-            <entity-find entity-name="mantle.account.payment.PaymentAndOrganization" list="receiptList" disable-authz="true"
+            <entity-find entity-name="mantle.account.payment.PaymentLegAndPayment" list="receiptList" disable-authz="true"
                     offset="pageIndex * pageSize" limit="pageSize">
                 <econdition field-name="payrollOrigin" operator="not-equals" value="Y" or-null="true" ignore="payrollReader"/>
                 <econdition field-name="toPartyId" from="access.organizationPartyId"/>
@@ -5513,26 +5516,26 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="organizationPartyId" from="access.organizationPartyId"/>
                 <econdition field-name="legRole" value="incoming"/>
                 <econdition field-name="legPaymentMethodId" from="paymentMethodId"/>
-                <econdition field-name="statusId" operator="in" from="['PmntDelivered', 'PmntConfirmed']"/>
-                <econdition field-name="amountUomId" from="method.currencyUomId" ignore-if-empty="true"/>
+                <econdition-object field="movedCondition"/>
+                <econdition field-name="legAmountUomId" from="method.currencyUomId" ignore-if-empty="true"/>
                 <econdition field-name="paymentDepositId" from="null"/>
                 <econdition field-name="reconcileStatusId" operator="not-equals" value="PmtrRec" or-null="true"/>
                 <econditions combine="or">
                     <econdition field-name="paymentId" operator="like" from="searchLike" ignore-case="true"/>
                     <econdition field-name="paymentRefNum" operator="like" from="searchLike" ignore-case="true"/>
-                    <econdition field-name="paymentId" operator="in" from="selectedIdList" ignore-if-empty="true"/>
+                    <econdition field-name="paymentId" operator="in" from="selectedPaymentIds" ignore-if-empty="true"/>
                 </econditions>
-                <order-by field-name="effectiveDate,paymentId"/>
+                <order-by field-name="movementDate,paymentId,paymentLegId"/>
             </entity-find>
-            <entity-find-count entity-name="mantle.account.payment.PaymentAndOrganization" count-field="recordCount" disable-authz="true">
+            <entity-find-count entity-name="mantle.account.payment.PaymentLegAndPayment" count-field="recordCount" disable-authz="true">
                 <econdition field-name="payrollOrigin" operator="not-equals" value="Y" or-null="true" ignore="payrollReader"/>
                 <econdition field-name="toPartyId" from="access.organizationPartyId"/>
                 <econdition field-name="fromPartyId" operator="not-equals" from="access.organizationPartyId"/>
                 <econdition field-name="organizationPartyId" from="access.organizationPartyId"/>
                 <econdition field-name="legRole" value="incoming"/>
                 <econdition field-name="legPaymentMethodId" from="paymentMethodId"/>
-                <econdition field-name="statusId" operator="in" from="['PmntDelivered', 'PmntConfirmed']"/>
-                <econdition field-name="amountUomId" from="method.currencyUomId" ignore-if-empty="true"/>
+                <econdition-object field="movedCondition"/>
+                <econdition field-name="legAmountUomId" from="method.currencyUomId" ignore-if-empty="true"/>
                 <econdition field-name="paymentDepositId" from="null"/>
                 <econdition field-name="reconcileStatusId" operator="not-equals" value="PmtrRec" or-null="true"/>
                 <econditions combine="or">
@@ -5544,10 +5547,11 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="names" from="entityLib.partyNames(Array.from(receiptList).map((row) =&gt; row.fromPartyId))"/>
             <!-- each receipt's day in the organization's zone -->
             <set field="receiptRows" from="Array.from(receiptList).map((row) =&gt; ({paymentId:row.paymentId,
-                    partyId:row.fromPartyId, partyName:names[row.fromPartyId] || '', amount:String(row.amount),
-                    currencyUomId:row.amountUomId, referenceNumber:row.paymentRefNum || '',
-                    effectiveDateText:entityLib.bookDay(null, row.effectiveDate, access.organizationPartyId),
-                    label:[row.paymentId, names[row.fromPartyId], ec.l10n.formatCurrency(row.amount, row.amountUomId),
+                    receiptKey:row.paymentId + (row.paymentGatewayResponseId ? ':' + row.paymentLegId : ''),
+                    partyId:row.fromPartyId, partyName:names[row.fromPartyId] || '', amount:String(row.legAmount),
+                    currencyUomId:row.legAmountUomId, referenceNumber:row.paymentRefNum || '',
+                    effectiveDateText:entityLib.bookDay(null, row.movementDate, access.organizationPartyId),
+                    label:[row.paymentId, names[row.fromPartyId], ec.l10n.formatCurrency(row.legAmount, row.legAmountUomId),
                         row.paymentRefNum].filter(Boolean).join(' · ')}))"/>
         </actions>
     </service>
@@ -5559,7 +5563,8 @@ along with this software (see the LICENSE.md file). If not, see
             key for another request is refused. Needs payment edit and payment view authority in the organization.</description>
         <implements service="mantle.account.PaymentServices.define#DepositReceiptConditions"/>
         <in-parameters>
-            <parameter name="paymentIdList" type="List" required="true"/>
+            <parameter name="paymentIdList" type="List" required="true"><description>The payments, with
+                paymentId:paymentLegId for one capture of a shared payment</description></parameter>
             <parameter name="depositDate" type="Timestamp" default="ec.user.nowTimestamp"/>
             <parameter name="referenceNumber"/>
             <parameter name="operationKey" required="true"/>
@@ -5602,10 +5607,12 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
             <entity-find entity-name="mantle.account.payment.Payment" list="receiptList" for-update="true" disable-authz="true">
-                <econdition field-name="paymentId" operator="in" from="paymentIdList"/>
+                <econdition field-name="paymentId" operator="in" from="paymentIdList.map((key) =&gt; key.split(':')[0])"/>
             </entity-find>
             <set field="totalAmount" from="toDecimal(0)"/>
-            <iterate list="paymentIdList" entry="receiptId">
+            <set field="receiptLegIds" from="[]"/>
+            <iterate list="paymentIdList" entry="receiptKey">
+                <set field="receiptId" from="receiptKey.split(':')[0]"/>
                 <set field="receipt" from="receiptList.find((row) =&gt; row.paymentId === receiptId)"/>
                 <!-- a payroll-origin receipt is one find#DepositReceipts offers a payroll reader only (SEC-BOS-93) -->
                 <if condition="receipt == null || receipt.toPartyId != access.organizationPartyId
@@ -5614,12 +5621,12 @@ along with this software (see the LICENSE.md file). If not, see
                     <return error="true"
                             message="RECEIPT_INVALID: Payment ${receiptId} is not a receipt into ${paymentMethodId}"/>
                 </if>
-                <if condition="!['PmntDelivered', 'PmntConfirmed'].includes(receipt.statusId)">
+                <set field="receiptLeg" from="ec.resource.script('component://mr-mantle/service/mantle/account/BankLegs.js')
+                    .receipt(receipt, access.organizationPartyId, receiptKey.split(':')[1])"/>
+                <if condition="!receiptLeg">
                     <return error="true" message="RECEIPT_INVALID: Payment ${receiptId} is not received"/></if>
-                <if condition="method.currencyUomId &amp;&amp; receipt.amountUomId != method.currencyUomId">
+                <if condition="method.currencyUomId &amp;&amp; receiptLeg.amountUomId != method.currencyUomId">
                     <return error="true" message="RECEIPT_INVALID: Payment ${receiptId} is in another currency"/></if>
-                <set field="receiptLeg" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js')
-                    .requireLeg(receiptId,access.organizationPartyId,'incoming')"/>
                 <if condition="receiptLeg.paymentMethodId != paymentMethodId">
                     <return error="true" message="RECEIPT_INVALID: Choose a receipt on the selected account"/></if>
                 <if condition="receiptLeg.paymentDepositId">
@@ -5627,7 +5634,8 @@ along with this software (see the LICENSE.md file). If not, see
                             message="RECEIPT_DEPOSITED: Payment ${receiptId} is on deposit ${receiptLeg.paymentDepositId}"/></if>
                 <if condition="receiptLeg.reconcileStatusId == 'PmtrRec'">
                     <return error="true" message="RECEIPT_RECONCILED: Payment ${receiptId} is reconciled"/></if>
-                <set field="totalAmount" from="totalAmount.add(toDecimal(receipt.amount ?? 0))"/>
+                <set field="totalAmount" from="totalAmount.add(toDecimal(receiptLeg.amount ?? 0))"/>
+                <script>receiptLegIds.push(receiptLeg.paymentLegId)</script>
             </iterate>
             <set field="currencyUomId" from="method.currencyUomId || receiptList[0].amountUomId"/>
             <set field="paymentCount" from="paymentIdList.length"/>
@@ -5637,9 +5645,9 @@ along with this software (see the LICENSE.md file). If not, see
                         currencyUomId:currencyUomId, paymentCount:paymentCount, operationKey:operationKey,
                         requestHash:requestHash, createdByUserId:ec.user.userId, createdDate:ec.user.nowTimestamp}"/>
             <set field="paymentDepositId" from="created.paymentDepositId"/>
-            <iterate list="paymentIdList" entry="receiptId">
-                <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js').setLeg({
-                    paymentId:receiptId,organizationPartyId:access.organizationPartyId,legRole:'incoming',paymentDepositId})</script>
+            <iterate list="receiptLegIds" entry="paymentLegId">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js')
+                    .setLeg({paymentLegId, paymentDepositId})</script>
             </iterate>
             <set field="alreadyCreated" from="false"/>
         </actions>

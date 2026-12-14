@@ -10,6 +10,9 @@ spec({
         ec.artifactExecution.disableAuthz()
         seller = helper().fixtures("CAPTURE_A")
         other = helper().fixtures("CAPTURE_B")
+        seller.bankId = helper().call("mantle.account.PaymentMethodServices.create#BankAccount", {ownerPartyId: seller.org,
+            bankName: "Capture bank", routingNumber: "021000021", accountNumber: "7770009876", typeEnumId: "BatChecking",
+            currencyUomId: "USD"}).paymentMethodId
     },
     cleanupSpec() {
         for (const org of [seller?.org, other?.org]) if (org) helper().base.cleanupLocks(org)
@@ -19,7 +22,7 @@ spec({
         ec.artifactExecution.disableAuthz()
     }
 })
-function group(mode, renew = "alwaysApprove") {
+function group(mode, renew = "alwaysApprove", extra = {}) {
     const h = helper()
     const {call, lib} = h
     const paymentGatewayConfigId = "SPLIT_" + mode
@@ -49,7 +52,7 @@ function group(mode, renew = "alwaysApprove") {
     }
     const paymentId = call("create#" + payment, {fromPartyId:seller.customer, toPartyId:seller.org, amount:100, amountUomId:"USD",
         paymentGatewayConfigId, paymentTypeEnumId:"PtInvoicePayment", paymentInstrumentEnumId:"PiCompanyCheck",
-        orderId, isGroupPayment:"Y", paymentRefNum:"ONE", statusId:"PmntAuthorized"}).paymentId
+        orderId, isGroupPayment:"Y", paymentRefNum:"ONE", statusId:"PmntAuthorized", ...extra}).paymentId
     const auth = call("create#" + response, {paymentId, paymentGatewayConfigId, amount:100, amountUomId:"USD",
         referenceNum:"ONE", resultSuccess:"Y", paymentOperationEnumId:"PgoAuthorize", transactionDate:new Date(100000)})
     const run = i => ec.transaction.runUseOrBegin(null, "Settle shipment", () => {
@@ -161,21 +164,108 @@ feature("a shared payment is not captured on a locked day", {
         refused.includes("HARD_LOCK") && last.charges === "" && last.status === "PmntAuthorized"
     }
 })
-feature("a reconciled first capture holds the next shipment before the customer is charged again", {
+// The shared payment's bank lines: one for each capture, the day's date
+function bankLine(fitId, amount) {
+    const {call} = helper()
+    const reconciliation = "mantle.account.ReconciliationServices."
+    const key = {paymentMethodId: seller.bankId, fitId}
+    call(reconciliation + "create#PaymentMethodTrans", {...key, postedDate: ec.user.nowTimestamp, transAmount: amount, transType: "PMTT_CREDIT"})
+    const line = () => helper().lib.one("mantle.account.method.PaymentMethodTrans", key)
+    const offered = () => call(reconciliation + "find#BankLineCandidates", key).candidateRows.filter(row => row.kind === "payment")
+    const step = (name, more = {}) => call(reconciliation + name + "#PaymentMethodTrans", {...key, ...more})
+    return {line, offered, step}
+}
+feature("each capture reconciles with its own bank line, the first while the rest is not captured, and undoing one leaves the other", {
     when() {
-        const {run,state,docs,paymentId} = group("fixed")
+        const {run, state, paymentId} = group("bank", "alwaysApprove", {toPaymentMethodId: seller.bankId})
+        const {call, lib, rejected} = helper()
+        const service = "mantle.account.PaymentServices.", T = "mantle.ledger.transaction.AcctgTrans"
+        const legs = () => lib.rows(payment + "Leg", {paymentId}).sort((a, b) => toDecimal(b.amount).compare(a.amount))
+        const states = () => legs().map(leg => leg.reconcileStatusId).join()
+        const before = legs().length
+        run(0)
+        const first = bankLine("CAPTURE-60", "60")
+        const offered = first.offered().filter(row => row.id === paymentId)
+        const whole = bankLine("CAPTURE-100", "100")
+        const refusedWhole = rejected("mantle.account.ReconciliationServices.reconcile#PaymentMethodTrans",
+            {paymentMethodId: seller.bankId, fitId: "CAPTURE-100", paymentId})
+        whole.step("unreconcile")
+        first.step("reconcile", {paymentId})
+        const partly = state()
+        // the reconciled movement does not hold the next shipment's capture
+        run(1)
+        const second = bankLine("CAPTURE-40", "40")
+        second.step("reconcile", {paymentId, paymentLegId: legs()[1].paymentLegId})
+        const both = states()
+        const postings = legs().map(leg => lib.one(T, {acctgTransId: leg.acctgTransId}))
+        const own = legs().every((leg, i) => postings[i].paymentGatewayResponseId === leg.paymentGatewayResponseId)
+        first.step("unreconcile")
+        const undone = {states: states(), first: first.line().paymentLegId, second: second.line().paymentLegId}
+        first.step("reconcile", {paymentId})
+        for (const app of lib.rows(payment + "Application", {paymentId}))
+            call(service + "unapply#PaymentApplication", {paymentApplicationId: app.paymentApplicationId})
+        const refund = call(service + "refund#SinglePayment", {paymentId, amount: 40})
+        const refundLegs = lib.rows(payment + "Leg", {paymentId: refund.refundPaymentId})
+        return {before, offered, refusedWhole, partly, both, own, undone, last: state(), after: states(), refundLegs, legs: legs(),
+            lines: [first, second].map(row => row.line().paymentLegId).join()}
+    },
+    then({before, offered, refusedWhole, partly, both, own, undone, last, after, refundLegs, legs, lines}) {
+        before === 0
+        offered.length === 1 && offered[0].value === "payment:" + offered[0].id + ":" + legs[0].paymentLegId
+        refusedWhole.includes("PAYMENT_MISMATCH")
+        partly.status === "PmntAuthorized" && partly.charges === "60"
+        last.charges === "40,60" && last.status === "PmntDelivered"
+        both === "PmtrRec,PmtrRec" && own
+        undone.states === "PmtrNot,PmtrRec" && undone.first == null && undone.second === legs[1].paymentLegId
+        after === "PmtrRec,PmtrRec" && lines === legs.map(leg => leg.paymentLegId).join()
+        refundLegs.length === 1 && toDecimal(refundLegs[0].amount).eq(40) && refundLegs[0].reconcileStatusId === "PmtrNot"
+    }
+})
+feature("a posting of one capture reversed and made again is linked to its own movement", {
+    when() {
+        const {run, paymentId} = group("repost")
+        const {call, lib} = helper()
+        run(0)
+        run(1)
+        const link = () => Object.fromEntries(lib.rows(payment + "Leg", {paymentId}).map(leg => [String(toDecimal(leg.amount).toNumber()), leg.acctgTransId]))
+        const first = link()
+        for (const app of lib.rows(payment + "Application", {paymentId}))
+            call("mantle.account.PaymentServices.unapply#PaymentApplication", {paymentApplicationId: app.paymentApplicationId})
+        call("mantle.ledger.LedgerServices.post#ReverseAcctgTrans", {acctgTransId: first["60"], reviewed: true})
+        call("mantle.ledger.PaymentAutoPostServices.post#Payment", {paymentId})
+        const last = link()
+        const live = lib.rows("mantle.ledger.transaction.AcctgTrans", {paymentId, acctgTransTypeEnumId: "AttIncomingPayment"})
+            .filter(tx => !tx.reversedByAcctgTransId && !tx.reverseOfAcctgTransId)
+        return {first, last, live}
+    },
+    then({first, last, live}) {
+        last["40"] === first["40"] && last["60"] !== first["60"]
+        live.length === 2 && live.some(tx => tx.acctgTransId === last["60"])
+    }
+})
+feature("a payment captured twice is one row in every list and counted once in every sum", {
+    when() {
+        const {run, paymentId} = group("lists")
         const {lib} = helper()
         run(0)
-        const books = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js")
-        for (const leg of lib.rows(payment + "Leg", {paymentId}))
-            books.setLeg({paymentLegId: leg.paymentLegId, reconcileStatusId: "PmtrRec"})
         run(1)
-        const holds = docs.map(d=>lib.rows("mantle.order.OrderHoldReason",{orderId:d.orderId,holdTypeEnumId:"OhtPayment"}).length)
-        return {holds, last:state()}
+        const key = {paymentId, organizationPartyId: seller.org}
+        const views = ["AndOrganization", "OrgFindView", "Finance", "LifecycleBalance"].map(name => payment + name)
+            .concat("mantle.account.payment.SettlementPaymentBalance")
+        const total = lib.find(payment + "OrgSummary", {organizationPartyId: seller.org}).condition("fromPartyId", seller.customer)
+            .selectField("paymentCount,amountTotal").one()
+        const each = lib.rows(payment + "AndOrganization", {organizationPartyId: seller.org, fromPartyId: seller.customer})
+        const applied = lib.find(payment + "OrgAndApplicationSummary", key).selectField("paymentId,amount,amountApplied").list()
+        return {rows: views.map(name => lib.find(name, key).count()).join(), applied, movements: lib.rows(payment + "LegAndPayment", key),
+            total, each, open: lib.one(payment + "OrgFindView", key).reconcileStatusId}
     },
-    then({holds,last}) {
-        holds.join() === "0,1"
-        last.charges === "60" && last.applications === 1 && last.gross.eq(60)
+    then({rows, applied, movements, total, each, open}) {
+        rows === "1,1,1,1,1"
+        applied.length === 1 && toDecimal(applied[0].amountApplied).eq(100)
+        movements.length === 2 && movements.every(row => row.movementDate && row.legRole === "incoming")
+        total.amountTotal.eq(each.reduce((sum, row) => sum.add(row.amount), toDecimal(0)))
+        toDecimal(total.paymentCount).eq(each.length)
+        open === "PmtrNot"
     }
 })
 feature("when one seller completes and the other cancels, the uncaptured rest of the authorization is released", {

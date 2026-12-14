@@ -46,7 +46,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="existing.from"><set field="fromPartyAcctgPreference" from="null"/></if>
             <if condition="existing.to"><set field="toPartyAcctgPreference" from="null"/></if>
             <if condition="!fromPartyAcctgPreference &amp;&amp; !toPartyAcctgPreference">
-                <script>posting.result(paymentId, existing, null, null)</script>
+                <script>posting.result(paymentId, existing, null, null, captureResponseId)</script>
                 <return/>
             </if>
 
@@ -249,7 +249,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <service-call name="mantle.ledger.LedgerServices.post#AcctgTrans" in-map="{acctgTransId:toAcctgTrans.acctgTransId}"/></if>
             </else></if>
 
-            <script>posting.result(paymentId, existing, fromAcctgTrans?.acctgTransId, toAcctgTrans?.acctgTransId)</script>
+            <script>posting.result(paymentId, existing, fromAcctgTrans?.acctgTransId, toAcctgTrans?.acctgTransId, captureResponseId)</script>
 
             <!-- each application moves its amount out of the unapplied accounts of every book, so it posts after the cash is in
                 both -->

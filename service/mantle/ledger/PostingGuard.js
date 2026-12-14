@@ -140,8 +140,9 @@ function cashFindings(paymentId, {at = null, invoiceId = null} = {}) {
     if (!payment) return []
     const transactionDate = at || payment.effectiveDate || ec.user.nowTimestamp
     const day = !at && payment.accountingDate ? lib.calendarDateText(payment.accountingDate) : null
-    const legs = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js").legs(paymentId)
-    return [...new Set(legs.map(leg => leg.organizationPartyId))].flatMap(organizationPartyId => {
+    // the books whose cash moves, before a capture has made its movement too
+    const books = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js").forPayment(paymentId)
+    return [...new Set(books.filter(book => book.legRole).map(book => book.organizationPartyId))].flatMap(organizationPartyId => {
         const pref = preference(organizationPartyId)
         if (!pref.organizationPartyId) return []
         const tx = {organizationPartyId, transactionDate, invoiceId, acctgTransId: null}

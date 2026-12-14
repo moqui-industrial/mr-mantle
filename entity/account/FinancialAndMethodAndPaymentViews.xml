@@ -121,27 +121,52 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- mantle.account.payment -->
     <!-- ========================================================= -->
     <view-entity entity-name="PaymentAndOrganization" package="mantle.account.payment" cache="never">
+        <description>A payment as one organization's book has it, a row for each book however many times its money moved. Its
+            movements are PaymentLegAndPayment.</description>
         <member-entity entity-alias="BOOK" entity-name="mantle.account.payment.PaymentOrganization"/>
         <member-entity entity-alias="PMT" entity-name="mantle.account.payment.Payment" join-from-alias="BOOK" filter-through="BOOK">
             <key-map field-name="paymentId"/></member-entity>
-        <member-entity entity-alias="LEG" entity-name="mantle.account.payment.PaymentLeg" join-from-alias="BOOK" join-optional="true">
-            <key-map field-name="paymentId"/><key-map field-name="organizationPartyId"/><key-map field-name="direction"/>
-        </member-entity>
         <alias-all entity-alias="BOOK"><exclude field="lastUpdatedStamp"/></alias-all>
         <alias-all entity-alias="PMT"><exclude field="paymentId"/><exclude field="statusId"/></alias-all>
         <alias entity-alias="PMT" name="lastUpdatedStamp"/>
         <alias entity-alias="BOOK" name="organizationLastUpdatedStamp" field="lastUpdatedStamp"/>
-        <alias entity-alias="LEG" name="legLastUpdatedStamp" field="lastUpdatedStamp"/>
-        <alias entity-alias="LEG" name="paymentLegId"/>
-        <alias entity-alias="LEG" name="legRole"/>
-        <alias entity-alias="LEG" name="legOrganizationPartyId" field="organizationPartyId"/>
+    </view-entity>
+
+    <view-entity entity-name="PaymentLegAndPayment" package="mantle.account.payment" cache="never">
+        <description>Each movement with its payment, for matching bank lines and deposits. A captured movement has its own
+            day and amount, also while the rest of the payment is not captured.</description>
+        <member-entity entity-alias="LEG" entity-name="mantle.account.payment.PaymentLeg"/>
+        <member-entity entity-alias="PMT" entity-name="mantle.account.payment.Payment" join-from-alias="LEG" filter-through="LEG">
+            <key-map field-name="paymentId"/></member-entity>
+        <member-entity entity-alias="CAP" entity-name="mantle.account.method.PaymentGatewayResponse" join-from-alias="LEG"
+                join-optional="true" filter-through="LEG">
+            <key-map field-name="paymentGatewayResponseId"/></member-entity>
+        <alias-all entity-alias="LEG"><exclude field="paymentMethodId"/><exclude field="amount"/><exclude field="amountUomId"/>
+            <exclude field="lastUpdatedStamp"/></alias-all>
+        <alias-all entity-alias="PMT"><exclude field="paymentId"/></alias-all>
+        <alias entity-alias="PMT" name="lastUpdatedStamp"/>
         <alias entity-alias="LEG" name="legPaymentMethodId" field="paymentMethodId"/>
         <alias entity-alias="LEG" name="legAmount" field="amount"/>
         <alias entity-alias="LEG" name="legAmountUomId" field="amountUomId"/>
-        <alias entity-alias="LEG" name="reconcileStatusId"/>
-        <alias entity-alias="LEG" name="paymentDepositId"/>
-        <alias entity-alias="LEG" name="paymentMethodFileId"/>
-        <alias entity-alias="LEG" name="acctgTransId"/>
+        <alias name="movementDate" type="date-time">
+            <complex-alias function="COALESCE">
+                <complex-alias-field entity-alias="CAP" field="transactionDate"/>
+                <complex-alias-field entity-alias="PMT" field="effectiveDate"/>
+            </complex-alias>
+        </alias>
+    </view-entity>
+
+    <view-entity entity-name="PaymentLegSummary" package="mantle.account.payment" cache="never">
+        <description>The movements of each book of a payment in one row. reconcileStatusId is the least reconciled of
+            them.</description>
+        <member-entity entity-alias="LEG" entity-name="mantle.account.payment.PaymentLeg"/>
+        <alias entity-alias="LEG" name="paymentId"/>
+        <alias entity-alias="LEG" name="organizationPartyId"/>
+        <alias entity-alias="LEG" name="direction"/>
+        <alias entity-alias="LEG" name="reconcileStatusId" function="min"/>
+        <alias entity-alias="LEG" name="legCount" field="paymentLegId" function="count" type="number-integer"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="LEG" name="paymentLegId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="PaymentFindView" package="mantle.account.payment">
@@ -161,10 +186,15 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="fromPartyId" related="partyId"/></member-entity>
         <member-entity entity-alias="TPRL" entity-name="mantle.party.PartyRole" join-from-alias="PMT" join-optional="true">
             <key-map field-name="toPartyId" related="partyId"/></member-entity>
+        <member-entity entity-alias="LEGS" entity-name="mantle.account.payment.PaymentLegSummary" join-from-alias="PMT"
+                join-optional="true" sub-select="true">
+            <key-map field-name="paymentId"/><key-map field-name="organizationPartyId"/><key-map field-name="direction"/>
+        </member-entity>
         <alias-all entity-alias="PMT"/>
         <alias entity-alias="PMT" name="lastUpdatedStamp"/>
         <alias name="fromRoleTypeId" entity-alias="FPRL" field="roleTypeId"/>
         <alias name="toRoleTypeId" entity-alias="TPRL" field="roleTypeId"/>
+        <alias name="reconcileStatusId" entity-alias="LEGS"/>
     </view-entity>
 
     <view-entity entity-name="PaymentSummary" package="mantle.account.payment">

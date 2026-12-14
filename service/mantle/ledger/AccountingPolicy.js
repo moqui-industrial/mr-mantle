@@ -339,7 +339,7 @@ function record(p, need = "read", lock = false) {
     if (!p.recordId) denied("RECORD_REQUIRED", "An accounting record ID is required")
     const {q, s} = query(p)
     if (need !== "read" && !s.capabilities[need]) denied("PERMISSION_DENIED", "Accounting " + need + " authority is required")
-    // PaymentAndOrganization joins an optional leg. Lock the commercial parent and recheck its book.
+    // The payment's version is its header's. Lock it and recheck the book.
     if (lock && p.kind === "payments" && q.count())
         find("mantle.account.payment.Payment", {paymentId: p.recordId}).forUpdate(true).one()
     const row = (lock && p.kind !== "payments" ? q.forUpdate(true) : q).one()

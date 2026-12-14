@@ -107,15 +107,14 @@ function documentRate(kind, id, organizationPartyId, exceptTxId = null, keep = t
     if (!record || !base || !currency || currency === base) return null
     const day = lib.lib.bookDay(record.accountingDate, invoice ? record.invoiceDate : record.effectiveDate, organizationPartyId)
     // The two ends of a payment can use different base currencies. For a transfer within one
-    // organization, select the outgoing or incoming leg explicitly.
+    // organization, select the outgoing or incoming side explicitly.
     const books = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js")
     if (!invoice && !legRole && exceptTxId) {
         const type = one(T, {acctgTransId: exceptTxId})?.acctgTransTypeEnumId
         if (type === "AttOutgoingPayment" || type === "AttIncomingPayment")
             legRole = type === "AttOutgoingPayment" ? "outgoing" : "incoming"
     }
-    const leg = !invoice && books.leg(id, organizationPartyId, legRole)
-    const stored = invoice ? record : books.requireSide(id, organizationPartyId, leg?.direction)
+    const stored = invoice ? record : books.movement(id, organizationPartyId, legRole) || books.requireSide(id, organizationPartyId)
     // A shared invoice may already have been posted in another base. The original transaction of
     // this book is its evidence at settlement even if the shared rate has since changed.
     if (invoice && record.exchangeRateToUomId !== base) {

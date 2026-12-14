@@ -367,7 +367,6 @@ const paymentFields = [
     "organizationPartyId",
     "direction",
     "legRole",
-    "paymentLegId",
     "legPaymentMethodId",
     "reconcileStatusId",
     "feeForPaymentId",
@@ -533,7 +532,7 @@ function paymentScope(p, write = false, lock = false) {
         record,
         original,
         financeDirection,
-        tradeExcluded: !record.paymentLegId || partyId === org || Boolean(one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})),
+        tradeExcluded: !record.legRole || partyId === org || Boolean(one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})),
         cashDirection:
             record.paymentTypeEnumId === "PtInternalTransfer" ? "transfer" : record.legRole,
         partyId

@@ -695,7 +695,7 @@ function paymentScope(p, write = true) {
     if (!payment) denied("PAYMENT_UNAVAILABLE", "Payment is unavailable")
     const org = p.organizationPartyId || workflow.paymentOrganization(payment)
     const movement = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js")
-        .requireLeg(payment.paymentId, org)
+        .requireMovement(payment.paymentId, org)
     const direction = movement.direction
     const scope = context(
         {

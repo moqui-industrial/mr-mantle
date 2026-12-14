@@ -6,7 +6,7 @@ const lib = policy.lib
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {find, one, rows, denied} = lib
 const TRANS = "mantle.account.method.PaymentMethodTrans"
-const PAYMENT = "mantle.account.payment.PaymentAndOrganization"
+const MOVEMENT = "mantle.account.payment.PaymentLegAndPayment"
 const DAY = 86400000
 const LOOK_BACK_DAYS = 30
 const LOOK_AHEAD_DAYS = 5
@@ -686,9 +686,9 @@ function candidates(line, method, options = {}) {
     const origin = ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js")
     const payrollHidden = origin.paymentCondition()
     const paymentQuery = () => {
-        let q = find(PAYMENT, {legPaymentMethodId: method.paymentMethodId, legRole: incoming ? "incoming" : "outgoing"})
+        let q = find(MOVEMENT, {legPaymentMethodId: method.paymentMethodId, legRole: incoming ? "incoming" : "outgoing"})
             .condition("organizationPartyId", method.ownerPartyId)
-            .condition("statusId", "in", ["PmntDelivered", "PmntConfirmed"])
+            .condition(ec.resource.script("component://mr-mantle/service/mantle/account/BankLegs.js").movedCondition())
             .condition("paymentDepositId", "is-null", null)
             .condition("legAmount", absolute)
             .condition(notReconciled)
@@ -705,31 +705,31 @@ function candidates(line, method, options = {}) {
             found.push({payment, reason: "reference"})
     }
     for (const payment of paymentQuery()
-        .condition("effectiveDate", "greater-equals", from)
-        .condition("effectiveDate", "less-equals", thru)
-        .orderBy("effectiveDate")
+        .condition("movementDate", "greater-equals", from)
+        .condition("movementDate", "less-equals", thru)
+        .orderBy("movementDate")
         .limit(20)
         .list())
-        if (!found.some(row => row.payment.paymentId === payment.paymentId)) found.push({payment, reason: "amount"})
+        if (!found.some(row => row.payment.paymentLegId === payment.paymentLegId)) found.push({payment, reason: "amount"})
     const names = lib.partyNames(found.map(row => (incoming ? row.payment.fromPartyId : row.payment.toPartyId)))
     const out = found.map(({payment, reason}) => {
         const partyId = incoming ? payment.fromPartyId : payment.toPartyId
         return {
-            value: "payment:" + payment.paymentId,
+            value: "payment:" + payment.paymentId + (payment.paymentGatewayResponseId ? ":" + payment.paymentLegId : ""),
             paymentLegId: payment.paymentLegId,
             kind: "payment",
             id: payment.paymentId,
             partyId,
             partyName: partyLabel(names, partyId),
             amount: decimalText(payment.legAmount),
-            dateText: day(payment.effectiveDate),
+            dateText: day(payment.movementDate),
             reference: payment.paymentRefNum || "",
             reason,
             label:
                 "Payment " +
                 payment.paymentId +
                 " · " +
-                [partyLabel(names, partyId), day(payment.effectiveDate), payment.paymentRefNum].filter(Boolean).join(" · ")
+                [partyLabel(names, partyId), day(payment.movementDate), payment.paymentRefNum].filter(Boolean).join(" · ")
         }
     })
     if (options.partyId) return out
@@ -805,11 +805,11 @@ function candidates(line, method, options = {}) {
     }
     return out
 }
-// A candidate value (payment:ID, deposit:ID or entry:TRANS:SEQ) as the parameters of reconcile#PaymentMethodTrans.
+// A candidate value (payment:ID, payment:ID:LEG for one capture, deposit:ID or entry:TRANS:SEQ) as the parameters of reconcile#PaymentMethodTrans.
 function candidateParameters(p) {
     const value = String(p.candidate || "")
     const [kind, id, seq] = value.split(":")
-    if (kind === "payment" && id) return {paymentId: id}
+    if (kind === "payment" && id) return {paymentId: id, paymentLegId: seq || null}
     if (kind === "deposit" && id) return {paymentDepositId: id}
     if (kind === "entry" && id && seq) return {acctgTransId: id, acctgTransEntrySeqId: seq}
     denied("CANDIDATE_REQUIRED", "Choose the payment, deposit or ledger entry the line reconciles with")

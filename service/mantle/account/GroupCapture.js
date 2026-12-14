@@ -7,11 +7,12 @@ const RESP = "mantle.account.method.PaymentGatewayResponse"
 const SVC = "mantle.account.PaymentServices."
 const zero = toDecimal(0)
 const unavailable = () => denied("GROUP_CAPTURE_INVALID", "Check the shared payment, seller and invoice allocation")
+const books = () => ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js")
 const responses = (paymentId, kinds) => Array.from(find(RESP, {paymentId}).condition("paymentOperationEnumId", "in", kinds)
     .useCache(false).orderBy("-transactionDate,-paymentGatewayResponseId").list())
 function captured(paymentId) {
     const payment = one(PAYMENT, {paymentId})
-    const receipts = responses(paymentId, ["PgoCapture", "PgoAuthAndCapture"]).filter(r => r.resultSuccess === "Y")
+    const receipts = books().captureRows(paymentId)
     if (!receipts.length && ["PmntDelivered", "PmntConfirmed"].includes(payment?.statusId))
         return toDecimal(payment.amount)
     return receipts.reduce((sum, r) => sum.add(r.amount), zero)
@@ -78,10 +79,7 @@ function captureGroup({orderId, orderPartSeqId, paymentId, invoiceId, amount}) {
     const needed = wanted.subtract(free)
     if (needed.compare(remaining) > 0 || responses(paymentId, ["PgoCapture"])
         .some(r => r.captureInvoiceId === invoiceId && r.resultSuccess === "Y")) return hold()
-    // The shared payment has one bank leg for all its captures; once an earlier capture's movement is reconciled,
-    // deposited or filed, a further capture could not be posted. Hold before the gateway charges the customer.
-    if (gross.compare(0) > 0 && !ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js")
-        .capturable(paymentId)) return hold()
+    if (books().collectedElsewhere(paymentId)) return hold()
     // nor would a capture post on a closed or locked day: it posts at its own time
     const closed = ec.resource.script("component://mr-mantle/service/mantle/ledger/PostingGuard.js")
         .cashFindings(paymentId, {at: ec.user.nowTimestamp, invoiceId})

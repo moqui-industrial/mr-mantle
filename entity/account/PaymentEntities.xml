@@ -34,6 +34,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPartyId" type="id" is-pk="true"/>
         <field name="direction" type="text-short" is-pk="true"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
+        <field name="legRole" type="text-short"><description>The way this book's money moves, incoming or outgoing. Empty for a
+            seller that has no money of its own in a shared payment.</description></field>
+        <field name="legPaymentMethodId" type="id"><description>The organization's own method the money moves on</description></field>
         <field name="overrideGlAccountId" type="id"><description>Overrides the GlAccount for the PaymentMethod entry,
             ie for the cash account the payment goes into.</description></field>
         <field name="acctgTransResultEnumId" type="id"/>
@@ -41,6 +44,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="Payment" related="moqui.basic.StatusItem" short-alias="status"/>
+        <relationship type="one" title="Leg" related="mantle.account.method.PaymentMethod" short-alias="legMethod">
+            <key-map field-name="legPaymentMethodId" related="paymentMethodId"/></relationship>
         <relationship type="one" title="Override" related="mantle.ledger.account.GlAccount" short-alias="overrideGlAccount">
             <key-map field-name="overrideGlAccountId"/></relationship>
         <relationship type="one" title="AcctgTransResult" related="moqui.basic.Enumeration" short-alias="acctgTransResultEnum">
@@ -52,12 +57,16 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="PaymentLeg" package="mantle.account.payment" cache="never">
         <description>An incoming or outgoing movement on a book. Reconciliation, posting, deposit and bank file
-            belong to one movement, including transfers between accounts of one organization.</description>
+            belong to one movement, including transfers between accounts of one organization. A payment has one for each
+            side, made with it; a shared payment its gateway captures has one for each capture, made where it is
+            posted.</description>
         <field name="paymentLegId" type="id" is-pk="true"/>
         <field name="paymentId" type="id" not-null="true"/>
         <field name="organizationPartyId" type="id" not-null="true"/>
         <field name="direction" type="text-short" not-null="true"/>
         <field name="legRole" type="text-short" not-null="true"/>
+        <field name="paymentGatewayResponseId" type="id"><description>The capture of a shared payment this movement is.
+            Empty where the payment moves once.</description></field>
         <field name="paymentMethodId" type="id" enable-audit-log="update"/>
         <field name="amount" type="currency-amount" enable-audit-log="update"/>
         <field name="amountUomId" type="id"/>
@@ -67,6 +76,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.account.payment.PaymentOrganization" short-alias="book"/>
         <relationship type="one" related="mantle.account.payment.Payment" short-alias="payment"/>
         <relationship type="one" related="mantle.account.method.PaymentMethod" short-alias="method"/>
+        <relationship type="one" related="mantle.account.method.PaymentGatewayResponse" short-alias="capture"/>
         <relationship type="one" title="Amount" related="moqui.basic.Uom" short-alias="amountUom">
             <key-map field-name="amountUomId" related="uomId"/></relationship>
         <relationship type="one" related="mantle.ledger.transaction.AcctgTrans" short-alias="transaction"/>
@@ -75,6 +85,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.account.method.PaymentMethodFile" short-alias="paymentMethodFile"/>
         <index name="PMT_LEG_ROLE" unique="true">
             <index-field name="paymentId"/><index-field name="organizationPartyId"/><index-field name="legRole"/>
+            <index-field name="paymentGatewayResponseId"/>
         </index>
         <index name="PMT_LEG_ACCOUNT_STATUS">
             <index-field name="paymentMethodId"/><index-field name="reconcileStatusId"/>

@@ -34,13 +34,7 @@ function resolve(payment, id) {
         return {amount: payment.amount}
     }
     const paymentId = payment.paymentId
-    const receipts = Array.from(
-        find("mantle.account.method.PaymentGatewayResponse", {paymentId, resultSuccess: "Y"})
-            .condition("paymentOperationEnumId", "in", ["PgoCapture", "PgoAuthAndCapture"])
-            .useCache(false)
-            .orderBy("transactionDate,paymentGatewayResponseId")
-            .list()
-    )
+    const receipts = books.captureRows(paymentId)
     if (!id && !receipts.length) {
         if (!["PmntDelivered", "PmntConfirmed"].includes(payment.statusId)) return {skip: true}
         if (
@@ -65,7 +59,7 @@ function resolve(payment, id) {
         mismatch()
     const gross = captured(payment)
     if (["PmntDelivered", "PmntConfirmed"].includes(payment.statusId) && !gross.eq(payment.amount)) mismatch()
-    books.setCapturedAmount(paymentId, gross)
+    books.received(paymentId)
     return {amount: r.amount, transactionDate: r.transactionDate || ec.user.nowTimestamp}
 }
 function plan(app) {
@@ -90,7 +84,7 @@ function plan(app) {
         }
     ]
     if (owner !== seller) sides.push({org: seller, other: owner, first: "GatDueFromOrg", second: "invoice"})
-    if (books.leg(app.paymentId, customer, "outgoing"))
+    if (books.movement(app.paymentId, customer, "outgoing"))
         sides.push({org: customer, other: seller, first: "cash", second: "invoice", payable: true})
     for (const side of sides) side.kind = side.payable ? "AttOutgoingPaymentAp" : "AttIncomingPaymentAp"
     return {sides, payment, invoice}
@@ -118,9 +112,11 @@ function account(role, side, payment, invoice, asOfDate) {
     const organizationPartyId = side.org,
         isPayable = side.payable ? "Y" : "N"
     if (role === "cash") {
-        const leg = books.requireLeg(payment.paymentId, side.org, side.payable ? "outgoing" : "incoming")
-        const book = books.requireSide(payment.paymentId, side.org, leg.direction)
-        if (!leg.acctgTransId || !active({acctgTransId: leg.acctgTransId}).condition("isPosted", "Y").list().length) mismatch()
+        const book = books.requireMovement(payment.paymentId, side.org, side.payable ? "outgoing" : "incoming")
+        const posted = books
+            .legs(payment.paymentId)
+            .filter(leg => leg.organizationPartyId === side.org && leg.direction === book.direction && leg.acctgTransId)
+        if (!posted.some(leg => active({acctgTransId: leg.acctgTransId}).condition("isPosted", "Y").list().length)) mismatch()
         return call(auto + "get#PaymentTypeGlAccount", {
             organizationPartyId,
             isPayable,

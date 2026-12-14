@@ -61,22 +61,23 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <!-- find matching Payment, ignore certain transType values for payments -->
                 <if condition="!bankAccountTrans.paymentId &amp;&amp; !ignoreTypeSet.includes(bankAccountTrans.transType)">
-                    <!-- only look for Payments not yet reconciled -->
+                    <!-- only look for movements not yet reconciled -->
                     <set field="findPmt" from="{reconcileStatusId:'PmtrNot', organizationPartyId:paymentMethod.ownerPartyId,
                         legPaymentMethodId:paymentMethodId, legRole:transAmount.compare(0) &lt; 0 ? 'outgoing' : 'incoming'}"/>
-                    <set field="deliveredStatusIds" from="['PmntDelivered', 'PmntConfirmed']"/>
+                    <set field="movedCondition" from="ec.resource.script('component://mr-mantle/service/mantle/account/BankLegs.js').movedCondition()"/>
 
                     <!-- if we have checkNumber or refNumber match against Payment.paymentRefNum -->
                     <if condition="bankAccountTrans.checkNumber || bankAccountTrans.refNumber">
                         <!-- TODO: what if we match on this and amounts differ... handle differently? -->
-                        <entity-find entity-name="mantle.account.payment.PaymentAndOrganization" list="paymentList">
+                        <entity-find entity-name="mantle.account.payment.PaymentLegAndPayment" list="paymentList">
                             <econdition-object field="findPmt"/>
-                            <econdition field-name="statusId" operator="in" from="deliveredStatusIds"/>
+                            <econdition-object field="movedCondition"/>
                             <econdition field-name="paymentDepositId" from="null"/>
                             <econdition field-name="paymentRefNum" from="bankAccountTrans.checkNumber || bankAccountTrans.refNumber"/>
                             <econditions combine="or">
-                                <econdition field-name="amount" from="absTransAmount"/>
+                                <econdition field-name="legAmount" from="absTransAmount"/>
                                 <econditions>
+                                    <econdition field-name="paymentGatewayResponseId" from="null"/>
                                     <econdition field-name="originalCurrencyAmount" from="absTransAmount"/>
                                     <econdition field-name="originalCurrencyUomId" from="paymentMethod.currencyUomId"/>
                                 </econditions>
@@ -85,29 +86,30 @@ along with this software (see the LICENSE.md file). If not, see
                         <set field="payment" from="paymentList?.length == 1 ? paymentList[0] : null"/>
                     </if>
 
-                    <!-- otherwise match against transAmount, postedDate (within X number of days after Payment.effectiveDate?) -->
+                    <!-- otherwise match against transAmount, postedDate (within X number of days after the movement?) -->
                     <if condition="!payment">
-                        <entity-find entity-name="mantle.account.payment.PaymentAndOrganization" list="paymentList">
+                        <entity-find entity-name="mantle.account.payment.PaymentLegAndPayment" list="paymentList">
                             <econdition-object field="findPmt"/>
-                            <econdition field-name="statusId" operator="in" from="deliveredStatusIds"/>
+                            <econdition-object field="movedCondition"/>
                             <econdition field-name="paymentDepositId" from="null"/>
-                            <econdition field-name="amount" from="absTransAmount"/>
-                            <econdition field-name="amountUomId" from="paymentMethod.currencyUomId" ignore-if-empty="true"/>
-                            <econdition field-name="effectiveDate" operator="less-equals" from="bankAccountTrans.postedDate"/>
-                            <econdition field-name="effectiveDate" operator="greater-equals" from="lookBackTs"/>
+                            <econdition field-name="legAmount" from="absTransAmount"/>
+                            <econdition field-name="legAmountUomId" from="paymentMethod.currencyUomId" ignore-if-empty="true"/>
+                            <econdition field-name="movementDate" operator="less-equals" from="bankAccountTrans.postedDate"/>
+                            <econdition field-name="movementDate" operator="greater-equals" from="lookBackTs"/>
                         </entity-find>
                         <set field="payment" from="paymentList?.length == 1 ? paymentList[0] : null"/>
                     </if>
                     <!-- nothing found? match against originalCurrencyAmount, originalCurrencyUomId -->
                     <if condition="!payment &amp;&amp; paymentMethod.currencyUomId">
-                        <entity-find entity-name="mantle.account.payment.PaymentAndOrganization" list="paymentList">
+                        <entity-find entity-name="mantle.account.payment.PaymentLegAndPayment" list="paymentList">
                             <econdition-object field="findPmt"/>
-                            <econdition field-name="statusId" operator="in" from="deliveredStatusIds"/>
+                            <econdition-object field="movedCondition"/>
                             <econdition field-name="paymentDepositId" from="null"/>
+                            <econdition field-name="paymentGatewayResponseId" from="null"/>
                             <econdition field-name="originalCurrencyAmount" from="absTransAmount"/>
                             <econdition field-name="originalCurrencyUomId" from="paymentMethod.currencyUomId"/>
-                            <econdition field-name="effectiveDate" operator="less-equals" from="bankAccountTrans.postedDate"/>
-                            <econdition field-name="effectiveDate" operator="greater-equals" from="lookBackTs"/>
+                            <econdition field-name="movementDate" operator="less-equals" from="bankAccountTrans.postedDate"/>
+                            <econdition field-name="movementDate" operator="greater-equals" from="lookBackTs"/>
                         </entity-find>
                         <set field="payment" from="paymentList?.length == 1 ? paymentList[0] : null"/>
                     </if>
@@ -368,8 +370,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="reconcile" noun="PaymentMethodTrans">
         <description>Record reconciliation for a PaymentMethodTrans record against Payment and/or AcctgTransEntry. Called
             by match#PaymentMethodTransUnmatched or can be called directly for manual match. As the candidate rules
-            (SEC-BOS-121): a payment of the bank account's owner (its payer or payee), delivered or confirmed, of the line's
-            amount (or original currency amount); a ledger transaction of the owner organization, posted, and an entry of
+            (SEC-BOS-121): a payment of the bank account's owner (its payer or payee), delivered, confirmed or one
+            capture of it, of the line's amount (or original currency amount); a ledger transaction of the owner organization, posted, and an entry of
             the bank's account, of the line's amount when no payment is named (PAYMENT_MISMATCH, ENTRY_MISMATCH).</description>
         <in-parameters>
             <parameter name="paymentMethodId" required="true"/>
@@ -807,8 +809,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="find" noun="BankLineCandidates" allow-remote="false">
         <description>The payments, deposits and ledger entries a bank line could be reconciled with: the same bank account,
             direction and amount, not reconciled, dated up to 30 days before and 5 days after the line, and a payment whose
-            reference is the line's first. Each has a value (payment:ID, deposit:ID or entry:TRANS:SEQ) and a label. Needs
-            the read of check#BankAccess.</description>
+            reference is the line's first. Each has a value (payment:ID, payment:ID:LEG for one capture of a shared payment, deposit:ID
+            or entry:TRANS:SEQ) and a label. Needs the read of check#BankAccess.</description>
         <in-parameters>
             <parameter name="paymentMethodId" required="true"/>
             <parameter name="fitId" required="true"/>
@@ -823,8 +825,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="reconcile" noun="BankLine" allow-remote="false">
-        <description>Reconcile a bank line with a candidate of find#BankLineCandidates (payment:ID, deposit:ID or
-            entry:TRANS:SEQ), through reconcile#PaymentMethodTrans. Under the line's lock, refuses a line that is not open
+        <description>Reconcile a bank line with a candidate of find#BankLineCandidates, by its value, through reconcile#PaymentMethodTrans. Under the line's lock, refuses a line that is not open
             (BANK_LINE_NOT_OPEN, BANK_LINE_FINISHED) and a record that is not one of its candidates now (CANDIDATE_INVALID).
             Needs BANK_RECONCILE for the bank account.</description>
         <in-parameters>

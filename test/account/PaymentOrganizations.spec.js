@@ -47,19 +47,20 @@ feature("a transfer between accounts of the same owner has two independently rev
         books.setLeg({paymentId, organizationPartyId: buyer, legRole: "incoming", reconcileStatusId: "PmtrNot"})
         const rows = Array.from(
             ec.entity
-                .find(P + "AndOrganization")
+                .find(P + "LegAndPayment")
                 .condition("paymentId", paymentId)
                 .list()
         )
         return {
             rows,
+            books: ec.entity.find(P + "AndOrganization").condition("paymentId", paymentId).count(),
             forged,
             outgoing: rows.find(r => r.legRole === "outgoing"),
             incoming: rows.find(r => r.legRole === "incoming")
         }
     },
     then(r) {
-        r.rows.length == 2 && r.incoming.paymentLegId != r.outgoing.paymentLegId
+        r.books == 2 && r.rows.length == 2 && r.incoming.paymentLegId != r.outgoing.paymentLegId
         r.outgoing.reconcileStatusId == "PmtrRec" && r.incoming.reconcileStatusId == "PmtrNot"
         r.outgoing.direction == "payable" && r.incoming.direction == "receivable"
         r.forged.includes("PAYMENT_WORKFLOW_REQUIRED")

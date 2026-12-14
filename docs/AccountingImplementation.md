@@ -136,7 +136,16 @@ gateway as those services do and the actions the user may review. `preview#Payme
 delivered and applied to its original (`apply#RefundPayment`); a declined one is `PmntDeclined`; a pending one stays
 promised until `lookup#PaymentGatewayDetails` (over `get#SinglePaymentGatewayDetails`) finds the gateway's answer.
 `find#PaymentGatewayTransactions` and `find#PaymentGatewayProviders` search the responses. Real gateways (Braintree,
-PayTrace, Authorize.Net) implement the same interfaces. There is no partial capture.
+PayTrace, Authorize.Net) implement the same interfaces. Only a payment shared by a group of orders is captured in parts.
+
+**Movements.** `PaymentOrganization` says which way a book's money moves and on which method (`legRole`,
+`legPaymentMethodId`; empty for a seller that has no money of its own in a shared payment). `PaymentLeg` is one movement
+of it, with its posting, bank match, deposit and bank file. A payment has one leg a side, made with it. A shared payment
+its gateway captures (`GroupCapture.js`) has one for each successful capture, made where the capture is posted, with
+the capture's `paymentGatewayResponseId` and amount; before the first it has none. The `Payment` views have a row for
+each book and no leg fields, so a payment captured twice is listed and summed once. `PaymentLegAndPayment` has a row for
+each movement: bank matching, deposit slips and the period close read it, by the movement's own day and amount, and a
+capture counts while the rest of its payment is not captured.
 
 **Refunds.** `create#RefundPayment` takes an `accountingDate` and refuses more than the original less its other
 refunds, pending ones included. `get#PaymentRefundSummary` gives what is left to refund, and `get#PaymentRefundPlan`,

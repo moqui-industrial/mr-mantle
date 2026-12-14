@@ -1,9 +1,11 @@
-// Internal payment writes. Callers authorize the selected book first. A payment's commercial amount
-// and status belong to the movement, the method actually used by a book and its bank match to one leg.
+// Internal payment writes. Callers authorize the selected book first. The commercial amount and status belong to the
+// payment, the way its money moves to a book, and the bank match and posting of each movement to its own leg: one for a
+// payment that moves once, one for each capture of a shared payment.
 const {find, one, denied, pick, map} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const HEADER = "mantle.account.payment.Payment",
     BOOK = HEADER + "Organization",
-    LEG = HEADER + "Leg"
+    LEG = HEADER + "Leg",
+    RESPONSE = "mantle.account.method.PaymentGatewayResponse"
 const ACCESS = "PaymentBookWrite"
 const fields = [
     "acctgTransResultEnumId",
@@ -45,7 +47,19 @@ function leg(paymentId, organizationPartyId, legRole) {
         )
     )
 }
+// The book whose money moves this way, with its method, whether or not it has moved yet
+function movement(paymentId, organizationPartyId, legRole) {
+    return unique(
+        forPayment(paymentId).filter(
+            row =>
+                row.legRole &&
+                (!organizationPartyId || row.organizationPartyId === organizationPartyId) &&
+                (!legRole || row.legRole === legRole)
+        )
+    )
+}
 const requireSide = (...args) => side(...args) || unavailable()
+const requireMovement = (...args) => movement(...args) || unavailable()
 const requireLeg = (...args) => leg(...args) || unavailable()
 const reconciled = row => !!row.reconcileStatusId && row.reconcileStatusId !== "PmtrNot"
 const hasMatch = paymentId => legs(paymentId).some(reconciled)
@@ -111,6 +125,7 @@ const tradeKeys = ["fromPartyId", "toPartyId", "overrideOrgPartyId", "refundForP
 const moneyKeys = ["paymentMethodId", "toPaymentMethodId", "amountUomId"]
 const changed = (p, old, keys) => keys.some(k => (p[k] || null) !== (old[k] || null))
 const amountChanged = (p, old) => toDecimal(p.amount ?? 0).compare(old.amount ?? 0) !== 0
+const live = p => ["PmntDelivered", "PmntConfirmed"].includes(p.statusId)
 const protectedLeg = row => reconciled(row) || row.acctgTransId || row.paymentMethodFileId || row.paymentDepositId
 // The authorized movement can have an opposing bank leg outside the writer's active organization.
 // Limit the unfiltered operation to synchronizing that same header. Never return private records.
@@ -138,13 +153,54 @@ function syncBooks(p, old) {
     const existing = forPayment(p.paymentId)
     if (!identity && !money && (!p.overrideOrgPartyId || existing.length)) {
         for (const row of existing) if (row.statusId !== p.statusId) write(row, {statusId: p.statusId})
+        if (p.isGroupPayment === "Y") syncLegs(p, expected(p))
         return
     }
     const planned = expected(p)
+    if (identity && legs(p.paymentId).some(protectedLeg)) fixed()
+    for (const row of existing) {
+        if (row.legRole && !planned.some(e => sameBook(e, row)) && fields.some(k => row[k])) fixed()
+    }
+    const bookOf = entry => ({statusId: p.statusId, legRole: entry.legRole, legPaymentMethodId: entry.paymentMethodId})
+    for (const entry of planned) {
+        const book = existing.find(e => sameBook(e, entry))
+        if (!book) add(BOOK, {...keyOf(entry), ...bookOf(entry)})
+        else if (changed(bookOf(entry), book, ["statusId", "legRole", "legPaymentMethodId"])) write(book, bookOf(entry))
+    }
+    syncLegs(p, planned)
+    for (const row of existing) if (row.legRole && !planned.some(e => sameBook(e, row))) authorized(row, () => row.delete())
+}
+const captureRows = paymentId =>
+    Array.from(
+        find(RESPONSE, {paymentId, resultSuccess: "Y"})
+            .condition("paymentOperationEnumId", "in", ["PgoCapture", "PgoAuthAndCapture"])
+            .useCache(false)
+            .orderBy("transactionDate,paymentGatewayResponseId")
+            .list()
+    )
+// The movements a payment has now. Its books move once, or once for each capture of a shared payment, whose own amount no
+// later change of the payment rewrites. A shared payment its gateway has not captured has none yet.
+function movements(p, planned, current) {
+    const captures = p.isGroupPayment === "Y" ? captureRows(p.paymentId) : []
+    if (captures.length) {
+        const gross = captures.reduce((sum, row) => sum.add(row.amount ?? 0), toDecimal(0))
+        if (gross.compare(p.amount ?? 0) > 0) unavailable()
+        return captures.flatMap(({paymentGatewayResponseId, amount, amountUomId}) =>
+            planned.map(entry => ({...entry, paymentGatewayResponseId, amount, amountUomId}))
+        )
+    }
+    if (p.isGroupPayment === "Y" && p.paymentGatewayConfigId && !live(p) && !current.length) return []
+    return planned.map(entry => ({...entry, paymentGatewayResponseId: null}))
+}
+function syncLegs(p, planned) {
     const current = legs(p.paymentId)
-    if (identity && current.some(protectedLeg)) fixed()
+    const wanted = movements(p, planned, current)
+    const same = (a, b) =>
+        sameBook(a, b) &&
+        a.legRole === b.legRole &&
+        (a.paymentGatewayResponseId || null) === (b.paymentGatewayResponseId || null)
     for (const row of current) {
-        const moved = planned.find(e => sameBook(e, row) && e.legRole === row.legRole)
+        const moved = wanted.find(e => same(e, row))
         if (!moved) {
             if (protectedLeg(row)) fixed()
             authorized(row, () => row.delete())
@@ -153,20 +209,21 @@ function syncBooks(p, old) {
             write(row, pick(moved, ["paymentMethodId", "amountUomId", "amount"]))
         }
     }
-    for (const row of existing) {
-        if (planned.some(e => sameBook(e, row))) {
-            if (row.statusId !== p.statusId) write(row, {statusId: p.statusId})
-        } else if (current.some(e => sameBook(e, row))) {
-            if (fields.some(k => row[k])) fixed()
-            authorized(row, () => row.delete())
-        }
-    }
-    for (const entry of planned) {
-        if (!existing.some(e => sameBook(e, entry))) add(BOOK, {...keyOf(entry), statusId: p.statusId})
-        if (!current.some(e => sameBook(e, entry) && e.legRole === entry.legRole))
+    for (const entry of wanted)
+        if (!current.some(e => same(e, entry)))
             add(LEG, {paymentLegId: ec.entity.sequencedIdPrimary(LEG, 0, 50), ...entry, reconcileStatusId: "PmtrNot"})
-    }
 }
+// A successful capture moves money on each book of the payment. Called where it is posted.
+function received(paymentId) {
+    maintain(() => {
+        const payment = lock(paymentId)
+        if (payment.isGroupPayment !== "Y") unavailable()
+        syncLegs(payment, expected(payment))
+    })
+}
+// Whether a shared payment is being collected outside its gateway, by a bank file, a deposit or a posted receipt, so a
+// capture would take the money twice.
+const collectedElsewhere = paymentId => legs(paymentId).some(row => !row.paymentGatewayResponseId && protectedLeg(row))
 function lock(paymentId) {
     if (!paymentId) unavailable()
     return find(HEADER, {paymentId}).useCache(false).forUpdate(true).one() || unavailable()
@@ -186,22 +243,6 @@ function addSeller(paymentId, organizationPartyId) {
         if (payment.isGroupPayment !== "Y") unavailable()
         if (!side(paymentId, organizationPartyId, "receivable"))
             add(BOOK, {paymentId, organizationPartyId, direction:"receivable", statusId:payment.statusId})
-    })
-}
-// Whether a shared payment's legs can still take a further capture's amount: setCapturedAmount rewrites the one leg,
-// which a reconciled, deposited or filed movement refuses. Checked before the gateway is asked for the money.
-function capturable(paymentId) {
-    return !legs(paymentId).some(leg => reconciled(leg) || leg.paymentDepositId || leg.paymentMethodFileId)
-}
-function setCapturedAmount(paymentId, amount) {
-    maintain(() => {
-        const payment = lock(paymentId)
-        if (payment.isGroupPayment !== "Y" || amount.compare(0) <= 0 || amount.compare(payment.amount) > 0) unavailable()
-        for (const leg of legs(paymentId)) {
-            if (!amountChanged({amount},leg)) continue
-            if (reconciled(leg) || leg.paymentDepositId || leg.paymentMethodFileId) fixed()
-            write(leg, {amount})
-        }
     })
 }
 function set(p) {
@@ -235,25 +276,22 @@ function setLeg(p) {
         return write(row, pick(p, legFields))
     })
 }
+// One book of a payment. What only a movement has (its posting, deposit, bank file) is given where the book has one
+// movement; with several, reconcileStatusId says whether all, some or none of them are reconciled.
 function project(payment, book) {
     if (!payment || !book || payment.paymentId !== book.paymentId) unavailable()
-    const row = unique(legs(payment.paymentId).filter(r => sameBook(r, book)))
+    const rows = legs(payment.paymentId).filter(r => sameBook(r, book))
+    const row = unique(rows)
+    const state = rows.every(r => r.reconcileStatusId === "PmtrRec") ? "PmtrRec" : rows.some(reconciled) ? "PmtrPartly" : "PmtrNot"
     return {
         ...map(payment),
         ...keyOf(book),
         ...pick(book, fields),
+        legRole: book.legRole || null,
+        legPaymentMethodId: book.legPaymentMethodId || null,
         organizationLastUpdatedStamp: book.lastUpdatedStamp,
-        ...(row
-            ? {
-                  ...pick(row, legFields),
-                  paymentLegId: row.paymentLegId,
-                  legRole: row.legRole,
-                  legAmount: row.amount,
-                  legAmountUomId: row.amountUomId,
-                  legPaymentMethodId: row.paymentMethodId,
-                  legLastUpdatedStamp: row.lastUpdatedStamp
-              }
-            : {})
+        ...(rows.length ? {reconcileStatusId: state} : {}),
+        ...(row ? {...pick(row, legFields), paymentLegId: row.paymentLegId} : {})
     }
 }
 function overrides(paymentId, organizationPartyId, direction, overrideGlAccountId, overrideTypeGlAccountId) {
@@ -281,7 +319,8 @@ function removeBooks(p) {
 }
 function pendingFile(payments, organizationPartyId, paymentMethodId) {
     if (!payments.length) return []
-    const pending = find(LEG, {organizationPartyId, paymentMethodId, paymentMethodFileId: null})
+    // a capture's money has come through the gateway already
+    const pending = find(LEG, {organizationPartyId, paymentMethodId, paymentMethodFileId: null, paymentGatewayResponseId: null})
         .condition(
             "paymentId",
             "in",
@@ -294,7 +333,12 @@ function pendingFile(payments, organizationPartyId, paymentMethodId) {
 function assignFile(paymentId, organizationPartyId, paymentMethodId, paymentMethodFileId) {
     const header = lock(paymentId)
     const row = unique(
-        legs(paymentId).filter(r => r.organizationPartyId === organizationPartyId && r.paymentMethodId === paymentMethodId)
+        legs(paymentId).filter(
+            r =>
+                r.organizationPartyId === organizationPartyId &&
+                r.paymentMethodId === paymentMethodId &&
+                !r.paymentGatewayResponseId
+        )
     )
     if (!row || (row.paymentMethodFileId && row.paymentMethodFileId !== paymentMethodFileId)) unavailable()
     setLeg({paymentLegId: row.paymentLegId, paymentMethodFileId})
@@ -314,8 +358,9 @@ function cancelFile(paymentLegId, paymentMethodFileId, outgoingStatusId, incomin
 }
 ;({
     addSeller,
-    capturable,
-    setCapturedAmount,
+    captureRows,
+    received,
+    collectedElsewhere,
     pendingFile,
     assignFile,
     cancelFile,
@@ -323,6 +368,8 @@ function cancelFile(paymentLegId, paymentMethodFileId, outgoingStatusId, incomin
     legs,
     side,
     requireSide,
+    movement,
+    requireMovement,
     leg,
     requireLeg,
     project,
