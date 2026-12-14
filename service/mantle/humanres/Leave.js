@@ -39,7 +39,7 @@
 // a legacy EmploymentLeave reason never; an allocation's reason by HR (P12, F202).
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+const {find, one, oneWith, rows, denied, call, dateText} = lib
 
 const POLICY = "mantle.humanres.leave.LeavePolicy"
 const RULE = "mantle.humanres.leave.LeaveAccrualRule"
@@ -187,7 +187,7 @@ function checkRevision(leavePolicyId, expected) {
 }
 // An employment relationship (PrtEmployee), or null.
 const employmentRow = partyRelationshipId =>
-    partyRelationshipId ? one(RELATIONSHIP, {partyRelationshipId, relationshipTypeEnumId: "PrtEmployee"}) : null
+    partyRelationshipId ? oneWith(RELATIONSHIP, {partyRelationshipId}, {relationshipTypeEnumId: "PrtEmployee"}) : null
 // How the scope admits an employment's balances: self (the person's own), team (a live report at the line's employer), hr (an HR
 // reader of the employer); RECORD_UNAVAILABLE when none of kinds admits it.
 function employmentAccess(userScope, partyRelationshipId, kinds) {

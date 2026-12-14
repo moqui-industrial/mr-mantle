@@ -11,7 +11,7 @@
       <script><![CDATA[
             const old=ec.artifactExecution.disableAuthz()
             try{
-                const row=ec.entity.find('mantle.forum.ForumAttachment').condition({attachmentId,communicationEventId:null}).forUpdate(true).one()
+                const row=ec.entity.find('mantle.forum.ForumAttachment').condition('attachmentId',attachmentId).condition('communicationEventId',null).forUpdate(true).one()
                 removed=false
                 if(row && row.expiresAt && ec.user.timestampMillis(row.expiresAt)<=ec.user.timestampMillis(ec.user.nowTimestamp)){
                     ec.resource.getLocationReference(row.location).delete();row.delete();removed=true

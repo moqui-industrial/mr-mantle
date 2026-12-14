@@ -11,7 +11,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const policyModule = ec.resource.script("component://mr-mantle/service/mantle/order/PurchasePolicy.js")
 const orders = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrders.js")
-const {find, one, rows, call, denied, access, ms} = lib
+const {find, one, oneWith, rows, call, denied, access, ms} = lib
 
 const POLICY = "mantle.order.purchase.PurchaseApprovalPolicy",
     DECISION = "mantle.order.purchase.PurchaseApprovalDecision",
@@ -525,7 +525,7 @@ function wholeOf(value, label, minimum) {
     return number
 }
 function validate(values) {
-    if (!one("moqui.basic.Enumeration", {enumId: values.sourceTypeEnumId || "_NA_", enumTypeId: "PurchaseApprovalSource"}))
+    if (!oneWith("moqui.basic.Enumeration", {enumId: values.sourceTypeEnumId || "_NA_"}, {enumTypeId: "PurchaseApprovalSource"}))
         denied("POLICY_INVALID", "Choose what the policy approves")
     values.fromAmount = amountOf(values.fromAmount, "from amount")
     values.thruAmount = amountOf(values.thruAmount, "through amount")

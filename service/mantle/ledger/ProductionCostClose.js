@@ -17,6 +17,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
 const entityLib = lib.lib
 const {find, one, rows, call, denied, hash} = lib
+const {oneWith} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const has = permission => entityLib.access.has(permission)
 
 const WORK = "mantle.work.effort.WorkEffort",
@@ -202,9 +203,9 @@ function storePolicy(p) {
         data[flag] = data[flag] === true || data[flag] === "true" || data[flag] === "Y" ? "Y" : "N"
     data.overheadBasisEnumId = data.overheadBasisEnumId || defaultPolicy.overheadBasisEnumId
     data.coproductMethodEnumId = data.coproductMethodEnumId || defaultPolicy.coproductMethodEnumId
-    if (!one("moqui.basic.Enumeration", {enumId: data.overheadBasisEnumId, enumTypeId: "ProductionOverheadBasis"}))
+    if (!oneWith("moqui.basic.Enumeration", {enumId: data.overheadBasisEnumId}, {enumTypeId: "ProductionOverheadBasis"}))
         denied("POLICY_INVALID", "Choose an overhead basis")
-    if (!one("moqui.basic.Enumeration", {enumId: data.coproductMethodEnumId, enumTypeId: "ProductionCoproductMethod"}))
+    if (!oneWith("moqui.basic.Enumeration", {enumId: data.coproductMethodEnumId}, {enumTypeId: "ProductionCoproductMethod"}))
         denied("POLICY_INVALID", "Choose a co-product method")
     if (
         data.overheadBasisEnumId === "PobLaborPercent" &&

@@ -28,7 +28,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const suppressions = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSuppressions.js")
 const segments = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingSegments.js")
-const {find, one, denied} = lib
+const {find, one, oneWith, denied} = lib
 const {rowsIn} = segments
 
 const LIST = "mantle.marketing.contact.ContactList"
@@ -382,7 +382,7 @@ function previewAudience(p) {
             "The topic " + (topic.contactListName || topic.contactListId) + " is a list of " + channelTexts[channel]
         )
     const purposeEnumId = text(p.purposeEnumId) || purposeOf(topic)
-    if (!one("moqui.basic.Enumeration", {enumId: purposeEnumId, enumTypeId: "PartyConsentPurpose"}))
+    if (!oneWith("moqui.basic.Enumeration", {enumId: purposeEnumId}, {enumTypeId: "PartyConsentPurpose"}))
         denied("PURPOSE_INVALID", "Unknown consent purpose " + purposeEnumId)
     const asOf = blank(p.asOf) ? ec.user.nowTimestamp : new Date(lib.ms(p.asOf))
     if (!Number.isFinite(lib.ms(asOf))) denied("DATE_INVALID", "The time of the preview is a date")

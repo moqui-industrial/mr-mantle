@@ -20,7 +20,7 @@
  */
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
-const {find, one, denied, call, ms} = lib
+const {find, one, oneWith, denied, call, ms} = lib
 const access = lib.access
 const T = "mantle.party.MessageTemplate"
 const C = "mantle.party.MessageTemplateContent"
@@ -380,7 +380,7 @@ function writeFiles(messageTemplateId, contentSeqId, body, bodyText) {
 }
 function purposeOf(value) {
     const purposeEnumId = text(value)
-    if (!one("moqui.basic.Enumeration", {enumId: purposeEnumId, enumTypeId: "MessageTemplatePurpose"}))
+    if (!oneWith("moqui.basic.Enumeration", {enumId: purposeEnumId}, {enumTypeId: "MessageTemplatePurpose"}))
         denied("VALUE_INVALID", "Choose the template's purpose: promotional or transactional")
     return purposeEnumId
 }

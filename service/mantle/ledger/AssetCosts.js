@@ -9,6 +9,7 @@ const zones = ec.resource.script("component://mr-mantle/service/mantle/party/Tim
 const books = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/AssetBooks.js")
 const forward = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/ForwardInventoryCosts.js")
 const {find, one, rows, map, call, ms, denied} = lib
+const {oneWith} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const ALLOCATION = "mantle.account.invoice.LandedCostAllocation"
 const ASSET = "mantle.product.asset.Asset"
 const RECEIPT_LIMIT = 50
@@ -245,7 +246,7 @@ function calculate(p, lock = false) {
         denied("PERMISSION_DENIED", "Accounting read authority is required")
     const currency = lib.preference(org).baseCurrencyUomId
     const basis = p.basisEnumId || "LcbQuantity"
-    if (!one("moqui.basic.Enumeration", {enumId: basis, enumTypeId: "LandedCostBasis"}))
+    if (!oneWith("moqui.basic.Enumeration", {enumId: basis}, {enumTypeId: "LandedCostBasis"}))
         denied("BASIS_INVALID", "Choose quantity, value, weight or volume")
     const today = lib.todayOf(org)
     const day = p.accountingDate ? lib.calendarDateText(p.accountingDate) : today

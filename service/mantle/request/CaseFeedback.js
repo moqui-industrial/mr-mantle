@@ -32,7 +32,7 @@ const forms = ec.resource.script("component://mr-mantle/service/mantle/party/For
 const publications = ec.resource.script("component://mr-mantle/service/mantle/party/FormPublication.js")
 const externalAccess = () => ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js")
 const apps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
-const {find, one, rows, call, denied, access, ms} = lib
+const {find, one, oneWith, rows, call, denied, access, ms} = lib
 
 const FORM = "moqui.screen.form.DbForm",
     FIELD = "moqui.screen.form.DbFormField",
@@ -266,7 +266,7 @@ function saveInvitationPolicy(p) {
     if (!ratingOf(formFields(form.formId))) denied("FORM_NOT_PUBLISHED", "Publish the feedback form, with its rating, first")
     const types = listOf(p.requestTypeEnumIds)
     for (const enumId of types)
-        if (!one("moqui.basic.Enumeration", {enumId, enumTypeId: "RequestType"}))
+        if (!oneWith("moqui.basic.Enumeration", {enumId}, {enumTypeId: "RequestType"}))
             denied("TYPE_INVALID", enumId + " is not a case type")
     const queues = listOf(p.requestCategoryIds)
     for (const requestCategoryId of queues)
@@ -857,7 +857,7 @@ function recordFollowUp(p) {
     }
     if (!blank(p.dueDate)) changes.dueDate = p.dueDate
     if (!blank(p.actionEnumId)) {
-        if (!one("moqui.basic.Enumeration", {enumId: p.actionEnumId, enumTypeId: "FeedbackFollowUpAction"}))
+        if (!oneWith("moqui.basic.Enumeration", {enumId: p.actionEnumId}, {enumTypeId: "FeedbackFollowUpAction"}))
             denied("ACTION_INVALID", p.actionEnumId + " is not a follow-up action")
         changes.actionEnumId = p.actionEnumId
     }

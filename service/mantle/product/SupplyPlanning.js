@@ -45,7 +45,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
-const {find, one, rows, ms, denied, call, probe, dateText, access} = lib
+const {find, one, oneWith, rows, ms, denied, call, probe, dateText, access} = lib
 
 const RUN = "mantle.request.requirement.PlanningRun",
     RUN_FACILITY = "mantle.request.requirement.PlanningRunFacility",
@@ -1360,7 +1360,7 @@ function getPlan(p) {
     const selected = blank(p.planningSuggestionId)
         ? null
         : suggestionRows.find(row => row.planningSuggestionId === p.planningSuggestionId) ||
-          one(SUGGESTION, {planningSuggestionId: p.planningSuggestionId, planningRunId: run.planningRunId})
+          oneWith(SUGGESTION, {planningSuggestionId: p.planningSuggestionId}, {planningRunId: run.planningRunId})
     if (selected) {
         answer.selected = suggestionRow(selected, run, stale.stale, names)
         answer.demandSupply = lib.json(selected.provenanceJson, []).map(line => ({

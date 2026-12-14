@@ -462,6 +462,11 @@ feature(
                 selfApprovalAllowed: "N"
             })
             const stale = as(users.configurer, C + "store#MarketingPolicy", {organizationPartyId: orgA, currencyUomId: "EUR"})
+            const noCurrency = as(users.configurer, C + "store#MarketingPolicy", {
+                organizationPartyId: orgA,
+                currencyUomId: "OTH_ea",
+                expectedPolicyId: first.marketingPolicyId
+            })
             const preview = as(users.configurer, C + "preview#MarketingPolicy", {
                 organizationPartyId: orgA,
                 selfApprovalAllowed: "Y"
@@ -500,6 +505,7 @@ feature(
                 copyLinks,
                 first,
                 stale,
+                noCurrency,
                 preview,
                 second,
                 policy,
@@ -516,6 +522,7 @@ feature(
             copyLinks,
             first,
             stale,
+            noCurrency,
             preview,
             second,
             policy,
@@ -528,6 +535,7 @@ feature(
             copy.refusal == "" && copyRow.campaignName == "Copy of Template" && copyRow.statusId == "MKTG_CAMP_PLANNED"
             copyLinks.length == 1
             first.refusal == "" && stale.refusal.includes("STALE_REVISION")
+            noCurrency.refusal.includes("CURRENCY_INVALID")
             preview.refusal == "" && preview.findings.some(found => found.kind == "selfApproval")
             second.refusal == "" && policy.policy.currencyUomId == "EUR" && policy.history.length == 2
             policy.policy.testAddresses == "tester@mkc.example.test" && policy.policy.trackingDomains == "partner.example.test"

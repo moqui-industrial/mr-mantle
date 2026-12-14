@@ -55,7 +55,7 @@ const procedures = ec.resource.script("component://mr-mantle/service/mantle/work
 const work = () => ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceWork.js")
 // a team's organization, People's rule (its rollups, else its internal owner; impl-people follow-up 3)
 const units = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/UnitEmployers.js")
-const {find, one, rows, denied, call, ms} = lib
+const {find, one, oneWith, rows, denied, call, ms} = lib
 
 const SCHEDULE = "mantle.work.maintenance.MaintenanceSchedule"
 const TERM = "mantle.work.maintenance.MaintenanceScheduleTerm"
@@ -295,12 +295,12 @@ function termFrom(p, target) {
     for (const field of termFields) term[field] = blank(p[field]) ? null : p[field]
     if (
         term.triggerEnumId &&
-        !one("moqui.basic.Enumeration", {enumId: term.triggerEnumId, enumTypeId: "MaintenanceScheduleTrigger"})
+        !oneWith("moqui.basic.Enumeration", {enumId: term.triggerEnumId}, {enumTypeId: "MaintenanceScheduleTrigger"})
     )
         denied("VALUE_INVALID", "Choose calendar or meter")
     if (
         term.cadenceEnumId &&
-        !one("moqui.basic.Enumeration", {enumId: term.cadenceEnumId, enumTypeId: "MaintenanceScheduleCadence"})
+        !oneWith("moqui.basic.Enumeration", {enumId: term.cadenceEnumId}, {enumTypeId: "MaintenanceScheduleCadence"})
     )
         denied("VALUE_INVALID", "Choose how the dates follow")
     if (term.intervalUomId && !Object.hasOwn(calendarUnits, term.intervalUomId))
@@ -334,7 +334,7 @@ function termFrom(p, target) {
     }
     if (
         term.maintenanceTypeEnumId &&
-        !one("moqui.basic.Enumeration", {enumId: term.maintenanceTypeEnumId, enumTypeId: "MaintenanceType"})
+        !oneWith("moqui.basic.Enumeration", {enumId: term.maintenanceTypeEnumId}, {enumTypeId: "MaintenanceType"})
     )
         denied("VALUE_INVALID", "Choose a maintenance type")
     if (term.teamPartyId && units().teamOrganizations([term.teamPartyId])[term.teamPartyId] !== target.organizationPartyId)

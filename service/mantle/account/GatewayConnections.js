@@ -26,6 +26,7 @@ const lib = ec.resource.script("component://framework/service/org/moqui/admin/Co
 const connections = ec.resource.script("component://framework/service/org/moqui/admin/ConfigurationConnections.js").lib
 const identityLib = () => ec.resource.script("component://mr-mantle/service/mantle/party/Identity.js")
 const {find, one, rows, map, ms, iso, stamp, text, refused, plainText} = lib
+const {oneWith} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {patternText, numberText, hostOf, VIEW, MANAGE, REMOTE} = connections
 
 const CONFIG = "mantle.account.method.PaymentGatewayConfig"
@@ -273,7 +274,7 @@ const paymentDefinition = {
                 kind: "text",
                 validate: value => {
                     const found = text(value)
-                    if (found && !one("moqui.basic.Uom", {uomId: found, uomTypeEnumId: "UT_CURRENCY_MEASURE"}))
+                    if (found && !oneWith("moqui.basic.Uom", {uomId: found}, {uomTypeEnumId: "UT_CURRENCY_MEASURE"}))
                         throw new Error(found + " is not a currency")
                     return found
                 }

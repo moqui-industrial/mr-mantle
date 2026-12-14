@@ -29,7 +29,7 @@ const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mant
 const workProcesses = ec.resource.script("component://mr-mantle/service/mantle/work/WorkProcesses.js")
 // P8 review: People's restricted qualification kinds
 const development = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Development.js")
-const {find, one, rows, denied, call, ms} = lib
+const {find, one, oneWith, rows, denied, call, ms} = lib
 
 const WORK = "mantle.work.effort.WorkEffort"
 const ASSOC = "mantle.work.effort.WorkEffortAssoc"
@@ -272,7 +272,7 @@ function findingsOf(root) {
 function checkResponse(p) {
     if (
         !blank(p.responseKindEnumId) &&
-        !one("moqui.basic.Enumeration", {enumId: text(p.responseKindEnumId), enumTypeId: "WorkStepResponseKind"})
+        !oneWith("moqui.basic.Enumeration", {enumId: text(p.responseKindEnumId)}, {enumTypeId: "WorkStepResponseKind"})
     )
         denied("VALUE_INVALID", "Response kind " + p.responseKindEnumId + " is not known")
     if (
@@ -770,7 +770,7 @@ function storeRequirements(p) {
     }
     if (kind === "skill") {
         const skillTypeEnumId = text(p.skillTypeEnumId)
-        if (!skillTypeEnumId || !one("moqui.basic.Enumeration", {enumId: skillTypeEnumId, enumTypeId: "SkillType"}))
+        if (!skillTypeEnumId || !oneWith("moqui.basic.Enumeration", {enumId: skillTypeEnumId}, {enumTypeId: "SkillType"}))
             denied("VALUE_INVALID", "Choose the skill")
         const existing = one(SKILL, {workEffortId: nodeId, skillTypeEnumId})
         // P8: the least level (a current SkillLevel's number) and the qualification type that proves it
@@ -784,7 +784,7 @@ function storeRequirements(p) {
         const qualificationTypeEnumId = text(p.qualificationTypeEnumId)
         if (
             qualificationTypeEnumId &&
-            !one("moqui.basic.Enumeration", {enumId: qualificationTypeEnumId, enumTypeId: "QualificationType"})
+            !oneWith("moqui.basic.Enumeration", {enumId: qualificationTypeEnumId}, {enumTypeId: "QualificationType"})
         )
             denied("VALUE_INVALID", "Choose a qualification type")
         // P8 review: never a restricted kind (an identity document or a work permit, People's), whose state dispatch would show
@@ -849,7 +849,7 @@ const applicabilityFields = [
 function checkApplicabilityFields(p) {
     if (
         !blank(p.maintenanceTypeEnumId) &&
-        !one("moqui.basic.Enumeration", {enumId: text(p.maintenanceTypeEnumId), enumTypeId: "MaintenanceType"})
+        !oneWith("moqui.basic.Enumeration", {enumId: text(p.maintenanceTypeEnumId)}, {enumTypeId: "MaintenanceType"})
     )
         denied("VALUE_INVALID", "Maintenance type " + p.maintenanceTypeEnumId + " is not known")
     if (!blank(p.applicableProductId)) {
@@ -858,7 +858,7 @@ function checkApplicabilityFields(p) {
     }
     if (
         !blank(p.applicableFacilityTypeEnumId) &&
-        !one("moqui.basic.Enumeration", {enumId: text(p.applicableFacilityTypeEnumId), enumTypeId: "FacilityType"})
+        !oneWith("moqui.basic.Enumeration", {enumId: text(p.applicableFacilityTypeEnumId)}, {enumTypeId: "FacilityType"})
     )
         denied("VALUE_INVALID", "Facility type " + p.applicableFacilityTypeEnumId + " is not known")
 }

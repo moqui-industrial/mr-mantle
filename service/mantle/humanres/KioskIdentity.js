@@ -35,7 +35,7 @@
 // proves a worker. Missing and unauthorized records are refused alike (RECORD_UNAVAILABLE).
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, denied, call} = lib
+const {find, one, oneWith, denied, call} = lib
 
 const BADGE = "mantle.humanres.attendance.KioskBadge"
 const ATTEMPT = "mantle.humanres.attendance.KioskAttempt"
@@ -83,7 +83,7 @@ const validPin = pin => /^\d{4,8}$/.test(text(pin))
 
 // ===== HR =====
 const employmentRow = partyRelationshipId =>
-    partyRelationshipId ? one(RELATIONSHIP, {partyRelationshipId, relationshipTypeEnumId: "PrtEmployee"}) : null
+    partyRelationshipId ? oneWith(RELATIONSHIP, {partyRelationshipId}, {relationshipTypeEnumId: "PrtEmployee"}) : null
 const currentAt = lib.active
 // The employment as an HR reader of its employer reads it (edit: an HR editor), else refused as missing.
 function hrEmployment(partyRelationshipId, edit) {

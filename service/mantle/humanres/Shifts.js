@@ -23,7 +23,7 @@
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
-const {find, one, denied, call} = lib
+const {find, one, oneWith, denied, call} = lib
 const schedules = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Schedules.js")
 const leave = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Leave.js")
 
@@ -117,7 +117,7 @@ function whenText(startMs, endMs, zone) {
 
 // ===== scope =====
 const employmentRow = partyRelationshipId =>
-    partyRelationshipId ? one(RELATIONSHIP, {partyRelationshipId, relationshipTypeEnumId: "PrtEmployee"}) : null
+    partyRelationshipId ? oneWith(RELATIONSHIP, {partyRelationshipId}, {relationshipTypeEnumId: "PrtEmployee"}) : null
 const hrEmployers = userScope => (userScope.capabilities.hrView ? userScope.organizationPartyIds : [])
 const canEditAt = (userScope, organizationPartyId) =>
     !!(

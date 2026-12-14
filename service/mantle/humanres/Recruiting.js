@@ -32,7 +32,7 @@ const forms = () => ec.resource.script("component://mr-mantle/service/mantle/par
 // the interview's room and equipment bookings kept right when it moves or is cancelled (impl-maintenance F356)
 const bookings = () => ec.resource.script("component://mr-mantle/service/mantle/work/ResourceBookingDecisions.js")
 const rooms = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/EventRooms.js")
-const {find, one, rows, denied, call, dateText, ms} = lib
+const {find, one, oneWith, rows, denied, call, dateText, ms} = lib
 
 const OPENING = "mantle.humanres.recruitment.JobOpening",
     OPENING_POSITION = "mantle.humanres.recruitment.JobOpeningPosition",
@@ -585,7 +585,7 @@ function referralOf(p, organizationPartyId) {
     const values = {}
     if (p.referredByEnumId != null) {
         const enumId = text(p.referredByEnumId)
-        if (enumId && !one("moqui.basic.Enumeration", {enumId, enumTypeId: "EmploymentApplicationReferredBy"}))
+        if (enumId && !oneWith("moqui.basic.Enumeration", {enumId}, {enumTypeId: "EmploymentApplicationReferredBy"}))
             denied("SOURCE_INVALID", enumId + " is not a source of applications")
         values.referredByEnumId = enumId || null
     }

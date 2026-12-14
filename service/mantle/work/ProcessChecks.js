@@ -27,7 +27,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
 const workProcesses = ec.resource.script("component://mr-mantle/service/mantle/work/WorkProcesses.js")
 const procedures = () => ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceProcedures.js")
-const {find, one, rows, denied, call, ms} = lib
+const {find, one, oneWith, rows, denied, call, ms} = lib
 
 const WORK = "mantle.work.effort.WorkEffort"
 const ASSOC = "mantle.work.effort.WorkEffortAssoc"
@@ -571,7 +571,7 @@ function policyChange(change, before) {
             }
         }
     if (changed.includes("responseKindEnumId") && after.responseKindEnumId &&
-            !one("moqui.basic.Enumeration", {enumId: after.responseKindEnumId, enumTypeId: "WorkStepResponseKind"}))
+            !oneWith("moqui.basic.Enumeration", {enumId: after.responseKindEnumId}, {enumTypeId: "WorkStepResponseKind"}))
         denied("VALUE_INVALID", "Response kind " + after.responseKindEnumId + " is not known")
     for (const field of ["minimumValue", "maximumValue"])
         if (changed.includes(field) && after[field] != null && !Number.isFinite(Number(String(after[field]))))

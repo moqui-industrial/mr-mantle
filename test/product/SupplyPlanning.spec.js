@@ -347,6 +347,26 @@ feature("an obsolete product and a product with no source are exceptions, never 
     }
 })
 
+feature("a suggestion of another organization's plan is not shown through this one's", {
+    when() {
+        const E = "mantle.request.requirement."
+        call("create#" + E + "PlanningRun", {planningRunId: "SPL_FOREIGN_RUN", organizationPartyId: other})
+        call("create#" + E + "PlanningSuggestion", {
+            planningSuggestionId: "SPL_FOREIGN",
+            planningRunId: "SPL_FOREIGN_RUN",
+            productId: "SPL_RM_A",
+            quantity: 7,
+            provenanceJson: JSON.stringify([{kind: "salesOrder", label: "Theirs", quantity: 7, orderId: "SPL_THEIR_ORDER"}])
+        })
+        const answer = read("spl_reader", {planningSuggestionId: "SPL_FOREIGN"})
+        return {error: answer.error, selected: answer.selected ?? null, lines: answer.demandSupply || [], text: JSON.stringify(answer)}
+    },
+    then({error, selected, lines, text}) {
+        error == "" && selected == null && lines.length == 0
+        !text.includes("SPL_THEIR_ORDER")
+    }
+})
+
 feature("the demand and supply of a suggestion explain it, the kit assembly run shown and not netted", {
     when() {
         const answer = read("spl_reader", {planningSuggestionId: state.buySuggestionId})

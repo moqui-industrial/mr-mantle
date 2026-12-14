@@ -28,7 +28,7 @@
 // (RECORD_UNAVAILABLE).
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+const {find, one, oneWith, rows, denied, call, dateText} = lib
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Approvals.js")
 const invoiceLib = () => ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const obligations = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/PayrollObligations.js")
@@ -94,7 +94,7 @@ const sourceTexts = {ElsEntered: "Entered", ElsMail: "By mail", ElsChat: "From c
 
 // ===== scope =====
 const employmentRow = partyRelationshipId =>
-    partyRelationshipId ? one(RELATIONSHIP, {partyRelationshipId, relationshipTypeEnumId: "PrtEmployee"}) : null
+    partyRelationshipId ? oneWith(RELATIONSHIP, {partyRelationshipId}, {relationshipTypeEnumId: "PrtEmployee"}) : null
 const currentAt = (row, atMs) => !!row && lib.active(row, atMs)
 // The caller's People scope with the employers whose claims and advances they manage (PEOPLE_EXPENSE_MANAGE): the internal
 // organizations they work in, or the active one (every internal organization with PEOPLE_ALL_ORGANIZATIONS), read as People's

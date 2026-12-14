@@ -15,6 +15,7 @@ const {
     methodVersion
 } = workflow
 const {find, one, rows, call, denied, map, hash, policy} = lib
+const {oneWith} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const settlement = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentSettlement.js")
 const REVIEWS = "mantle.account.PaymentServices.",
     EVENT = "mantle.account.payment.PaymentLifecycleEvent",
@@ -167,7 +168,7 @@ function draftRequest(p, scope) {
     if (comments.length > 4000) denied("PAYMENT_COMMENTS_TOO_LONG", "The payment comments are limited to 4000 characters")
     const date = settlement.dateInput(p.effectiveDate, p._accountingDay, scope.organizationPartyId),
         amount = lib.amount(p.amount, p.currencyUomId),
-        instrument = one("moqui.basic.Enumeration", {enumId: p.paymentInstrumentEnumId, enumTypeId: "PaymentInstrument"})
+        instrument = oneWith("moqui.basic.Enumeration", {enumId: p.paymentInstrumentEnumId}, {enumTypeId: "PaymentInstrument"})
     if (!instrument || ["PiWriteOff", "PiDiscount"].includes(instrument.enumId))
         denied("PAYMENT_INSTRUMENT_INVALID", "Choose a payment instrument")
     return {

@@ -19,7 +19,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const suppressions = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSuppressions.js")
-const {find, one, rows, denied, call} = lib
+const {find, one, oneWith, rows, denied, call} = lib
 
 const LIST = "mantle.marketing.contact.ContactList"
 const CLP = "mantle.marketing.contact.ContactListParty"
@@ -867,7 +867,7 @@ function evidenceTextOf(value) {
 }
 function sourceOf(value, fallback) {
     const sourceEnumId = text(value) || fallback
-    if (!one("moqui.basic.Enumeration", {enumId: sourceEnumId, enumTypeId: "PartyConsentSource"}))
+    if (!oneWith("moqui.basic.Enumeration", {enumId: sourceEnumId}, {enumTypeId: "PartyConsentSource"}))
         denied("SOURCE_INVALID", "Unknown evidence source " + sourceEnumId)
     return sourceEnumId
 }

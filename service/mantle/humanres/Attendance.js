@@ -29,7 +29,7 @@
 // in and out by badge and PIN (record#KioskPunch); the proof and the badges are KioskIdentity.js's.
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+const {find, one, oneWith, rows, denied, call, dateText} = lib
 
 const PUNCH = "mantle.humanres.attendance.AttendancePunch"
 const DAY = "mantle.humanres.attendance.AttendanceDay"
@@ -171,7 +171,7 @@ function departmentAt(partyRelationshipId, atMs) {
 
 // ===== scope =====
 const employmentRow = partyRelationshipId =>
-    partyRelationshipId ? one(RELATIONSHIP, {partyRelationshipId, relationshipTypeEnumId: "PrtEmployee"}) : null
+    partyRelationshipId ? oneWith(RELATIONSHIP, {partyRelationshipId}, {relationshipTypeEnumId: "PrtEmployee"}) : null
 const hrEmployers = userScope => (userScope.capabilities.hrView ? userScope.organizationPartyIds : [])
 const canEditAt = (userScope, organizationPartyId) =>
     !!(

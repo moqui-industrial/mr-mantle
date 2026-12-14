@@ -24,7 +24,7 @@
  */
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
-const {find, one, denied, call, ms} = lib
+const {find, one, oneWith, denied, call, ms} = lib
 const access = lib.access
 const P = "mantle.party.MessageSendingProfile"
 const SERVER = "moqui.basic.email.EmailServer"
@@ -480,7 +480,7 @@ function storeProfile(p) {
             .replace(/[\r\n<>"]/g, "")
             .slice(0, 120) || null
     const purposeEnumId = text(value("purposeEnumId")) || null
-    if (purposeEnumId && !one("moqui.basic.Enumeration", {enumId: purposeEnumId, enumTypeId: "MessageTemplatePurpose"}))
+    if (purposeEnumId && !oneWith("moqui.basic.Enumeration", {enumId: purposeEnumId}, {enumTypeId: "MessageTemplatePurpose"}))
         denied("VALUE_INVALID", "Unknown purpose " + purposeEnumId)
     const throttle = value("throttlePerHour")
     const throttlePerHour = blank(throttle) ? null : Number(throttle)
@@ -491,7 +491,7 @@ function storeProfile(p) {
     if (!quietFrom !== !quietThru) denied("VALUE_INVALID", "Give both ends of the quiet hours, or neither")
     const timeZone = text(value("timeZone")).slice(0, 40) || null
     const trackingPolicyEnumId = text(value("trackingPolicyEnumId")) || "MtrNone"
-    if (!one("moqui.basic.Enumeration", {enumId: trackingPolicyEnumId, enumTypeId: "MessageTrackingPolicy"}))
+    if (!oneWith("moqui.basic.Enumeration", {enumId: trackingPolicyEnumId}, {enumTypeId: "MessageTrackingPolicy"}))
         denied("VALUE_INVALID", "Unknown tracking policy " + trackingPolicyEnumId)
     const bounceDomain = text(value("bounceDomain")).toLowerCase()
     if (!domainPattern.test(bounceDomain)) denied("DOMAIN_INVALID", "Give the bounce domain, as bounce.example.com")
@@ -542,7 +542,7 @@ function storeSmsProfile(p, existing, value, organizationPartyId, profileName) {
     )
         denied("NUMBER_INVALID", "Choose one of the organization's messaging numbers")
     const purposeEnumId = text(value("purposeEnumId")) || null
-    if (purposeEnumId && !one("moqui.basic.Enumeration", {enumId: purposeEnumId, enumTypeId: "MessageTemplatePurpose"}))
+    if (purposeEnumId && !oneWith("moqui.basic.Enumeration", {enumId: purposeEnumId}, {enumTypeId: "MessageTemplatePurpose"}))
         denied("VALUE_INVALID", "Unknown purpose " + purposeEnumId)
     const throttle = value("throttlePerHour")
     const throttlePerHour = blank(throttle) ? null : Number(throttle)

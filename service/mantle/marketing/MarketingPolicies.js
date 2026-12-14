@@ -14,7 +14,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const approvals = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingApprovals.js")
-const {find, one, rows, denied, call} = lib
+const {find, one, oneWith, rows, denied, call} = lib
 
 const POLICY = "mantle.marketing.campaign.MarketingPolicy"
 const VOCABULARY = "mantle.marketing.campaign.MarketingVocabulary"
@@ -62,7 +62,10 @@ const policyRow = row =>
 // The values a store would write, checked.
 function settingsOf(p) {
     const values = {currencyUomId: text(p.currencyUomId) || null}
-    if (values.currencyUomId && !one("moqui.basic.Uom", {uomId: values.currencyUomId, uomTypeEnumId: "UT_CURRENCY_MEASURE"}))
+    if (
+        values.currencyUomId &&
+        !oneWith("moqui.basic.Uom", {uomId: values.currencyUomId}, {uomTypeEnumId: "UT_CURRENCY_MEASURE"})
+    )
         denied("CURRENCY_INVALID", "Currency " + values.currencyUomId + " is not a currency")
     for (const field of indicatorFields) values[field] = p[field] === "Y" || p[field] === true ? "Y" : "N"
     if (blank(p.managerRequired)) values.managerRequired = "Y"
@@ -218,7 +221,7 @@ function storeVocabulary(p) {
     let key
     if (kind.enumTypeId) {
         const enumId = text(p.enumId)
-        const enumeration = enumId ? one("moqui.basic.Enumeration", {enumId, enumTypeId: kind.enumTypeId}) : null
+        const enumeration = enumId ? oneWith("moqui.basic.Enumeration", {enumId}, {enumTypeId: kind.enumTypeId}) : null
         if (!enumeration) denied("VALUE_INVALID", kind.name + " " + enumId + " is not one of its values")
         Object.assign(fields, {enumId, label: text(p.label) || enumeration.description || enumId})
         key = {enumId}

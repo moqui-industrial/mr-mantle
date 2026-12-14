@@ -520,6 +520,27 @@ feature(
     }
 )
 
+feature("a site's subscription address on another site's host is outside its Shop", {
+    when() {
+        return system(() => {
+            make("mantle.public.PublicSite", {siteId: ids.site + "_2", name: "Another site", state: "published", locale: "en", generation: 1})
+            make("mantle.public.PublicSiteHost", {hostname: "other-" + ids.host, siteId: ids.site + "_2", canonical: "Y"})
+            const subscriptions = ec.resource.script("component://mr-mantle/service/mantle/product/ShopSubscriptions.js")
+            const store = ec.entity.find("mantle.product.store.ProductStore").condition("productStoreId", ids.store).one()
+            const own = "https://" + ids.host + "/shop/Subscriptions"
+            const message = subscriptionUrl => {
+                call("update#mantle.public.PublicSite", {siteId: ids.site, subscriptionUrl})
+                return subscriptions.readiness(store).message
+            }
+            return {theirs: message("https://other-" + ids.host + "/shop/Subscriptions"), own: message(own)}
+        })
+    },
+    then({theirs, own}) {
+        theirs.includes("outside Shop")
+        !own.includes("outside Shop")
+    }
+})
+
 feature("two concurrent renewal jobs make one occurrence, one order and one charge; access goes on from the paid boundary", {
     when() {
         const contractId = state.contractId

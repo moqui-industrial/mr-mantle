@@ -515,6 +515,22 @@ feature("the count-entry import saves its good rows and names the bad ones; a pr
             preview: true
         })
         const previewLine = line(created.physicalInventoryId, stock)
+        // a line of another count, in a preview as when saved
+        const elsewhere = ec.entity
+            .find("mantle.product.asset.PhysicalInventoryCount")
+            .condition("physicalInventoryId", "not-equals", created.physicalInventoryId)
+            .condition("physicalInventoryId", "is-not-null", null)
+            .disableAuthz()
+            .limit(1)
+            .list()[0].physicalInventoryCountId
+        const otherLine = [true, false].map(
+            isPreview =>
+                run("wcn_counter", "import#CountLines", {
+                    physicalInventoryId: created.physicalInventoryId,
+                    csvText: "line,quantity\n" + elsewhere + ",6\n",
+                    preview: isPreview
+                }).results?.[0]?.reasonCode
+        )
         const saved = run("wcn_counter", "import#CountLines", {physicalInventoryId: created.physicalInventoryId, csvText})
         const shortPick = run("wcn_picker", "request#Count", {
             facilityId: facility,
@@ -531,6 +547,7 @@ feature("the count-entry import saves its good rows and names the bad ones; a pr
         return {
             preview,
             previewLine,
+            otherLine,
             saved,
             savedLine: line(created.physicalInventoryId, stock),
             shortPick,
@@ -539,7 +556,8 @@ feature("the count-entry import saves its good rows and names the bad ones; a pr
             due
         }
     },
-    then({preview, previewLine, saved, savedLine, shortPick, again, pickerRequest, due}) {
+    then({preview, previewLine, otherLine, saved, savedLine, shortPick, again, pickerRequest, due}) {
+        otherLine == ["RECORD_UNAVAILABLE", "RECORD_UNAVAILABLE"]
         preview.error == ""
         preview.savedCount == 0
         previewLine.quantityOnHand == null
