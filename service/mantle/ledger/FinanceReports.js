@@ -349,10 +349,10 @@ function invoiceReconciliation(p) {
             )
         return out
     }
-    const appliedThroughEnd = (field, ids) => {
+    const invoiceAppliedThroughEnd = ids => {
         const out = {}
         if (!ids.length) return out
-        for (const key of field === "invoiceId" ? ["invoiceId", "toInvoiceId"] : [field])
+        for (const key of ["invoiceId", "toInvoiceId"])
             for (const row of lib.find("mantle.account.payment.PaymentApplication")
                 .condition(key, "in", ids)
                 .condition("appliedDate", "less", afterStamp)
@@ -381,7 +381,7 @@ function invoiceReconciliation(p) {
     )
     const invoiceIds = invoices.map(row => row.invoiceId)
     const invoiceGl = glNet("invoiceId", invoiceIds),
-        invoiceApplied = appliedThroughEnd("invoiceId", invoiceIds)
+        invoiceApplied = invoiceAppliedThroughEnd(invoiceIds)
     for (const invoice of invoices) {
         const open = openInBase(invoice, invoiceApplied[invoice.invoiceId] || toDecimal(0), currency)
         if (open == null) {
@@ -416,7 +416,20 @@ function invoiceReconciliation(p) {
     )
     const paymentIds = payments.map(row => row.paymentId)
     const paymentGl = glNet("paymentId", paymentIds),
-        paymentApplied = appliedThroughEnd("paymentId", paymentIds)
+        paymentApplied = {}
+    // what was applied in this organization's book: a shared payment's applications to another seller's invoices are in that
+    // seller's (R26)
+    if (paymentIds.length)
+        for (const row of lib
+            .find("mantle.account.payment.PaymentOrgApplicationSummary", {
+                organizationPartyId: org,
+                direction: payable ? "payable" : "receivable"
+            })
+            .condition("paymentId", "in", paymentIds)
+            .condition("appliedDate", "less", afterStamp)
+            .selectField("paymentId,amountApplied")
+            .list())
+            paymentApplied[row.paymentId] = toDecimal(row.amountApplied ?? 0)
     for (const payment of payments) {
         // a payment in another currency clears its invoices at their rates (post#PaymentApplication), so the ledger holds
         // no amount of its own to compare; it is left out and the check is named incomplete
@@ -546,10 +559,7 @@ function invoiceReconciliation(p) {
         incompleteChecks.push("agingVsLedger")
         agingOpen = null
     } else {
-        const foreignApplied = appliedThroughEnd(
-            "invoiceId",
-            foreign.map(row => row.invoiceId)
-        )
+        const foreignApplied = invoiceAppliedThroughEnd(foreign.map(row => row.invoiceId))
         for (const invoice of foreign) {
             const open = openInBase(invoice, foreignApplied[invoice.invoiceId] || toDecimal(0), currency)
             if (open == null) {

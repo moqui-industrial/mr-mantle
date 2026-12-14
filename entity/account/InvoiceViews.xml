@@ -790,7 +790,7 @@ along with this software (see the LICENSE.md file). If not, see
                 sub-select="true" join-optional="true">
             <key-map field-name="invoiceId"/><key-map field-name="organizationPartyId"/></member-entity>
 
-        <alias-all entity-alias="INV"><exclude field="statusId"/></alias-all>
+        <alias-all entity-alias="INV"><exclude field="statusId"/><exclude field="billingAccountId"/></alias-all>
         <alias name="organizationPartyId" entity-alias="IO"/>
         <alias name="direction" entity-alias="IO"/>
         <alias name="statusId" entity-alias="IO"/>

@@ -129,6 +129,8 @@ feature("an internal customer keeps its own application and a partial set must b
             .set({invoiceId, organizationPartyId: buyer.org, direction: "payable", statusId: "InvoiceApproved"})
         const {paymentApplicationId} = h.call(service + "apply#InvoicePayment", {paymentId, invoiceId})
         const key = {paymentApplicationId}
+        // the buyer's own book holds all it paid, whichever seller billed it
+        const bought = h.lib.rows("mantle.account.payment.PaymentOrgApplicationSummary", {paymentId, direction: "payable"})
         const originals = h.lib.rows(transaction, key)
         const missingId = originals.find(tx => tx.organizationPartyId === seller.org).acctgTransId
         const ledger = "mantle.ledger.LedgerServices."
@@ -140,9 +142,10 @@ feature("an internal customer keeps its own application and a partial set must b
         h.call(service + "unapply#PaymentApplication", key)
         const reversals = h.lib.rows(transaction, key).filter(tx => tx.reverseOfAcctgTransId)
         h.base.cleanupLocks(buyer.org)
-        return {refused, repaired, reversals, buyer}
+        return {refused, repaired, reversals, buyer, bought}
     },
-    then({refused, repaired, reversals, buyer}) {
+    then({refused, repaired, reversals, buyer, bought}) {
+        bought.length === 1 && bought[0].organizationPartyId === buyer.org && toDecimal(bought[0].amountApplied).eq(20)
         refused.includes("POSTING_INCOMPLETE")
         repaired.length == 3 &&
             repaired.some(tx => tx.organizationPartyId === buyer.org && tx.acctgTransTypeEnumId === "AttOutgoingPaymentAp")
@@ -276,5 +279,45 @@ feature("the workflow of a shared payment ends with its call, and a later direct
         shipped.length === 1 && toDecimal(shipped[0].amountApplied).eq(20)
         posted.length === 2 && posted.every(tx => tx.isPosted === "Y")
         count === 1
+    }
+})
+feature("a shared payment reconciles in each seller's book, and a missing posting shows in that seller's alone", {
+    when() {
+        const h = helper(),
+            p = receipt()
+        const {paymentId, invoiceId} = p
+        const {paymentApplicationId} = h.call(service + "apply#InvoicePayment", {paymentId, invoiceId})
+        const differences = org => {
+            const view = Array.from(
+                ec.entity.find("mantle.account.payment.PaymentOrgGlImpactSummary")
+                    .condition({paymentId, organizationPartyId: org, direction: "receivable"})
+                    .condition("debitGlAccountClassEnumId", "ACCOUNTS_RECEIVABLE")
+                    .condition("creditGlAccountClassEnumId", "ACCOUNTS_RECEIVABLE")
+                    .condition("appliedDate", "less-equals", ec.user.nowTimestamp)
+                    .selectField("paymentId,amountApplied,debitMinusCredit,creditMinusDebit").list()
+            )
+            const period = h.lib.find("mantle.party.time.TimePeriod", {partyId: org, timePeriodTypeId: "FiscalMonth"})
+                .condition("fromDate", "less-equals", lead.day).condition("thruDate", "greater-equals", lead.day).list()[0]
+            const report = h.call("mantle.ledger.LedgerReportServices.run#InvoiceReconciliation", {
+                organizationPartyId: org, timePeriodId: period.timePeriodId
+            })
+            return {
+                rows: view.map(row => [toDecimal(row.amountApplied).toNumber(), toDecimal(row.creditMinusDebit).toNumber()].join("/")),
+                report: report.reportRows.filter(row => row.check === "paymentVsGl" && row.sourceId === paymentId)
+                    .map(row => [row.documentAmount, row.glAmount].map(value => toDecimal(value).toNumber()).join("/"))
+            }
+        }
+        const collecting = differences(lead.org),
+            billing = differences(seller.org)
+        const {acctgTransId} = h.lib.rows(transaction, {paymentApplicationId}).find(tx => tx.organizationPartyId === seller.org)
+        h.call("mantle.ledger.LedgerServices.unpost#AcctgTrans", {acctgTransId})
+        h.call("mantle.ledger.LedgerServices.delete#AcctgTrans", {acctgTransId})
+        return {collecting, billing, missing: {collecting: differences(lead.org), billing: differences(seller.org)}}
+    },
+    then({collecting, billing, missing}) {
+        collecting.rows.join() === "0/0" && collecting.report.length === 0
+        billing.rows.join() === "20/20" && billing.report.length === 0
+        missing.collecting.report.length === 0
+        missing.billing.rows.join() === "20/0" && missing.billing.report.join() === "20/0"
     }
 })

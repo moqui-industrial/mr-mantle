@@ -285,6 +285,41 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="PAPP" name="amountApplied" function="sum"/>
     </view-entity>
 
+    <!-- What was applied of a payment in each organization's book of it (R26): a receivable book counts the applications
+        for its own invoices, by the application's seller or, where it names none, the payee; a payable book, all of them -->
+    <view-entity entity-name="PaymentOrgApplicationSummary" package="mantle.account.payment">
+        <!-- APBK, not BOOK as in the views that join it as a correlated sub-select, where BOOK is the outer row -->
+        <member-entity entity-alias="APBK" entity-name="mantle.account.payment.PaymentOrganization"/>
+        <member-entity entity-alias="PMT" entity-name="mantle.account.payment.Payment" join-from-alias="APBK" filter-through="APBK">
+            <key-map field-name="paymentId"/></member-entity>
+        <member-entity entity-alias="PAPP" entity-name="mantle.account.payment.PaymentApplication" join-from-alias="APBK">
+            <key-map field-name="paymentId"/></member-entity>
+        <alias name="paymentId" entity-alias="APBK"/>
+        <alias name="organizationPartyId" entity-alias="APBK"/>
+        <alias name="direction" entity-alias="APBK"/>
+        <alias name="appliedDate" entity-alias="PAPP"><description>For summary use conditions for range, but don't select</description></alias>
+        <alias name="amountApplied" entity-alias="PAPP" function="sum"/>
+        <!-- for the organization filter of the application, only compared -->
+        <alias name="scopeFromPartyId" entity-alias="PAPP" default-select="false"/>
+        <alias name="scopeToPartyId" entity-alias="PAPP" default-select="false"/>
+        <alias name="scopeOverrideOrgPartyId" entity-alias="PAPP" default-select="false"/>
+        <alias name="sellerOrganizationPartyId" entity-alias="PAPP" default-select="false"/>
+        <alias name="paymentApplicationId" entity-alias="PAPP" default-select="false"/>
+        <entity-condition>
+            <econditions combine="or">
+                <econdition entity-alias="APBK" field-name="direction" value="payable"/>
+                <econdition entity-alias="PAPP" field-name="sellerOrganizationPartyId" to-entity-alias="APBK" to-field-name="organizationPartyId"/>
+                <econditions combine="and">
+                    <econdition entity-alias="PAPP" field-name="sellerOrganizationPartyId" operator="is-null"/>
+                    <econditions combine="or">
+                        <econdition entity-alias="PMT" field-name="isGroupPayment" operator="not-equals" value="Y" or-null="true"/>
+                        <econdition entity-alias="PMT" field-name="toPartyId" to-entity-alias="APBK" to-field-name="organizationPartyId"/>
+                    </econditions>
+                </econditions>
+            </econditions>
+        </entity-condition>
+    </view-entity>
+
     <view-entity entity-name="PaymentGlImpactSummary" package="mantle.account.payment">
         <member-entity entity-alias="PMT" entity-name="mantle.account.payment.Payment"/>
         <member-entity entity-alias="PAPP" entity-name="mantle.account.payment.PaymentApplicationOnlySummary" join-from-alias="PMT"
@@ -298,6 +333,53 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="paymentId"/></member-entity>
 
         <alias-all entity-alias="PMT"/>
+        <alias name="appliedDate" entity-alias="PAPP"/>
+        <alias name="amountApplied" type="number-decimal"><complex-alias>
+            <complex-alias-field entity-alias="PAPP" field="amountApplied" default-value="0"/></complex-alias></alias>
+
+        <alias name="debitGlAccountClassEnumId" entity-alias="ATD" field="glAccountClassEnumId"/>
+        <alias name="debitTransactionDate" entity-alias="ATD" field="transactionDate"/>
+        <alias name="debitDcFlag" entity-alias="ATD" field="debitCreditFlag"/>
+        <alias name="debitTotal" entity-alias="ATD" field="amount"/>
+        <alias name="creditGlAccountClassEnumId" entity-alias="ATC" field="glAccountClassEnumId"/>
+        <alias name="creditTransactionDate" entity-alias="ATC" field="transactionDate"/>
+        <alias name="creditDcFlag" entity-alias="ATC" field="debitCreditFlag"/>
+        <alias name="creditTotal" entity-alias="ATC" field="amount"/>
+        <alias name="debitMinusCredit" type="number-decimal"><complex-alias operator="-">
+            <complex-alias-field entity-alias="ATD" field="amount" default-value="0"/>
+            <complex-alias-field entity-alias="ATC" field="amount" default-value="0"/>
+        </complex-alias></alias>
+        <alias name="creditMinusDebit" type="number-decimal"><complex-alias operator="-">
+            <complex-alias-field entity-alias="ATC" field="amount" default-value="0"/>
+            <complex-alias-field entity-alias="ATD" field="amount" default-value="0"/>
+        </complex-alias></alias>
+
+        <entity-condition>
+            <econdition field-name="debitDcFlag" value="D"/>
+            <econdition field-name="creditDcFlag" value="C"/>
+        </entity-condition>
+    </view-entity>
+
+    <!-- PaymentGlImpactSummary for one organization's book of a payment (R26): what was applied in that book and the ledger
+        postings of that organization only, so each seller's book of a shared payment reconciles against its own entries -->
+    <view-entity entity-name="PaymentOrgGlImpactSummary" package="mantle.account.payment">
+        <member-entity entity-alias="BOOK" entity-name="mantle.account.payment.PaymentOrganization"/>
+        <member-entity entity-alias="PMT" entity-name="mantle.account.payment.Payment" join-from-alias="BOOK" filter-through="BOOK">
+            <key-map field-name="paymentId"/></member-entity>
+        <member-entity entity-alias="PAPP" entity-name="mantle.account.payment.PaymentOrgApplicationSummary" join-from-alias="BOOK"
+                sub-select="true" join-optional="true">
+            <key-map field-name="paymentId"/><key-map field-name="organizationPartyId"/><key-map field-name="direction"/></member-entity>
+        <member-entity entity-alias="ATD" entity-name="mantle.ledger.transaction.AcctgTransAndEntryGlaSummary" join-from-alias="BOOK"
+                sub-select="true" join-optional="true">
+            <key-map field-name="paymentId"/><key-map field-name="organizationPartyId"/></member-entity>
+        <member-entity entity-alias="ATC" entity-name="mantle.ledger.transaction.AcctgTransAndEntryGlaSummary" join-from-alias="BOOK"
+                sub-select="true" join-optional="true">
+            <key-map field-name="paymentId"/><key-map field-name="organizationPartyId"/></member-entity>
+
+        <alias-all entity-alias="PMT"><exclude field="statusId"/></alias-all>
+        <alias name="organizationPartyId" entity-alias="BOOK"/>
+        <alias name="direction" entity-alias="BOOK"/>
+        <alias name="statusId" entity-alias="BOOK"/>
         <alias name="appliedDate" entity-alias="PAPP"/>
         <alias name="amountApplied" type="number-decimal"><complex-alias>
             <complex-alias-field entity-alias="PAPP" field="amountApplied" default-value="0"/></complex-alias></alias>
