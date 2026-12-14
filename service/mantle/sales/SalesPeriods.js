@@ -18,16 +18,12 @@ function guard({salesOpportunityId, partyId, roleTypeId}, row, original) {
         denied("STALE_REVISION", "The deal role changed. Reload before saving")
 }
 
-function checkMerge(toPartyId, fromPartyId) {
-    const periods = find(ROLE).condition("partyId", "in", [toPartyId, fromPartyId]).orderBy("fromDate").list()
-    const ends = new Map()
-    for (const row of periods) {
-        const key = JSON.stringify([row.salesOpportunityId, row.roleTypeId])
-        const end = ms(row.thruDate) ?? Infinity
-        if (end === ms(row.fromDate)) continue
-        if (ms(row.fromDate) < ends.get(key))
-            denied("DEAL_PERIOD_OVERLAP", "Resolve overlapping roles on the same deal before merging")
-        ends.set(key, end)
-    }
+// The preview and the merge (write, folding) keep the shared past, fold a current duplicate of the same deal role and
+// refuse any other current or future overlap (PeriodGuard.mergePeriods).
+function checkMerge(toPartyId, fromPartyId, write = false) {
+    const rows = Array.from(find(ROLE).condition("partyId", "in", [toPartyId, fromPartyId]).orderBy("fromDate").list())
+    const refuse = () => denied("DEAL_PERIOD_OVERLAP", "Resolve overlapping roles on the same deal before merging")
+    return periods.mergePeriods(rows, toPartyId, fromPartyId, row => JSON.stringify([row.salesOpportunityId, row.roleTypeId]),
+        () => true, refuse, write)
 }
 ;({guard, checkMerge})

@@ -108,12 +108,12 @@ feature("a party merge preserves role history and an adjacent scheduled return i
         r.rows[3].roleTypeId === "Manager"
     }
 })
-feature("a future role collision blocks both preview and merge", {
+feature("a future role collision the survivor does not cover blocks both preview and merge", {
     when() {
         const fromPartyId = party("X")
         const toPartyId = party("Y")
         const a = add(fromPartyId, "Manager", now + 200)
-        const b = add(toPartyId, "Manager", now)
+        const b = add(toPartyId, "Manager", now, now + 300)
         const check = call(merge + "check#PartyMerge", {fromPartyId, toPartyId})
         const error = refusal(merge + "merge#Parties", {fromPartyId, toPartyId})
         return {owners: [row(a).partyId, row(b).partyId], check, error}

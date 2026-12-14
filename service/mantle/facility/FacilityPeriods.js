@@ -25,8 +25,11 @@ function guard(name, scope, row, original) {
     const others = find(entity, scope)
     if (row[id]) others.condition(id, "!=", row[id])
     if (row.thruDate != null) others.condition("fromDate", "<", row.thruDate)
+    const merge = ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js")
     for (const other of others.list()) {
         const until = ms(other.thruDate) ?? Infinity
+        // a merge keeps the duplicates' shared past
+        if (merge.merging() && merge.pastOverlap(row, other)) continue
         if (until > start && until > ms(other.fromDate))
             denied("FACILITY_PERIOD_OVERLAP", "This facility link overlaps an existing period")
     }

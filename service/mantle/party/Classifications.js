@@ -1,6 +1,7 @@
 // One effective classification of each type per party. Lock the party even for the first
 // assignment, when no period exists to lock. See plans/data-model-review/Party.md §2.
 const {denied, ms} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const guards = ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js")
 const entity = "mantle.party.PartyClassificationAppl"
 const view = "mantle.party.PartyClassificationAndAppl"
 
@@ -13,8 +14,12 @@ function typeOf(partyClassificationId) {
     if (!row) denied("CLASSIFICATION_INVALID", "Choose an existing classification")
     return row.classificationTypeEnumId ?? null
 }
-function periods(partyId, classificationTypeEnumId) {
-    return ec.entity.find(view).condition("partyId", partyId).condition("classificationTypeEnumId", classificationTypeEnumId)
+// The periods of one schedule: a party's classifications of one type, or of one class when it has no type.
+function periods(partyId, classificationTypeEnumId, partyClassificationId) {
+    const query = ec.entity.find(view).condition("partyId", partyId)
+    return classificationTypeEnumId
+        ? query.condition("classificationTypeEnumId", classificationTypeEnumId)
+        : query.condition("partyClassificationId", partyClassificationId)
 }
 function overlap() {
     denied("CLASSIFICATION_OVERLAP", "Resolve overlapping periods of the same classification type first")
@@ -31,12 +36,12 @@ function assign({partyId, partyClassificationId, fromDate}) {
     lockParty(partyId)
     const at = fromDate ?? ec.user.nowTimestamp
     const type = typeOf(partyClassificationId)
-    const current = periods(partyId, type).conditionDate("fromDate", "thruDate", at).limit(2).list()
+    const current = periods(partyId, type, partyClassificationId).conditionDate("fromDate", "thruDate", at).limit(2).list()
     if (current.length > 1) overlap()
     if (current[0]?.partyClassificationId === partyClassificationId) return current[0].partyClassificationApplId
     if (current.length) end(current[0], at)
     // A cancelled period has no duration and never starts a new classification.
-    const next = periods(partyId, type)
+    const next = periods(partyId, type, partyClassificationId)
         .condition("fromDate", ">", at)
         .orderBy("fromDate")
         .list()
@@ -89,36 +94,29 @@ function guard(row, original) {
     const finish = ms(row.thruDate) ?? Infinity
     if (!Number.isFinite(start) || finish < start) denied("CLASSIFICATION_DATES", "Check the dates of this classification")
     if (start === finish) return
-    const query = periods(row.partyId, typeOf(row.partyClassificationId)).disableAuthz()
+    const query = periods(row.partyId, typeOf(row.partyClassificationId), row.partyClassificationId).disableAuthz()
     if (row.partyClassificationApplId) query.condition("partyClassificationApplId", "!=", row.partyClassificationApplId)
     if (row.thruDate != null) query.condition("fromDate", "<", row.thruDate)
     for (const existing of query.list()) {
+        // a merge keeps the duplicates' shared past
+        if (guards.merging() && guards.pastOverlap(row, existing)) continue
         const until = ms(existing.thruDate) ?? Infinity
         if (until > start && until > ms(existing.fromDate)) overlap()
     }
 }
 
-// Used by the preview as well as merge#Parties, which already holds both party locks.
-// A single sweep over both schedules compares adjacent intervals of each type.
-function checkMerge(toPartyId, fromPartyId) {
-    const all = ec.entity
-        .find(view)
-        .disableAuthz()
-        .condition("partyId", "in", [toPartyId, fromPartyId])
-        .orderBy("fromDate")
-        .list()
-    const ends = new Map()
-    const keys = new Set()
-    for (const row of all) {
-        const key = JSON.stringify([row.partyClassificationId, row.fromDate])
-        if (keys.has(key)) overlap()
-        keys.add(key)
-        const from = ms(row.fromDate)
-        const until = ms(row.thruDate) ?? Infinity
-        if (from === until) continue
-        if (from < ends.get(row.classificationTypeEnumId)) overlap()
-        ends.set(row.classificationTypeEnumId, until)
+// Used by the preview as well as merge#Parties, which already holds both party locks: the shared past stands, a
+// current duplicate of the same class is folded, and any other current or future overlap of a schedule is refused
+// (PeriodGuard.mergePeriods). The merge passes write to fold.
+function checkMerge(toPartyId, fromPartyId, write = false) {
+    const rows = Array.from(ec.entity.find(entity).disableAuthz().condition("partyId", "in", [toPartyId, fromPartyId]).list())
+    const types = new Map()
+    const schedule = row => {
+        if (!types.has(row.partyClassificationId)) types.set(row.partyClassificationId, typeOf(row.partyClassificationId))
+        return types.get(row.partyClassificationId) ?? "class:" + row.partyClassificationId
     }
+    const same = (a, b) => a.partyClassificationId === b.partyClassificationId
+    return guards.mergePeriods(rows, toPartyId, fromPartyId, schedule, same, overlap, write)
 }
 
 ;({assign, remove, guard, checkMerge})

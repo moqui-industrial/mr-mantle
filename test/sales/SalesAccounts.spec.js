@@ -457,7 +457,7 @@ feature(
     }
 )
 
-feature("contacts serve together, but merging overlapping contacts and assigning two owners are refused", {
+feature("contacts serve together, a merge folds a duplicate's current contact role, and two owners are refused", {
     when() {
         const role = "mantle.sales.opportunity.SalesOpportunityParty"
         const salesOpportunityId = prefix + "_SHARED"
@@ -475,12 +475,16 @@ feature("contacts serve together, but merging overlapping contacts and assigning
         const overlap = system(() => refusal("create#" + role, {
             salesOpportunityId, partyId: users.manager, roleTypeId: "SalesRepresentative", fromDate: 1
         }))
-        return {checked, refused, overlap, source: one("mantle.party.Party", {partyId: pair.fromPartyId})}
+        const contacts = system(() => Array.from(ec.entity.find(role).condition({salesOpportunityId, roleTypeId: "Contact"}).list()))
+        return {checked, refused, overlap, contacts, pair, source: one("mantle.party.Party", {partyId: pair.fromPartyId})}
     },
-    then({checked, refused, overlap, source}) {
-        !checked.allowed && checked.reasonCode == "DEAL_PERIOD_OVERLAP"
-        refused.includes("DEAL_PERIOD_OVERLAP")
-        source.mergedToPartyId == null
+    then({checked, refused, overlap, contacts, pair, source}) {
+        checked.allowed
+        !refused
+        source.mergedToPartyId == pair.toPartyId
+        // both periods are the survivor's; the duplicate's ends at the merge
+        contacts.length == 2 && contacts.every(c => c.partyId == pair.toPartyId)
+        contacts.filter(c => c.thruDate == null).length == 1
         overlap.includes("DATED_OVERLAP")
     }
 })

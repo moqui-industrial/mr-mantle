@@ -877,6 +877,19 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyMerge.js').guard(toPartyId, fromPartyId, {claimRegistration: claimRegistration == true, skipContactMechs: skipContactMechs == true})</script>
 
             <log level="info" message="Merging Party ${fromPartyId} to Party ${toPartyId}"/>
+            <!-- a current period the surviving party holds too is folded (ended now) while the merged party is still
+                writable, as the preview reported it would be (PeriodGuard.mergePeriods) -->
+            <script><![CDATA[
+                const foldAuthzWasDisabled = ec.artifactExecution.disableAuthz()
+                try {
+                    ec.resource.script('component://mr-mantle/service/mantle/party/Classifications.js').checkMerge(toPartyId, fromPartyId, true)
+                    ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityParties.js').checkMerge(toPartyId, fromPartyId, true, true)
+                    ec.resource.script('component://mr-mantle/service/mantle/sales/SalesPeriods.js').checkMerge(toPartyId, fromPartyId, true)
+                    ec.resource.script('component://mr-mantle/service/mantle/request/RequestPartyPeriods.js').checkMerge(toPartyId, fromPartyId, true)
+                } finally {
+                    if (!foldAuthzWasDisabled) ec.artifactExecution.enableAuthz()
+                }
+            ]]></script>
             <!-- disable from Party and set mergedToPartyId -->
             <service-call name="update#mantle.party.Party" in-map="{partyId:fromPartyId, disabled:'Y', mergedToPartyId:toPartyId}"/>
 
@@ -885,6 +898,8 @@ along with this software (see the LICENSE.md file). If not, see
                 // and that no other organization's opportunity, agreement or (for a Sales merger) order, invoice or payment is
                 // touched, so a row a filtered root does not see is moved with the party, not left behind on a disabled one
                 const mergeAuthzWasDisabled = ec.artifactExecution.disableAuthz()
+                // the period guards keep the duplicates' shared past while the moves run (PeriodGuard.js)
+                const endPeriodMerge = ec.resource.script('component://mr-mantle/service/mantle/PeriodGuard.js').beginMerge()
                 try { // the moves, not indented apart from the original
                 // TODO: the Groovy original disabled entity ECAs for the merge (disableEntityEca and
                 //     enableEntityEca on the artifact execution facade), the script runtime does not have them so they run here
@@ -946,7 +961,8 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                 }
 
-                // The guard checked both histories under the party locks. Keep the period IDs and dates.
+                // The guard checked both histories under the party locks, and the folds above ended the merged party's
+                // current duplicates. Keep the period IDs and dates.
                 moveAll("mantle.party.PartyClassificationAppl", "partyId", "partyId")
                 moveAll("mantle.party.PartyGeoPoint", "partyId", "partyId")
                 moveAll("mantle.facility.FacilityParty", "partyId", "partyId")
@@ -1136,6 +1152,7 @@ along with this software (see the LICENSE.md file). If not, see
                     row.delete()
                 }
                 } finally {
+                    endPeriodMerge()
                     if (!mergeAuthzWasDisabled) ec.artifactExecution.enableAuthz()
                 }
             ]]></script>

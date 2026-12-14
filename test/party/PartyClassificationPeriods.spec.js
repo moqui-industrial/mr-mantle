@@ -24,7 +24,7 @@ spec({
     setupSpec() {
         login("john.doe")
         ec.artifactExecution.disableAuthz()
-        for (const name of ["A", "B", "C", "D", "E", "F", "G", "H"])
+        for (const name of ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"])
             call("create#mantle.party.Party", {partyId: "PCA_TEST_" + name, partyTypeEnumId: "PtyPerson"})
     },
     setup() {
@@ -114,6 +114,29 @@ feature("a merge refuses a conflict with a scheduled classification even when th
         r.check.reasonCode === "CLASSIFICATION_OVERLAP"
         r.error.includes("CLASSIFICATION_OVERLAP")
         r.owners == ["PCA_TEST_E", "PCA_TEST_F"]
+    }
+})
+feature("a merge of two duplicates keeps their overlapping past and folds the current classification they share", {
+    when() {
+        const toPartyId = "PCA_TEST_I"
+        const fromPartyId = "PCA_TEST_J"
+        const period = (partyId, fromDate, thruDate) =>
+            call("create#" + entity, {partyId, partyClassificationId: customer, fromDate, thruDate}).partyClassificationApplId
+        // both were consumers through the same past months, and both are consumers now
+        const pastTo = period(toPartyId, now - 400, now - 200)
+        const pastFrom = period(fromPartyId, now - 300, now - 100)
+        const currentTo = period(toPartyId, now - 50, null)
+        const currentFrom = period(fromPartyId, now - 20, null)
+        const check = call(duplicates + "check#PartyMerge", {toPartyId, fromPartyId})
+        call(duplicates + "merge#Parties", {toPartyId, fromPartyId})
+        return {check, rows: [pastTo, pastFrom, currentTo, currentFrom].map(row)}
+    },
+    then(r) {
+        r.check.allowed
+        r.rows.every(period => period.partyId === "PCA_TEST_I")
+        Number(r.rows[1].fromDate) === now - 300 && Number(r.rows[1].thruDate) === now - 100
+        r.rows[2].thruDate == null
+        Number(r.rows[3].thruDate) === now
     }
 })
 feature("a correction cannot overlap a successor", {

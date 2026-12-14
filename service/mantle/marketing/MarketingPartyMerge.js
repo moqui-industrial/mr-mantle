@@ -222,7 +222,10 @@ function conflicting() {
 function membershipPlans(fromPartyId, toPartyId) {
     const kept = listOf(CLP, {partyId: toPartyId})
     return listOf(CLP, {partyId: fromPartyId}).map(row => {
-        const matches = kept.filter(other => other.contactListId === row.contactListId && overlaps(row, other))
+        // a membership both duplicates held in the past is shared history; only a current or future overlap is planned
+        const matches = kept.filter(
+            other => other.contactListId === row.contactListId && overlaps(row, other) && Math.min(end(row), end(other)) > nowMs()
+        )
         if (!matches.length) return {row}
         const other = matches[0]
         if (matches.length !== 1 || !current(row) || row.roleTypeId !== other.roleTypeId) conflicting()

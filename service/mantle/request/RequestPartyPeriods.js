@@ -19,22 +19,17 @@ function guard(key, period, original) {
         denied("STALE_REVISION", "The assignment changed. Reload before saving")
 }
 
-// The preview and the merge refuse conflicting histories. A return after a gap keeps both periods.
-function checkMerge(toPartyId, fromPartyId) {
-    const ends = new Map()
+// The preview and the merge (write, folding) keep the shared past, fold a current duplicate of the same role and refuse
+// any other current or future overlap (PeriodGuard.mergePeriods). A return after a gap keeps both periods.
+function checkMerge(toPartyId, fromPartyId, write = false) {
     const rows = Array.from(find(PARTY).condition("partyId", "in", [toPartyId, fromPartyId]).orderBy("fromDate").list())
     // A generic party merge must never transfer access to a confidential filing.
     const moved = rows.filter(row => row.partyId === fromPartyId).map(row => row.requestId)
     const people = ec.resource.script("component://mr-mantle/service/mantle/request/PeopleCases.js")
     if (people.caseIds(moved).length) denied("DEPENDENCY_UNAVAILABLE", "A protected record prevents this merge")
-    for (const row of rows) {
-        const key = JSON.stringify([row.requestId, row.roleTypeId])
-        const end = ms(row.thruDate) ?? Infinity
-        if (end === ms(row.fromDate)) continue
-        if (ms(row.fromDate) < ends.get(key))
-            denied("REQUEST_PERIOD_OVERLAP", "Resolve conflicting request assignments before merging")
-        ends.set(key, end)
-    }
+    const refuse = () => denied("REQUEST_PERIOD_OVERLAP", "Resolve conflicting request assignments before merging")
+    return periods.mergePeriods(rows, toPartyId, fromPartyId, row => JSON.stringify([row.requestId, row.roleTypeId]),
+        () => true, refuse, write)
 }
 
 function transfer(row, partyId) {
