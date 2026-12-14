@@ -25,19 +25,10 @@ const allowed = [
 const metadata = fields => Object.fromEntries(allowed.filter(k => fields[k] !== undefined).map(k => [k, fields[k]]))
 const audience = row =>
     row.audienceEnumId === "RecExternal" ? "external" : row.audienceEnumId === "RecPublic" ? "public" : "internal"
+// The files of a record now, an imported one whatever its evidence status: an unverified or missing original is
+// listed with its importedEvidenceStatus, and only its reuse (a decision, copy or send) needs verified bytes (M1).
 function available(query) {
-    const cf = ec.entity.conditionFactory
-    return query
-        .conditionDate("fromDate", "thruDate", null)
-        .condition(
-            cf.makeCondition(
-                [
-                    cf.makeCondition("importedEvidenceStatus", "is-null", null),
-                    cf.makeCondition("importedEvidenceStatus", "equals", "verified")
-                ],
-                "or"
-            )
-        )
+    return query.conditionDate("fromDate", "thruDate", null)
 }
 function findFiles(recordEntityName, recordId, history = false) {
     if (!recordEntityName || !recordId) unavailable()
@@ -258,7 +249,13 @@ function bytes(recordEntityName, recordId, id, expectedPurpose = null) {
     const row = oneFile(recordEntityName, recordId, id)
     if (!row || (expectedPurpose && row.isImmutable !== "Y")) unavailable()
     let data
-    if (row.isImmutable === "Y" || row.contentUseId) {
+    if (row.importedEvidenceStatus === "unverified" && !expectedPurpose) {
+        // the bytes observed at import, shown as unverified; never the source of a reuse
+        const use = observed(row)
+        if (!use) unavailable()
+        const {purpose, audience} = use
+        data = ec.resource.readObservedContent(use.contentUseId, {recordEntityName, recordId, purpose, audience})
+    } else if (row.isImmutable === "Y" || row.contentUseId) {
         const use = evidence(row, false)
         if (!use || (expectedPurpose && use.purpose !== expectedPurpose)) unavailable()
         data = ec.resource.readProtectedContent(use.contentUseId, {
@@ -325,6 +322,24 @@ function evidence(row, lock) {
         use.recordId !== row.recordId ||
         use.audience !== audience(row) ||
         purpose !== use.purpose
+    )
+        return null
+    return use
+}
+
+// The use of an imported file whose observed bytes were never matched to an original: the same action, purpose and
+// audience as a verified use (evidence), with verified N.
+function observed(row) {
+    if (!row.contentUseId || !row.contentHash) return null
+    const use = find(USE, {contentUseId: row.contentUseId}).useCache(false).one()
+    if (
+        !use ||
+        use.verified === "Y" ||
+        use.blobId !== row.contentHash ||
+        use.recordEntityName !== row.recordEntityName ||
+        use.recordId !== row.recordId ||
+        use.audience !== audience(row) ||
+        use.purpose !== purposeOf(row)
     )
         return null
     return use

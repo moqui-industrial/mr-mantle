@@ -178,3 +178,46 @@ feature("two record types with the same id keep separate files, immutable copies
         history == 1
     }
 })
+
+feature("imported files are listed with their evidence status, and only a verified one is reused", {
+    when() {
+        const files = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
+        const recordId = "PROOF_IMPORTED"
+        call("create#" + INVOICE, {
+            invoiceId: recordId,
+            fromPartyId: "ORG_ZIZI_RETAIL",
+            toPartyId: "EX_JOHN_DOE",
+            statusId: "InvoiceInProcess"
+        })
+        // rows as the historical import writes them, with the entity rules off
+        const imported = {}
+        const was = ec.artifactExecution.disableEntityEca()
+        try {
+            for (const status of ["unverified", "missing"])
+                imported[status] = call("create#" + CONTENT, {
+                    recordEntityName: INVOICE,
+                    recordId,
+                    contentTypeEnumId: "IctReceipt",
+                    contentLocation: "dbresource://java/" + status + ".pdf",
+                    importedEvidenceStatus: status,
+                    observedDate: ec.user.nowTimestamp
+                }).recordContentId
+        } finally {
+            if (!was) ec.artifactExecution.enableEntityEca()
+        }
+        const listed = Array.from(files.find(INVOICE, recordId).list()).map(row => row.importedEvidenceStatus).sort()
+        let missing
+        try {
+            files.bytes(INVOICE, recordId, imported.missing)
+        } catch (error) {
+            ec.message.clearErrors()
+            missing = String(error.message)
+        }
+        return {listed, verification: verify(imported.unverified), missing}
+    },
+    then({listed, verification, missing}) {
+        listed.join() == "missing,unverified"
+        verification == "notRecorded"
+        missing.includes("RECORD_UNAVAILABLE")
+    }
+})

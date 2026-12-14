@@ -279,7 +279,7 @@ function issue(p) {
         p.copyOnly &&
         !p.previous &&
         find(C, {...invoiceKey(p.invoiceId), contentTypeEnumId: "IctInvoiceDocument"})
-            .condition("importedEvidenceStatus", "is-not-null", null)
+            .condition("importedEvidenceStatus", "verified")
             .orderBy("-contentDate,-recordContentId")
             .limit(1)
             .list()[0]
