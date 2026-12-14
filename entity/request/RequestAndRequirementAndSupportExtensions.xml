@@ -174,7 +174,7 @@ along with this software (see the LICENSE.md file). If not, see
     impl-manufacturing P13): a planning run's snapshot (PlanningRun), its buy, make and transfer suggestions with their
     demand provenance (PlanningSuggestion), each on a Requirement of the organization (Requirement.organizationPartyId,
     R-SA-15) in the stock unit (Requirement.quantityUomId), the one covered-demand link from a requirement to the
-    supply that covers it (RequirementSupply), and the organization's one plan schedule (PlanSchedule, D20).
+    supply that covers it (RequirementSupply), and the organization's plan schedules (PlanSchedule, D20).
     mantle.product.SupplyPlanningServices (SupplyPlanning.js) writes them; nothing else does. -->
     <extend-entity entity-name="Requirement" package="mantle.request.requirement">
         <field name="quantityUomId" type="id"><description>The unit of quantity: the product's stock unit (requirement

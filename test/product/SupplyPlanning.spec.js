@@ -758,3 +758,126 @@ feature("two schedules of an organization never plan the same facility; one that
         runs.lastPlanningRunId == (restIds == second ? ofRest.run.planningRunId : null)
     }
 })
+
+// An organization of its own for the schedules that meet after a facility moves, with a demand of 10 at the second warehouse.
+const moving = "SPL_M_ORG"
+function movingOrganization() {
+    call("create#mantle.party.Party", {partyId: moving, partyTypeEnumId: "PtyOrganization"})
+    call("create#mantle.party.Organization", {partyId: moving, organizationName: moving})
+    call("create#mantle.party.PartyRole", {partyId: moving, roleTypeId: "OrgInternal"})
+    user("SPL_MOVER", ["SUPPLY_PLAN_RUN", "PRODUCTION_VIEW", "METHOD_VIEW"], moving)
+    for (const facilityId of ["SPL_M_A", "SPL_M_B"])
+        call("create#mantle.facility.Facility", {
+            facilityId,
+            facilityName: facilityId,
+            facilityTypeEnumId: "FcTpWarehouse",
+            ownerPartyId: moving
+        })
+    call("create#mantle.order.OrderHeader", {orderId: "SPL_SO_M", statusId: "OrderApproved", currencyUomId: "USD"})
+    call("create#mantle.order.OrderPart", {
+        orderId: "SPL_SO_M",
+        orderPartSeqId: "01",
+        vendorPartyId: moving,
+        customerPartyId: customer,
+        facilityId: "SPL_M_B",
+        statusId: "OrderApproved"
+    })
+    call("create#mantle.order.OrderItem", {
+        orderId: "SPL_SO_M",
+        orderPartSeqId: "01",
+        orderItemSeqId: "01",
+        productId: "SPL_RM_D",
+        quantity: 10,
+        unitAmount: 10,
+        requiredByDate: new Date(Date.now() + 10 * dayMs)
+    })
+}
+const moverStore = parameters => run("spl_mover", S + "store#PlanSchedule", Object.assign({organizationPartyId: moving}, parameters))
+const past = () => new Date(Date.now() - 60000)
+// the scheduled job's results of the moving organization, by schedule
+function runDue() {
+    const ran = invoke(S + "run#ScheduledSupplyPlans", {})
+    login("john.doe")
+    ec.artifactExecution.disableAuthz()
+    return Object.fromEntries(
+        (ran.results || []).filter(row => row.organizationPartyId === moving).map(row => [row.planScheduleId, row])
+    )
+}
+const proposed = () =>
+    rows("mantle.request.requirement.Requirement", {organizationPartyId: moving, statusId: "RqmtStProposed"}).map(row => n(row.quantity))
+const scheduleRowOf = planScheduleId => one("mantle.request.requirement.PlanSchedule", {planScheduleId})
+
+feature("a facility moved under another is planned once, by the active schedule made first; the other says what it skips, and either can be edited and paused", {
+    when() {
+        movingOrganization()
+        const a = moverStore({facilityIds: ["SPL_M_A"], active: "Y", horizonDays: 30, nextRunDate: past()})
+        const b = moverStore({facilityIds: ["SPL_M_B"], active: "Y", horizonDays: 45, nextRunDate: past()})
+        runDue()
+        const apart = proposed()
+        call("update#mantle.facility.Facility", {facilityId: "SPL_M_B", parentFacilityId: "SPL_M_A"})
+        const due = {nextRunDate: past()}
+        const editedA = moverStore({planScheduleId: a.planScheduleId, ...due})
+        const editedB = moverStore({planScheduleId: b.planScheduleId, ...due})
+        const moved = runDue()
+        const once = proposed()
+        const rowB = scheduleRowOf(b.planScheduleId)
+        const runB = one("mantle.request.requirement.PlanningRun", {planningRunId: moved[b.planScheduleId].planningRunId})
+        // the first paused, the second plans its own again
+        const paused = moverStore({planScheduleId: a.planScheduleId, active: "N"})
+        moverStore({planScheduleId: b.planScheduleId, ...due})
+        const after = runDue()
+        const onceMore = proposed()
+        const rowAfter = scheduleRowOf(b.planScheduleId)
+        const cleared = moverStore({planScheduleId: b.planScheduleId, horizonDays: "", active: "N"})
+        // a facility added is still checked
+        const taken = moverStore({planScheduleId: b.planScheduleId, facilityIds: ["SPL_M_B", "SPL_M_A"]})
+        Object.assign(state, {movingA: a.planScheduleId, movingB: b.planScheduleId})
+        return {a, b, apart, editedA, editedB, moved, once, rowB, runB, paused, after, onceMore, rowAfter, cleared, taken}
+    },
+    then({a, b, apart, editedA, editedB, moved, once, rowB, runB, paused, after, onceMore, rowAfter, cleared, taken}) {
+        a.error == "" && b.error == "" && apart.join(",") == "10"
+        editedA.error == "" && editedB.error == "" && editedB.schedule.horizonDays == 45
+        moved[a.planScheduleId].error == null && moved[b.planScheduleId].error == null
+        moved[a.planScheduleId].skippedText == null
+        moved[b.planScheduleId].skippedText.includes("SPL_M_B, planned by the plan schedule of SPL_M_A")
+        rowB.lastRunMessage == moved[b.planScheduleId].skippedText
+        // the run is the schedule's own, with its horizon
+        runB.horizonDays == 45 && rowB.lastPlanningRunId == runB.planningRunId
+        once.join(",") == "10"
+        paused.error == "" && paused.schedule.active == "N"
+        after[b.planScheduleId].skippedText == null && rowAfter.lastRunMessage == null && onceMore.join(",") == "10"
+        cleared.error == "" && cleared.schedule.horizonDays == null
+        taken.error.includes("FACILITY_SCHEDULED")
+    }
+})
+
+feature("a schedule of the rest with no facility left is no error: it is read, paused and deleted", {
+    when() {
+        // the two schedules of the last feature leave nothing; without the first, its warehouse is the rest
+        run("spl_mover", S + "delete#PlanSchedule", {planScheduleId: state.movingA})
+        call("update#mantle.facility.Facility", {facilityId: "SPL_M_B", parentFacilityId: null})
+        const rest = moverStore({facilityIds: [], active: "Y", nextRunDate: past()})
+        const first = runDue()
+        const named = moverStore({facilityIds: ["SPL_M_A"]})
+        const due = moverStore({planScheduleId: rest.planScheduleId, nextRunDate: past()})
+        const ran = runDue()
+        const row = scheduleRowOf(rest.planScheduleId)
+        const readBack = run("spl_mover", S + "get#SupplyPlan", {planScheduleId: rest.planScheduleId})
+        const paused = moverStore({planScheduleId: rest.planScheduleId, active: "N"})
+        const deleted = run("spl_mover", S + "delete#PlanSchedule", {planScheduleId: rest.planScheduleId})
+        const gone = scheduleRowOf(rest.planScheduleId)
+        for (const planScheduleId of [named.planScheduleId, state.movingB])
+            run("spl_mover", S + "delete#PlanSchedule", {planScheduleId})
+        return {rest, first, named, due, result: ran[rest.planScheduleId], row, readBack, paused, deleted, gone}
+    },
+    then({rest, first, named, due, result, row, readBack, paused, deleted, gone}) {
+        rest.error == "" && Array.from(rest.schedule.facilityIds).join(",") == "SPL_M_A"
+        !!first[rest.planScheduleId].planningRunId && named.error == "" && due.error == ""
+        result.error == null && result.planningRunId == null && result.skippedText.includes("Nothing to plan")
+        row.lastRunMessage == result.skippedText && msOf(row.nextRunDate) > Date.now()
+        readBack.error == "" && readBack.schedule.planScheduleId == rest.planScheduleId && readBack.schedule.plansRest == true
+        Array.from(readBack.schedule.facilityIds).length == 0 && readBack.run == null
+        paused.error == "" && paused.schedule.active == "N"
+        deleted.error == "" && gone == null
+    }
+})

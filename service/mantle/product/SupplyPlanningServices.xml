@@ -13,7 +13,7 @@ along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
 <!-- The shared supply plan (design-crosscut CX-PLANNING, §3.20 and §4.2; design-manufacturing §7 SupplyPlanning;
-    impl-manufacturing P13), over SupplyPlanning.js: run a plan, read it, keep the organization's one plan schedule, and
+    impl-manufacturing P13), over SupplyPlanning.js: run a plan, read it, keep the organization's plan schedules, and
     convert its make suggestions into draft production runs and its buy and outside-processing suggestions into lines of draft
     purchase orders. Each checks its Moqui permission and the organization itself;
     the apps' SupplyPlanning mounts call these after their own access check. -->
@@ -51,7 +51,11 @@ along with this software (see the LICENSE.md file). If not, see
             pending-release line with its inspection's due date, netted only by the option of the schedule that covers the facilities, for what
             is due within the lead time. Each suggestion stands on a Requirement of the organization (RequirementParty
             OrgInternal) in the stock unit. Requires SUPPLY_PLAN_RUN (PERMISSION_DENIED); refuses an organization or facility
-            outside the user's (RECORD_UNAVAILABLE) and a horizon outside 1 to 730 days (PLAN_INVALID).</description>
+            outside the user's (RECORD_UNAVAILABLE) and a horizon outside 1 to 730 days (PLAN_INVALID). With
+            planScheduleId the run is that schedule's: it takes its horizon and option, ends what its last run proposed, and
+            never plans a facility another schedule plans. A facility moved under another can bring one into the reach of two
+            schedules: the active one made first plans it and the other says what it left out (skippedText, and its
+            lastRunMessage). A schedule with nothing left to plan makes no run (planningRunId empty).</description>
         <implements service="mantle.product.SupplyPlanningServices.define#PlanScope"/>
         <in-parameters>
             <parameter name="productIds" type="List"><description>Plan these products (and their components) only; every
@@ -66,10 +70,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="suggestionCount" type="Integer"/>
             <parameter name="exceptionCount" type="Integer"/>
             <parameter name="findings" type="List"/>
+            <parameter name="skippedText"><description>What a schedule's run left to other schedules; empty when
+                nothing</description></parameter>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/product/SupplyPlanning.js')
                     .execute('runPlan', context)"/>
+            <set field="skippedText" from="out.skippedText || null"/>
             <set field="planningRunId" from="out.planningRunId"/>
             <set field="suggestionCount" from="out.suggestionCount"/>
             <set field="exceptionCount" from="out.exceptionCount"/>
@@ -81,7 +88,7 @@ along with this software (see the LICENSE.md file). If not, see
             set (none before the first), with its freshness (stale when superseded or older than the production policy's
             freshness limit); its suggestions (filtered by method, product or exceptions) with their requirement, covered and
             remaining quantity, supply links, dates, source and exception, and whether the user may convert each; the held
-            lines pending release; the selected suggestion's demand and supply as of the run; the plan schedule that covers
+            lines pending release; the selected suggestion's demand and supply as of the run; the plan schedule given, else the one that covers
             the facilities (exists false when none does) and all the organization's schedules. Requires SUPPLY_PLAN_RUN, SUPPLY_PLAN_VIEW, PRODUCTION_PLAN, PRODUCTION_VIEW or PURCHASE_ORDER_EDIT (a
             buyer); refuses an organization, facility or run
             outside the user's (RECORD_UNAVAILABLE).</description>
@@ -144,7 +151,8 @@ along with this software (see the LICENSE.md file). If not, see
             them, counting those under a facility named (FACILITY_SCHEDULED, naming the other). A schedule with no
             facilities plans the rest, the top warehouses and plants that share nothing with another schedule: one at most
             (FACILITY_SCHEDULED), and refused when there is no rest (FACILITY_REQUIRED). A change that gives no facilities
-            keeps its own; an empty list makes it the one of the rest. The run_ScheduledSupplyPlans job runs an active
+            keeps its own; an empty list makes it the one of the rest. Only facilities a save adds are checked, so a schedule
+            can always be paused or edited. The run_ScheduledSupplyPlans job runs an active
             schedule when due, as the user who last saved it. Requires SUPPLY_PLAN_RUN (PERMISSION_DENIED); refuses an
             organization, facility or schedule outside the user's (RECORD_UNAVAILABLE) and an interval outside 1 to 744
             hours or a horizon outside 1 to 730 days (SCHEDULE_INVALID).</description>
@@ -187,7 +195,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="run" noun="ScheduledSupplyPlans" allow-remote="false">
         <description>The run_ScheduledSupplyPlans job: each active plan schedule that is due runs run#SupplyPlan as the user who
             last saved it (with that user's permissions), in its own transaction, and moves its next run on by its interval;
-            one that fails is logged and its message kept on the schedule, and the others go on.</description>
+            one that fails is logged and its message kept on the schedule, and the others go on. Each result has its
+            planScheduleId, organizationPartyId, planningRunId, skippedText and, when it failed, error.</description>
         <out-parameters>
             <parameter name="results" type="List"/>
         </out-parameters>

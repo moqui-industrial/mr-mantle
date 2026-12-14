@@ -534,7 +534,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="methodEnumId"/></relationship>
         <relationship type="one-nofk" title="CheckInBy" related="moqui.security.UserAccount" short-alias="checkInBy">
             <key-map field-name="checkInByUserId" related="userId"/></relationship>
-        <index name="EVENT_ATTEND_POLICY"><index-field name="eventRegistrationOfferId"/><index-field name="checkInDate"/></index>
+        <index name="EVENT_ATTEND_OFFER"><index-field name="eventRegistrationOfferId"/><index-field name="checkInDate"/></index>
         <index name="EVENT_ATTEND_ORG"><index-field name="organizationPartyId"/><index-field name="checkInDate"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Event Attendance Method" enumTypeId="EventAttendanceMethod"/>

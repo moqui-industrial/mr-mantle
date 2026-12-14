@@ -314,8 +314,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>When an organization's supply is planned for some of its facilities (D20; it replaces Purchasing's
             proposed ReorderSchedule): its facilities (PlanScheduleFacility), how often (every intervalHours) and when next,
             the horizon, whether it is active, and the option to net held quantity whose inspection is due within the lead
-            time (off by default). An organization may have several, and no facility is in two of them, counting those under
-            a facility named. A schedule that names none, at most one of an organization, plans the rest: the top warehouses
+            time (off by default). An organization may have several. No facility is put in two of them, counting those under a
+            facility named; when a move brings one into the reach of two, the active one made first plans it. A schedule that names none, at most one of an organization, plans the rest: the top warehouses
             and plants that share nothing with another schedule. Written by store#PlanSchedule; the run_ScheduledSupplyPlans
             job runs the active schedules that are due. It is changed in place, its fields audit-logged.</description>
         <field name="planScheduleId" type="id" is-pk="true"/>
