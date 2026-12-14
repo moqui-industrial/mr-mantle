@@ -42,7 +42,7 @@ const apps = () => ec.resource.script("component://mr-mantle/service/mantle/publ
 const marketingTracking = () => ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingTracking.js")
 const {find, one, rows, call, denied, ms} = lib
 
-const POLICY = "mantle.work.registration.EventRegistrationPolicy"
+const OFFER = "mantle.work.registration.EventRegistrationOffer"
 const TICKET = "mantle.work.registration.EventTicketType"
 const REGISTRATION = "mantle.work.registration.EventRegistration"
 const RESERVATION = "mantle.work.registration.EventReservation"
@@ -110,7 +110,7 @@ function shareOf(row) {
 function paymentText(row) {
     const payment = paymentOf(row)
     if (!payment)
-        return row.orderItemSeqId || places().paidOf(row, one(POLICY, {registrationPolicyId: row.registrationPolicyId}))
+        return row.orderItemSeqId || places().paidOf(row, one(OFFER, {eventRegistrationOfferId: row.eventRegistrationOfferId}))
             ? L("Not paid")
             : L("Free")
     const state = attempts().stateOf(payment)
@@ -128,39 +128,39 @@ function paymentText(row) {
 
 // ===== the order =====
 // The address a ticket is taxed at: the event's place (its facility's postal address), else the organization's own.
-function taxAddressOf(policy) {
-    const workEffort = one(WORK_EFFORT, {workEffortId: policy.workEffortId})
+function taxAddressOf(offer) {
+    const workEffort = one(WORK_EFFORT, {workEffortId: offer.workEffortId})
     if (workEffort?.facilityId) {
         const facilityAddress = rows("mantle.facility.FacilityContactMech", {facilityId: workEffort.facilityId})
             .filter(row => lib.active(row) && addressPurposes.includes(row.contactMechPurposeId))
             .sort((a, b) => addressPurposes.indexOf(a.contactMechPurposeId) - addressPurposes.indexOf(b.contactMechPurposeId))[0]
         if (facilityAddress) return facilityAddress.contactMechId
     }
-    const own = rows("mantle.party.contact.PartyContactMech", {partyId: policy.organizationPartyId})
+    const own = rows("mantle.party.contact.PartyContactMech", {partyId: offer.organizationPartyId})
         .filter(row => lib.active(row) && addressPurposes.includes(row.contactMechPurposeId))
         .sort((a, b) => addressPurposes.indexOf(a.contactMechPurposeId) - addressPurposes.indexOf(b.contactMechPurposeId))[0]
     return own ? own.contactMechId : null
 }
 // The order of a reservation's held places, made once (its lines at the tickets' prices now, its tax by its gateway): {orderId,
 // orderPartSeqId, total, currencyUomId}.
-function orderOf(reservation, policy, held) {
+function orderOf(reservation, offer, held) {
     let orderId = reservation.orderId
     let order = orderId ? one("mantle.order.OrderHeader", {orderId}) : null
     if (order && order.statusId !== "OrderOpen") denied("ORDER_PLACED", "This registration's order is placed already")
-    const prices = held.map(row => ({row, price: setup().priceOf(one(TICKET, {ticketTypeId: row.ticketTypeId}), policy)}))
+    const prices = held.map(row => ({row, price: setup().priceOf(one(TICKET, {ticketTypeId: row.ticketTypeId}), offer)}))
     if (prices.some(item => !item.price.priced)) denied("OFFER_UNAVAILABLE", "This registration cannot be paid now")
     const currencyUomId = prices.find(item => !item.price.free)?.price.priceUomId
     if (!currencyUomId) denied("NOT_DUE", "Nothing is due")
     let orderPartSeqId
     if (!order) {
         const made = call("mantle.order.OrderServices.create#Order", {
-            vendorPartyId: policy.organizationPartyId,
+            vendorPartyId: offer.organizationPartyId,
             customerPartyId: reservation.buyerPartyId,
             currencyUomId,
-            productStoreId: policy.productStoreId || null,
+            productStoreId: offer.productStoreId || null,
             orderPurposeEnumId: "OrpEventRegistration",
-            orderName: (L("Registration") + ": " + (policy.publicTitle || policy.registrationPolicyId)).slice(0, 255),
-            postalContactMechId: taxAddressOf(policy)
+            orderName: (L("Registration") + ": " + (offer.publicTitle || offer.eventRegistrationOfferId)).slice(0, 255),
+            postalContactMechId: taxAddressOf(offer)
         })
         orderId = made.orderId
         orderPartSeqId = made.orderPartSeqId
@@ -190,7 +190,7 @@ function orderOf(reservation, policy, held) {
             productId: ticket.productId,
             quantity: 1,
             unitAmount: price.price,
-            itemDescription: ((ticket.ticketName || "Ticket") + ": " + (policy.publicTitle || "")).slice(0, 255),
+            itemDescription: ((ticket.ticketName || "Ticket") + ": " + (offer.publicTitle || "")).slice(0, 255),
             requireInventory: false
         }).orderItemSeqId
         call("update#" + REGISTRATION, {registrationId: row.registrationId, orderId, orderItemSeqId})
@@ -225,7 +225,7 @@ const returnUrl = (reservation, returnKey) =>
 // when one cannot be priced. The payment step shows it before Pay and sends its key back, so a price changed since the visitor
 // reserved (or since the page was shown) is refused with the new amount rather than charged unseen (P17 review; Shop's checkout
 // reviews a changed price the same way).
-function quoteOf(reservationId, policy) {
+function quoteOf(reservationId, offer) {
     const held = places()
         .placesOf(reservationId)
         .filter(row => row.statusId === "EvrHeld")
@@ -233,7 +233,7 @@ function quoteOf(reservationId, policy) {
         currencyUomId = null
     const parts = []
     for (const row of held) {
-        const price = setup().priceOf(one(TICKET, {ticketTypeId: row.ticketTypeId}), policy)
+        const price = setup().priceOf(one(TICKET, {ticketTypeId: row.ticketTypeId}), offer)
         if (!price.priced) return null
         if (price.free) {
             parts.push(row.registrationId + ":free")
@@ -274,11 +274,11 @@ function startPayment(reservationId, expectedPriceKey = null, visitorKey = null)
         : marketingTracking().checkoutVisitorKeyHash(
               visitorKey,
               reservation.buyerPartyId,
-              one(POLICY, {registrationPolicyId: reservation.registrationPolicyId})?.organizationPartyId,
+              one(OFFER, {eventRegistrationOfferId: reservation.eventRegistrationOfferId})?.organizationPartyId,
               "Registration " + reservationId
           )
     const frozen = step("Registration payment " + reservationId, () => {
-        const {policy} = places().lockOffer(reservation.registrationPolicyId)
+        const {offer} = places().lockOffer(reservation.eventRegistrationOfferId)
         const current = find(RESERVATION, {reservationId}).forUpdate(true).one()
         if (!current.completedDate) denied("NOT_COMPLETED", "Answer the questions and accept the terms first")
         // a start that raced this one made the payment: answer it
@@ -288,10 +288,10 @@ function startPayment(reservationId, expectedPriceKey = null, visitorKey = null)
             .filter(row => row.statusId === "EvrHeld")
         if (!held.length || held.some(row => !places().holdLive(row)))
             denied("HOLD_EXPIRED", "The hold on these places ended; start again")
-        if (!held.some(row => places().paidOf(row, policy))) denied("NOT_DUE", "Nothing is due")
+        if (!held.some(row => places().paidOf(row, offer))) denied("NOT_DUE", "Nothing is due")
         // the price the payer was shown: a change since is shown again, never charged unseen
         if (expectedPriceKey != null) {
-            const quote = quoteOf(reservationId, policy)
+            const quote = quoteOf(reservationId, offer)
             if (!quote || quote.priceKey !== String(expectedPriceKey))
                 denied(
                     "PRICE_CHANGED",
@@ -300,14 +300,14 @@ function startPayment(reservationId, expectedPriceKey = null, visitorKey = null)
                         "; review it and pay again"
                 )
         }
-        const gateway = setup().gatewayOf(policy)
+        const gateway = setup().gatewayOf(offer)
         if (!gateway) denied("PROVIDER_UNAVAILABLE", "Payment is not available for this event now")
         // an earlier payment declined or cancelled is ended; the new one replaces it
         if (current.paymentId) {
             const before = one(P, {paymentId: current.paymentId})
             if (before?.statusId === "PmntPromised") call("update#" + P, {paymentId: before.paymentId, statusId: "PmntCancelled"})
         }
-        const order = orderOf(current, policy, held)
+        const order = orderOf(current, offer, held)
         if (order.total.compare(dec(0)) <= 0) denied("NOT_DUE", "Nothing is due")
         // follow-up 5: the visitor key's digest (where Marketing may keep it) committed with the order and payment, before place#Order
         if ((one("mantle.order.OrderHeader", {orderId: order.orderId}).marketingVisitorKeyHash || null) !== visitorKeyHash)
@@ -326,8 +326,8 @@ function startPayment(reservationId, expectedPriceKey = null, visitorKey = null)
             purpose: "eventRegistration",
             paymentId,
             orderId: order.orderId,
-            productStoreId: policy.productStoreId || null,
-            siteId: current.siteId || policy.siteId || null,
+            productStoreId: offer.productStoreId || null,
+            siteId: current.siteId || offer.siteId || null,
             contactPartyId: current.buyerPartyId,
             returnKeyDigest: ec.user.singleUseCodeHash(returnKey),
             snapshotHash: lib.hash({
@@ -461,7 +461,7 @@ function refresh(reservationId, mode) {
 // The payment's state applied to the places it pays for, under the offer's lock.
 function apply(reservationId) {
     const reservation = one(RESERVATION, {reservationId})
-    const {policy} = places().lockOffer(reservation.registrationPolicyId)
+    const {offer} = places().lockOffer(reservation.eventRegistrationOfferId)
     const payment = one(P, {paymentId: reservation.paymentId})
     const state = attempts().stateOf(payment)
     const paid = rows(REGISTRATION, {paymentId: reservation.paymentId})

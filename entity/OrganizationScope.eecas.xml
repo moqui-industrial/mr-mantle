@@ -61,7 +61,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js').registration(entityValue, originalValue)</script>
         </actions>
     </eeca>
-    <eeca id="EventRegistrationPolicyOrganization" entity="mantle.work.registration.EventRegistrationPolicy" on-create="true" on-update="true"
+    <eeca id="EventRegistrationOfferOrganization" entity="mantle.work.registration.EventRegistrationOffer" on-create="true" on-update="true"
             run-before="true" get-entire-entity="true" get-original-value="true">
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js').inherit(entityValue, originalValue, 'mantle.work.registration.RegistrationEvent', 'workEffortId')</script>
@@ -70,31 +70,31 @@ along with this software (see the LICENSE.md file). If not, see
     <eeca id="EventRegistrationOrganization" entity="mantle.work.registration.EventRegistration" on-create="true" on-update="true"
             run-before="true" get-entire-entity="true" get-original-value="true">
         <actions>
-            <script>ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js').inherit(entityValue, originalValue, 'mantle.work.registration.EventRegistrationPolicy', 'registrationPolicyId')</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js').inherit(entityValue, originalValue, 'mantle.work.registration.EventRegistrationOffer', 'eventRegistrationOfferId')</script>
         </actions>
     </eeca>
     <eeca id="EventTicketTypeOrganization" entity="mantle.work.registration.EventTicketType" on-create="true" on-update="true"
             run-before="true" get-entire-entity="true" get-original-value="true">
         <actions>
-            <script>ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js').inherit(entityValue, originalValue, 'mantle.work.registration.EventRegistrationPolicy', 'registrationPolicyId')</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js').inherit(entityValue, originalValue, 'mantle.work.registration.EventRegistrationOffer', 'eventRegistrationOfferId')</script>
         </actions>
     </eeca>
     <eeca id="EventReservationOrganization" entity="mantle.work.registration.EventReservation" on-create="true" on-update="true"
             run-before="true" get-entire-entity="true" get-original-value="true">
         <actions>
-            <script>ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js').inherit(entityValue, originalValue, 'mantle.work.registration.EventRegistrationPolicy', 'registrationPolicyId')</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js').inherit(entityValue, originalValue, 'mantle.work.registration.EventRegistrationOffer', 'eventRegistrationOfferId')</script>
         </actions>
     </eeca>
     <eeca id="EventCommunicationScheduleOrganization" entity="mantle.work.registration.EventCommunicationSchedule" on-create="true" on-update="true"
             run-before="true" get-entire-entity="true" get-original-value="true">
         <actions>
-            <script>ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js').inherit(entityValue, originalValue, 'mantle.work.registration.EventRegistrationPolicy', 'registrationPolicyId')</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js').inherit(entityValue, originalValue, 'mantle.work.registration.EventRegistrationOffer', 'eventRegistrationOfferId')</script>
         </actions>
     </eeca>
     <eeca id="EventRegistrationTermsOrganization" entity="mantle.work.registration.EventRegistrationTerms" on-create="true" on-update="true"
             run-before="true" get-entire-entity="true" get-original-value="true">
         <actions>
-            <script>ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js').inherit(entityValue, originalValue, 'mantle.work.registration.EventRegistrationPolicy', 'registrationPolicyId')</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js').inherit(entityValue, originalValue, 'mantle.work.registration.EventRegistrationOffer', 'eventRegistrationOfferId')</script>
         </actions>
     </eeca>
     <eeca id="EventRegistrationActionOrganization" entity="mantle.work.registration.EventRegistrationAction" on-create="true" on-update="true"

@@ -37,7 +37,7 @@ const CLP = "mantle.marketing.contact.ContactListParty"
 const CONSENT = "mantle.party.PartyConsent"
 const ENROLLMENT = "mantle.marketing.automation.AutomationEnrollment"
 const REGISTRATION = "mantle.work.registration.EventRegistration"
-const POLICY = "mantle.work.registration.EventRegistrationPolicy"
+const OFFER = "mantle.work.registration.EventRegistrationOffer"
 const RECIPIENT = "mantle.marketing.campaign.CampaignRecipient"
 const SEND = "mantle.marketing.campaign.CampaignSend"
 
@@ -124,8 +124,8 @@ function refusals(fromPartyId, toPartyId, options = {}) {
     }
     for (const field of options.liveRegistrations ? [] : ["attendeePartyId", "buyerPartyId"])
         for (const registration of listOf(REGISTRATION, {[field]: fromPartyId, statusId: liveRegistrationStatuses})) {
-            const policy = query(POLICY, {registrationPolicyId: registration.registrationPolicyId}).one()
-            const end = ms(policy?.occurrenceEnd) ?? ms(policy?.occurrenceStart)
+            const offer = query(OFFER, {eventRegistrationOfferId: registration.eventRegistrationOfferId}).one()
+            const end = ms(offer?.occurrenceEnd) ?? ms(offer?.occurrenceStart)
             if (end == null || end > nowMs())
                 refuse(
                     "REGISTRATION_ACTIVE",

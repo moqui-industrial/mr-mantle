@@ -461,13 +461,13 @@ feature("an event's attended rule hands each attendance to Sales once; a reader 
                 statusId: "WeInPlanning"
             })
             make("mantle.work.registration.RegistrationEvent", {workEffortId: prefix + "_EVENT", organizationPartyId: orgA})
-            make("mantle.work.registration.EventRegistrationPolicy", {
-                registrationPolicyId: offer,
+            make("mantle.work.registration.EventRegistrationOffer", {
+                eventRegistrationOfferId: offer,
                 workEffortId: prefix + "_EVENT",
                 organizationPartyId: orgA,
                 occurrenceStart: new Date(Date.now() - 3600000),
                 occurrenceEnd: new Date(Date.now() + 3600000),
-                statusId: "ErpPublished",
+                statusId: "EroPublished",
                 publicTitle: "Racking open day"
             })
             make("mantle.party.Party", {partyId: prefix + "_ROSA", partyTypeEnumId: "PtyPerson"})
@@ -485,7 +485,7 @@ feature("an event's attended rule hands each attendance to Sales once; a reader 
             })
             make("mantle.work.registration.EventRegistration", {
                 registrationId,
-                registrationPolicyId: offer,
+                eventRegistrationOfferId: offer,
                 attendeePartyId: prefix + "_ROSA",
                 buyerPartyId: prefix + "_ROSA",
                 statusId: "EvrConfirmed",
@@ -494,7 +494,11 @@ feature("an event's attended rule hands each attendance to Sales once; a reader 
             })
         })
         const store = (username, extra = {}) =>
-            as(username, M + "store#LeadRule", Object.assign({registrationPolicyId: offer, triggerEnumId: "MltAttended"}, extra))
+            as(
+                username,
+                M + "store#LeadRule",
+                Object.assign({eventRegistrationOfferId: offer, triggerEnumId: "MltAttended"}, extra)
+            )
         const byReader = store(users.reader, {teamPartyId: ids.east})
         const byOther = store(users.authorB, {teamPartyId: ids.north})
         const made = store(users.manager, {teamPartyId: ids.east, ruleName: "Open day visitors"})
@@ -503,7 +507,7 @@ feature("an event's attended rule hands each attendance to Sales once; a reader 
         system(() =>
             make("mantle.work.registration.EventAttendance", {
                 registrationId,
-                registrationPolicyId: offer,
+                eventRegistrationOfferId: offer,
                 organizationPartyId: orgA,
                 attendeePartyId: prefix + "_ROSA",
                 methodEnumId: "EamCode",

@@ -22,7 +22,7 @@ const templates = () => ec.resource.script("component://mr-mantle/service/mantle
 const externalAccess = () => ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js")
 const {find, one, rows, call, ms} = lib
 
-const POLICY = "mantle.work.registration.EventRegistrationPolicy"
+const OFFER = "mantle.work.registration.EventRegistrationOffer"
 const REGISTRATION = "mantle.work.registration.EventRegistration"
 const RESERVATION = "mantle.work.registration.EventReservation"
 const SCHEDULE = "mantle.work.registration.EventCommunicationSchedule"
@@ -71,12 +71,12 @@ function afterCommit(kind, recordId, suffix = null) {
         .parameters({kind, recordId, suffix})
         .registerOnCommit()
 }
-function queue(eventKey, recipientPartyId, to, policy, values = {}) {
+function queue(eventKey, recipientPartyId, to, offer, values = {}) {
     if (!to?.address || !recipientPartyId) return null
-    const profile = setup().profileOf(policy)
+    const profile = setup().profileOf(offer)
     if (!profile?.ready) {
         ec.logger.warn(
-            "Registration notice " + eventKey + ": the offer " + policy.registrationPolicyId + " has no ready sending profile"
+            "Registration notice " + eventKey + ": the offer " + offer.eventRegistrationOfferId + " has no ready sending profile"
         )
         return null
     }
@@ -90,8 +90,8 @@ function queue(eventKey, recipientPartyId, to, policy, values = {}) {
                 toAddress: to.address,
                 channelEnumId: "MdcEmail",
                 templateKey: TEMPLATE_KEY,
-                siteId: policy.siteId || null,
-                organizationPartyId: policy.organizationPartyId,
+                siteId: offer.siteId || null,
+                organizationPartyId: offer.organizationPartyId,
                 sendingProfileId: profile.profile.sendingProfileId,
                 transactional: true
             },
@@ -123,8 +123,8 @@ function queueNotice(p) {
     if (kind === "receipt") {
         const reservation = one(RESERVATION, {reservationId: text(p.recordId)})
         if (!reservation) return {}
-        const policy = one(POLICY, {registrationPolicyId: reservation.registrationPolicyId})
-        const facts = places().stateOfReservation(reservation, policy)
+        const offer = one(OFFER, {eventRegistrationOfferId: reservation.eventRegistrationOfferId})
+        const facts = places().stateOfReservation(reservation, offer)
         const state = facts.state
         // a held reservation gets no receipt, but a free one held for its buyer's address, whose receipt confirms it (SEC-PSS-88)
         if (state === "expired" || (state === "held" && !facts.addressToConfirm)) return {}
@@ -132,30 +132,30 @@ function queueNotice(p) {
             "evreg-receipt:" + reservation.reservationId + ":" + state + (suffix ? ":" + suffix : ""),
             reservation.buyerPartyId,
             buyerAddress(reservation),
-            policy
+            offer
         )
         return {}
     }
     const row = one(REGISTRATION, {registrationId: text(p.recordId)})
     if (!row) return {}
-    const policy = one(POLICY, {registrationPolicyId: row.registrationPolicyId})
+    const offer = one(OFFER, {eventRegistrationOfferId: row.eventRegistrationOfferId})
     const reservation = row.reservationId ? one(RESERVATION, {reservationId: row.reservationId}) : null
     const key = "evreg-" + kind + ":" + row.registrationId + (suffix ? ":" + suffix : "")
     if (kind === "ticket") {
         // the attendee's own address, else the buyer's
         const attendee = addressOfParty(row.attendeePartyId)
         const recipient = attendee ? row.attendeePartyId : reservation?.buyerPartyId
-        queue(key, recipient, attendee || (reservation ? buyerAddress(reservation) : null), policy)
-        scheduled(row, policy, "EctConfirmed")
+        queue(key, recipient, attendee || (reservation ? buyerAddress(reservation) : null), offer)
+        scheduled(row, offer, "EctConfirmed")
     } else if (["offered", "cancelled", "status"].includes(kind)) {
-        if (reservation) queue(key + ":" + row.statusId, reservation.buyerPartyId, buyerAddress(reservation), policy)
-        if (kind === "cancelled") scheduled(row, policy, "EctCancelled")
+        if (reservation) queue(key + ":" + row.statusId, reservation.buyerPartyId, buyerAddress(reservation), offer)
+        if (kind === "cancelled") scheduled(row, offer, "EctCancelled")
     }
     return {}
 }
 // An offer's current schedules of a trigger queued for one place (each recipient its own delivery).
-function scheduled(row, policy, triggerEnumId, keySuffix = "") {
-    const schedules = rows(SCHEDULE, {registrationPolicyId: policy.registrationPolicyId, triggerEnumId}).filter(schedule =>
+function scheduled(row, offer, triggerEnumId, keySuffix = "") {
+    const schedules = rows(SCHEDULE, {eventRegistrationOfferId: offer.eventRegistrationOfferId, triggerEnumId}).filter(schedule =>
         lib.active(schedule)
     )
     for (const schedule of schedules) {
@@ -176,12 +176,12 @@ function scheduled(row, policy, triggerEnumId, keySuffix = "") {
                     "evreg-schedule:" + schedule.scheduleId + ":" + row.registrationId + keySuffix,
                     target.partyId,
                     target.to,
-                    policy,
+                    offer,
                     promotional
                         ? {
                               transactional: false,
                               marketingPurposeEnumId: "PcpMarketingEmail",
-                              consentOrganizationPartyId: policy.organizationPartyId,
+                              consentOrganizationPartyId: offer.organizationPartyId,
                               consentContactMechId: target.to?.contactMechId || null
                           }
                         : {}
@@ -205,26 +205,26 @@ function scheduled(row, policy, triggerEnumId, keySuffix = "") {
 function runNotices(p) {
     let queued = 0
     const offers = Array.from(
-        find(POLICY)
-            .condition("statusId", "in", ["ErpPublished", "ErpClosed"])
+        find(OFFER)
+            .condition("statusId", "in", ["EroPublished", "EroClosed"])
             .condition("occurrenceEnd", "greater-equals", new Date(nowMs() - 60 * DAY))
             .limit(Number(p.limit || 500))
             .list()
     )
-    for (const policy of offers) {
+    for (const offer of offers) {
         try {
-            const schedules = rows(SCHEDULE, {registrationPolicyId: policy.registrationPolicyId}).filter(schedule =>
+            const schedules = rows(SCHEDULE, {eventRegistrationOfferId: offer.eventRegistrationOfferId}).filter(schedule =>
                 lib.active(schedule)
             )
             if (!schedules.length) continue
-            const workEffort = one(WORK_EFFORT, {workEffortId: policy.workEffortId})
+            const workEffort = one(WORK_EFFORT, {workEffortId: offer.workEffortId})
             if (!workEffort || workEffort.statusId === "WeCancelled") continue
-            const occurrence = setup().occurrenceOf(workEffort, ms(policy.occurrenceStart))
-            const start = occurrence?.start ?? ms(policy.occurrenceStart)
-            const end = occurrence?.end ?? ms(policy.occurrenceEnd)
+            const occurrence = setup().occurrenceOf(workEffort, ms(offer.occurrenceStart))
+            const start = occurrence?.start ?? ms(offer.occurrenceStart)
+            const end = occurrence?.end ?? ms(offer.occurrenceEnd)
             const at = nowMs()
             const confirmed = () =>
-                rows(REGISTRATION, {registrationPolicyId: policy.registrationPolicyId, statusId: "EvrConfirmed"})
+                rows(REGISTRATION, {eventRegistrationOfferId: offer.eventRegistrationOfferId, statusId: "EvrConfirmed"})
             for (const schedule of schedules) {
                 const offset = Number(schedule.offsetMinutes || 0) * 60000
                 let due = false,
@@ -233,14 +233,14 @@ function runNotices(p) {
                 else if (schedule.triggerEnumId === "EctAfterEnd") due = at >= end + offset && at < end + offset + 7 * DAY
                 else if (schedule.triggerEnumId === "EctChanged") {
                     // the occurrence moved from the start the offer was made for: once per new start
-                    due = occurrence != null && occurrence.start !== ms(policy.occurrenceStart) && at < occurrence.end
+                    due = occurrence != null && occurrence.start !== ms(offer.occurrenceStart) && at < occurrence.end
                     suffix = ":" + (occurrence?.start ?? "")
                 }
                 if (!due) continue
                 for (const row of confirmed())
                     try {
                         ec.transaction.runRequireNew(null, "Registration notice " + schedule.scheduleId, () => {
-                            scheduledOne(row, policy, schedule, suffix)
+                            scheduledOne(row, offer, schedule, suffix)
                             queued++
                         })
                     } catch (error) {
@@ -257,7 +257,7 @@ function runNotices(p) {
         } catch (error) {
             ec.logger.error(
                 "Registration offer " +
-                    policy.registrationPolicyId +
+                    offer.eventRegistrationOfferId +
                     " notices: " +
                     String(error?.message || error).split("\n")[0]
             )
@@ -265,10 +265,13 @@ function runNotices(p) {
     }
     return {queued}
 }
-function scheduledOne(row, policy, schedule, suffix) {
-    const saved = rows(SCHEDULE, {registrationPolicyId: policy.registrationPolicyId, triggerEnumId: schedule.triggerEnumId})
+function scheduledOne(row, offer, schedule, suffix) {
+    const saved = rows(SCHEDULE, {
+        eventRegistrationOfferId: offer.eventRegistrationOfferId,
+        triggerEnumId: schedule.triggerEnumId
+    })
     if (!saved.some(other => other.scheduleId === schedule.scheduleId)) return
-    scheduled(row, policy, schedule.triggerEnumId, suffix)
+    scheduled(row, offer, schedule.triggerEnumId, suffix)
 }
 
 // ===== build#RegistrationDelivery =====
@@ -314,9 +317,9 @@ function registrationLink(reservation, more = []) {
         return null
     }
 }
-function eventFacts(policy) {
-    const workEffort = one(WORK_EFFORT, {workEffortId: policy.workEffortId})
-    const view = setup().publicFacts(policy)
+function eventFacts(offer) {
+    const workEffort = one(WORK_EFFORT, {workEffortId: offer.workEffortId})
+    const view = setup().publicFacts(offer)
     return {workEffort, title: view.title, when: view.whenText, where: view.where, online: !!workEffort?.infoUrl}
 }
 function buildDelivery(p) {
@@ -333,18 +336,18 @@ function buildDelivery(p) {
         row = one(REGISTRATION, {registrationId: third})
     } else row = one(REGISTRATION, {registrationId: recordId})
     if (row && !reservation && row.reservationId) reservation = one(RESERVATION, {reservationId: row.reservationId})
-    const policy = one(POLICY, {registrationPolicyId: (row || reservation)?.registrationPolicyId})
-    if (!policy || policy.organizationPartyId !== delivery.organizationPartyId)
+    const offer = one(OFFER, {eventRegistrationOfferId: (row || reservation)?.eventRegistrationOfferId})
+    if (!offer || offer.organizationPartyId !== delivery.organizationPartyId)
         return {suppress: "The registration is not available"}
-    const facts = eventFacts(policy)
+    const facts = eventFacts(offer)
     if (facts.workEffort?.statusId === "WeCancelled" && kind !== "cancelled") return {suppress: "The event is cancelled"}
     const values = {title: facts.title, when: facts.when}
     const lines = []
     let subject, intro
     if (kind === "receipt") {
-        const state = places().stateOfReservation(reservation, policy).state
+        const state = places().stateOfReservation(reservation, offer).state
         if (state !== third) return {suppress: "The registration changed"}
-        const facts = places().stateOfReservation(reservation, policy)
+        const facts = places().stateOfReservation(reservation, offer)
         // a free registration held for its buyer's address: the link, sent only there, confirms it (SEC-PSS-88)
         ;[subject, intro] = facts.addressToConfirm ? MESSAGES.confirmAddress : MESSAGES[state] || MESSAGES.confirmed
         const link = registrationLink(reservation, facts.addressToConfirm ? ["RegistrationConfirm"] : [])
@@ -385,7 +388,7 @@ function buildDelivery(p) {
         if (!row || (cancelledNotice ? row.statusId !== "EvrCancelled" : row.statusId !== "EvrConfirmed"))
             return {suppress: "The place changed"}
         if (
-            policy.statusId === "ErpClosed" &&
+            offer.statusId === "EroClosed" &&
             !cancelledNotice &&
             schedule.triggerEnumId !== "EctAfterEnd" &&
             schedule.triggerEnumId !== "EctBeforeStart"
@@ -393,7 +396,7 @@ function buildDelivery(p) {
             return {suppress: "The offer is closed"}
         const template = one("mantle.party.MessageTemplate", {messageTemplateId: schedule.messageTemplateId})
         const content = template ? templates().currentOf(templates().contentsOf(template.messageTemplateId)) : null
-        if (!template || template.organizationPartyId !== policy.organizationPartyId || !content)
+        if (!template || template.organizationPartyId !== offer.organizationPartyId || !content)
             return {suppress: "The notice's template is not published"}
         const rendered = templates().render(content, {
             eventTitle: facts.title,

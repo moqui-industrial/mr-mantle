@@ -183,7 +183,7 @@ along with this software (see the LICENSE.md file). If not, see
             <mantle.record.RecordLinkType recordEntityName="mantle.work.production.ProductionQuantityEvent" disabled="Y" ownerText="Mantle reference only"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.work.production.ProductionRunLine" disabled="Y" ownerText="Mantle reference only"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.work.production.ProductionScheduleChange" disabled="Y" ownerText="Mantle reference only"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.work.registration.EventRegistrationPolicy" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.registration.EventRegistrationOffer" disabled="Y" ownerText="Mantle reference only"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.work.time.TimeEntry" disabled="Y" ownerText="Mantle reference only"/>
             <mantle.record.RecordLinkType recordEntityName="moqui.basic.email.EmailMessage" disabled="Y" ownerText="Mantle reference only"/>
             <mantle.record.RecordLinkType recordEntityName="moqui.service.message.SystemMessageRemote" disabled="Y" ownerText="Mantle reference only"/>

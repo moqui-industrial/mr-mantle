@@ -161,7 +161,7 @@ const records = {
         resolve(recordId) {
             const reservation = recordId ? one("mantle.work.registration.EventReservation", {reservationId: recordId}) : null
             const policy = reservation
-                ? one("mantle.work.registration.EventRegistrationPolicy", {registrationPolicyId: reservation.registrationPolicyId})
+                ? one("mantle.work.registration.EventRegistrationOffer", {eventRegistrationOfferId: reservation.eventRegistrationOfferId})
                 : null
             if (!policy || !internal(policy.organizationPartyId) || !reservation.buyerPartyId) return null
             return {organizationPartyId: policy.organizationPartyId, partyId: reservation.buyerPartyId}

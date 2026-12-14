@@ -6,7 +6,7 @@
 //   (RegistrationEvent, impl-marketing F107): made once by an events manager (MARKETING_EVENT_MANAGE) of that organization who may
 //   edit the event; its campaign link (CampaignAssociation CakEvent) is the campaign's change, made through CampaignServices
 //   store#CampaignAssociation for a caller who may also edit the campaign (MARKETING_CAMPAIGN_EDIT).
-// - An offer (EventRegistrationPolicy) is one occurrence's: an event that does not repeat has one, a series one per occurrence
+// - An offer (EventRegistrationOffer) is one occurrence's: an event that does not repeat has one, a series one per occurrence
 //   chosen by the start its rule gives it, never one seat count shared across its dates. Its seats are what every ticket type
 //   shares; a ticket type may hold fewer. Capacity is never set below the places that take a seat now (held, pending the
 //   seller's approval, confirmed: EventRegistration, whose writes are P17's), counted per offer and per ticket type only.
@@ -17,7 +17,7 @@
 //   current ticket type, a window that ends by the occurrence's end, a published site whose Marketing mount serves the organization,
 //   a ready transactional sending profile for the notices, a payment gateway of the organization (or of its store) when a ticket
 //   has a price, and the registration questions' form published when it has one; each missing one is named. close#Registration
-//   ends it. A published offer's changes count in policyRevision, its terms' in termsRevision, for the registrations of P17.
+//   ends it. A published offer's changes count in offerRevision, its terms' in termsRevision, for the registrations of P17.
 // - Every service checks MARKETING_EVENT_MANAGE (a write) or a Marketing read and the event's organization itself, whoever calls;
 //   another organization's event or offer is RECORD_UNAVAILABLE, as a missing one. Reads and writes run with artifact
 //   authorization off below those checks; the question publication (Commons' FormPublication, purpose registration) is written here
@@ -36,7 +36,7 @@ const definitions = () => ec.resource.script("component://mr-mantle/service/mant
 const {find, one, rows, call, denied, ms} = lib
 
 const EVENT = "mantle.work.registration.RegistrationEvent"
-const POLICY = "mantle.work.registration.EventRegistrationPolicy"
+const OFFER = "mantle.work.registration.EventRegistrationOffer"
 const TICKET = "mantle.work.registration.EventTicketType"
 const SCHEDULE = "mantle.work.registration.EventCommunicationSchedule"
 const REGISTRATION = "mantle.work.registration.EventRegistration"
@@ -46,8 +46,8 @@ const ASSOCIATION = "mantle.marketing.campaign.CampaignAssociation"
 const PUBLICATION = "mantle.party.FormPublication"
 // the places that take a seat (P17 writes them): held (until its hold ends), pending the seller's approval, confirmed
 const SEAT_STATES = ["EvrHeld", "EvrPending", "EvrConfirmed"]
-const stateTexts = {ErpDraft: "Draft", ErpPublished: "Published", ErpClosed: "Closed"}
-const stateColors = {ErpDraft: "grey-8", ErpPublished: "positive", ErpClosed: "grey-7"}
+const stateTexts = {EroDraft: "Draft", EroPublished: "Published", EroClosed: "Closed"}
+const stateColors = {EroDraft: "grey-8", EroPublished: "positive", EroClosed: "grey-7"}
 const limits = {
     events: 500,
     occurrences: 24,
@@ -154,12 +154,12 @@ function eventOf(userScope, workEffortId) {
     return {event, workEffort}
 }
 // An offer of the scope, locked for a write.
-function policyOf(userScope, registrationPolicyId, lock = false) {
-    let query = blank(registrationPolicyId) ? null : find(POLICY, {registrationPolicyId: text(registrationPolicyId)})
+function offerOf(userScope, eventRegistrationOfferId, lock = false) {
+    let query = blank(eventRegistrationOfferId) ? null : find(OFFER, {eventRegistrationOfferId: text(eventRegistrationOfferId)})
     if (query && lock) query = query.forUpdate(true)
     const row = query ? query.one() : null
     if (!row || !marketingAccess.covers(userScope, row.organizationPartyId))
-        denied("RECORD_UNAVAILABLE", "Registration offer " + (registrationPolicyId || "") + " is not available")
+        denied("RECORD_UNAVAILABLE", "Registration offer " + (eventRegistrationOfferId || "") + " is not available")
     return row
 }
 function requireRevision(row, expectedRevision, label) {
@@ -171,7 +171,7 @@ function requireRevision(row, expectedRevision, label) {
         )
 }
 function requireDraftOrPublished(row) {
-    if (row.statusId === "ErpClosed") denied("POLICY_CLOSED", "A closed registration offer is not changed; make another")
+    if (row.statusId === "EroClosed") denied("POLICY_CLOSED", "A closed registration offer is not changed; make another")
 }
 // What the caller may do with the event in the calendar (check#EventAccess, no refusal): {canEdit, canView}.
 function eventAccess(workEffortId) {
@@ -225,20 +225,20 @@ function upcomingOf(workEffort, zone) {
         label: zoneText(instance.start, zone)
     }))
 }
-const zoneOf = (workEffort, policy) =>
-    text(policy?.timeZone) || text(recurrenceOf(workEffort.workEffortId)?.timeZone) || String(ec.user.timeZone || "UTC")
+const zoneOf = (workEffort, offer) =>
+    text(offer?.timeZone) || text(recurrenceOf(workEffort.workEffortId)?.timeZone) || String(ec.user.timeZone || "UTC")
 
 // ===== places, prices and gateways =====
 // The places that take a seat on an offer (or one of its ticket types), and its waitlist.
-function seatsTaken(registrationPolicyId, ticketTypeId = null) {
+function seatsTaken(eventRegistrationOfferId, ticketTypeId = null) {
     const at = nowMs()
-    const conditions = {registrationPolicyId}
+    const conditions = {eventRegistrationOfferId}
     if (ticketTypeId) conditions.ticketTypeId = ticketTypeId
     return Array.from(
         find(REGISTRATION, conditions).condition("statusId", "in", SEAT_STATES).selectField("statusId,holdExpireDate").list()
     ).filter(row => row.statusId !== "EvrHeld" || row.holdExpireDate == null || ms(row.holdExpireDate) > at).length
 }
-const waitlisted = registrationPolicyId => find(REGISTRATION, {registrationPolicyId, statusId: "EvrWaitlisted"}).count()
+const waitlisted = eventRegistrationOfferId => find(REGISTRATION, {eventRegistrationOfferId, statusId: "EvrWaitlisted"}).count()
 // The organization's currency: its accounting preference's (its own, else the settings it rolls up to, find#PartyAcctgPreference).
 function currencyOf(organizationPartyId) {
     try {
@@ -253,18 +253,18 @@ function currencyOf(organizationPartyId) {
 }
 // A ticket's price now: {free, price, priceUomId, priceText} by its source; a product with no price in the currency is not
 // available (priced false), never free.
-function priceOf(ticket, policy) {
+function priceOf(ticket, offer) {
     if (ticket.priceSourceEnumId !== "EtpProduct" || blank(ticket.productId))
         return {free: true, priced: true, price: null, priceUomId: null, priceText: L("Free")}
-    const priceUomId = currencyOf(policy.organizationPartyId)
+    const priceUomId = currencyOf(offer.organizationPartyId)
     if (!priceUomId) return {free: false, priced: false, price: null, priceUomId: null, priceText: L("No price")}
     let out = null
     try {
         out = lib.probe("mantle.product.PriceServices.get#ProductPrice", {
             productId: ticket.productId,
             priceUomId,
-            vendorPartyId: policy.organizationPartyId,
-            productStoreId: policy.productStoreId || null
+            vendorPartyId: offer.organizationPartyId,
+            productStoreId: offer.productStoreId || null
         })
     } catch (error) {
         ec.logger.error("Ticket type " + ticket.ticketTypeId + " price: " + String(error?.message || error).split("\n")[0])
@@ -277,32 +277,32 @@ function priceOf(ticket, policy) {
 }
 // The payment gateway a paid registration would pay through: the store's (its card gateway) when the offer names a store, else
 // the organization's invoice gateway when it is bound, else its first binding in effect. Null when there is none.
-function gatewayOf(policy) {
-    if (policy.productStoreId)
+function gatewayOf(offer) {
+    if (offer.productStoreId)
         return (
-            rows("mantle.product.store.ProductStorePaymentGateway", {productStoreId: policy.productStoreId})
+            rows("mantle.product.store.ProductStorePaymentGateway", {productStoreId: offer.productStoreId})
                 .map(row => row.paymentGatewayConfigId)
                 .filter(Boolean)
                 .sort()[0] || null
         )
     const bindings = rows("mantle.account.method.PaymentGatewayOrganization", {
-        organizationPartyId: policy.organizationPartyId
+        organizationPartyId: offer.organizationPartyId
     }).filter(row => row.isEnabled !== "N" && lib.active(row))
     const preferred = one("mantle.ledger.config.PartyAcctgPreference", {
-        organizationPartyId: policy.organizationPartyId
+        organizationPartyId: offer.organizationPartyId
     })?.invoicePayGatewayConfigId
     if (preferred && bindings.some(row => row.paymentGatewayConfigId === preferred)) return preferred
     return bindings.map(row => row.paymentGatewayConfigId).sort()[0] || null
 }
 // The transactional profile the notices are sent from: the offer's when it names one of the organization, else the organization's
 // ready one; with its readiness.
-function profileOf(policy) {
+function profileOf(offer) {
     const candidates = rows("mantle.party.MessageSendingProfile", {
-        organizationPartyId: policy.organizationPartyId,
+        organizationPartyId: offer.organizationPartyId,
         channelEnumId: "MdcEmail"
     }).filter(row => (!row.purposeEnumId || row.purposeEnumId === "MtpTransactional") && lib.active(row))
-    if (policy.sendingProfileId) {
-        const named = candidates.find(row => row.sendingProfileId === policy.sendingProfileId)
+    if (offer.sendingProfileId) {
+        const named = candidates.find(row => row.sendingProfileId === offer.sendingProfileId)
         return named ? {profile: named, ready: profiles().readinessOf(named).ready} : null
     }
     const ready = candidates
@@ -315,32 +315,32 @@ function profileOf(policy) {
 const mountedSiteIds = organizationPartyId =>
     rows("mantle.public.PublicSiteApp", {app: "marketing", enabled: "Y", targetId: organizationPartyId}).map(row => row.siteId)
 const publishedSiteIds = organizationPartyId => apps().sitesFor("marketing", organizationPartyId)
-const currentTickets = registrationPolicyId =>
-    rows(TICKET, {registrationPolicyId})
+const currentTickets = eventRegistrationOfferId =>
+    rows(TICKET, {eventRegistrationOfferId})
         .filter(row => lib.active(row))
         .sort(
             (a, b) =>
                 Number(a.sequenceNum || 0) - Number(b.sequenceNum || 0) || String(a.ticketTypeId).localeCompare(b.ticketTypeId)
         )
-const currentSchedules = registrationPolicyId => rows(SCHEDULE, {registrationPolicyId}).filter(row => lib.active(row))
+const currentSchedules = eventRegistrationOfferId => rows(SCHEDULE, {eventRegistrationOfferId}).filter(row => lib.active(row))
 
 // ===== readiness =====
 // What an offer needs before it opens, each check named (design §9 PublishRegistration; impl-marketing P16).
-function readinessOf(policy, workEffort) {
-    const occurrence = workEffort ? occurrenceOf(workEffort, ms(policy.occurrenceStart)) : null
-    const tickets = currentTickets(policy.registrationPolicyId)
-    const prices = tickets.map(ticket => priceOf(ticket, policy))
+function readinessOf(offer, workEffort) {
+    const occurrence = workEffort ? occurrenceOf(workEffort, ms(offer.occurrenceStart)) : null
+    const tickets = currentTickets(offer.eventRegistrationOfferId)
+    const prices = tickets.map(ticket => priceOf(ticket, offer))
     const paid = prices.some(price => !price.free)
-    const closes = timeOf(policy.closesDate)
-    const opens = timeOf(policy.opensDate)
-    const form = policy.formPublicationId ? one(PUBLICATION, {publicationId: policy.formPublicationId}) : null
+    const closes = timeOf(offer.closesDate)
+    const opens = timeOf(offer.opensDate)
+    const form = offer.formPublicationId ? one(PUBLICATION, {publicationId: offer.formPublicationId}) : null
     const checks = [
         {
             name: "occurrence",
             label: L("An occurrence still to come, of an event not cancelled"),
             ready: !!occurrence && occurrence.end > nowMs()
         },
-        {name: "seats", label: L("Seats to offer"), ready: Number(policy.totalSeats || 0) > 0},
+        {name: "seats", label: L("Seats to offer"), ready: Number(offer.totalSeats || 0) > 0},
         {name: "tickets", label: L("A ticket type"), ready: tickets.length > 0},
         {
             name: "prices",
@@ -358,17 +358,17 @@ function readinessOf(policy, workEffort) {
         {
             name: "site",
             label: L("A published site whose Marketing pages serve the organization"),
-            ready: !!policy.siteId && publishedSiteIds(policy.organizationPartyId).includes(policy.siteId)
+            ready: !!offer.siteId && publishedSiteIds(offer.organizationPartyId).includes(offer.siteId)
         },
         {
             name: "profile",
             label: L("A ready sending profile for the registration notices"),
-            ready: !!profileOf(policy)?.ready
+            ready: !!profileOf(offer)?.ready
         },
         {
             name: "gateway",
             label: L("A payment gateway for the paid tickets"),
-            ready: !paid || !!gatewayOf(policy)
+            ready: !paid || !!gatewayOf(offer)
         },
         {
             name: "questions",
@@ -380,16 +380,16 @@ function readinessOf(policy, workEffort) {
 }
 
 // ===== find#Events, get#EventSetup =====
-function eventRow(event, workEffort, policies, campaignNames) {
-    const zone = zoneOf(workEffort, policies[0])
-    const occurrence = occurrenceOf(workEffort, policies[0] ? ms(policies[0].occurrenceStart) : null)
+function eventRow(event, workEffort, offers, campaignNames) {
+    const zone = zoneOf(workEffort, offers[0])
+    const occurrence = occurrenceOf(workEffort, offers[0] ? ms(offers[0].occurrenceStart) : null)
     let confirmed = 0,
         held = 0,
         seats = 0,
         waiting = 0
-    for (const policy of policies) {
+    for (const offer of offers) {
         const counts = Array.from(
-            find(REGISTRATION, {registrationPolicyId: policy.registrationPolicyId}).selectField("statusId,holdExpireDate").list()
+            find(REGISTRATION, {eventRegistrationOfferId: offer.eventRegistrationOfferId}).selectField("statusId,holdExpireDate").list()
         )
         confirmed += counts.filter(row => row.statusId === "EvrConfirmed").length
         held += counts.filter(
@@ -398,10 +398,10 @@ function eventRow(event, workEffort, policies, campaignNames) {
                 (row.statusId === "EvrHeld" && (row.holdExpireDate == null || ms(row.holdExpireDate) > nowMs()))
         ).length
         waiting += counts.filter(row => row.statusId === "EvrWaitlisted").length
-        if (policy.statusId !== "ErpClosed") seats += Number(policy.totalSeats || 0)
+        if (offer.statusId !== "EroClosed") seats += Number(offer.totalSeats || 0)
     }
-    const published = policies.filter(policy => policy.statusId === "ErpPublished").length
-    const state = published ? "ErpPublished" : policies.some(policy => policy.statusId === "ErpDraft") ? "ErpDraft" : null
+    const published = offers.filter(offer => offer.statusId === "EroPublished").length
+    const state = published ? "EroPublished" : offers.some(offer => offer.statusId === "EroDraft") ? "EroDraft" : null
     return {
         workEffortId: workEffort.workEffortId,
         eventName: workEffort.workEffortName || workEffort.workEffortId,
@@ -416,7 +416,7 @@ function eventRow(event, workEffort, policies, campaignNames) {
         timeZone: zone,
         location: workEffort.location || (workEffort.infoUrl ? L("Online") : ""),
         campaignText: campaignNames.join(", "),
-        offerCount: policies.length,
+        offerCount: offers.length,
         confirmedCount: confirmed,
         heldCount: held,
         waitlistedCount: waiting,
@@ -481,10 +481,10 @@ function findEvents(p) {
             ? Array.from(find(WORK_EFFORT).condition("workEffortId", "in", ids).list()).map(row => [row.workEffortId, row])
             : []
     )
-    const policies = {}
+    const offers = {}
     if (ids.length)
-        for (const policy of Array.from(find(POLICY).condition("workEffortId", "in", ids).orderBy("occurrenceStart").list()))
-            (policies[policy.workEffortId] = policies[policy.workEffortId] || []).push(policy)
+        for (const offer of Array.from(find(OFFER).condition("workEffortId", "in", ids).orderBy("occurrenceStart").list()))
+            (offers[offer.workEffortId] = offers[offer.workEffortId] || []).push(offer)
     const links = campaignsOf(ids)
     const term = text(p.term)?.toLowerCase()
     const fromMs = timeOf(p.fromDate)
@@ -497,7 +497,7 @@ function findEvents(p) {
             const row = eventRow(
                 event,
                 workEffort,
-                policies[event.workEffortId] || [],
+                offers[event.workEffortId] || [],
                 (links[event.workEffortId] || []).map(link => link.campaignName)
             )
             if (term && !String(row.eventName).toLowerCase().includes(term) && !String(row.location).toLowerCase().includes(term))
@@ -514,9 +514,9 @@ function findEvents(p) {
     list.sort((a, b) => a.startMs - b.startMs)
     return Object.assign({canCreate: !!userScope.capabilities.eventManage}, lib.pageList(list, p, "eventList"))
 }
-function ticketView(ticket, policy) {
-    const price = priceOf(ticket, policy)
-    const taken = seatsTaken(policy.registrationPolicyId, ticket.ticketTypeId)
+function ticketView(ticket, offer) {
+    const price = priceOf(ticket, offer)
+    const taken = seatsTaken(offer.eventRegistrationOfferId, ticket.ticketTypeId)
     const product = ticket.productId ? one("mantle.product.Product", {productId: ticket.productId}) : null
     return {
         ticketTypeId: ticket.ticketTypeId,
@@ -558,70 +558,70 @@ function scheduleView(schedule) {
         revision: ms(schedule.lastUpdatedStamp)
     }
 }
-function policyView(policy, workEffort, canManage) {
-    const zone = zoneOf(workEffort, policy)
-    const occurrence = occurrenceOf(workEffort, ms(policy.occurrenceStart))
-    const checks = readinessOf(policy, workEffort)
-    const form = policy.formPublicationId ? one(PUBLICATION, {publicationId: policy.formPublicationId}) : null
+function offerView(offer, workEffort, canManage) {
+    const zone = zoneOf(workEffort, offer)
+    const occurrence = occurrenceOf(workEffort, ms(offer.occurrenceStart))
+    const checks = readinessOf(offer, workEffort)
+    const form = offer.formPublicationId ? one(PUBLICATION, {publicationId: offer.formPublicationId}) : null
     const dbForm = form ? one("moqui.screen.form.DbForm", {formId: form.formId}) : null
-    const taken = seatsTaken(policy.registrationPolicyId)
-    const site = policy.siteId ? one("mantle.public.PublicSite", {siteId: policy.siteId}) : null
-    const store = policy.productStoreId ? one("mantle.product.store.ProductStore", {productStoreId: policy.productStoreId}) : null
+    const taken = seatsTaken(offer.eventRegistrationOfferId)
+    const site = offer.siteId ? one("mantle.public.PublicSite", {siteId: offer.siteId}) : null
+    const store = offer.productStoreId ? one("mantle.product.store.ProductStore", {productStoreId: offer.productStoreId}) : null
     return {
-        registrationPolicyId: policy.registrationPolicyId,
-        statusId: policy.statusId,
-        stateText: L(stateTexts[policy.statusId] || policy.statusId),
-        stateColor: stateColors[policy.statusId] || "grey-8",
-        occurrenceStart: ms(policy.occurrenceStart),
+        eventRegistrationOfferId: offer.eventRegistrationOfferId,
+        statusId: offer.statusId,
+        stateText: L(stateTexts[offer.statusId] || offer.statusId),
+        stateColor: stateColors[offer.statusId] || "grey-8",
+        occurrenceStart: ms(offer.occurrenceStart),
         occurrenceText: occurrence
             ? zoneText(occurrence.start, zone) + " – " + zoneText(occurrence.end, zone, "HH:mm")
             : L("No longer an occurrence of the event"),
         timeZone: zone,
-        publicTitle: policy.publicTitle || "",
-        publicDescription: policy.publicDescription || "",
-        siteId: policy.siteId || "",
+        publicTitle: offer.publicTitle || "",
+        publicDescription: offer.publicDescription || "",
+        siteId: offer.siteId || "",
         siteName: site ? site.name || site.siteId : "",
-        productStoreId: policy.productStoreId || "",
+        productStoreId: offer.productStoreId || "",
         storeName: store ? store.storeName || store.productStoreId : "",
-        opensDate: policy.opensDate,
-        closesDate: policy.closesDate,
-        windowText: [lib.dateText(policy.opensDate) || L("now"), lib.dateText(policy.closesDate) || L("the start")].join(" – "),
-        totalSeats: policy.totalSeats,
+        opensDate: offer.opensDate,
+        closesDate: offer.closesDate,
+        windowText: [lib.dateText(offer.opensDate) || L("now"), lib.dateText(offer.closesDate) || L("the start")].join(" – "),
+        totalSeats: offer.totalSeats,
         takenCount: taken,
-        waitlistedCount: waitlisted(policy.registrationPolicyId),
-        seatsText: policy.totalSeats == null ? "" : taken + " / " + policy.totalSeats,
-        holdMinutes: policy.holdMinutes,
-        waitlistEnabled: policy.waitlistEnabled || "N",
-        waitlistLimit: policy.waitlistLimit,
-        termsText: policy.termsText || "",
-        cancellationTerms: policy.cancellationTerms || "",
-        cancelDeadlineHours: policy.cancelDeadlineHours,
-        refundPercent: policy.refundPercent == null ? null : Number(toDecimal(policy.refundPercent).toString()),
-        lateCancelAllowed: policy.lateCancelAllowed || "N",
-        cancelRuleText: cancelRuleText(policy),
-        formPublicationId: policy.formPublicationId || "",
+        waitlistedCount: waitlisted(offer.eventRegistrationOfferId),
+        seatsText: offer.totalSeats == null ? "" : taken + " / " + offer.totalSeats,
+        holdMinutes: offer.holdMinutes,
+        waitlistEnabled: offer.waitlistEnabled || "N",
+        waitlistLimit: offer.waitlistLimit,
+        termsText: offer.termsText || "",
+        cancellationTerms: offer.cancellationTerms || "",
+        cancelDeadlineHours: offer.cancelDeadlineHours,
+        refundPercent: offer.refundPercent == null ? null : Number(toDecimal(offer.refundPercent).toString()),
+        lateCancelAllowed: offer.lateCancelAllowed || "N",
+        cancelRuleText: cancelRuleText(offer),
+        formPublicationId: offer.formPublicationId || "",
         formId: form?.formId || "",
         formName: dbForm ? dbForm.description || dbForm.formId : "",
-        questionScopeEnumId: policy.questionScopeEnumId || "ErqAttendee",
-        consentText: policy.consentText || "",
-        sendingProfileId: policy.sendingProfileId || "",
-        policyRevision: Number(policy.policyRevision || 1),
-        termsRevision: Number(policy.termsRevision || 0),
-        publishedText: policy.publishedDate
-            ? lib.dateText(policy.publishedDate) + " " + L("by") + " " + userText(policy.publishedByUserId)
+        questionScopeEnumId: offer.questionScopeEnumId || "ErqAttendee",
+        consentText: offer.consentText || "",
+        sendingProfileId: offer.sendingProfileId || "",
+        offerRevision: Number(offer.offerRevision || 1),
+        termsRevision: Number(offer.termsRevision || 0),
+        publishedText: offer.publishedDate
+            ? lib.dateText(offer.publishedDate) + " " + L("by") + " " + userText(offer.publishedByUserId)
             : "",
-        revision: ms(policy.lastUpdatedStamp),
-        tickets: currentTickets(policy.registrationPolicyId).map(ticket => ticketView(ticket, policy)),
-        schedules: currentSchedules(policy.registrationPolicyId).map(scheduleView),
+        revision: ms(offer.lastUpdatedStamp),
+        tickets: currentTickets(offer.eventRegistrationOfferId).map(ticket => ticketView(ticket, offer)),
+        schedules: currentSchedules(offer.eventRegistrationOfferId).map(scheduleView),
         checks,
         ready: checks.every(check => check.ready),
         publicUrl:
-            policy.siteId && policy.statusId === "ErpPublished"
-                ? apps().pageUrl(policy.siteId, "marketing", "/Event?offer=" + encodeURIComponent(policy.registrationPolicyId))
+            offer.siteId && offer.statusId === "EroPublished"
+                ? apps().pageUrl(offer.siteId, "marketing", "/Event?offer=" + encodeURIComponent(offer.eventRegistrationOfferId))
                 : null,
-        canPublish: canManage && policy.statusId === "ErpDraft",
-        canClose: canManage && policy.statusId === "ErpPublished",
-        canChange: canManage && policy.statusId !== "ErpClosed"
+        canPublish: canManage && offer.statusId === "EroDraft",
+        canClose: canManage && offer.statusId === "EroPublished",
+        canChange: canManage && offer.statusId !== "EroClosed"
     }
 }
 function getEventSetup(p) {
@@ -629,18 +629,18 @@ function getEventSetup(p) {
     const {event, workEffort} = eventOf(userScope, p.workEffortId)
     const canManage = !!userScope.capabilities.eventManage
     const access = eventAccess(workEffort.workEffortId)
-    const policies = rows(POLICY, {workEffortId: workEffort.workEffortId}).sort(
+    const offers = rows(OFFER, {workEffortId: workEffort.workEffortId}).sort(
         (a, b) => (ms(a.occurrenceStart) ?? 0) - (ms(b.occurrenceStart) ?? 0)
     )
-    const zone = zoneOf(workEffort, policies[0])
-    const offered = new Set(policies.map(policy => ms(policy.occurrenceStart)))
+    const zone = zoneOf(workEffort, offers[0])
+    const offered = new Set(offers.map(offer => ms(offer.occurrenceStart)))
     const campaigns = campaignsOf([workEffort.workEffortId])[workEffort.workEffortId] || []
     return {
         event: Object.assign(
             eventRow(
                 event,
                 workEffort,
-                policies,
+                offers,
                 campaigns.map(link => link.campaignName)
             ),
             {
@@ -653,7 +653,7 @@ function getEventSetup(p) {
                 campaigns
             }
         ),
-        offers: policies.map(policy => policyView(policy, workEffort, canManage)),
+        offers: offers.map(offer => offerView(offer, workEffort, canManage)),
         // the occurrences still to come that have no offer yet
         occurrences: upcomingOf(workEffort, zone).filter(occurrence => !offered.has(occurrence.occurrenceStart)),
         canManage,
@@ -714,19 +714,19 @@ function storeRegistrationEvent(p) {
     return {workEffortId, organizationPartyId: orgId, campaignAssociationId, created: !existing}
 }
 
-// ===== store#RegistrationPolicy =====
+// ===== store#RegistrationOffer =====
 const POLICY_FIELDS = ["publicTitle", "publicDescription", "termsText", "cancellationTerms", "timeZone"]
 // the fields of the terms a registrant accepts (with the consent text, storeRegistrationForm's): a change after publication raises
 // termsRevision; the cancellation rule among them (follow-up 1)
 const TERMS_FIELDS = ["termsText", "cancellationTerms", "cancelDeadlineHours", "refundPercent", "lateCancelAllowed"]
-function storeRegistrationPolicy(p) {
+function storeRegistrationOffer(p) {
     const userScope = manageScope()
     let row = null,
         workEffort,
         event
-    if (!blank(p.registrationPolicyId)) {
-        row = policyOf(userScope, p.registrationPolicyId, true)
-        requireRevision(row, p.expectedRevision, "Registration offer " + row.registrationPolicyId)
+    if (!blank(p.eventRegistrationOfferId)) {
+        row = offerOf(userScope, p.eventRegistrationOfferId, true)
+        requireRevision(row, p.expectedRevision, "Registration offer " + row.eventRegistrationOfferId)
         requireDraftOrPublished(row)
         ;({event, workEffort} = eventOf(userScope, row.workEffortId))
     } else ({event, workEffort} = eventOf(userScope, p.workEffortId))
@@ -739,7 +739,7 @@ function storeRegistrationPolicy(p) {
         const occurrence = occurrenceOf(workEffort, key)
         if (!occurrence) denied("OCCURRENCE_UNAVAILABLE", "That is not an occurrence of the event, or it is cancelled")
         if (occurrence.end <= nowMs()) denied("OCCURRENCE_PAST", "That occurrence is over")
-        if (find(POLICY, {workEffortId: workEffort.workEffortId, occurrenceStart: new Date(occurrence.key)}).count())
+        if (find(OFFER, {workEffortId: workEffort.workEffortId, occurrenceStart: new Date(occurrence.key)}).count())
             denied("OFFER_EXISTS", "That occurrence has an offer already")
         Object.assign(values, {occurrenceStart: new Date(occurrence.key), occurrenceEnd: new Date(occurrence.end)})
     }
@@ -770,9 +770,9 @@ function storeRegistrationPolicy(p) {
         if (productStoreId && (!store || store.organizationPartyId !== organizationPartyId))
             denied("STORE_INVALID", "Choose a store of the organization, or none for a storeless order")
         if (
-            row?.statusId === "ErpPublished" &&
+            row?.statusId === "EroPublished" &&
             productStoreId !== (row.productStoreId || null) &&
-            seatsTaken(row.registrationPolicyId)
+            seatsTaken(row.eventRegistrationOfferId)
         )
             denied("STORE_FIXED", "An offer with places taken keeps how its orders are placed")
         values.productStoreId = productStoreId
@@ -787,7 +787,7 @@ function storeRegistrationPolicy(p) {
     if (opens != null && closes != null && closes <= opens) denied("WINDOW_INVALID", "Registration closes after it opens")
     if (p.totalSeats !== undefined && p.totalSeats !== null) {
         const seats = wholeOf(p.totalSeats, "SEATS_INVALID", "The seats", 0, limits.seats)
-        const taken = row ? seatsTaken(row.registrationPolicyId) : 0
+        const taken = row ? seatsTaken(row.eventRegistrationOfferId) : 0
         if (seats != null && seats < taken)
             denied("CAPACITY_BELOW_TAKEN", "The seats cannot be fewer than the " + taken + " places held or confirmed")
         values.totalSeats = seats
@@ -836,41 +836,41 @@ function storeRegistrationPolicy(p) {
     }
     if (row) {
         const changed = Object.keys(values).filter(name => String(values[name] ?? "") !== String(row[name] ?? ""))
-        if (!changed.length) return {registrationPolicyId: row.registrationPolicyId, changed: false}
-        values.policyRevision = Number(row.policyRevision || 1) + 1
+        if (!changed.length) return {eventRegistrationOfferId: row.eventRegistrationOfferId, changed: false}
+        values.offerRevision = Number(row.offerRevision || 1) + 1
         // the terms a registration accepts: a change after it was published is a new terms revision (P17 keeps it on each)
         if (row.publishedDate && changed.some(name => TERMS_FIELDS.includes(name)))
             values.termsRevision = Number(row.termsRevision || 0) + 1
-        call("update#" + POLICY, Object.assign({registrationPolicyId: row.registrationPolicyId}, values))
+        call("update#" + OFFER, Object.assign({eventRegistrationOfferId: row.eventRegistrationOfferId}, values))
         // the questions are answered on the offer's site
         if (changed.includes("siteId") && row.formPublicationId) {
             const publication = one(PUBLICATION, {publicationId: row.formPublicationId})
             if (publication && publications().stateOf(publication) !== "closed")
                 call("update#" + PUBLICATION, {publicationId: publication.publicationId, siteId: values.siteId || null})
         }
-        return {registrationPolicyId: row.registrationPolicyId, changed: true}
+        return {eventRegistrationOfferId: row.eventRegistrationOfferId, changed: true}
     }
-    const registrationPolicyId = call(
-        "create#" + POLICY,
+    const eventRegistrationOfferId = call(
+        "create#" + OFFER,
         Object.assign(
             {
                 workEffortId: workEffort.workEffortId,
                 organizationPartyId,
-                statusId: "ErpDraft",
+                statusId: "EroDraft",
                 publicTitle: values.publicTitle || workEffort.workEffortName || null,
                 timeZone: values.timeZone || zoneOf(workEffort, null),
                 holdMinutes: 15,
                 waitlistEnabled: "N",
                 questionScopeEnumId: "ErqAttendee",
-                policyRevision: 1,
+                offerRevision: 1,
                 termsRevision: 0,
                 createdByUserId: ec.user.userId,
                 createdDate: ec.user.nowTimestamp
             },
             Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined && value !== null))
         )
-    ).registrationPolicyId
-    return {registrationPolicyId, changed: true}
+    ).eventRegistrationOfferId
+    return {eventRegistrationOfferId, changed: true}
 }
 
 // ===== store#TicketType =====
@@ -896,8 +896,8 @@ function linkProduct(workEffortId, productId) {
 // The event's ticket product link ends when no current ticket type of its offers names the product.
 function unlinkProduct(workEffortId, productId) {
     if (!productId) return
-    const policyIds = rows(POLICY, {workEffortId}).map(row => row.registrationPolicyId)
-    const stillUsed = policyIds.some(id => currentTickets(id).some(ticket => ticket.productId === productId))
+    const offerIds = rows(OFFER, {workEffortId}).map(row => row.eventRegistrationOfferId)
+    const stillUsed = offerIds.some(id => currentTickets(id).some(ticket => ticket.productId === productId))
     if (stillUsed) return
     for (const link of rows("mantle.work.effort.WorkEffortProduct", {workEffortId, productId, typeEnumId: "WeptSales"}).filter(row => lib.active(row)))
         call("update#mantle.work.effort.WorkEffortProduct", {
@@ -908,23 +908,23 @@ function unlinkProduct(workEffortId, productId) {
 function storeTicketType(p) {
     const userScope = manageScope()
     let ticket = null,
-        policy
+        offer
     if (!blank(p.ticketTypeId)) {
         ticket = one(TICKET, {ticketTypeId: text(p.ticketTypeId)})
         if (!ticket) denied("RECORD_UNAVAILABLE", "Ticket type " + p.ticketTypeId + " is not available")
-        policy = policyOf(userScope, ticket.registrationPolicyId, true)
+        offer = offerOf(userScope, ticket.eventRegistrationOfferId, true)
         requireRevision(ticket, p.expectedRevision, "Ticket type " + ticket.ticketTypeId)
         if (!lib.active(ticket)) denied("TICKET_ENDED", "An ended ticket type is not changed")
-    } else policy = policyOf(userScope, p.registrationPolicyId, true)
-    requireDraftOrPublished(policy)
+    } else offer = offerOf(userScope, p.eventRegistrationOfferId, true)
+    requireDraftOrPublished(offer)
     const action = text(p.action) || "store"
     if (action === "end") {
         if (!ticket) denied("RECORD_UNAVAILABLE", "Name the ticket type to end")
         call("update#" + TICKET, {ticketTypeId: ticket.ticketTypeId, thruDate: ec.user.nowTimestamp})
-        unlinkProduct(policy.workEffortId, ticket.productId)
-        call("update#" + POLICY, {
-            registrationPolicyId: policy.registrationPolicyId,
-            policyRevision: Number(policy.policyRevision || 1) + 1
+        unlinkProduct(offer.workEffortId, ticket.productId)
+        call("update#" + OFFER, {
+            eventRegistrationOfferId: offer.eventRegistrationOfferId,
+            offerRevision: Number(offer.offerRevision || 1) + 1
         })
         return {ticketTypeId: ticket.ticketTypeId}
     }
@@ -940,8 +940,8 @@ function storeTicketType(p) {
     if (!["EtpFree", "EtpProduct"].includes(source)) denied("PRICE_SOURCE_INVALID", "Free, or the ticket product's price")
     values.priceSourceEnumId = source
     const productId = source === "EtpProduct" ? (text(p.productId) ?? ticket?.productId ?? null) : null
-    if (source === "EtpProduct") ticketProductOf(productId, policy.organizationPartyId)
-    const taken = ticket ? seatsTaken(policy.registrationPolicyId, ticket.ticketTypeId) : 0
+    if (source === "EtpProduct") ticketProductOf(productId, offer.organizationPartyId)
+    const taken = ticket ? seatsTaken(offer.eventRegistrationOfferId, ticket.ticketTypeId) : 0
     if (ticket && taken && (productId || null) !== (ticket.productId || null))
         denied("PRODUCT_FIXED", "A ticket type with places taken keeps its product; end it and add another")
     values.productId = productId
@@ -964,25 +964,25 @@ function storeTicketType(p) {
     if (ticket) {
         call("update#" + TICKET, Object.assign({ticketTypeId: ticket.ticketTypeId}, values))
         ticketTypeId = ticket.ticketTypeId
-        if ((ticket.productId || null) !== productId) unlinkProduct(policy.workEffortId, ticket.productId)
+        if ((ticket.productId || null) !== productId) unlinkProduct(offer.workEffortId, ticket.productId)
     } else
         ticketTypeId = call(
             "create#" + TICKET,
             Object.assign(
                 {
-                    registrationPolicyId: policy.registrationPolicyId,
+                    eventRegistrationOfferId: offer.eventRegistrationOfferId,
                     perOrderLimit: 10,
-                    sequenceNum: currentTickets(policy.registrationPolicyId).length + 1,
+                    sequenceNum: currentTickets(offer.eventRegistrationOfferId).length + 1,
                     fromDate: ec.user.nowTimestamp,
                     createdByUserId: ec.user.userId
                 },
                 Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined))
             )
         ).ticketTypeId
-    linkProduct(policy.workEffortId, productId)
-    call("update#" + POLICY, {
-        registrationPolicyId: policy.registrationPolicyId,
-        policyRevision: Number(policy.policyRevision || 1) + 1
+    linkProduct(offer.workEffortId, productId)
+    call("update#" + OFFER, {
+        eventRegistrationOfferId: offer.eventRegistrationOfferId,
+        offerRevision: Number(offer.offerRevision || 1) + 1
     })
     return {ticketTypeId}
 }
@@ -993,9 +993,9 @@ function storeTicketType(p) {
 // the earlier publication; no form ends them.
 function storeRegistrationForm(p) {
     const userScope = manageScope()
-    const policy = policyOf(userScope, p.registrationPolicyId, true)
-    requireRevision(policy, p.expectedRevision, "Registration offer " + policy.registrationPolicyId)
-    requireDraftOrPublished(policy)
+    const offer = offerOf(userScope, p.eventRegistrationOfferId, true)
+    requireRevision(offer, p.expectedRevision, "Registration offer " + offer.eventRegistrationOfferId)
+    requireDraftOrPublished(offer)
     const values = {}
     if (p.questionScopeEnumId !== undefined && p.questionScopeEnumId !== null) {
         const scope = text(p.questionScopeEnumId) || "ErqAttendee"
@@ -1007,7 +1007,7 @@ function storeRegistrationForm(p) {
         if (consent && consent.length > limits.terms) denied("TEXT_TOO_LONG", "At most " + limits.terms + " characters")
         values.consentText = consent
     }
-    const current = policy.formPublicationId ? one(PUBLICATION, {publicationId: policy.formPublicationId}) : null
+    const current = offer.formPublicationId ? one(PUBLICATION, {publicationId: offer.formPublicationId}) : null
     if (p.formId !== undefined && p.formId !== null) {
         const formId = text(p.formId)
         if (!formId) {
@@ -1015,25 +1015,25 @@ function storeRegistrationForm(p) {
             values.formPublicationId = null
         } else if (current?.formId !== formId) {
             const form = one("moqui.screen.form.DbForm", {formId})
-            if (!form || form.purposeEnumId !== "DbfpRegistration" || form.ownerPartyId !== policy.organizationPartyId)
+            if (!form || form.purposeEnumId !== "DbfpRegistration" || form.ownerPartyId !== offer.organizationPartyId)
                 denied("FORM_INVALID", "Choose registration questions of the organization")
             if (!definitions().formAt(formId, null, false).length)
                 denied("FORM_NOT_PUBLISHED", "Publish the registration questions first")
             if (current) closePublication(current)
             // the publication row written here, after these checks: Commons' publication services ask the form's editor (a
             // content author), and an events manager only names a published registration form of the organization
-            const opened = policy.statusId === "ErpPublished"
+            const opened = offer.statusId === "EroPublished"
             values.formPublicationId = call("create#" + PUBLICATION, {
                 formId,
-                organizationPartyId: policy.organizationPartyId,
+                organizationPartyId: offer.organizationPartyId,
                 purposeEnumId: "FppRegistration",
                 accessEnumId: "FpaAnonymous",
                 repeatEnumId: "FprMany",
-                siteId: policy.siteId || null,
-                contextRecordEntityName: POLICY,
-                contextRecordId: policy.registrationPolicyId,
-                description: "Registration questions of offer " + policy.registrationPolicyId,
-                titleText: policy.publicTitle || null,
+                siteId: offer.siteId || null,
+                contextRecordEntityName: OFFER,
+                contextRecordId: offer.eventRegistrationOfferId,
+                description: "Registration questions of offer " + offer.eventRegistrationOfferId,
+                titleText: offer.publicTitle || null,
                 createdDate: ec.user.nowTimestamp,
                 createdByUserId: ec.user.userId,
                 fromDate: opened ? ec.user.nowTimestamp : null,
@@ -1042,17 +1042,17 @@ function storeRegistrationForm(p) {
             }).publicationId
         }
     }
-    values.policyRevision = Number(policy.policyRevision || 1) + 1
+    values.offerRevision = Number(offer.offerRevision || 1) + 1
     // the consent text is part of the terms a registrant accepts: a change after publication is a new terms revision (P16 review)
     if (
-        policy.publishedDate &&
+        offer.publishedDate &&
         values.consentText !== undefined &&
-        String(values.consentText ?? "") !== String(policy.consentText ?? "")
+        String(values.consentText ?? "") !== String(offer.consentText ?? "")
     )
-        values.termsRevision = Number(policy.termsRevision || 0) + 1
-    call("update#" + POLICY, Object.assign({registrationPolicyId: policy.registrationPolicyId}, values))
-    const after = one(POLICY, {registrationPolicyId: policy.registrationPolicyId})
-    return {registrationPolicyId: policy.registrationPolicyId, formPublicationId: after.formPublicationId || null}
+        values.termsRevision = Number(offer.termsRevision || 0) + 1
+    call("update#" + OFFER, Object.assign({eventRegistrationOfferId: offer.eventRegistrationOfferId}, values))
+    const after = one(OFFER, {eventRegistrationOfferId: offer.eventRegistrationOfferId})
+    return {eventRegistrationOfferId: offer.eventRegistrationOfferId, formPublicationId: after.formPublicationId || null}
 }
 function closePublication(publication) {
     if (publications().stateOf(publication) === "closed") return
@@ -1063,12 +1063,12 @@ function closePublication(publication) {
     })
 }
 // The question publication follows the offer: its site, open while the offer is, closed with it.
-function syncPublication(policy, open) {
-    const publication = policy.formPublicationId ? one(PUBLICATION, {publicationId: policy.formPublicationId}) : null
+function syncPublication(offer, open) {
+    const publication = offer.formPublicationId ? one(PUBLICATION, {publicationId: offer.formPublicationId}) : null
     if (!publication) return
     if (!open) return closePublication(publication)
     if (publications().stateOf(publication) === "closed") return
-    const values = {publicationId: publication.publicationId, siteId: policy.siteId || null}
+    const values = {publicationId: publication.publicationId, siteId: offer.siteId || null}
     if (publication.fromDate == null)
         Object.assign(values, {
             fromDate: ec.user.nowTimestamp,
@@ -1082,15 +1082,15 @@ function syncPublication(policy, open) {
 function storeCommunicationSchedule(p) {
     const userScope = manageScope()
     let schedule = null,
-        policy
+        offer
     if (!blank(p.scheduleId)) {
         schedule = one(SCHEDULE, {scheduleId: text(p.scheduleId)})
         if (!schedule) denied("RECORD_UNAVAILABLE", "Notice " + p.scheduleId + " is not available")
-        policy = policyOf(userScope, schedule.registrationPolicyId, true)
+        offer = offerOf(userScope, schedule.eventRegistrationOfferId, true)
         requireRevision(schedule, p.expectedRevision, "Notice " + schedule.scheduleId)
         if (!lib.active(schedule)) denied("SCHEDULE_ENDED", "An ended notice is not changed")
-    } else policy = policyOf(userScope, p.registrationPolicyId, true)
-    requireDraftOrPublished(policy)
+    } else offer = offerOf(userScope, p.eventRegistrationOfferId, true)
+    requireDraftOrPublished(offer)
     if (text(p.action) === "end") {
         if (!schedule) denied("RECORD_UNAVAILABLE", "Name the notice to end")
         call("update#" + SCHEDULE, {scheduleId: schedule.scheduleId, thruDate: ec.user.nowTimestamp})
@@ -1109,7 +1109,7 @@ function storeCommunicationSchedule(p) {
     const template = messageTemplateId ? one("mantle.party.MessageTemplate", {messageTemplateId}) : null
     if (
         !template ||
-        template.organizationPartyId !== policy.organizationPartyId ||
+        template.organizationPartyId !== offer.organizationPartyId ||
         template.channelEnumId !== "MdcEmail" ||
         !lib.active(template)
     )
@@ -1138,7 +1138,7 @@ function storeCommunicationSchedule(p) {
         "create#" + SCHEDULE,
         Object.assign(
             {
-                registrationPolicyId: policy.registrationPolicyId,
+                eventRegistrationOfferId: offer.eventRegistrationOfferId,
                 fromDate: ec.user.nowTimestamp,
                 createdByUserId: ec.user.userId
             },
@@ -1151,46 +1151,46 @@ function storeCommunicationSchedule(p) {
 // ===== publish#Registration, close#Registration =====
 function publishRegistration(p) {
     const userScope = manageScope()
-    const policy = policyOf(userScope, p.registrationPolicyId, true)
-    requireRevision(policy, p.expectedRevision, "Registration offer " + policy.registrationPolicyId)
-    if (policy.statusId !== "ErpDraft") denied("STATUS_INVALID", "Only a draft offer is published")
-    const {workEffort} = eventOf(userScope, policy.workEffortId)
-    const missing = readinessOf(policy, workEffort).filter(check => !check.ready)
+    const offer = offerOf(userScope, p.eventRegistrationOfferId, true)
+    requireRevision(offer, p.expectedRevision, "Registration offer " + offer.eventRegistrationOfferId)
+    if (offer.statusId !== "EroDraft") denied("STATUS_INVALID", "Only a draft offer is published")
+    const {workEffort} = eventOf(userScope, offer.workEffortId)
+    const missing = readinessOf(offer, workEffort).filter(check => !check.ready)
     if (missing.length) denied("NOT_READY", L("Before it opens") + ": " + missing.map(check => check.label).join("; "))
-    const occurrence = occurrenceOf(workEffort, ms(policy.occurrenceStart))
-    call("update#" + POLICY, {
-        registrationPolicyId: policy.registrationPolicyId,
-        statusId: "ErpPublished",
+    const occurrence = occurrenceOf(workEffort, ms(offer.occurrenceStart))
+    call("update#" + OFFER, {
+        eventRegistrationOfferId: offer.eventRegistrationOfferId,
+        statusId: "EroPublished",
         statusId_changeReason: "Published by " + (ec.user.username || ec.user.userId),
         occurrenceEnd: new Date(occurrence.end),
         publishedDate: ec.user.nowTimestamp,
         publishedByUserId: ec.user.userId,
-        policyRevision: Number(policy.policyRevision || 1) + 1,
+        offerRevision: Number(offer.offerRevision || 1) + 1,
         // the secret its entry codes are derived from (follow-up 1), made here so a code's first issue need not change the offer
-        ...(policy.entryCodeKey ? {} : {entryCodeKey: ec.user.randomString(64)})
+        ...(offer.entryCodeKey ? {} : {entryCodeKey: ec.user.randomString(64)})
     })
-    syncPublication(one(POLICY, {registrationPolicyId: policy.registrationPolicyId}), true)
+    syncPublication(one(OFFER, {eventRegistrationOfferId: offer.eventRegistrationOfferId}), true)
     return {
-        registrationPolicyId: policy.registrationPolicyId,
-        statusId: "ErpPublished",
-        publicUrl: apps().pageUrl(policy.siteId, "marketing", "/Event?offer=" + encodeURIComponent(policy.registrationPolicyId))
+        eventRegistrationOfferId: offer.eventRegistrationOfferId,
+        statusId: "EroPublished",
+        publicUrl: apps().pageUrl(offer.siteId, "marketing", "/Event?offer=" + encodeURIComponent(offer.eventRegistrationOfferId))
     }
 }
 function closeRegistration(p) {
     const userScope = manageScope()
-    const policy = policyOf(userScope, p.registrationPolicyId, true)
-    requireRevision(policy, p.expectedRevision, "Registration offer " + policy.registrationPolicyId)
-    if (policy.statusId === "ErpClosed") return {registrationPolicyId: policy.registrationPolicyId, statusId: "ErpClosed"}
-    call("update#" + POLICY, {
-        registrationPolicyId: policy.registrationPolicyId,
-        statusId: "ErpClosed",
+    const offer = offerOf(userScope, p.eventRegistrationOfferId, true)
+    requireRevision(offer, p.expectedRevision, "Registration offer " + offer.eventRegistrationOfferId)
+    if (offer.statusId === "EroClosed") return {eventRegistrationOfferId: offer.eventRegistrationOfferId, statusId: "EroClosed"}
+    call("update#" + OFFER, {
+        eventRegistrationOfferId: offer.eventRegistrationOfferId,
+        statusId: "EroClosed",
         statusId_changeReason: (text(p.reason) || "Closed") + " by " + (ec.user.username || ec.user.userId),
         closedDate: ec.user.nowTimestamp,
         closedByUserId: ec.user.userId,
-        policyRevision: Number(policy.policyRevision || 1) + 1
+        offerRevision: Number(offer.offerRevision || 1) + 1
     })
-    syncPublication(policy, false)
-    return {registrationPolicyId: policy.registrationPolicyId, statusId: "ErpClosed"}
+    syncPublication(offer, false)
+    return {eventRegistrationOfferId: offer.eventRegistrationOfferId, statusId: "EroClosed"}
 }
 
 // ===== add#EventVideoCall =====
@@ -1202,8 +1202,8 @@ function addEventVideoCall(p) {
     if (!eventAccess(workEffort.workEffortId).canEdit)
         denied("EVENT_EDIT_REQUIRED", "Only the event's organizer or an editor of its calendar adds its call")
     if (!blank(workEffort.infoUrl)) denied("CALL_EXISTS", "The event has a call already")
-    const policies = rows(POLICY, {workEffortId: workEffort.workEffortId})
-    const lastEnd = Math.max(nowMs() + DAY, ...policies.map(policy => ms(policy.occurrenceEnd) ?? 0))
+    const offers = rows(OFFER, {workEffortId: workEffort.workEffortId})
+    const lastEnd = Math.max(nowMs() + DAY, ...offers.map(offer => ms(offer.occurrenceEnd) ?? 0))
     const link = call("org.moqui.call.CallServices.create#CallLink", {
         name: (L("Event") + ": " + (workEffort.workEffortName || workEffort.workEffortId)).substring(0, 255),
         policy: "lobby",
@@ -1225,26 +1225,26 @@ function addEventVideoCall(p) {
 // ===== the public view (PASS's Event page, MarketingPortal.js getEvent) =====
 // A published offer of the organization on the site, for an occurrence still to come of an event not cancelled: the allow-listed
 // view, or null.
-function publicView(registrationPolicyId, siteId, organizationPartyId) {
-    const policy = blank(registrationPolicyId) ? null : one(POLICY, {registrationPolicyId: text(registrationPolicyId)})
+function publicView(eventRegistrationOfferId, siteId, organizationPartyId) {
+    const offer = blank(eventRegistrationOfferId) ? null : one(OFFER, {eventRegistrationOfferId: text(eventRegistrationOfferId)})
     if (
-        !policy ||
-        policy.statusId !== "ErpPublished" ||
-        policy.siteId !== siteId ||
-        policy.organizationPartyId !== organizationPartyId
+        !offer ||
+        offer.statusId !== "EroPublished" ||
+        offer.siteId !== siteId ||
+        offer.organizationPartyId !== organizationPartyId
     )
         return null
-    const workEffort = one(WORK_EFFORT, {workEffortId: policy.workEffortId})
-    const occurrence = workEffort ? occurrenceOf(workEffort, ms(policy.occurrenceStart)) : null
+    const workEffort = one(WORK_EFFORT, {workEffortId: offer.workEffortId})
+    const occurrence = workEffort ? occurrenceOf(workEffort, ms(offer.occurrenceStart)) : null
     if (!occurrence || occurrence.end <= nowMs()) return null
-    const zone = zoneOf(workEffort, policy)
+    const zone = zoneOf(workEffort, offer)
     const at = nowMs()
-    const opens = timeOf(policy.opensDate)
-    const closes = timeOf(policy.closesDate) ?? occurrence.start
+    const opens = timeOf(offer.opensDate)
+    const closes = timeOf(offer.closesDate) ?? occurrence.start
     const open = (opens == null || opens <= at) && closes > at
-    const seats = Number(policy.totalSeats || 0)
-    const left = Math.max(0, seats - seatsTaken(policy.registrationPolicyId))
-    const waitlist = policy.waitlistEnabled === "Y"
+    const seats = Number(offer.totalSeats || 0)
+    const left = Math.max(0, seats - seatsTaken(offer.eventRegistrationOfferId))
+    const waitlist = offer.waitlistEnabled === "Y"
     const advisory = remaining =>
         remaining <= 0
             ? waitlist
@@ -1253,16 +1253,16 @@ function publicView(registrationPolicyId, siteId, organizationPartyId) {
             : remaining <= limits.fewLeft
               ? L("A few places left")
               : L("Places available")
-    const tickets = currentTickets(policy.registrationPolicyId)
+    const tickets = currentTickets(offer.eventRegistrationOfferId)
         .filter(ticket => (timeOf(ticket.salesThruDate) ?? Infinity) > at)
         .map(ticket => {
-            const price = priceOf(ticket, policy)
+            const price = priceOf(ticket, offer)
             const ticketLeft =
                 ticket.capacity == null
                     ? left
                     : Math.min(
                           left,
-                          Math.max(0, Number(ticket.capacity) - seatsTaken(policy.registrationPolicyId, ticket.ticketTypeId))
+                          Math.max(0, Number(ticket.capacity) - seatsTaken(offer.eventRegistrationOfferId, ticket.ticketTypeId))
                       )
             const salesFrom = timeOf(ticket.salesFromDate)
             return {
@@ -1278,9 +1278,9 @@ function publicView(registrationPolicyId, siteId, organizationPartyId) {
     const dayPattern = "EEEE d MMMM yyyy, HH:mm"
     const sameDay = zoneText(occurrence.start, zone, "yyyy-MM-dd") === zoneText(occurrence.end, zone, "yyyy-MM-dd")
     return {
-        registrationPolicyId: policy.registrationPolicyId,
-        title: policy.publicTitle || workEffort.workEffortName || "",
-        description: policy.publicDescription || "",
+        eventRegistrationOfferId: offer.eventRegistrationOfferId,
+        title: offer.publicTitle || workEffort.workEffortName || "",
+        description: offer.publicDescription || "",
         organizationName: organizationName(organizationPartyId),
         startText: zoneText(occurrence.start, zone, dayPattern),
         endText: zoneText(occurrence.end, zone, sameDay ? "HH:mm" : dayPattern),
@@ -1295,36 +1295,36 @@ function publicView(registrationPolicyId, siteId, organizationPartyId) {
             : opens != null && opens > at
               ? L("Registration opens") + " " + zoneText(opens, zone, dayPattern)
               : L("Registration has closed"),
-        terms: policy.termsText || "",
-        cancellationTerms: policy.cancellationTerms || "",
-        cancelRule: cancelRuleText(policy)
+        terms: offer.termsText || "",
+        cancellationTerms: offer.cancellationTerms || "",
+        cancelRule: cancelRuleText(offer)
     }
 }
 // An offer's public facts for its registration messages and pages (P17): its title, when in its zone, and where or online.
-function publicFacts(policy) {
-    const workEffort = one(WORK_EFFORT, {workEffortId: policy.workEffortId})
-    const occurrence = workEffort ? occurrenceOf(workEffort, ms(policy.occurrenceStart)) : null
-    const zone = workEffort ? zoneOf(workEffort, policy) : String(ec.user.timeZone || "UTC")
-    const start = occurrence?.start ?? ms(policy.occurrenceStart)
+function publicFacts(offer) {
+    const workEffort = one(WORK_EFFORT, {workEffortId: offer.workEffortId})
+    const occurrence = workEffort ? occurrenceOf(workEffort, ms(offer.occurrenceStart)) : null
+    const zone = workEffort ? zoneOf(workEffort, offer) : String(ec.user.timeZone || "UTC")
+    const start = occurrence?.start ?? ms(offer.occurrenceStart)
     return {
-        title: policy.publicTitle || workEffort?.workEffortName || "",
+        title: offer.publicTitle || workEffort?.workEffortName || "",
         whenText: zoneText(start, zone, "EEEE d MMMM yyyy, HH:mm") + " (" + zone + ")",
         where: workEffort?.location || (workEffort?.infoUrl ? L("Online") : ""),
         startMs: start,
-        endMs: occurrence?.end ?? ms(policy.occurrenceEnd)
+        endMs: occurrence?.end ?? ms(offer.occurrenceEnd)
     }
 }
 // The offers published on a site now (the Marketing app's readiness).
 const liveOffersOf = (siteId, organizationPartyId) =>
-    rows(POLICY, {siteId, organizationPartyId, statusId: "ErpPublished"}).filter(
-        policy => (ms(policy.occurrenceEnd) ?? Infinity) > nowMs()
+    rows(OFFER, {siteId, organizationPartyId, statusId: "EroPublished"}).filter(
+        offer => (ms(offer.occurrenceEnd) ?? Infinity) > nowMs()
     ).length
 
 const operations = {
     findEvents,
     getEventSetup,
     storeRegistrationEvent,
-    storeRegistrationPolicy,
+    storeRegistrationOffer,
     storeTicketType,
     storeRegistrationForm,
     storeCommunicationSchedule,

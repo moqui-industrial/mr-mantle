@@ -25,14 +25,14 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ===== Marketing P18: the registration triggers (impl-marketing P18, §4 Nov 15; design-marketing §6 triggers, §10 LeadRules) ===== -->
     <!-- The registration and attendance triggers of an automation (P11's triggers, design §6): an attendee's place confirmed on the offer
         (AtrRegistered, read by a cursor over EventRegistration.confirmedDate) or checked in at its door (AtrAttended, over
-        EventAttendance.checkInDate), each filed once per registration; the offer (one occurrence's EventRegistrationPolicy) is one of
+        EventAttendance.checkInDate), each filed once per registration; the offer (one occurrence's EventRegistrationOffer) is one of
         the automation's organization. A lead rule names the same offer as its source (MarketingLeadRule sourceKindEnumId
         MlsRegistrationOffer, sourceId the offer) with the trigger MltRegistered or MltAttended, capturing
         MlcsRegistration or MlcsAttendance (the enumerations below). -->
     <extend-entity entity-name="MarketingAutomation" package="mantle.marketing.automation">
-        <field name="registrationPolicyId" type="id" enable-audit-log="update"/>
-        <relationship type="one-nofk" title="RegistrationPolicy" related="mantle.work.registration.EventRegistrationPolicy">
-            <key-map field-name="registrationPolicyId"/></relationship>
+        <field name="eventRegistrationOfferId" type="id" enable-audit-log="update"/>
+        <relationship type="one-nofk" title="RegistrationOffer" related="mantle.work.registration.EventRegistrationOffer">
+            <key-map field-name="eventRegistrationOfferId"/></relationship>
     </extend-entity>
 
     <!-- ===== end of Marketing P7 ===== -->

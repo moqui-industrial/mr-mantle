@@ -1174,9 +1174,9 @@ feature("merge#Parties keeps either party's withdrawals and refuses an active en
         call("create#mantle.marketing.automation.MarketingAutomation", { marketingAutomationId: "CBK_MKT_AUTO", automationName: "Merge drip" })
         call("create#mantle.marketing.automation.AutomationEnrollment", { automationEnrollmentId: "CBK_MKT_ENR", marketingAutomationId: "CBK_MKT_AUTO",
                 partyId: fromId, sourceKey: "staff:1", statusId: "AenActive" })
-        call("create#mantle.work.registration.EventRegistrationPolicy", { registrationPolicyId: "CBK_MKT_OFFER",
+        call("create#mantle.work.registration.EventRegistrationOffer", { eventRegistrationOfferId: "CBK_MKT_OFFER",
                 occurrenceStart: new Date(effectiveTime + dayMillis), occurrenceEnd: new Date(effectiveTime + dayMillis + 3600000) })
-        call("create#mantle.work.registration.EventRegistration", { registrationId: "CBK_MKT_REG", registrationPolicyId: "CBK_MKT_OFFER",
+        call("create#mantle.work.registration.EventRegistration", { registrationId: "CBK_MKT_REG", eventRegistrationOfferId: "CBK_MKT_OFFER",
                 attendeePartyId: fromId, statusId: "EvrConfirmed" })
         at(43)
         const merge = () => errorOf("mantle.party.DuplicateServices.merge#Parties", { toPartyId: toId, fromPartyId: fromId })
@@ -1184,7 +1184,7 @@ feature("merge#Parties keeps either party's withdrawals and refuses an active en
         call("update#mantle.marketing.automation.AutomationEnrollment", { automationEnrollmentId: "CBK_MKT_ENR", statusId: "AenCompleted" })
         const registered = merge()
         // the occurrence is over: the place is history and moves
-        call("update#mantle.work.registration.EventRegistrationPolicy", { registrationPolicyId: "CBK_MKT_OFFER",
+        call("update#mantle.work.registration.EventRegistrationOffer", { eventRegistrationOfferId: "CBK_MKT_OFFER",
                 occurrenceStart: new Date(effectiveTime - dayMillis), occurrenceEnd: new Date(effectiveTime - dayMillis + 3600000) })
         const waiting = merge()
         call("update#mantle.marketing.campaign.CampaignSend", { campaignSendId: "CBK_MKT_SEND", statusId: "CsCancelled" })

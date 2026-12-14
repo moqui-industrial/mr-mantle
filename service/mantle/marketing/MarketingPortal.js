@@ -618,7 +618,7 @@ function publicationOfPage(p, organizationPartyId) {
         row.siteId !== p.siteId ||
         publications().stateOf(row) !== "open" ||
         // P16 review: an event offer's registration questions are answered with a registration (P17), never on this page alone
-        row.contextRecordEntityName === "mantle.work.registration.EventRegistrationPolicy"
+        row.contextRecordEntityName === "mantle.work.registration.EventRegistrationOffer"
     )
         unavailable()
     const form = one("moqui.screen.form.DbForm", {formId: row.formId})
@@ -833,7 +833,7 @@ function pageParts(body) {
                 match[1] === "subscribe"
                     ? {kind: "subscribe", contactListId: match[2]}
                     : match[1] === "event"
-                      ? {kind: "event", registrationPolicyId: match[2]}
+                      ? {kind: "event", eventRegistrationOfferId: match[2]}
                       : {kind: "form", publicationId: match[2]}
             )
         at = match.index + match[0].length
@@ -881,7 +881,7 @@ function getPage(p) {
 const registrations = () => ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrations.js")
 function getEvent(p) {
     const organizationPartyId = served(p.siteId)
-    const view = registrations().publicView(p.registrationPolicyId, p.siteId, organizationPartyId)
+    const view = registrations().publicView(p.eventRegistrationOfferId, p.siteId, organizationPartyId)
     if (!view) unavailable()
     return {event: view}
 }
@@ -891,7 +891,7 @@ const placesOf = () => ec.resource.script("component://mr-mantle/service/mantle/
 const payments = () => ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrationPayments.js")
 const access = () => ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js")
 const RESERVATION = "mantle.work.registration.EventReservation"
-const REG_POLICY = "mantle.work.registration.EventRegistrationPolicy"
+const OFFER = "mantle.work.registration.EventRegistrationOffer"
 const regLimits = {client: 10, site: 500, address: 5, payloadChars: 65536}
 // SEC-PSS-88: an offer's places a day for one requester (a verified signed-in account counted as itself, not as its network
 // address) and for one buyer address, and the tickets (one a place) a day for one attendee address, from Mantle's conf
@@ -948,7 +948,7 @@ const jsonOf = value =>
     typeof value === "string" ? (value.length > regLimits.payloadChars ? null : lib.json(value, null)) : (value ?? null)
 // The reservation a page reaches (scope RegistrationView or RegistrationCancel): by its capability's token, by the signed-in buyer's
 // own verified account (the self relationship), or for the provider's return by its reference and key, which read its state alone;
-// on this site, of the organization the site serves. {reservation, policy, via}. Anything else the one NotFound.
+// on this site, of the organization the site serves. {reservation, offer, via}. Anything else the one NotFound.
 // A signed-in account whose verified address is the reservation's typed buyer or attendee address claims those people first
 // (EventRegistrationClaims.js, SEC-PSS-61), by the token or by the reservation's reference, as Shop claims guest purchases.
 const claims = () => ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrationClaims.js")
@@ -956,8 +956,8 @@ const claims = () => ec.resource.script("component://mr-mantle/service/mantle/wo
 function claimOn(reservationId, siteId, organizationPartyId) {
     if (!ec.user.userAccount || !reservationId) return
     const found = one(RESERVATION, {reservationId})
-    const policy = found ? one(REG_POLICY, {registrationPolicyId: found.registrationPolicyId}) : null
-    if (policy && policy.siteId === siteId && policy.organizationPartyId === organizationPartyId) claims().claim(reservationId)
+    const offer = found ? one(OFFER, {eventRegistrationOfferId: found.eventRegistrationOfferId}) : null
+    if (offer && offer.siteId === siteId && offer.organizationPartyId === organizationPartyId) claims().claim(reservationId)
 }
 function reach(p, scope = "RegistrationView") {
     const organizationPartyId = served(p.siteId)
@@ -999,17 +999,17 @@ function reach(p, scope = "RegistrationView") {
     } else unavailable()
     if (via === "token") claimOn(reservationId, p.siteId, organizationPartyId)
     const reservation = one(RESERVATION, {reservationId})
-    const policy = reservation ? one(REG_POLICY, {registrationPolicyId: reservation.registrationPolicyId}) : null
-    if (!policy || policy.siteId !== p.siteId || policy.organizationPartyId !== organizationPartyId) unavailable()
-    return {reservation, policy, via, organizationPartyId}
+    const offer = reservation ? one(OFFER, {eventRegistrationOfferId: reservation.eventRegistrationOfferId}) : null
+    if (!offer || offer.siteId !== p.siteId || offer.organizationPartyId !== organizationPartyId) unavailable()
+    return {reservation, offer, via, organizationPartyId}
 }
 // A reservation's view for Register and Registration: the event's public facts, its state, each place (attendee, ticket, state), the
 // payment and refunds, the terms accepted, what may be done; the questions while it is not completed. Never another attendee's
 // answers, an entry code (shown only by showTicket), the order's lines or anything internal. A return's view is its state alone.
-function registrationView(reservation, policy, via, extra = {}) {
+function registrationView(reservation, offer, via, extra = {}) {
     const P = placesOf()
-    const facts = registrations().publicFacts(policy)
-    const state = P.stateOfReservation(reservation, policy)
+    const facts = registrations().publicFacts(offer)
+    const state = P.stateOfReservation(reservation, offer)
     const base = {
         reference: reservation.reservationId,
         title: facts.title,
@@ -1039,18 +1039,18 @@ function registrationView(reservation, policy, via, extra = {}) {
             extra
         )
     const all = P.placesOf(reservation.reservationId)
-    const workEffort = one("mantle.work.effort.WorkEffort", {workEffortId: policy.workEffortId})
+    const workEffort = one("mantle.work.effort.WorkEffort", {workEffortId: offer.workEffortId})
     const confirmedAny = all.some(row => row.statusId === "EvrConfirmed")
-    const publication = !state.completed ? P.questionsOf(policy) : null
+    const publication = !state.completed ? P.questionsOf(offer) : null
     const occurrenceStarted = (facts.startMs ?? Infinity) <= nowMs()
     // what the accepted terms' cancellation rule allows each live place now (follow-up 1)
     const cancelTerms = new Map(
-        all.filter(row => P.LIVE_STATES.includes(row.statusId)).map(row => [row.registrationId, P.cancelTermsOf(row, policy)])
+        all.filter(row => P.LIVE_STATES.includes(row.statusId)).map(row => [row.registrationId, P.cancelTermsOf(row, offer)])
     )
     const terms =
         reservation.termsRevision != null
             ? one("mantle.work.registration.EventRegistrationTerms", {
-                  registrationPolicyId: policy.registrationPolicyId,
+                  eventRegistrationOfferId: offer.eventRegistrationOfferId,
                   termsRevision: Number(reservation.termsRevision)
               })
             : null
@@ -1058,14 +1058,14 @@ function registrationView(reservation, policy, via, extra = {}) {
         base,
         {
             limited: false,
-            organizationName: organizationName(policy.organizationPartyId),
+            organizationName: organizationName(offer.organizationPartyId),
             where: facts.where,
             completed: state.completed,
             paymentDue: state.paymentDue,
             // what is due before Pay (the tickets' prices now, before tax) and its key, which Pay sends back (P17 review)
             ...(state.paymentDue
                 ? (() => {
-                      const quote = payments().quoteOf(reservation.reservationId, policy)
+                      const quote = payments().quoteOf(reservation.reservationId, offer)
                       return {amountDueText: payments().quoteText(quote), priceKey: quote ? quote.priceKey : ""}
                   })()
                 : {amountDueText: "", priceKey: ""}),
@@ -1096,16 +1096,16 @@ function registrationView(reservation, policy, via, extra = {}) {
             // and only as an https address (SEC-PSF-84): the occurrence's infoUrl is staff's or a calendar import's text
             joinUrl: confirmedAny ? httpsUrl(workEffort?.infoUrl) : null,
             canCancel: !occurrenceStarted && [...cancelTerms.values()].some(decision => decision.allowed),
-            cancellationTerms: (terms ? terms.cancellationTerms : policy.cancellationTerms) || "",
+            cancellationTerms: (terms ? terms.cancellationTerms : offer.cancellationTerms) || "",
             // the rule in words: the accepted revision's once completed, else the offer's now (which completing accepts)
-            cancelRule: registrations().cancelRuleText(terms || policy),
+            cancelRule: registrations().cancelRuleText(terms || offer),
             termsAccepted: terms ? terms.termsText || "" : "",
             // while it is not completed: the terms to accept and the questions (each attendee's or the buyer's once)
-            terms: !state.completed ? policy.termsText || "" : "",
-            consentText: !state.completed ? policy.consentText || "" : "",
-            termsRevision: Number(policy.termsRevision || 0),
-            needsTerms: !state.completed && P.hasTerms(policy),
-            questionScope: policy.questionScopeEnumId === "ErqBuyer" ? "buyer" : "attendee",
+            terms: !state.completed ? offer.termsText || "" : "",
+            consentText: !state.completed ? offer.consentText || "" : "",
+            termsRevision: Number(offer.termsRevision || 0),
+            needsTerms: !state.completed && P.hasTerms(offer),
+            questionScope: offer.questionScopeEnumId === "ErqBuyer" ? "buyer" : "attendee",
             fields: publication ? publications().pageFields(publication.formId) : []
         },
         extra
@@ -1139,13 +1139,13 @@ function buyerOf(address, name) {
 // site's or address's limit is refused alike and holds nothing. The reservation's capability (view and cancel) is answered once.
 function reserveRegistration(p) {
     const organizationPartyId = served(p.siteId)
-    const offer = registrations().publicView(p.registrationPolicyId, p.siteId, organizationPartyId)
-    if (!offer || !offer.registrationOpen) unavailable()
+    const view = registrations().publicView(p.eventRegistrationOfferId, p.siteId, organizationPartyId)
+    if (!view || !view.registrationOpen) unavailable()
     const operationId = String(p.operationId || "")
     if (!/^[A-Za-z0-9_-]{8,64}$/.test(operationId)) fail("Unprocessable", "Reload the page and try again")
     const buyer = asPage(() => placesOf().personInput({name: p.buyerName, email: p.buyerEmail}, "buyer", true))
-    const policyId = String(p.registrationPolicyId)
-    const earlier = one(RESERVATION, {registrationPolicyId: policyId, requestKey: operationId})
+    const offerId = String(p.eventRegistrationOfferId)
+    const earlier = one(RESERVATION, {eventRegistrationOfferId: offerId, requestKey: operationId})
     const lines = jsonOf(p.lines)
     if (!Array.isArray(lines)) fail("Unprocessable", "VALUE_INVALID[lines]: Choose at least one place")
     if (!earlier) {
@@ -1162,8 +1162,8 @@ function reserveRegistration(p) {
         const places = lines.reduce((sum, line) => sum + Math.max(0, Math.min(Number(line?.quantity) || 0, 100)), 0)
         const perOffer = confLimit("marketing-reservations-per-offer")
         if (
-            !allowedTimes("mkt-reg-offer:" + policyId + ":" + who, perOffer, DAY, places) ||
-            !allowedTimes("mkt-reg-offer-address:" + policyId + ":" + addressKey(buyer.address), perOffer, DAY, places)
+            !allowedTimes("mkt-reg-offer:" + offerId + ":" + who, perOffer, DAY, places) ||
+            !allowedTimes("mkt-reg-offer-address:" + offerId + ":" + addressKey(buyer.address), perOffer, DAY, places)
         )
             fail("Tarpit", "RATE_LIMITED: You have reserved as many places for this event as one person may today.")
     }
@@ -1172,7 +1172,7 @@ function reserveRegistration(p) {
         : apart("Error making the buyer", () => buyerOf(buyer.address, buyer.name))
     const out = asPage(() =>
         placesOf().reserve({
-            registrationPolicyId: policyId,
+            eventRegistrationOfferId: offerId,
             lines,
             buyer: Object.assign({}, party, {name: buyer.name}),
             requestKey: operationId,
@@ -1181,7 +1181,7 @@ function reserveRegistration(p) {
         })
     )
     const reservation = one(RESERVATION, {reservationId: out.reservationId})
-    const policy = one(REG_POLICY, {registrationPolicyId: policyId})
+    const offer = one(OFFER, {eventRegistrationOfferId: offerId})
     // the capability once, to the request that made the reservation (a repeat gets none: the first page keeps it)
     const made = out.replay
         ? null
@@ -1192,14 +1192,14 @@ function reserveRegistration(p) {
               validDays: 366
           })
     return {
-        registration: registrationView(reservation, policy, "token", {buyerName: buyer.name}),
+        registration: registrationView(reservation, offer, "token", {buyerName: buyer.name}),
         token: made ? made.token : null,
         replay: out.replay
     }
 }
 // completeRegistration: the attendees, the answers and the terms of a reservation the capability reaches.
 function completeRegistration(p) {
-    const {reservation, policy, via} = reach(p)
+    const {reservation, offer, via} = reach(p)
     if (via === "return") unavailable()
     const attendees = jsonOf(p.attendees)
     const answers = jsonOf(p.answers)
@@ -1231,12 +1231,12 @@ function completeRegistration(p) {
             typedAddresses: true
         })
     )
-    return {registration: registrationView(one(RESERVATION, {reservationId: reservation.reservationId}), policy, via)}
+    return {registration: registrationView(one(RESERVATION, {reservationId: reservation.reservationId}), offer, via)}
 }
 // startRegistrationPayment: the hosted payment step for a completed reservation's held places (the provider's page or form); a
 // repeat answers the same attempt, never a second charge or seat.
 function startRegistrationPayment(p) {
-    const {reservation, policy, via} = reach(p)
+    const {reservation, offer, via} = reach(p)
     if (via === "return") unavailable()
     // the price the page showed (registrationView's priceKey): a change since is refused with the new amount (P17 review)
     const priceKey = String(p.priceKey || "")
@@ -1245,7 +1245,7 @@ function startRegistrationPayment(p) {
     const out = asPage(() => payments().startPayment(reservation.reservationId, priceKey, p.visitorKey))
     delete out.returnKey
     return {
-        registration: registrationView(one(RESERVATION, {reservationId: reservation.reservationId}), policy, via),
+        registration: registrationView(one(RESERVATION, {reservationId: reservation.reservationId}), offer, via),
         payment: out
     }
 }
@@ -1254,16 +1254,16 @@ function startRegistrationPayment(p) {
 // only (never the return key), while its places are held. Nothing confirms from it: the provider's return reads the state and the
 // verified result decides.
 function getRegistrationPaymentForm(p) {
-    const {reservation, policy, via} = reach(p)
+    const {reservation, offer, via} = reach(p)
     if (via === "return") unavailable()
-    const form = asPage(() => payments().paymentForm(reservation.reservationId, organizationName(policy.organizationPartyId)))
+    const form = asPage(() => payments().paymentForm(reservation.reservationId, organizationName(offer.organizationPartyId)))
     return {form}
 }
 // getRegistration: the reservation's state with its payment looked up (bounded) and its order placed once paid; showTicket (with a
 // fresh operationId) shows one confirmed place's entry code with its QR: the code of its current revision, the same each time
 // (follow-up 1), the showing recorded.
 function getRegistration(p) {
-    const {reservation, policy, via, organizationPartyId} = reach(p)
+    const {reservation, offer, via, organizationPartyId} = reach(p)
     // the provider's return (returned) looks the payment up at once the first time only; after that it is paced as a page's
     // read (SEC-PSS-89), as Shop's return is
     if (reservation.paymentId) {
@@ -1306,8 +1306,8 @@ function getRegistration(p) {
                 qrSvg: ec.resource.barcodeSvg("QR", issued.code, {moduleWidth: 1.2}) || ""
             }
     }
-    const canConfirm = mayConfirm && !!placesOf().stateOfReservation(fresh, policy).addressToConfirm
-    return {registration: registrationView(fresh, policy, via, Object.assign({canConfirm}, ticket ? {ticket} : {}))}
+    const canConfirm = mayConfirm && !!placesOf().stateOfReservation(fresh, offer).addressToConfirm
+    return {registration: registrationView(fresh, offer, via, Object.assign({canConfirm}, ticket ? {ticket} : {}))}
 }
 // cancelRegistration: the buyer's cancellation of the reservation's live places (or the ones named) before the occurrence starts,
 // confirmed and with PASS's request key, as the cancellation rule of the accepted terms allows (follow-up 1): a confirmed place until
@@ -1315,12 +1315,12 @@ function getRegistration(p) {
 // confirmed in full. Each seat released once, a paid place's refund handed to Accounting and shown pending. When none of the places
 // may be cancelled online, CANCELLATION_CLOSED and nothing changes.
 function cancelRegistrationPublic(p) {
-    const {reservation, policy, via} = reach(p, "RegistrationCancel")
+    const {reservation, offer, via} = reach(p, "RegistrationCancel")
     if (via === "return") unavailable()
     const operationId = String(p.operationId || "")
     if (!/^[A-Za-z0-9_-]{8,64}$/.test(operationId)) fail("Unprocessable", "Reload the page and try again")
     if (!yes(p.confirm)) fail("Unprocessable", "VALUE_INVALID[confirm]: Confirm that you want to cancel")
-    const facts = registrations().publicFacts(policy)
+    const facts = registrations().publicFacts(offer)
     if ((facts.startMs ?? Infinity) <= nowMs())
         fail("Conflict", "CANCELLATION_CLOSED: The event has started; contact the organizer")
     const named = listOf(p.registrationIds)
@@ -1330,7 +1330,7 @@ function cancelRegistrationPublic(p) {
     const reason = String(p.reason || "")
         .trim()
         .slice(0, 200)
-    const decisions = new Map(live.map(row => [row.registrationId, placesOf().cancelTermsOf(row, policy)]))
+    const decisions = new Map(live.map(row => [row.registrationId, placesOf().cancelTermsOf(row, offer)]))
     const allowed = live.filter(row => decisions.get(row.registrationId).allowed)
     if (live.length && (!allowed.length || (named.length && allowed.length < live.length)))
         fail("Conflict", "CANCELLATION_CLOSED: The cancellation deadline has passed; contact the organizer")
@@ -1342,7 +1342,7 @@ function cancelRegistrationPublic(p) {
             // the percentage the rule gave when the buyer asked (decided before the lock, at the same moment)
             row => decisions.get(row.registrationId)?.refundPercent ?? 100
         )
-    return {registration: registrationView(one(RESERVATION, {reservationId: reservation.reservationId}), policy, via)}
+    return {registration: registrationView(one(RESERVATION, {reservationId: reservation.reservationId}), offer, via)}
 }
 
 // The landing pages live on a site's marketing mount now (readiness).

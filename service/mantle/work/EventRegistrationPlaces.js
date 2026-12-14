@@ -4,7 +4,7 @@
 //
 // - A reservation (EventReservation) is one request for places on a published offer, a visitor's on PASS Register or a staff entry:
 //   its buyer, its request key (a repeat answers the first; the same key with other values is refused) and one EventRegistration
-//   per attendee. Under the offer's row lock and then its ticket types' (the lock store#RegistrationPolicy and store#TicketType take,
+//   per attendee. Under the offer's row lock and then its ticket types' (the lock store#RegistrationOffer and store#TicketType take,
 //   P16 review), the occurrence's seats and each ticket's places are taken together: every place held (its hold ending after the
 //   offer's hold minutes) or, when they do not all fit and the waitlist is on and under its limit, every place waitlisted, taking
 //   no seat; else CAPACITY_UNAVAILABLE.
@@ -20,7 +20,7 @@
 //   of its own, or confirmed at once when it is completed and free.
 // - The entry code is never kept: its digest and revision are. It is one code per revision, derived again whenever it is shown (a
 //   ticket notice, Send again, Show my entry code) from a keyed digest of the registration and its revision with the offer's secret
-//   (EventRegistrationPolicy.entryCodeKey, encrypted by the server's key); a correction, a substitution, a cancellation or a staff
+//   (EventRegistrationOffer.entryCodeKey, encrypted by the server's key); a correction, a substitution, a cancellation or a staff
 //   reissue raises the revision, so the earlier code stops matching (follow-up 1; §4 Nov 15, the user's call).
 // - A cancellation follows the cancellation rule of the terms the registration accepted (follow-up 1): a confirmed place is cancelled
 //   online until the rule's deadline for its refund percentage, after it with no refund where the rule allows it, else not online;
@@ -36,7 +36,7 @@ const notices = () => ec.resource.script("component://mr-mantle/service/mantle/w
 const publications = () => ec.resource.script("component://mr-mantle/service/mantle/party/FormPublication.js")
 const {find, one, rows, call, denied, ms} = lib
 
-const POLICY = "mantle.work.registration.EventRegistrationPolicy"
+const OFFER = "mantle.work.registration.EventRegistrationOffer"
 const TICKET = "mantle.work.registration.EventTicketType"
 const REGISTRATION = "mantle.work.registration.EventRegistration"
 const RESERVATION = "mantle.work.registration.EventReservation"
@@ -94,22 +94,22 @@ const unavailable = id => denied("RECORD_UNAVAILABLE", "Registration " + (id || 
 // A registration of the scope (by its offer's organization); a missing one and another organization's alike.
 function registrationOf(userScope, registrationId) {
     const row = blank(registrationId) ? null : one(REGISTRATION, {registrationId: text(registrationId)})
-    const policy = row ? one(POLICY, {registrationPolicyId: row.registrationPolicyId}) : null
-    if (!row || !policy || !marketingAccess.covers(userScope, policy.organizationPartyId)) unavailable(registrationId)
-    return {row, policy}
+    const offer = row ? one(OFFER, {eventRegistrationOfferId: row.eventRegistrationOfferId}) : null
+    if (!row || !offer || !marketingAccess.covers(userScope, offer.organizationPartyId)) unavailable(registrationId)
+    return {row, offer}
 }
-function offerOf(userScope, registrationPolicyId) {
-    const policy = blank(registrationPolicyId) ? null : one(POLICY, {registrationPolicyId: text(registrationPolicyId)})
-    if (!policy || !marketingAccess.covers(userScope, policy.organizationPartyId))
-        denied("RECORD_UNAVAILABLE", "Registration offer " + (registrationPolicyId || "") + " is not available")
-    return policy
+function offerOf(userScope, eventRegistrationOfferId) {
+    const offer = blank(eventRegistrationOfferId) ? null : one(OFFER, {eventRegistrationOfferId: text(eventRegistrationOfferId)})
+    if (!offer || !marketingAccess.covers(userScope, offer.organizationPartyId))
+        denied("RECORD_UNAVAILABLE", "Registration offer " + (eventRegistrationOfferId || "") + " is not available")
+    return offer
 }
-// The offer's row lock, then its ticket types' in id order: the order store#RegistrationPolicy and store#TicketType lock in, so a
+// The offer's row lock, then its ticket types' in id order: the order store#RegistrationOffer and store#TicketType lock in, so a
 // capacity change and a reservation serialize (P16 review).
-function lockOffer(registrationPolicyId) {
-    const policy = find(POLICY, {registrationPolicyId}).forUpdate(true).one()
-    const tickets = Array.from(find(TICKET, {registrationPolicyId}).orderBy("ticketTypeId").forUpdate(true).list())
-    return {policy, tickets}
+function lockOffer(eventRegistrationOfferId) {
+    const offer = find(OFFER, {eventRegistrationOfferId}).forUpdate(true).one()
+    const tickets = Array.from(find(TICKET, {eventRegistrationOfferId}).orderBy("ticketTypeId").forUpdate(true).list())
+    return {offer, tickets}
 }
 
 // ===== actions and the entry code =====
@@ -141,14 +141,14 @@ function move(row, statusId, actionEnumId, values = {}, reason = null) {
 // The offer's secret its entry codes are derived from: made at publication (EventRegistrations.js), else here once under the offer's
 // row lock (an offer published before follow-up 1). Read before a registration's row is locked, so the lock order stays the offer's
 // first.
-function entryKeyOf(registrationPolicyId) {
-    const policy = one(POLICY, {registrationPolicyId})
-    if (!policy) return null
-    if (policy.entryCodeKey) return String(policy.entryCodeKey)
-    const locked = find(POLICY, {registrationPolicyId}).forUpdate(true).one()
+function entryKeyOf(eventRegistrationOfferId) {
+    const offer = one(OFFER, {eventRegistrationOfferId})
+    if (!offer) return null
+    if (offer.entryCodeKey) return String(offer.entryCodeKey)
+    const locked = find(OFFER, {eventRegistrationOfferId}).forUpdate(true).one()
     if (locked.entryCodeKey) return String(locked.entryCodeKey)
     const entryCodeKey = ec.user.randomString(64)
-    call("update#" + POLICY, {registrationPolicyId, entryCodeKey})
+    call("update#" + OFFER, {eventRegistrationOfferId, entryCodeKey})
     return entryCodeKey
 }
 // The code of a registration's revision: HMAC-SHA256 with the offer's secret over the registration and the revision, cut to 24 hex
@@ -171,7 +171,7 @@ const codeDigest = code => ec.user.singleUseCodeHash("event-entry:" + code)
 function issueCode(registrationId, actionEnumId = null, operationKey = null) {
     const found = one(REGISTRATION, {registrationId})
     if (!found || found.statusId !== "EvrConfirmed") return null
-    const entryCodeKey = entryKeyOf(found.registrationPolicyId)
+    const entryCodeKey = entryKeyOf(found.eventRegistrationOfferId)
     const row = find(REGISTRATION, {registrationId}).forUpdate(true).one()
     if (!row || row.statusId !== "EvrConfirmed" || !entryCodeKey) return null
     let revision = Math.max(Number(row.credentialRevision || 0), 1)
@@ -195,7 +195,7 @@ function issueCode(registrationId, actionEnumId = null, operationKey = null) {
 function reissueCode(registrationId, reason, operationKey = null) {
     const found = one(REGISTRATION, {registrationId})
     if (!found) return null
-    const entryCodeKey = entryKeyOf(found.registrationPolicyId)
+    const entryCodeKey = entryKeyOf(found.eventRegistrationOfferId)
     const row = find(REGISTRATION, {registrationId}).forUpdate(true).one()
     if (!row || row.statusId !== "EvrConfirmed" || !entryCodeKey) return null
     const revision = Number(row.credentialRevision || 0) + 1
@@ -222,49 +222,49 @@ function registrationOfCode(code) {
     )
 }
 // The words of the offer's current terms revision, kept once (EventRegistrationTerms).
-function keepTerms(policy) {
-    const termsRevision = Number(policy.termsRevision || 0)
-    if (!one(TERMS, {registrationPolicyId: policy.registrationPolicyId, termsRevision}))
+function keepTerms(offer) {
+    const termsRevision = Number(offer.termsRevision || 0)
+    if (!one(TERMS, {eventRegistrationOfferId: offer.eventRegistrationOfferId, termsRevision}))
         call("create#" + TERMS, {
-            registrationPolicyId: policy.registrationPolicyId,
+            eventRegistrationOfferId: offer.eventRegistrationOfferId,
             termsRevision,
-            termsText: policy.termsText || null,
-            cancellationTerms: policy.cancellationTerms || null,
-            consentText: policy.consentText || null,
-            cancelDeadlineHours: policy.cancelDeadlineHours ?? null,
-            refundPercent: policy.refundPercent ?? null,
-            lateCancelAllowed: policy.lateCancelAllowed || null,
+            termsText: offer.termsText || null,
+            cancellationTerms: offer.cancellationTerms || null,
+            consentText: offer.consentText || null,
+            cancelDeadlineHours: offer.cancelDeadlineHours ?? null,
+            refundPercent: offer.refundPercent ?? null,
+            lateCancelAllowed: offer.lateCancelAllowed || null,
             createdDate: ec.user.nowTimestamp
         })
     return termsRevision
 }
-const hasTerms = policy =>
-    !blank(policy.termsText) || !blank(policy.cancellationTerms) || !blank(policy.consentText) || setup().hasCancelRule(policy)
+const hasTerms = offer =>
+    !blank(offer.termsText) || !blank(offer.cancellationTerms) || !blank(offer.consentText) || setup().hasCancelRule(offer)
 
 // ===== the cancellation rule (follow-up 1) =====
 // The rule a registration (or a reservation) accepted: its terms revision's words and rule, else the offer's now (a place that
 // accepted no terms).
-function ruleSourceOf(policy, termsRevision) {
+function ruleSourceOf(offer, termsRevision) {
     const terms =
         termsRevision != null
-            ? one(TERMS, {registrationPolicyId: policy.registrationPolicyId, termsRevision: Number(termsRevision)})
+            ? one(TERMS, {eventRegistrationOfferId: offer.eventRegistrationOfferId, termsRevision: Number(termsRevision)})
             : null
-    return terms || policy
+    return terms || offer
 }
 // When the place's occurrence starts (the event's rule may have moved it), in millis.
-function startOf(policy) {
-    const workEffort = one(WORK_EFFORT, {workEffortId: policy.workEffortId})
-    const occurrence = workEffort ? setup().occurrenceOf(workEffort, ms(policy.occurrenceStart)) : null
-    return occurrence?.start ?? ms(policy.occurrenceStart)
+function startOf(offer) {
+    const workEffort = one(WORK_EFFORT, {workEffortId: offer.workEffortId})
+    const occurrence = workEffort ? setup().occurrenceOf(workEffort, ms(offer.occurrenceStart)) : null
+    return occurrence?.start ?? ms(offer.occurrenceStart)
 }
 // What the rule says of cancelling a place now: {allowed, refundPercent, late}. Only a confirmed place is bound by it (one held,
 // pending the organizer's approval, waitlisted or under review was never sold, so it is refunded in full); after the start nothing is
 // cancelled online.
-function cancelTermsOf(row, policy, at = nowMs()) {
-    const startMs = startOf(policy)
+function cancelTermsOf(row, offer, at = nowMs()) {
+    const startMs = startOf(offer)
     if (startMs != null && startMs <= at) return {allowed: false, refundPercent: 0, started: true}
     if (row.statusId !== "EvrConfirmed") return {allowed: true, refundPercent: 100}
-    const rule = setup().cancelRuleOf(ruleSourceOf(policy, row.termsRevision))
+    const rule = setup().cancelRuleOf(ruleSourceOf(offer, row.termsRevision))
     const deadline = rule.deadlineHours == null || startMs == null ? startMs : startMs - rule.deadlineHours * HOUR
     if (deadline == null || at < deadline) return {allowed: true, refundPercent: rule.refundPercent}
     return rule.lateAllowed ? {allowed: true, refundPercent: 0, late: true} : {allowed: false, refundPercent: 0, late: true}
@@ -306,7 +306,7 @@ function reserve(p) {
     if (!requestKey || !/^[A-Za-z0-9_-]{8,64}$/.test(requestKey)) denied("REQUEST_KEY_INVALID", "Reload the page and try again")
     const requestHash = lib.hash({lines, buyer: p.buyer, source: p.sourceEnumId})
     const repeat = () => {
-        const earlier = one(RESERVATION, {registrationPolicyId: p.registrationPolicyId, requestKey})
+        const earlier = one(RESERVATION, {eventRegistrationOfferId: p.eventRegistrationOfferId, requestKey})
         if (!earlier) return null
         if (earlier.requestHash !== requestHash)
             denied("OPERATION_CONFLICT", "This page was already sent with other choices; reload it")
@@ -314,17 +314,17 @@ function reserve(p) {
     }
     const first = repeat()
     if (first) return first
-    const {policy, tickets} = lockOffer(p.registrationPolicyId)
+    const {offer, tickets} = lockOffer(p.eventRegistrationOfferId)
     const again = repeat()
     if (again) return again
-    if (!policy || policy.statusId !== "ErpPublished") denied("OFFER_UNAVAILABLE", "This registration is not open")
-    const workEffort = one(WORK_EFFORT, {workEffortId: policy.workEffortId})
-    const occurrence = workEffort ? setup().occurrenceOf(workEffort, ms(policy.occurrenceStart)) : null
+    if (!offer || offer.statusId !== "EroPublished") denied("OFFER_UNAVAILABLE", "This registration is not open")
+    const workEffort = one(WORK_EFFORT, {workEffortId: offer.workEffortId})
+    const occurrence = workEffort ? setup().occurrenceOf(workEffort, ms(offer.occurrenceStart)) : null
     if (!occurrence || occurrence.end <= nowMs()) denied("OFFER_UNAVAILABLE", "This registration is not open")
     const at = nowMs()
     if (p.sourceEnumId !== "ErsStaff") {
-        const opens = ms(policy.opensDate)
-        const closes = ms(policy.closesDate) ?? occurrence.start
+        const opens = ms(offer.opensDate)
+        const closes = ms(offer.closesDate) ?? occurrence.start
         if ((opens != null && opens > at) || closes <= at) denied("OFFER_UNAVAILABLE", "Registration is not open now")
     }
     if (!lines.length) denied("VALUE_INVALID[lines]", "Choose at least one place")
@@ -349,30 +349,30 @@ function reserve(p) {
                 "At most " + ticket.perOrderLimit + " " + (ticket.ticketName || "places") + " a registration"
             )
         // a paid ticket needs its price now: an unpriced product is never free
-        if (!setup().priceOf(ticket, policy).priced) denied("OFFER_UNAVAILABLE", "This registration is not open")
+        if (!setup().priceOf(ticket, offer).priced) denied("OFFER_UNAVAILABLE", "This registration is not open")
     }
     // the seats and each ticket's places together
-    const seatsLeft = Number(policy.totalSeats || 0) - setup().seatsTaken(policy.registrationPolicyId)
+    const seatsLeft = Number(offer.totalSeats || 0) - setup().seatsTaken(offer.eventRegistrationOfferId)
     const fits =
         seatsLeft >= total &&
         lines.every(line => {
             const ticket = byId.get(line.ticketTypeId)
             if (ticket.capacity == null) return true
-            return Number(ticket.capacity) - setup().seatsTaken(policy.registrationPolicyId, ticket.ticketTypeId) >= line.quantity
+            return Number(ticket.capacity) - setup().seatsTaken(offer.eventRegistrationOfferId, ticket.ticketTypeId) >= line.quantity
         })
     let waitlisted = false
     if (!fits) {
-        const waiting = find(REGISTRATION, {registrationPolicyId: policy.registrationPolicyId, statusId: "EvrWaitlisted"}).count()
+        const waiting = find(REGISTRATION, {eventRegistrationOfferId: offer.eventRegistrationOfferId, statusId: "EvrWaitlisted"}).count()
         // the waitlist's limit counts places, never past it (P16 review)
         if (
-            policy.waitlistEnabled !== "Y" ||
-            (policy.waitlistLimit != null && Number(waiting) + total > Number(policy.waitlistLimit))
+            offer.waitlistEnabled !== "Y" ||
+            (offer.waitlistLimit != null && Number(waiting) + total > Number(offer.waitlistLimit))
         )
             denied("CAPACITY_UNAVAILABLE", "There are not enough places left")
         waitlisted = true
     }
     const reservationId = call("create#" + RESERVATION, {
-        registrationPolicyId: policy.registrationPolicyId,
+        eventRegistrationOfferId: offer.eventRegistrationOfferId,
         buyerPartyId: p.buyer.partyId,
         emailContactMechId: p.buyer.contactMechId || null,
         sourceEnumId: p.sourceEnumId || "ErsPublic",
@@ -383,12 +383,12 @@ function reserve(p) {
         createdByUserId: ec.user.userId || null,
         createdDate: ec.user.nowTimestamp
     }).reservationId
-    const holdEnd = new Date(at + Number(policy.holdMinutes || 15) * MINUTE)
+    const holdEnd = new Date(at + Number(offer.holdMinutes || 15) * MINUTE)
     let firstPlace = true
     for (const line of lines)
         for (let index = 0; index < line.quantity; index++) {
             const values = {
-                registrationPolicyId: policy.registrationPolicyId,
+                eventRegistrationOfferId: offer.eventRegistrationOfferId,
                 ticketTypeId: line.ticketTypeId,
                 reservationId,
                 buyerPartyId: p.buyer.partyId,
@@ -411,32 +411,32 @@ function reserve(p) {
 // ===== complete =====
 const placesOf = reservationId =>
     rows(REGISTRATION, {reservationId}).sort((a, b) => String(a.registrationId).localeCompare(String(b.registrationId)))
-const paidOf = (row, policy) => {
+const paidOf = (row, offer) => {
     const ticket = one(TICKET, {ticketTypeId: row.ticketTypeId})
-    return ticket ? !setup().priceOf(ticket, policy).free : false
+    return ticket ? !setup().priceOf(ticket, offer).free : false
 }
 // The questions of an offer now: its own publication while it is open, or null.
-function questionsOf(policy) {
-    const publication = policy.formPublicationId ? one(PUBLICATION, {publicationId: policy.formPublicationId}) : null
+function questionsOf(offer) {
+    const publication = offer.formPublicationId ? one(PUBLICATION, {publicationId: offer.formPublicationId}) : null
     return publication && publications().stateOf(publication) === "open" ? publication : null
 }
 // complete: the attendees named, the questions answered and the terms accepted for a reservation's live places, under the offer's
 // lock; a free reservation (or one whose places are all free) confirmed. {reservationId, confirmed, paymentDue, replay}.
 function complete(reservation, p) {
-    const {policy} = lockOffer(reservation.registrationPolicyId)
+    const {offer} = lockOffer(reservation.eventRegistrationOfferId)
     const current = one(RESERVATION, {reservationId: reservation.reservationId})
     const places = placesOf(reservation.reservationId).filter(row => ["EvrHeld", "EvrWaitlisted"].includes(row.statusId))
-    if (current.completedDate) return Object.assign({replay: true}, stateOfReservation(current, policy))
+    if (current.completedDate) return Object.assign({replay: true}, stateOfReservation(current, offer))
     if (!places.length) denied("HOLD_EXPIRED", "These places are no longer held; start again")
     if (places.some(row => row.statusId === "EvrHeld" && !holdLive(row)))
         denied("HOLD_EXPIRED", "The hold on these places ended; start again")
     // the terms the visitor read: a change since is shown first
-    if (hasTerms(policy)) {
+    if (hasTerms(offer)) {
         if (!p.acceptTerms) denied("VALUE_INVALID[acceptTerms]", "Accept the terms to register")
-        if (!blank(p.termsRevision) && Number(p.termsRevision) !== Number(policy.termsRevision || 0))
+        if (!blank(p.termsRevision) && Number(p.termsRevision) !== Number(offer.termsRevision || 0))
             denied("TERMS_CHANGED", "The terms changed while you were registering; read them again")
     }
-    const termsRevision = hasTerms(policy) ? keepTerms(policy) : null
+    const termsRevision = hasTerms(offer) ? keepTerms(offer) : null
     const attendees = Array.from(p.attendees || [])
     const people = places.map((row, index) =>
         personInput(attendees[index] || (index === 0 ? p.buyerAttendee : null), "attendee " + (index + 1), false)
@@ -444,8 +444,8 @@ function complete(reservation, p) {
     const buyerAddress = current.emailContactMechId
         ? text(one("mantle.party.contact.ContactMech", {contactMechId: current.emailContactMechId})?.infoString)?.toLowerCase() || null
         : null
-    const publication = questionsOf(policy)
-    const scope = policy.questionScopeEnumId || "ErqAttendee"
+    const publication = questionsOf(offer)
+    const scope = offer.questionScopeEnumId || "ErqAttendee"
     const answers = Array.from(p.answers || [])
     const requestKey = text(p.requestKey)
     if (publication && (!requestKey || !/^[A-Za-z0-9_-]{8,56}$/.test(requestKey)))
@@ -470,7 +470,7 @@ function complete(reservation, p) {
                 values,
                 requestKey: requestKey + "-" + index,
                 partyId: party.partyId,
-                siteId: policy.siteId
+                siteId: offer.siteId
             })
             formResponseId = accepted.formResponseId || null
         }
@@ -492,7 +492,7 @@ function complete(reservation, p) {
     // known to be the buyer's (buyerKnown: a verified account's own party); else it stays held until the receipt's link,
     // mailed to that address, confirms it (confirmFree, SEC-PSS-88)
     const held = places.filter(row => row.statusId === "EvrHeld")
-    const due = held.some(row => paidOf(row, policy))
+    const due = held.some(row => paidOf(row, offer))
     if (held.length && !due && buyerKnown(current))
         confirmPlaces(
             held.map(row => row.registrationId),
@@ -501,7 +501,7 @@ function complete(reservation, p) {
     notices().afterCommit("receipt", reservation.reservationId)
     return Object.assign(
         {replay: false},
-        stateOfReservation(one(RESERVATION, {reservationId: reservation.reservationId}), policy)
+        stateOfReservation(one(RESERVATION, {reservationId: reservation.reservationId}), offer)
     )
 }
 // Whether a reservation's buyer address is known to be the buyer's: one staff entered (ErsStaff, staff vouch for it), or a
@@ -523,9 +523,9 @@ function buyerKnown(reservation) {
 function confirmFree(reservationId) {
     const reservation = one(RESERVATION, {reservationId})
     if (!reservation?.completedDate) return []
-    const {policy} = lockOffer(reservation.registrationPolicyId)
+    const {offer} = lockOffer(reservation.eventRegistrationOfferId)
     const held = placesOf(reservationId).filter(row => row.statusId === "EvrHeld" && holdLive(row))
-    if (!held.length || held.some(row => paidOf(row, policy))) return []
+    if (!held.length || held.some(row => paidOf(row, offer))) return []
     return confirmPlaces(
         held.map(row => row.registrationId),
         "Free registration: the buyer's address confirmed"
@@ -545,7 +545,7 @@ function confirmPlaces(registrationIds, reason) {
     return confirmed
 }
 // The reservation's state for its pages: {reservationId, state, confirmed, paymentDue, holdEndsMs}.
-function stateOfReservation(reservation, policy) {
+function stateOfReservation(reservation, offer) {
     const places = placesOf(reservation.reservationId)
     const live = places.filter(row => LIVE_STATES.includes(row.statusId))
     const held = places.filter(holdLive)
@@ -566,9 +566,9 @@ function stateOfReservation(reservation, policy) {
         reservationId: reservation.reservationId,
         state,
         completed: !!reservation.completedDate,
-        paymentDue: state === "held" && !!reservation.completedDate && held.some(row => paidOf(row, policy)),
+        paymentDue: state === "held" && !!reservation.completedDate && held.some(row => paidOf(row, offer)),
         // completed and free, held until the receipt's link confirms the buyer's address (confirmFree)
-        addressToConfirm: state === "held" && !!reservation.completedDate && !held.some(row => paidOf(row, policy)),
+        addressToConfirm: state === "held" && !!reservation.completedDate && !held.some(row => paidOf(row, offer)),
         holdEndsMs: held.length ? Math.min(...held.map(row => ms(row.holdExpireDate) ?? Infinity)) : null
     }
 }
@@ -576,23 +576,23 @@ function stateOfReservation(reservation, policy) {
 // ===== cancel and the waitlist =====
 // Places cancelled once under the offer's lock: each live place's seat released, its entry code revoked, a paid place's refund
 // handed to Accounting after the commit; then the waitlist offered and the order cancelled when none of its places is left.
-// percentOf(row, policy) gives each paid place's refund percentage (the caller's decision: the rule, 100, or staff's); none: 100.
+// percentOf(row, offer) gives each paid place's refund percentage (the caller's decision: the rule, 100, or staff's); none: 100.
 function cancelPlaces(registrationIds, reason, operationKey = null, percentOf = null) {
-    const byPolicy = new Map()
+    const byOffer = new Map()
     for (const registrationId of registrationIds) {
         const row = one(REGISTRATION, {registrationId})
-        if (row) byPolicy.set(row.registrationPolicyId, [...(byPolicy.get(row.registrationPolicyId) || []), registrationId])
+        if (row) byOffer.set(row.eventRegistrationOfferId, [...(byOffer.get(row.eventRegistrationOfferId) || []), registrationId])
     }
     const cancelled = []
     const refunds = []
     const orders = new Set()
-    for (const [registrationPolicyId, ids] of byPolicy) {
-        const {policy} = lockOffer(registrationPolicyId)
+    for (const [eventRegistrationOfferId, ids] of byOffer) {
+        const {offer} = lockOffer(eventRegistrationOfferId)
         for (const registrationId of ids) {
             const row = find(REGISTRATION, {registrationId}).forUpdate(true).one()
             if (!row || !LIVE_STATES.includes(row.statusId)) continue
             const paid = payments().paidFor(row)
-            const refundPercent = paid ? (percentOf ? percentOf(row, policy) : 100) : null
+            const refundPercent = paid ? (percentOf ? percentOf(row, offer) : 100) : null
             move(
                 row,
                 "EvrCancelled",
@@ -618,11 +618,11 @@ function cancelPlaces(registrationIds, reason, operationKey = null, percentOf = 
         }
     }
     if (cancelled.length) {
-        for (const registrationPolicyId of byPolicy.keys())
+        for (const eventRegistrationOfferId of byOffer.keys())
             ec.service
                 .special()
                 .name("mantle.work.EventRegistrationServices.offer#WaitlistPlaces")
-                .parameters({registrationPolicyId})
+                .parameters({eventRegistrationOfferId})
                 .registerOnCommit()
         for (const registrationId of refunds) payments().refundAfterCommit(registrationId)
         for (const orderId of orders) payments().cancelOrderIfEmpty(orderId)
@@ -635,15 +635,15 @@ function cancelPlaces(registrationIds, reason, operationKey = null, percentOf = 
 // review: a reservation split by the waitlist could pay for its first places only and never for the rest); one too large for what is
 // free waits and no later one passes it. A completed reservation with nothing to pay is confirmed at once (no one is left to confirm
 // a free place it already answered for).
-function offerWaitlist(registrationPolicyId) {
-    const {policy, tickets} = lockOffer(registrationPolicyId)
-    if (!policy || policy.statusId !== "ErpPublished") return {offered: 0}
-    const workEffort = one(WORK_EFFORT, {workEffortId: policy.workEffortId})
-    const occurrence = workEffort ? setup().occurrenceOf(workEffort, ms(policy.occurrenceStart)) : null
+function offerWaitlist(eventRegistrationOfferId) {
+    const {offer, tickets} = lockOffer(eventRegistrationOfferId)
+    if (!offer || offer.statusId !== "EroPublished") return {offered: 0}
+    const workEffort = one(WORK_EFFORT, {workEffortId: offer.workEffortId})
+    const occurrence = workEffort ? setup().occurrenceOf(workEffort, ms(offer.occurrenceStart)) : null
     if (!occurrence || occurrence.start <= nowMs()) return {offered: 0}
     const byId = new Map(tickets.map(row => [row.ticketTypeId, row]))
     const waiting = Array.from(
-        find(REGISTRATION, {registrationPolicyId, statusId: "EvrWaitlisted"})
+        find(REGISTRATION, {eventRegistrationOfferId, statusId: "EvrWaitlisted"})
             .orderBy("waitlistDate")
             .orderBy("registrationId")
             .limit(200)
@@ -658,7 +658,7 @@ function offerWaitlist(registrationPolicyId) {
     let confirmed = 0
     for (const group of groups.values()) {
         if (group.some(row => !byId.get(row.ticketTypeId) || !lib.active(byId.get(row.ticketTypeId)))) continue
-        const seatsLeft = Number(policy.totalSeats || 0) - setup().seatsTaken(registrationPolicyId)
+        const seatsLeft = Number(offer.totalSeats || 0) - setup().seatsTaken(eventRegistrationOfferId)
         if (seatsLeft < group.length) break
         const perTicket = {}
         for (const row of group) perTicket[row.ticketTypeId] = (perTicket[row.ticketTypeId] || 0) + 1
@@ -666,15 +666,15 @@ function offerWaitlist(registrationPolicyId) {
             const ticket = byId.get(ticketTypeId)
             return (
                 ticket.capacity == null ||
-                Number(ticket.capacity) - setup().seatsTaken(registrationPolicyId, ticketTypeId) >= count
+                Number(ticket.capacity) - setup().seatsTaken(eventRegistrationOfferId, ticketTypeId) >= count
             )
         })
         if (!ticketsFit) break
-        const holdExpireDate = new Date(nowMs() + Number(policy.holdMinutes || 15) * MINUTE)
+        const holdExpireDate = new Date(nowMs() + Number(offer.holdMinutes || 15) * MINUTE)
         for (const row of group) move(row, "EvrHeld", "EraOffered", {holdExpireDate})
         const reservation = group[0].reservationId ? one(RESERVATION, {reservationId: group[0].reservationId}) : null
         const ids = group.map(row => row.registrationId)
-        const free = !!reservation?.completedDate && !group.some(row => paidOf(row, policy))
+        const free = !!reservation?.completedDate && !group.some(row => paidOf(row, offer))
         // a completed free one confirms at once when its buyer is a verified account's own party; another's waits, held, for the
         // receipt's link mailed to its buyer's address (SEC-PSS-88)
         if (free && buyerKnown(reservation)) confirmed += confirmPlaces(ids, "A place from the waitlist").length
@@ -693,17 +693,17 @@ function expireHolds(p) {
             .limit(Number(p.limit || 500))
             .list()
     )
-    const policies = new Set()
+    const offers = new Set()
     let expired = 0
     for (const candidate of ended) {
         try {
             ec.transaction.runRequireNew(null, "Expire registration hold " + candidate.registrationId, () => {
-                lockOffer(candidate.registrationPolicyId)
+                lockOffer(candidate.eventRegistrationOfferId)
                 const row = find(REGISTRATION, {registrationId: candidate.registrationId}).forUpdate(true).one()
                 if (!row || row.statusId !== "EvrHeld" || holdLive(row)) return
                 move(row, "EvrExpired", "EraExpired", {})
                 expired++
-                policies.add(row.registrationPolicyId)
+                offers.add(row.eventRegistrationOfferId)
             })
         } catch (error) {
             ec.logger.error(
@@ -715,35 +715,35 @@ function expireHolds(p) {
         }
     }
     // the waiting places of an occurrence that has started end; each offer with free seats offers its waitlist
-    const offers = Array.from(find(POLICY, {statusId: "ErpPublished"}).limit(500).list())
+    const published = Array.from(find(OFFER, {statusId: "EroPublished"}).limit(500).list())
     let offered = 0
-    for (const policy of offers) {
+    for (const offer of published) {
         try {
-            if ((ms(policy.occurrenceStart) ?? Infinity) <= nowMs()) {
-                ec.transaction.runRequireNew(null, "End the waitlist of " + policy.registrationPolicyId, () => {
+            if ((ms(offer.occurrenceStart) ?? Infinity) <= nowMs()) {
+                ec.transaction.runRequireNew(null, "End the waitlist of " + offer.eventRegistrationOfferId, () => {
                     for (const row of rows(REGISTRATION, {
-                        registrationPolicyId: policy.registrationPolicyId,
+                        eventRegistrationOfferId: offer.eventRegistrationOfferId,
                         statusId: "EvrWaitlisted"
                     }))
                         move(row, "EvrExpired", "EraExpired", {}, "The event started")
                 })
                 continue
             }
-            if (!find(REGISTRATION, {registrationPolicyId: policy.registrationPolicyId, statusId: "EvrWaitlisted"}).count())
+            if (!find(REGISTRATION, {eventRegistrationOfferId: offer.eventRegistrationOfferId, statusId: "EvrWaitlisted"}).count())
                 continue
-            ec.transaction.runRequireNew(null, "Offer the waitlist of " + policy.registrationPolicyId, () => {
-                offered += offerWaitlist(policy.registrationPolicyId).offered
+            ec.transaction.runRequireNew(null, "Offer the waitlist of " + offer.eventRegistrationOfferId, () => {
+                offered += offerWaitlist(offer.eventRegistrationOfferId).offered
             })
         } catch (error) {
             ec.logger.error(
                 "Registration offer " +
-                    policy.registrationPolicyId +
+                    offer.eventRegistrationOfferId +
                     " waitlist: " +
                     String(error?.message || error).split("\n")[0]
             )
         }
     }
-    return {expired, offered, policies: policies.size}
+    return {expired, offered, offers: offers.size}
 }
 
 // ===== the order's status (the SECA on OrderHeader) =====
@@ -755,7 +755,7 @@ function handleOrderStatus(p) {
     const places = rows(REGISTRATION, {orderId})
     if (!places.length) return {}
     if (p.statusId === "OrderApproved") {
-        lockOffer(places[0].registrationPolicyId)
+        lockOffer(places[0].eventRegistrationOfferId)
         // a place whose payment was applied (pending); a held one only while its hold lasts and its payment is received (P17
         // review: an approval never seats an unpaid place or one whose hold ended)
         const ids = places
@@ -776,7 +776,7 @@ function handleOrderStatus(p) {
 function ticketName(ticketTypeId) {
     return ticketTypeId ? one(TICKET, {ticketTypeId})?.ticketName || ticketTypeId : ""
 }
-function placeView(row, policy, options = {}) {
+function placeView(row, offer, options = {}) {
     const attendee = row.attendeePartyId
     return {
         registrationId: row.registrationId,
@@ -799,25 +799,25 @@ function placeView(row, policy, options = {}) {
 // or address of the attendee or buyer, a page at a time.
 function findRegistrations(p) {
     const userScope = manageScope()
-    let policyIds = []
-    if (!blank(p.registrationPolicyId)) policyIds = [offerOf(userScope, p.registrationPolicyId).registrationPolicyId]
+    let offerIds = []
+    if (!blank(p.eventRegistrationOfferId)) offerIds = [offerOf(userScope, p.eventRegistrationOfferId).eventRegistrationOfferId]
     else if (!blank(p.workEffortId)) {
-        policyIds = rows(POLICY, {workEffortId: text(p.workEffortId)})
-            .filter(policy => marketingAccess.covers(userScope, policy.organizationPartyId))
-            .map(policy => policy.registrationPolicyId)
-        if (!policyIds.length) denied("RECORD_UNAVAILABLE", "Event " + p.workEffortId + " is not available")
+        offerIds = rows(OFFER, {workEffortId: text(p.workEffortId)})
+            .filter(offer => marketingAccess.covers(userScope, offer.organizationPartyId))
+            .map(offer => offer.eventRegistrationOfferId)
+        if (!offerIds.length) denied("RECORD_UNAVAILABLE", "Event " + p.workEffortId + " is not available")
     } else {
         const organizationIds = marketingAccess.organizationIds(userScope)
-        policyIds = Array.from(
-            find(POLICY)
+        offerIds = Array.from(
+            find(OFFER)
                 .condition("organizationPartyId", "in", organizationIds.length ? organizationIds : ["_NONE_"])
-                .selectField("registrationPolicyId")
+                .selectField("eventRegistrationOfferId")
                 .limit(limits.find)
                 .list()
-        ).map(row => row.registrationPolicyId)
+        ).map(row => row.eventRegistrationOfferId)
     }
-    if (!policyIds.length) return Object.assign({canEnter: true}, lib.pageList([], p, "registrationList"))
-    let query = find(REGISTRATION).condition("registrationPolicyId", "in", policyIds)
+    if (!offerIds.length) return Object.assign({canEnter: true}, lib.pageList([], p, "registrationList"))
+    let query = find(REGISTRATION).condition("eventRegistrationOfferId", "in", offerIds)
     if (!blank(p.statusId)) query = query.condition("statusId", text(p.statusId))
     if (!blank(p.ticketTypeId)) query = query.condition("ticketTypeId", text(p.ticketTypeId))
     const term = text(p.term)
@@ -858,18 +858,18 @@ function findRegistrations(p) {
             )
         )
     }
-    const policies = new Map()
-    const policyOfRow = id => {
-        if (!policies.has(id)) policies.set(id, one(POLICY, {registrationPolicyId: id}))
-        return policies.get(id)
+    const offers = new Map()
+    const offerOfRow = id => {
+        if (!offers.has(id)) offers.set(id, one(OFFER, {eventRegistrationOfferId: id}))
+        return offers.get(id)
     }
     const found = Array.from(query.orderBy("-createdDate").limit(limits.find).list())
     const list = found.map(row => {
-        const policy = policyOfRow(row.registrationPolicyId)
-        return Object.assign(placeView(row, policy, {internal: true}), {
+        const offer = offerOfRow(row.eventRegistrationOfferId)
+        return Object.assign(placeView(row, offer, {internal: true}), {
             buyerName: partyName(row.buyerPartyId),
-            offerTitle: policy?.publicTitle || "",
-            occurrenceText: policy ? lib.dateText(policy.occurrenceStart) : "",
+            offerTitle: offer?.publicTitle || "",
+            occurrenceText: offer ? lib.dateText(offer.occurrenceStart) : "",
             createdText: lib.dateText(row.createdDate),
             paymentText: payments().paymentText(row),
             revision: ms(row.lastUpdatedStamp)
@@ -882,13 +882,13 @@ function findRegistrations(p) {
 // response, its actions (attendance, corrections), and what may be done.
 function getRegistration(p) {
     const userScope = manageScope()
-    const {row, policy} = registrationOf(userScope, p.registrationId)
+    const {row, offer} = registrationOf(userScope, p.registrationId)
     const reservation = row.reservationId ? one(RESERVATION, {reservationId: row.reservationId}) : null
     const terms =
         row.termsRevision != null
-            ? one(TERMS, {registrationPolicyId: policy.registrationPolicyId, termsRevision: Number(row.termsRevision)})
+            ? one(TERMS, {eventRegistrationOfferId: offer.eventRegistrationOfferId, termsRevision: Number(row.termsRevision)})
             : null
-    const workEffort = one(WORK_EFFORT, {workEffortId: policy.workEffortId})
+    const workEffort = one(WORK_EFFORT, {workEffortId: offer.workEffortId})
     const actions = Array.from(
         find(ACTION, {registrationId: row.registrationId}).orderBy("-actionDate").orderBy("-actionId").limit(100).list()
     ).map(action => ({
@@ -904,15 +904,15 @@ function getRegistration(p) {
     }))
     const live = LIVE_STATES.includes(row.statusId)
     return {
-        registration: Object.assign(placeView(row, policy, {internal: true}), {
+        registration: Object.assign(placeView(row, offer, {internal: true}), {
             buyerPartyId: row.buyerPartyId || "",
             buyerName: partyName(row.buyerPartyId),
-            workEffortId: policy.workEffortId,
-            eventName: workEffort?.workEffortName || policy.workEffortId,
-            registrationPolicyId: policy.registrationPolicyId,
-            offerTitle: policy.publicTitle || "",
-            occurrenceText: lib.dateText(policy.occurrenceStart),
-            organizationPartyId: policy.organizationPartyId,
+            workEffortId: offer.workEffortId,
+            eventName: workEffort?.workEffortName || offer.workEffortId,
+            eventRegistrationOfferId: offer.eventRegistrationOfferId,
+            offerTitle: offer.publicTitle || "",
+            occurrenceText: lib.dateText(offer.occurrenceStart),
+            organizationPartyId: offer.organizationPartyId,
             sourceText: reservation ? enumText(reservation.sourceEnumId) : "",
             createdText: lib.dateText(row.createdDate),
             confirmedText: lib.dateText(row.confirmedDate),
@@ -921,7 +921,7 @@ function getRegistration(p) {
             termsRevision: row.termsRevision,
             termsText: terms?.termsText || "",
             cancellationTerms: terms?.cancellationTerms || "",
-            cancelRuleText: setup().cancelRuleText(terms || policy),
+            cancelRuleText: setup().cancelRuleText(terms || offer),
             consentText: terms?.consentText || "",
             refundPercent: row.refundPercent == null ? null : Number(toDecimal(row.refundPercent).toString()),
             orderId: row.orderId || "",
@@ -941,9 +941,9 @@ function getRegistration(p) {
         canCorrect: live && row.statusId !== "EvrReview",
         canReissue: row.statusId === "EvrConfirmed",
         // what the accepted terms give a cancellation now (staff may set another percentage with a reason)
-        termsRefundPercent: live ? (cancelTermsOf(row, policy).started ? 0 : cancelTermsOf(row, policy).refundPercent) : null,
+        termsRefundPercent: live ? (cancelTermsOf(row, offer).started ? 0 : cancelTermsOf(row, offer).refundPercent) : null,
         canConfirm:
-            (row.statusId === "EvrHeld" && !payments().paidFor(row) && !paidOf(row, policy)) || row.statusId === "EvrReview",
+            (row.statusId === "EvrHeld" && !payments().paidFor(row) && !paidOf(row, offer)) || row.statusId === "EvrReview",
         canNotify: ["EvrConfirmed", "EvrPending", "EvrWaitlisted"].includes(row.statusId)
     }
 }
@@ -961,10 +961,10 @@ function requireRevision(row, expectedRevision) {
 // address (the same holds as a visitor's, the window aside), held or waitlisted; the request key's repeat answers the first.
 function reserveRegistration(p) {
     const userScope = manageScope()
-    const policy = offerOf(userScope, p.registrationPolicyId)
+    const offer = offerOf(userScope, p.eventRegistrationOfferId)
     const buyer = personInput({name: p.buyerName, email: p.buyerEmail}, "buyer", true)
     const reservedBefore = text(p.requestKey)
-        ? one(RESERVATION, {registrationPolicyId: policy.registrationPolicyId, requestKey: text(p.requestKey)})
+        ? one(RESERVATION, {eventRegistrationOfferId: offer.eventRegistrationOfferId, requestKey: text(p.requestKey)})
         : null
     const party = reservedBefore
         ? {partyId: reservedBefore.buyerPartyId, contactMechId: reservedBefore.emailContactMechId}
@@ -972,24 +972,24 @@ function reserveRegistration(p) {
     let marketingCampaignId = null
     if (!blank(p.marketingCampaignId)) {
         const campaign = one("mantle.marketing.campaign.MarketingCampaign", {marketingCampaignId: text(p.marketingCampaignId)})
-        if (!campaign || campaign.organizationPartyId !== policy.organizationPartyId)
+        if (!campaign || campaign.organizationPartyId !== offer.organizationPartyId)
             denied("VALUE_INVALID[marketingCampaignId]", "Choose a campaign of the offer's organization")
         marketingCampaignId = campaign.marketingCampaignId
     }
     const lines = linesOf(p.lines).length ? p.lines : [{ticketTypeId: p.ticketTypeId, quantity: p.quantity || 1}]
     const out = reserve({
-        registrationPolicyId: policy.registrationPolicyId,
+        eventRegistrationOfferId: offer.eventRegistrationOfferId,
         lines,
         buyer: Object.assign({}, party, {name: buyer.name}),
         requestKey: p.requestKey,
         sourceEnumId: "ErsStaff",
-        siteId: policy.siteId,
+        siteId: offer.siteId,
         marketingCampaignId
     })
     const reservation = one(RESERVATION, {reservationId: out.reservationId})
     return Object.assign(
         {registrationIds: placesOf(out.reservationId).map(row => row.registrationId)},
-        stateOfReservation(reservation, policy),
+        stateOfReservation(reservation, offer),
         {
             replay: out.replay
         }
@@ -999,27 +999,27 @@ function reserveRegistration(p) {
 // where one is free now; a place with something to pay is never confirmed without its payment (no payment is invented).
 function confirmRegistration(p) {
     const userScope = manageScope()
-    const {row: found, policy} = registrationOf(userScope, p.registrationId)
-    lockOffer(policy.registrationPolicyId)
+    const {row: found, offer} = registrationOf(userScope, p.registrationId)
+    lockOffer(offer.eventRegistrationOfferId)
     const row = one(REGISTRATION, {registrationId: found.registrationId})
     requireRevision(row, p.expectedRevision)
     if (row.statusId === "EvrConfirmed") return {registrationId: row.registrationId, statusId: row.statusId}
     if (row.statusId === "EvrHeld") {
         if (!holdLive(row)) denied("HOLD_EXPIRED", "The hold ended; reserve again")
-        if (paidOf(row, policy) && !payments().paidFor(row))
+        if (paidOf(row, offer) && !payments().paidFor(row))
             denied("PAYMENT_REQUIRED", "A paid place is confirmed by its payment")
     } else if (row.statusId === "EvrReview") {
         // the places its payment paid for are seated together, where seats are free for all of them now; then its order is placed
         // and the order's approval confirms them, as any paid place's
         const reviewed = row.paymentId ? rows(REGISTRATION, {paymentId: row.paymentId, statusId: "EvrReview"}) : [row]
-        const seatsLeft = Number(policy.totalSeats || 0) - setup().seatsTaken(policy.registrationPolicyId)
+        const seatsLeft = Number(offer.totalSeats || 0) - setup().seatsTaken(offer.eventRegistrationOfferId)
         const perTicket = {}
         for (const place of reviewed) perTicket[place.ticketTypeId] = (perTicket[place.ticketTypeId] || 0) + 1
         const ticketsFit = Object.entries(perTicket).every(([ticketTypeId, count]) => {
             const ticket = one(TICKET, {ticketTypeId})
             return (
                 ticket?.capacity == null ||
-                Number(ticket.capacity) - setup().seatsTaken(policy.registrationPolicyId, ticketTypeId) >= count
+                Number(ticket.capacity) - setup().seatsTaken(offer.eventRegistrationOfferId, ticketTypeId) >= count
             )
         })
         if (seatsLeft < reviewed.length || !ticketsFit)
@@ -1043,8 +1043,8 @@ function percentInput(value) {
 // whether or not a buyer could still cancel online), or the percentage staff name; one that differs from the rule's is an override,
 // recorded with the reason (EraRefundOverride; follow-up 1).
 function staffPercentOf(named, reason) {
-    return (row, policy) => {
-        const terms = cancelTermsOf(row, policy)
+    return (row, offer) => {
+        const terms = cancelTermsOf(row, offer)
         const byTerms = terms.started ? 0 : terms.refundPercent
         if (named == null || named === byTerms) return byTerms
         record(row, "EraRefundOverride", {
@@ -1101,8 +1101,8 @@ function reissueRegistrationCode(p) {
 // stays as it was.
 function correctRegistration(p) {
     const userScope = manageScope()
-    const {row: found, policy} = registrationOf(userScope, p.registrationId)
-    lockOffer(policy.registrationPolicyId)
+    const {row: found, offer} = registrationOf(userScope, p.registrationId)
+    lockOffer(offer.eventRegistrationOfferId)
     const row = find(REGISTRATION, {registrationId: found.registrationId}).forUpdate(true).one()
     requireRevision(row, p.expectedRevision)
     if (!LIVE_STATES.includes(row.statusId) || row.statusId === "EvrReview")
@@ -1196,8 +1196,8 @@ function checkRegistrationAccess(p) {
         const userScope = marketingAccess.scope()
         if (!userScope.capabilities.eventManage) return {recordVisible: false}
         const row = blank(p.registrationId) ? null : one(REGISTRATION, {registrationId: text(p.registrationId)})
-        const policy = row ? one(POLICY, {registrationPolicyId: row.registrationPolicyId}) : null
-        return {recordVisible: !!policy && marketingAccess.covers(userScope, policy.organizationPartyId)}
+        const offer = row ? one(OFFER, {eventRegistrationOfferId: row.eventRegistrationOfferId}) : null
+        return {recordVisible: !!offer && marketingAccess.covers(userScope, offer.organizationPartyId)}
     } catch (error) {
         ec.message.clearErrors()
         return {recordVisible: false}
@@ -1220,10 +1220,10 @@ function createRegistrationContent(p) {
 // The reservation of the scope (by its offer's organization).
 function reservationOf(userScope, reservationId) {
     const row = blank(reservationId) ? null : one(RESERVATION, {reservationId: text(reservationId)})
-    const policy = row ? one(POLICY, {registrationPolicyId: row.registrationPolicyId}) : null
-    if (!row || !policy || !marketingAccess.covers(userScope, policy.organizationPartyId))
+    const offer = row ? one(OFFER, {eventRegistrationOfferId: row.eventRegistrationOfferId}) : null
+    if (!row || !offer || !marketingAccess.covers(userScope, offer.organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Reservation " + (reservationId || "") + " is not available")
-    return {row, policy}
+    return {row, offer}
 }
 const listParam = value =>
     typeof value === "string"
@@ -1235,7 +1235,7 @@ const listParam = value =>
 // visitor's; a free reservation confirms.
 function completeRegistrationStaff(p) {
     const userScope = manageScope()
-    const {row, policy} = reservationOf(userScope, p.reservationId)
+    const {row} = reservationOf(userScope, p.reservationId)
     const out = complete(row, {
         attendees: listParam(p.attendees),
         answers: listParam(p.answers),
@@ -1243,9 +1243,7 @@ function completeRegistrationStaff(p) {
         termsRevision: p.termsRevision,
         requestKey: p.requestKey
     })
-    return Object.assign({registrationIds: placesOf(row.reservationId).map(place => place.registrationId)}, out, {
-        statePolicy: policy.registrationPolicyId
-    })
+    return Object.assign({registrationIds: placesOf(row.reservationId).map(place => place.registrationId)}, out)
 }
 // start#RegistrationPayment (E's thin wrapper over Accounting's coordinator, X9): the hosted payment of a staff entry's held places,
 // whose provider page the buyer is sent to; the same attempt answered again on a repeat.
@@ -1271,7 +1269,7 @@ const operations = {
     checkRegistrationAccess,
     createRegistrationContent,
     expireHolds,
-    offerWaitlist: p => offerWaitlist(text(p.registrationPolicyId)),
+    offerWaitlist: p => offerWaitlist(text(p.eventRegistrationOfferId)),
     handleOrderStatus
 }
 ;({

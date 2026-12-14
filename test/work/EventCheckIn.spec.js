@@ -28,7 +28,7 @@ const code = out => (/([A-Z][A-Z0-9_]{3,}):/.exec(out.refusal || out.error || ""
 let keys = 0
 const key = () => prefix + "k" + ++keys
 
-// an event of A with one offer for an occurrence starting at startMs: {workEffortId, registrationPolicyId, ticketTypeId}
+// an event of A with one offer for an occurrence starting at startMs: {workEffortId, eventRegistrationOfferId, ticketTypeId}
 function offer(name, startMs) {
     const workEffortId = prefix + "_EV_" + name
     make("mantle.work.effort.WorkEffort", {
@@ -40,31 +40,31 @@ function offer(name, startMs) {
         estimatedCompletionDate: new Date(startMs + 2 * hourMs)
     })
     make("mantle.work.registration.RegistrationEvent", {workEffortId, organizationPartyId: orgA, createdDate: new Date()})
-    const registrationPolicyId = prefix + "_OFFER_" + name
-    make("mantle.work.registration.EventRegistrationPolicy", {
-        registrationPolicyId,
+    const eventRegistrationOfferId = prefix + "_OFFER_" + name
+    make("mantle.work.registration.EventRegistrationOffer", {
+        eventRegistrationOfferId,
         workEffortId,
         occurrenceStart: new Date(startMs),
         occurrenceEnd: new Date(startMs + 2 * hourMs),
         organizationPartyId: orgA,
-        statusId: "ErpPublished",
+        statusId: "EroPublished",
         publicTitle: "Check-in offer " + name,
         timeZone: "UTC",
         totalSeats: 20,
         holdMinutes: 15,
-        policyRevision: 1,
+        offerRevision: 1,
         termsRevision: 0,
         publishedDate: new Date()
     })
     make("mantle.work.registration.EventTicketType", {
-        ticketTypeId: registrationPolicyId + "_T",
-        registrationPolicyId,
+        ticketTypeId: eventRegistrationOfferId + "_T",
+        eventRegistrationOfferId,
         ticketName: "Standard",
         priceSourceEnumId: "EtpFree",
         sequenceNum: 1,
         fromDate: new Date(Date.now() - 86400000)
     })
-    return {workEffortId, registrationPolicyId, ticketTypeId: registrationPolicyId + "_T"}
+    return {workEffortId, eventRegistrationOfferId, ticketTypeId: eventRegistrationOfferId + "_T"}
 }
 // a confirmed place of an attendee on an offer with an entry code (the code kept for the spec), then moved to statusId when given
 function place(name, of, statusId = null) {
@@ -74,7 +74,7 @@ function place(name, of, statusId = null) {
     const registrationId = prefix + "_R_" + name.toUpperCase()
     make(R, {
         registrationId,
-        registrationPolicyId: of.registrationPolicyId,
+        eventRegistrationOfferId: of.eventRegistrationOfferId,
         ticketTypeId: of.ticketTypeId,
         attendeePartyId: partyId,
         buyerPartyId: partyId,
@@ -198,7 +198,7 @@ spec({
                 description: "Check-in spec doors",
                 artifactGroupId: prefix,
                 homePath: "/apps/AppList",
-                parameterName: "registrationPolicyId",
+                parameterName: "eventRegistrationOfferId",
                 parameterRequired: "Y"
             })
         })
@@ -210,7 +210,7 @@ spec({
                     deviceName: "Check-in spec door",
                     routeGroupId: prefix,
                     displayUserId: state.display,
-                    parameterValue: ids.door.registrationPolicyId
+                    parameterValue: ids.door.eventRegistrationOfferId
                 })
                 .call()
         )
@@ -247,14 +247,14 @@ spec({
 
 feature("an entry code checks a confirmed place in once and a second scan answers the first; refused tickets name their reason", {
     when() {
-        const door = ids.door.registrationPolicyId
-        const ask = entryCode => as(users.manager, E + "preview#CheckIn", {registrationPolicyId: door, entryCode})
+        const door = ids.door.eventRegistrationOfferId
+        const ask = entryCode => as(users.manager, E + "preview#CheckIn", {eventRegistrationOfferId: door, entryCode})
         const enter = (entryCode, operationKey = key()) =>
-            as(users.manager, E + "checkIn#Registration", {registrationPolicyId: door, entryCode, operationKey})
+            as(users.manager, E + "checkIn#Registration", {eventRegistrationOfferId: door, entryCode, operationKey})
         const previewed = ask(codes.Ana)
         const first = enter(codes.Ana)
         const again = enter(codes.Ana)
-        const resolvedAgain = as(users.manager, E + "resolve#EntryCode", {registrationPolicyId: door, scanText: codes.Ana})
+        const resolvedAgain = as(users.manager, E + "resolve#EntryCode", {eventRegistrationOfferId: door, scanText: codes.Ana})
         // a substitution revokes the old attendee's code
         const corrected = as(users.manager, E + "correct#Registration", {
             registrationId: ids.Gus,
@@ -275,13 +275,13 @@ feature("an entry code checks a confirmed place in once and a second scan answer
             waitlisted: enter(codes.Dee),
             wrongEvent: enter(codes.Eve),
             closed: as(users.manager, E + "checkIn#Registration", {
-                registrationPolicyId: ids.later.registrationPolicyId,
+                eventRegistrationOfferId: ids.later.eventRegistrationOfferId,
                 entryCode: codes.Hal
             }),
             unknown: enter("EVNOSUCHCODE0000000000000"),
             substituted: enter(codes.Gus),
             refusedPreview: ask(codes.Ben),
-            resolvedCancelled: as(users.manager, E + "resolve#EntryCode", {registrationPolicyId: door, scanText: codes.Ben}),
+            resolvedCancelled: as(users.manager, E + "resolve#EntryCode", {eventRegistrationOfferId: door, scanText: codes.Ben}),
             noneWritten: [ids.Ben, ids.Cleo, ids.Dee, ids.Eve, ids.Hal, ids.Gus].every(id => attendances(id).length === 0)
         }
     },
@@ -310,14 +310,14 @@ feature("an entry code checks a confirmed place in once and a second scan answer
 
 feature("staff find an attendee by name and check them in with a reason; an override of a pending place keeps its state", {
     when() {
-        const door = ids.door.registrationPolicyId
-        const found = as(users.manager, E + "preview#CheckIn", {registrationPolicyId: door, term: "ivy"})
+        const door = ids.door.eventRegistrationOfferId
+        const found = as(users.manager, E + "preview#CheckIn", {eventRegistrationOfferId: door, term: "ivy"})
         const ivy = found.candidates?.find(candidate => candidate.registrationId == ids.Ivy)
         const enter = parameters =>
             as(
                 users.manager,
                 E + "checkIn#Registration",
-                Object.assign({registrationPolicyId: door, operationKey: key()}, parameters)
+                Object.assign({eventRegistrationOfferId: door, operationKey: key()}, parameters)
             )
         const noReason = enter({registrationId: ids.Ivy})
         const byName = enter({registrationId: ids.Ivy, reason: "Forgot her phone", expectedRevision: ivy?.expectedRevision})
@@ -336,9 +336,9 @@ feature("staff find an attendee by name and check them in with a reason; an over
             attendance,
             ivyAttendance: attendances(ids.Ivy)[0],
             cleo: row(R, {registrationId: ids.Cleo}),
-            reader: as(users.reader, E + "preview#CheckIn", {registrationPolicyId: door, entryCode: codes.Finn}),
-            other: as(users.managerB, E + "checkIn#Registration", {registrationPolicyId: door, entryCode: codes.Finn}),
-            outside: as(users.checkin, E + "checkIn#Registration", {registrationPolicyId: door, entryCode: codes.Finn}),
+            reader: as(users.reader, E + "preview#CheckIn", {eventRegistrationOfferId: door, entryCode: codes.Finn}),
+            other: as(users.managerB, E + "checkIn#Registration", {eventRegistrationOfferId: door, entryCode: codes.Finn}),
+            outside: as(users.checkin, E + "checkIn#Registration", {eventRegistrationOfferId: door, entryCode: codes.Finn}),
             finnUntouched: attendances(ids.Finn).length == 0
         }
     },
@@ -372,7 +372,7 @@ feature("at the door tablet a code checks in with the attendee as a first name a
             repeat,
             lookup: atDoor("preview", {term: "ivy"}),
             byId: atDoor("checkIn", {registrationId: ids.Ivy, reason: "Tablet"}),
-            otherOccurrence: atDoor("checkIn", {askOffer: ids.other.registrationPolicyId, entryCode: codes.Eve}),
+            otherOccurrence: atDoor("checkIn", {askOffer: ids.other.eventRegistrationOfferId, entryCode: codes.Eve}),
             wrongEvent: atDoor("checkIn", {entryCode: codes.Eve}),
             finn: attendances(ids.Finn),
             // a display account wrongly given an events manager's permissions is still the tablet at its device

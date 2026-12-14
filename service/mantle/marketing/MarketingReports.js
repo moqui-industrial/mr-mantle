@@ -1155,16 +1155,16 @@ function attentionCounts(p) {
             .condition("createdDate", "greater-equals", since)
             .count()
     const offerIds = Array.from(
-        find("mantle.work.registration.EventRegistrationPolicy")
+        find("mantle.work.registration.EventRegistrationOffer")
             .condition("organizationPartyId", "in", organizationPartyIds)
-            .selectField("registrationPolicyId")
+            .selectField("eventRegistrationOfferId")
             .limit(5000)
             .list()
-    ).map(row => row.registrationPolicyId)
+    ).map(row => row.eventRegistrationOfferId)
     let heldRegistrations = 0
     for (const part of slices(offerIds))
         heldRegistrations += find("mantle.work.registration.EventRegistration")
-            .condition("registrationPolicyId", "in", part)
+            .condition("eventRegistrationOfferId", "in", part)
             .condition("statusId", "in", ["EvrPending", "EvrReview"])
             .count()
     return {

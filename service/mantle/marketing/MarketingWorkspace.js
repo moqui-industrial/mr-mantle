@@ -204,14 +204,14 @@ const cardSources = [
             if (!context.organizationPartyIds.length) return {value: "0 / 0", linkPath: routes.events}
             const setup = ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrations.js")
             const offers = Array.from(
-                find("mantle.work.registration.EventRegistrationPolicy")
+                find("mantle.work.registration.EventRegistrationOffer")
                     .condition("organizationPartyId", "in", context.organizationPartyIds)
-                    .condition("statusId", "ErpPublished")
+                    .condition("statusId", "EroPublished")
                     .condition("occurrenceEnd", "greater-than", ec.user.nowTimestamp)
                     .limit(200)
                     .list()
             )
-            const taken = offers.reduce((sum, offer) => sum + setup.seatsTaken(offer.registrationPolicyId), 0)
+            const taken = offers.reduce((sum, offer) => sum + setup.seatsTaken(offer.eventRegistrationOfferId), 0)
             const seats = offers.reduce((sum, offer) => sum + Number(offer.totalSeats || 0), 0)
             return {value: taken + " / " + seats, linkPath: routes.events}
         }
