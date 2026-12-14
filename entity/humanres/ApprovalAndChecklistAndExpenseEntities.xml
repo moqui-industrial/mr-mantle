@@ -254,7 +254,7 @@ along with this software (see the LICENSE.md file). If not, see
 
 <!-- People's expense claims and advances (IronStone People design §9 ExpenseClaims, ExpenseClaimDetail and EmployeeAdvances,
     PE-13, PE-24; impl-people P15). An expense claim stays an employee-from Invoice (the employee to the employer, its lines
-    ItemExpense-family InvoiceItems, its receipts InvoiceContent), not a ledger of its own: ExpenseClaim, keyed by the invoice,
+    ItemExpense-family InvoiceItems, its receipts RecordContent), not a ledger of its own: ExpenseClaim, keyed by the invoice,
     adds the employment, the business state (a People approval of kind PakExpenseClaim, apart from the invoice's finance state),
     the settlement route and its reservation; ExpenseClaimItem adds a line's merchant, tax, receipt and source (a line from mail or
     chat stays to review). Business approval leaves the invoice InvoiceReceived; finance's approve#Payable alone reaches
@@ -285,6 +285,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="reservedReference" type="text-medium"><description>What reserved it (a payroll run's id)</description></field>
         <field name="reservedDate" type="date-time"/>
         <field name="reservedByUserId" type="id"/>
+        <field name="receiptRevisionId" type="id"><description>The immutable receipt set for this submission.</description></field>
         <field name="submittedDate" type="date-time"/>
         <field name="decidedDate" type="date-time"/>
         <field name="decisionReason" type="text-medium"><description>Why it was returned or refused (the decider's, the claimant reads it)</description></field>
@@ -324,9 +325,30 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <entity entity-name="ExpenseClaimReceiptEvidence" package="mantle.humanres.expense" cache="never" create-only="true">
+        <description>One receipt in the submitted claim. Restoring the working attachment or submitting a
+            correction does not change the file seen by reviewers of an earlier submission.</description>
+        <field name="receiptEvidenceId" type="id" is-pk="true"/>
+        <field name="receiptRevisionId" type="id" not-null="true"/>
+        <field name="invoiceId" type="id" not-null="true"/>
+        <field name="invoiceItemSeqId" type="id"/>
+        <field name="recordContentId" type="id" not-null="true"/>
+        <field name="contentUseId" type="id" not-null="true"/>
+        <field name="contentHash" type="id-long" not-null="true"/>
+        <field name="fileName" type="text-medium" not-null="true"/>
+        <field name="capturedDate" type="date-time" default="ec.user.nowTimestamp"/>
+        <relationship type="one" related="mantle.humanres.expense.ExpenseClaim"/>
+        <relationship type="one-nofk" related="mantle.record.RecordContent"/>
+        <relationship type="one-nofk" related="moqui.resource.ProtectedContentUse"/>
+        <index name="EXP_RECEIPT_USE" unique="true">
+            <index-field name="invoiceId"/><index-field name="receiptRevisionId"/><index-field name="recordContentId"/>
+            <index-field name="invoiceItemSeqId"/>
+        </index>
+    </entity>
+
     <entity entity-name="ExpenseClaimItem" package="mantle.humanres.expense" cache="never">
         <description>What a claim's line (an InvoiceItem of the claim's invoice) keeps beside the invoice's own fields: the merchant,
-            the tax the amount includes, the receipt (an InvoiceContent of the invoice), where the line came from
+            the tax the amount includes, the receipt (a RecordContent of the invoice), where the line came from
             (ExpenseLineSource: entered, by mail, from chat) with its unique source key (a message makes one line once), and whether
             the claimant has still to review it (a line from mail or chat, or with values proposed from its receipt, waits for
             the claimant; a claim with one is not submitted).</description>
@@ -334,13 +356,13 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="invoiceItemSeqId" type="id" is-pk="true"/>
         <field name="merchantName" type="text-medium"/>
         <field name="taxAmount" type="currency-amount"><description>The tax the line's amount includes, as the receipt shows it</description></field>
-        <field name="receiptContentId" type="id"><description>The receipt: an InvoiceContent of the claim's invoice</description></field>
+        <field name="receiptContentId" type="id"><description>The receipt: a RecordContent of the claim's invoice</description></field>
         <field name="sourceEnumId" type="id"><description>ExpenseLineSource</description></field>
         <field name="sourceKey" type="text-medium"><description>Unique: the mail message or chat event it was made from</description></field>
         <field name="reviewNeeded" type="text-indicator"><description>Y until the claimant reviews the line</description></field>
         <relationship type="one-nofk" related="mantle.account.invoice.InvoiceItem" short-alias="item"/>
-        <relationship type="one-nofk" title="Receipt" related="mantle.account.invoice.InvoiceContent" short-alias="receipt">
-            <key-map field-name="receiptContentId" related="invoiceContentId"/></relationship>
+        <relationship type="one-nofk" title="Receipt" related="mantle.record.RecordContent" short-alias="receipt">
+            <key-map field-name="receiptContentId" related="recordContentId"/></relationship>
         <relationship type="one" title="ExpenseLineSource" related="moqui.basic.Enumeration" short-alias="source">
             <key-map field-name="sourceEnumId" related="enumId"/></relationship>
         <index name="EXP_ITEM_SOURCE" unique="true"><index-field name="sourceKey"/></index>

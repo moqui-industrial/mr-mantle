@@ -19,11 +19,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="invoiceToPartyId" type="id"/>
         <field name="invoiceOverrideOrgPartyId" type="id"/>
     </extend-entity>
-    <extend-entity entity-name="InvoiceContent" package="mantle.account.invoice">
-        <field name="invoiceFromPartyId" type="id"/>
-        <field name="invoiceToPartyId" type="id"/>
-        <field name="invoiceOverrideOrgPartyId" type="id"/>
-    </extend-entity>
     <extend-entity entity-name="InvoiceParty" package="mantle.account.invoice">
         <field name="invoiceFromPartyId" type="id"/>
         <field name="invoiceToPartyId" type="id"/>

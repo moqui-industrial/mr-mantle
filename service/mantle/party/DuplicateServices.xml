@@ -1077,7 +1077,7 @@ along with this software (see the LICENSE.md file). If not, see
                 // the generic record links and followers of the party record
                 linkCount = moveKeyed("mantle.party.communication.CommunicationEventRecord", "recordId", {recordEntityName: "mantle.party.Party"})
                 linkCount += moveKeyed("mantle.work.effort.WorkEffortRecord", "recordId", {recordEntityName: "mantle.party.Party"})
-                linkCount += moveKeyed("mantle.party.communication.RecordFollower", "recordId", {recordEntityName: "mantle.party.Party"})
+                linkCount += moveKeyed("mantle.record.RecordFollower", "recordId", {recordEntityName: "mantle.party.Party"})
                 if (linkCount) ec.message.addMessage(`Moved ${linkCount} record links and followers from Party ${fromPartyId} to ${toPartyId}`)
 
                 // Shop P4 (impl-shop F23): a Shop cart's access follows its party as the order part does, the verified

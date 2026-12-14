@@ -144,7 +144,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.StatusItem description="Rejected" sequenceNum="3" statusId="QlVerRejected" statusTypeId="PartyQualificationVerification"/>
             <moqui.basic.StatusItem description="Revoked" sequenceNum="4" statusId="QlVerRevoked" statusTypeId="PartyQualificationVerification"/>
             <!-- its note and message notices go to their named recipients alone (the user's call of Nov 12, 2026, People follow-up 1) -->
-            <mantle.party.communication.ConfidentialRecordType recordEntityName="mantle.humanres.ability.PartyQualification" ownerText="IronStone People: a qualification"/>
+            <mantle.record.ConfidentialRecordType recordEntityName="mantle.humanres.ability.PartyQualification" ownerText="IronStone People: a qualification"/>
         </seed-data>
     </entity>
 
@@ -493,7 +493,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="PrfRtConsExceed" sequenceNum="5" description="Consistently exceeds" enumTypeId="PerformanceReviewRating"/>
             <!-- the review is People's content host (its files and notes): their mention and follower notices go to their named
                 recipients alone (the user's call of Nov 12, 2026, People follow-up 1; impl-people P20 review) -->
-            <mantle.party.communication.ConfidentialRecordType recordEntityName="mantle.humanres.ability.PerformanceReview" ownerText="IronStone People: a performance review"/>
+            <mantle.record.ConfidentialRecordType recordEntityName="mantle.humanres.ability.PerformanceReview" ownerText="IronStone People: a performance review"/>
         </seed-data>
     </entity>
 

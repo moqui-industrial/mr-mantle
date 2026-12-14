@@ -1,8 +1,10 @@
 // An invoice's supporting files sent with it: the choices a sender reviews by an opaque content version, the frozen copies
-// sent (immutable InvoiceContent rows, as the issued PDF is), and the guard that keeps issued files as they were sent.
+// sent (immutable RecordContent rows, as the issued PDF is), and the guard that keeps issued files as they were sent.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const {find, one, call, denied} = lib
-const C = "mantle.account.invoice.InvoiceContent"
+const C = "mantle.record.RecordContent"
+const INVOICE = "mantle.account.invoice.Invoice"
+const invoiceKey = recordId => ({recordEntityName: INVOICE, recordId})
 const maxAttachmentCount = 10,
     maxAttachmentBytes = 10485760,
     maxTotalAttachmentBytes = 20971520
@@ -17,7 +19,12 @@ function canonicalDbLocation(value) {
     return "dbresource://" + rest.split("/").filter(Boolean).join("/")
 }
 function isIssued(row) {
-    return !!row && (row.isImmutable === "Y" || canonicalDbLocation(row.contentLocation).startsWith(issuedFolder))
+    return (
+        !!row &&
+        (row.isImmutable === "Y" ||
+            !!row.importedEvidenceStatus ||
+            canonicalDbLocation(row.contentLocation).startsWith(issuedFolder))
+    )
 }
 function selection(p) {
     if (p.attachmentContentIdList != null && typeof p.attachmentContentIdList === "string")
@@ -31,6 +38,8 @@ function selection(p) {
 }
 // A supporting file is one saved in the invoice's own content folder, under the content roots, never an issued file.
 function source(row) {
+    if (row.importedEvidenceStatus && row.importedEvidenceStatus !== "verified") unavailable()
+    if (claimReceipt(row)) unavailable()
     const location = canonicalDbLocation(row.contentLocation)
     const roots = [
         ...new Set(
@@ -43,11 +52,11 @@ function source(row) {
                 .map(root => canonicalDbLocation(root).replace(/\/+$/, ""))
         )
     ]
-    if (!/^[A-Za-z0-9_-]{1,40}$/.test(row.invoiceId) || !/^[A-Za-z0-9_-]{1,40}$/.test(row.invoiceContentId))
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(row.recordId) || !/^[A-Za-z0-9_-]{1,40}$/.test(row.recordContentId))
         denied("ATTACHMENT_LOCATION_INVALID", "The attachment is not a supported local invoice file")
     if (isIssued(row)) denied("ATTACHMENT_ARCHIVED_INVOICE", "An issued invoice file cannot be a supporting attachment")
     const prefix = roots.find(root =>
-        location.startsWith(root + "/invoice/" + row.invoiceId + "/content_" + row.invoiceContentId + "/")
+        location.startsWith(root + "/invoice/" + row.recordId + "/content_" + row.recordContentId + "/")
     )
     const relative = prefix ? location.slice(prefix.length + 1) : ""
     if (
@@ -80,9 +89,10 @@ function read(row, metadata, byteBudget) {
         const bytes = stream.readAllBytes()
         if (bytes.length !== size || size !== metadata.contentSize)
             denied("STALE_ATTACHMENT", "An attachment changed; review it before sending")
-        const contentHash = lib.hash(StringUtilities.base64Encode(bytes))
+        const contentHash = ec.resource.digestBytes(bytes)
+        if (row.importedEvidenceStatus && (!row.contentHash || !System.secretEquals(row.contentHash, contentHash))) unavailable()
         const attachmentVersion = lib.hash({
-            invoiceContentId: row.invoiceContentId,
+            invoiceContentId: row.recordContentId,
             lastUpdatedStamp: String(row.lastUpdatedStamp),
             location: row.contentLocation,
             fileName: metadata.fileName,
@@ -103,7 +113,7 @@ function project(invoiceId, records) {
         incomplete = records.length > 100
     for (const row of records.slice(0, 100)) {
         if (isIssued(row)) {
-            annotations[row.invoiceContentId] = {
+            annotations[row.recordContentId] = {
                 attachable: false,
                 issued: true,
                 attachmentReasonCode: "ATTACHMENT_ARCHIVED_INVOICE"
@@ -114,13 +124,13 @@ function project(invoiceId, records) {
             const metadata = source(row)
             if (metadata.contentSize > remaining) {
                 incomplete = true
-                annotations[row.invoiceContentId] = {attachable: false, attachmentReasonCode: "ATTACHMENT_DISCOVERY_LIMIT"}
+                annotations[row.recordContentId] = {attachable: false, attachmentReasonCode: "ATTACHMENT_DISCOVERY_LIMIT"}
                 continue
             }
             const reviewed = read(row, metadata, remaining)
             remaining -= metadata.contentSize
             const option = {
-                invoiceContentId: row.invoiceContentId,
+                invoiceContentId: row.recordContentId,
                 fileName: metadata.fileName,
                 contentType: metadata.contentType,
                 contentSize: metadata.contentSize,
@@ -131,18 +141,21 @@ function project(invoiceId, records) {
                 attachable: true
             }
             attachmentRows.push(option)
-            annotations[row.invoiceContentId] = option
+            annotations[row.recordContentId] = option
         } catch (error) {
             const reasonCode = String(error.message).split(":")[0]
-            annotations[row.invoiceContentId] = {attachable: false, attachmentReasonCode: reasonCode}
-            ec.logger.warn("Invoice " + invoiceId + " file " + row.invoiceContentId + " cannot be attached: " + error.message)
+            annotations[row.recordContentId] = {attachable: false, attachmentReasonCode: reasonCode}
+            ec.logger.warn("Invoice " + invoiceId + " file " + row.recordContentId + " cannot be attached: " + error.message)
         }
     }
     return {attachmentRows, annotations, incomplete, maxAttachmentCount, maxAttachmentBytes, maxTotalAttachmentBytes}
 }
 function contentRecords(invoiceId, ids = null) {
-    let query = find(C, {invoiceId}).orderBy("-contentDate,invoiceContentId").limit(101)
-    if (ids) query = query.condition("invoiceContentId", "in", ids)
+    let query = find(C, invoiceKey(invoiceId))
+        .conditionDate("fromDate", "thruDate", null)
+        .orderBy("-contentDate,recordContentId")
+        .limit(101)
+    if (ids) query = query.condition("recordContentId", "in", ids)
     return Array.from(query.list())
 }
 // get#InvoiceDeliveryAttachments: the files of a receivable a sender (RECEIVABLE_EDIT) may attach.
@@ -162,8 +175,8 @@ function annotate(p) {
         .map(row =>
             Object.assign(
                 lib.display(row),
-                {attachable: false, issued: isIssued(row)},
-                projected.annotations[row.invoiceContentId] || {}
+                {invoiceContentId: row.recordContentId, invoiceId: row.recordId, attachable: false, issued: isIssued(row)},
+                projected.annotations[row.recordContentId] || {}
             )
         )
     return {contentRows, incomplete: projected.incomplete}
@@ -174,9 +187,10 @@ function freeze(p) {
     const selected = selection(p)
     if (!selected.ids.length) return {attachmentList: [], attachmentRows: []}
     const records = Array.from(
-        find(C, {invoiceId: p.invoiceId})
-            .condition("invoiceContentId", "in", selected.ids)
-            .orderBy("invoiceContentId")
+        find(C, invoiceKey(p.invoiceId))
+            .condition("recordContentId", "in", selected.ids)
+            .conditionDate("fromDate", "thruDate", null)
+            .orderBy("recordContentId")
             .forUpdate(true)
             .list()
     )
@@ -188,7 +202,7 @@ function freeze(p) {
     for (const row of records) {
         const metadata = source(row),
             reviewed = read(row, metadata, remaining)
-        if (reviewed.attachmentVersion !== selected.versions[row.invoiceContentId])
+        if (reviewed.attachmentVersion !== selected.versions[row.recordContentId])
             denied("STALE_ATTACHMENT", "An attachment changed; review it before sending")
         remaining -= metadata.contentSize
         const location =
@@ -200,21 +214,26 @@ function freeze(p) {
             reviewed.contentHash.slice(0, 24) +
             "/" +
             metadata.fileName
-        let copy = one(C, {contentLocation: location})
+        let copy = one(C, {...invoiceKey(p.invoiceId), contentLocation: location})
         if (!copy) {
-            ec.resource.getLocationReference(location).putBytes(reviewed.bytes)
-            copy = call("create#" + C, {
-                invoiceId: p.invoiceId,
-                contentLocation: location,
-                contentTypeEnumId: row.contentTypeEnumId,
-                description: "Sent copy of " + metadata.fileName,
-                isImmutable: "Y"
-            })
+            copy = keep(
+                p.invoiceId,
+                "invoice-support",
+                reviewed.bytes,
+                location,
+                row.contentTypeEnumId,
+                "Sent copy of " + metadata.fileName,
+                reviewed.attachmentVersion
+            )
+        } else {
+            if (!System.secretEquals(copy.contentHash, reviewed.contentHash)) unavailable()
+            reviewed.bytes = retained(copy, "invoice-support")
         }
         attachmentList.push({fileName: metadata.fileName, contentType: metadata.contentType, contentBytes: reviewed.bytes})
         attachmentRows.push({
-            invoiceContentId: copy.invoiceContentId,
-            sourceInvoiceContentId: row.invoiceContentId,
+            invoiceContentId: copy.recordContentId,
+            contentUseId: copy.contentUseId,
+            sourceInvoiceContentId: row.recordContentId,
             fileName: metadata.fileName,
             contentType: metadata.contentType,
             contentSize: metadata.contentSize,
@@ -224,25 +243,140 @@ function freeze(p) {
     }
     return {attachmentList, attachmentRows}
 }
-// update#InvoiceContent and save#InvoiceContentFile: an issued file is never replaced or removed.
-function assertMutable(p) {
-    if (isIssued(find(C, {invoiceContentId: p.invoiceContentId}).forUpdate(true).one()))
-        denied("ISSUED_INVOICE_IMMUTABLE", "An issued invoice file cannot be replaced or removed")
-    return {}
+// The working path remains for record file navigation. Decisions, sends and downloads
+// use only the protected version, after checking access through its invoice.
+const unavailable = () => denied("ATTACHMENT_UNAVAILABLE", "The protected invoice file is not available")
+const use = (invoiceId, purpose) => ({...invoiceKey(invoiceId), purpose, audience: "internal"})
+function keep(invoiceId, purpose, bytes, contentLocation, contentTypeEnumId, description, recordRevision) {
+    const kept = ec.resource.protectContent(bytes, use(invoiceId, purpose))
+    ec.resource.getLocationReference(contentLocation).putBytes(bytes)
+    const created = call("create#" + C, {
+        ...invoiceKey(invoiceId),
+        contentLocation,
+        contentTypeEnumId,
+        description,
+        recordRevision,
+        isImmutable: "Y",
+        contentUseId: kept.contentUseId,
+        contentHash: kept.contentHash
+    })
+    return {recordContentId: created.recordContentId, contentUseId: kept.contentUseId, contentHash: kept.contentHash}
 }
-// The IssuedInvoiceContentImmutable EECA: an issued file is never deleted, and neither its identity nor its location
-// changes; no other file may take an issued location. Writes of any other content pass.
+function retained(row, purpose) {
+    if (
+        row?.recordEntityName !== INVOICE ||
+        !row.contentHash ||
+        !row.contentUseId ||
+        (row.importedEvidenceStatus ? row.importedEvidenceStatus !== "verified" : row.isImmutable !== "Y")
+    )
+        unavailable()
+    const bytes = ec.resource.readProtectedContent(row.contentUseId, use(row.recordId, purpose))
+    if (!bytes || !System.secretEquals(ec.resource.digestBytes(bytes), row.contentHash)) unavailable()
+    return bytes
+}
+function issue(p) {
+    const imported =
+        p.copyOnly &&
+        !p.previous &&
+        find(C, {...invoiceKey(p.invoiceId), contentTypeEnumId: "IctInvoiceDocument"})
+            .condition("importedEvidenceStatus", "is-not-null", null)
+            .orderBy("-contentDate,-recordContentId")
+            .limit(1)
+            .list()[0]
+    if (p.previous || imported) {
+        const row = p.previous || imported
+        if (row.recordId !== p.invoiceId) unavailable()
+        return {
+            invoiceContentId: row.recordContentId,
+            pdfBytes: retained(row, "invoice-pdf"),
+            contentHash: row.recordRevision || row.contentHash,
+            pdfHash: row.contentHash,
+            contentUseId: row.contentUseId
+        }
+    }
+    const pdfBytes = ec.resource.xslFoTransform(p.printHtml, null, null, "application/pdf")
+    const row = keep(
+        p.invoiceId,
+        "invoice-pdf",
+        pdfBytes,
+        p.pdfLocation,
+        "IctInvoiceDocument",
+        "Issued invoice " + p.invoiceId,
+        p.contentHash
+    )
+    return {
+        invoiceContentId: row.recordContentId,
+        pdfBytes,
+        contentHash: p.contentHash,
+        pdfHash: row.contentHash,
+        contentUseId: row.contentUseId
+    }
+}
+function file(p) {
+    lib.readInvoice(p)
+    const row = one(C, {recordContentId: p.invoiceContentId})
+    if (!row || row.recordId !== p.invoiceId || !isIssued(row)) unavailable()
+    if (row.importedEvidenceStatus) {
+        if (row.contentTypeEnumId === "IctReceipt" && one("mantle.humanres.expense.ExpenseClaim", {invoiceId: p.invoiceId}))
+            unavailable()
+        const purpose = one("moqui.resource.ProtectedContentUse", {contentUseId: row.contentUseId})?.purpose
+        if (!["invoice-pdf", "invoice-support", "attachment"].includes(purpose)) unavailable()
+        const pdf = purpose === "invoice-pdf"
+        return {
+            contentBytes: retained(row, purpose),
+            fileName: pdf ? "Invoice-" + p.invoiceId + ".pdf" : "Attachment-" + row.recordContentId,
+            contentType: pdf ? "application/pdf" : "application/octet-stream"
+        }
+    }
+    const location = canonicalDbLocation(row.contentLocation)
+    if (!location.startsWith(issuedFolder + p.invoiceId + "/")) unavailable()
+    const ref = ec.resource.getLocationReference(location)
+    return {
+        contentBytes: retained(row, location.includes("/attachments/") ? "invoice-support" : "invoice-pdf"),
+        fileName: ref.getFileName(),
+        contentType: ref.getContentType()
+    }
+}
+function claimReceipt(row) {
+    return row.contentTypeEnumId === "IctReceipt" && one("mantle.humanres.expense.ExpenseClaim", {invoiceId: row.recordId})
+}
+function assertMutable(p) {
+    const row = find(C, {recordContentId: p.invoiceContentId}).forUpdate(true).one()
+    if (row?.recordEntityName !== INVOICE || (p.invoiceId && p.invoiceId !== row.recordId) || !lib.entityLib.active(row))
+        unavailable()
+    if (claimReceipt(row)) unavailable()
+    if (isIssued(row)) denied("ISSUED_INVOICE_IMMUTABLE", "An issued invoice file cannot be replaced or removed")
+    return {invoiceId: row.recordId}
+}
+// Guard even the alternate dbresource: spelling and repeated slashes.
 function guardContent(p) {
-    const original = p.originalValue ? lib.map(p.originalValue) : null
-    const candidate = Object.assign({}, original || {}, lib.map(p.entityValue || {}))
+    const original = p.originalValue
+    const candidate = p.entityValue
+    // The common guard protects all imported metadata. Historical paths differ from this service's issued folder.
+    if (original?.importedEvidenceStatus) return {}
     if (!isIssued(original) && !isIssued(candidate)) return {}
-    if (p.eecaOperation === "delete") denied("ISSUED_INVOICE_IMMUTABLE", "An issued invoice file cannot be removed")
+    if (
+        p.eecaOperation === "delete" ||
+        candidate.recordEntityName !== INVOICE ||
+        candidate.isImmutable !== "Y" ||
+        !canonicalDbLocation(candidate.contentLocation).startsWith(issuedFolder + candidate.recordId + "/")
+    )
+        denied("ISSUED_INVOICE_IMMUTABLE", "An issued invoice file cannot be replaced or removed")
     if (p.eecaOperation === "create") {
-        if (candidate.isImmutable !== "Y" || one(C, {contentLocation: candidate.contentLocation}))
-            denied("ISSUED_INVOICE_IMMUTABLE", "A file cannot take the location of an issued invoice file")
+        if (one(C, {contentLocation: candidate.contentLocation}))
+            denied("ISSUED_INVOICE_IMMUTABLE", "This issued location is in use")
         return {}
     }
-    for (const field of ["invoiceContentId", "invoiceId", "contentLocation", "contentDate", "userId", "isImmutable"]) {
+    for (const field of [
+        "recordContentId",
+        "recordId",
+        "contentLocation",
+        "contentDate",
+        "userId",
+        "isImmutable",
+        "contentHash",
+        "contentUseId"
+    ]) {
         const before = original?.[field],
             after = candidate[field]
         if (field === "contentDate" ? lib.ms(before) !== lib.ms(after) : String(before ?? "") !== String(after ?? ""))
@@ -251,7 +385,7 @@ function guardContent(p) {
     return {}
 }
 
-const operations = {options, annotate, freeze, assertMutable, guardContent}
+const operations = {options, annotate, freeze, assertMutable, guardContent, issue, file}
 ;({
     execute: (op, parameters) => {
         if (!operations[op]) denied("OPERATION_UNKNOWN", "Unknown invoice attachment operation " + op)

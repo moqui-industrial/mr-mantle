@@ -18,10 +18,6 @@ along with this software (see the LICENSE.md file). If not, see
             run-before="true" get-entire-entity="true" get-original-value="true">
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceScope.js').copy(entityValue, originalValue)</script></actions>
     </eeca>
-    <eeca id="InvoiceContentAudience" entity="mantle.account.invoice.InvoiceContent" on-create="true" on-update="true"
-            run-before="true" get-entire-entity="true" get-original-value="true">
-        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceScope.js').copy(entityValue, originalValue)</script></actions>
-    </eeca>
     <eeca id="InvoicePartyAudience" entity="mantle.account.invoice.InvoiceParty" on-create="true" on-update="true"
             run-before="true" get-entire-entity="true" get-original-value="true">
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceScope.js').copy(entityValue, originalValue)</script></actions>

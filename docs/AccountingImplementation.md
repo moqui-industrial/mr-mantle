@@ -54,11 +54,14 @@ P4 and P5 use Mantle's existing services and extend them with parameters; the re
   `invoiceTotal` and `unpaidTotal`, and leave out parties another user keeps private.
 - **Print and send.** `get#InvoiceOutput` renders `template/account/Invoice.print.html.fancy` over
   `get#InvoicePrintInfo`, or the template a store or party setting names; Mantle never takes HTML from its caller.
-  `send#Invoice` finalizes a draft, freezes the print as an immutable PDF `InvoiceContent` with copies of the
+  `send#Invoice` finalizes a draft, freezes the print as an immutable PDF `RecordContent` with copies of the
   supporting files the sender chose by version (`get#InvoiceDeliveryAttachments`), and sends through
   `send#EmailTemplate` (`MANTLE_INVOICE_EMAIL`, body `InvoiceEmail.html.fancy`); the messages are recorded in
   `InvoiceEmailMessage`. A caller with its own print names it with `printLocation` (Projects, for its time detail).
-  The `IssuedInvoiceContentImmutable` EECA keeps issued files as sent, and the `InvoiceFinalizedSendEmail` SECA skips
+  The HTML fingerprint identifies the print. Each issued PDF and supporting file has a protected use
+  and SHA-256 of its raw bytes. `get#IssuedInvoiceFile` checks the invoice reader and returns those verified
+  bytes. Sending the same print again uses the original PDF even after the working copy is purged.
+  The `IssuedInvoiceContentImmutable` EECA guards the issued path. The `InvoiceFinalizedSendEmail` SECA skips
   an invoice `send#Invoice` issued. `process#InvoiceBatch` sends, finalizes or prints each selected invoice in its own
   transaction; `get#InvoiceBatchResult` reads the result.
 - **Credits.** `create#InvoiceCreditMemo` with `linkToOriginal` makes a credit linked to its original

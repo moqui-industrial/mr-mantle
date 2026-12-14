@@ -16,7 +16,9 @@ function copy(row, original) {
 function refresh(invoice, original) {
     if (!original || ["fromPartyId", "toPartyId", "overrideOrgPartyId"].every(key => invoice[key] === original[key])) return
     // A customer merge or correction on a draft must also close direct reads through the old endpoint.
-    for (const child of ["InvoiceItem", "InvoiceContent", "InvoiceParty"])
+    for (const child of ["InvoiceItem", "InvoiceParty"])
         find("mantle.account.invoice." + child, {invoiceId: invoice.invoiceId}).updateAll(fields(invoice))
+    const scope = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js").scope(invoice)
+    find("mantle.record.RecordContent",{recordEntityName:"mantle.account.invoice.Invoice",recordId:invoice.invoiceId}).updateAll(scope)
 }
 ;({copy, refresh})

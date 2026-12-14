@@ -121,7 +121,7 @@ along with this software (see the LICENSE.md file). If not, see
             isOwner = !!partyId && row.ownerPartyId === partyId
             isAssignee = roleList.includes('Assignee')
             isParty = roleList.length > 0
-            isWatcher = roleList.includes('Watcher') || ec.entity.find('mantle.party.communication.RecordFollower')
+            isWatcher = roleList.includes('Watcher') || ec.entity.find('mantle.record.RecordFollower')
                     .condition('recordEntityName', 'mantle.work.effort.WorkEffort').condition('recordId', workEffortId)
                     .condition('userId', ec.user.userId).count() > 0
             canUpdate = isOwner || isAssignee
@@ -1460,11 +1460,11 @@ along with this software (see the LICENSE.md file). If not, see
                     .condition('workEffortAssocTypeEnumId', 'WeatComponent').conditionDate('fromDate', 'thruDate', null).list())
                 ec.service.sync().name('create#mantle.work.effort.WorkEffortAssoc').parameters({workEffortId: assoc.workEffortId, toWorkEffortId: newWorkEffortId,
                     workEffortAssocTypeEnumId: 'WeatComponent', fromDate: ec.user.nowTimestamp}).call()
-            for (const follower of ec.entity.find('mantle.party.communication.RecordFollower').condition('recordEntityName', 'mantle.work.effort.WorkEffort')
+            for (const follower of ec.entity.find('mantle.record.RecordFollower').condition('recordEntityName', 'mantle.work.effort.WorkEffort')
                     .condition('recordId', workEffortId).list()) {
                 const fields = follower.getMap()
                 fields.recordId = newWorkEffortId
-                ec.service.sync().name('create#mantle.party.communication.RecordFollower').parameters(fields).call()
+                ec.service.sync().name('create#mantle.record.RecordFollower').parameters(fields).call()
             }
         ]]></script></actions>
     </service>

@@ -7,9 +7,9 @@ let f, first, sendParameters, invoiceId, issued, selectedContent, extraContent
 function file(invoiceId, id, name, bytes) {
     const location = "dbresource://mantle/content/invoice/" + invoiceId + "/content_" + id + "/" + name
     ec.resource.getLocationReference(location).putBytes(bytes)
-    helper().call("create#mantle.account.invoice.InvoiceContent", {
-        invoiceContentId: id,
-        invoiceId,
+    helper().call("create#mantle.record.RecordContent", {
+        recordContentId: id,
+        recordEntityName:"mantle.account.invoice.Invoice",recordId:invoiceId,
         contentLocation: location,
         contentTypeEnumId: "IctNote",
         description: name
@@ -33,7 +33,7 @@ function choices(invoiceId, ids = null) {
 }
 const issuedRows = invoiceId =>
     helper()
-        .lib.rows("mantle.account.invoice.InvoiceContent", {invoiceId})
+        .lib.rows("mantle.record.RecordContent", {recordEntityName:"mantle.account.invoice.Invoice",recordId:invoiceId})
         .filter(row => row.isImmutable == "Y")
 spec({
     stepwise: true,
@@ -90,7 +90,7 @@ feature("send#Invoice finalizes, freezes its PDF and sends each valid address pa
             lastUpdatedStamp: invoice.lastUpdatedStamp
         }
         first = native("send#Invoice", sendParameters)
-        const stored = helper().lib.one("mantle.account.invoice.InvoiceContent", {invoiceContentId: first.invoiceContentId})
+        const stored = helper().lib.one("mantle.record.RecordContent", {recordContentId: first.invoiceContentId})
         const pdf = ec.resource.getLocationReference(stored.contentLocation)
         const emails = helper().lib.rows("mantle.account.invoice.InvoiceEmailMessage", {invoiceId})
         return {first, stored, size: pdf.getSize(), message: capture.last(), count: capture.count(), emails}
@@ -120,6 +120,14 @@ feature("a paid invoice copy uses the already issued PDF and preserves its settl
         const original = native("send#Invoice", Object.assign(sendRequest(invoice, "copy-issue"), {
             toAddresses: "copy@example.com"
         }))
+        const key = {invoiceContentId:original.invoiceContentId,invoiceId:invoice.invoiceId,organizationPartyId:f.org}
+        const row = helper().lib.one("mantle.record.RecordContent",{recordContentId:original.invoiceContentId})
+        const before = ec.resource.digest(row.contentLocation,"sha256")
+        ec.resource.getLocationReference(row.contentLocation).delete()
+        const kept = native("get#IssuedInvoiceFile",key)
+        login(f.users.ap)
+        const refused = helper().rejected("mantle.account.InvoiceServices.get#IssuedInvoiceFile",key)
+        login(f.users.ar)
         const settlement = ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
         const paymentId = settlement.payment(f, "100", "receivable", {effectiveDate: ec.user.nowTimestamp})
         helper().call("mantle.account.PaymentServices.apply#InvoicePayment", {paymentId, invoiceId: invoice.invoiceId})
@@ -128,9 +136,11 @@ feature("a paid invoice copy uses the already issued PDF and preserves its settl
         const ordinary = helper().rejected("mantle.account.InvoiceServices.send#Invoice", request)
         capture.clear()
         const copy = native("send#Invoice", Object.assign({}, request, {copyOnly: true}))
-        return {original, ordinary, copy, count: capture.count(), attachment: capture.last()?.attachmentNames?.[0]}
+        return {original,ordinary,copy,refused,before,after:ec.resource.digestBytes(kept.contentBytes),hash:row.contentHash,count: capture.count(), attachment: capture.last()?.attachmentNames?.[0]}
     },
-    then({original, ordinary, copy, count, attachment}) {
+    then({original, ordinary, copy, count, attachment,refused,before,after,hash}) {
+        before == hash && hash == after
+        refused.includes("PERMISSION_DENIED")
         ordinary.includes("INVOICE_SEND_STATE_INVALID")
         copy.successCount == 1
         copy.statusId == "InvoicePmtRecvd"
@@ -262,8 +272,8 @@ feature("the files sent are the bytes reviewed, frozen as immutable copies the s
         issued = native("send#Invoice", parameters)
         const names = capture.getMessages().map(message => message.attachmentNames.join())
         ec.resource.getLocationReference(selectedContent.location).putBytes(new Uint8Array([67, 104, 97, 110, 103, 101]))
-        const copy = helper().lib.one("mantle.account.invoice.InvoiceContent", {
-            invoiceContentId: issued.attachmentRows[0].invoiceContentId
+        const copy = helper().lib.one("mantle.record.RecordContent", {
+            recordContentId: issued.attachmentRows[0].invoiceContentId
         })
         const stream = ec.resource.getLocationReference(copy.contentLocation).getInputStream()
         let bytes
@@ -300,9 +310,9 @@ feature("a foreign, stale, missing or remote file and the count and size limits 
         failures.push(refuse("native-attach-stale", [local.id], {[local.id]: version}))
         ec.resource.getLocationReference(local.location).delete()
         failures.push(refuse("native-attach-missing", [local.id], {[local.id]: version}))
-        helper().call("create#mantle.account.invoice.InvoiceContent", {
-            invoiceContentId: "NATIVE_SEND_URL",
-            invoiceId: invoice.invoiceId,
+        helper().call("create#mantle.record.RecordContent", {
+            recordContentId: "NATIVE_SEND_URL",
+            recordEntityName:"mantle.account.invoice.Invoice",recordId:invoice.invoiceId,
             contentLocation: "https://example.com/private.pdf"
         })
         failures.push(refuse("native-attach-url", ["NATIVE_SEND_URL"], {NATIVE_SEND_URL: "reviewed"}))
@@ -326,23 +336,23 @@ feature("a foreign, stale, missing or remote file and the count and size limits 
 feature("an issued file cannot be removed, changed, replaced or aliased, while a supporting file stays editable", {
     when() {
         login(f.users.ar)
-        const content = helper().lib.one("mantle.account.invoice.InvoiceContent", {invoiceContentId: issued.invoiceContentId})
-        const sentCopy = helper().lib.one("mantle.account.invoice.InvoiceContent", {
-            invoiceContentId: issued.attachmentRows[0].invoiceContentId
+        const content = helper().lib.one("mantle.record.RecordContent", {recordContentId: issued.invoiceContentId})
+        const sentCopy = helper().lib.one("mantle.record.RecordContent", {
+            recordContentId: issued.attachmentRows[0].invoiceContentId
         })
         const before = ec.resource.digest(content.contentLocation, "sha256")
-        const key = {invoiceContentId: content.invoiceContentId}
+        const key = {recordContentId:content.recordContentId}
         const failures = [
-            helper().rejected("delete#mantle.account.invoice.InvoiceContent", key),
-            helper().rejected("delete#mantle.account.invoice.InvoiceContent", {invoiceContentId: sentCopy.invoiceContentId}),
+            helper().rejected("delete#mantle.record.RecordContent", key),
+            helper().rejected("delete#mantle.record.RecordContent", {recordContentId: sentCopy.recordContentId}),
             helper().rejected(
-                "update#mantle.account.invoice.InvoiceContent",
+                "update#mantle.record.RecordContent",
                 Object.assign({}, key, {contentLocation: "dbresource://mantle/content/replaced.pdf"})
             ),
-            helper().rejected("update#mantle.account.invoice.InvoiceContent", Object.assign({}, key, {isImmutable: "N"})),
+            helper().rejected("update#mantle.record.RecordContent", Object.assign({}, key, {isImmutable: "N"})),
             helper().rejected(
                 "mantle.account.InvoiceServices.update#InvoiceContent",
-                Object.assign({}, key, {contentFile: uploadedFile("Overwrite.txt", "Changed issued file")})
+                {invoiceContentId:content.recordContentId, contentFile: uploadedFile("Overwrite.txt", "Changed issued file")}
             )
         ]
         for (const [id, location] of [
@@ -351,20 +361,21 @@ feature("an issued file cannot be removed, changed, replaced or aliased, while a
             ["NATIVE_ALIAS_PREFIX", "dbresource:" + content.contentLocation.slice("dbresource://".length)]
         ])
             failures.push(
-                helper().rejected("create#mantle.account.invoice.InvoiceContent", {
-                    invoiceContentId: id,
-                    invoiceId: content.invoiceId,
+                helper().rejected("create#mantle.record.RecordContent", {
+                    recordContentId: id,
+                    recordEntityName: "mantle.account.invoice.Invoice", recordId: content.recordId,
                     contentLocation: location,
                     isImmutable: "N"
                 })
             )
-        native("update#InvoiceContent", Object.assign({}, key, {description: "Issued PDF as sent"}))
+        failures.push(helper().rejected("mantle.account.InvoiceServices.update#InvoiceContent", {
+            invoiceContentId:content.recordContentId,description:"Issued PDF as sent"}))
         native("update#InvoiceContent", {
             invoiceContentId: extraContent.id,
             contentFile: uploadedFile("Editable.txt", "Updated supporting file")
         })
-        const live = helper().lib.one("mantle.account.invoice.InvoiceContent", {invoiceContentId: extraContent.id})
-        const after = helper().lib.one("mantle.account.invoice.InvoiceContent", key)
+        const live = helper().lib.one("mantle.record.RecordContent", {recordContentId: extraContent.id})
+        const after = helper().lib.one("mantle.record.RecordContent", key)
         return {
             failures,
             same: before == ec.resource.digest(after.contentLocation, "sha256"),
@@ -373,10 +384,10 @@ feature("an issued file cannot be removed, changed, replaced or aliased, while a
         }
     },
     then({failures, same, after, updated}) {
-        failures.length == 8
+        failures.length == 9
         failures.every(message => message.includes("ISSUED_INVOICE_IMMUTABLE"))
         same == true
-        after.description == "Issued PDF as sent"
+        after.description == "Issued invoice " + after.recordId
         updated == "Updated supporting file"
     }
 })

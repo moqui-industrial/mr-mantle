@@ -4,6 +4,35 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Record types and attachments
+
+Reload registrations and artifact grants after moving `RecordLinkType`, `ConfidentialRecordType`
+and `RecordFollower` from `mantle.party.communication` to `mantle.record`. Keep the tables and keys.
+Rewrite full entity names in existing links and audit history. A dynamic parent uses
+`parentEntityField` for its full registered name and `parentField` for its single key. Both
+values must be present. The `siteField` rule requires an active, unsuspended membership of the
+published site, in addition to any narrower rule on the registration.
+
+Check the type and ID together when following a `RecordContent` reference. An invoice attachment
+uses the invoice's participant scope. Keep its old file location and map the old attachment ID to
+the new ID. Keep each relying action's protected use independent of the working file and the trash.
+Use `mantle.record.RecordServices.verify#RecordContent` to check bytes after authorizing the record.
+A missing digest gives `notRecorded`. Reconcile missing, mismatched and unverified imports before reuse.
+An observation during import does not establish what was issued earlier.
+
+For each claim line, map `ExpenseClaimItem.receiptContentId` to the new attachment ID.
+A submitted claim keeps one `ExpenseClaimReceiptEvidence` per line and file, with the
+submission ID in `ExpenseClaim.receiptRevisionId` and the approval revision. Keep earlier
+sets when a claimant withdraws, edits or resubmits. Do not reconstruct an old approval's
+evidence from today's draft files. Treat missing or unverified files as unresolved.
+
+Keep claim drafts under `dbresource://mantle/expense-claim/`, outside the generic
+invoice drive. Access both drafts and submitted receipts through the claim service.
+If submission reports `STALE_RECEIPT`, review the changed file, attach that reviewed copy
+again on the claim line, save and resubmit. Each submitted version remains available through
+`get#ClaimReceipt` with the claim, attachment and receipt revision IDs. Retain invoice and
+claim uses indefinitely unless an applicable retention date has been established.
+
 ## Seller orders and shipments
 
 Keep parts for the same internal seller on one order. Keep independently entered orders separate.

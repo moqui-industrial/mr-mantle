@@ -3471,8 +3471,12 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <iterate list="contentTypeEnumIdList" entry="contentTypeEnumId">
-                <entity-find entity-name="mantle.account.invoice.InvoiceContent" list="invoiceContentList">
-                    <econdition field-name="invoiceId"/><econdition field-name="contentTypeEnumId"/>
+                <if condition="contentTypeEnumId === 'IctReceipt' &amp;&amp; ec.entity.find('mantle.humanres.expense.ExpenseClaim').condition('invoiceId', invoiceId).disableAuthz().one()"><continue/></if>
+                <entity-find entity-name="mantle.record.RecordContent" list="invoiceContentList">
+                    <econdition field-name="recordEntityName" value="mantle.account.invoice.Invoice"/>
+                    <econdition field-name="recordId" from="invoiceId"/><econdition field-name="contentTypeEnumId"/>
+                    <econdition field-name="importedEvidenceStatus" value="verified" or-null="true"/>
+                    <date-filter/>
                     <order-by field-name="-contentDate"/></entity-find>
                 <if condition="(invoiceContentList?.length > 0)">
                     <set field="invoiceContent" from="invoiceContentList[0]"/>
@@ -3485,34 +3489,45 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="create" noun="InvoiceContent">
         <in-parameters>
-            <auto-parameters entity-name="mantle.account.invoice.InvoiceContent" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
+            <parameter name="contentTypeEnumId"/>
+            <parameter name="description"/>
+            <parameter name="contentDate" type="Timestamp"/>
+            <parameter name="userId"/>
             <parameter name="invoiceId" required="true"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <out-parameters><parameter name="invoiceContentId"/></out-parameters>
         <actions>
-            <service-call name="create#mantle.account.invoice.InvoiceContent" in-map="context" out-map="context"/>
+            <service-call name="create#mantle.record.RecordContent" out-map="created" in-map="{
+                recordEntityName:'mantle.account.invoice.Invoice', recordId:invoiceId, description:description,
+                contentTypeEnumId:contentTypeEnumId, userId:userId || ec.user.userId, contentDate:contentDate || ec.user.nowTimestamp}"/>
+            <set field="invoiceContentId" from="created.recordContentId"/>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
                 <service-call name="mantle.account.InvoiceServices.save#InvoiceContentFile" in-map="context"/></if>
         </actions>
     </service>
     <service verb="update" noun="InvoiceContent">
         <in-parameters>
+            <parameter name="invoiceId"/>
             <parameter name="invoiceContentId" required="true"/>
-            <auto-parameters entity-name="mantle.account.invoice.InvoiceContent" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
+            <parameter name="contentTypeEnumId"/>
+            <parameter name="description"/>
+            <parameter name="contentDate" type="Timestamp"/>
+            <parameter name="userId"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <actions>
+            <set field="attachments" value="component://mr-mantle/service/mantle/account/InvoiceAttachments.js"/>
+            <set field="original" from="ec.resource.script(attachments).execute('assertMutable',{invoiceContentId:invoiceContentId,invoiceId:invoiceId})"/>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <set field="attachments" value="component://mr-mantle/service/mantle/account/InvoiceAttachments.js"/>
-                <script>ec.resource.script(attachments).execute('assertMutable', {invoiceContentId:invoiceContentId})</script>
-                <entity-find-one entity-name="mantle.account.invoice.InvoiceContent" value-field="invoiceContent"/>
-                <service-call name="mantle.account.InvoiceServices.save#InvoiceContentFile" out-map="context"
-                        in-map="Object.assign({}, context, {invoiceId:invoiceContent.invoiceId, saveContentLocation:false})"/>
+                <service-call name="mantle.account.InvoiceServices.save#InvoiceContentFile"
+                        in-map="{invoiceId:original.invoiceId, invoiceContentId:invoiceContentId, contentFile:contentFile}"/>
             </if>
-            <service-call name="update#mantle.account.invoice.InvoiceContent" in-map="context"/>
+            <set field="metadata" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                .pick(context,['contentTypeEnumId','description','contentDate','userId'])"/>
+            <if condition="Object.keys(metadata).length">
+                <service-call name="update#mantle.record.RecordContent" in-map="Object.assign(metadata, {recordContentId:invoiceContentId})"/>
+            </if>
         </actions>
     </service>
     <service verb="save" noun="InvoiceContentFile">
@@ -3525,7 +3540,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="contentLocation"/></out-parameters>
         <actions>
             <set field="attachments" value="component://mr-mantle/service/mantle/account/InvoiceAttachments.js"/>
-            <script>ec.resource.script(attachments).execute('assertMutable', {invoiceContentId:invoiceContentId})</script>
+            <script>ec.resource.script(attachments).execute('assertMutable', {invoiceContentId:invoiceContentId,invoiceId:invoiceId})</script>
             <set field="filename" from="contentFile.getName()"/>
             <if condition="ResourceReference.isTextFilename(filename)"><then>
                 <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-root') || 'dbresource://mantle/content'"/>
@@ -3540,8 +3555,26 @@ along with this software (see the LICENSE.md file). If not, see
                 try { docRr.putStream(fileStream) } finally { fileStream.close() }
             </script>
 
-            <if condition="saveContentLocation"><service-call name="update#mantle.account.invoice.InvoiceContent"
-                    in-map="{invoiceContentId:invoiceContentId, contentLocation:contentLocation}"/></if>
+            <service-call name="update#mantle.record.RecordContent" in-map="{recordContentId:invoiceContentId,
+                    contentLocation:contentLocation, contentHash:ec.resource.digest(contentLocation,'sha256')}"/>
+        </actions>
+    </service>
+
+    <service verb="get" noun="IssuedInvoiceFile" allow-remote="false">
+        <description>Verified PDF or supporting bytes of an issued invoice the caller may read.</description>
+        <in-parameters>
+            <parameter name="invoiceId" required="true"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="invoiceContentId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="contentBytes" type="Object"/>
+            <parameter name="fileName"/>
+            <parameter name="contentType"/>
+        </out-parameters>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceAttachments.js')
+                .execute('file',context))</script>
         </actions>
     </service>
 
@@ -4234,7 +4267,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="send" noun="Invoice" allow-remote="false">
         <description>Send a customer invoice by email, as send#InvoiceStoreEmail does for a store's: a draft is finalized
-            first (change#InvoiceState); its print (get#InvoiceOutput) is frozen as an immutable PDF InvoiceContent, with
+            first (change#InvoiceState); its print (get#InvoiceOutput) is frozen as an immutable PDF RecordContent, with
             copies of the supporting files the sender reviewed (by their versions); each recipient (toAddresses, else the
             customer's billing addresses) gets it through send#EmailTemplate (emailTemplateId, MANTLE_INVOICE_EMAIL by
             default), recorded in InvoiceEmailMessage; a finalized invoice sent to anyone becomes Sent. A bad address is named
@@ -4364,45 +4397,24 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="pdfFileName" from="'Invoice-' + invoiceId + '.pdf'"/>
             <set field="pdfLocation" from="'dbresource://mantle/content/invoice-issued/' + invoiceId + '/' + issueKey + '/' +
                 pdfFileName"/>
-            <entity-find entity-name="mantle.account.invoice.InvoiceContent" list="issuedList" limit="1" disable-authz="true">
-                <econdition field-name="invoiceId"/>
+            <entity-find entity-name="mantle.record.RecordContent" list="issuedList" limit="1" disable-authz="true">
+                <econdition field-name="recordEntityName" value="mantle.account.invoice.Invoice"/>
+                <econdition field-name="recordId" from="invoiceId"/>
                 <econdition field-name="contentLocation" from="pdfLocation" ignore="copyOnly"/>
                 <econdition field-name="isImmutable" value="Y" ignore="!copyOnly"/>
                 <econdition field-name="contentTypeEnumId" value="IctInvoiceDocument" ignore="!copyOnly"/>
                 <econdition field-name="description" from="'Issued invoice ' + invoiceId" ignore="!copyOnly"/>
                 <econdition field-name="contentLocation" operator="like"
                         from="'dbresource://mantle/content/invoice-issued/' + invoiceId + '/%/' + pdfFileName" ignore="!copyOnly"/>
-                <order-by field-name="-contentDate"/><order-by field-name="-invoiceContentId"/>
+                <order-by field-name="-contentDate"/><order-by field-name="-recordContentId"/>
             </entity-find>
-            <if condition="copyOnly &amp;&amp; issuedList.length"><then>
-                <set field="invoiceContentId" from="issuedList[0].invoiceContentId"/>
-                <script>
-                    const stream = ec.resource.getLocationReference(issuedList[0].contentLocation).getInputStream()
-                    try { pdfBytes = stream.readAllBytes() } finally { stream.close() }
-                </script>
-                <!-- The print fingerprint belongs to the actual preserved issue, which may predate settlement. -->
-                <entity-find entity-name="mantle.ledger.transaction.PostingOperation" list="issueOperations" limit="1" disable-authz="true">
-                    <econdition field-name="operationType" value="InvoiceSend"/>
-                    <econdition field-name="organizationPartyId" from="scope.organizationPartyId"/>
-                    <econdition field-name="resultEntityName" value="mantle.account.invoice.InvoiceContent"/>
-                    <econdition field-name="resultId" from="invoiceContentId"/>
-                    <order-by field-name="completedDate"/>
-                </entity-find>
-                <set field="contentHash" from="issueOperations.length ? JSON.parse(issueOperations[0].resultJson).contentHash
-                    : ec.user.singleUseCodeHash(StringUtilities.base64Encode(pdfBytes))"/>
-            </then><else>
-                <set field="pdfBytes" from="ec.resource.xslFoTransform(printHtml, null, null, 'application/pdf')"/>
-                <if condition="issuedList.length"><then>
-                    <set field="invoiceContentId" from="issuedList[0].invoiceContentId"/>
-                </then><else>
-                    <script>ec.resource.getLocationReference(pdfLocation).putBytes(pdfBytes)</script>
-                    <service-call name="create#mantle.account.invoice.InvoiceContent" out-map="issuedContent" disable-authz="true"
-                            in-map="{invoiceId:invoiceId, contentLocation:pdfLocation, contentTypeEnumId:'IctInvoiceDocument',
-                                description:'Issued invoice ' + invoiceId, isImmutable:'Y'}"/>
-                    <set field="invoiceContentId" from="issuedContent.invoiceContentId"/>
-                </else></if>
-            </else></if>
             <set field="attachments" value="component://mr-mantle/service/mantle/account/InvoiceAttachments.js"/>
+            <!-- The print fingerprint identifies a rendering. The archived PDF hash identifies the bytes actually sent. -->
+            <set field="issue" from="ec.resource.script(attachments).execute('issue', {invoiceId,copyOnly,previous:issuedList[0],
+                printHtml,pdfLocation,contentHash})"/>
+            <set field="invoiceContentId" from="issue.invoiceContentId"/>
+            <set field="pdfBytes" from="issue.pdfBytes"/>
+            <set field="contentHash" from="issue.contentHash"/>
             <set field="frozen" from="ec.resource.script(attachments).execute('freeze', {invoiceId:invoiceId, issueKey:issueKey,
                 attachmentContentIdList:attachmentContentIdList, attachmentVersions:attachmentVersions})"/>
             <set field="attachmentRows" from="frozen.attachmentRows"/>
@@ -4471,8 +4483,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="alreadyApplied" from="false"/>
             <script>ec.resource.script(workflow).execute('record', {operationKey:operationKey, operationType:'InvoiceSend',
                 organizationPartyId:scope.organizationPartyId, requestHash:replay.requestHash,
-                resultEntityName:'mantle.account.invoice.InvoiceContent', resultId:invoiceContentId,
-                result:{invoiceId, invoiceContentId, sourceVersion, contentHash, recipientResults, attachmentRows, successCount,
+                resultEntityName:'mantle.record.RecordContent', resultId:invoiceContentId,
+                result:{invoiceId, invoiceContentId, sourceVersion, contentHash, pdfHash:issue.pdfHash, contentUseId:issue.contentUseId, recipientResults, attachmentRows, successCount,
                     failureCount, statusId}})</script>
         </actions>
     </service>

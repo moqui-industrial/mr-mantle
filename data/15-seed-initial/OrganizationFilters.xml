@@ -70,8 +70,8 @@
             filterMap="({returnVendorPartyId: (filterOrgIds || []), returnCustomerPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_InvoiceItem" entityName="mantle.account.invoice.InvoiceItem" joinOr="Y"
             filterMap="({invoiceFromPartyId: (filterOrgIds || []), invoiceToPartyId: (filterOrgIds || []), invoiceOverrideOrgPartyId: (filterOrgIds || [])})"/>
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_InvoiceContent" entityName="mantle.account.invoice.InvoiceContent" joinOr="Y"
-            filterMap="({invoiceFromPartyId: (filterOrgIds || []), invoiceToPartyId: (filterOrgIds || []), invoiceOverrideOrgPartyId: (filterOrgIds || [])})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_RecordContent" entityName="mantle.record.RecordContent" joinOr="Y"
+            filterMap="({organizationPartyId: (filterOrgIds || []), scopeFromPartyId: (filterOrgIds || []), scopeToPartyId: (filterOrgIds || []), scopeOverrideOrgPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_InvoiceParty" entityName="mantle.account.invoice.InvoiceParty" joinOr="Y"
             filterMap="({invoiceFromPartyId: (filterOrgIds || []), invoiceToPartyId: (filterOrgIds || []), invoiceOverrideOrgPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_InvoiceOrg" entityName="mantle.account.invoice.InvoiceOrganization"
@@ -247,8 +247,8 @@
             filterMap="({returnVendorPartyId: activeOrgId, returnCustomerPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_InvoiceItem" entityName="mantle.account.invoice.InvoiceItem" joinOr="Y"
             filterMap="({invoiceFromPartyId: activeOrgId, invoiceToPartyId: activeOrgId, invoiceOverrideOrgPartyId: activeOrgId})"/>
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_InvoiceContent" entityName="mantle.account.invoice.InvoiceContent" joinOr="Y"
-            filterMap="({invoiceFromPartyId: activeOrgId, invoiceToPartyId: activeOrgId, invoiceOverrideOrgPartyId: activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_RecordContent" entityName="mantle.record.RecordContent" joinOr="Y"
+            filterMap="({organizationPartyId: activeOrgId, scopeFromPartyId: activeOrgId, scopeToPartyId: activeOrgId, scopeOverrideOrgPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_InvoiceParty" entityName="mantle.account.invoice.InvoiceParty" joinOr="Y"
             filterMap="({invoiceFromPartyId: activeOrgId, invoiceToPartyId: activeOrgId, invoiceOverrideOrgPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_InvoiceOrg" entityName="mantle.account.invoice.InvoiceOrganization"

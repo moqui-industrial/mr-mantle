@@ -180,8 +180,8 @@ function attach(invoiceId, p) {
 // A scanned file staged by a public page (submit#SupplierBill), copied to the invoice's content as save#InvoiceContentFile
 // places an upload.
 function attachStaged(invoiceId, p) {
-    const out = call("create#mantle.account.invoice.InvoiceContent", {
-        invoiceId,
+    const out = call("create#mantle.record.RecordContent", {
+        recordEntityName:"mantle.account.invoice.Invoice", recordId:invoiceId,
         description: p.fileDescription || "Supplier bill",
         contentDate: ec.user.nowTimestamp,
         userId: ec.user.userId
@@ -190,15 +190,16 @@ function attachStaged(invoiceId, p) {
         .replace(/[^a-zA-Z0-9._ -]/g, "_")
         .slice(0, 100)
     const root = ec.factory.getConfValue("mantle@content-large-root") || "dbresource://mantle/content"
-    const contentLocation = root + "/invoice/" + invoiceId + "/content_" + out.invoiceContentId + "/" + filename
+    const contentLocation = root + "/invoice/" + invoiceId + "/content_" + out.recordContentId + "/" + filename
     const stream = ec.resource.getLocationReference(p.stagedLocation).openStream()
     try {
         ec.resource.getLocationReference(contentLocation).putStream(stream)
     } finally {
         stream.close()
     }
-    call("update#mantle.account.invoice.InvoiceContent", {invoiceContentId: out.invoiceContentId, contentLocation})
-    return out.invoiceContentId
+    call("update#mantle.record.RecordContent", {recordContentId:out.recordContentId, contentLocation,
+        contentHash:ec.resource.digest(contentLocation,"sha256")})
+    return out.recordContentId
 }
 // import#Bill: a supplier's bill, keyed by organization, supplier and the supplier's reference, or for a receipt
 // (shipmentId) by the receipt's bill; a repeat is refused and the earlier bill named. The supplier's bill for a receipt

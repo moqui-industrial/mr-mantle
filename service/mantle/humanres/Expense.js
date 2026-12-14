@@ -3,7 +3,7 @@
 // service checks the caller's People scope first (People.js scopeOf) and reads and writes with authorization off after it.
 //
 // A claim is an employee-from Invoice (the claimant to the employer: create#ProjectExpenseInvoice's claim write, createClaim here)
-// whose lines are ItemExpense-family InvoiceItems with their receipts (InvoiceContent), and an ExpenseClaim keyed by the invoice
+// whose lines are ItemExpense-family InvoiceItems with their receipts (RecordContent), and an ExpenseClaim keyed by the invoice
 // (entity/humanres/ApprovalAndChecklistAndExpenseEntities.xml):
 // - a draft (or a claim returned for correction) is changed by the claimant or, for them, a holder of PEOPLE_EXPENSE_MANAGE;
 //   a line from mail or chat, or with values read from its receipt, waits for the claimant's review;
@@ -40,12 +40,13 @@ const ADVANCE_APPLICATION = "mantle.humanres.expense.EmployeeAdvanceApplication"
 const INVOICE = "mantle.account.invoice.Invoice"
 const BILL = "mantle.account.invoice.InvoiceAndOrganization"
 const LINE = "mantle.account.invoice.InvoiceItem"
-const CONTENT = "mantle.account.invoice.InvoiceContent"
+const CONTENT = "mantle.record.RecordContent"
 const PAYMENT = "mantle.account.payment.Payment"
 const APPLICATION = "mantle.account.payment.PaymentApplication"
 const RELATIONSHIP = "mantle.party.PartyRelationship"
 const ASSIGNMENT = "mantle.humanres.employment.EmploymentAssignment"
 const claimKind = "PakExpenseClaim"
+const receipts = ec.resource.script("component://mr-mantle/service/mantle/humanres/ExpenseReceipts.js")
 const advanceKind = "PakAdvance"
 
 // the most rows a list reads and an export gives; the receipts a line keeps and their size
@@ -383,7 +384,7 @@ function nextSeqId(invoiceId) {
     )
     return String((seqIds.length ? Math.max(...seqIds.filter(Number.isFinite), 0) : 0) + 1).padStart(2, "0")
 }
-// A receipt kept with the claim's invoice (InvoiceContent IctReceipt): a file uploaded, or a file at a location (a mail or chat
+// A receipt kept with the claim's invoice (RecordContent IctReceipt): a file uploaded, or a file at a location (a mail or chat
 // attachment), copied under the invoice's content folder. Answers the content id.
 function keepReceipt(invoiceId, source) {
     const name =
@@ -394,13 +395,13 @@ function keepReceipt(invoiceId, source) {
             .replace(/^\.+/, "")
             .substring(0, 120) || "receipt"
     const content = call("create#" + CONTENT, {
-        invoiceId,
+        recordEntityName:"mantle.account.invoice.Invoice", recordId:invoiceId,
         contentTypeEnumId: "IctReceipt",
         description: name,
         contentDate: ec.user.nowTimestamp,
         userId: ec.user.userId || null
     })
-    const location = "dbresource://mantle/content/invoice/" + invoiceId + "/content_" + content.invoiceContentId + "/" + name
+    const location = "dbresource://mantle/expense-claim/" + invoiceId + "/content_" + content.recordContentId + "/" + name
     const reference = ec.resource.getLocationReference(location)
     if (source.file) {
         const stream = source.file.getInputStream()
@@ -411,8 +412,8 @@ function keepReceipt(invoiceId, source) {
         }
     } else if (source.location) reference.copyFrom(source.location)
     else if (source.text != null) reference.putText(String(source.text))
-    call("update#" + CONTENT, {invoiceContentId: content.invoiceContentId, contentLocation: location})
-    return content.invoiceContentId
+    call("update#" + CONTENT, {recordContentId: content.recordContentId, contentLocation: location,contentHash:ec.resource.digest(location,"sha256")})
+    return content.recordContentId
 }
 function checkReceiptFile(file) {
     const size = Number(file.size ?? file.getSize?.() ?? 0)
@@ -443,6 +444,7 @@ function storeClaimItem(p) {
     if (truthy(p.remove)) {
         if (!existing) denied("RECORD_UNAVAILABLE", "Choose the line to remove")
         const extension = one(CLAIM_ITEM, {invoiceId: claim.invoiceId, invoiceItemSeqId: seqId})
+        receipts.retire(claim.invoiceId,extension?.receiptContentId)
         if (extension) call("delete#" + CLAIM_ITEM, {invoiceId: claim.invoiceId, invoiceItemSeqId: seqId})
         call("delete#" + LINE, {invoiceId: claim.invoiceId, invoiceItemSeqId: seqId})
         touch(claim.invoiceId)
@@ -470,6 +472,7 @@ function storeClaimItem(p) {
         call("create#" + LINE, Object.assign({invoiceItemSeqId: seqId}, values))
     }
     const extension = one(CLAIM_ITEM, {invoiceId: claim.invoiceId, invoiceItemSeqId: seqId})
+    if (file) receipts.retire(claim.invoiceId,extension?.receiptContentId)
     const receiptContentId = file
         ? keepReceipt(claim.invoiceId, {file, fileName: file.fileName || file.name})
         : extension?.receiptContentId || null
@@ -506,15 +509,13 @@ function readReceipt(p) {
     let receiptText = text(p.receiptText)
     if (!receiptText && text(p.invoiceItemSeqId)) {
         const extension = one(CLAIM_ITEM, {invoiceId: claim.invoiceId, invoiceItemSeqId: text(p.invoiceItemSeqId)})
-        const content = extension?.receiptContentId ? one(CONTENT, {invoiceContentId: extension.receiptContentId}) : null
-        if (content?.contentLocation)
+        const content = extension?.receiptContentId ? one(CONTENT, {recordContentId: extension.receiptContentId}) : null
+        if (content)
             try {
-                // the text is kept by the file's content, as a receipt can be replaced at the same location
-                const contentHash = ec.resource.digest(content.contentLocation, "sha256")
-                receiptText = text(ec.resource.extractText(content.contentLocation, "receipt-" + contentHash, 8000))
+                receiptText = text(receipts.extract(claim.invoiceId,content))
             } catch (error) {
                 ec.logger.warn(
-                    "Receipt " + content.invoiceContentId + " of claim " + claim.invoiceId + " has no text: " + error.message
+                    "Receipt " + content.recordContentId + " of claim " + claim.invoiceId + " has no text: " + error.message
                 )
             }
     }
@@ -581,6 +582,7 @@ function submitClaim(p) {
     call("update#" + CLAIM, {
         invoiceId: claim.invoiceId,
         statusEnumId: "EcsSubmitted",
+        receiptRevisionId: receipts.snapshot(claim.invoiceId),
         submittedDate: ec.user.nowTimestamp,
         decidedDate: null,
         changedDate: ec.user.nowTimestamp
@@ -817,7 +819,7 @@ function getClaim(p) {
     const line = claimLine(claim, invoice, names, organizations, projects, deciding)
     const extensions = Object.fromEntries(rows(CLAIM_ITEM, {invoiceId: claim.invoiceId}).map(row => [row.invoiceItemSeqId, row]))
     const types = Object.fromEntries(expenseTypes().map(row => [row.enumId, row.description || row.enumId]))
-    const contents = Object.fromEntries(rows(CONTENT, {invoiceId: claim.invoiceId}).map(row => [row.invoiceContentId, row]))
+    const contents = Object.fromEntries(receipts.selection(claim).map(row => [row.recordContentId, row]))
     const lines = Array.from(find(LINE, {invoiceId: claim.invoiceId}).orderBy("invoiceItemSeqId").list()).map(item => {
         const extension = extensions[item.invoiceItemSeqId] || {}
         const receipt = extension.receiptContentId ? contents[extension.receiptContentId] : null
@@ -835,8 +837,8 @@ function getClaim(p) {
             taxAmount: extension.taxAmount != null ? money(extension.taxAmount, currencyUomId) : null,
             taxText: extension.taxAmount != null ? moneyText(extension.taxAmount, currencyUomId) : "",
             merchantName: extension.merchantName || "",
-            receiptContentId: receipt?.invoiceContentId || null,
-            receiptName: receipt?.description || "",
+            receiptContentId: receipt?.recordContentId || null,
+            receiptName: receipt?.fileName || "",
             sourceText: sourceTexts[extension.sourceEnumId] || "Entered",
             reviewNeeded: extension.reviewNeeded === "Y"
         }
@@ -915,41 +917,21 @@ function financeText(invoice) {
     if (statusId === "InvoiceCancelled") return "Cancelled"
     return statusId || ""
 }
-// get#ClaimReceipt: a receipt of a claim the caller reads (its location, name and type, for the screen to send).
+// Return the exact bytes checked under the relying claim, including a prior submission when requested.
 function getClaimReceipt(p) {
-    const userScope = expenseScope()
-    const {claim} = readableClaim(userScope, p.invoiceId)
-    const content = text(p.invoiceContentId) ? one(CONTENT, {invoiceContentId: text(p.invoiceContentId)}) : null
-    if (!content || content.invoiceId !== claim.invoiceId || !content.contentLocation)
-        denied("RECORD_UNAVAILABLE", "This receipt is not available")
-    const fileName = content.description || "receipt"
-    // shown inline only when its name is a photo's, a PDF's or a text file's; anything else (a file kept before this rule) is a
-    // download
-    return {location: content.contentLocation, fileName, inline: receiptName(fileName)}
+    const {claim} = readableClaim(expenseScope(), p.invoiceId)
+    const row = receipts.selection(claim,p.receiptRevisionId).find(r=>r.recordContentId===text(p.invoiceContentId))
+    const contentBytes = receipts.read(claim.invoiceId,row)
+    return {contentBytes,fileName:row.fileName,inline:receiptName(row.fileName)}
 }
-// get#ClaimEvidence: the receipts of a claim the caller reads, each a path in the bundle and its location (the screen adds the
-// claim's printed PDF): one entry a receipt, numbered by its line.
 function getClaimEvidence(p) {
-    const userScope = expenseScope()
-    const {claim} = readableClaim(userScope, p.invoiceId)
-    const byContent = Object.fromEntries(
-        rows(CLAIM_ITEM, {invoiceId: claim.invoiceId})
-            .filter(row => row.receiptContentId)
-            .map(row => [row.receiptContentId, row.invoiceItemSeqId])
-    )
-    const entries = rows(CONTENT, {invoiceId: claim.invoiceId, contentTypeEnumId: "IctReceipt"})
-        .filter(row => row.contentLocation)
-        .map(row => ({
-            path:
-                "receipts/" +
-                (byContent[row.invoiceContentId] ? "line-" + byContent[row.invoiceContentId] : "claim") +
-                "-" +
-                row.invoiceContentId +
-                "-" +
-                (row.description || "receipt"),
-            location: row.contentLocation
-        }))
-    return {invoiceId: claim.invoiceId, entries}
+    const {claim} = readableClaim(expenseScope(), p.invoiceId)
+    const entries = receipts.selection(claim,p.receiptRevisionId).map(row=>({
+        path:"receipts/"+(row.invoiceItemSeqId ? "line-"+row.invoiceItemSeqId : "claim")+"-"+row.recordContentId+"-"+
+            row.fileName.replace(/[^A-Za-z0-9._ -]/g,"_"),
+        contentBytes:receipts.read(claim.invoiceId,row)
+    }))
+    return {invoiceId:claim.invoiceId,entries}
 }
 // get#ClaimOptions: what the caller's new claim or advance offers: their own current employments (employer, its currency) and the
 // projects they work on (self-service), and the expense types (a closed list, for anyone changing a claim).

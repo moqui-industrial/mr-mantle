@@ -557,7 +557,7 @@ feature("deleting a wiki page takes its comment, activity and follower joins fir
                 .map((row) => row.communicationEventId)
         const joins = () => ({ comments: count("mantle.party.communication.WikiPageCommunicationEvent", { wikiPageId }),
             activities: count("mantle.work.effort.WikiPageWorkEffort", { wikiPageId }),
-            followers: count("mantle.party.communication.RecordFollower", { recordEntityName: WIKI, recordId: wikiPageId }) })
+            followers: count("mantle.record.RecordFollower", { recordEntityName: WIKI, recordId: wikiPageId }) })
         const before = joins()
         call("org.moqui.resource.WikiServices.delete#WikiPage", { wikiPageId })
         return { before, after: joins(), page: count(WIKI, { wikiPageId }), eventIds,

@@ -765,7 +765,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PssWithdrawn" toStatusId="PssPreview" transitionName="Approve again"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="PssFinal" toStatusId="PssIssued" transitionName="Issue"/>
             <!-- a payslip's notes and messages are told to their named users alone (People follow-up 1's rule) -->
-            <mantle.party.communication.ConfidentialRecordType recordEntityName="mantle.humanres.payroll.Payslip" ownerText="IronStone People: a payslip"/>
+            <mantle.record.ConfidentialRecordType recordEntityName="mantle.humanres.payroll.Payslip" ownerText="IronStone People: a payslip"/>
         </seed-data>
     </entity>
 

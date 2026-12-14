@@ -1041,8 +1041,8 @@ feature("merge#Parties moves the work, request, message, list, book and link row
         // the generic links and a follower of the from party's record
         call("create#mantle.party.communication.CommunicationEventRecord", { communicationEventId: "CBK-C1", recordEntityName: PARTY, recordId: fromId })
         call("create#mantle.work.effort.WorkEffortRecord", { workEffortId: "CBK-T1", recordEntityName: PARTY, recordId: fromId })
-        call("create#mantle.party.communication.RecordFollower", { recordEntityName: PARTY, recordId: fromId, userId: averyUserId })
-        call("create#mantle.party.communication.RecordFollower", { recordEntityName: PARTY, recordId: toId, userId: averyUserId, notifyChanges: "Y" })
+        call("create#mantle.record.RecordFollower", { recordEntityName: PARTY, recordId: fromId, userId: averyUserId })
+        call("create#mantle.record.RecordFollower", { recordEntityName: PARTY, recordId: toId, userId: averyUserId, notifyChanges: "Y" })
 
         call("mantle.party.DuplicateServices.merge#Parties", { toPartyId: toId, fromPartyId: fromId })
         const left = {}
@@ -1051,7 +1051,7 @@ feature("merge#Parties moves the work, request, message, list, book and link row
             ["mantle.party.contact.ContactBookParty", { partyId: fromId }], ["mantle.party.contact.ContactBookGroupParty", { partyId: fromId }],
             ["mantle.party.communication.CommunicationEventRecord", { recordEntityName: PARTY, recordId: fromId }],
             ["mantle.work.effort.WorkEffortRecord", { recordEntityName: PARTY, recordId: fromId }],
-            ["mantle.party.communication.RecordFollower", { recordEntityName: PARTY, recordId: fromId }]]) {
+            ["mantle.record.RecordFollower", { recordEntityName: PARTY, recordId: fromId }]]) {
             left[entityName.substring(entityName.lastIndexOf(".") + 1)] = countOf(entityName, fields)
         }
         const moved = {
@@ -1066,7 +1066,7 @@ feature("merge#Parties moves the work, request, message, list, book and link row
             group: countOf("mantle.party.contact.ContactBookGroupParty", { contactBookGroupId: groupId, partyId: toId }),
             commRecord: countOf("mantle.party.communication.CommunicationEventRecord", { recordEntityName: PARTY, recordId: toId }),
             workRecord: countOf("mantle.work.effort.WorkEffortRecord", { recordEntityName: PARTY, recordId: toId }),
-            follower: Array.from(ec.entity.find("mantle.party.communication.RecordFollower").condition("recordEntityName", PARTY)
+            follower: Array.from(ec.entity.find("mantle.record.RecordFollower").condition("recordEntityName", PARTY)
                     .condition("recordId", toId).list()).map((row) => row.notifyChanges),
         }
         return { left, moved }

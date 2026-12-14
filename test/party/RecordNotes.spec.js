@@ -270,7 +270,7 @@ feature("notices of an employment note go to their named users alone; one of a p
         const subscriptions = ["ChatterMention", "RecordFollow"].flatMap((topic) => ["EX_JOHN_DOE", noelUserId].map((userId) => ({ topic, userId })))
         for (const subscription of subscriptions)
             ec.entity.makeValue("moqui.security.user.NotificationTopicUser").setAll(subscription).set("allNotifications", "Y").create()
-        call("create#mantle.party.communication.RecordFollower", { recordEntityName: EMPLOYMENT, recordId: "RN-EMP1", userId: miaUserId,
+        call("create#mantle.record.RecordFollower", { recordEntityName: EMPLOYMENT, recordId: "RN-EMP1", userId: miaUserId,
                 notifyNotes: "Y", fromDate: ec.user.nowTimestamp })
         const notify = (name, params) => call(`mantle.party.CommunicationServices.${name}`, Object.assign({ authorUserId: JOE,
                 body: "<p>About the review</p>", accessScreenLocation: SCREEN }, params))

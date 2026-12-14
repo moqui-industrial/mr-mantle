@@ -153,7 +153,7 @@ along with this software (see the LICENSE.md file). If not, see
 
         <seed-data>
             <!-- its note and message notices go to their named recipients alone (the user's call of Nov 12, 2026, People follow-up 1) -->
-            <mantle.party.communication.ConfidentialRecordType recordEntityName="mantle.humanres.employment.Employment" ownerText="IronStone People: an employment"/>
+            <mantle.record.ConfidentialRecordType recordEntityName="mantle.humanres.employment.Employment" ownerText="IronStone People: an employment"/>
 
             <!-- Termination Type -->
             <moqui.basic.EnumerationType description="Termination Type" enumTypeId="TerminationType"/>
@@ -445,7 +445,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Internet" enumId="EarbInternet" enumTypeId="EmploymentApplicationReferredBy"/>
             <moqui.basic.Enumeration description="Advertisement" enumId="EarbAdvertisement" enumTypeId="EmploymentApplicationReferredBy"/>
             <!-- its note and message notices go to their named recipients alone (the user's call of Nov 12, 2026, People follow-up 1) -->
-            <mantle.party.communication.ConfidentialRecordType recordEntityName="mantle.humanres.employment.EmploymentApplication" ownerText="IronStone People: an application"/>
+            <mantle.record.ConfidentialRecordType recordEntityName="mantle.humanres.employment.EmploymentApplication" ownerText="IronStone People: an application"/>
         </seed-data>
     </entity>
 

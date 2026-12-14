@@ -1953,7 +1953,7 @@ along with this software (see the LICENSE.md file). If not, see
             for (const entityName of ['mantle.party.communication.WikiPageCommunicationEvent', 'mantle.work.effort.WikiPageWorkEffort',
                     'mantle.request.WikiPageRequest'])
                 ec.entity.find(entityName).condition('wikiPageId', pageId).disableAuthz().deleteAll()
-            ec.entity.find('mantle.party.communication.RecordFollower').condition({recordEntityName: 'moqui.resource.wiki.WikiPage',
+            ec.entity.find('mantle.record.RecordFollower').condition({recordEntityName: 'moqui.resource.wiki.WikiPage',
                 recordId: pageId}).disableAuthz().deleteAll()
         ]]></script></actions>
     </service>
@@ -2120,7 +2120,7 @@ along with this software (see the LICENSE.md file). If not, see
             not found). With checkOnly the answer is recordVisible, true or false, and no error, so the caller's
             transaction is not marked rollback-only by a record the user may not see; notVisibleReason says why, for a log.
 
-            Only a registered record type is a record (SEC-BOS-87): a mantle.party.communication.RecordLinkType row, which
+            Only a registered record type is a record (SEC-BOS-87): a mantle.record.RecordLinkType row, which
             Mantle seeds for the types of its joins and rules below and an app for the records its screens host, each with its
             visibility rule (an app's service, a parent record, or the record's organization; the entity's description). Any
             other entity, every moqui.* entity but those registered among them, is refused as not a record type, with
@@ -2131,9 +2131,8 @@ along with this software (see the LICENSE.md file). If not, see
             organization is active, a shipment (its from or to party), a facility (its owner), a return (its vendor or
             customer), an asset maintenance (its asset's owner) and a party some organization owns (shared, the user's own,
             an internal organization itself, else its owner) are also held to the user's organizations, every one for a
-            system administrator (SEC-BAP-89). A work effort, a request, a communication event and an order (whose filter
-            is on OrderPart, not OrderHeader) have no entity filter of their own, so under an organization filter they
-            follow per-user rules, those of search#Universal (IronStone R4, R5). The
+            system administrator (SEC-BAP-89). A work effort, a request, a communication event and an order also
+            follow per-user rules (IronStone R4, R5) under an organization filter. The
             organization filter is the MANTLE_USER_ORG or MANTLE_ACTIVE_ORG filter set of the authorization: its
             organizations are filterOrgIds (setup#UserOrganizationInfo), the active organization for MANTLE_ACTIVE_ORG,
             and all of the user's organizations when the authorization names MANTLE_ACTIVE_ORG and no organization is
@@ -2148,9 +2147,10 @@ along with this software (see the LICENSE.md file). If not, see
               design-projects.md §1.1) the user sees its project (rootWorkEffortId, by ProjectServices.get#VisibleProjectInfo),
               or it has no project and is of a type the Projects intake of one of the user's organizations triages (a
               ProjIntake setting of the organization; RequestServices.get#IntakeSettings triagedTypes).
-            - An order: the user's party entered it (enteredByPartyId), or the user's party or one of the user's
-              organizations is the vendor or customer of one of its parts (the rule of the OrderPart filter) or an
-              OrderPartParty of it.
+            - For a seller order, staff record panels require the seller or internal buyer organization. Entering
+              an order or being its customer does not grant staff access. The customer uses the sales portal's
+              order service, which checks the customer and any capability. An unassigned draft can be checked
+              by its enterer or a participant only where the entity filter admits the draft.
             - A communication event: the user's party is its from or to party or a CommunicationEventParty, or it is a
               post of a mailbox the user may read (ContactListServices.get#UserMailboxAccess), or it or the root of its
               thread is linked (the record's own join or a CommunicationEventRecord) to a record the user may see by these
@@ -2314,7 +2314,6 @@ along with this software (see the LICENSE.md file). If not, see
                         'assetMaintenanceId', 'contentTypeEnumId'),
                 'mantle.party.communication.CommunicationEvent': content('mantle.party.communication.CommunicationEventContent',
                         'communicationEventId', 'contentTypeEnumId'),
-                'mantle.account.invoice.Invoice': content('mantle.account.invoice.InvoiceContent', 'invoiceId', 'contentTypeEnumId'),
                 'mantle.order.OrderHeader': content('mantle.order.OrderContent', 'orderId', 'orderContentTypeEnumId'),
                 'mantle.party.Party': content('mantle.party.PartyContent', 'partyId', 'partyContentTypeEnumId'),
                 'mantle.account.payment.Payment': content('mantle.account.payment.PaymentContent', 'paymentId', 'contentTypeEnumId'),
@@ -2385,9 +2384,9 @@ along with this software (see the LICENSE.md file). If not, see
             catch (err) { refuse(`The record type ${recordEntityName} is not an entity`); return }
             recordEntityName = recordValue.getEntityName()
             recordTypeName = recordValue.getEntityNamePretty()
-            // SEC-BOS-87: only a registered record type (mantle.party.communication.RecordLinkType, the components' registrations)
+            // SEC-BOS-87: only a registered record type (mantle.record.RecordLinkType, the components' registrations)
             const registrations = {}
-            for (const row of ec.entity.find('mantle.party.communication.RecordLinkType').useCache(true).disableAuthz().list())
+            for (const row of ec.entity.find('mantle.record.RecordLinkType').useCache(true).disableAuthz().list())
                 if (row.disabled !== 'Y') registrations[row.recordEntityName] = row
             const registeredTypes = new Set(Object.keys(registrations))
             if (!registeredTypes.has(recordEntityName)) { refuse(`The record type ${recordEntityName} is not a record type`); return }
@@ -2402,7 +2401,11 @@ along with this software (see the LICENSE.md file). If not, see
             workEffortJoin = workEffortJoins[recordEntityName] || null
             requestJoin = requestJoins[recordEntityName] || null
             noteEntity = noteEntities[recordEntityName] || null
-            contentEntity = contentEntities[recordEntityName] || null
+            const host = registrations[recordEntityName]
+            contentEntity = host.contentPath
+                ? {...content('mantle.record.RecordContent', 'recordId', 'contentTypeEnumId'), recordEntityName,
+                    contentPath: host.contentPath, contentEnumTypeId: host.contentEnumTypeId}
+                : contentEntities[recordEntityName] || null
             if (!checkRecord && !checkOnly) return
 
             // ===== whether the user may see the record (see the description) =====
@@ -2575,6 +2578,8 @@ along with this software (see the LICENSE.md file). If not, see
                 return false
             }
             const orderVisible = (order, s) => {
+                if (order.organizationPartyId || order.buyerOrganizationPartyId)
+                    return s.orgIds.includes(order.organizationPartyId) || s.orgIds.includes(order.buyerOrganizationPartyId)
                 if (s.userPartyId && order.enteredByPartyId === s.userPartyId) return true
                 if (s.partyIds.length === 0) return false
                 // a part of the user's party or organizations as vendor or customer, as the OrderPart filter has it
@@ -2702,8 +2707,26 @@ along with this software (see the LICENSE.md file). If not, see
             }
             visible = (entityName, keyField, id, depth) => {
                 // under the user's entity filters
-                const value = ec.entity.find(entityName).condition(keyField, id).one()
+                const contentRow = entityName === 'mantle.record.RecordContent'
+                const lookup = ec.entity.find(entityName).condition(keyField, id)
+                if (contentRow) lookup.condition(current())
+                let value = lookup.one()
+                // A personal attachment has no organization to filter by. Read only that case for the
+                // parent check below. Never bypass a participant or a present organization.
+                if (!value && contentRow) {
+                    value = ec.entity.find(entityName).condition(keyField, id).condition(current())
+                            .condition('organizationPartyId', null).condition('scopeFromPartyId', null)
+                            .condition('scopeToPartyId', null).condition('scopeOverrideOrgPartyId', null)
+                            .disableAuthz().limit(1).list()[0]
+                }
                 if (value == null) return false
+                // A registration may not replace the actual parent rule of a merged attachment.
+                if (contentRow) {
+                    const policy = registrations[entityName]
+                    if (policy?.parentEntityField !== 'recordEntityName' || policy?.parentField !== 'recordId'
+                            || policy.visibleService || !(registrations[value.recordEntityName]?.contentPath ||
+                                (value.importedEvidenceStatus && contentEntities[value.recordEntityName]))) return false
+                }
                 // People's confidential cases (IronStone People P21, PE-01): a case, its files, and a message or note filed on one
                 // (the event or the root of its thread) are its people's alone (the employee who filed it and its handlers;
                 // PeopleCases.js), for every caller, authorization disabled or not, staff and ADMIN included; a call with no
@@ -2752,9 +2775,8 @@ along with this software (see the LICENSE.md file). If not, see
                 // read; every other record of the finance packages has no record mount and is not seen through one. These
                 // rules hold for every caller, a system administrator and a call with no user too (it sees none).
                 const account = 'component://mr-mantle/service/mantle/account/'
-                const INVOICE_KINDS = ['mantle.account.invoice.Invoice', 'mantle.account.invoice.InvoiceContent']
                 const PAYMENT_KINDS = ['mantle.account.payment.Payment', 'mantle.account.payment.PaymentContent']
-                if (INVOICE_KINDS.includes(entityName))
+                if (entityName === 'mantle.account.invoice.Invoice')
                     return ec.resource.script(account + 'InvoiceWorkflowLib.js').readable(value.invoiceId)
                 if (PAYMENT_KINDS.includes(entityName)) {
                     const payments = ec.resource.script(account + 'PaymentWorkflow.js')
@@ -2994,7 +3016,9 @@ along with this software (see the LICENSE.md file). If not, see
                         .name('mantle.product.BomServices.get#BomAccess').parameters({productBomId:id}).disableAuthz().call()?.recordVisible
                 if (entityName === WORK_EFFORT && ['WepRouting','WepRoutingTask'].includes(value.purposeEnumId)) return !!ec.service.sync()
                         .name('mantle.work.RoutingServices.get#RoutingAccess').parameters({workEffortId:id}).disableAuthz().call()?.recordVisible
-                if (!authzOn) return true
+                // A dynamic reference must resolve to its real parent even on internal calls. In particular,
+                // a caller without a readable invoice cannot see its protected evidence through a record link.
+                if (!authzOn && !registrations[entityName]?.parentEntityField && !registrations[entityName]?.siteField) return true
                 // an organization's shipments, facilities, returns and maintenance records are its users' (SEC-BAP-89): their
                 // entity filters, under an ALWAYS MANTLE_ACTIVE_ORG grant, apply nothing with no organization active, so an app
                 // administrator would read every organization's through a record panel. A system administrator reads all.
@@ -3017,11 +3041,16 @@ along with this software (see the LICENSE.md file). If not, see
                     ec.logger.error(`Record type ${entityName}: its registration's visibility rule is ignored; get#RecordLinkInfo rules it itself`)
                     registration = null
                 }
+                if (registration?.siteField && !linkTypes.siteMember(value[registration.siteField])) return false
                 // in a transaction of its own, so an app check that refuses inside it cannot mark the caller's rollback-only
                 if (registration?.visibleService) return ec.service.sync().name(registration.visibleService)
                         .parameters({recordEntityName: entityName, recordId: id}).requireNewTransaction(true).disableAuthz().call()?.recordVisible === true
-                if (registration?.parentEntityName && registration?.parentField) {
+                if (registration?.parentEntityField || registration?.parentEntityName) {
+                    const parent = registration.parentEntityField ? value[registration.parentEntityField] : registration.parentEntityName
+                    if (!registration.parentField || !parent || !registeredTypes.has(parent) || depth >= 5) return false
                     const parentId = value[registration.parentField]
+                    // An attachment always names its parent. A missing id never falls back to the viewer's broad grants.
+                    if (registration.parentEntityField && !parentId) return false
                     // with no parent, the record's own organization when the registration names its field (a tracking link of
                     // no campaign), else a system administrator's
                     if (!parentId && registration.organizationField) {
@@ -3030,15 +3059,15 @@ along with this software (see the LICENSE.md file). If not, see
                         return orgIds == null || (!!organizationPartyId && orgIds.includes(organizationPartyId))
                     }
                     if (!parentId) return userOrganizationIds() == null
-                    const parentKeys = Object.keys(ec.entity.makeValue(registration.parentEntityName).getPrimaryKeys())
-                    return parentKeys.length === 1 && registeredTypes.has(registration.parentEntityName) && depth < 5
-                            && visible(registration.parentEntityName, parentKeys[0], parentId, depth + 1)
+                    const parentKeys = Object.keys(ec.entity.makeValue(parent).getPrimaryKeys())
+                    return parentKeys.length === 1 && visible(parent, parentKeys[0], parentId, depth + 1)
                 }
                 if (registration?.organizationField) {
                     const orgIds = userOrganizationIds()
                     const organizationPartyId = value[registration.organizationField]
                     return orgIds == null || (!!organizationPartyId && orgIds.includes(organizationPartyId))
                 }
+                if (registration?.siteField) return true
                 // a registration with no rule of its own that does not say why (Mantle's codeRule, public content's publicRead)
                 // is a system administrator's: the entity filters alone would open it to every user (SEC-BOS-87)
                 // codeRule holds only for the types get#RecordLinkInfo rules itself (RecordLinkTypes.js codeRuled)
@@ -4022,6 +4051,10 @@ along with this software (see the LICENSE.md file). If not, see
                 const contentInfo = info.contentEntity
                 let find = ec.entity.find(contentInfo.entityName).condition(contentInfo.keyField, recordId)
                         .orderBy('-' + contentInfo.dateField).limit(fetch)
+                if (contentInfo.recordEntityName) find = find.condition('recordEntityName', contentInfo.recordEntityName)
+                        .condition(cf.makeConditionDate('fromDate', 'thruDate', null))
+                        .condition(cf.makeCondition([cf.makeCondition('importedEvidenceStatus', 'is-null', null),
+                            cf.makeCondition('importedEvidenceStatus', 'equals', 'verified')], 'or'))
                 if (before) find = find.condition(cf.makeCondition(contentInfo.dateField, 'less', before))
                 for (const value of find.list()) {
                     const row = value.getMap()
@@ -4470,14 +4503,14 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="check" noun="ConfidentialRecordType">
         <description>Whether a record type's note and message notices go to their named recipients alone: a
-            mantle.party.communication.ConfidentialRecordType row not disabled for its full entity name (the name given, or
+            mantle.record.ConfidentialRecordType row not disabled for its full entity name (the name given, or
             the full name of a short one). Unknown entity names are not confidential.</description>
         <in-parameters><parameter name="recordEntityName" required="true"/></in-parameters>
         <out-parameters><parameter name="confidential" type="Boolean"/></out-parameters>
         <actions><script><![CDATA[
             let entityName = recordEntityName
             try { entityName = ec.entity.makeValue(recordEntityName).getEntityName() } catch (err) { /* as given */ }
-            const row = ec.entity.find('mantle.party.communication.ConfidentialRecordType').condition('recordEntityName', entityName)
+            const row = ec.entity.find('mantle.record.ConfidentialRecordType').condition('recordEntityName', entityName)
                     .useCache(true).disableAuthz().one()
             confidential = !!row && row.disabled !== 'Y'
         ]]></script></actions>
@@ -4587,7 +4620,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (!flagField) { ec.message.addError(`Follower kind ${kind} is not one of messages, notes, activities, changes`); return }
             const excluded = new Set(excludeUserIds ? Array.from(excludeUserIds) : [])
             excluded.add(authorUserId)
-            const followers = ec.entity.find('mantle.party.communication.RecordFollower').condition('recordEntityName', recordEntityName)
+            const followers = ec.entity.find('mantle.record.RecordFollower').condition('recordEntityName', recordEntityName)
                     .condition('recordId', recordId).condition(flagField, 'Y').list()
                     .map((follower) => follower.userId).filter((userId) => !excluded.has(userId))
             // a client contact is told only of a message for it, never of a note, activity or change (impl-projects.md P10)
@@ -4814,7 +4847,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
             const flagFields = {messages: 'notifyMessages', notes: 'notifyNotes', activities: 'notifyActivities', changes: 'notifyChanges'}
             const keys = {recordEntityName: info.recordEntityName, recordId: recordId, userId: userId}
-            const existing = ec.entity.find('mantle.party.communication.RecordFollower').condition(keys).one()
+            const existing = ec.entity.find('mantle.record.RecordFollower').condition(keys).one()
             let flags = null
             const kindList = (kinds == null ? [] : (typeof kinds === 'string' ? kinds.split(',') : Array.from(kinds)))
                     .map((kind) => String(kind).trim()).filter((kind) => kind)
@@ -4826,10 +4859,10 @@ along with this software (see the LICENSE.md file). If not, see
             }
             if (existing != null) {
                 fromDate = existing.fromDate
-                if (flags) ec.service.sync().name('update#mantle.party.communication.RecordFollower').parameters(Object.assign({}, keys, flags)).call()
+                if (flags) ec.service.sync().name('update#mantle.record.RecordFollower').parameters(Object.assign({}, keys, flags)).call()
             } else {
                 fromDate = ec.user.nowTimestamp
-                ec.service.sync().name('create#mantle.party.communication.RecordFollower').parameters(Object.assign({fromDate: fromDate},
+                ec.service.sync().name('create#mantle.record.RecordFollower').parameters(Object.assign({fromDate: fromDate},
                         flags || {notifyMessages: 'Y', notifyNotes: 'Y', notifyActivities: 'Y', notifyChanges: 'N'}, keys)).call()
             }
         ]]></script></actions>
@@ -4844,8 +4877,8 @@ along with this software (see the LICENSE.md file). If not, see
             let entityName = recordEntityName
             try { entityName = ec.entity.makeValue(recordEntityName).getEntityName() } catch (err) { /* as given */ }
             const keys = {recordEntityName: entityName, recordId: recordId, userId: userId}
-            if (ec.entity.find('mantle.party.communication.RecordFollower').condition(keys).one() != null)
-                ec.service.sync().name('delete#mantle.party.communication.RecordFollower').parameters(keys).call()
+            if (ec.entity.find('mantle.record.RecordFollower').condition(keys).one() != null)
+                ec.service.sync().name('delete#mantle.record.RecordFollower').parameters(keys).call()
         ]]></script></actions>
     </service>
     <service verb="get" noun="RecordFollowers">
@@ -4869,7 +4902,7 @@ along with this software (see the LICENSE.md file). If not, see
             const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
                     .parameters({recordEntityName: recordEntityName, recordId: recordId}).call()
             if (ec.message.hasError()) return
-            for (const follower of ec.entity.find('mantle.party.communication.RecordFollower').condition('recordEntityName', info.recordEntityName)
+            for (const follower of ec.entity.find('mantle.record.RecordFollower').condition('recordEntityName', info.recordEntityName)
                     .condition('recordId', recordId).orderBy('fromDate').list()) {
                 const account = ec.entity.find('moqui.security.UserAccount').condition('userId', follower.userId).disableAuthz().one()
                 followerList.push({userId: follower.userId, username: account?.username ?? null, userFullName: account?.userFullName ?? null,

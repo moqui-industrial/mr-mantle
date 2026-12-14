@@ -83,6 +83,7 @@ function found(username, activeOrganizationPartyId = null, read = null) {
         if (read) return read(ids)
         return {
             requirements: ids("mantle.request.requirement.Requirement", "requirementId"),
+            attachments: ids("mantle.record.RecordContent", "recordId"),
             invoiceLines: ids("mantle.account.invoice.InvoiceItem", "invoiceId"),
             invoices: ids("mantle.account.invoice.Invoice", "invoiceId"),
             payments: ids("mantle.account.payment.Payment", "paymentId"),
@@ -141,6 +142,8 @@ spec({
                 make("mantle.account.invoice.Invoice", {invoiceId: id, ...parties, statusId: "InvoiceInProcess"})
                 make("mantle.account.invoice.InvoiceItem", {invoiceId: id, invoiceItemSeqId: "01", amount: 100, quantity: 1,
                     invoiceOverrideOrgPartyId: partyId === orgA ? orgB : orgA})
+                make("mantle.record.RecordContent", {recordEntityName: "mantle.account.invoice.Invoice", recordId: id,
+                    scopeToPartyId: partyId === orgA ? orgB : orgA, organizationPartyId: partyId === orgA ? orgB : orgA})
                 make("mantle.account.payment.Payment", {paymentId: id, ...parties, statusId: "PmntProposed", amount: 100})
             }
             // A new role must not give a former customer access to earlier returns.
@@ -248,6 +251,7 @@ feature("a shared invoice exposes the line to either book and the approval only 
         system(() => {
             make(invoice, {invoiceId, fromPartyId: orgA, toPartyId: orgB, statusId: "InvoiceInProcess"})
             make(invoice + "Item", {invoiceId, invoiceItemSeqId: "01", quantity: 1, amount: 100})
+            make("mantle.record.RecordContent", {recordEntityName: invoice, recordId: invoiceId, contentTypeEnumId: "IctReceipt"})
             ec.entity.find(invoice).condition("invoiceId", invoiceId).one().set("statusId", "InvoiceSent").update()
             ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
                 .restore({invoiceId, organizationPartyId: orgB, direction: "payable", statusId: "InvoiceApproved", approvedByUserId: users.other})
@@ -259,6 +263,8 @@ feature("a shared invoice exposes the line to either book and the approval only 
                 const byId = suffix => ec.entity.find(invoice + suffix).condition("invoiceId", invoiceId)
                 if (byId("").count() !== Number(!!allowance.length) || byId("Item").count() !== Number(!!allowance.length))
                     failures.push([who, "shared"])
+                const content = ec.entity.find("mantle.record.RecordContent").condition("recordEntityName", invoice).condition("recordId", invoiceId)
+                if (content.count() !== Number(!!allowance.length)) failures.push([who, "content"])
                 for (const suffix of ["Organization", "AndOrganization", "Finance"]) {
                     const rows = Array.from(byId(suffix).orderBy("organizationPartyId").list())
                     if (rows.map(row => row.organizationPartyId).join() !== allowance.join()) failures.push([who, suffix, "visibility"])

@@ -210,7 +210,7 @@ feature("a release's notes: its done items by type with their keys, how many are
 
 feature("a release: the items not done go to the next release, a tag by its version, the notes to the docs space, CHANGELOG.md and the followers", {
     when() {
-        call("create#mantle.party.communication.RecordFollower", { recordEntityName: "mantle.work.effort.WorkEffort", recordId: PROJECT, userId: userIdOf(BOB) })
+        call("create#mantle.record.RecordFollower", { recordEntityName: "mantle.work.effort.WorkEffort", recordId: PROJECT, userId: userIdOf(BOB) })
         const out = call(`${PS}.release#Release`, { workEffortId: "PRL-REL-1", createTag: true, repositoryId, toChangelog: true, notify: true })
         settle()
         const notes = call(`${PS}.get#ReleaseNotes`, { workEffortId: "PRL-REL-1" })

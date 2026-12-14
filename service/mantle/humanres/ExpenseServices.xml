@@ -365,22 +365,26 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="get" noun="ClaimReceipt" allow-remote="false">
         <description>A receipt of a claim the caller reads (get#Claim's readers; another, or a file of another invoice, is refused as
-            missing): its location and name, for the screen to send.</description>
+            missing): the checked bytes of its working file or submitted version and the file's name.</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="invoiceContentId" required="true"/>
+            <parameter name="receiptRevisionId"/>
         </in-parameters>
-        <out-parameters><parameter name="location"/><parameter name="fileName"/></out-parameters>
+        <out-parameters>
+            <parameter name="contentBytes" type="Object"/><parameter name="fileName"/><parameter name="inline" type="Boolean"/>
+        </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Expense.js').execute('getClaimReceipt', context)"/>
-            <set field="location" from="out.location"/>
+            <set field="contentBytes" from="out.contentBytes"/>
+            <set field="inline" from="out.inline"/>
             <set field="fileName" from="out.fileName"/>
         </actions>
     </service>
     <service verb="get" noun="ClaimEvidence" allow-remote="false">
         <description>The receipts of a claim the caller reads, for its evidence bundle (design §15): each a path in the bundle
-            (receipts/line-NN-...) and its location. The screen adds the claim's printed PDF.</description>
-        <in-parameters><parameter name="invoiceId" required="true"/></in-parameters>
+            (receipts/line-NN-...) and its checked bytes. The screen adds the claim's printed PDF.</description>
+        <in-parameters><parameter name="invoiceId" required="true"/><parameter name="receiptRevisionId"/></in-parameters>
         <out-parameters><parameter name="invoiceId"/><parameter name="entries" type="List"/></out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Expense.js').execute('getClaimEvidence', context)"/>

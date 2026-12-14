@@ -294,7 +294,7 @@ feature(
             })
             const followers = Array.from(
                 ec.entity
-                    .find("mantle.party.communication.RecordFollower")
+                    .find("mantle.record.RecordFollower")
                     .condition({recordEntityName: R0, recordId: state.requestId})
                     .list()
             )
@@ -561,7 +561,7 @@ feature(
             ).map(row => row.partyId)
             const followers = Array.from(
                 ec.entity
-                    .find("mantle.party.communication.RecordFollower")
+                    .find("mantle.record.RecordFollower")
                     .condition({recordEntityName: "mantle.request.Request", recordId: requestId})
                     .list()
             )

@@ -2032,7 +2032,7 @@ along with this software (see the LICENSE.md file). If not, see
                     bypassBranchRules: true}).disableAuthz().call()?.commitId || null
             })
             if (notify) step('followers', () => {
-                const followers = Array.from(ec.entity.find('mantle.party.communication.RecordFollower').condition('recordEntityName', 'mantle.work.effort.WorkEffort')
+                const followers = Array.from(ec.entity.find('mantle.record.RecordFollower').condition('recordEntityName', 'mantle.work.effort.WorkEffort')
                         .condition('recordId', 'in', [workEffortId, release.rootWorkEffortId]).disableAuthz().list()).map((row) => row.userId)
                 const userIds = Array.from(new Set(followers)).filter((userId) => userId && userId !== ec.user.userId)
                 if (!userIds.length) return

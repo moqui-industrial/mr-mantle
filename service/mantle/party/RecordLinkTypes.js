@@ -1,8 +1,8 @@
 /* CC0 1.0 Universal plus Grant of Patent License. See LICENSE.md.
- * The record type registrations (mantle.party.communication.RecordLinkType, SEC-BOS-87): which types get#RecordLinkInfo
+ * The record type registrations (mantle.record.RecordLinkType, SEC-BOS-87): which types get#RecordLinkInfo
  * rules in its own code, so a registration of one may say codeRule Y, and what is wrong with a registration as loaded.
  */
-// the types get#RecordLinkInfo's joins and rules cover (Mantle's seed rows in entity/party/CommunicationEntities.xml): only these may claim
+// the types get#RecordLinkInfo's joins and rules cover (Mantle's seed rows in entity/record/RecordEntities.xml): only these may claim
 // codeRule; any other registration names its own rule
 const codeRuled = new Set([
     "mantle.order.OrderHeader",
@@ -41,7 +41,6 @@ const codeRuled = new Set([
     "moqui.security.UserGroup",
     "moqui.entity.EntityAuditLog",
     "mantle.ledger.transaction.AcctgTransContent",
-    "mantle.account.invoice.InvoiceContent",
     "mantle.account.payment.PaymentContent",
     "mantle.account.method.PaymentMethodContent",
     "mantle.product.asset.AssetContent",
@@ -80,7 +79,19 @@ const codeRuled = new Set([
     "mantle.work.production.WorkCenter",
     "mantle.work.production.WorkCenterRate"
 ])
-const ruled = row => !!row.visibleService || !!(row.parentEntityName && row.parentField) || !!row.organizationField
+const ruled = row => !!row.visibleService || !!((row.parentEntityName || row.parentEntityField) && row.parentField)
+        || !!row.siteField || !!row.organizationField
+
+// A membership is scoped to a site and effective now. The public site being published alone grants no
+// access to records, and a site's membership cannot replace a narrower forum or application rule.
+function siteMember(siteId) {
+    if (!siteId || !ec.user.userId) return false
+    const core = ec.resource.script("component://mr-mantle/service/mantle/forum/ForumCore.js")
+    const membership = core.member(siteId)
+    return !!membership && membership.state === "active" && core.active(membership)
+        && !core.sanctioned(siteId, membership.partyId, null, "suspend")
+        && core.one("mantle.public.PublicSite", {siteId})?.state === "published"
+}
 // Whether a registration's codeRule stands: Y on a type of the fixed list only.
 const codeRuleHolds = row => row.codeRule === "Y" && codeRuled.has(String(row.recordEntityName))
 // What is wrong with a registration as loaded (the RecordLinkTypeRuleless EECA logs it), or null.
@@ -94,6 +105,6 @@ function problemOf(row) {
     if (row.codeRule === "Y" && !codeRuled.has(String(row.recordEntityName)))
         return "claims codeRule, but get#RecordLinkInfo has no rule of its own for it; only a system administrator sees its records until it names its rule"
     if (ruled(row) || codeRuleHolds(row) || row.publicRead === "Y") return null
-    return "has no visibility rule: only a system administrator sees its records until it names visibleService, parentEntityName and parentField, or organizationField, or says publicRead"
+    return "has no visibility rule: only a system administrator sees its records until it names visibleService, a parent, siteField or organizationField, or says publicRead"
 }
-;({codeRuled, codeRuleHolds, overridesCode, problemOf})
+;({codeRuled, codeRuleHolds, overridesCode, problemOf, siteMember})
