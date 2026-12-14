@@ -34,19 +34,23 @@ function repost(p) {
     if (!history.length || receipt.receivedDate == null || lib.ms(history[0].transactionDate) !== lib.ms(receipt.receivedDate))
         return false
     lib.find("mantle.party.Party", {partyId: receipt.organizationPartyId}).forNoKeyUpdate(true).one()
+    // the accounts as the first posting read them
+    const asOfDate = history[0].transactionDate
     const mapped =
         lib.call("mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount", {
             organizationPartyId: receipt.organizationPartyId,
             assetId: asset.assetId,
             assetTypeEnumId: asset.assetTypeEnumId,
-            classEnumId: asset.classEnumId
+            classEnumId: asset.classEnumId,
+            asOfDate
         }).assetTypeGlAccount || {}
     const inventory = asset.assetTypeEnumId === "AstTpInventory"
     const account = (specific, type) =>
         specific ||
         lib.call("mantle.ledger.LedgerServices.get#DefaultGlAccountByType", {
             organizationPartyId: receipt.organizationPartyId,
-            glAccountTypeEnumId: type
+            glAccountTypeEnumId: type,
+            asOfDate
         }).glAccountId
     const debit = account(mapped.assetGlAccountId, inventory ? "GatInventory" : "GatFixedAsset")
     let credit = account(

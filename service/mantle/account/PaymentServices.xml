@@ -5041,7 +5041,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.account.PaymentServices.check#InternalTransferAccess"
                     in-map="{organizationPartyId:organizationPartyId}"/>
             <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="preferenceOut"
-                    in-map="{organizationPartyId:organizationPartyId}"/>
+                    in-map="{organizationPartyId:organizationPartyId, asOfDate:effectiveDate}"/>
             <if condition="currencyUomId != preferenceOut.partyAcctgPreference?.baseCurrencyUomId">
                 <return error="true" message="CURRENCY_MISMATCH: Internal transfers are in the organization's base currency"/>
             </if>
@@ -5094,10 +5094,10 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- the transit account of both sides, as post#Payment finds it -->
             <service-call name="mantle.ledger.PaymentAutoPostServices.get#PaymentTypeGlAccount" out-map="outgoingTransit"
                     in-map="{paymentTypeEnumId:'PtInternalTransfer', organizationPartyId:organizationPartyId,
-                        otherPartyId:organizationPartyId, isApplied:'N', isPayable:'Y'}"/>
+                        otherPartyId:organizationPartyId, isApplied:'N', isPayable:'Y', asOfDate:effectiveDate}"/>
             <service-call name="mantle.ledger.PaymentAutoPostServices.get#PaymentTypeGlAccount" out-map="incomingTransit"
                     in-map="{paymentTypeEnumId:'PtInternalTransfer', organizationPartyId:organizationPartyId,
-                        otherPartyId:organizationPartyId, isApplied:'N', isPayable:'N'}"/>
+                        otherPartyId:organizationPartyId, isApplied:'N', isPayable:'N', asOfDate:effectiveDate}"/>
             <set field="transitGlAccountId" from="outgoingTransit.glAccountId"/>
             <if condition="!transitGlAccountId || !incomingTransit.glAccountId">
                 <return error="true" message="TRANSFER_TRANSIT_REQUIRED: Configure the internal transfer transit account"/>

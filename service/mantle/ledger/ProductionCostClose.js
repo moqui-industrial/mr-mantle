@@ -77,6 +77,7 @@ const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.d
 const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : null)
 // today in an organization's zone
 const today = organizationPartyId => entityLib.todayOf(organizationPartyId)
+const dayStamp = day => ec.l10n.parseTimestamp(day + " 12:00:00", "yyyy-MM-dd HH:mm:ss")
 const production = () => ec.resource.script("component://mr-mantle/service/mantle/work/Production.js")
 const payables = () => ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js")
 
@@ -237,35 +238,38 @@ function storePolicy(p) {
 }
 
 // ===== accounts =====
-function defaultAccount(org, glAccountTypeEnumId) {
-    return call("mantle.ledger.LedgerServices.get#DefaultGlAccountByType", {organizationPartyId: org, glAccountTypeEnumId})
+function defaultAccount(org, glAccountTypeEnumId, asOfDate) {
+    return call("mantle.ledger.LedgerServices.get#DefaultGlAccountByType", {organizationPartyId: org, glAccountTypeEnumId, asOfDate})
         .glAccountId
 }
-function assetTypeAccount(org, asset) {
+function assetTypeAccount(org, asset, asOfDate) {
     return (
         call("mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount", {
             organizationPartyId: org,
             assetTypeEnumId: asset?.assetTypeEnumId || "AstTpInventory",
             classEnumId: asset?.classEnumId || null,
-            assetId: asset?.assetId || null
+            assetId: asset?.assetId || null,
+            asOfDate
         }).assetTypeGlAccount || null
     )
 }
 // The accounts of a run's close: its WIP account (the inventory type's, as the stock hooks post it), the applied and accrual
-// accounts by type, the variance account (the policy's, else the organization's) and, by asset type, the scrap account.
-function accountsOf(org, policy) {
+// accounts by type, the variance account (the policy's, else the organization's) and, by asset type, the scrap account. The
+// organization's parents are those of the posting's date.
+function accountsOf(org, policy, asOfDate) {
     const accounts = {
-        wip: assetTypeAccount(org, null)?.wipAssetGlAccountId || defaultAccount(org, "GatWipInventory"),
-        variance: policy.varianceGlAccountId || defaultAccount(org, "GatProductionVariance"),
+        asOfDate,
+        wip: assetTypeAccount(org, null, asOfDate)?.wipAssetGlAccountId || defaultAccount(org, "GatWipInventory", asOfDate),
+        variance: policy.varianceGlAccountId || defaultAccount(org, "GatProductionVariance", asOfDate),
         byType: {}
     }
-    for (const type of new Set(Object.values(creditTypes))) accounts.byType[type] = defaultAccount(org, type)
+    for (const type of new Set(Object.values(creditTypes))) accounts.byType[type] = defaultAccount(org, type, asOfDate)
     return accounts
 }
 function scrapAccount(org, assetId, policy, accounts) {
     if (policy.scrapToVariance === "Y") return accounts.variance
     const asset = assetId ? one(ASSET, {assetId}) : null
-    return assetTypeAccount(org, asset)?.scrapGlAccountId || accounts.variance
+    return assetTypeAccount(org, asset, accounts.asOfDate)?.scrapGlAccountId || accounts.variance
 }
 
 // ===== the evidence =====
@@ -502,7 +506,7 @@ function calculate(p, lock = false) {
     for (const row of fiscal.findings.filter(row => ["PERIOD_CLOSED", "PERIOD_MISSING"].includes(row.code)))
         finding(row.code, "The fiscal period of " + day + ": " + row.message)
     const policy = policyAt(org, ec.l10n.parseTimestamp(day + " 23:59:59", "yyyy-MM-dd HH:mm:ss"))
-    const accounts = accountsOf(org, policy)
+    const accounts = accountsOf(org, policy, day === today(org) ? null : dayStamp(day))
     const events = eventsOf(run.workEffortId)
     const allocations = allocationsOf(run.workEffortId)
     // what keeps it from closing: unvalued events (F70, unvalued machine runtime), events their movement did not post, other
@@ -662,7 +666,7 @@ function calculate(p, lock = false) {
         entry(accounts.wip, negate(residual), "Production variance")
     }
     // the accounts the posting uses must be active posting accounts of the organization
-    const stamp = ec.l10n.parseTimestamp(day + " 12:00:00", "yyyy-MM-dd HH:mm:ss")
+    const stamp = dayStamp(day)
     const used = new Set(entries.map(row => row.glAccountId))
     if (used.has(null) || used.has(undefined) || (entries.length && !accounts.wip))
         finding("ACCOUNT_MISSING", "Map the production cost accounts (applied labor, overhead, accrual, variance, WIP)")

@@ -117,7 +117,8 @@ function calculate(p, lock = false) {
                 organizationPartyId: s.organizationPartyId,
                 assetTypeEnumId: asset.assetTypeEnumId,
                 classEnumId: asset.classEnumId,
-                assetId: asset.assetId
+                assetId: asset.assetId,
+                asOfDate: date
             }).assetTypeGlAccount
             const inventory = mapping?.assetGlAccountId
                 ? {setting: mapping, gl: map(one("mantle.ledger.account.GlAccount", {glAccountId: mapping.assetGlAccountId}))}

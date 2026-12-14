@@ -25,22 +25,26 @@ function dateInput(value, canonicalDay = null, organizationPartyId = null) {
         denied("DATE_INVALID", "Choose a valid accounting date")
     return {day: bookDay, timestamp}
 }
-function invoiceAccount(scope, invoice, payable) {
+// The control account of a document's posting, with the organization's parents as of the document's date, or of the settlement's
+// for the lines it posts.
+function invoiceAccount(scope, invoice, payable, asOfDate = invoice.invoiceDate) {
     const result = call("mantle.ledger.InvoiceAutoPostServices.get#InvoiceTypeTransType", {
         organizationPartyId: scope.organizationPartyId,
         invoiceTypeEnumId: invoice.invoiceTypeEnumId,
-        isPayable: payable ? "Y" : "N"
+        isPayable: payable ? "Y" : "N",
+        asOfDate
     })
     if (!result.glAccountId) denied("MAPPING_MISSING", "The invoice control account is not configured")
     return result.glAccountId
 }
-function paymentAccount(scope, payment, payable) {
+function paymentAccount(scope, payment, payable, asOfDate = payment.effectiveDate) {
     const result = call("mantle.ledger.PaymentAutoPostServices.get#PaymentTypeGlAccount", {
         organizationPartyId: scope.organizationPartyId,
         paymentTypeEnumId: payment.paymentTypeEnumId,
         isApplied: "N",
         isPayable: payable ? "Y" : "N",
-        otherPartyId: scope.partyId
+        otherPartyId: scope.partyId,
+        asOfDate
     })
     if (!result.glAccountId) denied("MAPPING_MISSING", "The unapplied payment account is not configured")
     return result.glAccountId
@@ -120,7 +124,7 @@ function directHistory(payment, invoiceId, transactions, history) {
     )
         denied("DIRECT_PAYMENT_HISTORY_INCONSISTENT", "Reconcile additional application postings before restoring direct cash")
 }
-function allocationPlan(scope, source, target, amount, postingByKey, recordByKey) {
+function allocationPlan(scope, source, target, amount, postingByKey, recordByKey, date) {
     const sp = parseKey(source.sourceKey),
         tp = parseKey(target.sourceKey)
     if (
@@ -169,16 +173,18 @@ function allocationPlan(scope, source, target, amount, postingByKey, recordByKey
             direct = true
         } else {
             proof(evidence, unapplied, outgoing ? "D" : "C", s.amount)
-            add(unapplied, outgoing ? "C" : "D")
+            add(paymentAccount(scope, s, outgoing, date.timestamp), outgoing ? "C" : "D")
             add(
-                tp.kind === "invoice" ? invoiceAccount(scope, t, outgoing) : paymentAccount(scope, t, !outgoing),
+                tp.kind === "invoice"
+                    ? invoiceAccount(scope, t, outgoing, date.timestamp)
+                    : paymentAccount(scope, t, !outgoing, date.timestamp),
                 outgoing ? "D" : "C"
             )
         }
     } else {
         proof(evidence, invoiceAccount(scope, s, !outgoing), outgoing ? "D" : "C", source.original)
-        add(invoiceAccount(scope, s, !outgoing), outgoing ? "C" : "D")
-        add(invoiceAccount(scope, t, outgoing), outgoing ? "D" : "C")
+        add(invoiceAccount(scope, s, !outgoing, date.timestamp), outgoing ? "C" : "D")
+        add(invoiceAccount(scope, t, outgoing, date.timestamp), outgoing ? "D" : "C")
     }
     return {sourceKey: source.sourceKey, targetKey: target.sourceKey, amount: String(amount), direct, lines}
 }
@@ -230,7 +236,7 @@ function adjustmentRow(scope, date, byKey, row, index, earlier = {}) {
     let discountAccount = null
     if (row.itemTypeEnumId === "ItemPromptDiscount")
         try {
-            discountAccount = terms().discountAccount(scope.organizationPartyId, scope.direction === "receivable")
+            discountAccount = terms().discountAccount(scope.organizationPartyId, scope.direction === "receivable", date.timestamp)
         } catch (error) {
             if (!glAccountId) throw error
         }
@@ -367,7 +373,7 @@ function normalized(p, lock = false) {
             denied("APPLICATION_BEFORE_SOURCE_POSTING", "The accounting date cannot precede original posting day " + latest)
     }
     const plans = allocationRows.map(row =>
-        allocationPlan(scope, byKey[row.sourceKey], byKey[row.targetKey], row.amount, postingByKey, recordByKey)
+        allocationPlan(scope, byKey[row.sourceKey], byKey[row.targetKey], row.amount, postingByKey, recordByKey, date)
     )
     for (const sourceKey of [...new Set(plans.filter(row => row.direct).map(row => row.sourceKey))])
         if (!consumption[sourceKey].eq(byKey[sourceKey].remaining))
@@ -377,10 +383,12 @@ function normalized(p, lock = false) {
             )
     const receivable = scope.direction === "receivable"
     for (const row of adjustmentRows) {
-        const control = invoiceAccount(scope, recordByKey[row.targetKey], !receivable)
-        proof(postingByKey[row.targetKey], control, receivable ? "D" : "C", byKey[row.targetKey].original)
+        const target = recordByKey[row.targetKey]
+        const posted = invoiceAccount(scope, target, !receivable)
+        proof(postingByKey[row.targetKey], posted, receivable ? "D" : "C", byKey[row.targetKey].original)
+        const control = invoiceAccount(scope, target, !receivable, date.timestamp)
         // The credit memo posts to its own control account; its application nets that control against the target's.
-        const creditControl = invoiceAccount(scope, {invoiceTypeEnumId: "InvoiceCreditMemo"}, receivable)
+        const creditControl = invoiceAccount(scope, {invoiceTypeEnumId: "InvoiceCreditMemo"}, receivable, date.timestamp)
         plans.push({
             adjustmentRowSeq: row.rowSeq,
             amount: row.amount,

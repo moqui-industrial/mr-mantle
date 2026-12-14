@@ -28,7 +28,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="organizationPartyId" from="assetReceipt.organizationPartyId"/>
 
             <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="papOut"
-                    in-map="{organizationPartyId:organizationPartyId}"/>
+                    in-map="{organizationPartyId:organizationPartyId, asOfDate:assetReceipt.receivedDate}"/>
             <set field="partyAcctgPreference" from="papOut.partyAcctgPreference"/>
             <!-- if no preference we shouldn't post anything -->
             <if condition="!partyAcctgPreference">
@@ -59,7 +59,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- get assetTypeGlAccount -->
             <service-call name="mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount" out-map="context"
                     in-map="{organizationPartyId:organizationPartyId, assetTypeEnumId:asset.assetTypeEnumId,
-                        classEnumId:asset.classEnumId, assetId:asset.assetId}"/>
+                        classEnumId:asset.classEnumId, assetId:asset.assetId, asOfDate:assetReceipt.receivedDate}"/>
             <!--
             <log message="======= receipt asset=${asset}"/>
             <log message="======= receipt assetTypeGlAccount=${assetTypeGlAccount}"/>
@@ -102,7 +102,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!receiptGlAccountId">
                 <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="creditGlAccountOut"
                         in-map="{glAccountTypeEnumId:receiptGlAccountTypeEnumId, acctgTransTypeEnumId:acctgTransTypeEnumId,
-                            organizationPartyId:organizationPartyId, otherPartyId:null}"/>
+                            organizationPartyId:organizationPartyId, otherPartyId:null,
+                            asOfDate:assetReceipt.receivedDate}"/>
                 <set field="receiptGlAccountId" from="creditGlAccountOut.glAccountId"/>
             </if>
             <if condition="receiptGlAccountId">
@@ -116,7 +117,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!assetGlAccountId">
                 <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="assetGlAccountOut"
                         in-map="{glAccountTypeEnumId:assetGlAccountTypeEnumId, acctgTransTypeEnumId:acctgTransTypeEnumId,
-                            organizationPartyId:organizationPartyId, otherPartyId:null}"/>
+                            organizationPartyId:organizationPartyId, otherPartyId:null,
+                            asOfDate:assetReceipt.receivedDate}"/>
                 <set field="assetGlAccountId" from="assetGlAccountOut.glAccountId"/>
             </if>
             <if condition="assetGlAccountId">
@@ -244,7 +246,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="organizationPartyId" from="assetIssuance.organizationPartyId"/>
 
             <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="papOut"
-                    in-map="{organizationPartyId:organizationPartyId}"/>
+                    in-map="{organizationPartyId:organizationPartyId, asOfDate:assetIssuance.issuedDate}"/>
             <set field="partyAcctgPreference" from="papOut.partyAcctgPreference"/>
             <!-- if no preference we shouldn't post anything -->
             <if condition="!partyAcctgPreference">
@@ -274,7 +276,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- get assetTypeGlAccount -->
             <service-call name="mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount" out-map="context"
                     in-map="{organizationPartyId:organizationPartyId, assetTypeEnumId:asset.assetTypeEnumId,
-                        classEnumId:asset.classEnumId, assetId:asset.assetId}"/>
+                        classEnumId:asset.classEnumId, assetId:asset.assetId, asOfDate:assetIssuance.issuedDate}"/>
             <!--
             <log message="======= issuance asset=${asset}"/>
             <log message="======= issuance assetTypeGlAccount=${assetTypeGlAccount}"/>
@@ -312,7 +314,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!assetGlAccountId">
                 <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="assetGlAccountOut"
                         in-map="{glAccountTypeEnumId:assetGlAccountTypeEnumId, acctgTransTypeEnumId:acctgTransTypeEnumId,
-                            organizationPartyId:organizationPartyId, otherPartyId:null}"/>
+                            organizationPartyId:organizationPartyId, otherPartyId:null,
+                            asOfDate:assetIssuance.issuedDate}"/>
                 <set field="assetGlAccountId" from="assetGlAccountOut.glAccountId"/>
             </if>
             <if condition="assetGlAccountId">
@@ -336,7 +339,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!issuanceGlAccountId">
                 <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="issuanceGlAccountOut"
                         in-map="{glAccountTypeEnumId:issuanceGlAccountTypeEnumId, acctgTransTypeEnumId:acctgTransTypeEnumId,
-                            organizationPartyId:organizationPartyId, otherPartyId:null}"/>
+                            organizationPartyId:organizationPartyId, otherPartyId:null,
+                            asOfDate:assetIssuance.issuedDate}"/>
                 <set field="issuanceGlAccountId" from="issuanceGlAccountOut.glAccountId"/>
             </if>
             <if condition="issuanceGlAccountId">
@@ -633,19 +637,19 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
 
+            <!-- if no transactionDate set from TimePeriod.thruDate -->
+            <if condition="!transactionDate">
+                <service-call name="mantle.party.TimeServices.get#TimePeriodInfo" in-map="{timePeriodId:timePeriodId}" out-map="periodInfo"/>
+                <set field="transactionDate" from="periodInfo.thruTimestampLate"/>
+            </if>
+
             <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="papOut"
-                    in-map="{organizationPartyId:organizationPartyId}"/>
+                    in-map="{organizationPartyId:organizationPartyId, asOfDate:transactionDate}"/>
             <set field="partyAcctgPreference" from="papOut.partyAcctgPreference"/>
             <!-- if no preference we shouldn't post anything -->
             <if condition="!partyAcctgPreference">
                 <log level="info" message="Not posting Depreciation for Asset [${assetId}], could not find PartyAcctgPreference for Owner Party [${organizationPartyId}]"/>
                 <return/>
-            </if>
-
-            <!-- if no transactionDate set from TimePeriod.thruDate -->
-            <if condition="!transactionDate">
-                <service-call name="mantle.party.TimeServices.get#TimePeriodInfo" in-map="{timePeriodId:timePeriodId}" out-map="periodInfo"/>
-                <set field="transactionDate" from="periodInfo.thruTimestampLate"/>
             </if>
 
             <!-- make sure no depreciation already posted for this financial period -->
@@ -658,14 +662,14 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- get assetTypeGlAccount -->
             <service-call name="mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount" out-map="context"
                     in-map="{organizationPartyId:organizationPartyId, assetTypeEnumId:asset.assetTypeEnumId,
-                        classEnumId:asset.classEnumId, assetId:asset.assetId}"/>
+                        classEnumId:asset.classEnumId, assetId:asset.assetId, asOfDate:transactionDate}"/>
 
             <!-- determine accDepreciationGlAccountId (credit; GatFaAccumDepreciation) -->
             <set field="accDepreciationGlAccountId" from="assetTypeGlAccount?.accDepreciationGlAccountId"/>
             <if condition="!accDepreciationGlAccountId">
                 <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="accDepreciationGlAccountOut"
                         in-map="{glAccountTypeEnumId:'GatFaAccumDepreciation', acctgTransTypeEnumId:acctgTransTypeEnumId,
-                            organizationPartyId:organizationPartyId, otherPartyId:null}"/>
+                            organizationPartyId:organizationPartyId, otherPartyId:null, asOfDate:transactionDate}"/>
                 <set field="accDepreciationGlAccountId" from="accDepreciationGlAccountOut.glAccountId"/>
             </if>
             <if condition="accDepreciationGlAccountId">
@@ -679,7 +683,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!depreciationGlAccountId">
                 <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="depreciationGlAccountOut"
                         in-map="{glAccountTypeEnumId:'GatFaDepreciation', acctgTransTypeEnumId:acctgTransTypeEnumId,
-                            organizationPartyId:organizationPartyId, otherPartyId:null}"/>
+                            organizationPartyId:organizationPartyId, otherPartyId:null, asOfDate:transactionDate}"/>
                 <set field="depreciationGlAccountId" from="depreciationGlAccountOut.glAccountId"/>
             </if>
             <if condition="depreciationGlAccountId">
@@ -799,7 +803,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="transactionDate" from="String(Number(timePeriod.thruDate) - 1)"/></if>
 
             <service-call name="mantle.ledger.LedgerServices.expand#ChildOrganizationList" out-map="expandResult"
-                    in-map="{organizationPartyId:timePeriod.partyId, onlyWithNoAcctgPreference:true}"/>
+                    in-map="{organizationPartyId:timePeriod.partyId, onlyWithNoAcctgPreference:true,
+                        asOfDate:transactionDate}"/>
             <set field="orgPartyIdList" from="expandResult.orgPartyIdList"/>
             <if condition="!orgPartyIdList.includes(timePeriod.partyId)">
                 <script>orgPartyIdList.push(timePeriod.partyId)</script></if>
@@ -865,7 +870,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="amount" from="quantity.multiply(asset.acquireCost)"/>
 
             <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="papOut"
-                    in-map="{organizationPartyId:organizationPartyId}"/>
+                    in-map="{organizationPartyId:organizationPartyId, asOfDate:transactionDate}"/>
             <set field="partyAcctgPreference" from="papOut.partyAcctgPreference"/>
             <!-- if no preference we shouldn't post anything -->
             <if condition="!partyAcctgPreference">
@@ -878,7 +883,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- get assetTypeGlAccount -->
             <service-call name="mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount" out-map="context"
                     in-map="{organizationPartyId:organizationPartyId, assetTypeEnumId:asset.assetTypeEnumId,
-                        classEnumId:asset.classEnumId, assetId:asset.assetId}"/>
+                        classEnumId:asset.classEnumId, assetId:asset.assetId, asOfDate:transactionDate}"/>
 
             <!-- determine the acctgTransTypeEnumId, etc based on assetTypeEnumId; only used if values not set on AssetTypeGlAccount -->
             <if condition="asset.assetTypeEnumId == 'AstTpInventory'"><then>
@@ -915,7 +920,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!varianceGlAccountId">
                 <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="creditGlAccountOut"
                         in-map="{glAccountTypeEnumId:varianceGlAccountTypeEnumId, acctgTransTypeEnumId:acctgTransTypeEnumId,
-                            organizationPartyId:organizationPartyId, otherPartyId:null}"/>
+                            organizationPartyId:organizationPartyId, otherPartyId:null, asOfDate:transactionDate}"/>
                 <set field="varianceGlAccountId" from="creditGlAccountOut.glAccountId"/>
             </if>
             <if condition="varianceGlAccountId">
@@ -929,7 +934,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!assetGlAccountId">
                 <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="assetGlAccountOut"
                         in-map="{glAccountTypeEnumId:assetGlAccountTypeEnumId, acctgTransTypeEnumId:acctgTransTypeEnumId,
-                            organizationPartyId:organizationPartyId, otherPartyId:null}"/>
+                            organizationPartyId:organizationPartyId, otherPartyId:null, asOfDate:transactionDate}"/>
                 <set field="assetGlAccountId" from="assetGlAccountOut.glAccountId"/>
             </if>
             <if condition="assetGlAccountId">
@@ -1022,6 +1027,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="assetTypeEnumId" required="true"/>
             <parameter name="classEnumId"/>
             <parameter name="assetId"/>
+            <parameter name="asOfDate" type="Timestamp"><description>The day to read the organization's rollup on; defaults to
+                now. A posting passes its transaction's date.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="assetTypeGlAccount" type="Map"/>
@@ -1053,7 +1060,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- not found? try the parent org -->
             <if condition="!assetTypeGlAccount">
                 <entity-find entity-name="mantle.party.PartyRelationship" list="partyRelationshipList" cache="true">
-                    <date-filter/>
+                    <date-filter valid-date="asOfDate"/>
                     <econdition field-name="fromPartyId" from="organizationPartyId"/>
                     <econdition field-name="relationshipTypeEnumId" value="PrtOrgRollup"/>
                     <econdition field-name="fromRoleTypeId" value="OrgInternal"/>
@@ -1062,7 +1069,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="(partyRelationshipList?.length > 0)">
                     <service-call name="mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount" out-map="context"
                             in-map="{organizationPartyId:partyRelationshipList[0].toPartyId,
-                                assetTypeEnumId:assetTypeEnumId, classEnumId:classEnumId, assetId:assetId}"/>
+                                assetTypeEnumId:assetTypeEnumId, classEnumId:classEnumId, assetId:assetId,
+                                asOfDate:asOfDate}"/>
                 </if>
             </if>
         </actions>

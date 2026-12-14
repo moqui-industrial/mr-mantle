@@ -46,7 +46,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!invoiceItemList?.length"><return message="Invoice ${invoiceId} has no items, not posting to GL"/></if>
 
             <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoicePartyAcctgPreferences"
-                    in-map="{invoice:invoice}" out-map="context"/>
+                    in-map="{invoice:invoice, asOfDate:invoice.invoiceDate}" out-map="context"/>
 
             <!-- if no preferences for from or to, we shouldn't post anything -->
             <if condition="!fromPartyAcctgPreference &amp;&amp; !toPartyAcctgPreference">
@@ -76,7 +76,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- ==== create the main tx record(s) ==== -->
             <if condition="fromPartyAcctgPreference != null">
                 <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceTypeTransType" out-map="fromInvoiceTypeTransTypeOut"
-                        in-map="{invoiceTypeEnumId:invoice.invoiceTypeEnumId, organizationPartyId:fromBookId, isPayable:'N'}"/>
+                        in-map="{invoiceTypeEnumId:invoice.invoiceTypeEnumId, organizationPartyId:fromBookId, isPayable:'N',
+                            asOfDate:invoice.invoiceDate}"/>
                 <if condition="!fromInvoiceTypeTransTypeOut.acctgTransTypeEnumId">
                     <return error="true" message="Cannot post invoice [${invoiceId}], no accounting transaction type for invoice type ${invoice.invoiceTypeEnumId}"/></if>
 
@@ -90,7 +91,8 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="toPartyAcctgPreference != null">
                 <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceTypeTransType" out-map="toInvoiceTypeTransTypeOut"
-                        in-map="{invoiceTypeEnumId:invoice.invoiceTypeEnumId, organizationPartyId:toBookId, isPayable:'Y'}"/>
+                        in-map="{invoiceTypeEnumId:invoice.invoiceTypeEnumId, organizationPartyId:toBookId, isPayable:'Y',
+                            asOfDate:invoice.invoiceDate}"/>
                 <if condition="!toInvoiceTypeTransTypeOut.acctgTransTypeEnumId">
                     <return error="true" message="Cannot post invoice [${invoiceId}], no accounting transaction type for invoice type ${invoice.invoiceTypeEnumId}"/></if>
 
@@ -131,7 +133,8 @@ along with this software (see the LICENSE.md file). If not, see
                                 <field-map field-name="enumId" from="asset.assetTypeEnumId"/></entity-find-one>
                             <service-call name="mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount" out-map="context"
                                     in-map="{organizationPartyId:fromPartyAcctgPreference.organizationPartyId,
-                                        assetTypeEnumId:asset.assetTypeEnumId, classEnumId:asset.classEnumId}"/>
+                                        assetTypeEnumId:asset.assetTypeEnumId, classEnumId:asset.classEnumId,
+                                        asOfDate:invoice.invoiceDate}"/>
                         </if>
                     </if>
                     <if condition="invoiceItem.itemTypeEnumId == 'ItemAsset' &amp;&amp; assetTypeGlAccount &amp;&amp; asset.acquireCost != null &amp;&amp;
@@ -157,7 +160,8 @@ along with this software (see the LICENSE.md file). If not, see
                             <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType"
                                     out-map="issuanceGlAccountOut" out-map-add-to-existing="false"
                                     in-map="{glAccountTypeEnumId:issuanceGlAccountTypeEnumId, acctgTransTypeEnumId:fromAcctgTrans.acctgTransTypeEnumId,
-                                        organizationPartyId:fromAcctgTrans.organizationPartyId, otherPartyId:fromAcctgTrans.otherPartyId}"/>
+                                        organizationPartyId:fromAcctgTrans.organizationPartyId, otherPartyId:fromAcctgTrans.otherPartyId,
+                                        asOfDate:invoice.invoiceDate}"/>
                             <set field="issuanceGlAccountId" from="issuanceGlAccountOut.glAccountId"/>
                         </if>
                         <if condition="!issuanceGlAccountId"><set field="useErrorJournal" from="true"/></if>
@@ -175,7 +179,8 @@ along with this software (see the LICENSE.md file). If not, see
                                 <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType"
                                         out-map="accDepreciationGlAccountOut" out-map-add-to-existing="false"
                                         in-map="{glAccountTypeEnumId:accDepGlAccountTypeEnumId, acctgTransTypeEnumId:fromAcctgTrans.acctgTransTypeEnumId,
-                                            organizationPartyId:fromAcctgTrans.organizationPartyId, otherPartyId:fromAcctgTrans.otherPartyId}"/>
+                                            organizationPartyId:fromAcctgTrans.organizationPartyId, otherPartyId:fromAcctgTrans.otherPartyId,
+                                            asOfDate:invoice.invoiceDate}"/>
                                 <set field="accDepreciationGlAccountId" from="accDepreciationGlAccountOut.glAccountId"/>
                             </if>
                             <if condition="!accDepreciationGlAccountId"><set field="useErrorJournal" from="true"/></if>
@@ -214,7 +219,8 @@ along with this software (see the LICENSE.md file). If not, see
                                             in-map="{acctgTransTypeEnumId:fromAcctgTrans.acctgTransTypeEnumId,
                                                 organizationPartyId:fromAcctgTrans.organizationPartyId,
                                                 otherPartyId:fromAcctgTrans.otherPartyId, itemTypeEnumId:invoiceItem.itemTypeEnumId,
-                                                productId:invoiceItem.productId, assetId:invoiceItem.assetId, direction:'O'}"
+                                                productId:invoiceItem.productId, assetId:invoiceItem.assetId, direction:'O',
+                                                asOfDate:invoice.invoiceDate}"
                                             out-map="lossGlAccountOut" out-map-add-to-existing="false"/>
                                     <set field="lossGlAccountId" from="lossGlAccountOut?.glAccountId"/>
                                     <set field="lossGlAccountTypeEnumId" from="lossGlAccountOut?.glAccountTypeEnumId"/>
@@ -253,7 +259,8 @@ along with this software (see the LICENSE.md file). If not, see
                                         organizationPartyId:fromAcctgTrans.organizationPartyId,
                                         otherPartyId:fromAcctgTrans.otherPartyId, itemTypeEnumId:invoiceItem.itemTypeEnumId,
                                         productId:invoiceItem.productId, assetId:invoiceItem.assetId,
-                                        taxAuthorityId:invoiceItem.taxAuthorityId, direction:'O'}"
+                                        taxAuthorityId:invoiceItem.taxAuthorityId, direction:'O',
+                                        asOfDate:invoice.invoiceDate}"
                                     out-map="invoiceItemGlAccountOut" out-map-add-to-existing="false"/>
                             <set field="itemGlAccountId" from="invoiceItemGlAccountOut?.glAccountId"/>
                             <set field="itemGlAccountTypeEnumId" from="invoiceItemGlAccountOut?.glAccountTypeEnumId"/>
@@ -281,7 +288,8 @@ along with this software (see the LICENSE.md file). If not, see
                                 in-map="{acctgTransTypeEnumId:toAcctgTrans.acctgTransTypeEnumId,
                                     organizationPartyId:toAcctgTrans.organizationPartyId,
                                     otherPartyId:toAcctgTrans.otherPartyId, itemTypeEnumId:invoiceItem.itemTypeEnumId,
-                                    productId:invoiceItem.productId, assetId:invoiceItem.assetId, direction:'I'}"
+                                    productId:invoiceItem.productId, assetId:invoiceItem.assetId, direction:'I',
+                                    asOfDate:invoice.invoiceDate}"
                                 out-map="invoiceItemGlAccountOut" out-map-add-to-existing="false"/>
                         <set field="itemGlAccountId" from="invoiceItemGlAccountOut?.glAccountId"/>
                         <set field="itemGlAccountTypeEnumId" from="invoiceItemGlAccountOut?.glAccountTypeEnumId"/>
@@ -388,7 +396,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="invoiceItem.isAdjustment != 'Y'"><return error="true" message="Invoice Item with ID ${invoiceId}:${invoiceItemSeqId} is not an Adjustment item, cannot post separately to GL"/></if>
 
             <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoicePartyAcctgPreferences"
-                    in-map="{invoice:invoice}" out-map="context"/>
+                    in-map="{invoice:invoice, asOfDate:(invoiceItem.itemDate || invoice.invoiceDate)}" out-map="context"/>
 
             <!-- if no preferences for from or to, we shouldn't post anything -->
             <if condition="!fromPartyAcctgPreference &amp;&amp; !toPartyAcctgPreference">
@@ -417,7 +425,8 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="fromPartyAcctgPreference">
                 <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceTypeTransType" out-map="fromInvoiceTypeTransTypeOut"
-                        in-map="{invoiceTypeEnumId:invoice.invoiceTypeEnumId, organizationPartyId:fromBookId, isPayable:'N'}"/>
+                        in-map="{invoiceTypeEnumId:invoice.invoiceTypeEnumId, organizationPartyId:fromBookId, isPayable:'N',
+                            asOfDate:transactionDate}"/>
                 <service-call name="mantle.ledger.LedgerServices.create#AcctgTrans" out-map="context"
                         in-map="{acctgTransTypeEnumId:'AttInvoiceAdjust',
                             organizationPartyId:fromBookId, otherPartyId:invoice.toPartyId,
@@ -428,7 +437,8 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="toPartyAcctgPreference">
                 <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceTypeTransType" out-map="toInvoiceTypeTransTypeOut"
-                        in-map="{invoiceTypeEnumId:invoice.invoiceTypeEnumId, organizationPartyId:toBookId, isPayable:'Y'}"/>
+                        in-map="{invoiceTypeEnumId:invoice.invoiceTypeEnumId, organizationPartyId:toBookId, isPayable:'Y',
+                            asOfDate:transactionDate}"/>
                 <service-call name="mantle.ledger.LedgerServices.create#AcctgTrans" out-map="context"
                         in-map="{acctgTransTypeEnumId:'AttInvoiceAdjust',
                             organizationPartyId:toBookId, otherPartyId:invoice.fromPartyId,
@@ -460,7 +470,7 @@ along with this software (see the LICENSE.md file). If not, see
                                 organizationPartyId:fromAcctgTrans.organizationPartyId,
                                 otherPartyId:fromAcctgTrans.otherPartyId, itemTypeEnumId:invoiceItem.itemTypeEnumId,
                                 productId:invoiceItem.productId, assetId:invoiceItem.assetId,
-                                taxAuthorityId:invoiceItem.taxAuthorityId, direction:'O'}"
+                                taxAuthorityId:invoiceItem.taxAuthorityId, direction:'O', asOfDate:transactionDate}"
                             out-map="invoiceItemGlAccountOut" out-map-add-to-existing="false"/>
                     <set field="itemGlAccountId" from="invoiceItemGlAccountOut?.glAccountId"/>
                     <set field="itemGlAccountTypeEnumId" from="invoiceItemGlAccountOut?.glAccountTypeEnumId"/>
@@ -486,7 +496,8 @@ along with this software (see the LICENSE.md file). If not, see
                             in-map="{acctgTransTypeEnumId:toAcctgTrans.acctgTransTypeEnumId,
                                 organizationPartyId:toAcctgTrans.organizationPartyId,
                                 otherPartyId:toAcctgTrans.otherPartyId, itemTypeEnumId:invoiceItem.itemTypeEnumId,
-                                productId:invoiceItem.productId, assetId:invoiceItem.assetId, direction:'I'}"
+                                productId:invoiceItem.productId, assetId:invoiceItem.assetId, direction:'I',
+                                asOfDate:transactionDate}"
                             out-map="invoiceItemGlAccountOut" out-map-add-to-existing="false"/>
                     <set field="itemGlAccountId" from="invoiceItemGlAccountOut?.glAccountId"/>
                     <set field="itemGlAccountTypeEnumId" from="invoiceItemGlAccountOut?.glAccountTypeEnumId"/>
@@ -559,7 +570,11 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="get" noun="InvoicePartyAcctgPreferences">
-        <in-parameters><parameter name="invoice" type="EntityValue" required="true"/></in-parameters>
+        <in-parameters>
+            <parameter name="invoice" type="EntityValue" required="true"/>
+            <parameter name="asOfDate" type="Timestamp"><description>The day to read the organization's rollup on; defaults to
+                now. A posting passes its transaction's date.</description></parameter>
+        </in-parameters>
         <out-parameters>
             <parameter name="fromBookId"/><parameter name="toBookId"/>
             <parameter name="fromPartyAcctgPreference" type="EntityValue"/>
@@ -571,12 +586,12 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="toBookId" from="books.to"/>
             <if condition="fromBookId">
                 <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="fromPapOut"
-                        in-map="{organizationPartyId:fromBookId}"/>
+                        in-map="{organizationPartyId:fromBookId, asOfDate:asOfDate}"/>
                 <set field="fromPartyAcctgPreference" from="fromPapOut.partyAcctgPreference"/>
             </if>
             <if condition="toBookId">
                 <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="toPapOut"
-                        in-map="{organizationPartyId:toBookId}"/>
+                        in-map="{organizationPartyId:toBookId, asOfDate:asOfDate}"/>
                 <set field="toPartyAcctgPreference" from="toPapOut.partyAcctgPreference"/>
             </if>
         </actions>
@@ -586,6 +601,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="invoiceTypeEnumId" required="true"/>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="isPayable" required="true"/>
+            <parameter name="asOfDate" type="Timestamp"><description>The day to read the organization's rollup on; defaults to
+                now. A posting passes its transaction's date.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="acctgTransTypeEnumId"/>
@@ -595,7 +612,7 @@ along with this software (see the LICENSE.md file). If not, see
 
         <actions>
             <service-call name="mantle.ledger.LedgerServices.expand#ParentOrganizationList" out-map="context"
-                    in-map="{organizationPartyId:organizationPartyId}"/>
+                    in-map="{organizationPartyId:organizationPartyId, asOfDate:asOfDate}"/>
 
             <entity-find entity-name="mantle.ledger.config.InvoiceTypeTransType" list="invoiceTypeTransTypeList" cache="true">
                 <econdition field-name="organizationPartyId" operator="in" from="orgPartyIdList"/>
@@ -614,7 +631,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!glAccountId">
                 <set field="glAccountTypeEnumId" from="isPayable == 'Y' ? 'GatAccountsPayable' : 'GatAccountsReceivable'"/>
                 <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="invoiceBalanceGlAccountOut"
-                        in-map="{glAccountTypeEnumId:glAccountTypeEnumId, organizationPartyId:organizationPartyId}"/>
+                        in-map="{glAccountTypeEnumId:glAccountTypeEnumId, organizationPartyId:organizationPartyId,
+                            asOfDate:asOfDate}"/>
                 <set field="glAccountId" from="invoiceBalanceGlAccountOut.glAccountId"/>
             </if>
         </actions>
@@ -629,6 +647,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="taxAuthorityId"><description>For a tax line, its authority: the organization's account for
                 the authority (TaxAuthorityGlAccount) comes before the item type's.</description></parameter>
             <parameter name="direction" required="true"/>
+            <parameter name="asOfDate" type="Timestamp"><description>The day to read the organization's rollup and the product's
+                categories on; defaults to now. A posting passes its transaction's date.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="glAccountId"/>
@@ -637,7 +657,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <service-call name="mantle.ledger.LedgerServices.expand#ParentOrganizationList" out-map="context"
-                    in-map="{organizationPartyId:organizationPartyId}"/>
+                    in-map="{organizationPartyId:organizationPartyId, asOfDate:asOfDate}"/>
 
             <!-- the item type's account, which a product's mapping may override (and the last fallback below) -->
             <entity-find entity-name="mantle.ledger.config.ItemTypeGlAccount" list="itemTypeGlAccountList" cache="true">
@@ -669,7 +689,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="glAccountId" from="mappingRow ? (direction == 'O' ? mappingRow.glAccountId : mappingRow.contraGlAccountId) : null"/>
                     <if condition="!glAccountId">
                         <entity-find entity-name="mantle.product.category.ProductCategoryMember" list="productCategoryMemberList">
-                            <date-filter/><econdition field-name="productId"/></entity-find>
+                            <date-filter valid-date="asOfDate"/><econdition field-name="productId"/></entity-find>
                         <if condition="productCategoryMemberList">
                             <entity-find entity-name="mantle.ledger.config.ProductCategoryGlAccount" list="productCategoryGlAccountList">
                                 <econdition field-name="productCategoryId" operator="in" from="productCategoryMemberList.map((member) =&gt; member.productCategoryId)"/>
@@ -690,7 +710,8 @@ along with this software (see the LICENSE.md file). If not, see
                         <set field="assetTypeGlAccount" from="null"/>
                         <service-call name="mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount" out-map="context"
                                 in-map="{organizationPartyId:organizationPartyId,
-                                    assetTypeEnumId:product.assetTypeEnumId, classEnumId:product.assetClassEnumId}"/>
+                                    assetTypeEnumId:product.assetTypeEnumId, classEnumId:product.assetClassEnumId,
+                                    asOfDate:asOfDate}"/>
                         <set field="glAccountId" from="direction == 'O' ? assetTypeGlAccount?.profitGlAccountId : assetTypeGlAccount?.receiptGlAccountId"/>
                     </if>
                 </if>

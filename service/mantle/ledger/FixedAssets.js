@@ -96,13 +96,15 @@ function checkOpen(org, day) {
     if (closed.length) denied("PERIOD_CLOSED", "The fiscal period of " + day + " (" + closed[0].periodName + ") is closed")
     return day
 }
-// The asset's accounts: its own row, else by its type and class, else by its type (Mantle's lookup).
-function mappingOf(asset) {
+// The asset's accounts: its own row, else by its type and class, else by its type (Mantle's lookup), of its owner or the
+// parent the owner has on the posting's date.
+function mappingOf(asset, asOfDate = null) {
     const out = call("mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount", {
         organizationPartyId: asset.ownerPartyId,
         assetTypeEnumId: asset.assetTypeEnumId,
         classEnumId: asset.classEnumId,
-        assetId: asset.assetId
+        assetId: asset.assetId,
+        asOfDate
     })
     return lib.map(out.assetTypeGlAccount)
 }
@@ -389,7 +391,7 @@ function capitalize(p) {
             : lib.lib.money(cost.multiply(decimal(version?.salvagePercent)).divide(100), currency)
     if (salvage.compare(0) < 0 || salvage.compare(cost) >= 0)
         denied("SALVAGE_INVALID", "The residual value is below the acquire cost")
-    const base = mappingOf(asset)
+    const base = mappingOf(asset, stamp(day, org))
     const accounts = {
         assetGlAccountId: p.assetGlAccountId || version?.assetGlAccountId || base.assetGlAccountId,
         accDepreciationGlAccountId:
@@ -523,7 +525,7 @@ function adjust(p) {
         ? yearsAfter(lib.calendarDateText(asset.expectedEndOfLife), lifeChange)
         : lib.calendarDateText(asset.expectedEndOfLife)
     if (newEnd <= day) denied("LIFE_INVALID", "The useful life ends after the change's day")
-    const mapping = mappingOf(asset)
+    const mapping = mappingOf(asset, stamp(day, org))
     // a received asset's change of cost comes from an account the user names (a bill's, an expense); another's from the
     // Unreceived Fixed Asset clearing account its capitalization used, unless one is named
     const received = rows("mantle.product.receipt.AssetReceipt", {assetId: asset.assetId}).length > 0
@@ -596,7 +598,7 @@ function dispose(p) {
         if (rows("mantle.account.invoice.InvoiceItem", {invoiceId: p.salesInvoiceId, assetId: asset.assetId}).length)
             denied("ASSET_SOLD_BY_INVOICE", "This invoice sells the asset itself, and its posting disposes of it")
         // the invoice bills the sale on a line to the clearing account the disposal debits
-        const clearing = mappingOf(asset).issuanceGlAccountId
+        const clearing = mappingOf(asset, stamp(day, org)).issuanceGlAccountId
         const saleLines = clearing
             ? rows("mantle.account.invoice.InvoiceItem", {invoiceId: p.salesInvoiceId, overrideGlAccountId: clearing})
             : []
@@ -606,7 +608,7 @@ function dispose(p) {
     const cost = decimal(asset.acquireCost),
         accumulated = decimal(asset.depreciation),
         gain = proceeds.subtract(cost.subtract(accumulated))
-    const mapping = mappingOf(asset)
+    const mapping = mappingOf(asset, stamp(day, org))
     const lines = [
         line(postingAccount(org, mapping.assetGlAccountId, "asset"), negate(cost)),
         line(
@@ -904,7 +906,7 @@ function calculateRun(p) {
                 transactionDate: stamp(day, p.organizationPartyId)
             })
             if (out.monthlyDepreciation == null || decimal(out.monthlyDepreciation).isZero()) continue
-            const mapping = mappingOf(asset)
+            const mapping = mappingOf(asset, stamp(day, p.organizationPartyId))
             results.push(
                 Object.assign(result, {
                     amount: String(out.monthlyDepreciation),

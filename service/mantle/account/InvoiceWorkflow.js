@@ -545,13 +545,14 @@ function cancelPaymentWithInvoices(p) {
 // account for the direction. More than one posted account for a line refuses, as does none. An open item imported at
 // accounting setup posted to migration clearing, which a later credit must not reach: its credit takes the account the
 // organization maps to the Opening balance item type for the direction (impl-accounting §4, F403).
-function lineAccount(scope, line, entries, opening = false) {
+function lineAccount(scope, line, entries, opening = false, asOfDate = null) {
     if (opening) {
         const mapped = call("mantle.ledger.InvoiceAutoPostServices.get#InvoiceItemGlAccount", {
             organizationPartyId: scope.organizationPartyId,
             otherPartyId: scope.partyId,
             itemTypeEnumId: line.itemTypeEnumId,
-            direction: scope.receivable ? "O" : "I"
+            direction: scope.receivable ? "O" : "I",
+            asOfDate
         }).glAccountId
         if (!mapped)
             denied(
@@ -571,7 +572,8 @@ function lineAccount(scope, line, entries, opening = false) {
             otherPartyId: scope.partyId,
             itemTypeEnumId: line.itemTypeEnumId,
             productId: line.productId,
-            direction: scope.receivable ? "O" : "I"
+            direction: scope.receivable ? "O" : "I",
+            asOfDate
         }).glAccountId
     if (!account) denied("CREDIT_ACCOUNT_MISSING", "Source line " + line.invoiceItemSeqId + " has no original posting account")
     return account
@@ -619,7 +621,7 @@ function creditLines(p) {
             productId: line.productId,
             quantity: "1",
             amount: portion,
-            overrideGlAccountId: lineAccount(scope, line, entries, !!record.openingSetupRunId),
+            overrideGlAccountId: lineAccount(scope, line, entries, !!record.openingSetupRunId, p.invoiceDate),
             description: p.description || line.description || "Credit for " + p.invoiceId
         })
     })

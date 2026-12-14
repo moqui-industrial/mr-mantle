@@ -452,12 +452,14 @@ function cashPlan(scope, methods) {
             paymentTypeEnumId: r.paymentTypeEnumId,
             isApplied: "N",
             isPayable: outgoing ? "Y" : "N",
-            otherPartyId: scope.partyId
+            otherPartyId: scope.partyId,
+            asOfDate: r.effectiveDate
         }),
         cash = call("mantle.ledger.PaymentAutoPostServices.get#PaymentMethodGlAccount", {
             paymentId: r.paymentId,
             organizationPartyId,
-            otherPartyId: scope.partyId
+            otherPartyId: scope.partyId,
+            asOfDate: r.effectiveDate
         })
     if (!mapped.glAccountId || !cash.glAccountId) denied("MAPPING_MISSING", "Configure both the payment and cash accounts")
     return {

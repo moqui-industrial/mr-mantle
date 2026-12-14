@@ -114,7 +114,7 @@ function checkReversal(app, originals) {
     if (remaining(app, originals, plan(app).sides).length)
         denied("POSTING_INCOMPLETE", "Restore all affected books before reversing this application")
 }
-function account(role, side, payment, invoice) {
+function account(role, side, payment, invoice, asOfDate) {
     const organizationPartyId = side.org,
         isPayable = side.payable ? "Y" : "N"
     if (role === "cash") {
@@ -127,23 +127,26 @@ function account(role, side, payment, invoice) {
             isApplied: "N",
             paymentTypeEnumId: payment.paymentTypeEnumId,
             otherPartyId: side.payable ? payment.toPartyId : payment.fromPartyId,
-            glAccountId: book.overrideTypeGlAccountId
+            glAccountId: book.overrideTypeGlAccountId,
+            asOfDate
         })
     }
     if (role === "invoice")
         return call("mantle.ledger.InvoiceAutoPostServices.get#InvoiceTypeTransType", {
             organizationPartyId,
             isPayable,
-            invoiceTypeEnumId: invoice.invoiceTypeEnumId
+            invoiceTypeEnumId: invoice.invoiceTypeEnumId,
+            asOfDate
         })
     const query = {organizationPartyId, glAccountTypeEnumId: role}
-    return {...query, glAccountId: call(ledger + "get#DefaultGlAccountByType", query).glAccountId}
+    return {...query, glAccountId: call(ledger + "get#DefaultGlAccountByType", {...query, asOfDate}).glAccountId}
 }
 function postApplication(app) {
     const {paymentId, invoiceId, paymentApplicationId, amountApplied} = app
     const {sides, payment, invoice} = plan(app)
     books.addSeller(paymentId, app.sellerOrganizationPartyId)
     const pending = remaining(app, active({paymentApplicationId}).list(), sides)
+    const transactionDate = app.appliedDate || payment.effectiveDate
     for (const side of pending) {
         const organizationPartyId = side.org
         const {acctgTransId} = call(ledger + "create#AcctgTrans", {
@@ -154,10 +157,10 @@ function postApplication(app) {
             paymentApplicationId,
             invoiceId: side.second === "invoice" ? invoiceId : null,
             amountUomId: payment.amountUomId,
-            transactionDate: app.appliedDate || payment.effectiveDate
+            transactionDate
         })
         for (const role of [side.first, side.second]) {
-            const {glAccountId, glAccountTypeEnumId} = account(role, side, payment, invoice)
+            const {glAccountId, glAccountTypeEnumId} = account(role, side, payment, invoice, transactionDate)
             if (!glAccountId) mismatch()
             call(ledger + "create#AcctgTransEntry", {
                 acctgTransId,

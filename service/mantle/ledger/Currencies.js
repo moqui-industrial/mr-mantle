@@ -288,7 +288,8 @@ function convertAdjustment(tx, lines, rate, base) {
     const control = call("mantle.ledger.InvoiceAutoPostServices.get#InvoiceTypeTransType", {
         invoiceTypeEnumId: invoice.invoiceTypeEnumId,
         organizationPartyId: tx.organizationPartyId,
-        isPayable: invoice.toPartyId === tx.organizationPartyId ? "Y" : "N"
+        isPayable: invoice.toPartyId === tx.organizationPartyId ? "Y" : "N",
+        asOfDate: tx.transactionDate
     }).glAccountId
     const controlRows = out.filter(row => row.line.glAccountId === control && row.original != null)
     if (!control || controlRows.length !== 1) return out
@@ -428,7 +429,8 @@ function convertApplication(p) {
         const glAccountTypeEnumId = gain ? "GatForExGain" : "GatForExLoss"
         const glAccountId = call("mantle.ledger.LedgerServices.get#DefaultGlAccountByType", {
             glAccountTypeEnumId,
-            organizationPartyId: org
+            organizationPartyId: org,
+            asOfDate: tx.transactionDate
         }).glAccountId
         if (!glAccountId)
             return {

@@ -2492,7 +2492,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="allocateToLines">
                     <set field="allocation" from="ec.resource.script(workflow).execute('creditLines',
                         {invoiceId:originalInvoiceId, organizationPartyId:scope.organizationPartyId, receivable:scope.receivable,
-                            partyId:scope.partyId, amount:amount, description:description})"/></if>
+                            partyId:scope.partyId, amount:amount, description:description, invoiceDate:invoiceDate})"/></if>
                 <set field="invoiceDate" from="invoiceDate ?? ec.user.nowTimestamp"/>
             </if>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="originalInvoice">
@@ -3750,7 +3750,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="isCustomerCredit &amp;&amp; !overrideGlAccountId">
                 <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceItemGlAccount" out-map="accountOut"
                         disable-authz="true" in-map="{organizationPartyId:scope.organizationPartyId, otherPartyId:scope.partyId,
-                            itemTypeEnumId:itemTypeEnumId, productId:productId, direction:'O'}"/>
+                            itemTypeEnumId:itemTypeEnumId, productId:productId, direction:'O',
+                            asOfDate:scope.invoice.invoiceDate}"/>
                 <set field="overrideGlAccountId" from="accountOut.glAccountId"/>
                 <if condition="!overrideGlAccountId">
                     <return error="true" message="CREDIT_ACCOUNT_MISSING: Choose an item with an outgoing sales account"/></if>
@@ -4015,7 +4016,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceItemGlAccount" out-map="accountOut"
                             out-map-add-to-existing="false" disable-authz="true"
                             in-map="{organizationPartyId:scope.organizationPartyId, otherPartyId:scope.partyId,
-                                itemTypeEnumId:item.itemTypeEnumId, productId:item.productId, direction:'O'}"/>
+                                itemTypeEnumId:item.itemTypeEnumId, productId:item.productId, direction:'O',
+                                asOfDate:scope.invoice.invoiceDate}"/>
                     <set field="accountId" from="accountOut.glAccountId"/>
                 </if>
                 <if condition="!accountId">
