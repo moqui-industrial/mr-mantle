@@ -343,6 +343,12 @@ feature("an internal sale is paid in the side named: the buyer's payment needs i
                 pay: h.rejected(pay, {...buyer, invoiceId, amount: "12", effectiveDate}),
                 apply: h.rejected(service + "apply#InvoicePayment", {...buyer, paymentId: payment, invoiceId})
             }
+            // before the gateway is asked for the money, not by the delivery after it
+            const carded = h.call(service + "create#Payment", {forInvoiceId: invoiceId, amount: "12", amountUomId: "USD", effectiveDate,
+                fromPartyId: lead.org, toPartyId: seller.org, statusId: "PmntPromised", paymentInstrumentEnumId: "PiCreditCard",
+                paymentGatewayConfigId: "TEST_APPROVE"}).paymentId
+            refusals.gateway = h.rejected(service + "capture#SinglePayment", {paymentId: carded})
+            h.call(service + "update#Payment", {paymentId: carded, statusId: "PmntCancelled"})
             // a buyer's clerk does not pass as the seller
             login(lead.users.treasury)
             refusals.posing = h.rejected(pay, {invoiceId, amount: "12", effectiveDate, direction: "receivable"})
@@ -364,6 +370,7 @@ feature("an internal sale is paid in the side named: the buyer's payment needs i
         refusals.unnamed.includes("ORGANIZATION_REQUIRED") && refusals.unnamedApply.includes("ORGANIZATION_REQUIRED")
         refusals.pay.includes("APPROVAL_REQUIRED") && refusals.apply.includes("APPROVAL_REQUIRED")
         refusals.posing.includes("ORGANIZATION_DENIED")
+        refusals.gateway.includes("ORGANIZATION_REQUIRED") && !refusals.gateway.includes("PaymentBillApproval")
         offered.join() === "false,true"
         waiting === "payable:InvoiceFinalized,receivable:InvoiceFinalized"
         received === "payable:InvoiceFinalized,receivable:InvoicePmtRecvd"

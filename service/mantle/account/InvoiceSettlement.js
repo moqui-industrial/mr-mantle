@@ -67,11 +67,21 @@ function approve(p) {
 }
 // A payment made for a bill (forInvoiceId) as its money moves. A proposed or promised one waits for no approval, one that names
 // no bill is a prepayment, and money coming to the buyer, as a supplier's refund does, pays nothing.
-function delivering({paymentId, organizationPartyId, direction}) {
+function billOf(paymentId) {
     const payment = one("mantle.account.payment.Payment", {paymentId})
     const invoice = payment?.forInvoiceId && one("mantle.account.invoice.Invoice", {invoiceId: payment.forInvoiceId})
-    if (invoice && payment.toPartyId !== invoice.toPartyId)
-        approve({invoiceId: invoice.invoiceId, organizationPartyId, direction})
+    return invoice && payment.toPartyId !== invoice.toPartyId ? invoice.invoiceId : null
+}
+function delivering({paymentId, organizationPartyId, direction}) {
+    const invoiceId = billOf(paymentId)
+    if (invoiceId) approve({invoiceId, organizationPartyId, direction})
+}
+// The same refusals before a gateway is asked for the money, approving nothing: a charge cannot be undone by a refusal.
+function requireChargeable(paymentId) {
+    const invoiceId = billOf(paymentId)
+    const book = invoiceId && unapproved({invoiceId})
+    if (book && !payable(book))
+        denied("APPROVAL_REQUIRED", "Bill " + invoiceId + " is not approved: a finance approver must approve it before it is paid")
 }
 function paid(invoiceId, unpaidTotal, paidDate = null) {
     if (unpaidTotal == null || !toDecimal(unpaidTotal).isZero()) return
@@ -91,4 +101,4 @@ function check(invoiceId) {
     if (toDecimal(totals.invoiceTotal ?? 0).compare(0) < 0) throw new Error("Invoice total cannot be negative (less than zero)")
     paid(invoiceId, totals.unpaidTotal)
 }
-;({seller, issue, issuing, status, payable, approve, delivering, paid, reopened, check})
+;({seller, issue, issuing, status, payable, approve, delivering, requireChargeable, paid, reopened, check})
