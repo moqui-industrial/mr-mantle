@@ -832,7 +832,8 @@ function planOrganization(name, demand) {
         make(key, quantity, productId = organizationPartyId + "_FIN") {
             const part = organizationPartyId + "_RM"
             if (!one("mantle.product.Product", {productId})) {
-                for (const id of [productId, part])
+                const first = !one("mantle.product.Product", {productId: part})
+                for (const id of first ? [productId, part] : [productId])
                     call("create#mantle.product.Product", {
                         productId: id,
                         productName: id,
@@ -842,7 +843,7 @@ function planOrganization(name, demand) {
                         ownerPartyId: organizationPartyId,
                         statusId: "PrdActive"
                     })
-                call("create#mantle.product.ProductPrice", {
+                if (first) call("create#mantle.product.ProductPrice", {
                     productId: part,
                     vendorPartyId: supplier,
                     pricePurposeEnumId: "PppPurchase",
@@ -851,7 +852,7 @@ function planOrganization(name, demand) {
                     price: 1,
                     priceUomId: "USD"
                 })
-                user(organizationPartyId + "_M", ["METHOD_VIEW", "METHOD_EDIT", "METHOD_APPROVE"], organizationPartyId)
+                if (first) user(organizationPartyId + "_M", ["METHOD_VIEW", "METHOD_EDIT", "METHOD_APPROVE"], organizationPartyId)
                 as(organizationPartyId.toLowerCase() + "_m", () =>
                     bom(productId, [{productId: part, quantity: 2}], {organizationPartyId})
                 )
@@ -1121,5 +1122,49 @@ feature("a make suggestion's order goes on no line another schedule's plan has t
         result.ok == true && result.facilityId == warehouseId
         // the order's output counts where the demand is, so it is not proposed again
         again.productId == null
+    }
+})
+
+feature("a product recalculated alone is netted again in the facility's plan, and the others keep their proposals", {
+    when() {
+        const at = planOrganization("ONE", {WH: 7, WH2: 10})
+        const a = at.save(["WH"], {nextRunDate: later()}).planScheduleId
+        const b = at.save(["WH2"], {nextRunDate: later()}).planScheduleId
+        const {productId} = at.make("WH", 3)
+        at.make("WH", 2, "SPL_ONE_FIN2")
+        at.after(a, b)
+        const view = () =>
+            Array.from(run(at.username, S + "get#SupplyPlan", {planScheduleId: a}).suggestions)
+                .map(row => row.productId.replace("SPL_ONE_", "") + ":" + n(row.quantity))
+                .sort()
+        const before = view()
+        // more of one product: it and its component follow, the component still with what the other make needs
+        salesOrder("SO_SPL_ONE_MORE", productId, 4, new Date(Date.now() + 10 * dayMs), at.organizationPartyId, at.facility("WH"))
+        const ids = {planScheduleId: a}
+        const planId = run(at.username, S + "get#SupplyPlan", ids).run.planningRunId
+        const old = new Date(Date.now() - 2 * dayMs)
+        call("update#mantle.request.requirement.PlanningRun", {planningRunId: planId, startedDate: old, completedDate: old})
+        for (const row of rows("mantle.request.requirement.PlanningSuggestion", {planningRunId: planId}))
+            call("update#mantle.request.requirement.PlanningSuggestion", {
+                planningSuggestionId: row.planningSuggestionId,
+                calculatedDate: old
+            })
+        call("create#moqui.security.UserGroupPermission", {
+            userGroupId: at.username.toUpperCase() + "_G",
+            userPermissionId: "PRODUCTION_PLAN",
+            fromDate: since
+        })
+        const ran = run(at.username, S + "run#SupplyPlan", {facilityIds: [at.facility("WH")], productIds: [productId]})
+        const answer = run(at.username, S + "get#SupplyPlan", ids)
+        return {before, planId, ran, after: view(), count: answer.run.suggestionCount, proposed: at.proposed(),
+            made: byProduct(answer, productId), other: byProduct(answer, "SPL_ONE_FIN2")}
+    },
+    then({before, planId, ran, after, count, proposed, made, other}) {
+        before == ["FIN2:2", "FIN:3", "RM:10", "SPL_RM_D:7"]
+        ran.error == "" && ran.planningRunId == planId && ran.suggestionCount == 2
+        after == ["FIN2:2", "FIN:7", "RM:18", "SPL_RM_D:7"] && count == 4
+        proposed.includes("WH2:10")
+        // the plan is old: what was recalculated can be converted, the rest not
+        made.canConvert == true && other.canConvert == false
     }
 })

@@ -238,6 +238,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="exceptionMessage" type="text-long"/>
         <field name="warningCodes" type="text-medium"><description>LATE_RELEASE, INSIDE_TIME_FENCE: shown, not
             refused</description></field>
+        <field name="calculatedDate" type="date-time"><description>When it was netted: later than its run where the product was
+            recalculated in the plan. Its own freshness counts from it.</description></field>
         <field name="provenanceJson" type="text-very-long"><description>The demand and supply lines netted, as of the run:
             each with its kind, document, date, quantity and whether it was netted</description></field>
         <relationship type="one" related="mantle.request.requirement.PlanningRun"/>

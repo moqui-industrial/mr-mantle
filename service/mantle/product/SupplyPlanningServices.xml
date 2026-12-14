@@ -60,8 +60,9 @@ along with this software (see the LICENSE.md file). If not, see
             when there is none (planningRunId empty).</description>
         <implements service="mantle.product.SupplyPlanningServices.define#PlanScope"/>
         <in-parameters>
-            <parameter name="productIds" type="List"><description>Plan these products (and their components) only; every
-                product with demand when empty.</description></parameter>
+            <parameter name="productIds" type="List"><description>Plan these products (and their components) only, in the
+                current plans of the facilities, whose other suggestions stay (planningRunId is the plan's); every product
+                with demand when empty.</description></parameter>
             <parameter name="horizonDays" type="Integer"><description>When empty, that of the schedule that covers the
                 facilities, else the production policy's planning horizon.</description></parameter>
             <parameter name="planDate" type="Timestamp"><description>Now when empty.</description></parameter>

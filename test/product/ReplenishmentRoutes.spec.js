@@ -133,7 +133,10 @@ const plan = productIds =>
     run(state.planner, S + "run#SupplyPlan", {organizationPartyId: org, facilityIds: [warehouse], productIds})
 const suggestionOf = (planned, productId) =>
     planned.planningRunId
-        ? rows("mantle.request.requirement.PlanningSuggestion", {planningRunId: planned.planningRunId, productId})[0] || null
+        ? rows("mantle.request.requirement.PlanningSuggestion", {planningRunId: planned.planningRunId, productId}).find(
+              // a product recalculated is netted again in the same plan, which keeps its ended and converted suggestions
+              row => ["PssProposed", "PssPartial", "PssException"].includes(row.stateEnumId)
+          ) || null
         : null
 const convert = (username, ids, extra = {}) =>
     run(username, S + "convert#PlanningSuggestions", Object.assign({operationKey: key(), planningSuggestionIds: ids}, extra))

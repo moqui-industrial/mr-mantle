@@ -764,16 +764,26 @@ function runPlan(p) {
     const schedule = str(p.planScheduleId)
         ? schedules.find(each => each.row.planScheduleId === str(p.planScheduleId))
         : scheduleFor(schedules, facilityIds)
-    const ownRun = !!schedule && schedule.facilityIds.join(",") === scope.setKey
+    const productScope = listOf(p.productIds).concat(listOf(p.productId))
     // the schedule of the rest when there is none
     if (!facilityIds.length) return {planningRunId: null, suggestionCount: 0, exceptionCount: 0, findings: []}
-    const nodes = ownRun
+    const ownRun = !!schedule && schedule.facilityIds.join(",") === scope.setKey
+    const all = ownRun
         ? schedule.nodes
         : nodesOf(facilityIds, (id, nodeId) => namesOf(schedules, id, scheduleFor(schedules, [nodeId])))
+    if (p.horizonDays != null) checkHorizon(Number(p.horizonDays))
+    // some products only: netted again in the plans their facilities are in, so the other products keep their proposals
+    const options = {
+        horizonDays: p.horizonDays ?? schedule?.row.horizonDays,
+        netHeldQuantity: schedule ? schedule.row.netHeldQuantity || "N" : null
+    }
+    const done = productScope.length ? recalculate(organizationPartyId, all, productScope, planDate, options) : null
+    const nodes = done ? done.unplanned : all
+    if (!nodes.length) return done.result
+    const setKey = nodes.length === all.length ? scope.setKey : nodes.map(node => node.facilityId).join(",")
     const policy = policyFor(organizationPartyId, facilityIds, planDate)
     const horizonDays = Number(p.horizonDays ?? schedule?.row.horizonDays ?? policy.planningHorizonDays ?? 90)
-    if (!Number.isFinite(horizonDays) || horizonDays < 1 || horizonDays > 730)
-        denied("PLAN_INVALID", "The horizon is from 1 to 730 days")
+    checkHorizon(horizonDays)
     const ctx = contextOf({
         organizationPartyId,
         planDate,
@@ -782,11 +792,10 @@ function runPlan(p) {
         policy,
         netHeld: schedule?.row.netHeldQuantity === "Y"
     })
-    const productScope = listOf(p.productIds).concat(listOf(p.productId))
-    const revision = find(RUN, {organizationPartyId, facilitySetKey: scope.setKey}).count() + 1
+    const revision = find(RUN, {organizationPartyId, facilitySetKey: setKey}).count() + 1
     const planningRunId = call("create#" + RUN, {
         organizationPartyId,
-        facilitySetKey: scope.setKey,
+        facilitySetKey: setKey,
         productScope: productScope.length ? productScope.join(",") : null,
         planDate,
         horizonDate: new Date(ctx.horizonMs),
@@ -808,13 +817,7 @@ function runPlan(p) {
             call("create#" + RUN_FACILITY, {planningRunId, facilityId, nodeFacilityId: node.facilityId})
     const {suggestionCount, exceptionCount} = netNodes(ctx, planningRunId, nodes, productScope, reusable)
     for (const {run, nodes: rest} of left) netAgain(run, rest, planDate, schedules, reusable)
-    // the requirements no new suggestion took: no longer required
-    for (const requirement of reusable.values())
-        call("update#" + REQUIREMENT, {
-            requirementId: requirement.requirementId,
-            statusId: "RqmtStRejected",
-            reason: "No longer required by supply plan " + planningRunId
-        })
+    rejectLeft(reusable, planningRunId)
     call("update#" + RUN, {
         planningRunId,
         completedDate: ec.user.nowTimestamp,
@@ -832,10 +835,117 @@ function runPlan(p) {
         })
     return {planningRunId, suggestionCount, exceptionCount, findings: ctx.findings}
 }
+function checkHorizon(days) {
+    if (!Number.isFinite(days) || days < 1 || days > 730) denied("PLAN_INVALID", "The horizon is from 1 to 730 days")
+}
+// The requirements of ended suggestions that no new one took: no longer required.
+function rejectLeft(reusable, planningRunId) {
+    for (const requirement of reusable.values())
+        call("update#" + REQUIREMENT, {
+            requirementId: requirement.requirementId,
+            statusId: "RqmtStRejected",
+            reason: "No longer required by supply plan " + planningRunId
+        })
+}
+// Nets some products, with their components, again in the current plans of the nodes' facilities, each at the whole of the
+// node it is netted at there; a facility no plan has yet joins the one its node is in. Answers the nodes that no plan has
+// (unplanned) and the result of the first plan: what was netted, not the plan's other suggestions.
+function recalculate(organizationPartyId, nodes, productScope, planDate, options) {
+    const plans = new Map()
+    const unplanned = []
+    for (const node of nodes) {
+        const found = node.facilityIds.map(facilityId => ({facilityId, at: runPlanning(organizationPartyId, facilityId)}))
+        const first = found.find(each => each.at)?.at
+        if (!first) {
+            unplanned.push(node)
+            continue
+        }
+        for (const {facilityId, at} of found) {
+            const {run, nodeFacilityId} = at || first
+            if (!at)
+                call((one(RUN_FACILITY, {planningRunId: run.planningRunId, facilityId}) ? "update#" : "create#") + RUN_FACILITY, {
+                    planningRunId: run.planningRunId,
+                    facilityId,
+                    nodeFacilityId,
+                    supersededByRunId: null
+                })
+            if (!plans.has(run.planningRunId)) plans.set(run.planningRunId, {run, nodeIds: new Set()})
+            plans.get(run.planningRunId).nodeIds.add(nodeFacilityId)
+        }
+    }
+    let result = null
+    for (const {run, nodeIds} of plans.values()) {
+        const {planningRunId} = run
+        const live = liveFacilities(planningRunId)
+        const planNodes = Array.from(nodeIds).map(facilityId => ({
+            facilityId,
+            facilityName: facilityName(one(FACILITY, {facilityId})),
+            facilityIds: live.filter(row => row.nodeFacilityId === facilityId).map(row => row.facilityId)
+        }))
+        const ctx = contextFor(run, planNodes, planDate, options)
+        levelsOf(ctx, productScope)
+        const nodeOf = new Map(live.map(row => [row.facilityId, row.nodeFacilityId]))
+        const inNodes = row => nodeIds.has(nodeOf.get(row.facilityId))
+        const reusable = new Map()
+        endSuggestions(
+            planningRunId,
+            row => inNodes(row) && ctx.levels.has(row.productId) && row.methodEnumId !== "PsmOutside",
+            reusable
+        )
+        // the components the plan's other makes still need
+        for (const make of openSuggestions(planningRunId)) {
+            if (!inNodes(make) || make.methodEnumId !== "PsmMake" || make.exceptionCode) continue
+            const left = dec(make.quantity).subtract(coveredOf(make.requirementId))
+            for (const requirement of structureOf(ctx, make.productId).requirements)
+                if (ctx.levels.has(requirement.productId) && left.compare(0) > 0)
+                    addTo(ctx.dependent, make.facilityId + "|" + requirement.productId, {
+                        kind: "planned",
+                        label: "Planned make of " + make.productId,
+                        parent: make,
+                        date: make.releaseDate,
+                        quantity: requirement.perUnit.multiply(left),
+                        netted: true
+                    })
+        }
+        const counts = netNodes(ctx, planningRunId, planNodes, productScope, reusable)
+        rejectLeft(reusable, planningRunId)
+        const scoped = listOf(run.productScope)
+        refreshRun(run, ctx, {
+            productScope: scoped.length ? Array.from(new Set(scoped.concat(productScope))).join(",") : null
+        })
+        if (!result) result = {planningRunId, ...counts, findings: ctx.findings}
+    }
+    return {unplanned, result}
+}
+const addTo = (map, key, value) => map.set(key, (map.get(key) || []).concat(value))
+// What an earlier plan's nodes are netted with again: the horizon, from now, and held stock option given, else its own.
+function contextFor(run, nodes, planDate, {horizonDays, netHeldQuantity} = {}) {
+    const {organizationPartyId} = run
+    return contextOf({
+        organizationPartyId,
+        planDate,
+        horizonMs: daysFrom(ms(planDate), Number(horizonDays ?? run.horizonDays), zones.organizationZone(organizationPartyId)),
+        timeFenceDays: Number(run.timeFenceDays || 0),
+        policy: policyFor(organizationPartyId, nodes.map(node => node.facilityId), planDate),
+        netHeld: (netHeldQuantity ?? run.netHeldQuantity) === "Y"
+    })
+}
+// A plan's counts and findings after a part of it was netted again.
+function refreshRun({planningRunId, findingsJson}, ctx, fields = {}) {
+    const suggestions = rows(SUGGESTION, {planningRunId}).filter(row => row.stateEnumId !== "PssSuperseded")
+    const findings = Array.from(new Set(lib.json(findingsJson, []).concat(ctx.findings).map(each => JSON.stringify(each))))
+    call("update#" + RUN, {
+        planningRunId,
+        suggestionCount: suggestions.length,
+        exceptionCount: suggestions.filter(row => row.exceptionCode).length,
+        findingsJson: findings.length ? "[" + findings.join(",") + "]" : null,
+        ...fields
+    })
+}
 const policyFor = (organizationPartyId, facilityIds, planDate) =>
     productionPolicy().effective(organizationPartyId, facilityIds.length === 1 ? facilityIds[0] : null, planDate).policy
 const contextOf = options =>
-    Object.assign({structures: new Map(), levels: new Map(), cycles: new Set(), findings: []}, options)
+    Object.assign({structures: new Map(), levels: new Map(), cycles: new Set(), dependent: new Map(), findings: []}, options)
 // Takes the facilities of a run's nodes over from the plans they were in. A node of an earlier plan that loses one has its
 // open suggestions ended, as they were for all of it; what it keeps is answered ({run, nodes}) to be netted again in that
 // plan, so no demand is left without its proposal. A plan that keeps no facility is superseded.
@@ -889,10 +999,10 @@ function regroup(facilityIds) {
     return Array.from(nodes.values())
 }
 // The open suggestions of a plan's nodes ended; the requirements only they stand on are kept in reusable for the new ones.
+const openSuggestions = planningRunId =>
+    Array.from(find(SUGGESTION, {planningRunId}).condition("stateEnumId", "in", openSuggestionStates).list())
 function endSuggestions(planningRunId, matches, reusable) {
-    for (const suggestion of Array.from(
-        find(SUGGESTION, {planningRunId}).condition("stateEnumId", "in", openSuggestionStates).list()
-    ).filter(matches)) {
+    for (const suggestion of openSuggestions(planningRunId).filter(matches)) {
         call("update#" + SUGGESTION, {planningSuggestionId: suggestion.planningSuggestionId, stateEnumId: "PssSuperseded"})
         const requirement = suggestion.requirementId ? one(REQUIREMENT, {requirementId: suggestion.requirementId}) : null
         // an outside-processing requirement is the planner's request, not the plan's: planned again, never rejected
@@ -905,29 +1015,24 @@ function endSuggestions(planningRunId, matches, reusable) {
 }
 // What an earlier plan keeps of a node that lost a facility, netted again in that plan with its own horizon and options.
 function netAgain(run, nodes, planDate, schedules, reusable) {
-    const {planningRunId, organizationPartyId} = run
+    const {planningRunId} = run
     for (const node of nodes)
         for (const facilityId of node.facilityIds)
             call("update#" + RUN_FACILITY, {planningRunId, facilityId, nodeFacilityId: node.facilityId})
-    const ctx = contextOf({
-        organizationPartyId,
-        planDate,
-        horizonMs: ms(run.horizonDate),
-        timeFenceDays: Number(run.timeFenceDays || 0),
-        policy: policyFor(organizationPartyId, nodes.map(node => node.facilityId), planDate),
-        netHeld: run.netHeldQuantity === "Y"
-    })
+    const ctx = contextFor(run, nodes, planDate)
     netNodes(ctx, planningRunId, nodes, listOf(run.productScope), reusable)
-    const suggestions = rows(SUGGESTION, {planningRunId}).filter(row => row.stateEnumId !== "PssSuperseded")
-    const findings = lib.json(run.findingsJson, []).concat(ctx.findings)
-    call("update#" + RUN, {
-        planningRunId,
-        suggestionCount: suggestions.length,
-        exceptionCount: suggestions.filter(row => row.exceptionCode).length,
-        findingsJson: findings.length ? JSON.stringify(findings) : null
-    })
+    refreshRun(run, ctx)
     // a runner without a method read leaves what is made as an exception: its own schedule plans it again now
     if (ctx.methodRead === false) runNow(schedules, nodes.map(node => node.facilityId))
+}
+// The levels of the products given and their components, as far as the limit.
+function levelsOf(ctx, productIds) {
+    try {
+        assignLevels(ctx, productIds.filter(productId => !!one(PRODUCT, {productId})).sort())
+    } catch (error) {
+        if (String(error.message) !== "PRODUCT_LIMIT") throw error
+        ctx.findings.push({code: "PRODUCT_LIMIT", message: "The plan reads at most " + productLimit + " products; narrow it"})
+    }
 }
 // Nets the nodes of a plan and writes their suggestions, with the open outside-processing requests under them.
 function netNodes(ctx, planningRunId, nodes, productScope, reusable) {
@@ -953,14 +1058,7 @@ function netNodes(ctx, planningRunId, nodes, productScope, reusable) {
                   )
               )
     )
-        .filter(productId => !!one(PRODUCT, {productId}))
-        .sort()
-    try {
-        assignLevels(ctx, productIds)
-    } catch (error) {
-        if (String(error.message) !== "PRODUCT_LIMIT") throw error
-        ctx.findings.push({code: "PRODUCT_LIMIT", message: "The plan reads at most " + productLimit + " products; narrow it"})
-    }
+    if (!ctx.levels.size) levelsOf(ctx, productIds)
     // net each product once, after all its parents, at each facility of the set
     const suggestions = plan(ctx, nodes)
     let exceptionCount = 0
@@ -1000,7 +1098,7 @@ function netNodes(ctx, planningRunId, nodes, productScope, reusable) {
 // transfer from another facility of the set with a surplus, then made or bought.
 function plan(ctx, nodes) {
     const out = []
-    const dependent = new Map()
+    const {dependent} = ctx
     const maxLevel = Math.max(-1, ...ctx.levels.values())
     for (let level = 0; level <= maxLevel; level++) {
         const products = Array.from(ctx.levels.entries())
@@ -1251,6 +1349,7 @@ function writeSuggestion(ctx, planningRunId, suggestion, reusable) {
         exceptionCode: suggestion.exceptionCode || null,
         exceptionMessage: suggestion.exceptionMessage || null,
         warningCodes: suggestion.warnings.length ? suggestion.warnings.join(",") : null,
+        calculatedDate: ec.user.nowTimestamp,
         provenanceJson: JSON.stringify(provenance)
     }).planningSuggestionId
     suggestion.requirementId = requirementId
@@ -1264,11 +1363,12 @@ function coveredOf(requirementId) {
         .filter(row => !row.thruDate || ms(row.thruDate) > ms(ec.user.nowTimestamp))
         .reduce((total, row) => total.add(dec(row.quantity)), zero())
 }
-// Whether a run is stale: superseded by a later run of its set, or older than its freshness limit.
-function staleOf(run) {
+// Whether a run, or a suggestion of it given, is stale: superseded, or calculated longer ago than the freshness limit.
+function staleOf(run, suggestion = null) {
     if (run.isCurrent !== "Y") return {stale: true, reason: "A later plan replaced this one"}
     const limit = Number(run.freshnessLimitHours ?? 24)
-    if (ms(ec.user.nowTimestamp) - ms(run.completedDate || run.startedDate) > limit * 3600000)
+    const calculated = Math.max(ms(run.completedDate || run.startedDate), ms(suggestion?.calculatedDate) ?? 0)
+    if (ms(ec.user.nowTimestamp) - calculated > limit * 3600000)
         return {stale: true, reason: "The plan is older than " + limit + (limit === 1 ? " hour" : " hours")}
     return {stale: false, reason: null}
 }
@@ -1566,7 +1666,7 @@ function getPlan(p) {
     const suggestionRows = Array.from(
         query.orderBy("planningLevel").orderBy("releaseDate").orderBy("productId").limit(1000).list()
     )
-    answer.suggestions = suggestionRows.map(row => suggestionRow(row, run, stale.stale, names))
+    answer.suggestions = suggestionRows.map(row => suggestionRow(row, run, staleOf(run, row).stale, names))
     for (const row of suggestionRows)
         for (const line of lib.json(row.provenanceJson, []).filter(each => each.kind === "held"))
             answer.pendingRelease.push({
@@ -1584,7 +1684,7 @@ function getPlan(p) {
         : suggestionRows.find(row => row.planningSuggestionId === p.planningSuggestionId) ||
           oneWith(SUGGESTION, {planningSuggestionId: p.planningSuggestionId}, {planningRunId: run.planningRunId})
     if (selected) {
-        answer.selected = suggestionRow(selected, run, stale.stale, names)
+        answer.selected = suggestionRow(selected, run, staleOf(run, selected).stale, names)
         answer.demandSupply = lib.json(selected.provenanceJson, []).map(line => ({
             kindText: kindLabels[line.kind] || line.kind,
             label: line.label,
@@ -1896,7 +1996,7 @@ function convertOne(p) {
             return routes().convert(buyRoute, p, {suggestion, run, requirement, remaining, buyChecks, coveredOf})
         return convertBuy(p, suggestion, run, requirement, remaining)
     }
-    const stale = staleOf(run)
+    const stale = staleOf(run, suggestion)
     if (stale.stale) denied("PLAN_STALE", stale.reason + "; recalculate the plan")
     if (suggestion.exceptionCode) denied("SUGGESTION_EXCEPTION", suggestion.exceptionMessage || "The suggestion has an exception")
     if (!["PssProposed", "PssPartial"].includes(suggestion.stateEnumId))
@@ -1912,7 +2012,10 @@ function convertOne(p) {
         quantityUomId: suggestion.quantityUomId || null,
         facilityId,
         productBomId: suggestion.productBomId || null,
-        methodDate: p.methodDate || run.planDate,
+        // as of when it was netted: later than the plan where the product was recalculated
+        methodDate:
+            p.methodDate ||
+            (ms(suggestion.calculatedDate) > ms(run.completedDate) ? suggestion.calculatedDate : run.planDate),
         estimatedStartDate: suggestion.releaseDate,
         estimatedCompletionDate: suggestion.requiredByDate,
         planningSuggestionId: suggestion.planningSuggestionId,
@@ -2257,7 +2360,7 @@ function convertBuy(p, suggestion, run, requirement, remaining) {
 // A buy suggestion's checks before any route converts it: its plan current and fresh, the suggestion open with its supplier,
 // the product usable for purchase.
 function buyChecks(suggestion, run, remaining) {
-    const stale = staleOf(run)
+    const stale = staleOf(run, suggestion)
     if (stale.stale) denied("PLAN_STALE", stale.reason + "; recalculate the plan")
     if (suggestion.exceptionCode || !suggestion.supplierPartyId)
         denied("SUGGESTION_EXCEPTION", suggestion.exceptionMessage || "The buy suggestion has no supplier")
