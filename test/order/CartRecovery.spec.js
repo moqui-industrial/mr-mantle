@@ -422,9 +422,7 @@ feature("the link restores the cart for its own account once, repriced with the 
         system(() => {
             const row = one("mantle.product.store.ProductStoreProduct", {productStoreId: ids.store, productId: ids.pen})
             call("update#mantle.product.store.ProductStoreProduct", {
-                productStoreId: ids.store,
-                productId: ids.pen,
-                fromDate: row.fromDate,
+                productStoreProductId: row.productStoreProductId,
                 thruDate: ec.user.nowTimestamp
             })
         })

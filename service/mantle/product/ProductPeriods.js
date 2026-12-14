@@ -51,4 +51,26 @@ function nextFeatureStart(productId, productFeatureId, at) {
         .find(row => ms(row.fromDate) < end(row))
     return next?.fromDate ?? null
 }
-;({guard, selected, selectPeriod, validate, lock, nextFeatureStart})
+// Callers first check edit access to the source and read access to the target. Kit writers also
+// take their graph lock before this lock. The same selection rules apply to legacy structural links.
+function association(p) {
+    const {productId, toProductId, productAssocTypeEnumId, productAssocId, operation} = p
+    const key = {productId, toProductId, productAssocTypeEnumId}
+    if (!productId || !toProductId || !productAssocTypeEnumId || (operation === "update" && !productAssocId)) missing()
+    const match = selected("mantle.product.ProductAssoc", key, "productAssocId", productAssocId, p.fromDate)
+    const old = match && (productAssocId || ms(match.fromDate) < end(match)) ? match : null
+    const now = ec.user.nowTimestamp
+    if (operation === "expire") {
+        if (!old || end(old) <= Math.max(ms(old.fromDate), ms(now))) missing()
+        const thruDate = ms(old.fromDate) > ms(now) ? old.fromDate : now
+        return {old, data: {productAssocId: old.productAssocId, thruDate}}
+    }
+    if (operation && operation !== "update") denied("VALUE_INVALID", "Unknown association operation")
+    const data = {...key, fromDate: p.fromDate ?? old?.fromDate ?? now}
+    if (old) data.productAssocId = old.productAssocId
+    for (const field of ["quantity", "sequenceNum", "reason", "thruDate"]) if (Object.hasOwn(p, field)) data[field] = p[field]
+    if (old && !Object.hasOwn(data, "thruDate")) data.thruDate = old.thruDate
+    if (!(ms(data.fromDate) < end(data))) denied("VALUE_INVALID", "Association end must follow its start")
+    return {old, data}
+}
+;({guard, selected, selectPeriod, validate, lock, nextFeatureStart, association})

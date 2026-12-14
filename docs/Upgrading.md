@@ -4,6 +4,27 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Store category roles
+
+Assign a `productStoreCategoryId` to each store, category, role and original start. Keep sequence
+numbers and both dates. With a Java source use `import-snapshot --set java-merchandising` after
+the stores, products and categories are present. In roles limited to one category, such as the
+browse root, resolve concurrent assignments across all categories before cutover. Switching roots
+at a boundary ends the old role when its replacement starts. Correct or cancel by ID.
+
+## Store publications
+
+Give every store, product and original start a `productStoreProductId`, retaining all prior
+periods, template overrides, exclusions and signature requirements. Java had one undated row
+per store and product. After loading the stores and products, use
+`import-snapshot --set java-merchandising` with empty link tables. The Java row's
+`lastUpdatedStamp` sets its start. A missing stamp needs review. The publication kind stays
+empty, which continues to mean published.
+
+Pass the ID and revision from the assortment or preview to change or withdraw a publication.
+For a batch send `productStoreProductIds` keyed by product. A successor gets a fresh ID. Removing
+a scheduled publication before it starts is still allowed. Withdrawing a live one preserves its history.
+
 ## Store assignments
 
 Use `import-snapshot --set java-store-links` with empty link tables after loading their parent
@@ -44,6 +65,22 @@ Use the period ID for corrections, moves, ordering and expiry. A move keeps the 
 fresh ID for the new placement. A future placement may still be withdrawn. Reopen saved category trees in
 BOSS and Marble to use paths made of category and period IDs. The former child, parent and exact start still
 identify a period when unambiguous.
+
+## Product associations
+
+Keep each original source product, target product, association type and start as one `productAssocId`.
+Use `import-snapshot --set java-merchandising` after loading products and any referenced routings.
+Resolve overlapping periods before cutover. A package can have only one base at any given instant.
+An incoming package stays with its original base when cloning a product. Marble's generic association
+editor now shows packages and variants as read-only. Use Product packaging and the variant builder
+for those changes.
+
+Use the ID and both endpoints to edit an association or a kit component. An old service request can
+identify one period by its complete former key. Packaging changes still schedule a successor with
+the reviewed revision. The packaging result and scan path identify the association periods used.
+Legacy BOM imports now keep the source association ID in `ProductBomItem.legacyAssocKey`. Convert
+existing tuple values to their matching IDs before correcting the source dates so a retry recognizes
+each imported line. A kit remains a set of dated components.
 
 ## Product category memberships
 

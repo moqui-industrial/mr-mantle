@@ -319,8 +319,8 @@ function fallback(c, type) {
             step(c, {
                 kind: "virtual-fallback",
                 eligible: true,
-                sourceEntity: P + "Product",
-                sourceId: association.productId,
+                sourceEntity: P + "ProductAssoc",
+                sourceId: association.productAssocId,
                 reason: "No price for the actual variant",
                 afterAmount: found.price
             })

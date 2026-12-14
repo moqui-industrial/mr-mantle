@@ -119,11 +119,11 @@
                 contentLocation="component://mr-marble/screen/ssstatic/images/Vendor.png"/>
     </mantle.product.Product>
     <!-- DEMO_1_1 BOM -->
-    <mantle.product.ProductAssoc productId="DEMO_1_1" toProductId="DEMO_SA_1" productAssocTypeEnumId="PatMfgBom"
+    <mantle.product.ProductAssoc productAssocId="DEMO_ASSOC_1" productId="DEMO_1_1" toProductId="DEMO_SA_1" productAssocTypeEnumId="PatMfgBom"
             fromDate="1265184000000" thruDate="" sequenceNum="" quantity="1"/>
-    <mantle.product.ProductAssoc productId="DEMO_1_1" toProductId="DEMO_SA_2" productAssocTypeEnumId="PatMfgBom"
+    <mantle.product.ProductAssoc productAssocId="DEMO_ASSOC_2" productId="DEMO_1_1" toProductId="DEMO_SA_2" productAssocTypeEnumId="PatMfgBom"
             fromDate="1265184000000" thruDate="" sequenceNum="" quantity="2"/>
-    <mantle.product.ProductAssoc productId="DEMO_1_1" toProductId="DEMO_RM_1" productAssocTypeEnumId="PatMfgBom"
+    <mantle.product.ProductAssoc productAssocId="DEMO_ASSOC_3" productId="DEMO_1_1" toProductId="DEMO_RM_1" productAssocTypeEnumId="PatMfgBom"
             fromDate="1265184000000" thruDate="" sequenceNum="" quantity="4"/>
 
     <!-- Product DEMO_1_2 -->
@@ -188,11 +188,11 @@
     <mantle.product.asset.AssetDetail assetDetailId="DEMO_3_1A" assetId="DEMO_3_1A" effectiveDate="1265184000000"
             quantityOnHandDiff="5" availableToPromiseDiff="5" productId="DEMO_3_1"/>
     <!-- DEMO_3_1 BOM -->
-    <mantle.product.ProductAssoc productId="DEMO_3_1" toProductId="DEMO_SA_1" productAssocTypeEnumId="PatMfgBom"
+    <mantle.product.ProductAssoc productAssocId="DEMO_ASSOC_4" productId="DEMO_3_1" toProductId="DEMO_SA_1" productAssocTypeEnumId="PatMfgBom"
             fromDate="1265184000000" thruDate="" sequenceNum="" quantity="1"/>
-    <mantle.product.ProductAssoc productId="DEMO_3_1" toProductId="DEMO_SA_2" productAssocTypeEnumId="PatMfgBom"
+    <mantle.product.ProductAssoc productAssocId="DEMO_ASSOC_5" productId="DEMO_3_1" toProductId="DEMO_SA_2" productAssocTypeEnumId="PatMfgBom"
             fromDate="1265184000000" thruDate="" sequenceNum="" quantity="1"/>
-    <mantle.product.ProductAssoc productId="DEMO_3_1" toProductId="DEMO_RM_1" productAssocTypeEnumId="PatMfgBom"
+    <mantle.product.ProductAssoc productAssocId="DEMO_ASSOC_6" productId="DEMO_3_1" toProductId="DEMO_RM_1" productAssocTypeEnumId="PatMfgBom"
             fromDate="1265184000000" thruDate="" sequenceNum="" quantity="2"/>
 
     <!-- Demo Pick Assembly Product (with Manufacturing Bill of Materials) -->
@@ -205,8 +205,8 @@
         <categories productCategoryMemberId="DEMO_PCM_017" productCategoryId="PopcAllProducts" fromDate="1265184000000"/>
         <categories productCategoryMemberId="DEMO_PCM_018" productCategoryId="DEMO_ONE" fromDate="1265184000000" sequenceNum="1"/>
 
-        <assocs toProductId="DEMO_1_1" productAssocTypeEnumId="PatMfgBom" fromDate="1265184000000" sequenceNum="1" quantity="1"/>
-        <assocs toProductId="DEMO_2_1" productAssocTypeEnumId="PatMfgBom" fromDate="1265184000000" sequenceNum="2" quantity="2"/>
+        <assocs productAssocId="DEMO_ASSOC_7" toProductId="DEMO_1_1" productAssocTypeEnumId="PatMfgBom" fromDate="1265184000000" sequenceNum="1" quantity="1"/>
+        <assocs productAssocId="DEMO_ASSOC_8" toProductId="DEMO_2_1" productAssocTypeEnumId="PatMfgBom" fromDate="1265184000000" sequenceNum="2" quantity="2"/>
     </mantle.product.Product>
 
     <!-- A digital subscription product, was used for tenant provisioning but multi-tenant support deprecated, leaving as model for executing instance provisioning -->

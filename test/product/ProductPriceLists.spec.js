@@ -482,7 +482,7 @@ feature("nested list currency is converted once and selected virtual extras appl
         call("update#" + P + "Product", {productId: "P5B_VIRTUAL", productTypeEnumId: "PtVirtual"})
         product("P5B_VARIANT")
         price("P5B_VIRTUAL", {price: 10})
-        create(P + "ProductAssoc", {
+        const association = create(P + "ProductAssoc", {
             productId: "P5B_VIRTUAL",
             toProductId: "P5B_VARIANT",
             productAssocTypeEnumId: "PatVariant",
@@ -522,13 +522,15 @@ feature("nested list currency is converted once and selected virtual extras appl
             variant: resolve("P5B_VARIANT", {priceListId: id}),
             later: resolve("P5B_VARIANT", {priceListId: id, validDate: future}),
             first,
-            next
+            next,
+            association
         }
     },
-    then({nested, variant, later, first, next}) {
+    then({nested, variant, later, first, next, association}) {
         nested.price == 10
         nested.priceTrace.some(r => r.kind === "currency-conversion" && r.sourceId === "P5B_EUR_RATE" && r.validDate != null)
         variant.price == 13
+        variant.priceTrace.some(r => r.kind === "virtual-fallback" && r.sourceId === association.productAssocId)
         variant.priceTrace.filter(r => r.kind === "feature-extra" && r.sourceId === first.productFeatureApplId).length == 2
         later.price == 15
         later.priceTrace.some(r => r.kind === "feature-extra" && r.sourceId === next.productFeatureApplId)

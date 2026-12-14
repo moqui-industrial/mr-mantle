@@ -41,4 +41,18 @@ along with this software (see the LICENSE.md file). If not, see
                 'ProductStoreGroupParty', {productStoreGroupId, partyId, roleTypeId}, {productStoreGroupPartyId, fromDate, thruDate}, originalValue)</script>
         </actions>
     </eeca>
+    <eeca id="ProductStoreCategoryPeriod" entity="mantle.product.store.ProductStoreCategory" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/StorePeriods.js').guard(
+                'ProductStoreCategory', {productStoreId, productCategoryId, storeCategoryTypeEnumId}, {productStoreCategoryId, fromDate, thruDate}, originalValue)</script>
+        </actions>
+    </eeca>
+    <eeca id="ProductStoreProductPeriod" entity="mantle.product.store.ProductStoreProduct" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/StorePeriods.js').guard(
+                'ProductStoreProduct', {productStoreId, productId}, {productStoreProductId, fromDate, thruDate}, originalValue)</script>
+        </actions>
+    </eeca>
 </eecas>

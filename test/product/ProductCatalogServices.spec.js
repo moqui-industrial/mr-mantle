@@ -164,13 +164,18 @@ feature("create a store, shipping options, URL slugs and clone the store", {
         call("create#" + store + "ProductStoreParty", {
             productStoreId: storeId, partyId: "ORG_ZIZI_RETAIL", roleTypeId: "CustomerBillTo", fromDate: cancelled, thruDate: cancelled
         })
+        const publication = call("create#" + store + "ProductStoreProduct", {
+            productStoreId: storeId, productId: "DEMO_1_1", fromDate: 0, badgeText: "Cloned badge"
+        })
         storeCloneId = call("mantle.product.StoreServices.clone#ProductStore", { baseProductStoreId: storeId, storeName: "Shirt Store 2" }).productStoreId
         const clone = ec.entity.find("mantle.product.store.ProductStore").condition("productStoreId", storeCloneId).one()
         const copied = entity => Array.from(ec.entity.find(store + entity).condition("productStoreId", storeCloneId).list())
-        return { options, slug, productSlug, categorySlug, clone, facility, party,
+        return { options, slug, productSlug, categorySlug, clone, publication, products: copied("ProductStoreProduct"), facility, party,
             facilities: copied("ProductStoreFacility"), parties: copied("ProductStoreParty") }
     },
-    then({ options, slug, productSlug, categorySlug, clone, facility, party, facilities, parties }) {
+    then({ options, slug, productSlug, categorySlug, clone, publication, products, facility, party, facilities, parties }) {
+        products.length == 1 && products[0].productStoreProductId != publication.productStoreProductId
+        products[0].badgeText == "Cloned badge" && products[0].productId == "DEMO_1_1"
         facilities.length == 1 && facilities[0].productStoreFacilityId != facility.productStoreFacilityId
         parties.length == 1 && parties[0].productStorePartyId != party.productStorePartyId
         options.shippingOptions != null

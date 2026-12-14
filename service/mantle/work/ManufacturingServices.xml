@@ -506,7 +506,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <entity-find entity-name="mantle.product.ProductAssoc" list="bomAssocList">
-                <date-filter/>
+                <date-filter valid-date="unissueDate"/>
                 <econdition field-name="productId" from="assemblyProductId"/>
                 <econdition field-name="productAssocTypeEnumId" value="PatMfgBom"/>
             </entity-find>
@@ -823,10 +823,12 @@ along with this software (see the LICENSE.md file). If not, see
             production run may involve sorting inventory into its various variants.</description>
         <in-parameters>
             <parameter name="productId" required="true"/>
+            <parameter name="asOfDate" type="Timestamp" default="ec.user.nowTimestamp"/>
             <parameter name="produceQuantity" default="1.0" type="BigDecimal"/>
         </in-parameters>
         <out-parameters>
             <parameter name="bomDetailList" type="List"><parameter name="bomDetailMap" type="Map">
+                <parameter name="productAssocId"/>
                 <parameter name="bomQuantity" type="BigDecimal"/>
                 <parameter name="productIdSet" type="Set"><parameter name="productId"/></parameter>
             </parameter></parameter>
@@ -834,6 +836,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- BOM assoc is from Product to Produce and to its various Products to Consume -->
             <entity-find entity-name="mantle.product.ProductAssoc" list="bomAssocList" cache="true">
+                <date-filter valid-date="asOfDate"/>
                 <econdition field-name="productId"/>
                 <econdition field-name="productAssocTypeEnumId" value="PatMfgBom"/>
                 <order-by field-name="sequenceNum,toProductId"/>
@@ -845,6 +848,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- see if the associated product is a variant of anything, if so include that too -->
                 <!-- Variant assoc is from virtual to variant, so search by to product -->
                 <entity-find entity-name="mantle.product.ProductAssoc" list="variantAssocList" cache="true">
+                    <date-filter valid-date="asOfDate"/>
                     <econdition field-name="toProductId" from="bomAssoc.toProductId"/>
                     <econdition field-name="productAssocTypeEnumId" value="PatVariant"/>
                     <order-by field-name="sequenceNum,productId"/>
@@ -852,12 +856,13 @@ along with this software (see the LICENSE.md file). If not, see
                 <iterate list="variantAssocList" entry="variantAssoc">
                     <script>if (!productIdSet.includes(variantAssoc.productId)) productIdSet.push(variantAssoc.productId)</script></iterate>
 
-                <script>bomDetailList.push({bomQuantity:toDecimal(bomAssoc.quantity ?? 1).multiply(produceQuantity), productIdSet:productIdSet})</script>
+                <script>bomDetailList.push({productAssocId:bomAssoc.productAssocId, bomQuantity:toDecimal(bomAssoc.quantity ?? 1).multiply(produceQuantity), productIdSet:productIdSet})</script>
             </iterate>
 
             <!-- no BOM? also allow variant assoc for sorting setups -->
             <if condition="!bomDetailList.length">
                 <entity-find entity-name="mantle.product.ProductAssoc" list="varAssocList" cache="true">
+                    <date-filter valid-date="asOfDate"/>
                     <econdition field-name="toProductId" from="productId"/>
                     <econdition field-name="productAssocTypeEnumId" value="PatVariant"/>
                     <order-by field-name="sequenceNum,productId"/>
@@ -866,7 +871,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- should generally be just one, but iterate just in case -->
                 <iterate list="varAssocList" entry="varAssoc">
                     <set field="productIdSet" from="[varAssoc.productId]"/>
-                    <script>bomDetailList.push({bomQuantity:toDecimal(1).multiply(produceQuantity), productIdSet:productIdSet})</script>
+                    <script>bomDetailList.push({productAssocId:varAssoc.productAssocId, bomQuantity:toDecimal(1).multiply(produceQuantity), productIdSet:productIdSet})</script>
                 </iterate>
             </if>
         </actions>

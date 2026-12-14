@@ -180,10 +180,15 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find entity-name="mantle.product.store.ProductStoreCategory" list="pscList" cache="false">
                     <econdition field-name="productStoreId" from="baseProductStoreId"/>
                     <!-- use condition on thruDate instead of date-filter so that only past/expired excluded, include future -->
-                    <econdition field-name="thruDate" operator="greater-equals" from="ec.user.nowTimestamp" or-null="true"/>
+                    <econdition field-name="thruDate" operator="greater" from="ec.user.nowTimestamp" or-null="true"/>
                 </entity-find>
-                <iterate list="pscList" entry="psc"><set field="psc.productStoreId" from="productStoreId"/>
-                    <entity-create value-field="psc"/></iterate>
+                <iterate list="pscList" entry="psc">
+                    <if condition="psc.thruDate == null || Number(psc.fromDate) &lt; Number(psc.thruDate)">
+                        <set field="psc.productStoreId" from="productStoreId"/>
+                        <entity-sequenced-id-primary value-field="psc"/>
+                        <entity-create value-field="psc"/>
+                    </if>
+                </iterate>
             </if>
             <if condition="deepCopyCategories">
                 <!-- TODO deepCopyCategories -->
@@ -227,6 +232,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find entity-name="mantle.product.store.ProductStoreProduct" list="pspList" cache="false">
                     <econdition field-name="productStoreId" from="baseProductStoreId"/></entity-find>
                 <iterate list="pspList" entry="psp"><set field="psp.productStoreId" from="productStoreId"/>
+                    <entity-sequenced-id-primary value-field="psp"/>
                     <entity-create value-field="psp"/></iterate>
             </if>
             <if condition="copySettings">

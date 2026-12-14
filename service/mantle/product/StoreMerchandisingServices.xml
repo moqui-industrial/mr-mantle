@@ -104,6 +104,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="productStoreId" required="true"/>
             <parameter name="productId" required="true"/>
+            <parameter name="productStoreProductId"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="templateKey"/>
             <parameter name="badgeText"/>
@@ -113,11 +114,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="expectedLastUpdatedStamp" type="Timestamp"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="productStoreProductId"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="sites" type="List"/>
         </out-parameters>
         <actions>
             <set field="saved" from="ec.resource.script('component://mr-mantle/service/mantle/product/StoreMerchandising.js').execute('storeStoreProduct', context)"/>
+            <set field="productStoreProductId" from="saved.productStoreProductId"/>
             <set field="fromDate" from="saved.fromDate"/>
             <set field="sites" from="saved.sites"/>
         </actions>
@@ -154,16 +157,19 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="productStoreId" required="true"/>
             <parameter name="productId" required="true"/>
             <parameter name="action" required="true"/>
+            <parameter name="productStoreProductId"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="changeReason"/>
             <parameter name="expectedLastUpdatedStamp" type="Timestamp"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="productStoreProductId"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="sites" type="List"/>
         </out-parameters>
         <actions>
             <set field="done" from="ec.resource.script('component://mr-mantle/service/mantle/product/StoreMerchandising.js').execute('publishStoreProduct', context)"/>
+            <set field="productStoreProductId" from="done.productStoreProductId"/>
             <set field="fromDate" from="done.fromDate"/>
             <set field="sites" from="done.sites"/>
         </actions>
@@ -180,6 +186,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="action" required="true"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="changeReason"/>
+            <parameter name="productStoreProductIds" type="Map"><description>Selected publication ID by product, from preview.</description></parameter>
             <parameter name="expectedLastUpdatedStamps" type="Map"/>
             <parameter name="operationKey" required="true"/>
         </in-parameters>
@@ -279,16 +286,19 @@ along with this software (see the LICENSE.md file). If not, see
             advances the store's site generations.</description>
         <implements service="mantle.product.StoreAdminServices.define#DatedParameters"/>
         <in-parameters>
+            <parameter name="productStoreCategoryId"/>
             <parameter name="productCategoryId" required="true"/>
             <parameter name="storeCategoryTypeEnumId" required="true"/>
             <parameter name="sequenceNum" type="Integer"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="productStoreCategoryId"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="sites" type="List"/>
         </out-parameters>
         <actions>
             <set field="saved" from="ec.resource.script('component://mr-mantle/service/mantle/product/StoreMerchandising.js').execute('storeStoreCategory', context)"/>
+            <set field="productStoreCategoryId" from="saved.productStoreCategoryId"/>
             <set field="fromDate" from="saved.fromDate"/>
             <set field="sites" from="saved.sites"/>
         </actions>

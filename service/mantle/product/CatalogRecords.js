@@ -246,7 +246,8 @@ const kinds = {
     },
     association: {
         entity: P + "ProductAssoc",
-        names: "toProductId,productAssocTypeEnumId,fromDate,thruDate,quantity,reason,sequenceNum"
+        names: "productAssocId,toProductId,productAssocTypeEnumId,fromDate,thruDate,quantity,reason,sequenceNum",
+        id: "productAssocId"
     },
     meter: {
         entity: P + "maintenance.ProductMeter",
@@ -389,12 +390,26 @@ function storeRow(p) {
         record(p.toProductId)
         return call(
             "mantle.product.ProductServices.store#KitComponent",
-            fields(p, "productId,toProductId,fromDate,thruDate,quantity,sequenceNum"),
+            fields(p, "productAssocId,operation,productId,toProductId,fromDate,thruDate,quantity,sequenceNum"),
             true
         )
     }
     const spec = Object.prototype.hasOwnProperty.call(kinds, p.kind) ? kinds[p.kind] : null
     if (!spec) throw new Error("Unknown catalog row kind")
+    if (p.kind === "association") {
+        if (!rowAssocTypes.includes(p.productAssocTypeEnumId))
+            throw new Error("Use the dedicated kit, variant, BOM or packaging editor for this association")
+        record(p.toProductId)
+        if (p.toProductId === p.productId) throw new Error("A product cannot substitute for itself")
+        const periods = ec.resource.script("component://mr-mantle/service/mantle/product/ProductPeriods.js")
+        const {old, data} = periods.association(p)
+        const saved = call((old ? "update#" : "create#") + spec.entity, data)
+        return {
+            productId: p.productId,
+            productAssocId: old?.productAssocId || saved.productAssocId,
+            fromDate: data.fromDate ?? old.fromDate
+        }
+    }
     const data = Object.assign(fields(p, spec.names), {productId: p.productId})
     if ("fromDate" in p || spec.names.includes("fromDate")) data.fromDate = p.fromDate || ec.user.nowTimestamp
     if (ms(data.thruDate) != null && ms(data.thruDate) <= ms(data.fromDate))
@@ -402,13 +417,6 @@ function storeRow(p) {
     if (spec.id && data[spec.id]) {
         const old = one(spec.entity, {[spec.id]: data[spec.id]})
         if (!old || old.productId !== p.productId) throw new Error("Row is not on this product")
-    }
-    if (p.kind === "association") {
-        // a substitute, or a spare part an equipment model uses in its maintenance (PatSparePart, impl-maintenance P2)
-        if (!rowAssocTypes.includes(data.productAssocTypeEnumId))
-            throw new Error("Use the dedicated kit, variant, BOM or packaging editor for this association")
-        record(data.toProductId)
-        if (data.toProductId === p.productId) throw new Error("A product cannot substitute for itself")
     }
     if (p.kind === "dimension") {
         const unit = one("moqui.basic.Uom", {uomId: data.uomId}),
@@ -691,4 +699,4 @@ function storeMaster(p) {
 function execute(op, p) {
     return {storeProduct, storeRow, ensureRow, transitionStatus, deleteUnusedDraft, storeMaster}[op](p)
 }
-;({execute, settings, masterFields, kinds, prepareProduct, prepareRow, effectiveStatus})
+;({execute, settings, masterFields, kinds, prepareProduct, prepareRow, effectiveStatus, rowAssocTypes})

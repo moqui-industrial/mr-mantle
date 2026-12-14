@@ -178,11 +178,12 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ProductStoreCategory" package="mantle.product.store">
-        <field name="productStoreId" type="id" is-pk="true"/>
-        <field name="productCategoryId" type="id" is-pk="true"/>
-        <field name="storeCategoryTypeEnumId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="productStoreCategoryId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.store.ProductStoreCategory')"/>
+        <field name="productStoreId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="productCategoryId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="storeCategoryTypeEnumId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer"/>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="store"/>
         <relationship type="one" related="mantle.product.category.ProductCategory" short-alias="category"/>
@@ -203,6 +204,8 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Purchase Allow (One)" enumId="PsctPurchaseAllow" enumTypeId="ProductStoreCategoryType"/>
             <moqui.basic.Enumeration description="Admin Allow (One)" enumId="PsctAdminAllow" enumTypeId="ProductStoreCategoryType"/>
         </seed-data>
+        <index name="PSCT_PERIOD"><index-field name="productStoreId"/><index-field name="productCategoryId"/><index-field name="storeCategoryTypeEnumId"/><index-field name="fromDate"/></index>
+        <index name="PSCT_REVERSE"><index-field name="productCategoryId"/><index-field name="productStoreId"/></index>
     </entity>
 
     <entity entity-name="ProductStoreEmail" package="mantle.product.store">
@@ -298,16 +301,17 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.account.method.PaymentGatewayConfig" short-alias="config"/>
     </entity>
 
-    <entity entity-name="ProductStoreProduct" package="mantle.product.store" use="configuration" cache="true">
+    <entity entity-name="ProductStoreProduct" package="mantle.product.store" use="configuration" cache="never">
         <description>A product's publication in a store (impl-commerce P3, §4; design-commerce §4), effective dated as
             ProductStoreCategory is: publishing starts a row from a date, withdrawal ends it, a change of template, badge or rank
             is a new row. A virtual product's published row covers its saleable variants; a variant is left out by its own
             exclusion row (PspkExcluded). A row with no kind is published (rows made before P3). Read the current row
             (fromDate at or before the time, thruDate after it or empty), never by the store and product alone.
             StoreMerchandisingServices writes it; get#StorePublication answers what is public.</description>
-        <field name="productStoreId" type="id" is-pk="true"/>
-        <field name="productId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true" default="ec.user.nowTimestamp"/>
+        <field name="productStoreProductId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.store.ProductStoreProduct')"/>
+        <field name="productStoreId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="productId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="publicationKindEnumId" type="id" enable-audit-log="true"/>
         <field name="templateKey" type="text-short" enable-audit-log="true"><description>The theme's product template for
@@ -323,6 +327,9 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="signatureRequiredEnumId"/></relationship>
         <relationship type="one" title="PublicationKind" related="moqui.basic.Enumeration" short-alias="publicationKind">
             <key-map field-name="publicationKindEnumId"/></relationship>
+        <index name="PRD_STORE_PRODUCT_PERIOD">
+            <index-field name="productStoreId"/><index-field name="productId"/><index-field name="fromDate"/>
+        </index>
         <seed-data>
             <moqui.basic.EnumerationType description="Store Publication Kind" enumTypeId="StorePublicationKind"/>
             <moqui.basic.Enumeration description="Published" enumId="PspkPublished" enumTypeId="StorePublicationKind" sequenceNum="1"/>

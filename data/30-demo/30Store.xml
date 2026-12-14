@@ -209,37 +209,37 @@
     <!-- Default Home Page and Root Browse Categories -->
     <mantle.product.category.ProductCategory productCategoryId="PopcHome" productCategoryTypeEnumId="PctCatalog"
             categoryName="Home Page Category"/>
-    <mantle.product.store.ProductStoreCategory productStoreId="POPC_DEFAULT" productCategoryId="PopcHome"
+    <mantle.product.store.ProductStoreCategory productStoreCategoryId="DEMO_STORE_ROLE_1" productStoreId="POPC_DEFAULT" productCategoryId="PopcHome"
             storeCategoryTypeEnumId="PsctHomePage" fromDate="1265184000000" thruDate=""/>
     <mantle.product.category.ProductCategory productCategoryId="PopcBrowseRoot"
             productCategoryTypeEnumId="PctCatalog" categoryName="Browse Root Category"/>
-    <mantle.product.store.ProductStoreCategory productStoreId="POPC_DEFAULT" productCategoryId="PopcBrowseRoot"
+    <mantle.product.store.ProductStoreCategory productStoreCategoryId="DEMO_STORE_ROLE_2" productStoreId="POPC_DEFAULT" productCategoryId="PopcBrowseRoot"
             storeCategoryTypeEnumId="PsctBrowseRoot" fromDate="1265184000000" thruDate=""/>
 
     <mantle.product.category.ProductCategory productCategoryId="PopcAllProducts"
             productCategoryTypeEnumId="PctCatalog" categoryName="POPC All Products Category"/>
-    <mantle.product.store.ProductStoreCategory productStoreId="POPC_DEFAULT" productCategoryId="PopcAllProducts"
+    <mantle.product.store.ProductStoreCategory productStoreCategoryId="DEMO_STORE_ROLE_3" productStoreId="POPC_DEFAULT" productCategoryId="PopcAllProducts"
             storeCategoryTypeEnumId="PsctSearch" fromDate="1265184000000" thruDate=""/>
-    <mantle.product.store.ProductStoreCategory productStoreId="POPC_DEFAULT" productCategoryId="PopcAllProducts"
+    <mantle.product.store.ProductStoreCategory productStoreCategoryId="DEMO_STORE_ROLE_4" productStoreId="POPC_DEFAULT" productCategoryId="PopcAllProducts"
             storeCategoryTypeEnumId="PsctViewAllow" fromDate="1265184000000" thruDate=""/>
-    <mantle.product.store.ProductStoreCategory productStoreId="POPC_DEFAULT" productCategoryId="PopcAllProducts"
+    <mantle.product.store.ProductStoreCategory productStoreCategoryId="DEMO_STORE_ROLE_5" productStoreId="POPC_DEFAULT" productCategoryId="PopcAllProducts"
             storeCategoryTypeEnumId="PsctPurchaseAllow" fromDate="1265184000000" thruDate=""/>
     <mantle.ledger.config.ProductCategoryGlAccount productCategoryId="PopcAllProducts"
             organizationPartyId="ORG_ZIZI_RETAIL" glAccountTypeEnumId="GatInventory" glAccountId="141300000"/>
 
     <mantle.product.category.ProductCategory productCategoryId="PopcDeals"
             productCategoryTypeEnumId="PctCatalog" categoryName="Deals"/>
-    <mantle.product.store.ProductStoreCategory productStoreId="POPC_DEFAULT" productCategoryId="PopcDeals"
+    <mantle.product.store.ProductStoreCategory productStoreCategoryId="DEMO_STORE_ROLE_6" productStoreId="POPC_DEFAULT" productCategoryId="PopcDeals"
             storeCategoryTypeEnumId="PsctPromotions" fromDate="1265184000000" thruDate=""/>
 
     <mantle.product.category.ProductCategory productCategoryId="PopcNew"
             productCategoryTypeEnumId="PctCatalog" categoryName="New"/>
-    <mantle.product.store.ProductStoreCategory productStoreId="POPC_DEFAULT" productCategoryId="PopcNew"
+    <mantle.product.store.ProductStoreCategory productStoreCategoryId="DEMO_STORE_ROLE_7" productStoreId="POPC_DEFAULT" productCategoryId="PopcNew"
             storeCategoryTypeEnumId="PsctNewProducts" fromDate="1265184000000" thruDate=""/>
 
     <mantle.product.category.ProductCategory productCategoryId="PopcFeatured"
             productCategoryTypeEnumId="PctCatalog" categoryName="Featured Best Sellers"/>
-    <mantle.product.store.ProductStoreCategory productStoreId="POPC_DEFAULT" productCategoryId="PopcFeatured"
+    <mantle.product.store.ProductStoreCategory productStoreCategoryId="DEMO_STORE_ROLE_8" productStoreId="POPC_DEFAULT" productCategoryId="PopcFeatured"
             storeCategoryTypeEnumId="PsctFeatured" fromDate="1265184000000" thruDate=""/>
 
     <!-- Demo Categories -->

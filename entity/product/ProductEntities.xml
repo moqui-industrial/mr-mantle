@@ -285,11 +285,12 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ProductAssoc" package="mantle.product">
-        <field name="productId" type="id" is-pk="true"/>
-        <field name="toProductId" type="id" is-pk="true"/>
-        <field name="productAssocTypeEnumId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="productAssocId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.ProductAssoc')"/>
+        <field name="productId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="toProductId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="productAssocTypeEnumId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer"/>
         <field name="reason" type="text-medium"/>
         <field name="quantity" type="number-decimal"/>
@@ -303,6 +304,13 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="toProductId"/></relationship>
         <relationship type="one" title="Routing" related="mantle.work.effort.WorkEffort" short-alias="routing">
             <key-map field-name="routingWorkEffortId"/></relationship>
+        <index name="PRODASSOC_PERIOD">
+            <index-field name="productId"/><index-field name="productAssocTypeEnumId"/>
+            <index-field name="toProductId"/><index-field name="fromDate"/>
+        </index>
+        <index name="PRODASSOC_REVERSE">
+            <index-field name="toProductId"/><index-field name="productAssocTypeEnumId"/><index-field name="productId"/>
+        </index>
         <seed-data>
             <!-- Product Assoc Type -->
             <moqui.basic.EnumerationType description="Product Association Type" enumTypeId="ProductAssocType"/>

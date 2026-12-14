@@ -6,6 +6,24 @@ const missing = () => denied("RECORD_UNAVAILABLE", "Select the period on this st
 const fieldOf = name => name[0].toLowerCase() + name.slice(1) + "Id"
 const until = row => ms(row.thruDate) ?? Infinity
 
+// These roles admit one category per store at a time. Selection still requires the
+// category, so a stale command cannot end a replacement assigned to another category.
+const singleRoles = [
+    "PsctHomePage",
+    "PsctBrowseRoot",
+    "PsctSearch",
+    "PsctPromotions",
+    "PsctNewProducts",
+    "PsctFeatured",
+    "PsctViewAllow",
+    "PsctPurchaseAllow",
+    "PsctAdminAllow"
+]
+function schedule(entity, key) {
+    const {productStoreId, storeCategoryTypeEnumId} = key
+    return rows(entity, singleRoles.includes(storeCategoryTypeEnumId) ? {productStoreId, storeCategoryTypeEnumId} : key)
+}
+
 function lock({productStoreGroupId, productStoreId}) {
     const parent = productStoreGroupId
         ? find(S + "ProductStoreGroup", {productStoreGroupId})
@@ -23,7 +41,7 @@ function guard(name, key, row, original) {
     }
     const start = ms(row.fromDate)
     if (!Number.isFinite(start) || !(start <= until(row))) denied("VALUE_INVALID", "Check the assignment dates")
-    for (const other of rows(entity, key)) {
+    for (const other of schedule(entity, key)) {
         if (other[id] === row[id]) continue
         if (Math.max(start, ms(other.fromDate)) < Math.min(until(row), until(other)))
             denied("DATED_OVERLAP", "Store assignments overlap")
@@ -36,7 +54,8 @@ function save(entity, key, values, p) {
     lock(key)
     const now = ms(ec.user.nowTimestamp)
     const id = fieldOf(entity.slice(S.length))
-    const existing = rows(entity, key)
+    const all = schedule(entity, key)
+    const existing = key.productCategoryId ? all.filter(r => r.productCategoryId === key.productCategoryId) : all
     const matches = existing.filter(row =>
         p[id] ? p[id] === row[id] : p.fromDate != null && ms(p.fromDate) === ms(row.fromDate)
     )
@@ -62,10 +81,10 @@ function save(entity, key, values, p) {
         call("update#" + entity, {...data, [id]: old[id]})
         return {[id]: old[id], fromDate, thruDate, ended: false}
     }
-    for (const row of existing)
+    for (const row of all)
         if (ms(row.fromDate) > fromDate && ms(row.fromDate) < until(row))
             denied("DATED_OVERLAP", "A row of it starts later; end or change that one first")
-    for (const row of existing)
+    for (const row of all)
         if (ms(row.fromDate) < fromDate && fromDate < until(row))
             call("update#" + entity, {[id]: row[id], thruDate: fromDate})
     const made = call("create#" + entity, {...key, ...data})

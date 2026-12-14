@@ -71,14 +71,17 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="store" noun="KitComponent" allow-remote="false">
         <in-parameters>
+            <parameter name="productAssocId"/>
+            <parameter name="operation"/>
             <parameter name="productId" required="true"/>
             <parameter name="toProductId" required="true"/>
-            <parameter name="fromDate" type="Timestamp" default="ec.user.nowTimestamp"/>
+            <parameter name="fromDate" type="Timestamp"/>
             <parameter name="thruDate" type="Timestamp"/>
-            <parameter name="quantity" type="BigDecimal" required="true"/>
+            <parameter name="quantity" type="BigDecimal"/>
             <parameter name="sequenceNum" type="Long"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="productAssocId"/>
             <parameter name="fromDate" type="Timestamp"/>
         </out-parameters>
         <actions>
@@ -333,12 +336,22 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="copyAssocFrom">
                 <entity-find entity-name="mantle.product.ProductAssoc" list="pasList" cache="false">
                     <date-filter/><econdition field-name="productId" from="baseProductId"/></entity-find>
-                <iterate list="pasList" entry="pas"><set field="pas.productId" from="productId"/><entity-create value-field="pas"/></iterate>
+                <iterate list="pasList" entry="pas">
+                    <set field="pas.productId" from="productId"/>
+                    <entity-sequenced-id-primary value-field="pas"/>
+                    <entity-create value-field="pas"/>
+                </iterate>
             </if>
             <if condition="copyAssocTo">
+                <!-- A package can contain only one base. Leave the original package on its original base. -->
                 <entity-find entity-name="mantle.product.ProductAssoc" list="pasList" cache="false">
+                    <econdition field-name="productAssocTypeEnumId" operator="not-equals" value="PatPackagingFor"/>
                     <date-filter/><econdition field-name="toProductId" from="baseProductId"/></entity-find>
-                <iterate list="pasList" entry="pas"><set field="pas.toProductId" from="productId"/><entity-create value-field="pas"/></iterate>
+                <iterate list="pasList" entry="pas">
+                    <set field="pas.toProductId" from="productId"/>
+                    <entity-sequenced-id-primary value-field="pas"/>
+                    <entity-create value-field="pas"/>
+                </iterate>
             </if>
 
             <if condition="copyPrices">
@@ -364,7 +377,11 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="copyIdentifications">
                 <entity-find entity-name="mantle.product.ProductIdentification" list="pasList" cache="false">
                     <econdition field-name="productId" from="baseProductId"/></entity-find>
-                <iterate list="pasList" entry="pas"><set field="pas.productId" from="productId"/><entity-create value-field="pas"/></iterate>
+                <iterate list="pasList" entry="pas">
+                    <set field="pas.productId" from="productId"/>
+                    <entity-sequenced-id-primary value-field="pas"/>
+                    <entity-create value-field="pas"/>
+                </iterate>
             </if>
         </actions>
     </service>
@@ -1375,6 +1392,7 @@ along with this software (see the LICENSE.md file). If not, see
         <parameter name="prefix" type="String" />
     </in-parameters>
     <out-parameters>
+        <parameter name="productAssocId"/>
         <parameter name="valid" type="Boolean" />
         <parameter name="issues" type="List" />
         <parameter name="normalizedValue" type="String" />

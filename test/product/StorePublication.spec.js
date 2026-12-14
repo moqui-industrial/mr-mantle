@@ -286,6 +286,8 @@ feature(
             batch.doneCount == 2
             retry.alreadyApplied == true
             retry.doneCount == 2
+            batch.results.every(item => !!item.productStoreProductId)
+            retry.results.map(item => item.productStoreProductId) == batch.results.map(item => item.productStoreProductId)
             after == before + 2
             covered.map(answer => answer.isPublic) == [true, true, true, true]
             byId(covered, ids.red).via == "virtual"
@@ -327,11 +329,15 @@ feature("a future row is public only from its date; a withdrawal ends the row; a
             productStoreId: ids.store,
             productIds: [ids.second],
             action: "withdraw"
-        }).items[0].lastUpdatedStamp
+        }).items[0]
+        const wrongPeriod = publish(users.publisher, [ids.second], "withdraw", {
+            productStoreProductIds: {[ids.second]: withdrawn.results[0].productStoreProductId}
+        })
         const stale = publish(users.publisher, [ids.second], "withdraw", {expectedLastUpdatedStamps: {[ids.second]: 1000}})
         const past = publish(users.publisher, [ids.plain], "withdraw", {fromDate: Date.now() - 86400000})
         const unscheduled = publish(users.publisher, [ids.second], "withdraw", {
-            expectedLastUpdatedStamps: JSON.parse(JSON.stringify({[ids.second]: seen}))
+            productStoreProductIds: {[ids.second]: seen.productStoreProductId},
+            expectedLastUpdatedStamps: JSON.parse(JSON.stringify({[ids.second]: seen.lastUpdatedStamp}))
         })
         const rowsLeft = list(S + "ProductStoreProduct", {productStoreId: ids.store, productId: ids.second})
         // the allow store: the plain product published there, but its view-allow category has no members
@@ -343,9 +349,9 @@ feature("a future row is public only from its date; a withdrawal ends the row; a
             operationKey: key()
         })
         const allowed = run(users.reader, M + "get#StorePublication", {productStoreId: ids.allow, productIds: [ids.plain]})
-        return {withdrawn, now, later, outsiderLater, stale, past, unscheduled, rowsLeft, allowStore, allowed, scheduled}
+        return {withdrawn, now, later, outsiderLater, stale, past, unscheduled, rowsLeft, allowStore, allowed, scheduled, wrongPeriod, seen}
     },
-    then({withdrawn, now, later, outsiderLater, stale, past, unscheduled, rowsLeft, allowStore, allowed, scheduled}) {
+    then({withdrawn, now, later, outsiderLater, stale, past, unscheduled, rowsLeft, allowStore, allowed, scheduled, wrongPeriod, seen}) {
         withdrawn.doneCount == 1
         scheduled.doneCount == 1
         now[0].isPublic == false
@@ -354,9 +360,11 @@ feature("a future row is public only from its date; a withdrawal ends the row; a
         stale.results[0].code == "STALE_REVISION"
         stale.results[0].message.includes("now ")
         past.results[0].code == "VALUE_INVALID"
-        unscheduled.doneCount == 1
+        seen.productStoreProductId && seen.productStoreProductId == scheduled.results[0].productStoreProductId
+        wrongPeriod.results[0].code == "STALE_REVISION"
+        unscheduled.doneCount == 1 && unscheduled.results[0].productStoreProductId == seen.productStoreProductId
         rowsLeft.length == 1
-        rowsLeft[0].thruDate != null
+        rowsLeft[0].thruDate != null && rowsLeft[0].productStoreProductId == withdrawn.results[0].productStoreProductId
         allowStore.doneCount == 1
         allowed.products[0].isPublic == false
         allowed.products[0].reasonCode == "NOT_IN_VIEW_CATEGORY"
@@ -377,7 +385,8 @@ feature("storefront details start a new dated row of a published product; an unp
             productId: ids.plain,
             badgeText: "New",
             featuredRank: 2,
-            fromDate: Date.now() + 1000,
+            productStoreProductId: before[0].productStoreProductId,
+            fromDate: Date.now() + 60000,
             changeReason: "Launch"
         })
         const reader = run(users.reader, M + "store#StoreProduct", {
@@ -390,20 +399,32 @@ feature("storefront details start a new dated row of a published product; an unp
             productId: ids.second,
             badgeText: "X"
         })
+        const staleStart = run(users.merchandiser, M + "store#StoreProduct", {
+            productStoreId: ids.store, productId: ids.plain, productStoreProductId: before[0].productStoreProductId,
+            fromDate: saved.fromDate, badgeText: "Wrong successor"
+        })
+        const corrected = run(users.merchandiser, M + "store#StoreProduct", {
+            productStoreId: ids.store, productId: ids.plain, productStoreProductId: saved.productStoreProductId,
+            fromDate: saved.fromDate, badgeText: "New", featuredRank: 3
+        })
         const after = list(S + "ProductStoreProduct", {productStoreId: ids.store, productId: ids.plain})
         const audit = list("moqui.entity.EntityAuditLog", {
             changedEntityName: S + "ProductStoreProduct",
             changedFieldName: "badgeText"
         })
-        return {before, stale, saved, reader, unpublished, after, audit}
+        return {before, stale, saved, reader, unpublished, after, audit, staleStart, corrected}
     },
-    then({before, stale, saved, reader, unpublished, after, audit}) {
+    then({before, stale, saved, reader, unpublished, after, audit, staleStart, corrected}) {
         before.length == 1
         code(stale) == "STALE_REVISION"
         saved.error == ""
         code(reader) == "PERMISSION_DENIED"
         code(unpublished) == "NOT_PUBLISHED"
         after.length == 2
+        code(staleStart) == "STALE_REVISION"
+        saved.productStoreProductId && saved.productStoreProductId != before[0].productStoreProductId
+        corrected.productStoreProductId == saved.productStoreProductId
+        after.some(row => row.productStoreProductId === saved.productStoreProductId && row.featuredRank == 3)
         after.filter(row => row.thruDate == null).map(row => row.badgeText) == ["New"]
         // the new row's reason is on its fields' audit rows (a create's too, F63)
         audit.some(row => row.newValueText === "New" && row.changeReason === "Launch")
@@ -552,3 +573,60 @@ feature(
         }
     }
 )
+
+feature("concurrent publications cannot overlap and the clock grace never edits a withdrawn period", {
+    when() {
+        const target = {productStoreId: ids.shared, productId: ids.legacy}
+        const results = parallel(2, (i, p) => {
+            ec.artifactExecution.disableAuthz()
+            try {
+                call("create#mantle.product.store.ProductStoreProduct", {...p, fromDate: Date.now() - 10000 + i})
+                return "written"
+            } catch (e) {
+                ec.message.clearErrors()
+                return String(e.message)
+            }
+        }, target, {transaction: false})
+        const period = list(S + "ProductStoreProduct", target)[0]
+        const productStoreProductId = period.productStoreProductId
+        const end = run(users.publisher, M + "publish#StoreProduct", {
+            ...target, productStoreProductId, action: "withdraw", changeReason: "End publication"
+        })
+        const late = run(users.merchandiser, M + "store#StoreProduct", {
+            ...target, productStoreProductId, fromDate: period.fromDate, badgeText: "Too late"
+        })
+        return {results, end, late, after: list(S + "ProductStoreProduct", target)}
+    },
+    then(r) {
+        r.results.includes("written") && r.results.some(result => result.includes("DATED_OVERLAP"))
+        r.end.error == "" && code(r.late) == "STALE_REVISION"
+        r.after.length == 1 && r.after[0].thruDate != null && !r.after[0].badgeText
+    }
+})
+
+feature("one store role schedules a different category and never ends the replacement by a stale ID", {
+    when() {
+        const productStoreId = ids.store, storeCategoryTypeEnumId = "PsctHomePage"
+        const save = p => run(users.merchandiser, M + "store#StoreCategory", {productStoreId, storeCategoryTypeEnumId, ...p})
+        const first = save({productCategoryId: ids.one, fromDate: Date.now() - 60000})
+        const at = Date.now() + 3600000
+        const next = save({productCategoryId: ids.two, fromDate: at})
+        const clash = save({productCategoryId: ids.three, fromDate: at})
+        const stale = save({productCategoryId: ids.two, productStoreCategoryId: first.productStoreCategoryId, end: true})
+        const roles = run(users.reader, M + "get#StoreCategories", {productStoreId}).roles
+        const before = roles.find(r => r.productStoreCategoryId === first.productStoreCategoryId)
+        const after = roles.find(r => r.productStoreCategoryId === next.productStoreCategoryId)
+        const cancelled = save({productCategoryId: ids.two, productStoreCategoryId: next.productStoreCategoryId, end: true})
+        const current = run(users.reader, M + "get#StoreCategories", {productStoreId}).roles
+        return {first, next, at, clash, stale, before, after, cancelled, current}
+    },
+    then(r) {
+        r.first.error == "" && r.next.error == ""
+        r.first.productStoreCategoryId && r.first.productStoreCategoryId !== r.next.productStoreCategoryId
+        Number(r.before.thruDate) === r.at && Number(r.after.fromDate) === r.at
+        code(r.clash) == "DATED_OVERLAP"
+        code(r.stale) == "RECORD_UNAVAILABLE"
+        r.cancelled.error == ""
+        !r.current.some(row => row.productStoreCategoryId === r.next.productStoreCategoryId)
+    }
+})

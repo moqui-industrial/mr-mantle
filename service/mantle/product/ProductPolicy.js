@@ -72,10 +72,16 @@ function kit(p) {
     const parent = find("mantle.product.Product", {productId: p.productId}).forUpdate(true).one()
     if (parent?.productTypeEnumId !== "PtPickAssembly") throw new Error("Kit components require a pick-assembly product")
     if (!one("mantle.product.Product", {productId: p.toProductId})) throw new Error("Component product is not available")
-    if (toDecimal(p.quantity).compare(0) <= 0) throw new Error("Kit component quantity must be positive")
-    const from = millis(p.fromDate) ?? now(),
-        thru = millis(p.thruDate) ?? Infinity
-    if (thru <= from) throw new Error("Kit component end must follow its start")
+    const periods = ec.resource.script("component://mr-mantle/service/mantle/product/ProductPeriods.js")
+    const {old, data} = periods.association({...p, productAssocTypeEnumId: "PatMfgBom"})
+    if (p.operation === "expire") {
+        call("update#mantle.product.ProductAssoc", data)
+        return {productAssocId: old.productAssocId, fromDate: old.fromDate}
+    }
+    const quantity = Object.hasOwn(data, "quantity") ? data.quantity : old?.quantity
+    if (toDecimal(quantity ?? 0).compare(0) <= 0) throw new Error("Kit component quantity must be positive")
+    const from = millis(data.fromDate),
+        thru = millis(data.thruDate) ?? Infinity
     // Graph lock precedes product locks so reciprocal writers cannot deadlock on different parents.
     const walk = (id, low, high, path) => {
         if (id === p.productId) throw new Error("Kit component cycle: " + path.concat(id).join(" → "))
@@ -89,16 +95,8 @@ function kit(p) {
         }
     }
     walk(p.toProductId, from, thru, [])
-    call("store#mantle.product.ProductAssoc", {
-        productId: p.productId,
-        toProductId: p.toProductId,
-        productAssocTypeEnumId: "PatMfgBom",
-        fromDate: p.fromDate,
-        thruDate: p.thruDate || null,
-        quantity: p.quantity,
-        sequenceNum: p.sequenceNum
-    })
-    return {fromDate: p.fromDate}
+    const saved = call((old ? "update#" : "create#") + "mantle.product.ProductAssoc", data)
+    return {productAssocId: old?.productAssocId || saved.productAssocId, fromDate: data.fromDate}
 }
 function execute(op, p) {
     const disabled = ec.artifactExecution.disableAuthz()

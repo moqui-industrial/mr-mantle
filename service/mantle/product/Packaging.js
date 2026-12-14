@@ -11,12 +11,6 @@ const find = (n, p = {}) => policy().find(n, p),
     active = (r, d) => policy().active(r, d),
     hash = v => policy().fingerprint(v),
     edges = id => rows(A, {productId: id, productAssocTypeEnumId: "PatPackagingFor"})
-const key = r => ({
-    productId: r.productId,
-    toProductId: r.toProductId,
-    productAssocTypeEnumId: "PatPackagingFor",
-    fromDate: iso(r.fromDate)
-})
 function revision(id) {
     return hash(
         edges(id)
@@ -36,6 +30,7 @@ function content(row, s, date, path = []) {
     const normalized = policy().convert(quantity, entered, base.amountUomId, date),
         children = edges(base.productId).filter(r => active(r, date)),
         step = {
+            productAssocId: row.productAssocId,
             packProductId: pack.productId,
             baseProductId: base.productId,
             fromDate: row.fromDate,
@@ -132,10 +127,12 @@ function store(p) {
         current = history.filter(r => active(r, ec.user.nowTimestamp)),
         date = p.fromDate == null ? Math.max(now, ...current.map(r => (ms(r.fromDate) || 0) + 1)) : ms(p.fromDate)
     if (!Number.isFinite(date) || date < now) throw new Error("Packaging changes must start now or later")
-    const next = history.filter(r => ms(r.fromDate) > date).sort((a, b) => ms(a.fromDate) - ms(b.fromDate))[0],
+    const scheduled = history.filter(r => ms(r.fromDate) < (ms(r.thruDate) ?? Infinity))
+    const next = scheduled.filter(r => ms(r.fromDate) > date).sort((a, b) => ms(a.fromDate) - ms(b.fromDate))[0],
         end = p.thruDate ? ms(p.thruDate) : next ? ms(next.fromDate) : null
     if (end != null && (!Number.isFinite(end) || end <= date)) throw new Error("Packaging end must follow its start")
-    if (history.some(r => ms(r.fromDate) === date))
+    if (next && end > ms(next.fromDate)) throw new Error("Packaging end overlaps the next scheduled definition")
+    if (scheduled.some(r => ms(r.fromDate) === date))
         throw new Error("A packaging definition already starts on this date; choose a later start")
     const quantity = toDecimal(p.quantity ?? 0),
         unit = p.quantityUomId || base.amountUomId
@@ -154,8 +151,9 @@ function store(p) {
     const method = ec.resource.script("component://mr-mantle/service/mantle/product/MethodPolicy.js")
     policy().audit(["quantityUomId"], why)
     for (const old of history.filter(r => (ms(r.fromDate) ?? -Infinity) <= date && (ms(r.thruDate) ?? Infinity) > date)) {
-        call("update#" + A, Object.assign(key(old), {thruDate: iso(date), reason: why}))
-        method.recordAudit(A, key(old), ["thruDate"], map(old), {thruDate: iso(date)}, why)
+        const productAssocId = old.productAssocId
+        call("update#" + A, {productAssocId, thruDate: iso(date), reason: why})
+        method.recordAudit(A, {productAssocId}, ["thruDate"], map(old), {thruDate: iso(date)}, why)
     }
     const data = {
         productId: packId,
@@ -167,8 +165,8 @@ function store(p) {
         quantityUomId: unit,
         reason: why
     }
-    call("create#" + A, data)
-    method.recordAudit(A, key(data), ["fromDate", "thruDate", "quantity", "reason"], {}, data, why)
+    const {productAssocId} = call("create#" + A, data)
+    method.recordAudit(A, {productAssocId}, ["fromDate", "thruDate", "quantity", "reason"], {}, data, why)
     if (p.idValue)
         call("mantle.product.ProductServices.store#ProductIdentifier", {
             productId: packId,
@@ -176,7 +174,7 @@ function store(p) {
             idValue: p.idValue,
             changeReason: why
         })
-    return {packProductId: packId, baseProductId: baseId, fromDate: iso(date), expectedRevision: revision(packId)}
+    return {productAssocId, packProductId: packId, baseProductId: baseId, fromDate: iso(date), expectedRevision: revision(packId)}
 }
 function scan(p) {
     const s = policy().scope(p),

@@ -52,6 +52,7 @@
             <parameter name="operation" type="String" />
         </in-parameters>
         <out-parameters>
+            <parameter name="productAssocId"/>
             <parameter name="productPartyId"/>
             <parameter name="productCategoryMemberId"/>
             <parameter name="productFeatureApplId"/>

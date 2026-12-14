@@ -691,8 +691,9 @@ function whereUsed(p) {
             try {
                 const parent = policy().product(assoc.productId, s)
                 if (parent.productTypeEnumId !== "PtPickAssembly") continue
-                const full = [...path, "kit:" + parent.productId + ":" + id]
+                const full = [...path, "kit:" + assoc.productAssocId]
                 out.push({
+                    productAssocId: assoc.productAssocId,
                     path: full.join("/"),
                     parentPath: path.join("/"),
                     depth: products.length + 1,
@@ -745,8 +746,11 @@ function importLegacy(p) {
     for (const assoc of rows("mantle.product.ProductAssoc", {productId: p.productId, productAssocTypeEnumId: "PatMfgBom"}).filter(
         r => active(r, date)
     )) {
-        const key = JSON.stringify([assoc.productId, assoc.toProductId, String(assoc.fromDate)])
+        const key = assoc.productAssocId
         if (rows(L, {productBomId: id, legacyAssocKey: key}).length) continue
+        // Keep imports made before ID cutover idempotent while their stored tuple is still resolvable.
+        const oldKey = JSON.stringify([assoc.productId, assoc.toProductId, String(assoc.fromDate)])
+        if (rows(L, {productBomId: id, legacyAssocKey: oldKey}).length) continue
         try {
             const component = policy().product(assoc.toProductId, s),
                 saved = fresh("mantle.product.BomServices.store#BomItem", {

@@ -35,18 +35,6 @@ const EXCLUDED = "PspkExcluded"
 // ===== tables =====
 // The batch actions and what each needs of the product's rows.
 const actions = {publish: "Publish", withdraw: "Withdraw", exclude: "Exclude variant", restore: "Restore variant"}
-// The store category roles that hold one category at a time ("(One)" in the seed): a new one ends the others' rows.
-const singleRoles = [
-    "PsctHomePage",
-    "PsctBrowseRoot",
-    "PsctSearch",
-    "PsctPromotions",
-    "PsctNewProducts",
-    "PsctFeatured",
-    "PsctViewAllow",
-    "PsctPurchaseAllow",
-    "PsctAdminAllow"
-]
 // Product types whose stock a store with requireInventory reserves.
 const stockedTypes = ["PtAsset", "PtPickAssembly", "PtAssetUse"]
 const treeDepthLimit = 8
@@ -155,7 +143,8 @@ function rowAt(list, at) {
     return current[0] || null
 }
 const laterRow = (list, at) =>
-    (list || []).filter(row => (ms(row.fromDate) ?? -Infinity) > at).sort((a, b) => ms(a.fromDate) - ms(b.fromDate))[0] || null
+    (list || []).filter(row => ms(row.fromDate) > at && ms(row.fromDate) < (ms(row.thruDate) ?? Infinity))
+        .sort((a, b) => ms(a.fromDate) - ms(b.fromDate))[0] || null
 // A product's publication state at a time: Published, Starts later, Withdrawn (rows that ended), Excluded or Not published.
 function stateOf(list, at) {
     const current = rowAt(list, at)
@@ -223,6 +212,8 @@ function descendantsOf(categoryIds, at) {
     }
     return seen
 }
+// A future cancellation is an empty interval and confers no reach over a category.
+const currentOrLater = (row, at) => (ms(row.thruDate) ?? Infinity) > Math.max(at, ms(row.fromDate) ?? -Infinity)
 // These categories and every category above them, through rollups current at the time or starting after it.
 function ancestorsOf(categoryIds, at, includeLater = false) {
     const seen = new Set(unique(categoryIds))
@@ -231,7 +222,7 @@ function ancestorsOf(categoryIds, at, includeLater = false) {
         const next = []
         for (const row of rowsIn(ROLLUP, "productCategoryId", level))
             if (
-                (activeAt(row, at) || (includeLater && (ms(row.fromDate) ?? -Infinity) > at)) &&
+                (includeLater ? currentOrLater(row, at) : activeAt(row, at)) &&
                 !seen.has(row.parentProductCategoryId)
             ) {
                 seen.add(row.parentProductCategoryId)
@@ -266,7 +257,7 @@ function storesReaching(s, categoryIds, at) {
     const reach = Array.from(ancestorsOf(categoryIds, at, true))
     const storeIds = unique(
         rowsIn(STORE_CATEGORY, "productCategoryId", reach)
-            .filter(row => activeAt(row, at) || (ms(row.fromDate) ?? -Infinity) > at)
+            .filter(row => currentOrLater(row, at))
             .map(row => row.productStoreId)
     )
     const mine = Array.from(
@@ -491,6 +482,7 @@ function findStoreProducts(p) {
             productTypeText: enumText(product.productTypeEnumId),
             virtual: product.productTypeEnumId === "PtVirtual",
             variantCount: variants.length,
+            productStoreProductId: row?.productStoreProductId ?? null,
             publicationState: state,
             stateText: stateLabels[state][0],
             stateColor: stateLabels[state][1],
@@ -547,6 +539,8 @@ function storeStoreProduct(p) {
     const list = rows(PUBLICATION, {productStoreId: store.productStoreId, productId: p.productId})
     const from = startFrom(p.fromDate, now, "start date")
     const base = rowAt(list, from) || laterRow(list, from - 1)
+    if (p.productStoreProductId && p.productStoreProductId !== base?.productStoreProductId)
+        denied("STALE_REVISION", "This publication changed. Reload the product before editing")
     if (!base || kindOf(base) !== PUBLISHED) denied("NOT_PUBLISHED", "Publish the product before changing its storefront details")
     staleCheck(p.expectedLastUpdatedStamp, base)
     const why = stores.reason(p, false)
@@ -564,81 +558,79 @@ function storeStoreProduct(p) {
         one("moqui.basic.Enumeration", {enumId: values.signatureRequiredEnumId})?.enumTypeId !== "SignatureRequired"
     )
         denied("VALUE_INVALID", "Choose a valid signature requirement")
-    const written = startRow(store.productStoreId, p.productId, values, Math.max(from, ms(base.fromDate) ?? from), why)
-    return {fromDate: written.fromDate, sites: advanceGeneration([store.productStoreId])}
+    const written = startRow(store.productStoreId, p.productId, values, Math.max(from, ms(base.fromDate)), why, base)
+    return {...written, sites: advanceGeneration([store.productStoreId])}
 }
-// A publication's effective time, now when empty: from now on (a minute's grace for the form's clock), as a publication is not
-// back-dated (what a store showed stays what it showed) and a move of its categories is not either.
+// Accept a minute of skew in the form's clock, but never change what a store showed in the past.
 function startFrom(value, now, label) {
     const from = stores.dateOf(value, now, label)
     if (from < now - 60000) denied("VALUE_INVALID", "The " + label + " is past; choose one from now on")
-    return from
+    return Math.max(from, now)
 }
 function staleCheck(expected, row) {
     if (expected && row && ms(expected) !== ms(row.lastUpdatedStamp))
         denied("STALE_REVISION", "Changed by someone else since it was read (now " + dateText(row.lastUpdatedStamp) + "); reload")
 }
-// A new row of a product from a time: the open row ends there, a row starting on that instant is changed in place, a row
-// starting later is refused. Each field change carries the reason to its audit row (`<field>_changeReason`, on a create
+// A new row ends the open one. A later scheduled change must be withdrawn first.
+// Each field change carries the reason to its audit row (`<field>_changeReason`, on a create
 // as on an update, F63); the row's own changeReason field is no longer written.
-function startRow(productStoreId, productId, values, from, why) {
+function startRow(productStoreId, productId, values, from, why, base = null) {
     const key = {productStoreId, productId}
     const existing = rows(PUBLICATION, key)
-    if (existing.some(row => (ms(row.fromDate) ?? -Infinity) > from))
+    if (laterRow(existing, from))
         denied("DATED_OVERLAP", "A row of it starts later; withdraw or change that one first")
     const reasons = why ? Object.fromEntries(Object.keys(values).map(field => [field + "_changeReason", why])) : {}
-    const same = existing.find(row => ms(row.fromDate) === from)
-    for (const row of existing)
-        if (row !== same && (ms(row.fromDate) ?? -Infinity) < from && (ms(row.thruDate) ?? Infinity) > from)
-            call(
-                "update#" + PUBLICATION,
-                Object.assign(
-                    {},
-                    key,
-                    {fromDate: row.fromDate, thruDate: from},
-                    why ? {thruDate_changeReason: why} : {}
-                )
-            )
-    if (same) call("update#" + PUBLICATION, Object.assign({}, key, values, reasons, {fromDate: same.fromDate}))
-    else call("create#" + PUBLICATION, Object.assign({}, key, values, reasons, {fromDate: from}))
-    return {fromDate: from}
-}
-// End a row at a time; a row that has not started is withdrawn (deleted): it was never in effect.
-function endRow(row, at, why) {
-    const key = {productStoreId: row.productStoreId, productId: row.productId, fromDate: row.fromDate}
-    if ((ms(row.fromDate) ?? -Infinity) >= at && (ms(row.fromDate) ?? -Infinity) > nowMs()) {
-        call("delete#" + PUBLICATION, key)
-        return {withdrawn: true}
+    // Only a correction to the same selected placement retains its ID. A new publication or
+    // exclusion always gets a fresh one, even at the exact start of the row it replaces.
+    if (base && ms(base.fromDate) === from) {
+        const productStoreProductId = base.productStoreProductId
+        call("update#" + PUBLICATION, {productStoreProductId, ...values, ...reasons})
+        return {productStoreProductId, fromDate: from}
     }
-    call("update#" + PUBLICATION, Object.assign(key, {thruDate: at}, why ? {thruDate_changeReason: why} : {}))
-    return {withdrawn: false}
+    const previous = rowAt(existing, from)
+    if (previous) endRow(previous, from, why)
+    const made = call("create#" + PUBLICATION, {...key, ...values, ...reasons, fromDate: from})
+    return {productStoreProductId: made.productStoreProductId, fromDate: from}
+}
+// Only a publication withdrawn before it has ever taken effect may disappear.
+function endRow(row, at, why) {
+    const key = {productStoreProductId: row.productStoreProductId}
+    const start = ms(row.fromDate)
+    if (start >= at && start > nowMs()) call("delete#" + PUBLICATION, key)
+    else call("update#" + PUBLICATION, {...key, thruDate: Math.max(at, start), ...(why ? {thruDate_changeReason: why} : {})})
+    return {...key, fromDate: start}
 }
 
 // ===== preview and publish =====
 // What an action would do to a product, without writing: allowed or refused with its code, the variants a virtual
 // product's row covers (each sellable or not, excluded or not), and the readiness findings (price, content, stock policy,
 // sellability), each a warning that does not block.
-function planItem(store, productId, action, from, expected) {
+function planItem(store, productId, action, from, expected, productStoreProductId) {
     const product = productOf(store, productId)
     const now = nowMs()
     const list = rows(PUBLICATION, {productStoreId: store.productStoreId, productId})
     const current = rowAt(list, Math.max(from, now))
-    const later = laterRow(list, now)
+    const later = laterRow(list, Math.max(from, now))
+    const ending = action === "withdraw" || action === "restore"
+    const kind = action === "withdraw" ? PUBLISHED : EXCLUDED
+    const selected = ending ? [current, later].find(row => row && kindOf(row) === kind) : current || later
     const virtual = product.productTypeEnumId === "PtVirtual"
     const virtualIds = virtualsOf([productId], now).get(productId) || []
     const variantIds = virtual ? variantIdsOf(productId, now) : []
     const refuse = (code, message) => ({allowed: false, code, message})
     let check = {allowed: true, code: null, message: null}
-    if (expected && (current || later) && ms(expected) !== ms((current || later).lastUpdatedStamp))
+    if ((productStoreProductId && productStoreProductId !== selected?.productStoreProductId) || (expected && !selected))
+        check = refuse("STALE_REVISION", "This publication changed. Reload the product before publishing")
+    else if (expected && ms(expected) !== ms(selected.lastUpdatedStamp))
         check = refuse(
             "STALE_REVISION",
-            "Changed since it was read (now " + dateText((current || later).lastUpdatedStamp) + "); reload"
+            "Changed since it was read (now " + dateText(selected.lastUpdatedStamp) + "); reload"
         )
     else if (action === "publish") {
         if (current && kindOf(current) === PUBLISHED) check = refuse("ALREADY_PUBLISHED", "Already published")
         else if (later) check = refuse("DATED_OVERLAP", "A publication starts later; withdraw it first")
     } else if (action === "withdraw") {
-        if (!(current && kindOf(current) === PUBLISHED) && !(later && kindOf(later) === PUBLISHED))
+        if (!selected)
             check = refuse("NOT_PUBLISHED", "Not published in this store")
     } else if (action === "exclude") {
         const coveredBy = virtualIds.filter(virtualId => {
@@ -650,7 +642,7 @@ function planItem(store, productId, action, from, expected) {
         else if (current && kindOf(current) === EXCLUDED) check = refuse("ALREADY_EXCLUDED", "Already excluded")
         else if (later) check = refuse("DATED_OVERLAP", "A row of it starts later; withdraw it first")
     } else if (action === "restore") {
-        if (!(current && kindOf(current) === EXCLUDED) && !(later && kindOf(later) === EXCLUDED))
+        if (!selected)
             check = refuse("NOT_EXCLUDED", "Not excluded in this store")
     } else denied("VALUE_INVALID", "Choose publish, withdraw, exclude or restore")
     const findings = []
@@ -702,7 +694,8 @@ function planItem(store, productId, action, from, expected) {
         action,
         actionText: actions[action],
         stateText: stateLabels[stateOf(list, now)][0],
-        lastUpdatedStamp: (current || later)?.lastUpdatedStamp ?? null,
+        productStoreProductId: selected?.productStoreProductId ?? null,
+        lastUpdatedStamp: selected?.lastUpdatedStamp ?? null,
         findings,
         findingsText: findings
             .filter(finding => !finding.ready)
@@ -747,26 +740,22 @@ function publishStoreProduct(p) {
     const why = stores.reason(p, true)
     const now = nowMs()
     const from = startFrom(p.fromDate, now, "effective time")
-    const plan = planItem(store, p.productId, p.action, from, p.expectedLastUpdatedStamp || null)
+    const plan = planItem(store, p.productId, p.action, from, p.expectedLastUpdatedStamp, p.productStoreProductId)
     if (!plan.allowed) denied(plan.code, plan.message)
-    const list = rows(PUBLICATION, {productStoreId: store.productStoreId, productId: p.productId})
-    const at = Math.max(from, now)
-    let fromDate = from
-    if (p.action === "publish" || p.action === "exclude")
-        startRow(
+    let saved
+    if (p.action === "publish" || p.action === "exclude") {
+        saved = startRow(
             store.productStoreId,
             p.productId,
             {publicationKindEnumId: p.action === "publish" ? PUBLISHED : EXCLUDED, thruDate: null},
             from,
             why
         )
-    else {
-        const kind = p.action === "withdraw" ? PUBLISHED : EXCLUDED
-        const row = [rowAt(list, at), laterRow(list, now)].find(found => found && kindOf(found) === kind)
-        fromDate = ms(row.fromDate)
-        endRow(row, from, why)
+    } else {
+        const row = one(PUBLICATION, {productStoreProductId: plan.productStoreProductId})
+        saved = endRow(row, from, why)
     }
-    return {fromDate, sites: advanceGeneration([store.productStoreId])}
+    return {...saved, sites: advanceGeneration([store.productStoreId])}
 }
 // publish#StoreProducts: an action on each product, each in its own transaction with its generation advance, the batch
 // keyed by its operation key (a retry answers the first result); a result per product, a failure named and the rest done.
@@ -779,6 +768,7 @@ function publishStoreProducts(p) {
     if (!productIds.length) denied("VALUE_INVALID", "Choose the products")
     if (productIds.length > batchLimit) denied("VALUE_INVALID", "Choose at most " + batchLimit + " products")
     const expected = p.expectedLastUpdatedStamps || {}
+    const selected = p.productStoreProductIds || {}
     const request = {
         productStoreId: store.productStoreId,
         action: p.action,
@@ -786,6 +776,7 @@ function publishStoreProducts(p) {
         fromDate: p.fromDate || null,
         changeReason: p.changeReason
     }
+    if (Object.keys(selected).length) request.productStoreProductIds = productIds.map(id => selected[id] || null)
     const op = lib.operation(p, "StorePublication", store.organizationPartyId, request)
     const again = lib.previous(op)
     if (again) return again
@@ -798,9 +789,13 @@ function publishStoreProducts(p) {
                 action: p.action,
                 fromDate: p.fromDate || null,
                 changeReason: p.changeReason,
+                productStoreProductId: selected[productId] || null,
                 expectedLastUpdatedStamp: expected[productId] || null
             })
-            results.push({productId, ok: true, code: null, message: actions[p.action] + " done", fromDate: out.fromDate ?? null})
+            results.push({
+                productId, productStoreProductId: out.productStoreProductId, ok: true, code: null,
+                message: actions[p.action] + " done", fromDate: out.fromDate ?? null
+            })
         } catch (error) {
             ec.logger.warn("Store publication of " + productId + " in " + store.productStoreId + " refused: " + error.message)
             results.push({productId, ok: false, code: codeOf(error), message: messageOf(error)})
@@ -857,7 +852,7 @@ function getStoreCategories(p) {
     const store = stores.storeOf(s, p.productStoreId)
     const now = nowMs()
     const roleRows = rows(STORE_CATEGORY, {productStoreId: store.productStoreId}).filter(
-        row => (ms(row.thruDate) ?? Infinity) > now
+        row => currentOrLater(row, now)
     )
     const names = categoryNames(roleRows.map(row => row.productCategoryId))
     const roles = roleRows
@@ -872,6 +867,7 @@ function getStoreCategories(p) {
                 productCategoryId: row.productCategoryId,
                 categoryName: names[row.productCategoryId] || row.productCategoryId,
                 storeCategoryTypeEnumId: row.storeCategoryTypeEnumId,
+                productStoreCategoryId: row.productStoreCategoryId,
                 typeText: enumText(row.storeCategoryTypeEnumId),
                 fromDate: row.fromDate,
                 fromDateText: dates.fromDateText,
@@ -923,7 +919,7 @@ function getStoreCategories(p) {
         if (!seen.has(p.productCategoryId))
             denied("CATEGORY_UNAVAILABLE", "Category " + p.productCategoryId + " is not in this store's tree")
         const memberRows = rows(MEMBER, {productCategoryId: p.productCategoryId}).filter(
-            row => (ms(row.thruDate) ?? Infinity) > Math.max(now, ms(row.fromDate))
+            row => currentOrLater(row, now)
         )
         const memberNames = productNames(memberRows.map(row => row.productId))
         members = memberRows
@@ -959,32 +955,10 @@ function storeStoreCategory(p) {
         productCategoryId: p.productCategoryId,
         storeCategoryTypeEnumId: p.storeCategoryTypeEnumId
     }
-    const saved = stores.saveDated(
-        STORE_CATEGORY,
-        key,
-        {sequenceNum: p.sequenceNum == null || p.sequenceNum === "" ? null : Number(p.sequenceNum)},
-        p
-    )
-    if (!saved.ended && singleRoles.includes(p.storeCategoryTypeEnumId)) {
-        const from = ms(saved.fromDate)
-        for (const row of rows(STORE_CATEGORY, {
-            productStoreId: store.productStoreId,
-            storeCategoryTypeEnumId: p.storeCategoryTypeEnumId
-        }))
-            if (
-                row.productCategoryId !== p.productCategoryId &&
-                (ms(row.fromDate) ?? -Infinity) < from &&
-                (ms(row.thruDate) ?? Infinity) > from
-            )
-                call("update#" + STORE_CATEGORY, {
-                    productStoreId: row.productStoreId,
-                    productCategoryId: row.productCategoryId,
-                    storeCategoryTypeEnumId: row.storeCategoryTypeEnumId,
-                    fromDate: row.fromDate,
-                    thruDate: from
-                })
-    }
-    return {fromDate: saved.fromDate, sites: advanceGeneration([store.productStoreId])}
+    const periods = ec.resource.script("component://mr-mantle/service/mantle/product/StorePeriods.js")
+    const values = Object.hasOwn(p, "sequenceNum") ? {sequenceNum: p.sequenceNum} : {}
+    const saved = periods.save(STORE_CATEGORY, key, values, p)
+    return {...saved, sites: advanceGeneration([store.productStoreId])}
 }
 // move#StoreCategory: move a category of the store's tree under another of its categories from a date (now when empty), the
 // current rollup to its old parent ending there; or, under the same parent, set its sequence in place. Refused: a parent
@@ -1154,6 +1128,7 @@ function findProductPublications(p) {
             publications.push({
                 productStoreId: store.productStoreId,
                 storeName: store.storeName || store.productStoreId,
+                productStoreProductId: row?.productStoreProductId ?? null,
                 stateText: answer.via === "virtual" ? "Published by its virtual product" : stateLabels[state][0],
                 stateColor: answer.isPublic ? "positive" : stateLabels[state][1],
                 publicText: answer.isPublic
