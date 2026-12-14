@@ -2,10 +2,12 @@
 // effect, each setting a group of typed columns, in place of eight PartySettings that held JSON objects in 255
 // characters. A setting keeps its name (ProjWorkItemTypes, ProjTimesheetPolicy, ProjWorkTypes, ProjBillingDefaults,
 // ProjRepositoryDefaults, ProjConventions, ProjIntake, ProjPublicForm) and the keys its object had, which the services
-// read and write as before, and which a project's WorkEffortSetting type names (optionValue, enumCode) to fall back on.
+// read and write as before, and which a project falls back on: its WorkEffortSetting type names it (optionValue,
+// enumCode), and its ProjectProfile has the column of the same name (profileDefaults).
 // Called through ec.resource.script(...).execute(op, parameters), with authorization off for its own reads and writes:
 // - setting {organizationPartyId, settingTypeId}: {setting, settingValue}, the object and its JSON, both null when the
 //   organization has not set it.
+// - profileDefaults {organizationPartyId}: {defaults}, the organization's values of the columns a ProjectProfile has too.
 // - organizationsWith {settingTypeId, organizationPartyIdList}: {organizationPartyIdList}, the organizations (of the
 //   list, when one is given) that have set it.
 // - store {organizationPartyId, settingTypeId, setting or settingValue (its JSON), changeReason}: the setting replaced
@@ -154,6 +156,13 @@ function setting(p) {
     })
 }
 
+// the columns of ProjectPolicy a project's ProjectProfile may have its own value of
+const PROFILE_COLUMNS = ["workItemTypesOffered", "intakeTypesOffered", "intakeDefaultType", "intakeTriagePartyId"]
+function profileDefaults(p) {
+    const row = blank(p.organizationPartyId) ? null : sys(() => inEffect(p.organizationPartyId))
+    return {defaults: Object.fromEntries(PROFILE_COLUMNS.filter(name => row && !blank(row[name])).map(name => [name, row[name]]))}
+}
+
 function organizationsWith(p) {
     const keys = keysOf(p.settingTypeId)
     return sys(() => {
@@ -196,7 +205,7 @@ function store(p) {
         const now = ec.user.nowTimestamp
         const current = inEffect(organizationPartyId)
         const next = ec.entity.makeValue(POLICY)
-        const fields = {organizationPartyId, fromDate: now, changeReason: p.changeReason || null, createdByUserId: ec.user.userId || null}
+        const fields = {organizationPartyId, fromDate: now, changeReason: p.changeReason || null}
         for (const column of COLUMNS) fields[column] = current ? current[column] ?? null : null
         for (const [column] of Object.values(keys)) fields[column] = values[column] ?? null
         if (current) {
@@ -222,7 +231,7 @@ function store(p) {
     })
 }
 
-const operations = {setting, organizationsWith, store}
+const operations = {setting, profileDefaults, organizationsWith, store}
 
 function execute(op, parameters) {
     if (!operations[op]) throw new Error("Unknown Projects policy operation " + op)

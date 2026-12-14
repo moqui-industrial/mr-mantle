@@ -1028,8 +1028,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPartyId" type="id"/>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time"/>
-        <field name="changeReason" type="text-medium"/>
-        <field name="createdByUserId" type="id"/>
+        <field name="changeReason" type="text-long"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <!-- ProjWorkItemTypes: the WorkEffortPurpose ids offered, in order (the icons: ProjectWorkItemTypeIcon) -->
         <field name="workItemTypesOffered" type="text-long"/>
         <!-- ProjTimesheetPolicy (TimesheetServices.get#TimesheetPolicy says each) -->
@@ -1092,10 +1092,49 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     </entity>
 
+    <!-- A project's settings that are lists or name a record (plans/Data-Model-Review.md M4, #29). ProjectPolicy is an
+        organization's and dated; these are one project's as it is now, so they are an extension of its WorkEffort (K5). -->
+    <entity entity-name="ProjectProfile" package="mantle.work.effort" cache="never">
+        <description>What a project has on, offers and uses: its modules, the work item and request types it offers, its intake
+            mail account and triage assignee, its documentation space and its Estimate milestone. The columns a ProjectPolicy
+            has too are empty where the organization's apply (ProjectServices.get#ProjectSettings). The lists are comma
+            separated and read whole. Written by ProjectServices.store#ProjectProfile, changed in place and audit-logged; the
+            project's scalar settings are WorkEffortSetting rows.</description>
+        <field name="workEffortId" type="id" is-pk="true"/>
+        <field name="modules" type="text-long" enable-audit-log="true"><description>The project's tabs on</description></field>
+        <field name="workItemTypesOffered" type="text-long" enable-audit-log="true"><description>WorkEffortPurpose ids, in
+            order</description></field>
+        <field name="intakeEmailAccountId" type="id" enable-audit-log="true"><description>The mail account whose messages
+            file into the project</description></field>
+        <field name="intakeTriagePartyId" type="id" enable-audit-log="true"><description>Who triages its requests; empty: its
+            managers</description></field>
+        <field name="intakeTypesOffered" type="text-long" enable-audit-log="true"><description>RequestType
+            ids</description></field>
+        <field name="intakeDefaultType" type="id" enable-audit-log="true"><description>A RequestType</description></field>
+        <field name="docsWikiSpaceId" type="id" enable-audit-log="true"><description>Its documentation
+            space</description></field>
+        <field name="estimateMilestoneId" type="id" enable-audit-log="true"><description>The milestone whose gate approves its
+            estimate (ProjectServices.send#EstimateForApproval)</description></field>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one-nofk" title="Intake" related="moqui.basic.email.EmailAccount" short-alias="intakeAccount">
+            <key-map field-name="intakeEmailAccountId" related="emailAccountId"/></relationship>
+        <relationship type="one" title="IntakeTriage" related="mantle.party.Party" short-alias="intakeTriageParty">
+            <key-map field-name="intakeTriagePartyId" related="partyId"/></relationship>
+        <relationship type="one" title="IntakeDefault" related="moqui.basic.Enumeration" short-alias="intakeDefaultTypeEnum">
+            <key-map field-name="intakeDefaultType" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="Docs" related="moqui.resource.wiki.WikiSpace" short-alias="docsSpace">
+            <key-map field-name="docsWikiSpaceId" related="wikiSpaceId"/></relationship>
+        <relationship type="one-nofk" title="EstimateMilestone" related="mantle.work.effort.WorkEffort"
+                short-alias="estimateMilestone"><key-map field-name="estimateMilestoneId" related="workEffortId"/></relationship>
+        <index name="PROJECT_PROF_TRIAGE"><index-field name="intakeTriagePartyId"/></index>
+        <index name="PROJECT_PROF_MAIL"><index-field name="intakeEmailAccountId"/></index>
+    </entity>
+
     <entity entity-name="WorkEffortSetting" package="mantle.work.effort" cache="never">
-        <description>A project's own choice of a setting (ProjectServices.store#ProjectSetting); without a row the
+        <description>A project's own choice of a scalar setting (ProjectServices.store#ProjectSetting); without a row the
             organization's applies (ProjectServices.get#ProjectSettings): the ProjectPolicy setting the setting type's
-            optionValue names (ProjBillingDefaults and the like), its enumCode key (ProjectPolicy.js).</description>
+            optionValue names (ProjBillingDefaults and the like), its enumCode key (ProjectPolicy.js). A setting that is a
+            list or names a record is a field of ProjectProfile.</description>
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="settingTypeEnumId" type="id" is-pk="true"/>
         <field name="settingValue" type="text-long"/>
@@ -1104,26 +1143,16 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="settingTypeEnumId"/></relationship>
         <seed-data>
             <moqui.basic.EnumerationType description="Work Effort Setting Type" enumTypeId="WorkEffortSettingType"/>
-            <!-- a project's modules and work items -->
-            <moqui.basic.Enumeration enumId="WstModules" description="Modules (the project's tabs on, a comma list)" sequenceNum="1" enumTypeId="WorkEffortSettingType"/>
+            <!-- a project's work items -->
             <moqui.basic.Enumeration enumId="WstEstimateUnit" description="Estimate unit (hours or points)" sequenceNum="2" enumTypeId="WorkEffortSettingType"/>
-            <moqui.basic.Enumeration enumId="WstWorkItemTypes" description="Work item types offered (WorkEffortPurpose ids, a comma list)" sequenceNum="3"
-                    optionValue="ProjWorkItemTypes" enumCode="offered" enumTypeId="WorkEffortSettingType"/>
             <moqui.basic.Enumeration enumId="WstSeveralSprints" description="Several active sprints (Y or N)" sequenceNum="4" enumTypeId="WorkEffortSettingType"/>
             <moqui.basic.Enumeration enumId="WstShareNewItems" description="New work items shared with the client (Y or N)" sequenceNum="5" enumTypeId="WorkEffortSettingType"/>
             <moqui.basic.Enumeration enumId="WstKeywordComplete" description="Fixes keywords in commits complete work items (Y or N)" sequenceNum="6"
                     optionValue="ProjConventions" enumCode="keywordComplete" enumTypeId="WorkEffortSettingType"/>
             <moqui.basic.Enumeration enumId="WstRequestFromWork" description="A request completes when its work does (Y or N)" sequenceNum="7" enumTypeId="WorkEffortSettingType"/>
             <!-- intake -->
-            <moqui.basic.Enumeration enumId="WstIntakeAccount" description="Intake mail account (emailAccountId)" sequenceNum="10" enumTypeId="WorkEffortSettingType"/>
             <moqui.basic.Enumeration enumId="WstIntakePlusTag" description="Intake plus tag" sequenceNum="11" enumTypeId="WorkEffortSettingType"/>
             <moqui.basic.Enumeration enumId="WstIntakeToken" description="Public request form token" sequenceNum="12" enumTypeId="WorkEffortSettingType"/>
-            <moqui.basic.Enumeration enumId="WstTriageParty" description="Triage assignee (partyId)" sequenceNum="13"
-                    optionValue="ProjIntake" enumCode="triagePartyId" enumTypeId="WorkEffortSettingType"/>
-            <moqui.basic.Enumeration enumId="WstRequestType" description="Default request type (RequestType enumId)" sequenceNum="14"
-                    optionValue="ProjIntake" enumCode="defaultType" enumTypeId="WorkEffortSettingType"/>
-            <moqui.basic.Enumeration enumId="WstRequestTypes" description="Request types offered (RequestType ids, a comma list)" sequenceNum="15"
-                    optionValue="ProjIntake" enumCode="offered" enumTypeId="WorkEffortSettingType"/>
             <!-- code -->
             <moqui.basic.Enumeration enumId="WstBranchPattern" description="Branch name pattern" sequenceNum="20"
                     optionValue="ProjConventions" enumCode="branchPattern" enumTypeId="WorkEffortSettingType"/>
@@ -1141,12 +1170,9 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- client access and docs -->
             <moqui.basic.Enumeration enumId="WstClientSignIn" description="Client sign-in (Y or N)" sequenceNum="40" enumTypeId="WorkEffortSettingType"/>
             <moqui.basic.Enumeration enumId="WstShareRepositories" description="Repositories shared with the client read only (Y or N)" sequenceNum="41" enumTypeId="WorkEffortSettingType"/>
-            <moqui.basic.Enumeration enumId="WstDocsWikiSpace" description="Documentation space (wikiSpaceId)" sequenceNum="42" enumTypeId="WorkEffortSettingType"/>
             <!-- a milestone's gate -->
             <moqui.basic.Enumeration enumId="WstApprovalRequired" description="Approval required (Y or N)" sequenceNum="50" enumTypeId="WorkEffortSettingType"/>
             <moqui.basic.Enumeration enumId="WstApproverParty" description="Approver (partyId)" sequenceNum="51" enumTypeId="WorkEffortSettingType"/>
-            <!-- a project's Estimate milestone, whose gate approves the estimate (mantle.work.ProjectServices send#EstimateForApproval) -->
-            <moqui.basic.Enumeration enumId="WstEstimateMilestone" description="Estimate milestone (workEffortId)" sequenceNum="52" enumTypeId="WorkEffortSettingType"/>
         </seed-data>
     </entity>
 

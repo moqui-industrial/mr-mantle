@@ -251,25 +251,30 @@ feature("labels: made with a color, a name the organization has already refused,
 
 feature("templates: one saved from a project, a blank one, both listed with their counts, and a project made from one is a use", {
     when() {
-        call(`${PROJECT}.store#ProjectSetting`, { workEffortId: "PHA", settingTypeEnumId: "WstModules", settingValue: "time" })
+        call(`${PROJECT}.store#ProjectProfile`, { workEffortId: "PHA", modules: "time" })
         call(`${PROJECT}.store#ProjectSetting`, { workEffortId: "PHA", settingTypeEnumId: "WstIntakeToken", settingValue: "secret-token" })
+        call("store#mantle.work.effort.ProjectProfile", { workEffortId: "PHA", docsWikiSpaceId: "PHADOCS", estimateMilestoneId: "PHA-MS-1",
+            intakeTriagePartyId: "EX_JOHN_DOE" })
         call(`${PROJECT}.create#ProjectTemplate`, { baseWorkEffortId: "PHA", workEffortId: "PHT", workEffortName: "PH hub template" })
         call(`${PROJECT}.create#ProjectTemplate`, { workEffortId: "PHB", workEffortName: "PH blank template" })
         call(`${PROJECT}.clone#Project`, { baseWorkEffortId: "PHT", workEffortId: "PHC", workEffortName: "From the template" })
         const list = Array.from(call(`${PROJECT}.get#ProjectTemplates`, {}).templateList).filter((row) => String(row.workEffortId).startsWith("PH"))
         const settings = (id) => Object.fromEntries(Array.from(ec.entity.find("mantle.work.effort.WorkEffortSetting").condition("workEffortId", id).list())
                 .map((row) => [row.settingTypeEnumId, row.settingValue]))
-        return { list, template: we("PHT"), copy: we("PHC"), templateSettings: settings("PHT"), copySettings: settings("PHC"),
+        const profile = (id) => ec.entity.find("mantle.work.effort.ProjectProfile").condition("workEffortId", id).one()
+        return { list, template: we("PHT"), copy: we("PHC"), templateSettings: settings("PHT"),             templateProfile: profile("PHT"), copyProfile: profile("PHC"),
             templateItems: Array.from(ec.entity.find("mantle.work.effort.WorkEffort").condition("rootWorkEffortId", "PHT").condition("workEffortTypeEnumId", "WetTask").list()) }
     },
-    then({ list, template, copy, templateSettings, copySettings, templateItems }) {
+    then({ list, template, copy, templateSettings, templateProfile, copyProfile, templateItems }) {
         template.isTemplate == "Y"
         copy.isTemplate == "N"
         templateItems.length == 6
         templateItems.every((item) => item.statusId === "WeInPlanning")
-        templateSettings.WstModules == "time"
+        templateProfile.modules == "time" && templateProfile.intakeTriagePartyId == "EX_JOHN_DOE"
+        // its documentation and its Estimate milestone stay the base project's
+        templateProfile.docsWikiSpaceId == null && templateProfile.estimateMilestoneId == null
         templateSettings.WstIntakeToken == null
-        copySettings.WstModules == "time"
+        copyProfile.modules == "time"
         const hub = list.find((row) => row.workEffortId === "PHT")
         hub.itemCount == 6
         hub.milestoneCount == 1

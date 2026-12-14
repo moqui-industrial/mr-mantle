@@ -695,7 +695,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="IntakeSettings">
         <description>
             The intake settings of a project (workEffortId), or of an organization for requests with no project
-            (organizationPartyId): the project's own WorkEffortSettings, else the organization's settings ProjIntake
+            (organizationPartyId): the project's own settings (get#ProjectSettings), else the organization's ProjIntake
             (triagePartyId, defaultType, offered, triaged) and ProjPublicForm (captcha, files, maxMb, maxFiles, confirm), with
             the defaults filled in. settings: accountId and plusTag (the mail that files into the project), token (the public
             form's, empty when it is off), triagePartyId, defaultType, offeredTypes and triagedTypes (lists of RequestType
@@ -712,7 +712,8 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script><![CDATA[
             const listOf = (text) => String(text || '').split(',').map((part) => part.trim()).filter((part) => part)
-            let own = {}
+            const projectPolicy = ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPolicy.js')
+            let own = organizationPartyId && !workEffortId ? projectPolicy.execute('profileDefaults', {organizationPartyId}).defaults : {}
             if (workEffortId) {
                 const out = ec.service.sync().name('mantle.work.ProjectServices.get#ProjectSettings').parameters({workEffortId: workEffortId,
                     organizationPartyId: organizationPartyId || null}).disableAuthz().call() || {}
@@ -720,24 +721,24 @@ along with this software (see the LICENSE.md file). If not, see
                 organizationPartyId = out.organizationPartyId || organizationPartyId || null
             }
             const appSetting = (settingTypeId) => organizationPartyId
-                    ? ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPolicy.js').execute('setting', {organizationPartyId, settingTypeId}).setting || {} : {}
+                    ? projectPolicy.execute('setting', {organizationPartyId, settingTypeId}).setting || {} : {}
             const intake = appSetting('ProjIntake')
             const form = appSetting('ProjPublicForm')
             const types = Array.from(ec.entity.find('moqui.basic.Enumeration').condition('enumTypeId', 'RequestType').useCache(true).disableAuthz().list())
                     .map((row) => row.enumId)
             // a purchase RFQ is never offered or triaged: Submitted means published (impl-purchasing P11, R-PUR-13)
             const known = (list) => list.filter((id) => types.includes(id) && id !== 'RqtPurchaseRfq')
-            let offered = known(listOf(own.WstRequestTypes || intake.offered))
+            let offered = known(listOf(own.intakeTypesOffered))
             if (!offered.length) offered = known(['RqtBugFix', 'RqtNewFeature', 'RqtSupport', 'RqtInformation', 'RqtProposal'])
             let triaged = known(listOf(intake.triaged))
             if (!triaged.length && intake.triaged == null) triaged = known(['RqtBugFix', 'RqtNewFeature', 'RqtProposal'])
-            let defaultType = own.WstRequestType || intake.defaultType || null
+            let defaultType = own.intakeDefaultType || null
             if (!defaultType || !types.includes(defaultType)) defaultType = offered.includes('RqtSupport') ? 'RqtSupport' : (offered[0] || 'RqtSupport')
             const yn = (value, fallback) => value == null || value === '' ? fallback : ((value === true || value === 'Y' || value === 'true') ? 'Y' : 'N')
             const count = (value, fallback, max) => { const number = Math.floor(Number(value)); return Number.isFinite(number) && number > 0 ? Math.min(number, max) : fallback }
-            settings = {accountId: own.WstIntakeAccount || null, plusTag: own.WstIntakePlusTag || null, token: own.WstIntakeToken || null,
-                triagePartyId: own.WstTriageParty || intake.triagePartyId || null, defaultType: defaultType, offeredTypes: offered, triagedTypes: triaged,
-                requestFromWork: own.WstRequestFromWork === 'Y' || (own.WstRequestFromWork == null && listOf(own.WstModules).includes('requests')) ? 'Y' : 'N',
+            settings = {accountId: own.intakeEmailAccountId || null, plusTag: own.WstIntakePlusTag || null, token: own.WstIntakeToken || null,
+                triagePartyId: own.intakeTriagePartyId || null, defaultType: defaultType, offeredTypes: offered, triagedTypes: triaged,
+                requestFromWork: own.WstRequestFromWork === 'Y' || (own.WstRequestFromWork == null && listOf(own.modules).includes('requests')) ? 'Y' : 'N',
                 publicForm: {captcha: yn(form.captcha, 'N'), files: yn(form.files, 'Y'), maxMb: count(form.maxMb, 10, 50), maxFiles: count(form.maxFiles, 5, 10),
                     confirm: yn(form.confirm, 'Y')}}
         ]]></script></actions>
@@ -1068,7 +1069,7 @@ along with this software (see the LICENSE.md file). If not, see
               not the route's and whose owner does not work for the queue's organization files as for no project.
             - Else a Submitted request on channel email (ScEmail): the project the action's value names, else the project
               whose plus tag the message was sent to (an address with +tag), else none (a request to triage with no project).
-              A project is taken only when its intake account (WstIntakeAccount) is the message's account, or the rule's owner
+              A project is taken only when its intake account (intakeEmailAccountId of its profile) is the message's account, or the rule's owner
               (ruleOwnerUserId) is one of its parties; otherwise the request has no project. The type is the project's
               default, the subject its name, the text its description; the sender is the Reporter and Customer (a party
               found by the address, else a person made from the sender's name) when the trusted mail gateway authenticated
@@ -1234,7 +1235,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Internal, for the email rule actions: the project of a received message: the one value names (a
             workEffortId), else the one whose plus tag (WstIntakePlusTag) one of its To or Cc addresses carries (name+tag@...),
             preferring a project whose intake account is the message's. A project is given only when its intake account
-            (WstIntakeAccount) is emailAccountId or the rule's owner (ruleOwnerUserId) holds a current role on it, so a rule
+            (intakeEmailAccountId of its profile) is emailAccountId or the rule's owner (ruleOwnerUserId) holds a current role on it, so a rule
             cannot file mail into a project its owner has nothing to do with; a refused one is logged.</description>
         <in-parameters>
             <parameter name="emailMessageId" required="true"/>
@@ -1247,8 +1248,7 @@ along with this software (see the LICENSE.md file). If not, see
             project = null
             const message = ec.entity.find('moqui.basic.email.EmailMessage').condition('emailMessageId', emailMessageId).disableAuthz().one()
             if (message == null) return
-            const setting = (workEffortId, typeId) => ec.entity.find('mantle.work.effort.WorkEffortSetting').condition('workEffortId', workEffortId)
-                    .condition('settingTypeEnumId', typeId).disableAuthz().one()?.settingValue || null
+            const accountOf = (workEffortId) => ec.entity.find('mantle.work.effort.ProjectProfile').condition('workEffortId', workEffortId).disableAuthz().one()?.intakeEmailAccountId || null
             let candidates = []
             if (value) {
                 candidates = [String(value).trim()]
@@ -1259,13 +1259,13 @@ along with this software (see the LICENSE.md file). If not, see
                 if (!tags.size) return
                 candidates = Array.from(ec.entity.find('mantle.work.effort.WorkEffortSetting').condition('settingTypeEnumId', 'WstIntakePlusTag').disableAuthz().list())
                         .filter((row) => tags.has(String(row.settingValue || '').trim().toLowerCase())).map((row) => row.workEffortId)
-                candidates.sort((left, right) => (setting(right, 'WstIntakeAccount') === emailAccountId ? 1 : 0) - (setting(left, 'WstIntakeAccount') === emailAccountId ? 1 : 0))
+                candidates.sort((left, right) => (accountOf(right) === emailAccountId ? 1 : 0) - (accountOf(left) === emailAccountId ? 1 : 0))
             }
             const ownerPartyId = ruleOwnerUserId ? ec.entity.find('moqui.security.UserAccount').condition('userId', ruleOwnerUserId).disableAuthz().one()?.partyId : null
             for (const id of candidates) {
                 const row = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', id).disableAuthz().one()
                 if (row == null || row.workEffortTypeEnumId !== 'WetProject') { ec.logger.warn(`Email ${emailMessageId}: ${id} is not a project, the request has none`); continue }
-                const byAccount = emailAccountId && setting(id, 'WstIntakeAccount') === emailAccountId
+                const byAccount = emailAccountId && accountOf(id) === emailAccountId
                 const byOwner = ownerPartyId && ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', id).condition('partyId', ownerPartyId)
                         .conditionDate('fromDate', 'thruDate', null).disableAuthz().count() > 0
                 if (!byAccount && !byOwner) {
@@ -1548,7 +1548,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="notify" noun="RequestTriage" authenticate="anonymous-all" allow-remote="false">
         <description>Tells the triagers of a request that it is new to them, on the topic RequestTriage: the project's triage
-            assignee (WstTriageParty), else its managers (ProjectManager, Manager); for a request with no project, of a type
+            assignee (intakeTriagePartyId of its settings), else its managers (ProjectManager, Manager); for a request with no project, of a type
             Projects triages, the triage assignee of the organizations whose intake settings name one; for a maintenance request
             (RqtMaintenance) the maintenance planners of its organization, the title naming its target only. Not the user who made
             the change. Run by the Request rule of entity/Request.eecas.xml (a request Submitted, or given a project); a
@@ -1689,7 +1689,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="complete" noun="RequestFromWork" authenticate="anonymous-all" allow-remote="false">
         <description>
             A request follows its work (design-projects.md §6 RequestDetail Actions), when the item is a project's and the
-            project's setting WstRequestFromWork is Y, or is not set and the project has the Requests module (WstModules); a
+            project's setting WstRequestFromWork is Y, or is not set and the project has the Requests module; a
             task with no project (Commons' tasks on a request) or a project outside Projects moves nothing, as in Mantle: when a linked work item (RequestWorkEffort, a task) starts (In Progress, In Review or
             In Testing) an open request not yet in progress moves to In Progress; when every linked item is done (Complete or
             Closed; a Cancelled one counts as neither, and at least one must be done) it moves to Completed with the resolution
@@ -1752,7 +1752,7 @@ along with this software (see the LICENSE.md file). If not, see
                         // outside Projects, with no modules, keeps Mantle's own way: its requests are completed by hand)
                         const projectSettings = ec.service.sync().name('mantle.work.ProjectServices.get#ProjectSettings').parameters({workEffortId: projectId}).call()?.settings || {}
                         const follows = projectSettings.WstRequestFromWork === 'Y' || (projectSettings.WstRequestFromWork == null
-                                && String(projectSettings.WstModules || '').split(',').map((key) => key.trim()).includes('requests'))
+                                && String(projectSettings.modules || '').split(',').map((key) => key.trim()).includes('requests'))
                         if (!follows) continue
                         const ids = Array.from(ec.entity.find('mantle.request.RequestWorkEffort').condition('requestId', request.requestId).list()).map((row) => row.workEffortId)
                         const items = Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', 'in', ids)

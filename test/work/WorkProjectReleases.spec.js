@@ -134,7 +134,7 @@ feature("a project's documentation space in its repository is a docs folder besi
         const made = call(`${PS}.create#ProjectDocsSpace`, { workEffortId: PROJECT, storage: "repository", repositoryId })
         wikiSpaceId = made.wikiSpaceId
         settle()
-        const setting = call(`${PS}.get#ProjectSettings`, { workEffortId: PROJECT }).settings.WstDocsWikiSpace
+        const setting = call(`${PS}.get#ProjectSettings`, { workEffortId: PROJECT }).settings.docsWikiSpaceId
         const space = ec.entity.find("moqui.resource.wiki.WikiSpace").condition("wikiSpaceId", wikiSpaceId).one()
         const before = { john: spaceUser(userIdOf(JOHN)), joe: spaceUser(userIdOf(JOE)), bob: spaceUser(userIdOf(BOB)) }
         // bob joins the project, then joe leaves it

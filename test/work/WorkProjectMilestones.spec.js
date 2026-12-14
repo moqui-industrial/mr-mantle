@@ -149,12 +149,12 @@ feature("the estimate sent for approval: the Estimate milestone made with a gate
         const approval = one("mantle.work.effort.WorkEffortApproval", { workEffortApprovalId: out.workEffortApprovalId })
         const access = call(`${PROJECT}.get#MilestoneApprovalAccess`, { workEffortId: made.estimateId })
         return { out, content, text: content ? ec.resource.getLocationReference(content.contentLocation).getText() : "", approval, access,
-            setting: one("mantle.work.effort.WorkEffortSetting", { workEffortId: "TMS", settingTypeEnumId: "WstEstimateMilestone" }),
+            profile: one("mantle.work.effort.ProjectProfile", { workEffortId: "TMS" }),
             order: one("mantle.order.OrderHeader", { orderId: made.orderId }) }
     },
-    then({ out, content, text, approval, access, setting, order }) {
+    then({ out, content, text, approval, access, profile, order }) {
         made.estimateId == "TMS-MS-1"
-        setting.settingValue == made.estimateId
+        profile.estimateMilestoneId == made.estimateId
         content.contentTypeEnumId == "WectEstimate" && content.workEffortId == made.estimateId
         text.includes("Mockups") && text.includes("Milestone Walk Client")
         approval.statusId == "WeaRequested" && approval.approverPartyId == CONTACT && approval.workEffortContentId == out.workEffortContentId

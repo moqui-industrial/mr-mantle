@@ -79,10 +79,9 @@ feature("a project with John Doe its manager, a triage assignee and the default 
     when() {
         call(`${PROJECT}.create#Project`, { workEffortId: "RQP", workEffortName: "Requests project", visibilityEnumId: "WevWorkGroup",
                 assignToPartyId: "EX_JOHN_DOE", assignRoleTypeId: "ProjectManager" })
-        call(`${PROJECT}.store#ProjectSetting`, { workEffortId: "RQP", settingTypeEnumId: "WstTriageParty", settingValue: "EX_JOHN_DOE" })
-        call(`${PROJECT}.store#ProjectSetting`, { workEffortId: "RQP", settingTypeEnumId: "WstRequestType", settingValue: "RqtBugFix" })
+        call(`${PROJECT}.store#ProjectProfile`, { workEffortId: "RQP", intakeTriagePartyId: "EX_JOHN_DOE", intakeDefaultType: "RqtBugFix" })
         call(`${PROJECT}.store#ProjectSetting`, { workEffortId: "RQP", settingTypeEnumId: "WstIntakePlusTag", settingValue: "rqp" })
-        call(`${PROJECT}.store#ProjectSetting`, { workEffortId: "RQP", settingTypeEnumId: "WstModules", settingValue: "requests" })
+        call(`${PROJECT}.store#ProjectProfile`, { workEffortId: "RQP", modules: "requests" })
         return { settings: call(`${REQ}.get#IntakeSettings`, { workEffortId: "RQP" }).settings }
     },
     then({ settings }) {
