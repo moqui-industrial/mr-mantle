@@ -132,7 +132,9 @@ function inherit(row, original, parent, key) {
         if (row.organizationPartyId !== original.organizationPartyId || row[key] !== original[key]) refused()
         return
     }
-    const owner = row[key] && one(parent, {[key]: row[key]})?.organizationPartyId
+    // a row with no parent keeps the organization it was given; one with a parent takes the parent's
+    if (!row[key]) return
+    const owner = one(parent, {[key]: row[key]})?.organizationPartyId
     if (row.organizationPartyId && row.organizationPartyId !== owner) refused()
     if (owner) row.organizationPartyId = owner
 }

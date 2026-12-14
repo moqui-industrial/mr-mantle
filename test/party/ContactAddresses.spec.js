@@ -34,7 +34,10 @@ function as(username, run) {
 // a party with an email address: a role, an owner, disabled, or an address that is no longer current, as asked
 function party(firstName, emailAddress, fields, mechFields) {
     const partyId = call("mantle.party.PartyServices.create#Person", Object.assign({ firstName, lastName: "Addressee" }, fields || {})).partyId
-    call("mantle.party.ContactServices.create#EmailAddress", Object.assign({ partyId, emailAddress, contactMechPurposeId: "EmailPrimary" }, mechFields || {}))
+    const { fromDate, thruDate, ...others } = mechFields || {}
+    const made = call("mantle.party.ContactServices.create#EmailAddress", Object.assign({ partyId, emailAddress, contactMechPurposeId: "EmailPrimary" }, others))
+    // an earlier period: the service starts one now, so its dates are corrected by its ID
+    if (fromDate != null) call("update#mantle.party.contact.PartyContactMech", { partyContactMechId: made.partyContactMechId, fromDate, thruDate })
     return partyId
 }
 const contactsOf = (userId, list) => call(SERVICE, { userId, emailAddressList: list || ALL }).contactAddressList

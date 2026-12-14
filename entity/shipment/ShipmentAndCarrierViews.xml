@@ -140,10 +140,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="productId"/><key-map field-name="shipmentId"/></member-entity>
         <member-entity entity-alias="ASIS" entity-name="mantle.product.issuance.AssetIssuance" join-from-alias="SHITM" join-optional="true">
             <key-map field-name="productId"/><key-map field-name="shipmentId"/></member-entity>
-        <alias entity-alias="ASRC" name="joinedAssetReceiptId" field="assetReceiptId"/>
-        <alias entity-alias="ASIS" name="joinedAssetIssuanceId" field="assetIssuanceId"/>
-        <alias entity-alias="ASRC" name="receiptOrganizationPartyId" field="organizationPartyId"/>
-        <alias entity-alias="ASIS" name="issuanceOrganizationPartyId" field="organizationPartyId"/>
+        <alias entity-alias="ASRC" name="joinedAssetReceiptId" field="assetReceiptId" default-select="false"/>
+        <alias entity-alias="ASIS" name="joinedAssetIssuanceId" field="assetIssuanceId" default-select="false"/>
+        <alias entity-alias="ASRC" name="receiptOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="ASIS" name="issuanceOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias-all entity-alias="SHITM"/>
         <alias-all entity-alias="PROD"/>
         <alias name="quantityAcceptedTotal" entity-alias="ASRC" field="quantityAccepted" function="sum"/>

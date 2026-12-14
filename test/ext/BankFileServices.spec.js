@@ -102,8 +102,10 @@ feature("an OFX file for another account is refused", {
 feature("match#PaymentMethodTransUnmatched reconciles by check number and by amount", {
     when() {
         call("mantle.account.ReconciliationServices.match#PaymentMethodTransUnmatched", { paymentMethodId: bankId, lookBackDays: 10 })
-        const check = ec.entity.find("mantle.account.payment.Payment").condition("paymentId", checkPaymentId).one()
-        const deposit = ec.entity.find("mantle.account.payment.Payment").condition("paymentId", paymentId).one()
+        // reconciliation is the bank leg's, each payment's one movement (PaymentLeg)
+        const leg = id => ec.entity.find("mantle.account.payment.PaymentLeg").condition("paymentId", id).one()
+        const check = leg(checkPaymentId)
+        const deposit = leg(paymentId)
         return { check, deposit, first: trans("OFX1"), second: trans("OFX2"), fee: trans("OFX3") }
     },
     then({ check, deposit, first, second, fee }) {
@@ -119,7 +121,7 @@ feature("unreconcile, noReconcile and reconcile by hand", {
     when() {
         call("mantle.account.ReconciliationServices.unreconcile#PaymentMethodTrans", { paymentMethodId: bankId, fitId: "OFX1" })
         const un = trans("OFX1")
-        const unPayment = ec.entity.find("mantle.account.payment.Payment").condition("paymentId", checkPaymentId).one()
+        const unPayment = ec.entity.find("mantle.account.payment.PaymentLeg").condition("paymentId", checkPaymentId).one()
         call("mantle.account.ReconciliationServices.reconcile#PaymentMethodTrans", { paymentMethodId: bankId, fitId: "OFX1", paymentId: checkPaymentId })
         const again = trans("OFX1")
         call("mantle.account.ReconciliationServices.noReconcile#PaymentMethodTrans", { paymentMethodId: bankId, fitId: "OFX3" })

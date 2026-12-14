@@ -539,8 +539,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="OHDR" name="ohdrOrderId" field="orderId"/>
         <alias entity-alias="OPRT" name="oprtOrganizationPartyId" field="organizationPartyId"/>
         <alias entity-alias="OPRT" name="oprtBuyerOrganizationPartyId" field="buyerOrganizationPartyId"/>
-        <alias entity-alias="ASI" name="joinedAssetIssuanceId" field="assetIssuanceId" function="min"/>
-        <alias entity-alias="ASI" name="issuanceOrganizationPartyId" field="organizationPartyId"/>
+        <alias entity-alias="ASI" name="joinedAssetIssuanceId" field="assetIssuanceId" function="min" default-select="false"/>
+        <alias entity-alias="ASI" name="issuanceOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias-all entity-alias="OITM"/>
         <alias name="placedDate" entity-alias="OHDR"/>
         <alias name="statusId" entity-alias="OHDR"/>

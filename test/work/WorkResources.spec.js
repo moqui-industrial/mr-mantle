@@ -75,8 +75,10 @@ feature("people's capacity: their own working hours, else the policy's week, les
             call("create#mantle.party.Party", { partyId, partyTypeEnumId: "PtyPerson" })
             call("create#mantle.party.Person", { partyId, firstName, lastName: "Planner" })
         }
+        // the project's creator is its Manager already, a period the same role may not overlap
         for (const [partyId, roleTypeId] of [["EX_JOHN_DOE", "Manager"], ["ORG_ZIZI_JD", "ProjectManager"], ["RSW_PAT", "UiDesigner"], ["RSW_SAM", "Programmer"]])
-            call("create#mantle.work.effort.WorkEffortParty", { workEffortId: "RSW", partyId, roleTypeId, fromDate: at("2027-01-01", 0), statusId: "WeptAssigned" })
+            if (!one("mantle.work.effort.WorkEffortParty", { workEffortId: "RSW", partyId, roleTypeId }))
+                call("create#mantle.work.effort.WorkEffortParty", { workEffortId: "RSW", partyId, roleTypeId, fromDate: at("2027-01-01", 0), statusId: "WeptAssigned" })
         call("create#moqui.basic.Enumeration", { enumId: "RswSkDesign", enumTypeId: "SkillType", description: "Design (resource walk)" })
         call("create#mantle.humanres.ability.PartySkill", { partyId: "RSW_PAT", skillTypeEnumId: "RswSkDesign", rating: 4 })
         // Pat: Monday to Thursday, 9 to 15

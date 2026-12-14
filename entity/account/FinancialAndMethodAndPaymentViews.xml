@@ -180,6 +180,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="amountTotal" entity-alias="PMT" field="amount" function="sum"/>
         <alias name="appliedTotal" entity-alias="PMT" function="sum"/>
         <alias name="unappliedTotal" entity-alias="PMT" function="sum"/>
+        <!-- for the organization filter of the payment, only compared -->
+        <alias name="overrideOrgPartyId" entity-alias="PMT" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="PaymentOrgSummary" package="mantle.account.payment">
@@ -381,6 +383,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="PMT" name="statusId"/>
         <alias entity-alias="ORHD" name="orderStatusId" field="statusId"/>
         <alias entity-alias="PMT" name="amountSum" field="amount" function="sum"/>
+        <!-- for the organization filter of the payment, only compared -->
+        <alias name="overrideOrgPartyId" entity-alias="PMT" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="CreditPaymentSum" package="mantle.account.payment">
@@ -393,6 +397,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="PMT" name="unappliedTotal"/>
         <alias entity-alias="PMT" name="amountSum" field="amount" function="sum"/>
         <alias entity-alias="PMT" name="unappliedSum" field="unappliedTotal" function="sum"/>
+        <!-- for the organization filter of the payment, only compared -->
+        <alias name="overrideOrgPartyId" entity-alias="PMT" default-select="false"/>
     </view-entity>
 
     <!-- An optional refund source. Filtering the absent source as a required payment drops ordinary rows. -->

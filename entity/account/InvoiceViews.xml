@@ -54,6 +54,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="invoiceCount" entity-alias="INV" field="invoiceId" function="count"/>
         <alias name="grandTotal" entity-alias="INV" field="invoiceTotal" function="sum"/>
         <alias name="unpaidTotal" entity-alias="INV" function="sum"/>
+        <!-- for the organization filter of the invoice, only compared -->
+        <alias name="overrideOrgPartyId" entity-alias="INV" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="InvoiceOrgSummary" package="mantle.account.invoice">
@@ -74,6 +76,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="invoiceCount" entity-alias="INV" field="invoiceId" function="count"/>
         <alias name="grandTotal" entity-alias="INV" field="invoiceTotal" function="sum"/>
         <alias name="unpaidTotal" entity-alias="INV" function="sum"/>
+        <!-- for the organization filter of the invoice, only compared -->
+        <alias name="overrideOrgPartyId" entity-alias="INV" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="InvoiceItemSummary" package="mantle.account.invoice">
@@ -105,6 +109,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="avgAmount" entity-alias="IITM" field="amount" function="avg"/>
         <alias name="fromRoleTypeId" entity-alias="FPRL" field="roleTypeId"/>
         <alias name="toRoleTypeId" entity-alias="TPRL" field="roleTypeId"/>
+        <!-- for the organization filter of the invoice, only compared -->
+        <alias name="overrideOrgPartyId" entity-alias="INV" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="InvoiceOrgItemSummary" package="mantle.account.invoice">
@@ -141,6 +147,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="avgAmount" entity-alias="IITM" field="amount" function="avg"/>
         <alias name="fromRoleTypeId" entity-alias="FPRL" field="roleTypeId"/>
         <alias name="toRoleTypeId" entity-alias="TPRL" field="roleTypeId"/>
+        <!-- for the organization filter of the invoice, only compared -->
+        <alias name="overrideOrgPartyId" entity-alias="INV" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="InvoiceItemDetailTotal" package="mantle.account.invoice">
@@ -445,6 +453,8 @@ along with this software (see the LICENSE.md file). If not, see
             </when><else><complex-alias expression="0"/></else></case>
         </alias>
         <alias name="totalDue" entity-alias="INV" field="unpaidTotal" function="sum"/>
+        <!-- for the organization filter of the invoice, only compared -->
+        <alias name="overrideOrgPartyId" entity-alias="INV" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="InvoiceOrgAgingSummary" package="mantle.account.invoice">
@@ -530,6 +540,8 @@ along with this software (see the LICENSE.md file). If not, see
             </when><else><complex-alias expression="0"/></else></case>
         </alias>
         <alias name="totalDue" entity-alias="INV" field="unpaidTotal" function="sum"/>
+        <!-- for the organization filter of the invoice, only compared -->
+        <alias name="overrideOrgPartyId" entity-alias="INV" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="InvoiceAndPaymentApplication" package="mantle.account.invoice">
@@ -909,6 +921,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="INV" name="invoiceTotal"/>
         <alias entity-alias="INV" name="unpaidTotal"/>
         <alias entity-alias="INV" name="dueDate"/>
+        <!-- for the organization filter of the invoice, only compared -->
+        <alias name="overrideOrgPartyId" entity-alias="INV" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="WorkEffortInvoiceBook" package="mantle.account.invoice">

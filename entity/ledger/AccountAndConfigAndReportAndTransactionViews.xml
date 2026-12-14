@@ -271,8 +271,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="assetId"/></member-entity>
         <member-entity entity-alias="ALOT" entity-name="mantle.product.asset.Lot" join-from-alias="AST" join-optional="true">
             <key-map field-name="lotId"/></member-entity>
-        <alias entity-alias="ARCT" name="joinedAssetReceiptId" field="assetReceiptId"/>
-        <alias entity-alias="ARCT" name="receiptOrganizationPartyId" field="organizationPartyId"/>
+        <alias entity-alias="ARCT" name="joinedAssetReceiptId" field="assetReceiptId" default-select="false"/>
+        <alias entity-alias="ARCT" name="receiptOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias-all entity-alias="ATX"><exclude field="description"/><exclude field="voucherRef"/>
             <exclude field="assetId"/><exclude field="invoiceId"/><exclude field="shipmentId"/></alias-all>
         <alias-all entity-alias="ATE"><exclude field="assetId"/><exclude field="amount"/></alias-all>
