@@ -307,6 +307,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="productCategoryId" required="true"/>
             <parameter name="toParentCategoryId"><description>Required but for direction, which keeps the parent.</description></parameter>
             <parameter name="fromParentCategoryId"/>
+            <parameter name="productCategoryRollupId"/>
             <parameter name="direction"><description>up or down: one place among its siblings, renumbering them.</description></parameter>
             <parameter name="beforeCategoryId"><description>A sibling under the parent to place it before (a drag's drop),
                 renumbering them.</description></parameter>
@@ -317,6 +318,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="moved" type="Boolean"/>
+            <parameter name="productCategoryRollupId"/>
             <parameter name="affectedStores" type="List"/>
             <parameter name="otherStoreCount" type="Integer"/>
             <parameter name="sites" type="List"/>
@@ -324,6 +326,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="done" from="ec.resource.script('component://mr-mantle/service/mantle/product/StoreMerchandising.js').execute('moveStoreCategory', context)"/>
             <set field="moved" from="done.moved"/>
+            <set field="productCategoryRollupId" from="done.productCategoryRollupId"/>
             <set field="affectedStores" from="done.affectedStores"/>
             <set field="otherStoreCount" from="done.otherStoreCount"/>
             <set field="sites" from="done.sites"/>
@@ -339,6 +342,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="productCategoryId" required="true"/>
             <parameter name="productId"/>
+            <parameter name="productCategoryMemberId"/>
             <parameter name="productIds" type="List"/>
             <parameter name="sequenceNum" type="Integer"/>
             <parameter name="previewOnly" type="Boolean" default="false"/>

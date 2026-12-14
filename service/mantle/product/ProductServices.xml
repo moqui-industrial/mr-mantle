@@ -309,7 +309,11 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="copyCategories">
                 <entity-find entity-name="mantle.product.category.ProductCategoryMember" list="pcmList" cache="false">
                     <date-filter/><econdition field-name="productId" from="baseProductId"/></entity-find>
-                <iterate list="pcmList" entry="pcm"><set field="pcm.productId" from="productId"/><entity-create value-field="pcm"/></iterate>
+                <iterate list="pcmList" entry="pcm">
+                    <set field="pcm.productId" from="productId"/>
+                    <entity-sequenced-id-primary value-field="pcm"/>
+                    <entity-create value-field="pcm"/>
+                </iterate>
             </if>
             <if condition="copyFeatures">
                 <entity-find entity-name="mantle.product.feature.ProductFeatureAppl" list="pfaList" cache="false">
@@ -810,6 +814,44 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========== Product Bulk Services ========== -->
     <!-- =========================================== -->
 
+    <service verb="get" noun="CategoryMember">
+        <in-parameters>
+            <parameter name="productId" required="true"/>
+            <parameter name="productCategoryMemberId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <auto-parameters entity-name="mantle.product.category.ProductCategoryMember" include="all"/>
+        </out-parameters>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CategoryMembers.js').item(context, 'get'))</script>
+        </actions>
+    </service>
+    <service verb="update" noun="CategoryMember">
+        <in-parameters>
+            <auto-parameters entity-name="mantle.product.category.ProductCategoryMember" include="nonpk"/>
+            <parameter name="productId" required="true"/>
+            <parameter name="productCategoryMemberId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="productCategoryMemberId"/>
+        </out-parameters>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CategoryMembers.js').item(context, 'update'))</script>
+        </actions>
+    </service>
+    <service verb="delete" noun="CategoryMember">
+        <description>End the selected membership now or cancel it before its start, preserving prior prices and tax.</description>
+        <in-parameters>
+            <parameter name="productId" required="true"/>
+            <parameter name="productCategoryMemberId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="productCategoryMemberId"/>
+        </out-parameters>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/CategoryMembers.js').item(context, 'delete'))</script>
+        </actions>
+    </service>
     <service verb="add" noun="ProductsToCategory">
         <in-parameters>
             <parameter name="productCategoryId" required="true"/>
@@ -822,11 +864,14 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="alreadyCount" from="0"/>
             <iterate list="productIdList" entry="productId">
                 <set field="productId" from="productId.trim()"/>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/product/CategoryMembers.js').lock(productId)</script>
                 <entity-find entity-name="mantle.product.category.ProductCategoryMember" list="existingPcmList">
                     <date-filter/><econdition field-name="productId"/><econdition field-name="productCategoryId"/></entity-find>
                 <if condition="!existingPcmList?.length"><then>
+                    <set field="nextStart" from="ec.resource.script('component://mr-mantle/service/mantle/product/CategoryMembers.js')
+                            .nextStart(productId, productCategoryId)"/>
                     <service-call name="create#mantle.product.category.ProductCategoryMember"
-                            in-map="{productId:productId, productCategoryId:productCategoryId, fromDate:ec.user.nowTimestamp}"/>
+                            in-map="{productId, productCategoryId, fromDate:ec.user.nowTimestamp, thruDate:nextStart}"/>
                     <script>addedCount++</script>
                 </then><else>
                     <script>alreadyCount++</script>
@@ -850,12 +895,13 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="alreadyCount" from="0"/>
             <iterate list="productIdList" entry="productId">
                 <set field="productId" from="productId.trim()"/>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/product/CategoryMembers.js').lock(productId)</script>
                 <entity-find entity-name="mantle.product.category.ProductCategoryMember" list="existingPcmList">
                     <date-filter/><econdition field-name="productId"/><econdition field-name="productCategoryId"/></entity-find>
                 <if condition="(existingPcmList?.length > 0)"><then>
                     <iterate list="existingPcmList" entry="existingPcm">
                         <service-call name="update#mantle.product.category.ProductCategoryMember"
-                                in-map="{productId:productId, productCategoryId:productCategoryId, fromDate:existingPcm.fromDate, thruDate:ec.user.nowTimestamp}"/>
+                                in-map="{productCategoryMemberId:existingPcm.productCategoryMemberId, thruDate:ec.user.nowTimestamp}"/>
                     </iterate>
                     <script>removedCount++</script>
                 </then><else>

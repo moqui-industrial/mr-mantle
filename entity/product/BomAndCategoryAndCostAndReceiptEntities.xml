@@ -209,10 +209,11 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ProductCategoryMember" package="mantle.product.category">
-        <field name="productCategoryId" type="id" is-pk="true"/>
-        <field name="productId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="productCategoryMemberId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.category.ProductCategoryMember')"/>
+        <field name="productCategoryId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="productId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="comments" type="text-medium"/>
         <field name="sequenceNum" type="number-integer"/>
         <field name="quantity" type="number-decimal"/>
@@ -220,19 +221,30 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.category.ProductCategory" short-alias="category"/>
         <relationship type="many" related="mantle.product.store.ProductStoreCategory" short-alias="stores">
             <key-map field-name="productCategoryId"/></relationship>
-        <index name="PRD_CMBR_PCT"><index-field name="productCategoryId"/></index>
+        <index name="PRD_CMBR_PCT">
+            <index-field name="productCategoryId"/><index-field name="productId"/><index-field name="fromDate"/>
+        </index>
+        <index name="PRD_CMBR_PRD"><index-field name="productId"/><index-field name="fromDate"/></index>
     </entity>
 
-    <entity entity-name="ProductCategoryRollup" package="mantle.product.category">
-        <field name="productCategoryId" type="id" is-pk="true"/>
-        <field name="parentProductCategoryId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+    <entity entity-name="ProductCategoryRollup" package="mantle.product.category" cache="never">
+        <field name="productCategoryRollupId" type="id" is-pk="true"
+                default="ec.entity.sequencedIdPrimary('mantle.product.category.ProductCategoryRollup')"/>
+        <field name="productCategoryId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="parentProductCategoryId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp"
+                audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer"/>
         <relationship type="one" related="mantle.product.category.ProductCategory" short-alias="category"/>
         <relationship type="one" title="Parent" related="mantle.product.category.ProductCategory" short-alias="parent">
             <key-map field-name="parentProductCategoryId"/></relationship>
-        <index name="PRDCR_PARPC"><index-field name="parentProductCategoryId"/></index>
+        <index name="PRDCR_PARPC">
+            <index-field name="parentProductCategoryId"/><index-field name="fromDate"/><index-field name="thruDate"/>
+        </index>
+        <index name="PRDCR_PERIOD">
+            <index-field name="productCategoryId"/><index-field name="parentProductCategoryId"/><index-field name="fromDate"/>
+        </index>
     </entity>
 
     <entity entity-name="ProductStandardCost" package="mantle.product.cost" cache="never">

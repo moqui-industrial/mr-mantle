@@ -908,6 +908,7 @@ function getStoreCategories(p) {
             productCategoryId: node.categoryId,
             categoryName: nodeNames[node.categoryId] || node.categoryId,
             parentProductCategoryId: node.parentId,
+            productCategoryRollupId: node.rollup?.productCategoryRollupId ?? null,
             rollupFromDate: node.rollup?.fromDate ?? null,
             sequenceNum: node.rollup?.sequenceNum ?? null,
             depth: node.depth,
@@ -922,7 +923,7 @@ function getStoreCategories(p) {
         if (!seen.has(p.productCategoryId))
             denied("CATEGORY_UNAVAILABLE", "Category " + p.productCategoryId + " is not in this store's tree")
         const memberRows = rows(MEMBER, {productCategoryId: p.productCategoryId}).filter(
-            row => (ms(row.thruDate) ?? Infinity) > now
+            row => (ms(row.thruDate) ?? Infinity) > Math.max(now, ms(row.fromDate))
         )
         const memberNames = productNames(memberRows.map(row => row.productId))
         members = memberRows
@@ -930,6 +931,7 @@ function getStoreCategories(p) {
             .map(row => {
                 const dates = stores.rowDates(row)
                 return {
+                    productCategoryMemberId: row.productCategoryMemberId,
                     productCategoryId: row.productCategoryId,
                     productId: row.productId,
                     productName: memberNames[row.productId] || row.productId,
@@ -992,6 +994,7 @@ function storeStoreCategory(p) {
 function moveStoreCategory(p) {
     const s = scope("merchandise")
     const store = stores.storeOf(s, p.productStoreId, true)
+    ec.resource.script("component://mr-mantle/service/mantle/product/CategoryTree.js").graphLock()
     const now = nowMs()
     const childId = p.productCategoryId
     const currentParents = rows(ROLLUP, {productCategoryId: childId}).filter(row => activeAt(row, now))
@@ -1013,44 +1016,45 @@ function moveStoreCategory(p) {
     const from = stores.dateOf(p.fromDate, now, "start date")
     if (from < now - 60000) denied("VALUE_INVALID", "Choose a start date from now on")
     const parentRows = rows(ROLLUP, {productCategoryId: childId})
-    if (parentRows.some(row => (ms(row.fromDate) ?? -Infinity) > now))
+    if (parentRows.some(row => ms(row.fromDate) > now && ms(row.fromDate) !== ms(row.thruDate)))
         denied("DATED_OVERLAP", "A move of this category starts later; end it first")
     const current = parentRows.filter(row => activeAt(row, now))
-    const fromParent = p.fromParentCategoryId
+    const fromParent = p.productCategoryRollupId
+        ? current.find(row => row.productCategoryRollupId === p.productCategoryRollupId)
+        : p.fromParentCategoryId
         ? current.find(row => row.parentProductCategoryId === p.fromParentCategoryId)
         : current.length === 1
           ? current[0]
           : null
+    if ((p.productCategoryRollupId && !fromParent) ||
+        (p.fromParentCategoryId && fromParent?.parentProductCategoryId !== p.fromParentCategoryId))
+        denied("EDGE_CHANGED", "The category placement changed. Refresh before moving it")
     if (!fromParent && current.length > 1) denied("VALUE_INVALID", "The category has several parents; name the one it leaves")
     const shared = sharedCheck(s, store, [childId, toParentId], now, p)
     if (isTrue(p.previewOnly)) return Object.assign({moved: false}, shared)
     const sequenceNum = p.sequenceNum == null || p.sequenceNum === "" ? null : Number(p.sequenceNum)
+    let productCategoryRollupId = fromParent?.productCategoryRollupId
     const reorder = fromParent && fromParent.parentProductCategoryId === toParentId
     if (p.direction && !reorder) denied("VALUE_INVALID", "Move up or down within the category's parent")
     if (reorder && !p.direction && !p.beforeCategoryId) {
-        call("update#" + ROLLUP, {
-            productCategoryId: childId,
-            parentProductCategoryId: toParentId,
-            fromDate: fromParent.fromDate,
-            sequenceNum
-        })
+        call("update#" + ROLLUP, {productCategoryRollupId, sequenceNum})
     } else if (!reorder) {
         if (current.some(row => row.parentProductCategoryId === toParentId))
             denied("VALUE_INVALID", "The category is already under that parent")
         if (fromParent) {
             if (from < (ms(fromParent.fromDate) ?? -Infinity))
                 denied("DATED_OVERLAP", "The move starts before the category's current place")
-            call("update#" + ROLLUP, {
-                productCategoryId: childId,
-                parentProductCategoryId: fromParent.parentProductCategoryId,
-                fromDate: fromParent.fromDate,
-                thruDate: from
-            })
+            if (fromParent.thruDate != null && from >= ms(fromParent.thruDate))
+                denied("DATED_OVERLAP", "The move starts after the category's current place ends")
+            call("update#" + ROLLUP, {productCategoryRollupId, thruDate: from})
         }
-        call("create#" + ROLLUP, {productCategoryId: childId, parentProductCategoryId: toParentId, fromDate: from, sequenceNum})
+        productCategoryRollupId = call("create#" + ROLLUP, {
+            productCategoryId: childId, parentProductCategoryId: toParentId, fromDate: from,
+            thruDate: fromParent?.thruDate ?? null, sequenceNum
+        }).productCategoryRollupId
     }
     if (p.direction || p.beforeCategoryId) placeAmongSiblings(toParentId, childId, p.direction, p.beforeCategoryId, now)
-    return Object.assign({moved: true, sites: advanceGeneration(shared.affectedStores.map(row => row.productStoreId))}, shared)
+    return Object.assign({moved: true, productCategoryRollupId, sites: advanceGeneration(shared.affectedStores.map(row => row.productStoreId))}, shared)
 }
 // Place a category among its current siblings (one up, one down, or before a sibling, as a drag drops it), then number the
 // siblings 10, 20, 30... in that order, changing each current rollup's sequence in place.
@@ -1073,12 +1077,7 @@ function placeAmongSiblings(parentId, childId, direction, beforeId, now) {
         const row = siblings.find(sibling => sibling.productCategoryId === categoryId)
         const sequenceNum = (index + 1) * 10
         if (row.sequenceNum !== sequenceNum)
-            call("update#" + ROLLUP, {
-                productCategoryId: categoryId,
-                parentProductCategoryId: parentId,
-                fromDate: row.fromDate,
-                sequenceNum
-            })
+            call("update#" + ROLLUP, {productCategoryRollupId: row.productCategoryRollupId, sequenceNum})
     })
 }
 // store#CategoryMembership: a category's dated members (CategoryProducts), for one product or several (bulk assign or remove
@@ -1095,19 +1094,17 @@ function storeCategoryMembership(p) {
     const productIds = unique(listOf(p.productIds).concat(p.productId ? [p.productId] : []))
     if (!productIds.length) denied("VALUE_INVALID", "Choose the products")
     if (productIds.length > batchLimit) denied("VALUE_INVALID", "Choose at most " + batchLimit + " products")
+    if (p.productCategoryMemberId && productIds.length !== 1)
+        denied("VALUE_INVALID", "A membership ID selects a single product")
     const shared = sharedCheck(s, store, [p.productCategoryId], now, p)
     if (isTrue(p.previewOnly)) return Object.assign({results: []}, shared)
     const results = []
     for (const productId of productIds) {
         try {
             productOf(store, productId)
-            const saved = stores.saveDated(
-                MEMBER,
-                {productCategoryId: p.productCategoryId, productId},
-                {sequenceNum: p.sequenceNum == null || p.sequenceNum === "" ? null : Number(p.sequenceNum)},
-                p
-            )
-            results.push({productId, ok: true, code: null, ended: saved.ended})
+            const saved = ec.resource.script("component://mr-mantle/service/mantle/product/CategoryMembers.js")
+                .merchandise(productId, p)
+            results.push({productId, ok: true, code: null, ...saved})
         } catch (error) {
             results.push({productId, ok: false, code: codeOf(error), message: messageOf(error)})
         }

@@ -226,7 +226,8 @@ function storeProduct(p) {
 const kinds = {
     category: {
         entity: P + "category.ProductCategoryMember",
-        names: "productCategoryId,fromDate,thruDate,sequenceNum,comments,quantity"
+        names: "productCategoryMemberId,productCategoryId,fromDate,thruDate,sequenceNum,comments,quantity",
+        id: "productCategoryMemberId"
     },
     feature: {
         entity: P + "feature.ProductFeatureAppl",
@@ -270,17 +271,64 @@ function maintenanceTemplate(data) {
     if (!checked?.applicable)
         throw new Error("Work template " + templateId + " cannot be used: " + (checked?.message || "not a maintenance procedure"))
 }
+// Catalog preview, save and expiry resolve the same scoped membership. Only the write takes
+// the product lock. A correction can omit unchanged dates, and the audit follows the period ID.
+function categoryRow(p, product, write) {
+    const members = ec.resource.script("component://mr-mantle/service/mantle/product/CategoryMembers.js")
+    if (write) {
+        find("moqui.basic.EnumerationType", {enumTypeId: "ProductFeatureType"}).forUpdate(true).one()
+        members.lock(p.productId)
+    }
+    const spec = kinds.category
+    const beforeRows = list(spec.entity, {productId: p.productId}).map(map)
+    const byId = p.productCategoryMemberId && beforeRows.find(r => r.productCategoryMemberId === p.productCategoryMemberId)
+    const productCategoryId = p.productCategoryId || byId?.productCategoryId
+    record(productCategoryId, "read", P + "category.ProductCategory")
+    const old = members.selected(
+        {productId: p.productId, productCategoryId, productCategoryMemberId: p.productCategoryMemberId, fromDate: p.fromDate},
+        beforeRows
+    )
+    const data = Object.assign(fields(p, spec.names), {productCategoryId, productId: p.productId})
+    if (old) data.productCategoryMemberId = old.productCategoryMemberId
+    data.fromDate = p.fromDate ?? old?.fromDate ?? ec.user.nowTimestamp
+    if (old && !("thruDate" in data)) data.thruDate = old.thruDate
+    if (p.operation === "expire") {
+        const now = ec.user.nowTimestamp
+        if (!old || (ms(old.thruDate) ?? Infinity) <= Math.max(ms(old.fromDate), ms(now)))
+            throw new Error("Choose a current or scheduled membership on this product")
+        data.fromDate = old.fromDate
+        data.thruDate = ms(old.fromDate) > ms(now) ? old.fromDate : now
+    } else if (p.operation) throw new Error("Unknown category membership operation")
+    else if (ms(data.thruDate) != null && ms(data.thruDate) <= ms(data.fromDate))
+        throw new Error("End must follow start; use End now on an existing row")
+    members.validate(data, beforeRows)
+    if (!write) return {parameters: data, beforeRows, recordEntityName: spec.entity, product: map(product)}
+    const saved = call((old ? "update#" : "create#") + spec.entity, data)
+    const productCategoryMemberId = data.productCategoryMemberId || saved.productCategoryMemberId
+    ec.resource
+        .script("component://mr-mantle/service/mantle/product/MethodPolicy.js")
+        .recordAudit(
+            spec.entity,
+            {productCategoryMemberId},
+            spec.names.split(","),
+            old || {},
+            {...old, ...data, productCategoryMemberId},
+            p.changeReason || "Catalog assignment"
+        )
+    return {productId: p.productId, productCategoryMemberId, fromDate: data.fromDate}
+}
 function storeRow(p) {
     const product = record(p.productId, "catalogEdit")
     if (p.operation === "delete") return deleteRow(p, product)
-    if (["category", "feature"].includes(p.kind) && !p.operation) {
+    if (p.kind === "category") return categoryRow(p, product, true)
+    if (p.kind === "feature" && !p.operation) {
         find("moqui.basic.EnumerationType", {enumTypeId: "ProductFeatureType"}).forUpdate(true).one()
         find(P + "Product", {productId: p.productId})
             .forUpdate(true)
             .one()
         const prepared = prepareRow(p),
             result = call("store#" + prepared.recordEntityName, prepared.parameters),
-            target = p.kind === "category" ? "productCategoryId" : "productFeatureId",
+            target = "productFeatureId",
             before =
                 prepared.beforeRows.find(
                     r => r[target] === prepared.parameters[target] && ms(r.fromDate) === ms(prepared.parameters.fromDate)
@@ -323,10 +371,6 @@ function storeRow(p) {
     if (spec.id && data[spec.id]) {
         const old = one(spec.entity, {[spec.id]: data[spec.id]})
         if (!old || old.productId !== p.productId) throw new Error("Row is not on this product")
-    }
-    if (p.kind === "category") {
-        find("moqui.basic.EnumerationType", {enumTypeId: "ProductFeatureType"}).forUpdate(true).one()
-        record(data.productCategoryId, "read", P + "category.ProductCategory")
     }
     if (p.kind === "feature") {
         find("moqui.basic.EnumerationType", {enumTypeId: "ProductFeatureType"}).forUpdate(true).one()
@@ -401,6 +445,7 @@ function prepareRow(p) {
     if (!["category", "feature"].includes(p.kind) || p.operation)
         throw new Error("Only category and feature assignments are previewed here")
     const product = record(p.productId, "catalogEdit")
+    if (p.kind === "category") return categoryRow(p, product, false)
     if (p.kind === "identifier" || p.kind === "otherIdentifier")
         return call(
             "mantle.product.ProductServices.store#ProductIdentifier",
@@ -426,10 +471,6 @@ function prepareRow(p) {
     if (spec.id && data[spec.id]) {
         const old = one(spec.entity, {[spec.id]: data[spec.id]})
         if (!old || old.productId !== p.productId) throw new Error("Row is not on this product")
-    }
-    if (p.kind === "category") {
-        find("moqui.basic.EnumerationType", {enumTypeId: "ProductFeatureType"}).one()
-        record(data.productCategoryId, "read", P + "category.ProductCategory")
     }
     if (p.kind === "feature") {
         find("moqui.basic.EnumerationType", {enumTypeId: "ProductFeatureType"}).one()
@@ -501,7 +542,7 @@ function prepareRow(p) {
         if (one("moqui.basic.Enumeration", {enumId: data.applTypeEnumId})?.enumTypeId !== "ProductFeatureApplType")
             throw new Error("Choose a feature application type")
     }
-    const target = p.kind === "category" ? "productCategoryId" : "productFeatureId",
+    const target = "productFeatureId",
         beforeRows = list(spec.entity, {productId: p.productId}).map(map)
     for (const row of beforeRows)
         if (
@@ -531,7 +572,7 @@ function ensureRow(p) {
     if (current.length) {
         if (p.kind === "feature" && p.applTypeEnumId && current[0].applTypeEnumId !== p.applTypeEnumId)
             throw new Error("Existing feature assignment has another application type")
-        return {productId: p.productId, fromDate: current[0].fromDate}
+        return {productId: p.productId, fromDate: current[0].fromDate, productCategoryMemberId: current[0].productCategoryMemberId}
     }
     return storeRow(p)
 }
@@ -647,14 +688,14 @@ const links = {
         entity: P + "feature.ProductCategoryFeatGrpAppl",
         first: ["category", "productCategoryId"],
         other: ["featureGroup", "productFeatureGroupId"],
-        keys: "productCategoryId,productFeatureGroupId,fromDate",
+        period: "productCategoryFeatGrpApplId",
         fields: "thruDate,applTypeEnumId"
     },
     groupFeature: {
         entity: P + "feature.ProductFeatureGroupAppl",
         first: ["featureGroup", "productFeatureGroupId"],
         other: ["feature", "productFeatureId"],
-        keys: "productFeatureGroupId,productFeatureId,fromDate",
+        period: "productFeatureGroupApplId",
         fields: "thruDate,sequenceNum"
     }
 }
@@ -704,7 +745,7 @@ function storeMaster(p) {
     // a rollup is the category tree's (CategoryTree.js): both categories' edit authority, the cycle, overlap and dates checks
     if (kind === "categoryRollup") {
         const tree = ec.resource.script("component://mr-mantle/service/mantle/product/CategoryTree.js")
-        const edge = fields(p, "productCategoryId,parentProductCategoryId,fromDate,thruDate,sequenceNum")
+        const edge = fields(p, "productCategoryRollupId,productCategoryId,parentProductCategoryId,fromDate,thruDate,sequenceNum")
         return p.operation === "delete"
             ? tree.expireParent(Object.assign(edge, {operation: "delete"}), s)
             : tree.storeParent(edge, s)
@@ -730,18 +771,24 @@ function storeMaster(p) {
         }
         return {[spec.id]: call("create#" + spec.entity, data)[spec.id]}
     }
-    const key = fields(p, spec.keys)
-    if (p.operation === "delete") {
-        if (!spec.deletable) throw new Error("A " + kind + " link ends by its thru date")
-        if (!key.fromDate || !one(spec.entity, key)) throw new Error("CATALOG_RECORD_UNAVAILABLE: The link is not available")
-        call("delete#" + spec.entity, key)
-        return {fromDate: key.fromDate}
+    if (p.operation === "delete") throw new Error("A " + kind + " link ends by its thru date")
+    const scope = fields(p, [spec.first[1], spec.other[1]].join(","))
+    const periods = ec.resource.script("component://mr-mantle/service/mantle/product/FeaturePeriods.js")
+    const old = periods.selected(spec, scope, p)
+    const fromDate = p.fromDate ?? old?.fromDate ?? ec.user.nowTimestamp
+    const data = Object.assign(scope, {fromDate}, fields(p, spec.fields))
+    if (p.operation === "expire") {
+        if (!old || ms(old.fromDate) >= ms(ec.user.nowTimestamp) || (ms(old.thruDate) ?? Infinity) <= ms(ec.user.nowTimestamp))
+            throw new Error("Effective row changed; reload before ending it")
+        call("update#" + spec.entity, {[spec.period]: old[spec.period], thruDate: ec.user.nowTimestamp})
+        return {[spec.period]: old[spec.period], fromDate: old.fromDate}
     }
-    if (!key.fromDate) key.fromDate = ec.user.nowTimestamp
-    const data = Object.assign({}, key, fields(p, spec.fields))
-    if (ms(data.thruDate) != null && ms(data.thruDate) <= ms(data.fromDate)) throw new Error("End must follow start")
-    call((one(spec.entity, key) ? "update#" : "create#") + spec.entity, data)
-    return {fromDate: key.fromDate}
+    if (ms(data.thruDate) != null && ms(data.thruDate) <= ms(fromDate)) throw new Error("End must follow start")
+    if (old) {
+        call("update#" + spec.entity, {...data, [spec.period]: old[spec.period]})
+        return {[spec.period]: old[spec.period], fromDate}
+    }
+    return {[spec.period]: call("create#" + spec.entity, data)[spec.period], fromDate}
 }
 function execute(op, p) {
     return {storeProduct, storeRow, ensureRow, transitionStatus, deleteUnusedDraft, storeMaster}[op](p)

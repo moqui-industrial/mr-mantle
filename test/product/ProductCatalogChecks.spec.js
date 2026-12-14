@@ -10,6 +10,17 @@ function as(user, fn) {
         login("john.doe")
     }
 }
+// Seed the two deliberately corrupt pre-upgrade graphs that the repair report must still diagnose.
+function legacyEdge(productCategoryId, parentProductCategoryId) {
+    const disabled = ec.artifactExecution.disableEntityEca()
+    try {
+        call("create#mantle.product.category.ProductCategoryRollup", {
+            productCategoryId, parentProductCategoryId, fromDate: "2000-01-01T00:00:00Z"
+        })
+    } finally {
+        if (!disabled) ec.artifactExecution.enableEntityEca()
+    }
+}
 function invoke(n, p) {
     try {
         const result = call(n, p) || {},
@@ -96,11 +107,7 @@ spec({
                 ["CHK_CAT_A", "CHK_CAT_B"],
                 ["CHK_CAT_B", "CHK_CAT_A"]
             ])
-                call("create#mantle.product.category.ProductCategoryRollup", {
-                    productCategoryId: a,
-                    parentProductCategoryId: b,
-                    fromDate: "2000-01-01T00:00:00Z"
-                })
+                legacyEdge(a, b)
             call("create#mantle.product.category.ProductCategoryMember", {
                 productCategoryId: "CHK_CAT_A",
                 productId: "CHK_GOOD",
@@ -417,11 +424,7 @@ feature("category cycles remain reportable when the selected category has no pro
                 ownerPartyId: "CHK_ORG",
                 productCategoryTypeEnumId: "PctCatalog"
             })
-            call("create#mantle.product.category.ProductCategoryRollup", {
-                productCategoryId: "CHK_UNATTACHED",
-                parentProductCategoryId: "CHK_UNATTACHED",
-                fromDate: "2000-01-01T00:00:00Z"
-            })
+            legacyEdge("CHK_UNATTACHED", "CHK_UNATTACHED")
         })
         return as("chk_reader", () =>
             call(S + "validate#Catalog", {productCategoryId: "CHK_UNATTACHED", checkIds: ["categoryCycles"]})

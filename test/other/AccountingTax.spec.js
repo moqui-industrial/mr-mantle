@@ -487,6 +487,33 @@ feature("a discount of the whole sale is spread over the taxed lines, and tax li
     }
 })
 
+feature("category tax uses the document date across a membership gap and return", {
+    when() {
+        login("john.doe")
+        const productId = "PCM_TAX_PRODUCT"
+        const productCategoryId = "PCM_TAX_CATEGORY"
+        const at = Date.now() + hour
+        helper().call("create#mantle.product.Product", {productId, productName: "Sample", productTypeEnumId: "PtDigital"})
+        helper().call("create#mantle.product.category.ProductCategory", {
+            productCategoryId,
+            categoryName: "Tax period test",
+            productCategoryTypeEnumId: "PctCatalog"
+        })
+        const add = "create#mantle.product.category.ProductCategoryMember"
+        helper().call(add, {productId, productCategoryId, fromDate: at - 1000, thruDate: at})
+        helper().call(add, {productId, productCategoryId, fromDate: at + 1000})
+        login(f.users.financeadmin)
+        const rate = tax("store#Rate", {...rateFields, organizationPartyId: f.org, productCategoryId, fromDate: at - 2000})
+        const applies = taxDate =>
+            tax("simulate#SalesTax", {organizationPartyId: f.org, destinationGeoId: "USA_UT", amount: "50", productId, taxDate})
+                .rows[0]?.taxAuthorityRateId === rate.taxAuthorityRateId
+        return {matches: [at - 1, at, at + 999, at + 1000].map(applies)}
+    },
+    then(r) {
+        r.matches == [true, false, false, true]
+    }
+})
+
 feature("an authority with nexus in the destination and no rate in effect refuses the sale", {
     when() {
         login(f.users.financeadmin)

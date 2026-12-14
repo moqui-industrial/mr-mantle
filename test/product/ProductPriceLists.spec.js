@@ -519,3 +519,29 @@ feature("nested list currency is converted once and selected virtual extras appl
         variant.priceTrace.filter(r => r.kind === "rule-base").length == 1
     }
 })
+feature("a category price follows membership at the requested instant across a gap and return", {
+    when() {
+        const productId = "PCM_PRICE_PRODUCT"
+        const productCategoryId = "PCM_PRICE_CATEGORY"
+        product(productId)
+        price(productId)
+        create(P + "category.ProductCategory", {
+            productCategoryId,
+            categoryName: "Price period test",
+            ownerPartyId: "ORG_ZIZI_SERVICES",
+            productCategoryTypeEnumId: "PctCatalog"
+        })
+        const link = P + "category.ProductCategoryMember"
+        create(link, {productId, productCategoryId, fromDate: time - 1000, thruDate: time})
+        create(link, {productId, productCategoryId, fromDate: time + 1000})
+        const priceListId = list("Membership rule")
+        const priceRuleId = rule(priceListId, {selector: "category", productCategoryId, productId: null})
+        rule(priceListId, {selector: "all", productId: null, sequenceNum: 20, percentChange: 0})
+        publish(priceListId)
+        const applies = validDate => resolve(productId, {priceListId, validDate}).priceRuleId === priceRuleId
+        return {matches: [time - 1, time, time + 999, time + 1000].map(applies)}
+    },
+    then(r) {
+        r.matches == [true, false, false, true]
+    }
+})

@@ -152,3 +152,37 @@ feature("a category's rollup and feature group and a group's feature link on the
         ident.idValue == "spec-child"
     }
 })
+
+feature("feature links keep their identity across corrections and reject cross-group edits and overlaps", {
+    when() {
+        login(editor)
+        const group = () => settle().call(S, {kind: "featureGroup", description: "Sizes", ownerPartyId: f.org}).productFeatureGroupId
+        const productFeatureGroupId = group()
+        const {productFeatureId} = settle().call(S, {
+            kind: "feature", productFeatureTypeEnumId: "PftSize", description: "Medium", ownerPartyId: f.org
+        })
+        const {productCategoryId} = settle().call(S, {kind: "category", categoryName: "Shirts", ownerPartyId: f.org})
+        const otherGroupId = group()
+        const start = Number(ec.user.nowTimestamp) - 10000
+        const links = [
+            ["ProductFeatureGroupAppl", {kind: "groupFeature", productFeatureGroupId, productFeatureId}],
+            ["ProductCategoryFeatGrpAppl", {kind: "categoryFeatureGroup", productFeatureGroupId, productCategoryId}]
+        ]
+        return {checks: links.map(([name, p]) => {
+            const id = name[0].toLowerCase() + name.slice(1) + "Id"
+            const first = settle().call(S, {...p, fromDate: start, thruDate: start + 5000})[id]
+            const next = settle().call(S, {...p, fromDate: start + 5000})[id]
+            const correction = settle().call(S, {...p, [id]: first, fromDate: start + 1000})
+            const overlap = settle().rejected(S, {...p, [id]: first, thruDate: start + 5001})
+            const wrong = settle().rejected(S, {...p, [id]: next, productFeatureGroupId: otherGroupId})
+            const saved = one("mantle.product.feature." + name, {[id]: first})
+            return first && next && first !== next && correction[id] === first &&
+                Number(saved.fromDate) === start + 1000 && Number(saved.thruDate) === start + 5000 &&
+                overlap.includes("DATED_OVERLAP") && wrong.includes("CATALOG_RECORD_UNAVAILABLE")
+        })}
+    },
+    then({checks}) {
+        checks[0] == true
+        checks[1] == true
+    }
+})

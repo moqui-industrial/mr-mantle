@@ -339,15 +339,18 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ProductCategoryFeatGrpAppl" package="mantle.product.feature">
-        <field name="productCategoryId" type="id" is-pk="true"/>
-        <field name="productFeatureGroupId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="productCategoryFeatGrpApplId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.feature.ProductCategoryFeatGrpAppl')"/>
+        <field name="productCategoryId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="productFeatureGroupId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="applTypeEnumId" type="id"/>
         <relationship type="one" related="mantle.product.category.ProductCategory" short-alias="category"/>
         <relationship type="one" related="mantle.product.feature.ProductFeatureGroup" short-alias="group"/>
         <relationship type="one" title="ProductFeatureApplType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="applTypeEnumId"/></relationship>
+        <index name="PCFG_PERIOD"><index-field name="productCategoryId"/><index-field name="productFeatureGroupId"/><index-field name="fromDate"/></index>
+        <index name="PCFG_REVERSE"><index-field name="productFeatureGroupId"/><index-field name="productCategoryId"/></index>
     </entity>
 
     <entity entity-name="ProductFeatureGroup" package="mantle.product.feature" short-alias="featureGroups">
@@ -366,13 +369,16 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ProductFeatureGroupAppl" package="mantle.product.feature">
-        <field name="productFeatureGroupId" type="id" is-pk="true"/>
-        <field name="productFeatureId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="productFeatureGroupApplId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.feature.ProductFeatureGroupAppl')"/>
+        <field name="productFeatureGroupId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="productFeatureId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer"/>
         <relationship type="one" related="mantle.product.feature.ProductFeatureGroup" short-alias="group"/>
         <relationship type="one" related="mantle.product.feature.ProductFeature" short-alias="feature"/>
+        <index name="PFGA_PERIOD"><index-field name="productFeatureGroupId"/><index-field name="productFeatureId"/><index-field name="fromDate"/></index>
+        <index name="PFGA_REVERSE"><index-field name="productFeatureId"/><index-field name="productFeatureGroupId"/></index>
     </entity>
 
     <entity entity-name="ProductFeatureIactn" package="mantle.product.feature">

@@ -371,6 +371,7 @@ feature(
                     ownerPartyId: orgA
                 })
                 make("mantle.product.category.ProductCategoryMember", {
+                    productCategoryMemberId: prefix + "_ALLOW_MUG",
                     productCategoryId: prefix + "_ALLOW",
                     productId: ids.mug,
                     fromDate: 0
@@ -387,10 +388,10 @@ feature(
             const before = served("spec-main")
             // the mug leaves the allow list now: no generation change
             system(() =>
-                ec.entity
-                    .find("mantle.product.category.ProductCategoryMember")
-                    .condition({productCategoryId: prefix + "_ALLOW", productId: ids.mug})
-                    .updateAll({thruDate: new Date(Date.now() - 1)})
+                call("update#mantle.product.category.ProductCategoryMember", {
+                    productCategoryMemberId: prefix + "_ALLOW_MUG",
+                    thruDate: new Date(Date.now() - 1)
+                })
             )
             const after = served("spec-main")
             // the allow list ended: the mug is public again and the build is served

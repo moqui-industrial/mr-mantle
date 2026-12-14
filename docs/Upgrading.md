@@ -4,6 +4,38 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Category parent periods
+
+Give each child, parent and original start a `productCategoryRollupId`. After loading the categories use
+`import-snapshot --set java-catalog-links` for Java rows. Retain every period, both endpoints and its
+sequence number. Import into empty link tables. The importer checks the source graph only. Resolve overlaps
+within a child and parent pair and cycles among simultaneously effective
+edges before cutover. Multiple parents and touching intervals are valid.
+
+Use the period ID for corrections, moves, ordering and expiry. A move keeps the other parents and creates a
+fresh ID for the new placement. A future placement may still be withdrawn. Reopen saved category trees in
+BOSS and Marble to use paths made of category and period IDs. The former child, parent and exact start still
+identify a period when unambiguous.
+
+## Product category memberships
+
+Give each former category, product and start combination a `productCategoryMemberId`. With the Java
+snapshot use `import-snapshot --set java-catalog-links` after loading the products and categories.
+Preserve all periods because prices and tax may use a past document date. Resolve overlaps before
+cutover. Adjacent memberships are valid. Use the ID to correct a start without changing identity.
+
+Update stored REST links to `/products/{productId}/categories/{productCategoryMemberId}`. The list
+accepts the former category and date fields as filters. The old category and start path is removed.
+DELETE ends the selected period or cancels a future one at its start. Historical periods are retained.
+
+## Feature group links
+
+Load features and groups before running the same `java-catalog-links` set. Keep one
+`productCategoryFeatGrpApplId` per category, group and former start, and one
+`productFeatureGroupApplId` per group, feature and former start. Keep their application types,
+ordering and end dates. Resolve overlapping links before cutover so that a price at a past date
+still uses the same feature selection. Pass the returned ID with both endpoints when correcting a link.
+
 ## Party contact periods
 
 Give each existing combination of party, contact mechanism, purpose and original start a

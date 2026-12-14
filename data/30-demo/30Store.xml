@@ -245,17 +245,17 @@
     <!-- Demo Categories -->
     <mantle.product.category.ProductCategory productCategoryId="DEMO_ONE" productCategoryTypeEnumId="PctCatalog"
             categoryName="Demo Category One" description="" ownerPartyId="ORG_ZIZI_RETAIL"/>
-    <mantle.product.category.ProductCategoryRollup productCategoryId="DEMO_ONE"
+    <mantle.product.category.ProductCategoryRollup productCategoryRollupId="BROWSE_DEMO_ONE" productCategoryId="DEMO_ONE"
             parentProductCategoryId="PopcBrowseRoot" fromDate="1265184000000" sequenceNum="11"/>
 
     <mantle.product.category.ProductCategory productCategoryId="DEMO_TWO" productCategoryTypeEnumId="PctCatalog"
             categoryName="Demo Category Two" description="" ownerPartyId="ORG_ZIZI_RETAIL"/>
-    <mantle.product.category.ProductCategoryRollup productCategoryId="DEMO_TWO"
+    <mantle.product.category.ProductCategoryRollup productCategoryRollupId="BROWSE_DEMO_TWO" productCategoryId="DEMO_TWO"
             parentProductCategoryId="PopcBrowseRoot" fromDate="1265184000000" sequenceNum="12"/>
 
     <mantle.product.category.ProductCategory productCategoryId="DEMO_THREE" productCategoryTypeEnumId="PctCatalog"
             categoryName="Demo Category Three" description="" ownerPartyId="ORG_ZIZI_RETAIL"/>
-    <mantle.product.category.ProductCategoryRollup productCategoryId="DEMO_THREE"
+    <mantle.product.category.ProductCategoryRollup productCategoryRollupId="BROWSE_DEMO_THREE" productCategoryId="DEMO_THREE"
             parentProductCategoryId="PopcBrowseRoot" fromDate="1265184000000" sequenceNum="13"/>
 
     <!-- Demo Sub Assembly and Raw Materials Categories -->

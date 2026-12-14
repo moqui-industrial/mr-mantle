@@ -430,8 +430,18 @@ feature(
             })
             const unconfirmed = move(users.merchandiser, {productCategoryId: ids.three, toParentCategoryId: ids.root})
             const before = generation()
+            const original = run(users.reader, M + "get#StoreCategories", {productStoreId: ids.store, productCategoryId: ids.three})
+                .tree.find(node => node.productCategoryId === ids.three)
+            const ends = Date.now() + 3600000
+            const entity = "mantle.product.category.ProductCategoryRollup"
+            system(() => call("update#" + entity, {productCategoryRollupId: original.productCategoryRollupId, thruDate: ends}))
+            const tooLate = move(users.merchandiser, {
+                productCategoryId: ids.three, productCategoryRollupId: original.productCategoryRollupId,
+                toParentCategoryId: ids.root, fromDate: ends, confirmShared: true
+            })
             const moved = move(users.merchandiser, {
                 productCategoryId: ids.three,
+                productCategoryRollupId: original.productCategoryRollupId,
                 toParentCategoryId: ids.root,
                 sequenceNum: 3,
                 confirmShared: true
@@ -442,7 +452,10 @@ feature(
                 sequenceNum: 9,
                 confirmShared: true
             })
-            const up = move(users.merchandiser, {productCategoryId: ids.three, direction: "up"})
+            const stale = move(users.merchandiser, {productCategoryId: ids.three, direction: "up",
+                productCategoryRollupId: original.productCategoryRollupId})
+            const up = move(users.merchandiser, {productCategoryId: ids.three, direction: "up",
+                productCategoryRollupId: moved.productCategoryRollupId})
             const tree = run(users.reader, M + "get#StoreCategories", {productStoreId: ids.store, productCategoryId: ids.three})
             const otherCategory = run(users.other, M + "get#CategoryStores", {productCategoryId: ids.one})
             return {
@@ -455,13 +468,15 @@ feature(
                 unconfirmed,
                 moved,
                 reordered,
+                tooLate, ends, newEdge: list(entity, {productCategoryRollupId: moved.productCategoryRollupId})[0],
+                stale,
                 up,
                 tree,
                 before,
                 after: generation()
             }
         },
-        then({otherCategory, cycle, past, reader, outside, preview, unconfirmed, moved, reordered, up, tree, before, after}) {
+        then({otherCategory, cycle, past, reader, outside, preview, unconfirmed, moved, reordered, tooLate, ends, newEdge, stale, up, tree, before, after}) {
             code(cycle) == "CATEGORY_CYCLE"
             code(past) == "VALUE_INVALID"
             code(reader) == "PERMISSION_DENIED"
@@ -471,6 +486,10 @@ feature(
             code(unconfirmed) == "CATEGORY_SHARED"
             moved.moved == true
             reordered.moved == true
+            code(tooLate) == "DATED_OVERLAP"
+            Number(newEdge.thruDate) == ends
+            code(stale) == "EDGE_CHANGED"
+            moved.productCategoryRollupId && up.productCategoryRollupId == moved.productCategoryRollupId
             up.moved == true
             after == before + 3
             tree.tree.find(node => node.productCategoryId === ids.three).parentProductCategoryId == ids.root
@@ -497,10 +516,18 @@ feature(
                 productCategoryId: ids.three,
                 productIds: [ids.second]
             })
+            const mixed = run(users.merchandiser, M + "store#CategoryMembership", {
+                productStoreId: ids.store,
+                productCategoryId: ids.three,
+                productIds: [ids.second, ids.legacy],
+                productCategoryMemberId: members.results[1].productCategoryMemberId,
+                end: true
+            })
             const ended = run(users.merchandiser, M + "store#CategoryMembership", {
                 productStoreId: ids.store,
                 productCategoryId: ids.three,
                 productId: ids.legacy,
+                productCategoryMemberId: members.results[1].productCategoryMemberId,
                 end: true
             })
             const role = run(users.merchandiser, M + "store#StoreCategory", {
@@ -509,11 +536,14 @@ feature(
                 storeCategoryTypeEnumId: "PsctBrowseRoot"
             })
             const roles = run(users.reader, M + "get#StoreCategories", {productStoreId: ids.store}).roles
-            return {members, outsider, ended, role, roles}
+            return {members, outsider, mixed, ended, role, roles}
         },
-        then({members, outsider, ended, role, roles}) {
+        then({members, outsider, mixed, ended, role, roles}) {
             members.results.map(result => result.ok) == [true, true]
             code(outsider) == "RECORD_UNAVAILABLE"
+            code(mixed) == "VALUE_INVALID"
+            members.results.every(r => !!r.productCategoryMemberId)
+            ended.results[0].productCategoryMemberId === members.results[1].productCategoryMemberId
             ended.results[0].ended == true
             role.error == ""
             roles
