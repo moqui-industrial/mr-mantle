@@ -46,7 +46,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-relationship entity-alias="SHIS" join-from-alias="SHMT" relationship="itemSources" join-optional="true"/>
         <member-relationship entity-alias="OHDR" join-from-alias="SHIS" relationship="orderHeader" join-optional="true"/>
         <member-relationship entity-alias="SPRS" join-from-alias="SHMT" relationship="packageRouteSegments" join-optional="true"/>
-        <member-entity entity-alias="OPPTY" entity-name="mantle.order.OrderPartParty" join-from-alias="OHDR" join-optional="true">
+        <member-entity entity-alias="OPPTY" entity-name="mantle.order.OrderPartParty" join-from-alias="OHDR" join-optional="true"
+                filter-through="SHMT">
             <key-map field-name="orderId"/></member-entity>
 
         <alias-all entity-alias="SHMT"/>

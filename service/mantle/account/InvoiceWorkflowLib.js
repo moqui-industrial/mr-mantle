@@ -333,6 +333,8 @@ function placeHold(scope, holdReasonEnumId, holdComment, options = {}) {
     }
     const created = call("create#mantle.account.invoice.InvoiceHold", {
         invoiceId,
+        organizationPartyId: scope.organizationPartyId || null,
+        direction: "payable",
         holdReasonEnumId,
         holdComment: holdComment == null ? null : String(holdComment).slice(0, 4000),
         reviewDate: options.reviewDate ?? null,

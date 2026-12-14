@@ -152,7 +152,7 @@ along with this software (see the LICENSE.md file). If not, see
     </view-entity>
 
     <view-entity entity-name="InvoiceItemDetailTotal" package="mantle.account.invoice">
-        <member-entity entity-alias="IID" entity-name="mantle.account.invoice.InvoiceItemDetail"/>
+        <member-entity entity-alias="IID" entity-name="mantle.account.invoice.InvoiceItemDetail" filter-through="IITM"/>
         <member-entity entity-alias="IITM" entity-name="mantle.account.invoice.InvoiceItem" join-from-alias="IID">
             <key-map field-name="invoiceId"/><key-map field-name="invoiceItemSeqId"/></member-entity>
         <member-entity entity-alias="ATX" entity-name="mantle.ledger.transaction.AcctgTrans" join-from-alias="IID">
@@ -179,7 +179,7 @@ along with this software (see the LICENSE.md file). If not, see
     </view-entity>
 
     <view-entity entity-name="InvoiceItemAndDetail" package="mantle.account.invoice">
-        <member-entity entity-alias="IID" entity-name="mantle.account.invoice.InvoiceItemDetail"/>
+        <member-entity entity-alias="IID" entity-name="mantle.account.invoice.InvoiceItemDetail" filter-through="IITM"/>
         <member-entity entity-alias="IITM" entity-name="mantle.account.invoice.InvoiceItem" join-from-alias="IID">
             <key-map field-name="invoiceId"/><key-map field-name="invoiceItemSeqId"/></member-entity>
         <member-entity entity-alias="INV" entity-name="mantle.account.invoice.Invoice" join-from-alias="IID">
@@ -903,10 +903,12 @@ along with this software (see the LICENSE.md file). If not, see
     </view-entity>
 
     <view-entity entity-name="InvoiceOpenHoldSummary" package="mantle.account.invoice" cache="never">
-        <description>The number of open holds of each invoice, a sub-select of InvoiceFinance (find#Payables' held
+        <description>The number of open holds of each book of an invoice, a sub-select of InvoiceFinance (find#Payables' held
             queue).</description>
         <member-entity entity-alias="HLD" entity-name="mantle.account.invoice.InvoiceHold"/>
         <alias entity-alias="HLD" name="invoiceId"/>
+        <alias entity-alias="HLD" name="organizationPartyId"/>
+        <alias entity-alias="HLD" name="direction"/>
         <alias entity-alias="HLD" name="openHoldCount" field="invoiceHoldId" function="count"/>
         <entity-condition>
             <econdition entity-alias="HLD" field-name="releasedDate" operator="is-null"/>
@@ -937,6 +939,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="INV" name="dueDate"/>
         <!-- for the organization filter of the invoice, only compared -->
         <alias name="overrideOrgPartyId" entity-alias="INV" default-select="false"/>
+        <alias name="fromOwnerPartyId" entity-alias="FROMP" field="ownerPartyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="WorkEffortInvoiceBook" package="mantle.account.invoice">
@@ -979,9 +982,9 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="TOP" entity-name="mantle.party.Party" join-from-alias="INV">
             <key-map field-name="toPartyId" related="partyId"/>
         </member-entity>
-        <member-entity entity-alias="OHLD" entity-name="mantle.account.invoice.InvoiceOpenHoldSummary" join-from-alias="INV"
+        <member-entity entity-alias="OHLD" entity-name="mantle.account.invoice.InvoiceOpenHoldSummary" join-from-alias="IO"
                 join-optional="true" sub-select="true">
-            <key-map field-name="invoiceId"/>
+            <key-map field-name="invoiceId"/><key-map field-name="organizationPartyId"/><key-map field-name="direction"/>
         </member-entity>
         <!-- People P15 (design-accounting §5 ExpensePosting, impl-people P15): an employee's expense claim on the invoice, whose
             business state and reserved route the expenses queue reads -->
@@ -998,7 +1001,10 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="ECLM" name="claimStatusEnumId" field="statusEnumId"/>
         <alias entity-alias="ECLM" name="claimReservedRouteEnumId" field="reservedRouteEnumId"/>
         <alias entity-alias="ECLM" name="claimRouteEnumId" field="routeEnumId"/>
-        <alias entity-alias="OHLD" name="heldInvoiceId" field="invoiceId"/>
+        <!-- the invoice when this book holds it. An expression, so a condition on it is on the joined row: one on the plain field
+            goes inside the sub-select, where every book passes it -->
+        <alias name="heldInvoiceId" type="id"><complex-alias>
+            <complex-alias-field entity-alias="OHLD" field="invoiceId"/></complex-alias></alias>
         <alias entity-alias="FROMP" name="fromOwnerPartyId" field="ownerPartyId"/>
         <alias entity-alias="TOP" name="toOwnerPartyId" field="ownerPartyId"/>
         <alias entity-alias="FROMP" name="fromPrivateOwnerUserId" field="privateOwnerUserId"/>

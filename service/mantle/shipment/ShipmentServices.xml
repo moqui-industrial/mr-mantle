@@ -764,7 +764,7 @@ along with this software (see the LICENSE.md file). If not, see
                             in-map="{shipmentId:shipmentId, productId:orderItem.productId, quantity:quantityNotShipped}"/>
                 </else></if>
 
-                <entity-find entity-name="mantle.order.OrderItemBilling" list="orderItemBillingList">
+                <entity-find entity-name="mantle.order.OrderItemBilling" list="orderItemBillingList" disable-authz="true">
                     <econdition field-name="orderId"/><econdition field-name="orderItemSeqId" from="orderItem.orderItemSeqId"/>
                 </entity-find>
                 <!-- set shipmentId on existing OrderItemBilling records with no shipmentId (for billed before shipped, ie Invoice before Shipment) -->

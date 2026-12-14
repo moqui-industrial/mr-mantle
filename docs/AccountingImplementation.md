@@ -216,7 +216,9 @@ term, else for a bill the supplier's term in effect on the invoice date, else fo
 - `approve#Payable` (`INVOICE_APPROVE`): a bill's posting day when given, then `change#InvoiceState`'s approval; the
   bill's `BillApproval` notifications are marked read.
 
-**Holds.** `mantle.account.invoice.InvoiceHold`, reasons of enumeration type `InvoiceHoldReason` (match exception, AP
+**Holds.** `mantle.account.invoice.InvoiceHold`, kept by the book that placed it (`organizationPartyId` and `direction`:
+on an invoice between two of our organizations the seller does not see the buyer's hold, though it still stops a payment
+from either side), reasons of enumeration type `InvoiceHoldReason` (match exception, AP
 review, supplier dispute, bank detail change). `hold#Invoice` (`INVOICE_HOLD`; a payable only, one open hold per
 reason), `request#HoldRelease` (`PAYABLE_EDIT`; records the request and sends `BillHoldRelease` to the organization's users who
 hold `INVOICE_HOLD_RELEASE`), `release#InvoiceHold` (`INVOICE_HOLD_RELEASE`; never by the placer, `HOLD_RELEASE_SELF`,
@@ -226,9 +228,18 @@ guard, `InvoiceWorkflowLib.requireNotHeld` (`INVOICE_HELD`), runs in `change#Inv
 rules every application checks (`PaymentSettlement.checkApplication`, so `apply#InvoicePayment`,
 `apply#InvoiceToInvoice` and `apply#Settlement`), in `create#InvoicePayment`, and in the open items
 (`find#OpenItems` gives a held bill the reason `INVOICE_HELD`; `InvoiceFinance.heldInvoiceId` is a sub-select of the
-open holds). `apply#PaymentForInvoice` and `apply#InvoiceForPayments`,
+book's open holds). `apply#PaymentForInvoice` and `apply#InvoiceForPayments`,
 which the `PaymentApplyForInvoice` and `InvoiceApplyForPayments` SECAs call, leave a held bill's payments unapplied
 with a `PAYMENT_HELD` warning. There is no flag: no flow spec holds a bill.
+
+**Who reads the children.** The organization filters (`data/15-seed-initial/OrganizationFilters.xml`) reach the children of
+orders, invoices and payments by fields the entity rules copy from the parent (`order/OrderScope.js`,
+`account/InvoiceScope.js`, `account/PaymentScope.js`) and refresh when its parties change. An order's children are read by
+its seller and its internal buyer. Both sides of an invoice read its lines, parties, details, line links, terms, due
+schedule and contact mechanisms. One book alone reads its holds, matches, schedules, landed cost, sent and received
+messages (the issuer's, unless the row names the other organization), runs, checks, reviews, payment links and fraud
+evidence (who collects), and deductions and budget allocations (who pays). A view that joins one of them needs an alias of
+its field, or `filter-through`.
 
 **Paying a bill nobody approved (R39).** Money about to move may be refused; money already moved is always recorded
 (`InvoiceSettlement.js`). The `PaymentBillApproval` SECA refuses the delivery of a payment for such a bill where

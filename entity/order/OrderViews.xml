@@ -35,7 +35,7 @@ along with this software (see the LICENSE.md file). If not, see
     </view-entity>
 
     <view-entity entity-name="CreditOrderBillingSum" package="mantle.order">
-        <member-entity entity-alias="OIB" entity-name="mantle.order.OrderItemBilling"/>
+        <member-entity entity-alias="OIB" entity-name="mantle.order.OrderItemBilling" filter-through="OITM"/>
         <member-entity entity-alias="OITM" entity-name="mantle.order.OrderItem" join-from-alias="OIB">
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></member-entity>
         <member-entity entity-alias="OPRT" entity-name="mantle.order.OrderPart" join-from-alias="OITM">
@@ -99,7 +99,9 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="VNDRL" entity-name="mantle.party.PartyRole" join-from-alias="OPRT" join-optional="true">
             <key-map field-name="vendorPartyId" related="partyId"/></member-entity>
 
-        <member-relationship entity-alias="OPPTY" join-from-alias="OPRT" relationship="parties" join-optional="true"/>
+        <member-entity entity-alias="OPPTY" entity-name="mantle.order.OrderPartParty" join-from-alias="OPRT" join-optional="true"
+                filter-through="OPRT">
+            <key-map field-name="orderId"/><key-map field-name="orderPartSeqId"/></member-entity>
         <member-relationship entity-alias="SMEN" join-from-alias="OPRT" relationship="shipmentMethod" join-optional="true"/>
 
         <member-entity entity-alias="SHCBIS" entity-name="mantle.order.ShipmentCountByItemSource" join-from-alias="OITM"
@@ -349,13 +351,18 @@ along with this software (see the LICENSE.md file). If not, see
     </view-entity>
 
     <view-entity entity-name="OrderItemBillingDetail" package="mantle.order">
-        <member-entity entity-alias="OIBL" entity-name="mantle.order.OrderItemBilling"/>
+        <member-entity entity-alias="OIBL" entity-name="mantle.order.OrderItemBilling" filter-through="OITM"/>
         <member-relationship entity-alias="OITM" join-from-alias="OIBL" relationship="orderItem"/>
         <member-relationship entity-alias="ASTR" join-from-alias="OIBL" relationship="receipt" join-optional="true"/>
         <member-relationship entity-alias="ASTI" join-from-alias="OIBL" relationship="issuance" join-optional="true"/>
         <alias-all entity-alias="OITM"><exclude field="quantity"/></alias-all>
-        <alias-all entity-alias="OIBL"/>
+        <alias-all entity-alias="OIBL"><exclude field="organizationPartyId"/><exclude field="buyerOrganizationPartyId"/></alias-all>
         <alias name="itemQuantity" entity-alias="OITM" field="quantity"/>
+        <!-- for the organization filter, only compared -->
+        <alias name="joinedAssetReceiptId" entity-alias="ASTR" field="assetReceiptId" default-select="false"/>
+        <alias name="receiptOrganizationPartyId" entity-alias="ASTR" field="organizationPartyId" default-select="false"/>
+        <alias name="joinedAssetIssuanceId" entity-alias="ASTI" field="assetIssuanceId" default-select="false"/>
+        <alias name="issuanceOrganizationPartyId" entity-alias="ASTI" field="organizationPartyId" default-select="false"/>
         <alias name="receiptAssetId" entity-alias="ASTR" field="assetId"/>
         <alias name="issuanceAssetId" entity-alias="ASTI" field="assetId"/>
     </view-entity>
@@ -367,6 +374,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="invoiceId" entity-alias="OIBL"/>
         <alias name="invoiceItemSeqId" entity-alias="OIBL"/>
         <alias name="quantity" entity-alias="OIBL" function="sum"/>
+        <!-- for the organization filter, only compared -->
+        <alias name="organizationPartyId" entity-alias="OIBL" default-select="false"/>
+        <alias name="buyerOrganizationPartyId" entity-alias="OIBL" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="OrderItemBillingTotal" package="mantle.order">
@@ -376,6 +386,10 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="quantity" entity-alias="OIBL" function="sum">
             <description>Quantity from OrderItemBilling, only count quantity for the given OrderItem in case InvoiceItem represents multiple</description></alias>
         <alias name="amount" entity-alias="IITM"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="IITM" name="invoiceFromPartyId" default-select="false"/>
+        <alias entity-alias="IITM" name="invoiceToPartyId" default-select="false"/>
+        <alias entity-alias="IITM" name="invoiceOverrideOrgPartyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="OrderItemSummary" package="mantle.order">
@@ -531,7 +545,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="productId"/></member-entity>
         <member-entity entity-alias="ASI" entity-name="mantle.product.issuance.AssetIssuance" join-from-alias="OITM" join-optional="true" sub-select="true">
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></member-entity>
-        <member-entity entity-alias="OIB" entity-name="mantle.order.OrderItemBilling" join-from-alias="OITM" join-optional="true" sub-select="true">
+        <member-entity entity-alias="OIB" entity-name="mantle.order.OrderItemBilling" join-from-alias="OITM" join-optional="true" sub-select="true"
+                filter-through="OITM">
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></member-entity>
 
         <alias entity-alias="OHDR" name="ohdrOrganizationPartyId" field="organizationPartyId" default-select="false"/>

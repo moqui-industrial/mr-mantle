@@ -425,7 +425,13 @@ function holds(p) {
     const scope = lib.readInvoice(p)
     const record = scope.record
     const list = Array.from(
-        find("mantle.account.invoice.InvoiceHold", {invoiceId: record.invoiceId}).orderBy("-placedDate").list()
+        find("mantle.account.invoice.InvoiceHold", {
+            invoiceId: record.invoiceId,
+            organizationPartyId: scope.organizationPartyId,
+            direction: record.direction
+        })
+            .orderBy("-placedDate")
+            .list()
     )
     const userIds = [
         ...new Set(list.flatMap(row => [row.placedByUserId, row.releasedByUserId, row.releaseRequestedByUserId]).filter(Boolean))

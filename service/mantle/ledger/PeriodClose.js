@@ -324,6 +324,7 @@ const checks = {
                         "in",
                         bills.map(bill => bill.invoiceId)
                     )
+                    .condition("organizationPartyId", "in", c.organizations)
                     .condition("releasedDate", "is-null", null)
                     .list()
             )

@@ -78,4 +78,113 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="ORD_HOLDREASON_ORG"><index-field name="organizationPartyId"/><index-field name="orderId"/></index>
         <index name="ORD_HOLDREASON_BUYER"><index-field name="buyerOrganizationPartyId"/><index-field name="orderId"/></index>
     </extend-entity>
+    <!-- The other children of an order, read by its seller and, between two organizations, its buyer -->
+    <extend-entity entity-name="OrderItemBilling" package="mantle.order">
+        <field name="organizationPartyId" type="id"/>
+        <field name="buyerOrganizationPartyId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="BuyerOrganization" related="mantle.party.Party" short-alias="buyerOrganization">
+            <key-map field-name="buyerOrganizationPartyId" related="partyId"/></relationship>
+        <index name="ORD_BILLING_ORG"><index-field name="organizationPartyId"/><index-field name="orderId"/></index>
+    </extend-entity>
+    <extend-entity entity-name="OrderItemParty" package="mantle.order">
+        <field name="organizationPartyId" type="id"/>
+        <field name="buyerOrganizationPartyId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="BuyerOrganization" related="mantle.party.Party" short-alias="buyerOrganization">
+            <key-map field-name="buyerOrganizationPartyId" related="partyId"/></relationship>
+        <index name="ORD_ITEM_PTY_ORG"><index-field name="organizationPartyId"/><index-field name="orderId"/></index>
+    </extend-entity>
+    <extend-entity entity-name="OrderItemWorkEffort" package="mantle.order">
+        <field name="organizationPartyId" type="id"/>
+        <field name="buyerOrganizationPartyId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="BuyerOrganization" related="mantle.party.Party" short-alias="buyerOrganization">
+            <key-map field-name="buyerOrganizationPartyId" related="partyId"/></relationship>
+        <index name="ORD_ITEM_WE_ORG"><index-field name="organizationPartyId"/><index-field name="orderId"/></index>
+    </extend-entity>
+    <extend-entity entity-name="OrderItemFormResponse" package="mantle.order">
+        <field name="organizationPartyId" type="id"/>
+        <field name="buyerOrganizationPartyId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="BuyerOrganization" related="mantle.party.Party" short-alias="buyerOrganization">
+            <key-map field-name="buyerOrganizationPartyId" related="partyId"/></relationship>
+        <index name="ORD_ITEM_FORM_ORG"><index-field name="organizationPartyId"/><index-field name="orderId"/></index>
+    </extend-entity>
+    <extend-entity entity-name="OrderPartParty" package="mantle.order">
+        <field name="organizationPartyId" type="id"/>
+        <field name="buyerOrganizationPartyId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="BuyerOrganization" related="mantle.party.Party" short-alias="buyerOrganization">
+            <key-map field-name="buyerOrganizationPartyId" related="partyId"/></relationship>
+        <index name="ORD_PART_PTY_ORG"><index-field name="organizationPartyId"/><index-field name="orderId"/></index>
+    </extend-entity>
+    <extend-entity entity-name="OrderPartContactMech" package="mantle.order">
+        <field name="organizationPartyId" type="id"/>
+        <field name="buyerOrganizationPartyId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="BuyerOrganization" related="mantle.party.Party" short-alias="buyerOrganization">
+            <key-map field-name="buyerOrganizationPartyId" related="partyId"/></relationship>
+        <index name="ORD_PART_CM_ORG"><index-field name="organizationPartyId"/><index-field name="orderId"/></index>
+    </extend-entity>
+    <extend-entity entity-name="OrderPartTerm" package="mantle.order">
+        <field name="organizationPartyId" type="id"/>
+        <field name="buyerOrganizationPartyId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="BuyerOrganization" related="mantle.party.Party" short-alias="buyerOrganization">
+            <key-map field-name="buyerOrganizationPartyId" related="partyId"/></relationship>
+        <index name="ORD_PART_TERM_ORG"><index-field name="organizationPartyId"/><index-field name="orderId"/></index>
+    </extend-entity>
+    <extend-entity entity-name="OrderPromoCode" package="mantle.order">
+        <field name="organizationPartyId" type="id"/>
+        <field name="buyerOrganizationPartyId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="BuyerOrganization" related="mantle.party.Party" short-alias="buyerOrganization">
+            <key-map field-name="buyerOrganizationPartyId" related="partyId"/></relationship>
+        <index name="ORD_PROMO_ORG"><index-field name="organizationPartyId"/><index-field name="orderId"/></index>
+    </extend-entity>
+    <extend-entity entity-name="OrderEmailMessage" package="mantle.order">
+        <field name="organizationPartyId" type="id"/>
+        <field name="buyerOrganizationPartyId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="BuyerOrganization" related="mantle.party.Party" short-alias="buyerOrganization">
+            <key-map field-name="buyerOrganizationPartyId" related="partyId"/></relationship>
+        <index name="ORD_EMAIL_ORG"><index-field name="organizationPartyId"/><index-field name="orderId"/></index>
+    </extend-entity>
+    <extend-entity entity-name="OrderSystemMessage" package="mantle.order">
+        <field name="organizationPartyId" type="id"/>
+        <field name="buyerOrganizationPartyId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="BuyerOrganization" related="mantle.party.Party" short-alias="buyerOrganization">
+            <key-map field-name="buyerOrganizationPartyId" related="partyId"/></relationship>
+        <index name="ORD_SYSMSG_ORG"><index-field name="organizationPartyId"/><index-field name="orderId"/></index>
+    </extend-entity>
+    <extend-entity entity-name="ServiceAcceptance" package="mantle.order.purchase">
+        <field name="organizationPartyId" type="id"/>
+        <field name="buyerOrganizationPartyId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="BuyerOrganization" related="mantle.party.Party" short-alias="buyerOrganization">
+            <key-map field-name="buyerOrganizationPartyId" related="partyId"/></relationship>
+        <index name="SVC_ACCEPT_ORG"><index-field name="organizationPartyId"/><index-field name="orderId"/></index>
+    </extend-entity>
+    <extend-entity entity-name="GiftCardFulfillment" package="mantle.account.method">
+        <field name="organizationPartyId" type="id"/>
+        <field name="buyerOrganizationPartyId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="BuyerOrganization" related="mantle.party.Party" short-alias="buyerOrganization">
+            <key-map field-name="buyerOrganizationPartyId" related="partyId"/></relationship>
+        <index name="GIFT_CARD_FUL_ORG"><index-field name="organizationPartyId"/><index-field name="orderId"/></index>
+    </extend-entity>
 </entities>

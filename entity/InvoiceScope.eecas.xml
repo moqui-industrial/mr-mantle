@@ -22,6 +22,48 @@ along with this software (see the LICENSE.md file). If not, see
             run-before="true" get-entire-entity="true" get-original-value="true">
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceScope.js').copy(entityValue, originalValue)</script></actions>
     </eeca>
+    <eeca id="InvoiceDueScheduleAudience" entity="mantle.account.invoice.InvoiceDueSchedule" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceScope.js').copy(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="InvoiceTermAudience" entity="mantle.account.invoice.InvoiceTerm" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceScope.js').copy(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="InvoiceContactMechAudience" entity="mantle.account.invoice.InvoiceContactMech" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceScope.js').copy(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="InvoiceItemDetailAudience" entity="mantle.account.invoice.InvoiceItemDetail" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceScope.js').copy(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="InvoiceItemAssocAudience" entity="mantle.account.invoice.InvoiceItemAssoc" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceScope.js').copy(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="InvoiceHoldBook" entity="mantle.account.invoice.InvoiceHold" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceScope.js').book(entityValue, originalValue, 'payable')</script></actions>
+    </eeca>
+    <eeca id="InvoiceEmailMessageBook" entity="mantle.account.invoice.InvoiceEmailMessage" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceScope.js').book(entityValue, originalValue, 'receivable')</script></actions>
+    </eeca>
+    <eeca id="InvoiceSystemMessageBook" entity="mantle.account.invoice.InvoiceSystemMessage" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceScope.js').book(entityValue, originalValue, 'receivable')</script></actions>
+    </eeca>
+    <eeca id="InvoiceMatchLineScope" entity="mantle.account.invoice.InvoiceMatchLine" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js')
+            .inherit(entityValue, originalValue, 'mantle.account.invoice.InvoiceMatch', 'invoiceMatchId')</script></actions>
+    </eeca>
+    <eeca id="InvoiceScheduleOccurrenceScope" entity="mantle.account.invoice.InvoiceScheduleOccurrence" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js')
+            .inherit(entityValue, originalValue, 'mantle.account.invoice.InvoiceSchedule', 'invoiceScheduleId')</script></actions>
+    </eeca>
     <eeca id="InvoiceAudience" entity="mantle.account.invoice.Invoice" on-update="true"
             run-before="false" get-entire-entity="true" get-original-value="true">
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceScope.js').refresh(entityValue, originalValue)</script></actions>

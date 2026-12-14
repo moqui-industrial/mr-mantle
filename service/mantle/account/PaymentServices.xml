@@ -267,11 +267,11 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="checkNumber" from="bankAccount.lastCheckNumber + 1"/>
 
             <!-- make sure no BankAccountCheck record exists -->
-            <entity-find-one entity-name="mantle.account.method.BankAccountCheck" value-field="bankAccountCheck">
+            <entity-find-one entity-name="mantle.account.method.BankAccountCheck" value-field="bankAccountCheck" disable-authz="true">
                 <field-map field-name="paymentMethodId"/><field-map field-name="checkNumber"/></entity-find-one>
             <while condition="bankAccountCheck">
                 <set field="checkNumber" from="checkNumber + 1"/>
-                <entity-find-one entity-name="mantle.account.method.BankAccountCheck" value-field="bankAccountCheck">
+                <entity-find-one entity-name="mantle.account.method.BankAccountCheck" value-field="bankAccountCheck" disable-authz="true">
                     <field-map field-name="paymentMethodId"/><field-map field-name="checkNumber"/></entity-find-one>
             </while>
 
@@ -1039,7 +1039,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             <if condition="payment.forInvoiceId">
-                <entity-find-count entity-name="mantle.account.invoice.InvoiceHold" count-field="openHoldCount">
+                <entity-find-count entity-name="mantle.account.invoice.InvoiceHold" count-field="openHoldCount" disable-authz="true">
                     <econdition field-name="invoiceId" from="payment.forInvoiceId"/>
                     <econdition field-name="releasedDate" from="null"/>
                 </entity-find-count>
@@ -1080,7 +1080,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
             <if condition="invoice == null"><return message="Invoice ${invoiceId} not found, not applying payments"/></if>
-            <entity-find-count entity-name="mantle.account.invoice.InvoiceHold" count-field="openHoldCount">
+            <entity-find-count entity-name="mantle.account.invoice.InvoiceHold" count-field="openHoldCount" disable-authz="true">
                 <econdition field-name="invoiceId"/><econdition field-name="releasedDate" from="null"/></entity-find-count>
             <if condition="openHoldCount">
                 <log level="warn" message="PAYMENT_HELD: payments for bill ${invoiceId} left unapplied, it is on hold"/>

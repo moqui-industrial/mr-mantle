@@ -311,6 +311,7 @@ feature("a held bill cannot be approved or paid, and a payment that names it sta
         direct.includes("INVOICE_HELD")
         listed.some(row => row.invoiceId == heldId && row.isHeld && row.holdText == "Supplier dispute")
         listed.some(row => row.invoiceId == approvedId && row.holdText == "Bank detail change")
+        listed.every(row => row.isHeld)
     }
 })
 
