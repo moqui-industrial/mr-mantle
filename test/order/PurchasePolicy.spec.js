@@ -92,6 +92,7 @@ spec({
             description: "Packaging"
         })
         users.admin = user("ADMIN", ["PURCHASE_POLICY_EDIT"])
+        users.editor = user("EDITOR", ["PURCHASE_POLICY_EDIT"])
         users.buyer = user("BUYER", ["SUPPLIER_PROFILE_EDIT", "PURCHASE_ORDER_EDIT"])
         users.finance = user("FINANCE", ["SUPPLIER_TERMS_EDIT"])
         users.approver = user("APPROVER", ["SUPPLIER_PROFILE_EDIT", "PURCHASE_APPROVE"])
@@ -117,7 +118,7 @@ feature("with no policy row the approval gate and supplier approval are off, and
         read.policy.supplierApprovalRequired == "N"
         read.policy.unapprovedSupplierEnumId == "PusWarn"
         read.policy.selfApprovalAllowed == "N"
-        read.policyFromDate == null
+        read.purchasePolicyId == null && read.expectedRevision == null && !!read.scheduleRevision
         read.canEdit == false
         usable.result == "OK"
         usable.usable == true
@@ -138,15 +139,16 @@ feature("an administrator starts a dated policy row; a later row ends it and bot
         const buyerRefused = refused(policyService + "store#PurchasePolicy", request)
         login(users.admin)
         const first = svc(policyService + "store#PurchasePolicy", request)
-        const stale = refused(policyService + "store#PurchasePolicy", Object.assign({}, request, {expectedFromDate: null}))
+        const {purchasePolicyId, expectedRevision, scheduleRevision} = first
+        const stale = refused(policyService + "store#PurchasePolicy", request)
         const invalid = refused(
             policyService + "store#PurchasePolicy",
-            Object.assign({}, request, {expectedFromDate: first.fromDate, unapprovedSupplierEnumId: "PcmManual"})
+            Object.assign({}, request, {purchasePolicyId, expectedRevision, scheduleRevision, unapprovedSupplierEnumId: "PcmManual"})
         )
         const later = svc(policyService + "store#PurchasePolicy", {
             organizationPartyId: org,
             policyGroup: "controls",
-            expectedFromDate: first.fromDate,
+            purchasePolicyId, expectedRevision, scheduleRevision,
             fromDate: minutes(60),
             unapprovedSupplierEnumId: "PusStop",
             changeReason: "Stop unapproved suppliers"
@@ -444,5 +446,34 @@ feature("a new supplier's duplicates are the organization's and shared suppliers
         none == []
         noneRefused.includes("PERMISSION_DENIED")
         otherOrganizationRefused.includes("ORGANIZATION_DENIED")
+    }
+})
+
+feature("a policy correction retains its ID and a future insert invalidates an earlier schedule", {
+    when() {
+        login(users.admin)
+        const read = () => svc(policyService + "get#PurchasePolicy", {organizationPartyId: org})
+        const store = policyService + "store#PurchasePolicy"
+        const {purchasePolicyId, expectedRevision, scheduleRevision} = read()
+        const form = {organizationPartyId: org, purchasePolicyId, expectedRevision, scheduleRevision, changeReason: "Review"}
+        const invalid = refused(store, {...form, correct: true, expectedRevision: Number(expectedRevision) - 1})
+        const added = svc(store, {...form, fromDate: minutes(180), reminderDays: 9})
+        const stale = refused(store, {...form, correct: true, reminderDays: 10})
+        const before = read()
+        login(users.editor)
+        const corrected = svc(store, {...form, correct: true, scheduleRevision: before.scheduleRevision, reminderDays: 11})
+        const after = read()
+        login("john.doe")
+        const record = one("mantle.order.purchase.PurchasePolicy", {purchasePolicyId})
+        return {invalid, stale, added, corrected, before, after, form, record}
+    },
+    then({invalid, stale, added, corrected, before, after, form, record}) {
+        record.createdByUserId == users.admin && record.changedByUserId == users.editor
+        invalid.includes("POLICY_CHANGED") && stale.includes("POLICY_CHANGED")
+        before.expectedRevision == form.expectedRevision && before.scheduleRevision != form.scheduleRevision
+        added.purchasePolicyId != form.purchasePolicyId
+        corrected.purchasePolicyId == form.purchasePolicyId && after.purchasePolicyId == form.purchasePolicyId
+        Number(after.policy.reminderDays) == 11
+        after.history.length == before.history.length
     }
 })

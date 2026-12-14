@@ -157,12 +157,13 @@ function stepsOf(templateId, at, includeEnded) {
     const out = []
     for (const node of nodes) {
         const all = (policies[node.workEffortId] || []).sort((a, b) => ms(b.fromDate) - ms(a.fromDate))
-        const policy = all.find(row => openAt(row, at)) || null
+        const {policy, selection} = processes().stepPeriod(node.workEffortId, all, at)
         const ended = !policy
         if (ended && !includeEnded) continue
         const shown = policy || all[0] || {}
         const fact = facts.get(node.workEffortId) || {}
         out.push({
+            ...selection,
             workEffortId: node.workEffortId,
             workEffortName: node.workEffortName || node.workEffortId,
             description: node.description || "",
@@ -212,7 +213,6 @@ function storeChecklist(p) {
                 if (policy)
                     call("update#mantle.work.effort.WorkEffortProcessPolicy", {
                         workEffortId: id,
-                        fromDate: policy.fromDate,
                         thruDate: stamp(at)
                     })
             }
@@ -259,9 +259,13 @@ function storeChecklistStep(p) {
     const userScope = hrScope(true, "Changing a checklist")
     const template = templateIn(userScope, p.templateWorkEffortId)
     const stepId = text(p.workEffortId)
-    if (stepId && !one(WORK, {workEffortId: stepId, rootWorkEffortId: template.workEffortId}))
+    const selection = {
+        workEffortStepPolicyId: p.workEffortStepPolicyId,
+        expectedRevision: p.expectedRevision, scheduleRevision: p.scheduleRevision, changeReason: p.changeReason
+    }
+    if (stepId && one(WORK, {workEffortId: stepId})?.rootWorkEffortId !== template.workEffortId)
         denied("RECORD_UNAVAILABLE", "Step " + stepId + " is not a step of this checklist")
-    if (truthy(p.end)) return processes().storeStep({rootWorkEffortId: template.workEffortId, workEffortId: stepId, end: true})
+    if (truthy(p.end)) return processes().storeStep({...selection, rootWorkEffortId: template.workEffortId, workEffortId: stepId, end: true})
     const roleTypeId = p.roleTypeId == null ? null : text(p.roleTypeId)
     if (roleTypeId && !Object.hasOwn(roleTexts, roleTypeId)) denied("VALUE_INVALID", "Choose who does the step")
     const fact = stepId ? one(STEP, {workEffortId: stepId}) : null
@@ -280,6 +284,7 @@ function storeChecklistStep(p) {
         p.visibilityEnumId != null ? text(p.visibilityEnumId) || "ChvStaff" : fact?.visibilityEnumId || "ChvStaff"
     if (!Object.hasOwn(visibilityTexts, visibilityEnumId)) denied("VALUE_INVALID", "Choose who sees the step")
     const stored = processes().storeStep({
+        ...selection,
         rootWorkEffortId: template.workEffortId,
         workEffortId: stepId || null,
         workEffortName: p.workEffortName,
@@ -298,7 +303,7 @@ function storeChecklistStep(p) {
         assigneePartyId: role && !namedRoles.includes(role) ? assigneePartyId : null
     }
     call((fact ? "update#" : "create#") + STEP, values)
-    return {workEffortId: stored.workEffortId, ended: false}
+    return stored
 }
 
 // ===== start#Checklists =====

@@ -158,7 +158,7 @@ spec({
             priceUomId: "USD"
         })
         // the buying policy: the approval gate, the commercial revision and supplier approval on
-        call("create#mantle.order.purchase.PurchasePolicy", {
+        state.purchasePolicyId = call("create#mantle.order.purchase.PurchasePolicy", {
             organizationPartyId: org,
             fromDate: Number(ec.user.nowTimestamp) - 1000,
             approvalGateEnabled: "Y",
@@ -166,7 +166,7 @@ spec({
             supplierApprovalRequired: "Y",
             unapprovedSupplierEnumId: "PusWarn",
             changeReason: "Spec"
-        })
+        }).purchasePolicyId
         state.admin = user("ADMIN", ["PURCHASE_POLICY_EDIT"])
         state.buyer = user("BUYER", ["PURCHASE_ORDER_EDIT", "SUPPLIER_PRICE_VIEW", "SUPPLIER_PROFILE_EDIT"])
         state.first = user("FIRST", ["PURCHASE_APPROVE", "PURCHASE_ORDER_APPROVE"])
@@ -332,7 +332,7 @@ feature(
             r.second.error == ""
             r.second.statusId == "OrderApproved"
             r.decisions.length == 2
-            r.decisions.every(row => row.approvalPolicyId && row.decisionEnumId == "PadApproved")
+            r.decisions.every(row => row.approvalPolicyId && row.purchasePolicyId == state.purchasePolicyId && row.decisionEnumId == "PadApproved")
             r.status == "OrderApproved"
             r.after.length == 0
             r.euro.error.includes("POLICY_MISSING")

@@ -1414,7 +1414,7 @@ along with this software (see the LICENSE.md file). If not, see
             policy's own services change it. People's checklists do not guard: their tasks stay ordinary tasks. An execution's
             row carries the operation key its instantiation was made with, so a retry answers the first root.</description>
         <field name="workEffortId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="update"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
         <field name="processPolicyEnumId" type="id"><description>WorkProcessPolicy: the policy using the process</description></field>
         <field name="guardsExecution" type="text-indicator" default="'N'"><description>Y when the policy guards execution:
@@ -1478,8 +1478,9 @@ along with this software (see the LICENSE.md file). If not, see
             required, the role it is assigned by (instantiate#WorkProcess assigns the party its caller names for the role; a
             role no party is named for stays a requirement) and its due offset in days from the execution's start. A template
             step whose policy has ended is left out of new executions with its sub-steps.</description>
-        <field name="workEffortId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
+        <field name="workEffortStepPolicyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.work.effort.WorkEffortStepPolicy')"/>
+        <field name="workEffortId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
         <field name="isRequired" type="text-indicator" default="'Y'"/>
         <field name="roleTypeId" type="id"><description>The role the step is assigned by</description></field>
@@ -1496,7 +1497,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="evidenceRequired" type="text-indicator"/>
         <field name="commentRequired" type="text-indicator"/>
         <field name="waiverAllowed" type="text-indicator"/>
-        <field name="changeReason" type="text-medium"/>
+        <field name="changeReason" type="text-medium" enable-audit-log="update"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one-nofk" related="mantle.party.RoleType" short-alias="roleType"/>
         <relationship type="one" title="WorkStepResponseKind" related="moqui.basic.Enumeration" short-alias="responseKind">
@@ -1504,6 +1506,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.work.measurement.MeasurementType" short-alias="measurementType"/>
         <relationship type="one-nofk" title="Measurement" related="moqui.basic.Uom" short-alias="measurementUom">
             <key-map field-name="measurementUomId" related="uomId"/></relationship>
+        <index name="WE_STEP_DATE"><index-field name="workEffortId"/><index-field name="fromDate"/></index>
     </entity>
 
     <!-- impl-maintenance P7 (design-maintenance §4.3, StepResponse, ExecutionAmendment, §12 the completed checklist): the facts of

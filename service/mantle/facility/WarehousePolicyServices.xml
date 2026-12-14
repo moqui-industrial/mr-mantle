@@ -17,7 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
     product exceptions, which a stock planner may change; operation (receipt and delivery steps, default locations,
     tolerances, the backorder choice, blind counts, auto-print) and reservation (the facility reservation default where
     a store leaves it unset) are organization and facility policies that take STOCK_POLICY_MANAGE. A change ends the row
-    in effect and starts the next, applies from its date (at posting) and never rewrites history. -->
+    in effect and starts the next, applies from its date (at posting) and retains history. A correction changes one period in place. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="define" noun="PolicyResult" type="interface">
         <description>The in-parameters a policy read or change shares: the scope and the date.</description>
@@ -46,6 +46,9 @@ along with this software (see the LICENSE.md file). If not, see
                 configuredPolicy and history</description></parameter>
         </in-parameters>
         <out-parameters>
+            <parameter name="warehousePolicyId"/>
+            <parameter name="expectedRevision" type="Long"/>
+            <parameter name="scheduleRevision"/>
             <parameter name="organizationPartyId"/>
             <parameter name="facilityId"/>
             <parameter name="productId"/>
@@ -72,14 +75,20 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="TrackingPolicy" allow-remote="false">
         <description>A dated tracking change at the organization, facility, product or product-at-facility scope. Product
             exceptions take STOCK_POLICY_PLAN or STOCK_POLICY_MANAGE; organization and facility defaults take
-            STOCK_POLICY_MANAGE. Refuses a stale expectedFromDate, a start in the past, a second row starting at the same
+            STOCK_POLICY_MANAGE. Refuses a stale period or schedule, a start in the past, a second row starting at the same
             time, and invalid flags, days and patterns.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.facility.WarehousePolicy" include="all"/>
-            <parameter name="expectedFromDate" type="Timestamp"/>
+            <parameter name="expectedRevision" type="Long"/>
+            <parameter name="scheduleRevision"/>
+            <parameter name="correct" type="Boolean" default="false"><description>Correct the selected period in place.
+                An omitted start retains its date. Otherwise publish a new period.</description></parameter>
             <parameter name="changeReason" required="true"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="warehousePolicyId"/>
+            <parameter name="expectedRevision" type="Long"/>
+            <parameter name="scheduleRevision"/>
             <parameter name="organizationPartyId"/>
             <parameter name="facilityId"/>
             <parameter name="productId"/>
@@ -102,13 +111,16 @@ along with this software (see the LICENSE.md file). If not, see
             delivery steps (1 to 3), the receiving, quarantine and staging locations (a facility's, of those location
             types), over-receipt and over-shipment tolerances in percent (0 to 100; zero with no row), the backorder choice
             (WarehouseBackorder), blind counts and auto-print. An empty field inherits. Takes STOCK_POLICY_MANAGE in the
-            organization. Refuses a stale expectedFromDate, a start in the past and a second row at the same time.</description>
+            organization. Refuses a stale period or schedule, a start in the past and a second row at the same time.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="facilityId"/>
             <parameter name="fromDate" type="Timestamp"><description>Empty starts now</description></parameter>
-            <parameter name="expectedFromDate" type="Timestamp"><description>The fromDate of the row in effect at this
-                scope when the form was read, empty when none</description></parameter>
+            <parameter name="warehousePolicyId"/>
+            <parameter name="expectedRevision" type="Long"/>
+            <parameter name="scheduleRevision"/>
+            <parameter name="correct" type="Boolean" default="false"><description>Correct the selected period in place.
+                An omitted start retains its date. Otherwise publish a new period.</description></parameter>
             <parameter name="receiptSteps" type="Integer"/>
             <parameter name="deliverySteps" type="Integer"/>
             <parameter name="receivingLocationSeqId"/>
@@ -124,6 +136,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="changeReason" required="true"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="warehousePolicyId"/>
+            <parameter name="expectedRevision" type="Long"/>
+            <parameter name="scheduleRevision"/>
             <parameter name="organizationPartyId"/>
             <parameter name="facilityId"/>
             <parameter name="operationPolicy" type="Map"/>
@@ -147,12 +162,19 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="organizationPartyId"/>
             <parameter name="facilityId"/>
             <parameter name="fromDate" type="Timestamp"/>
-            <parameter name="expectedFromDate" type="Timestamp"/>
+            <parameter name="warehousePolicyId"/>
+            <parameter name="expectedRevision" type="Long"/>
+            <parameter name="scheduleRevision"/>
+            <parameter name="correct" type="Boolean" default="false"><description>Correct the selected period in place.
+                An omitted start retains its date. Otherwise publish a new period.</description></parameter>
             <parameter name="reservationOrderEnumId"/>
             <parameter name="reservationAutoEnumId"/>
             <parameter name="changeReason" required="true"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="warehousePolicyId"/>
+            <parameter name="expectedRevision" type="Long"/>
+            <parameter name="scheduleRevision"/>
             <parameter name="organizationPartyId"/>
             <parameter name="facilityId"/>
             <parameter name="reservationPolicy" type="Map"/>

@@ -139,12 +139,13 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="decidedByUserId" type="id"/>
         <field name="decidedByPartyId" type="id"/>
         <field name="reason" type="text-long"/>
-        <field name="policyFromDate" type="date-time"><description>The PurchasePolicy row in effect (its fromDate), empty
+        <field name="purchasePolicyId" type="id"><description>The PurchasePolicy row in effect, empty
             when the organization has none</description></field>
         <field name="approvalPolicyId" type="id"><description>The approval policy row and step (P4); empty under the
             no-policy rule, one step by a purchase approver</description></field>
         <field name="stepSeqId" type="id"/>
         <field name="operationKey" type="text-short"/>
+        <relationship type="one" related="mantle.order.purchase.PurchasePolicy"/>
         <relationship type="one" title="PurchaseApprovalDecision" related="moqui.basic.Enumeration" short-alias="decision">
             <key-map field-name="decisionEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" title="Organization" related="mantle.party.Party" short-alias="organization">
@@ -174,8 +175,9 @@ along with this software (see the LICENSE.md file). If not, see
             existing Mantle service is off by default (impl-purchasing §2). Written by
             mantle.order.PurchaseServices.store#PurchasePolicy, read by get#PurchasePolicy and, with no permission check, by
             the purchase rules through PurchasePolicy.js's effective().</description>
-        <field name="organizationPartyId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true" enable-audit-log="true"/>
+        <field name="purchasePolicyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.order.purchase.PurchasePolicy')"/>
+        <field name="organizationPartyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" audit-identity="true" default="ec.user.nowTimestamp" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <!-- buying defaults -->
         <field name="currencyUomId" type="id" enable-audit-log="true"><description>The currency of a new purchase order
@@ -211,6 +213,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="selfApprovalAllowed" type="text-indicator" enable-audit-log="true"><description>Y: under the approval
             gate, the user who placed a purchase order may approve it; N with no row</description></field>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <field name="changedByUserId" type="id"/>
         <relationship type="one" related="mantle.party.Party"><key-map field-name="organizationPartyId" related="partyId"/>
         </relationship>
@@ -226,6 +229,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" title="PurchaseUnapprovedSupplier" related="moqui.basic.Enumeration"
                 short-alias="unapprovedSupplierEnum"><key-map field-name="unapprovedSupplierEnumId" related="enumId"/>
         </relationship>
+        <index name="PUR_POLICY_PERIOD"><index-field name="organizationPartyId"/>
+            <index-field name="fromDate"/><index-field name="thruDate"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Purchase Unapproved Supplier" enumTypeId="PurchaseUnapprovedSupplier"/>
             <moqui.basic.Enumeration enumId="PusWarn" description="Warn" sequenceNum="1"

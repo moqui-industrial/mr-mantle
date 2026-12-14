@@ -64,8 +64,7 @@ const historyEntities = [
     STORE,
     S + "ProductStoreShipOption",
     S + "ProductStorePaymentGateway",
-    // P6: the dated settings (the checkout policy among them) and the shipping gateway bindings
-    S + "ProductStoreSetting",
+    // P6: settings have their own ID and are fetched separately.
     S + "ProductStoreShippingGateway"
 ]
 // The setting types staff may set, each with its kind of value; a type not here (template and content locations, URL
@@ -223,39 +222,21 @@ const stateOf = dates => (dates.current ? "Current" : dates.future ? "Starts lat
 
 const storePeriods = () => ec.resource.script("component://mr-mantle/service/mantle/product/StorePeriods.js")
 
-// A dated child row saved from a date (effective dating, impl-commerce §2): ending, the row in effect at that time ends
-// there; otherwise the open row of the same key ends at the new row's start, a row starting on the same instant is changed in
-// place, and a row starting later is refused (end or change it first).
+// A store tab includes all types, including types with no row yet. Validate that same snapshot under lock.
+const settingsPeriods = ec.resource.script("component://mr-mantle/service/mantle/product/SettingPeriods.js")
 function saveDated(entity, key, values, p) {
-    const now = nowMs()
-    const existing = rows(entity, key)
-    if (p.end === true || p.end === "true" || p.end === "Y") {
-        // a row that has not started is withdrawn: it was never in effect
-        const startsLater =
-            p.fromDate != null && p.fromDate !== "" ? existing.find(row => ms(row.fromDate) === ms(p.fromDate)) : null
-        if (startsLater && ms(startsLater.fromDate) > now) {
-            call("delete#" + entity, Object.assign({}, key, {fromDate: startsLater.fromDate}))
-            return {fromDate: startsLater.fromDate, thruDate: null, ended: true}
-        }
-        const at = dateOf(p.thruDate, now, "end date")
-        const open = existing.filter(row => (ms(row.thruDate) ?? Infinity) > at && (ms(row.fromDate) ?? -Infinity) <= at)
-        if (!open.length) denied("RECORD_UNAVAILABLE", "Nothing of that is in effect to end")
-        for (const row of open) call("update#" + entity, Object.assign({}, key, {fromDate: row.fromDate, thruDate: at}))
-        return {fromDate: open[0].fromDate, thruDate: at, ended: true}
-    }
-    const fromDate = dateOf(p.fromDate, now, "start date")
-    const thruDate = dateOf(p.thruDate, null, "end date")
-    if (thruDate != null && thruDate <= fromDate) denied("VALUE_INVALID", "The end comes after the start")
-    if (existing.some(row => ms(row.fromDate) > fromDate))
-        denied("DATED_OVERLAP", "A row of it starts later; end or change that one first")
-    const same = existing.find(row => ms(row.fromDate) === fromDate)
-    for (const row of existing)
-        if (row !== same && ms(row.fromDate) < fromDate && (ms(row.thruDate) ?? Infinity) > fromDate)
-            call("update#" + entity, Object.assign({}, key, {fromDate: row.fromDate, thruDate: fromDate}))
-    const data = Object.assign({}, key, values, {thruDate})
-    if (same) call("update#" + entity, Object.assign(data, {fromDate: same.fromDate}))
-    else call("create#" + entity, Object.assign(data, {fromDate}))
-    return {fromDate, thruDate, ended: false}
+    const periods = storePeriods()
+    periods.lock(key)
+    const id = key.emailTypeEnumId ? "productStoreEmailId" : "productStoreSettingId"
+    const all = rows(entity, {productStoreId: key.productStoreId})
+    const selected = p[id] && all.find(row => row[id] === p[id] && Object.keys(key).every(k => row[k] === key[k]))
+    if ((p.end || p[id]) && (!selected || rowDates(selected).ended))
+        denied("RECORD_UNAVAILABLE", "Choose the period on this store")
+    settingsPeriods.check(settingsPeriods.tokens(all, id, selected), p, id, "Store settings")
+    if (!selected && p.fromDate && all.some(row => Object.keys(key).every(k => row[k] === key[k]) &&
+            ms(row.fromDate) === ms(p.fromDate) && ms(row.thruDate) !== ms(row.fromDate)))
+        denied("DATED_OVERLAP", "Select the existing period to change it")
+    return periods.save(entity, key, values, p)
 }
 
 // ===== stores =====
@@ -379,10 +360,11 @@ const sections = {
                 )
             })
     },
-    emails(store) {
+    emails(store, result) {
         const found = rows(S + "ProductStoreEmail", {productStoreId: store.productStoreId}).sort(
             (a, b) => enumText(a.emailTypeEnumId).localeCompare(enumText(b.emailTypeEnumId)) || ms(b.fromDate) - ms(a.fromDate)
         )
+        result.emailsRevision = settingsPeriods.revision(found, "productStoreEmailId")
         return found.map(row => {
             const dates = rowDates(row)
             const template = row.emailTemplateId
@@ -397,6 +379,8 @@ const sections = {
                     headerImagePath: row.headerImagePath,
                     detailLinkPath: row.detailLinkPath,
                     webOrderBcc: row.webOrderBcc,
+                    productStoreEmailId: row.productStoreEmailId,
+                    expectedRevision: ms(row.lastUpdatedStamp),
                     fromDate: ms(row.fromDate),
                     stateText: stateOf(dates)
                 },
@@ -457,11 +441,12 @@ const sections = {
             })
         return {documents, spaces}
     },
-    settings(store) {
+    settings(store, result) {
         const found = rows(S + "ProductStoreSetting", {productStoreId: store.productStoreId}).sort(
             (a, b) =>
                 enumText(a.settingTypeEnumId).localeCompare(enumText(b.settingTypeEnumId)) || ms(b.fromDate) - ms(a.fromDate)
         )
+        result.settingsRevision = settingsPeriods.revision(found, "productStoreSettingId")
         return found.map(row => {
             const dates = rowDates(row)
             return Object.assign(
@@ -471,6 +456,8 @@ const sections = {
                     settingValue: row.settingValue,
                     kind: settingTypes[row.settingTypeEnumId] || null,
                     editable: Object.hasOwn(settingTypes, row.settingTypeEnumId),
+                    productStoreSettingId: row.productStoreSettingId,
+                    expectedRevision: ms(row.lastUpdatedStamp),
                     fromDate: ms(row.fromDate),
                     stateText: stateOf(dates)
                 },
@@ -487,6 +474,15 @@ const sections = {
                 .limit(100)
                 .list()
         )
+        // Match each audit row to an actual setting on this store. IDs can coincide with other stores' IDs.
+        const settings = new Map(rows(S + "ProductStoreSetting", {productStoreId: store.productStoreId})
+            .map(row => [row.productStoreSettingId, row.settingTypeEnumId]))
+        if (settings.size) {
+            found.push(...Array.from(find("moqui.entity.EntityAuditLog", {changedEntityName: S + "ProductStoreSetting"})
+                .condition("pkPrimaryValue", "in", Array.from(settings.keys())).orderBy("-changedDate").limit(100).list()))
+            found.sort((a, b) => ms(b.changedDate) - ms(a.changedDate))
+            found.splice(100)
+        }
         const userIds = Array.from(new Set(found.map(row => row.changedByUserId).filter(Boolean)))
         const users = userIds.length
             ? Object.fromEntries(
@@ -501,7 +497,7 @@ const sections = {
             changedDateText: dateText(row.changedDate),
             // a setting's change is named by its type (P6)
             fieldText:
-                (row.changedEntityName === S + "ProductStoreSetting" ? enumText(row.pkSecondaryValue) + ": " : "") +
+                (row.changedEntityName === S + "ProductStoreSetting" ? enumText(settings.get(row.pkPrimaryValue)) + ": " : "") +
                 (historyLabels[row.changedFieldName] || row.changedFieldName),
             oldValueText: row.oldValueText || "",
             newValueText: row.newValueText || "",
@@ -554,7 +550,7 @@ function getStore(p) {
         canEdit: s.canEdit
     }
     for (const name of [].concat(p.include || []))
-        if (Object.hasOwn(sections, name)) result[name] = sections[name](store)
+        if (Object.hasOwn(sections, name)) result[name] = sections[name](store, result.store)
         else throw new Error("Unknown store section " + name)
     return result
 }
@@ -1780,7 +1776,6 @@ const operations = {
     storeQuery,
     storeOf,
     // P3 (StoreMerchandising.js): the dated save, the date and reason checks and row dates, shared by the store modules
-    saveDated,
     dateOf,
     reason,
     rowDates,

@@ -943,6 +943,10 @@ along with this software (see the LICENSE.md file). If not, see
             step of another template (RECORD_UNAVAILABLE), a value not of its list (VALUE_INVALID), a role with no named person
             (ASSIGNEE_REQUIRED) or one not employed by the employer (ASSIGNEE_OUTSIDE).</description>
         <in-parameters>
+            <parameter name="workEffortStepPolicyId"/>
+            <parameter name="expectedRevision"/>
+            <parameter name="scheduleRevision"/>
+            <parameter name="changeReason"/>
             <parameter name="templateWorkEffortId" required="true"/>
             <parameter name="workEffortId"/>
             <parameter name="workEffortName"/>
@@ -958,6 +962,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="end" type="Boolean" default="false"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="stepSelection" type="Map"/>
             <parameter name="workEffortId"/>
             <parameter name="ended" type="Boolean"/>
         </out-parameters>
@@ -965,6 +970,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Checklists.js').execute('storeChecklistStep', context)"/>
             <set field="workEffortId" from="out.workEffortId"/>
             <set field="ended" from="!!out.ended"/>
+            <set field="stepSelection" from="out.stepSelection"/>
         </actions>
     </service>
     <service verb="start" noun="Checklists" allow-remote="false">

@@ -1,6 +1,6 @@
 // Serialize on the parent before checking the complete schedule, including the first insert.
 // A Java class skill was undated. Its missing start means it already applied at any earlier time.
-const {find, ms, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {find, ms, denied, hash} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const start = row => ms(row.fromDate) ?? -Infinity
 const end = row => ms(row.thruDate) ?? Infinity
 function guard(parentEntity, parentKey, entity, key, id, row, original, allowUndated = false) {
@@ -18,4 +18,9 @@ function guard(parentEntity, parentKey, entity, key, id, row, original, allowUnd
             denied("DATED_OVERLAP", "This change overlaps another period")
     }
 }
-;({guard})
+// Include scheduled and ended periods. A new row may leave the currently effective row untouched.
+function revision(rows, idField) {
+    return hash(Array.from(rows, row => [row[idField], ms(row.fromDate), ms(row.thruDate), ms(row.lastUpdatedStamp)])
+        .sort(([a], [b]) => a === b ? 0 : a < b ? -1 : 1))
+}
+;({guard, revision})

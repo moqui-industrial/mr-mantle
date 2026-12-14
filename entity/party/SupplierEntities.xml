@@ -84,8 +84,9 @@ along with this software (see the LICENSE.md file). If not, see
             response, and the date basis of on-time delivery. An empty field takes the built-in default (90 days, five eligible
             receipts, the first acknowledged line date else the line's required date). Written by
             mantle.party.SupplierServices.store#ScorecardPolicy.</description>
-        <field name="organizationPartyId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true" enable-audit-log="true"/>
+        <field name="supplierScorecardPolicyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.party.supplier.SupplierScorecardPolicy')"/>
+        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true" not-null="true"/>
+        <field name="fromDate" type="date-time" not-null="true" audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="periodDays" type="number-integer" enable-audit-log="true"><description>Days an evaluation covers, ending
             when it is evaluated unless a period is given (90 with no row)</description></field>
@@ -95,11 +96,12 @@ along with this software (see the LICENSE.md file). If not, see
             receipt is on time against (SddbAcknowledged, the default: the line's first acknowledged date, else its required
             date; SddbRequired: the required date only)</description></field>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
-        <field name="changedByUserId" type="id"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" related="mantle.party.Party"><key-map field-name="organizationPartyId" related="partyId"/>
         </relationship>
         <relationship type="one-nofk" title="ScorecardDueDateBasis" related="moqui.basic.Enumeration"
                 short-alias="dueDateBasisEnum"><key-map field-name="dueDateBasisEnumId" related="enumId"/></relationship>
+        <index name="SUP_SCORE_POLICY_DATE"><index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Scorecard Due Date Basis" enumTypeId="ScorecardDueDateBasis"/>
             <moqui.basic.Enumeration enumId="SddbAcknowledged" description="First acknowledged date, else required date"
@@ -134,20 +136,22 @@ along with this software (see the LICENSE.md file). If not, see
             response) is a percentage, higher better; price variance is the absolute billed-to-ordered difference in percent,
             lower better. With no row a measure takes its built-in weight and range. Written by
             mantle.party.SupplierServices.store#ScorecardCriterion.</description>
-        <field name="organizationPartyId" type="id" is-pk="true"/>
-        <field name="metricEnumId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true" enable-audit-log="true"/>
+        <field name="supplierScorecardCriterionId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.party.supplier.SupplierScorecardCriterion')"/>
+        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true" not-null="true"/>
+        <field name="metricEnumId" type="id" create-only="true" audit-identity="true" not-null="true"/>
+        <field name="fromDate" type="date-time" not-null="true" audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="weight" type="number-decimal" enable-audit-log="true"><description>The measure's share of the score; 0
             leaves it out</description></field>
         <field name="targetValue" type="number-decimal" enable-audit-log="true"/>
         <field name="floorValue" type="number-decimal" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
-        <field name="changedByUserId" type="id"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" related="mantle.party.Party"><key-map field-name="organizationPartyId" related="partyId"/>
         </relationship>
         <relationship type="one" title="ScorecardMetric" related="moqui.basic.Enumeration" short-alias="metricEnum">
             <key-map field-name="metricEnumId" related="enumId"/></relationship>
+        <index name="SUP_SCORE_CRITERION_DATE"><index-field name="organizationPartyId"/><index-field name="metricEnumId"/><index-field name="fromDate"/></index>
     </entity>
 
     <entity entity-name="SupplierScorecardAction" package="mantle.party.supplier" cache="never">
@@ -186,6 +190,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="supplierPartyId" type="id"/>
         <field name="periodFromDate" type="date-time"/>
         <field name="periodThruDate" type="date-time"/>
+        <field name="supplierScorecardPolicyId" type="id"/>
         <field name="policyFromDate" type="date-time"/>
         <field name="dueDateBasisEnumId" type="id"/>
         <field name="minimumSample" type="number-integer"/>
@@ -201,6 +206,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="operationKey" type="id"/>
         <field name="evaluatedDate" type="date-time"/>
         <field name="evaluatedByUserId" type="id"/>
+        <relationship type="one" related="mantle.party.supplier.SupplierScorecardPolicy"/>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="Supplier" related="mantle.party.Party">
@@ -234,8 +240,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="weight" type="number-decimal"/>
         <field name="targetValue" type="number-decimal"/>
         <field name="floorValue" type="number-decimal"/>
+        <field name="supplierScorecardCriterionId" type="id"/>
         <field name="criterionFromDate" type="date-time"/>
         <field name="missingText" type="text-medium"/>
+        <relationship type="one" related="mantle.party.supplier.SupplierScorecardCriterion"/>
         <relationship type="one" related="mantle.party.supplier.SupplierScorecard"/>
         <relationship type="one" title="ScorecardMetric" related="moqui.basic.Enumeration" short-alias="metricEnum">
             <key-map field-name="metricEnumId" related="enumId"/></relationship>

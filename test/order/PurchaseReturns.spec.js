@@ -343,8 +343,7 @@ feature("released stock sent back unbilled leaves the bill match: a bill for the
         // the earlier feature's approval gate off again: these orders are approved directly
         for (const row of rows("mantle.order.purchase.PurchasePolicy", {organizationPartyId: org}))
             svc("update#mantle.order.purchase.PurchasePolicy", {
-                organizationPartyId: org,
-                fromDate: row.fromDate,
+                purchasePolicyId: row.purchasePolicyId,
                 approvalGateEnabled: "N"
             })
         const source = received(8)

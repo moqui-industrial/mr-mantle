@@ -112,7 +112,7 @@ function policy(values) {
     // the organization's buying policy from a moment ago, ending the one in effect (the spec's own rows)
     const now = Number(ec.user.nowTimestamp)
     for (const row of rows("mantle.order.purchase.PurchasePolicy", {organizationPartyId: org}).filter(row => !row.thruDate))
-        call("update#mantle.order.purchase.PurchasePolicy", {organizationPartyId: org, fromDate: row.fromDate, thruDate: now - 1})
+        call("update#mantle.order.purchase.PurchasePolicy", {purchasePolicyId: row.purchasePolicyId, thruDate: now - 1})
     call(
         "create#mantle.order.purchase.PurchasePolicy",
         Object.assign({organizationPartyId: org, fromDate: now - 1, changeReason: "Spec"}, values)

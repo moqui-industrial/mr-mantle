@@ -126,8 +126,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="asOfDate" type="Timestamp"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="productCatalogSettingId"/>
+            <parameter name="expectedRevision" type="Long"/>
+            <parameter name="scheduleRevision"/>
             <parameter name="organizationPartyId"/>
-            <parameter name="versionSeqId" type="Long"><description>The effective start of the policy in effect, as an optimistic token</description></parameter>
             <parameter name="settings" type="Map"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="thruDate" type="Timestamp"/>
@@ -140,15 +142,19 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Start a catalog policy at a date (now when empty), ending the one in effect then.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
-            <parameter name="expectedVersion" type="Long"><description>The versionSeqId read with the policy changed</description></parameter>
             <parameter name="settings" type="Map"/>
             <parameter name="settingsJson"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="changeReason"/>
+            <parameter name="productCatalogSettingId"/>
+            <parameter name="expectedRevision" type="Long"/>
+            <parameter name="scheduleRevision"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="productCatalogSettingId"/>
+            <parameter name="expectedRevision" type="Long"/>
+            <parameter name="scheduleRevision"/>
             <parameter name="organizationPartyId"/>
-            <parameter name="versionSeqId" type="Long"><description>The effective start of the policy in effect, as an optimistic token</description></parameter>
             <parameter name="settings" type="Map"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="thruDate" type="Timestamp"/>
@@ -164,6 +170,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="asOfDate" type="Timestamp"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="productVariantSettingId"/>
+            <parameter name="expectedRevision" type="Long"/>
+            <parameter name="scheduleRevision"/>
             <parameter name="organizationPartyId"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="thruDate" type="Timestamp"/>
@@ -180,12 +189,17 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="fromDate" type="Timestamp"/>
-            <parameter name="expectedFromDate" type="Timestamp"/>
             <parameter name="settings" type="Map"/>
             <parameter name="settingsJson"/>
             <parameter name="changeReason"/>
+            <parameter name="productVariantSettingId"/>
+            <parameter name="expectedRevision" type="Long"/>
+            <parameter name="scheduleRevision"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="productVariantSettingId"/>
+            <parameter name="expectedRevision" type="Long"/>
+            <parameter name="scheduleRevision"/>
             <parameter name="organizationPartyId"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="thruDate" type="Timestamp"/>

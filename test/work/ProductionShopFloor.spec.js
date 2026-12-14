@@ -943,14 +943,12 @@ feature("a work order's completion refuses operations not completed on the shop 
 feature("under completeOnFinalReceipt the last operation done on the shop floor completes the work order, never mid-routing", {
     when() {
         // the plant's one row in effect (the spec's "Spec plant" change)
-        const inEffect = rows("mantle.work.production.ProductionPolicy", {organizationPartyId: org, facilityId: plant2}).find(
-            row => row.thruDate == null
-        )
+        const inEffect = run("psf_admin", P + "get#ProductionPolicy", {facilityId: plant2})
         const flag = run("psf_admin", P + "store#ProductionPolicy", {
             organizationPartyId: org,
             facilityId: plant2,
             completeOnFinalReceipt: "Y",
-            expectedFromDate: inEffect?.fromDate ?? null,
+            productionPolicyId: inEffect.productionPolicyId, expectedRevision: inEffect.expectedRevision, scheduleRevision: inEffect.scheduleRevision,
             changeReason: "Spec final receipt"
         })
         tick()
@@ -958,14 +956,12 @@ feature("under completeOnFinalReceipt the last operation done on the shop floor 
             return finalReceipt(flag)
         } finally {
             // the plant's flag put back for the features after
-            const flagged = rows("mantle.work.production.ProductionPolicy", {organizationPartyId: org, facilityId: plant2}).find(
-                row => row.thruDate == null
-            )
+            const flagged = run("psf_admin", P + "get#ProductionPolicy", {facilityId: plant2})
             run("psf_admin", P + "store#ProductionPolicy", {
                 organizationPartyId: org,
                 facilityId: plant2,
                 completeOnFinalReceipt: "N",
-                expectedFromDate: flagged?.fromDate ?? null,
+                productionPolicyId: flagged.productionPolicyId, expectedRevision: flagged.expectedRevision, scheduleRevision: flagged.scheduleRevision,
                 changeReason: "Spec final receipt off"
             })
             tick()

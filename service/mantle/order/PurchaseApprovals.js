@@ -827,7 +827,7 @@ function decideSupplier(p) {
         decidedByUserId: ec.user.userId,
         decidedByPartyId: partyId,
         reason,
-        policyFromDate: policyRow ? policyRow.fromDate : null,
+        purchasePolicyId: policyRow?.purchasePolicyId ?? null,
         approvalPolicyId: state.current?.purchaseApprovalPolicyId || null,
         stepSeqId: state.current ? String(state.current.sequenceNum) : null
     })

@@ -1,6 +1,7 @@
 // The organization catalog and variant policies: effective-dated rows by organization (ProductCatalogSetting and
 // ProductVariantSetting), each change starting a row and ending the one before it, with its fields audit-logged.
 // Reading needs catalog read in the organization; changing needs catalog administration there.
+const periods = ec.resource.script("component://mr-mantle/service/mantle/product/SettingPeriods.js")
 const P = "mantle.product."
 const policy = ec.resource.script("component://mr-mantle/service/mantle/product/CatalogPolicy.js")
 const {find, one, rows, call, ms} = policy
@@ -86,22 +87,21 @@ function effectiveAt(p) {
 // A new row starting at a time: the row in effect then ends there, and the new one ends where a later one starts.
 function startRow(entity, organizationPartyId, at, values, changeReason) {
     const all = rows(entity, {organizationPartyId}).sort((a, b) => ms(a.fromDate) - ms(b.fromDate))
-    if (all.some(row => ms(row.fromDate) === at))
+    if (all.some(row => ms(row.fromDate) === at && activeAt(row, at)))
         throw new Error("A policy already starts at this time; choose a later effective date")
     const before = all.filter(row => ms(row.fromDate) < at && (row.thruDate == null || ms(row.thruDate) > at)).at(-1),
-        after = all.find(row => ms(row.fromDate) > at),
+        after = all.find(row => ms(row.fromDate) > at && activeAt(row, ms(row.fromDate))),
         fromDate = new Date(at).toISOString()
     ec.context.putAll(
         Object.fromEntries(["fromDate", "thruDate", ...Object.keys(values)].map(field => [field + "_changeReason", changeReason]))
     )
-    if (before)
-        call("update#" + entity, {organizationPartyId, fromDate: new Date(ms(before.fromDate)).toISOString(), thruDate: fromDate})
+    if (before) call("update#" + entity, {...before.getPrimaryKeys(), thruDate: fromDate})
     call(
         "create#" + entity,
         Object.assign({}, values, {
             organizationPartyId,
             fromDate,
-            thruDate: after ? new Date(ms(after.fromDate)).toISOString() : null,
+            thruDate: before?.thruDate || after?.fromDate || null,
             changeReason
         })
     )
@@ -125,7 +125,7 @@ function catalogSettings(p) {
     if (!organizationPartyId)
         return {
             organizationPartyId: null,
-            versionSeqId: 0,
+            ...periods.tokens([], "productCatalogSettingId", null),
             fromDate: null,
             thruDate: null,
             asOfDate: at,
@@ -134,10 +134,9 @@ function catalogSettings(p) {
         }
     const all = rows(P + "ProductCatalogSetting", {organizationPartyId}).sort((a, b) => ms(b.fromDate) - ms(a.fromDate)),
         row = all.find(r => activeAt(r, at))
-    // versionSeqId is the optimistic token of the old API: the effective start, never a sequence.
     return {
         organizationPartyId,
-        versionSeqId: ms(row?.fromDate) || 0,
+        ...periods.tokens(all, "productCatalogSettingId", row),
         fromDate: row?.fromDate || null,
         thruDate: row?.thruDate || null,
         asOfDate: at,
@@ -149,8 +148,7 @@ function storeCatalogSettings(p) {
     const organizationPartyId = organization(p, "admin").organizationPartyId
     find("mantle.party.Party", {partyId: organizationPartyId}).forNoKeyUpdate(true).one()
     const old = catalogSettings({organizationPartyId})
-    if (Number(p.expectedVersion || 0) !== Number(old.versionSeqId))
-        throw new Error("Catalog settings changed; reload before saving")
+    periods.check(old, p, "productCatalogSettingId", "Catalog settings")
     const now = ms(ec.user.nowTimestamp),
         at = p.fromDate == null || p.fromDate === "" ? Math.max(now, (ms(old.fromDate) || 0) + 1) : ms(p.fromDate)
     if (!Number.isFinite(at) || at < now) throw new Error("Policy changes must take effect now or later")
@@ -205,6 +203,7 @@ function variantSettings(p) {
         row = all.find(r => activeAt(r, at))
     return {
         organizationPartyId,
+        ...periods.tokens(all, "productVariantSettingId", row),
         fromDate: row?.fromDate || null,
         thruDate: row?.thruDate || null,
         asOfDate: at,
@@ -217,6 +216,7 @@ function variantSettings(p) {
         safeCopyFields: Object.keys(copyableFields),
         copyFieldOptions: Object.entries(copyableFields).map(([value, label]) => ({value, label})),
         history: all.map(r => ({
+            productVariantSettingId: r.productVariantSettingId,
             fromDate: r.fromDate,
             thruDate: r.thruDate,
             batchLimit: r.batchLimit,
@@ -233,7 +233,7 @@ function storeVariantSettings(p) {
         now = ms(ec.user.nowTimestamp),
         at = p.fromDate == null || p.fromDate === "" ? Math.max(now, (ms(old.fromDate) || 0) + 1) : ms(p.fromDate)
     if (!Number.isFinite(at) || at < now) throw new Error("Policy changes must take effect now or later")
-    if (ms(p.expectedFromDate) !== ms(old.fromDate)) throw new Error("Variant policy changed; reload before saving")
+    periods.check(old, p, "productVariantSettingId", "Variant policy")
     const batchLimit = Number(data.batchLimit == null ? old.settings.batchLimit : data.batchLimit),
         copyFields = data.copyFields == null ? old.settings.copyFields : list(data.copyFields)
     if (!Number.isInteger(batchLimit) || batchLimit < 1 || batchLimit > 1000)

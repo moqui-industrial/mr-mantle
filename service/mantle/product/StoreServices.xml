@@ -199,8 +199,14 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="productStoreId" from="baseProductStoreId"/>
                     <econdition field-name="thruDate" operator="greater-equals" from="ec.user.nowTimestamp" or-null="true"/>
                 </entity-find>
-                <iterate list="pseList" entry="pse"><set field="pse.productStoreId" from="productStoreId"/>
-                    <entity-create value-field="pse"/></iterate>
+                <iterate list="pseList" entry="pse">
+                    <if condition="pse.thruDate == null || Number(pse.fromDate) &lt; Number(pse.thruDate)">
+                        <set field="pse.productStoreId" from="productStoreId"/>
+                        <set field="pse.createdByUserId" from="ec.user.userId"/>
+                        <entity-sequenced-id-primary value-field="pse"/>
+                        <entity-create value-field="pse"/>
+                    </if>
+                </iterate>
             </if>
             <if condition="copyFacilities">
                 <entity-find entity-name="mantle.product.store.ProductStoreFacility" list="psfList" cache="false">
@@ -240,8 +246,14 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="productStoreId" from="baseProductStoreId"/>
                     <econdition field-name="thruDate" operator="greater-equals" from="ec.user.nowTimestamp" or-null="true"/>
                 </entity-find>
-                <iterate list="pssList" entry="pss"><set field="pss.productStoreId" from="productStoreId"/>
-                    <entity-create value-field="pss"/></iterate>
+                <iterate list="pssList" entry="pss">
+                    <if condition="pss.thruDate == null || Number(pss.fromDate) &lt; Number(pss.thruDate)">
+                        <set field="pss.productStoreId" from="productStoreId"/>
+                        <set field="pss.createdByUserId" from="ec.user.userId"/>
+                        <entity-sequenced-id-primary value-field="pss"/>
+                        <entity-create value-field="pss"/>
+                    </if>
+                </iterate>
             </if>
         </actions>
     </service>

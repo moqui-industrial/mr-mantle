@@ -33,6 +33,10 @@ along with this software (see the LICENSE.md file). If not, see
             measurementTypeId, measurementUomId, minimumValue, maximumValue, evidenceRequired, commentRequired, waiverAllowed;
             VALUE_INVALID).</description>
         <in-parameters>
+            <parameter name="workEffortStepPolicyId"/>
+            <parameter name="expectedRevision"/>
+            <parameter name="scheduleRevision"/>
+            <parameter name="changeReason"/>
             <parameter name="rootWorkEffortId" required="true"/>
             <parameter name="workEffortId"/>
             <parameter name="parentWorkEffortId"/>
@@ -56,6 +60,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="waiverAllowed"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="stepSelection" type="Map"/>
             <parameter name="workEffortId"/>
             <parameter name="ended" type="Boolean"/>
         </out-parameters>
@@ -63,6 +68,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkProcesses.js').execute('storeProcessStep', context)"/>
             <set field="workEffortId" from="out.workEffortId"/>
             <set field="ended" from="!!out.ended"/>
+            <set field="stepSelection" from="out.stepSelection"/>
         </actions>
     </service>
     <service verb="instantiate" noun="WorkProcess" allow-remote="false">
@@ -239,6 +245,10 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The steps of the same procedure a step waits for (WeatDependsOn; dependsOnIds replaces them): a step of
             another procedure or a loop is refused (DEPENDENCY_INVALID). WORK_PROCESS_EDIT.</description>
         <in-parameters>
+            <parameter name="workEffortStepPolicyId"/>
+            <parameter name="expectedRevision"/>
+            <parameter name="scheduleRevision"/>
+            <parameter name="changeReason"/>
             <parameter name="rootWorkEffortId" required="true"/>
             <parameter name="workEffortId" required="true"/>
             <parameter name="dependsOnIds" type="List"/>

@@ -131,9 +131,16 @@ feature(
             })
             const c = step({workEffortName: "Old step", roleTypeId: "Employee", dueOffsetDays: 1, sequenceNum: 3})
             out.made = [a.error, b.error, c.error]
-            out.depends = step({workEffortId: b.workEffortId, dependsOnIds: [a.workEffortId]}).error
-            out.cycle = code(step({workEffortId: a.workEffortId, dependsOnIds: [b.workEffortId]}))
-            out.ended = step({workEffortId: c.workEffortId, end: true}).ended
+            out.depends = step({...b.stepSelection, workEffortId: b.workEffortId, dependsOnIds: [a.workEffortId]}).error
+            out.detached = step({...b.stepSelection, workEffortId: b.workEffortId, dependsOnIds: []}).error
+            out.attached = step({...b.stepSelection, workEffortId: b.workEffortId, dependsOnIds: [a.workEffortId]}).error
+            const dependencies = rows("mantle.work.effort.WorkEffortAssoc", {
+                workEffortId: b.workEffortId, toWorkEffortId: a.workEffortId, workEffortAssocTypeEnumId: "WeatDependsOn"
+            })
+            out.links = dependencies.length === 2 && dependencies.filter(row => !row.thruDate).length === 1
+            out.cycle = code(step({...a.stepSelection, workEffortId: a.workEffortId, dependsOnIds: [b.workEffortId]}))
+            out.ended = step({...c.stepSelection, workEffortId: c.workEffortId, end: true}).ended
+            out.stale = code(step({...c.stepSelection, workEffortId: c.workEffortId, isRequired: "N"}))
             out.reader = code(run(state.reader, W + "store#ProcessStep", {rootWorkEffortId: templateId, workEffortName: "No"}))
             const startDate = new Date(Date.now() + 10 * day)
             const parameters = {
@@ -197,8 +204,10 @@ feature(
         then(out) {
             out.made.join("") === ""
             out.depends === ""
+            out.detached === "" && out.attached === "" && out.links
             out.cycle === "DEPENDENCY_INVALID"
             out.ended === true
+            out.stale === "RECORD_CHANGED"
             out.reader === "PERMISSION_DENIED"
             out.readerInstantiate === "PERMISSION_DENIED"
             out.once.join("|") === "|false|true|true"
@@ -322,10 +331,8 @@ feature(
                 workEffortName: "Never",
                 roleTypeId: "Employee"
             })
-            const policy = rows("mantle.work.effort.WorkEffortProcessPolicy", {workEffortId: bad.workEffortId})[0]
             call("update#mantle.work.effort.WorkEffortProcessPolicy", {
                 workEffortId: bad.workEffortId,
-                fromDate: policy.fromDate,
                 thruDate: since
             })
             const hired = run(state.hr, P + "hire#Employee", {

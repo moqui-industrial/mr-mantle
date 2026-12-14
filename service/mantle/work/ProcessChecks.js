@@ -739,9 +739,9 @@ function amendExecution(p) {
     }).executionAmendmentId
     for (const plan of planned) {
         if (plan.changed.length) {
-            const before = workProcesses.stepPolicyOf(plan.stepId)
-            if (before) call("update#" + STEP, {workEffortId: plan.stepId, fromDate: before.fromDate, thruDate: stamp(at)})
-            const next = {workEffortId: plan.stepId, fromDate: stamp(at), changeReason: reason}
+            const before = workProcesses.stepPolicyOf(plan.stepId, at)
+            if (before) call("update#" + STEP, {workEffortStepPolicyId: before.workEffortStepPolicyId, thruDate: stamp(at)})
+            const next = {workEffortId: plan.stepId, fromDate: stamp(at), thruDate: before?.thruDate || null, changeReason: reason}
             for (const field of ["isRequired", "roleTypeId", "dueOffsetDays"].concat(policyFields)) next[field] = plan.after[field] ?? null
             if (next.isRequired == null) next.isRequired = "Y"
             call("create#" + STEP, next)
@@ -750,13 +750,7 @@ function amendExecution(p) {
             const current = rows(ASSOC, {workEffortId: plan.stepId, workEffortAssocTypeEnumId: "WeatDependsOn"}).filter(row => openAt(row, at))
             for (const row of current)
                 if (!plan.dependsOn.includes(row.toWorkEffortId))
-                    call("update#" + ASSOC, {
-                        workEffortId: row.workEffortId,
-                        toWorkEffortId: row.toWorkEffortId,
-                        workEffortAssocTypeEnumId: row.workEffortAssocTypeEnumId,
-                        fromDate: row.fromDate,
-                        thruDate: stamp(at)
-                    })
+                    call("update#" + ASSOC, {workEffortAssocId: row.workEffortAssocId, thruDate: stamp(at)})
             for (const id of plan.dependsOn)
                 if (!current.some(row => row.toWorkEffortId === id))
                     call("create#" + ASSOC, {workEffortId: plan.stepId, toWorkEffortId: id, workEffortAssocTypeEnumId: "WeatDependsOn", fromDate: stamp(at)})
@@ -815,13 +809,7 @@ function amendExecution(p) {
                 ))
                 .list()
         ).filter(edge => openAt(edge, at)))
-            call("update#" + ASSOC, {
-                workEffortId: edge.workEffortId,
-                toWorkEffortId: edge.toWorkEffortId,
-                workEffortAssocTypeEnumId: edge.workEffortAssocTypeEnumId,
-                fromDate: edge.fromDate,
-                thruDate: stamp(at)
-            })
+            call("update#" + ASSOC, {workEffortAssocId: edge.workEffortAssocId, thruDate: stamp(at)})
         for (const id of row.ids.slice().reverse()) setStatus(id, "WeCancelled")
         rollUp(root.workEffortId, row.stepId)
     }

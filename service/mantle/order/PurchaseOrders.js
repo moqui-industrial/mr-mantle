@@ -655,7 +655,7 @@ function decide(p) {
         decidedByUserId: ec.user.userId,
         decidedByPartyId: partyId,
         reason,
-        policyFromDate: policyRow ? policyRow.fromDate : null,
+        purchasePolicyId: policyRow?.purchasePolicyId ?? null,
         approvalPolicyId: step?.purchaseApprovalPolicyId || null,
         stepSeqId: step ? String(step.sequenceNum) : null,
         operationKey: operation?.operationKey || null

@@ -509,7 +509,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The production policy in effect (design-manufacturing ProductionSettings) for an organization, at one of
             its facilities (a plant's override) or for a run, as of a date: each value with its source (the built-in
             default, the organization's default or a facility's override, with the row's dates and reason; traceRows has
-            the display text), the row set at the exact scope (configuredPolicy, expectedFromDate) and its history. A run is
+            the display text), the row set at the exact scope (configuredPolicy, productionPolicyId, expectedRevision and scheduleRevision) and its history. A run is
             read at its owner and facility as of its release time (a draft as of now), the policy it keeps; asOfDate reads
             another time. Requires PRODUCTION_VIEW or PRODUCTION_POLICY_EDIT (PERMISSION_DENIED); refuses an organization,
             facility or run outside the user's organizations (RECORD_UNAVAILABLE). The production guards read the policy
@@ -534,7 +534,9 @@ along with this software (see the LICENSE.md file). If not, see
                 facilityId, facilityName, fromDate, thruDate, changeReason</description></parameter>
             <parameter name="traceRows" type="List"/>
             <parameter name="configuredPolicy" type="Map"/>
-            <parameter name="expectedFromDate"/>
+            <parameter name="productionPolicyId"/>
+            <parameter name="expectedRevision"/>
+            <parameter name="scheduleRevision"/>
             <parameter name="history" type="List"/>
             <parameter name="canEdit" type="Boolean"/>
         </out-parameters>
@@ -551,7 +553,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="sources" from="resolved.sources"/>
             <set field="traceRows" from="resolved.traceRows"/>
             <set field="configuredPolicy" from="resolved.configuredPolicy"/>
-            <set field="expectedFromDate" from="resolved.expectedFromDate"/>
+            <set field="productionPolicyId" from="resolved.productionPolicyId"/>
+            <set field="expectedRevision" from="resolved.expectedRevision"/>
+            <set field="scheduleRevision" from="resolved.scheduleRevision"/>
             <set field="history" from="resolved.history"/>
             <set field="canEdit" from="resolved.canEdit"/>
         </actions>
@@ -565,14 +569,17 @@ along with this software (see the LICENSE.md file). If not, see
             lead-time basis and freshness limit). An empty value inherits. The row in effect at the start ends there; the
             new row holds its values with the changes, every field audit-logged with the reason. A released run keeps the
             row of its release time. Requires PRODUCTION_POLICY_EDIT (PERMISSION_DENIED); refuses an organization or
-            facility outside the user's (RECORD_UNAVAILABLE), a stale expectedFromDate (POLICY_CHANGED), a start before now,
+            facility outside the user's (RECORD_UNAVAILABLE), a stale schedule (POLICY_CHANGED), a start before now,
             a second row at the same time and an invalid value (POLICY_INVALID).</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="facilityId"/>
             <parameter name="fromDate" type="Timestamp"><description>Empty starts now</description></parameter>
-            <parameter name="expectedFromDate" type="Timestamp"><description>The fromDate of the row in effect at this
-                scope when the form was read, empty when none</description></parameter>
+            <parameter name="productionPolicyId"/>
+            <parameter name="expectedRevision"/>
+            <parameter name="correct" type="Boolean" default="false"><description>Correct the selected period in place.
+                Otherwise create a successor.</description></parameter>
+            <parameter name="scheduleRevision"/>
             <parameter name="policyGroup"><description>consumption, timeAndCost or planning: only that group's fields
                 change (one ProductionSettings form); empty changes every field given</description></parameter>
             <parameter name="consumptionMethodEnumId"/>
@@ -602,6 +609,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="changeReason" required="true"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="scheduleRevision"/>
+            <parameter name="expectedRevision"/>
+            <parameter name="productionPolicyId"/>
             <parameter name="organizationPartyId"/>
             <parameter name="facilityId"/>
             <parameter name="fromDate"/>
@@ -617,6 +627,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="fromDate" from="stored.asOfDate"/>
             <set field="policy" from="stored.policy"/>
             <set field="traceRows" from="stored.traceRows"/>
+            <set field="productionPolicyId" from="stored.productionPolicyId"/>
+            <set field="expectedRevision" from="stored.expectedRevision"/>
+            <set field="scheduleRevision" from="stored.scheduleRevision"/>
             <set field="configuredPolicy" from="stored.configuredPolicy"/>
         </actions>
     </service>
@@ -654,14 +667,14 @@ along with this software (see the LICENSE.md file). If not, see
             ends the one in effect) or, with active N, a deactivation that ends the row in effect. A reason is never
             deleted, so the events that name it keep it; each row's fields are audit-logged with the reason. Every reason is
             checked before any is written, and one refused is named in results (REASON_INVALID, also for a deactivation
-            before a change already scheduled, REASON_CHANGED for a stale expectedFromDate, REASON_INACTIVE) while the
+            before a change already scheduled, REASON_CHANGED for a stale schedule, REASON_INACTIVE) while the
             others are stored; the save is refused when none is. Requires PRODUCTION_POLICY_EDIT (PERMISSION_DENIED);
             refuses an organization outside the user's (RECORD_UNAVAILABLE).</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="reasons" type="List" required="true"><description>Maps of reasonCode, reasonName,
                 reasonCategoryEnumId, equipmentFault, plannedStop, approvalThreshold, sequenceNum, active (N deactivates),
-                fromDate and expectedFromDate</description></parameter>
+                fromDate, productionReasonId, expectedRevision and scheduleRevision. Set correct to true to correct a scheduled row in place.</description></parameter>
             <parameter name="changeReason" required="true"/>
         </in-parameters>
         <out-parameters>

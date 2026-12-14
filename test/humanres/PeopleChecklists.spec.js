@@ -204,7 +204,7 @@ feature(
                 sequenceNum: 2
             }).error
             const old = step({workEffortName: "Fax the forms", roleTypeId: "Employee"})
-            out.ended = step({workEffortId: old.workEffortId, end: true}).ended
+            out.ended = step({...old.stepSelection, workEffortId: old.workEffortId, end: true}).ended
             out.badKind = code(
                 run(state.hr, P + "store#Checklist", {
                     organizationPartyId: orgA,

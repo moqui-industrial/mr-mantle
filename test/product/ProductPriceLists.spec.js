@@ -412,7 +412,9 @@ feature("a returning customer classification prices each quote at its own date",
 })
 feature("pricing defaults are audited dated rows with optimistic checks and do not change an existing price", {
     when() {
+        const initial = call(S + "get#PricingSettings", {organizationPartyId: "ORG_ZIZI_SERVICES"})
         const first = call(S + "store#PricingSettings", {
+            productPricingSettingId: initial.productPricingSettingId, expectedRevision: initial.expectedRevision, scheduleRevision: initial.scheduleRevision,
             organizationPartyId: "ORG_ZIZI_SERVICES",
             defaultCurrencyUomId: "USD",
             defaultPurposeEnumId: "PppPurchase",
@@ -423,13 +425,13 @@ feature("pricing defaults are audited dated rows with optimistic checks and do n
         ec.user.setEffectiveTime(time + 1000)
         const next = call(S + "store#PricingSettings", {
                 organizationPartyId: "ORG_ZIZI_SERVICES",
-                expectedFromDate: first.fromDate,
+                productPricingSettingId: first.productPricingSettingId, expectedRevision: first.expectedRevision, scheduleRevision: first.scheduleRevision,
                 defaultCurrencyUomId: "EUR",
                 changeReason: "Future pricing currency"
             }),
             stale = invoke(S + "store#PricingSettings", {
                 organizationPartyId: "ORG_ZIZI_SERVICES",
-                expectedFromDate: first.fromDate,
+                productPricingSettingId: first.productPricingSettingId, expectedRevision: first.expectedRevision, scheduleRevision: first.scheduleRevision,
                 defaultCurrencyUomId: "USD",
                 changeReason: "Stale edit"
             })

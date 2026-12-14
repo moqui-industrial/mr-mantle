@@ -226,7 +226,7 @@ feature("with no policy row the operation and reservation policy are Mantle's de
     }
 })
 
-let facilityFromDate
+const editPolicy = ({warehousePolicyId, expectedRevision, scheduleRevision}) => ({warehousePolicyId, expectedRevision, scheduleRevision})
 feature("a manager sets organization and facility operation policy; each value names its source and a change keeps history", {
     when() {
         return as("wop_manager", () => {
@@ -243,10 +243,9 @@ feature("a manager sets organization and facility operation policy; each value n
                 blindCount: "Y",
                 changeReason: "Two-step receipt"
             })
-            facilityFromDate = facility.configuredPolicy.fromDate
             const changed = invoke(W + "store#OperationPolicy", {
                 facilityId: "WOP_FAC",
-                expectedFromDate: facilityFromDate,
+                ...editPolicy(facility),
                 receiptSteps: 2,
                 receivingLocationSeqId: "R2",
                 blindCount: "Y",
@@ -255,7 +254,7 @@ feature("a manager sets organization and facility operation policy; each value n
             })
             const stale = invoke(W + "store#OperationPolicy", {
                 facilityId: "WOP_FAC",
-                expectedFromDate: facilityFromDate,
+                ...editPolicy(facility),
                 autoPrint: "N",
                 changeReason: "Stale"
             })
@@ -310,7 +309,7 @@ feature("operation policy refuses #case", {
         {
             case: "a location of the wrong type",
             user: "wop_manager",
-            values: {facilityId: "WOP_FAC", expectedFromDate: "latest", receivingLocationSeqId: "Q1"},
+            values: {facilityId: "WOP_FAC", readPolicy: true, receivingLocationSeqId: "Q1"},
             error: "not a FltReceiving"
         },
         {
@@ -322,7 +321,7 @@ feature("operation policy refuses #case", {
         {
             case: "a location for the organization",
             user: "wop_manager",
-            values: {organizationPartyId: "WOP_ORG", expectedFromDate: "latest", stagingLocationSeqId: "R1"},
+            values: {organizationPartyId: "WOP_ORG", readPolicy: true, stagingLocationSeqId: "R1"},
             error: "set for a facility"
         },
         {
@@ -335,12 +334,12 @@ feature("operation policy refuses #case", {
     when({user, values}) {
         return as(user, () => {
             const p = Object.assign({changeReason: "Refused"}, values)
-            if (p.expectedFromDate === "latest")
-                p.expectedFromDate = call(W + "resolve#WarehousePolicy", {
+            if (p.readPolicy)
+                Object.assign(p, editPolicy(call(W + "resolve#WarehousePolicy", {
                     organizationPartyId: "WOP_ORG",
                     facilityId: p.facilityId,
                     policyType: "operation"
-                }).configuredPolicy.fromDate
+                })))
             return {result: invoke(W + "store#OperationPolicy", p)}
         })
     },
@@ -420,7 +419,7 @@ feature(
                 const current = call(W + "resolve#WarehousePolicy", {facilityId: "WOP_FAC", policyType: "reservation"})
                 return invoke(W + "store#ReservationPolicy", {
                     facilityId: "WOP_FAC",
-                    expectedFromDate: current.configuredPolicy.fromDate,
+                    ...editPolicy(current),
                     reservationAutoEnumId: "AsResAutoApproved",
                     changeReason: "Reserve on approval"
                 })
@@ -688,17 +687,17 @@ feature("a change starting after a scheduled row carries that row's values, not 
                 autoPrint: "Y",
                 changeReason: "Today"
             })
-            const expectedFromDate = now.configuredPolicy.fromDate
             const scheduled = invoke(W + "store#OperationPolicy", {
                 facilityId: "WOP_FAC_PLAIN",
-                expectedFromDate,
+                ...editPolicy(now),
                 fromDate: new Date(base + 600000).toISOString(),
                 blindCount: "Y",
                 changeReason: "Blind counts from next week"
             })
+            const refreshed = call(W + "resolve#WarehousePolicy", {facilityId: "WOP_FAC_PLAIN", policyType: "operation"})
             const later = invoke(W + "store#OperationPolicy", {
                 facilityId: "WOP_FAC_PLAIN",
-                expectedFromDate,
+                ...editPolicy(refreshed),
                 fromDate: new Date(base + 900000).toISOString(),
                 deliverySteps: 2,
                 changeReason: "Staging after that"
@@ -780,7 +779,7 @@ feature("closed locations: no default, refused when newly named, a close blocked
     when() {
         const F = "mantle.facility.FacilityServices."
         const latest = () =>
-            call(W + "resolve#WarehousePolicy", {facilityId: "WOP_FAC_CLOSE", policyType: "operation"}).configuredPolicy.fromDate
+            editPolicy(call(W + "resolve#WarehousePolicy", {facilityId: "WOP_FAC_CLOSE", policyType: "operation"}))
         return as("wop_manager", () => {
             const closeQ = invoke(F + "close#FacilityLocation", {
                 facilityId: "WOP_FAC_CLOSE",
@@ -805,14 +804,14 @@ feature("closed locations: no default, refused when newly named, a close blocked
             })
             const toClosed = invoke(W + "store#OperationPolicy", {
                 facilityId: "WOP_FAC_CLOSE",
-                expectedFromDate: latest(),
+                ...latest(),
                 receivingLocationSeqId: "C2",
                 changeReason: "Refused"
             })
             // a location closed while a row names it (as before the close checked policies): an unrelated change goes on
             const toC3 = invoke(W + "store#OperationPolicy", {
                 facilityId: "WOP_FAC_CLOSE",
-                expectedFromDate: latest(),
+                ...latest(),
                 receivingLocationSeqId: "C3",
                 changeReason: "Receive at C3"
             })
@@ -825,7 +824,7 @@ feature("closed locations: no default, refused when newly named, a close blocked
             ec.artifactExecution.disableAuthz()
             const unrelated = invoke(W + "store#OperationPolicy", {
                 facilityId: "WOP_FAC_CLOSE",
-                expectedFromDate: latest(),
+                ...latest(),
                 autoPrint: "Y",
                 changeReason: "Auto-print"
             })

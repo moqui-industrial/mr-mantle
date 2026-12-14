@@ -187,12 +187,12 @@ spec({
                 })
         }
         // the organization counts commercial changes only, so a status, file or note moves no revision
-        call("create#mantle.order.purchase.PurchasePolicy", {
+        state.purchasePolicyId = call("create#mantle.order.purchase.PurchasePolicy", {
             organizationPartyId: org,
             fromDate: Number(ec.user.nowTimestamp) - 1000,
             commercialRevisionOnly: "Y",
             changeReason: "Spec"
-        })
+        }).purchasePolicyId
         state.buyer = user("BUYER", ["PURCHASE_ORDER_EDIT", "SUPPLIER_PRICE_VIEW"])
         state.approver = user("APPROVER", ["PURCHASE_APPROVE", "PURCHASE_ORDER_APPROVE"])
         // a second buyer who applies the change of the first one's order (SEC-BAP-110)
@@ -644,9 +644,11 @@ feature(
         when() {
             const orderId = sentOrder(supplier, 2)
             run(state.buyer, O + "start#PurchaseRevision", {orderId, reason: "More"})
+            const at = Number(ec.user.nowTimestamp)
+            call("update#mantle.order.purchase.PurchasePolicy", {purchasePolicyId: state.purchasePolicyId, thruDate: at})
             call("create#mantle.order.purchase.PurchasePolicy", {
                 organizationPartyId: org,
-                fromDate: Number(ec.user.nowTimestamp),
+                fromDate: at,
                 commercialRevisionOnly: "Y",
                 approvalGateEnabled: "Y",
                 changeReason: "Spec gate"

@@ -78,17 +78,18 @@ feature("an organization without a policy reads the defaults, with its base curr
     },
     then(read) {
         read.error == ""
-        read.versionSeqId == 0
+        read.productCatalogSettingId == null && !!read.scheduleRevision
         read.settings.defaultCurrencyUomId == "EUR"
         read.settings.requiredFields.includes("productName")
     }
 })
 feature("an administrator starts a dated catalog policy; a stale token, a reader and another organization are refused", {
     when() {
+        const original = as("pcs_admin", () => invoke(S + "get#CatalogSettings", {organizationPartyId: ORG}))
         const saved = as("pcs_admin", () =>
             invoke(S + "store#CatalogSettings", {
                 organizationPartyId: ORG,
-                expectedVersion: 0,
+                scheduleRevision: original.scheduleRevision,
                 settings: {defaultCurrencyUomId: "USD", requiredFields: "productName,amountUomId", idPolicy: "manual"},
                 changeReason: "Spec policy"
             })
@@ -97,12 +98,12 @@ feature("an administrator starts a dated catalog policy; a stale token, a reader
             stale = as("pcs_admin", () =>
                 invoke(S + "store#CatalogSettings", {
                     organizationPartyId: ORG,
-                    expectedVersion: 0,
+                    scheduleRevision: original.scheduleRevision,
                     settings: {idPolicy: "internal"}
                 })
             ),
             reader = as("pcs_reader", () =>
-                invoke(S + "store#CatalogSettings", {organizationPartyId: ORG, expectedVersion: read.versionSeqId, settings: {}})
+                invoke(S + "store#CatalogSettings", {organizationPartyId: ORG, productCatalogSettingId: read.productCatalogSettingId, expectedRevision: read.expectedRevision, scheduleRevision: read.scheduleRevision, settings: {}})
             ),
             other = as("pcs_admin", () => invoke(S + "get#CatalogSettings", {organizationPartyId: OTHER}))
         return {saved, read, stale, reader, other}
@@ -121,12 +122,12 @@ feature("a variant policy limits its batch size and copies only safe fields", {
     when() {
         const initial = as("pcs_admin", () => invoke(S + "get#VariantSettings", {organizationPartyId: ORG})),
             unsafe = as("pcs_admin", () =>
-                invoke(S + "store#VariantSettings", {organizationPartyId: ORG, settings: {copyFields: "productName"}})
+                invoke(S + "store#VariantSettings", {organizationPartyId: ORG, scheduleRevision: initial.scheduleRevision, settings: {copyFields: "productName"}})
             ),
             saved = as("pcs_admin", () =>
                 invoke(S + "store#VariantSettings", {
                     organizationPartyId: ORG,
-                    expectedFromDate: initial.fromDate,
+                    productVariantSettingId: initial.productVariantSettingId, expectedRevision: initial.expectedRevision, scheduleRevision: initial.scheduleRevision,
                     settings: {batchLimit: 50, copyFields: "description,taxable"},
                     changeReason: "Spec variants"
                 })
@@ -155,7 +156,7 @@ feature("an explicit backdated variant policy refuses without changing issued po
             const initial = invoke(S + "get#VariantSettings", {organizationPartyId: ORG})
             return invoke(S + "store#VariantSettings", {
                 organizationPartyId: ORG,
-                expectedFromDate: initial.fromDate,
+                productVariantSettingId: initial.productVariantSettingId, expectedRevision: initial.expectedRevision, scheduleRevision: initial.scheduleRevision,
                 fromDate: Number(ec.user.nowTimestamp) - 60000,
                 settings: {batchLimit: 40, copyFields: "description,taxable"},
                 changeReason: "Refused backdated policy"
@@ -166,5 +167,35 @@ feature("an explicit backdated variant policy refuses without changing issued po
     then({before, after, refused}) {
         refused.error.includes("now or later")
         after == before
+    }
+})
+
+feature("changing a bounded catalog period preserves the gap and its original end", {
+    when() {
+        const organizationPartyId = ORG
+        const day = 86400000
+        const end = Date.now() + 2 * day
+        const get = asOfDate => invoke(S + "get#CatalogSettings", {organizationPartyId, asOfDate})
+        const base = as("pcs_admin", () => get())
+        as("john.doe", () => {
+            call("update#mantle.product.ProductCatalogSetting", {productCatalogSettingId: base.productCatalogSettingId, thruDate: end})
+            call("create#mantle.product.ProductCatalogSetting", {organizationPartyId, fromDate: end + day, idPolicy: "manual"})
+        })
+        return as("pcs_admin", () => {
+            const read = get()
+            const save = expectedRevision => invoke(S + "store#CatalogSettings", {
+                organizationPartyId, productCatalogSettingId: read.productCatalogSettingId,
+                scheduleRevision: read.scheduleRevision, expectedRevision, fromDate: end - day,
+                settings: {packagingEnabled: false}, changeReason: "Until the original end"
+            })
+            const stale = save(1)
+            const saved = save(read.expectedRevision)
+            return {saved, stale, gap: get(end), end}
+        })
+    },
+    then({saved, stale, gap, end}) {
+        stale.error.includes("STALE_REVISION")
+        saved.error === "" && Number(saved.thruDate) === end
+        !gap.productCatalogSettingId
     }
 })

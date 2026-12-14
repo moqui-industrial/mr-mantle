@@ -9,10 +9,11 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const {find, one, rows, call, denied, access, ms, map} = lib
 
+const policies = ec.resource.script("component://mr-mantle/service/mantle/PolicyPeriods.js")
+const periods = ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js")
 const POLICY = "mantle.work.production.ProductionPolicy",
     REASON = "mantle.work.production.ProductionReason",
     FACILITY = "mantle.facility.Facility"
-const ALL = "_NA_"
 const blank = value => value == null || String(value).trim() === ""
 const iso = value => new Date(value).toISOString()
 const current = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
@@ -108,7 +109,7 @@ function scopeOf(p) {
     const run = blank(p.workEffortId) ? null : one("mantle.work.effort.WorkEffort", {workEffortId: p.workEffortId})
     if (!blank(p.workEffortId) && (!run || run.purposeEnumId !== "WepProductionRun"))
         denied("RECORD_UNAVAILABLE", "Production run " + p.workEffortId + " is not available")
-    const facilityId = !blank(p.facilityId) && p.facilityId !== ALL ? p.facilityId : run?.facilityId || null
+    const facilityId = !blank(p.facilityId) ? p.facilityId : run?.facilityId || null
     const facility = facilityId ? one(FACILITY, {facilityId}) : null
     if (facilityId && !facility) denied("RECORD_UNAVAILABLE", "Facility " + facilityId + " is not available")
     const organizationPartyId =
@@ -166,21 +167,22 @@ function effective(organizationPartyId, facilityId, at) {
     const policy = Object.fromEntries(fields.map(field => [field.name, field.default])),
         sources = {}
     if (!organizationPartyId) return {policy, sources}
-    const facility = facilityId && facilityId !== ALL ? one(FACILITY, {facilityId}) : null
+    const facility = facilityId ? one(FACILITY, {facilityId}) : null
     const chain = facilityChain(organizationPartyId, facility)
-    const scopeIds = [ALL, ...chain.map(row => row.facilityId)]
-    const all = Array.from(find(POLICY, {organizationPartyId}).condition("facilityId", "in", scopeIds).list()).filter(row =>
+    const scopeIds = [null, ...chain.map(row => row.facilityId)]
+    const all = Array.from(find(POLICY, {organizationPartyId}).list()).filter(row =>
         current(row, when)
     )
     for (const scopeId of scopeIds) {
-        const row = all.filter(policyRow => policyRow.facilityId === scopeId).sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0]
+        const row = all.filter(policyRow => (policyRow.facilityId ?? null) === scopeId).sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0]
         if (!row) continue
         const scopeFacility = chain.find(each => each.facilityId === scopeId)
         for (const name of fieldNames) {
             if (row[name] == null || row[name] === "") continue
             policy[name] = row[name]
             sources[name] = {
-                level: scopeId === ALL ? "organization" : "facility",
+                productionPolicyId: row.productionPolicyId,
+                level: scopeId === null ? "organization" : "facility",
                 facilityId: scopeId,
                 facilityName: scopeFacility ? scopeFacility.facilityName || scopeId : null,
                 fromDate: row.fromDate,
@@ -224,6 +226,7 @@ function sourceText(source) {
 function historyRow(row, at) {
     const set = fields.filter(field => row[field.name] != null && row[field.name] !== "")
     return Object.assign(map(row), {
+        expectedRevision: ms(row.lastUpdatedStamp),
         fromDateText: lib.dateText(row.fromDate),
         thruDateText: lib.dateText(row.thruDate),
         inEffect: current(row, at),
@@ -235,7 +238,7 @@ function historyRow(row, at) {
 function resolve(p) {
     requireRead()
     const scope = scopeOf(p)
-    const facilityId = scope.facility?.facilityId || ALL
+    const facilityId = scope.facility?.facilityId || null
     const at = !blank(p.asOfDate)
         ? dateOf(p.asOfDate, "policy date")
         : scope.run?.productionReleaseDate
@@ -256,7 +259,8 @@ function resolve(p) {
             value: resolved.policy[field.name],
             valueText: valueText(field, resolved.policy[field.name]),
             level: source ? source.level : "default",
-            sourceFacilityId: source?.facilityId === ALL ? null : source?.facilityId || null,
+            productionPolicyId: source?.productionPolicyId || null,
+            sourceFacilityId: source?.facilityId || null,
             sourceText: sourceText(source),
             fromDate: source?.fromDate || null,
             fromDateText: source ? lib.dateText(source.fromDate) : "",
@@ -268,7 +272,7 @@ function resolve(p) {
         organizationPartyId: scope.organizationPartyId,
         organizationName:
             one("mantle.party.Organization", {partyId: scope.organizationPartyId})?.organizationName || scope.organizationPartyId,
-        facilityId: facilityId === ALL ? null : facilityId,
+        facilityId,
         facilityName: scope.facility ? scope.facility.facilityName || scope.facility.facilityId : null,
         workEffortId: scope.run?.workEffortId || null,
         asOfDate: iso(at),
@@ -276,7 +280,7 @@ function resolve(p) {
         sources: resolved.sources,
         traceRows,
         configuredPolicy,
-        expectedFromDate: configured ? configured.fromDate : null,
+        ...policies.tokens(exact, "productionPolicyId", configured),
         history: exact.map(row => historyRow(row, at)),
         canEdit: scope.canEdit
     }
@@ -309,27 +313,16 @@ function validate(data) {
 }
 // store#ProductionPolicy: a dated change at the organization (no facility) or a facility of it. The new row holds the values
 // of the row in effect at its start with the changes (a given empty value inherits again); the row in effect there ends
-// at its start, and it ends where a later row starts. Refuses a stale expectedFromDate (POLICY_CHANGED), a start before now
+// at its start, and it ends where a later row starts. Refuses a stale schedule (POLICY_CHANGED), a start before now
 // and a second row at the same time (POLICY_INVALID).
 function store(p) {
     requireEdit()
     const scope = scopeOf(p)
     const why = String(p.changeReason || "").trim()
     if (!why) denied("POLICY_INVALID", "Give a reason for the policy change")
-    const key = {organizationPartyId: scope.organizationPartyId, facilityId: scope.facility?.facilityId || ALL}
-    find("mantle.party.Party", {partyId: scope.organizationPartyId}).forNoKeyUpdate(true).one()
-    // now is read after the lock, so a change that waited on another starts after it and sees it (POLICY_CHANGED), and no
-    // row starts before a release that committed while it waited
-    const now = ms(ec.user.nowTimestamp)
-    const all = rows(POLICY, key).sort((a, b) => ms(a.fromDate) - ms(b.fromDate))
-    const inEffect = all.filter(row => current(row, now)).at(-1)
-    if (ms(p.expectedFromDate) !== (inEffect ? ms(inEffect.fromDate) : null))
-        denied("POLICY_CHANGED", "The production policy changed; reload before saving")
-    const at = blank(p.fromDate) ? Math.max(now, (inEffect ? ms(inEffect.fromDate) : 0) + 1) : dateOf(p.fromDate, "start")
-    if (at < now) denied("POLICY_INVALID", "Policy changes take effect now or later")
-    if (all.some(row => ms(row.fromDate) === at)) denied("POLICY_INVALID", "A production policy already starts at this time")
-    const before = all.filter(row => ms(row.fromDate) < at && (row.thruDate == null || ms(row.thruDate) > at)).at(-1),
-        after = all.find(row => ms(row.fromDate) > at)
+    const key = {organizationPartyId: scope.organizationPartyId, facilityId: scope.facility?.facilityId || null}
+    const edit = policies.edit(p, POLICY, "productionPolicyId", key, "Production")
+    const before = edit.before
     const data = Object.fromEntries(fieldNames.map(name => [name, before ? (before[name] ?? null) : null]))
     // with a policy group (one ProductionSettings form) only that group's fields change
     if (!blank(p.policyGroup) && !Object.hasOwn(groupLabels, p.policyGroup)) denied("POLICY_INVALID", "Unknown policy group")
@@ -339,13 +332,8 @@ function store(p) {
     ec.context.putAll(
         Object.fromEntries(["fromDate", "thruDate", ...fieldNames, "changeReason"].map(name => [name + "_changeReason", why]))
     )
-    const fromDate = iso(at)
-    if (before) call("update#" + POLICY, Object.assign({}, key, {fromDate: iso(ms(before.fromDate)), thruDate: fromDate}))
-    call(
-        "create#" + POLICY,
-        Object.assign({}, key, data, {fromDate, thruDate: after ? iso(ms(after.fromDate)) : null, changeReason: why})
-    )
-    return resolve({organizationPartyId: scope.organizationPartyId, facilityId: key.facilityId, asOfDate: fromDate})
+    edit.save({...data, changeReason: why, createdByUserId: ec.user.userId})
+    return resolve({organizationPartyId: scope.organizationPartyId, facilityId: key.facilityId, asOfDate: iso(edit.fromDate)})
 }
 
 // ===== reason codes =====
@@ -357,7 +345,7 @@ function activeReason(organizationPartyId, reasonCode, at = ec.user.nowTimestamp
     const when = ms(at)
     return rows(REASON, {organizationPartyId, reasonCode}).find(row => current(row, when)) || null
 }
-function reasonRow(row, inEffect, at, historyCount) {
+function reasonRow(row, inEffect, at, historyCount, scheduleRevision) {
     return Object.assign(map(row), {
         active: !!inEffect,
         activeText: inEffect ? "Active" : ms(row.fromDate) > at ? "Starts " + lib.dateText(row.fromDate) : "Inactive",
@@ -367,7 +355,8 @@ function reasonRow(row, inEffect, at, historyCount) {
         approvalThresholdText: row.approvalThreshold == null ? "" : String(Number(String(row.approvalThreshold))),
         fromDateText: lib.dateText(row.fromDate),
         thruDateText: lib.dateText(row.thruDate),
-        expectedFromDate: inEffect ? row.fromDate : null,
+        expectedRevision: ms(row.lastUpdatedStamp),
+        scheduleRevision,
         historyCount
     })
 }
@@ -378,8 +367,7 @@ function findReasons(p) {
     const scope = scopeOf({organizationPartyId: p.organizationPartyId})
     const at = dateOf(p.asOfDate, "date")
     let query = find(REASON, {organizationPartyId: scope.organizationPartyId})
-    if (!blank(p.reasonCategoryEnumId)) query = query.condition("reasonCategoryEnumId", p.reasonCategoryEnumId)
-    const all = Array.from(query.orderBy("reasonCode").limit(2000).list())
+    const all = Array.from(query.orderBy("reasonCode").list())
     const byCode = new Map()
     for (const row of all) {
         if (!byCode.has(row.reasonCode)) byCode.set(row.reasonCode, [])
@@ -390,20 +378,22 @@ function findReasons(p) {
         const sorted = codeRows.sort((a, b) => ms(b.fromDate) - ms(a.fromDate))
         const inEffect = sorted.find(row => current(row, at))
         if (!inEffect && p.includeInactive !== true && p.includeInactive !== "true") continue
-        reasons.push(reasonRow(inEffect || sorted[0], inEffect, at, sorted.length))
+        const shown = inEffect || sorted[0]
+        if (!blank(p.reasonCategoryEnumId) && shown.reasonCategoryEnumId !== p.reasonCategoryEnumId) continue
+        reasons.push(reasonRow(shown, inEffect, at, sorted.length, periods.revision(sorted, "productionReasonId")))
     }
     reasons.sort(
         (a, b) =>
             Number(String(a.sequenceNum ?? 999999)) - Number(String(b.sequenceNum ?? 999999)) ||
             String(a.reasonCode).localeCompare(String(b.reasonCode))
     )
-    const history = blank(p.reasonCode)
-        ? []
-        : (byCode.get(p.reasonCode) || []).map(row => reasonRow(row, current(row, at) ? row : null, at, 0))
+    const requested = byCode.get(p.reasonCode) || []
+    const schedule = periods.revision(requested, "productionReasonId")
+    const history = requested.map(row => reasonRow(row, current(row, at) ? row : null, at, 0, schedule))
     return {organizationPartyId: scope.organizationPartyId, reasons, history, canEdit: scope.canEdit}
 }
 // One reason's change, checked before anything is written: the code, the values of the row in effect with the changes, and
-// for a deactivation the row in effect at its start, to end there. Refuses a stale expectedFromDate (REASON_CHANGED), a new
+// for a deactivation the row in effect at its start, to end there. Refuses a stale schedule (REASON_CHANGED), a new
 // code without a name or category, an invalid value, a deactivation before a scheduled change (REASON_INVALID) and
 // deactivating a code not active then (REASON_INACTIVE).
 function reasonPlan(organizationPartyId, given, now) {
@@ -411,15 +401,23 @@ function reasonPlan(organizationPartyId, given, now) {
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(reasonCode)) denied("REASON_INVALID", "A reason code is 1 to 40 letters, digits, - or _")
     const all = rows(REASON, {organizationPartyId, reasonCode}).sort((a, b) => ms(a.fromDate) - ms(b.fromDate))
     const inEffect = all.filter(row => current(row, now)).at(-1)
-    if (
-        Object.keys(given).includes("expectedFromDate") &&
-        ms(given.expectedFromDate) !== (inEffect ? ms(inEffect.fromDate) : null)
-    )
+    const correct = given.correct === true
+    const selected = correct ? all.find(row => row.productionReasonId === given.productionReasonId) : inEffect || all.at(-1)
+    if (correct && !selected) denied("REASON_CHANGED", "Select the period to correct")
+    if ((all.length || !blank(given.productionReasonId) || !blank(given.expectedRevision) || !blank(given.scheduleRevision)) &&
+        (given.productionReasonId !== selected?.productionReasonId ||
+            String(given.expectedRevision) !== String(ms(selected?.lastUpdatedStamp)) ||
+            given.scheduleRevision !== periods.revision(all, "productionReasonId")))
         denied("REASON_CHANGED", "Reason " + reasonCode + " changed; reload before saving")
-    const at = blank(given.fromDate) ? Math.max(now, (inEffect ? ms(inEffect.fromDate) : 0) + 1) : ms(given.fromDate)
+    const at = blank(given.fromDate)
+        ? correct ? ms(selected.fromDate) : Math.max(now, (ms(inEffect?.fromDate) ?? 0) + 1)
+        : ms(given.fromDate)
     if (!Number.isFinite(at) || at < now) denied("REASON_INVALID", "Reason changes take effect now or later")
-    if (all.some(row => ms(row.fromDate) === at)) denied("REASON_INVALID", "A change of " + reasonCode + " already starts then")
+    if (all.some(row => (!correct || row !== selected) && ms(row.fromDate) === at)) denied("REASON_INVALID", "A change of " + reasonCode + " already starts then")
     const deactivate = given.active === "N" || given.active === false
+    if (correct && (deactivate || ms(selected.fromDate) < now || at >= (ms(selected.thruDate) ?? Infinity) ||
+        all.some(row => row !== selected && Math.max(ms(row.fromDate), at) < Math.min(ms(row.thruDate) ?? Infinity, ms(selected.thruDate) ?? Infinity))))
+        denied("REASON_INVALID", "Correct a scheduled reason within its available dates")
     if (deactivate) {
         // the row in effect at the deactivation's start ends there
         const ending = all.filter(row => current(row, at)).at(-1)
@@ -433,7 +431,7 @@ function reasonPlan(organizationPartyId, given, now) {
             )
         return {reasonCode, deactivate, inEffect: ending, at}
     }
-    const latest = inEffect || all.at(-1)
+    const latest = correct ? selected : all.filter(row => ms(row.fromDate) < at).at(-1) || selected
     const data = Object.fromEntries(reasonFields.map(name => [name, latest ? (latest[name] ?? null) : null]))
     for (const name of reasonFields) if (Object.keys(given).includes(name)) data[name] = blank(given[name]) ? null : given[name]
     if (blank(data.reasonName)) denied("REASON_INVALID", "Give reason " + reasonCode + " a name")
@@ -449,7 +447,7 @@ function reasonPlan(organizationPartyId, given, now) {
         denied("REASON_INVALID", "A sequence is a whole number")
     const after = all.find(row => ms(row.fromDate) > at)
     const before = all.filter(row => ms(row.fromDate) < at && (row.thruDate == null || ms(row.thruDate) > at)).at(-1)
-    return {reasonCode, deactivate, before, after, data, at}
+    return {reasonCode, deactivate, before, after, data, at, correction: correct ? selected : null}
 }
 // store#ProductionReasons: each reason given, on its own: a new code, a change (a dated row that ends the one in effect) or
 // a deactivation (the row in effect ends; nothing is deleted). Every row is checked before any is written; a refused row is
@@ -494,22 +492,29 @@ function storeReasons(p) {
         if (plan.deactivate) {
             call(
                 "update#" + REASON,
-                Object.assign({}, key, {fromDate: iso(ms(plan.inEffect.fromDate)), thruDate: iso(plan.at), changeReason: why})
+                {productionReasonId: plan.inEffect.productionReasonId, thruDate: iso(plan.at), changeReason: why}
             )
-            results.push({reasonCode: plan.reasonCode, resultCode: "DEACTIVATED", thruDate: iso(plan.at)})
+            results.push({productionReasonId: plan.inEffect.productionReasonId, reasonCode: plan.reasonCode, resultCode: "DEACTIVATED", thruDate: iso(plan.at)})
+            continue
+        }
+        if (plan.correction) {
+            const productionReasonId = plan.correction.productionReasonId
+            call("update#" + REASON, {...plan.data, productionReasonId, fromDate: iso(plan.at), changeReason: why})
+            results.push({productionReasonId, reasonCode: plan.reasonCode, resultCode: "CORRECTED", fromDate: iso(plan.at)})
             continue
         }
         if (plan.before)
-            call("update#" + REASON, Object.assign({}, key, {fromDate: iso(ms(plan.before.fromDate)), thruDate: iso(plan.at)}))
-        call(
+            call("update#" + REASON, {productionReasonId: plan.before.productionReasonId, thruDate: iso(plan.at)})
+        const created = call(
             "create#" + REASON,
             Object.assign({}, key, plan.data, {
                 fromDate: iso(plan.at),
-                thruDate: plan.after ? iso(ms(plan.after.fromDate)) : null,
+                thruDate: plan.before?.thruDate || (plan.after ? iso(ms(plan.after.fromDate)) : null),
+                createdByUserId: ec.user.userId,
                 changeReason: why
             })
         )
-        results.push({reasonCode: plan.reasonCode, resultCode: plan.before ? "CHANGED" : "STORED", fromDate: iso(plan.at)})
+        results.push({productionReasonId: created.productionReasonId, reasonCode: plan.reasonCode, resultCode: plan.before ? "CHANGED" : "STORED", fromDate: iso(plan.at)})
     }
     const refused = results.filter(result => result.resultCode === "REFUSED")
     if (refused.length === results.length) throw new Error(refused[0].message)

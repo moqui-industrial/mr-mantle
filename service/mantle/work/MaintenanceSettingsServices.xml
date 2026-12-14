@@ -57,6 +57,9 @@ along with this software (see the LICENSE.md file). If not, see
             cost is above it, or cannot be priced, needs a supervisor's approval; and the qualification check of assignment and
             Start (qualificationBlocks: warn by default, Y blocks; impl-maintenance P8).</description>
         <in-parameters>
+            <parameter name="maintenancePolicyId"/>
+            <parameter name="expectedRevision"/>
+            <parameter name="scheduleRevision"/>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="withdrawPlanned" type="Boolean" default="false"/>
@@ -79,11 +82,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="comments"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="maintenancePolicyId"/>
             <parameter name="organizationPartyId"/>
             <parameter name="fromDate" type="Timestamp"/>
         </out-parameters>
         <actions>
             <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/work/MaintenanceWork.js').execute('storePolicy', context)"/>
+            <set field="maintenancePolicyId" from="answer.maintenancePolicyId"/>
             <set field="fromDate" from="answer.fromDate"/>
         </actions>
     </service>
@@ -121,6 +126,9 @@ along with this software (see the LICENSE.md file). If not, see
             projectWorkEffortId (PROJECT_INVALID). A field not given is kept from the row in effect, an empty one cleared. A team out
             of scope: RECORD_UNAVAILABLE. The defaults grant no permission.</description>
         <in-parameters>
+            <parameter name="maintenanceTeamDefaultsId"/>
+            <parameter name="expectedRevision"/>
+            <parameter name="scheduleRevision"/>
             <parameter name="teamPartyId" required="true"/>
             <parameter name="facilityId"/>
             <parameter name="defaultAssigneePartyId"/>
@@ -129,12 +137,14 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="comments"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="maintenanceTeamDefaultsId"/>
             <parameter name="teamPartyId"/>
             <parameter name="fromDate" type="Timestamp"/>
         </out-parameters>
         <actions>
             <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/work/MaintenanceDispatch.js').execute('storeTeamDefaults', context)"/>
             <set field="teamPartyId" from="answer.teamPartyId"/>
+            <set field="maintenanceTeamDefaultsId" from="answer.maintenanceTeamDefaultsId"/>
             <set field="fromDate" from="answer.fromDate"/>
         </actions>
     </service>

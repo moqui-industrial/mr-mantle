@@ -209,18 +209,24 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ProductStoreEmail" package="mantle.product.store">
-        <field name="productStoreId" type="id" is-pk="true"/>
-        <field name="emailTypeEnumId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="productStoreEmailId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.store.ProductStoreEmail')"/>
+        <field name="productStoreId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="emailTypeEnumId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="emailTemplateId" type="id"/>
         <field name="headerImagePath" type="text-medium"/>
         <field name="detailLinkPath" type="text-medium"/>
         <field name="webOrderBcc" type="text-medium"/>
+        <field name="changeReason" type="text-medium" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
+        <relationship type="one" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="store"/>
         <relationship type="one" title="ProductStoreEmailType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="emailTypeEnumId"/></relationship>
         <relationship type="one" related="moqui.basic.email.EmailTemplate" short-alias="template"/>
+        <index name="PRD_STORE_EMAIL_DATE"><index-field name="productStoreId"/><index-field name="emailTypeEnumId"/><index-field name="fromDate"/></index>
         <seed-data>
             <!-- Product Store Email Type -->
             <moqui.basic.EnumerationType description="Product Store Email Notification Type" enumTypeId="ProductStoreEmailType"/>
@@ -409,16 +415,21 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ProductStoreSetting" package="mantle.product.store">
-        <field name="productStoreId" type="id" is-pk="true"/>
-        <field name="settingTypeEnumId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
+        <field name="productStoreSettingId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.store.ProductStoreSetting')"/>
+        <field name="productStoreId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="settingTypeEnumId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="settingValue" type="text-medium" enable-audit-log="true"/>
         <field name="changeReason" type="text-medium" enable-audit-log="true"><description>Why the setting was started or
             ended (the checkout policy names its reason, impl-commerce P6; the store's History shows it).</description></field>
+        <field name="createdByUserId" type="id" create-only="true"/>
+        <relationship type="one" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="store"/>
         <relationship type="one" title="ProductStoreSettingType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="settingTypeEnumId"/></relationship>
+        <index name="PRD_STORE_SETTING_DATE"><index-field name="productStoreId"/><index-field name="settingTypeEnumId"/><index-field name="fromDate"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Product Store Setting Type" enumTypeId="ProductStoreSettingType"/>
             <moqui.basic.Enumeration enumCode="restApiLocation" description="REST API Location" enumId="PsstRestApiLocation" enumTypeId="ProductStoreSettingType"/>

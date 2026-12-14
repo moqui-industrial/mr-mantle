@@ -516,11 +516,11 @@ feature("a store's new guest carts an hour are its setting, else 1000, whatever 
         const key = "cart-store:" + ids.euroStore
         const add = username => cart("add#CartItem", {siteId: ids.euroSite, productId: ids.mug, quantity: "1"}, username)
         const setting = {productStoreId: ids.euroStore, settingTypeEnumId: "PsstGuestCartsHourly", fromDate: new Date(0)}
-        system(() => make(S + "ProductStoreSetting", Object.assign({settingValue: "5"}, setting)))
+        const {productStoreSettingId} = system(() => make(S + "ProductStoreSetting", Object.assign({settingValue: "5"}, setting)))
         bucket(key, 3600000, 5)
         const capped = add()
         const account = add("john.doe")
-        system(() => call("delete#" + S + "ProductStoreSetting", setting))
+        system(() => call("delete#" + S + "ProductStoreSetting", {productStoreSettingId}))
         bucket(key, 3600000, 5)
         const unset = add()
         bucket(key, 3600000, 1000)

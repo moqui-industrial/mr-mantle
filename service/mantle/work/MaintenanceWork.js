@@ -37,6 +37,7 @@
 // - Downtime (P5; ResourceOutages.js): Start takes the target out of service when the work has offline intent (records or links
 //   its one open outage); Complete asks the disposition and may leave the resource down, recording its outage when none is open,
 //   with a follow-up work order linked to the same outage; nothing here ends an outage (end#ResourceUnavailability does).
+const periods = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenancePeriods.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
 const procedures = () => ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceProcedures.js")
@@ -260,7 +261,7 @@ function policyValues(organizationPartyId, row) {
     if (!row) return Object.assign({organizationPartyId, fromDate: null, thruDate: null}, defaultPolicy)
     const values = {organizationPartyId, fromDate: row.fromDate, thruDate: row.thruDate || null}
     for (const [name, field] of Object.entries(policyFields)) values[name] = field.read(row)
-    values.comments = row.comments || null
+    values.comments = row.changeReason || null
     return values
 }
 // The policy in effect for an organization at a time (now when not given), or the defaults (fromDate null).
@@ -304,30 +305,19 @@ function getPolicy(p) {
     const userScope = scopeWithAny(["settingsEdit", "anyRead"])
     const organizationPartyId = policyOrganization(userScope, p.organizationPartyId)
     const now = ec.user.nowTimestamp
-    const planned = Array.from(
-        find(POLICY, {organizationPartyId})
-            .condition("fromDate", "greater", now)
-            .orderBy("fromDate")
-            .limit(policyHistoryCap)
-            .list()
-    )
-        // a withdrawn plan ended at its own start
-        .filter(row => row.thruDate == null || ms(row.thruDate) > ms(row.fromDate))
-        .map(row => policyDisplay(policyValues(organizationPartyId, row)))
-    const ended = Array.from(
-        find(POLICY, {organizationPartyId})
-            .condition("thruDate", "less-equals", now)
-            .orderBy("-fromDate")
-            .limit(policyHistoryCap)
-            .list()
-    )
-        .filter(row => ms(row.thruDate) > ms(row.fromDate))
-        .map(row => policyDisplay(policyValues(organizationPartyId, row)))
+    const all = Array.from(find(POLICY, {organizationPartyId}).orderBy("fromDate").list())
+    const describe = row => Object.assign(policyDisplay(policyValues(organizationPartyId, row)),
+        periods.selection(all, "maintenancePolicyId", row))
+    const current = all.find(row => lib.active(row, now))
+    const planned = all.filter(row => ms(row.fromDate) > ms(now) && lib.active(row, row.fromDate))
+        .slice(0, policyHistoryCap).map(describe)
+    const ended = all.filter(row => row.thruDate && ms(row.thruDate) <= ms(now) && lib.active(row, row.fromDate))
+        .reverse().slice(0, policyHistoryCap).map(describe)
     // P11: the cost threshold is the settings editor's and the cost reader's to read
     const shown = userScope.capabilities.settingsEdit || userScope.capabilities.costView
     const hide = policy => (shown ? policy : Object.assign(policy, {approvalThresholdCost: null, approvalThresholdCurrencyUomId: null}))
     return {
-        policy: hide(policyDisplay(policyOf(organizationPartyId))),
+        policy: hide(describe(current)),
         planned: planned.map(hide),
         ended: ended.map(hide),
         canEdit: !!userScope.capabilities.settingsEdit
@@ -340,38 +330,46 @@ function getPolicy(p) {
 function storePolicy(p) {
     const userScope = scopeWithAny(["settingsEdit"])
     const organizationPartyId = policyOrganization(userScope, p.organizationPartyId)
+    periods.lockParty(organizationPartyId)
+    const all = Array.from(find(POLICY, {organizationPartyId}).orderBy("fromDate").list())
     const now = ec.user.nowTimestamp
     const fromDate = blank(p.fromDate) ? now : p.fromDate
     if (ms(fromDate) < ms(now) - minuteMs) denied("DATE_INVALID", "A policy starts now or later")
     const at = ms(fromDate) < ms(now) ? now : fromDate
-    const kept = policyOf(organizationPartyId, at)
+    const existing = all.find(row => lib.active(row, at))
+    const same = !blank(p.fromDate) && existing && ms(existing.fromDate) === ms(at)
+    const selected = same ? existing : all.find(row => lib.active(row, now))
+    periods.check(p, all, "maintenancePolicyId", selected, same)
+    const kept = policyValues(organizationPartyId, existing)
     const values = {}
     for (const [name, field] of Object.entries(policyFields)) {
         const given = Object.hasOwn(p, name) && p[name] !== undefined
         values[name] = given ? field.store(p[name], organizationPartyId) : field.stored ? field.stored(kept[name]) : kept[name]
     }
-    const same = one(POLICY, {organizationPartyId, fromDate: at})
-    // a policy planned to start later is withdrawn only when the call says so (the user's call of Nov 12, P18 review R4)
-    const plannedLater = Array.from(
-        find(POLICY, {organizationPartyId}).condition("fromDate", "greater", at).orderBy("fromDate").list()
-    ).filter(row => row.thruDate == null || ms(row.thruDate) > ms(row.fromDate))
-    if (plannedLater.length && !flag(p.withdrawPlanned))
+    const plannedLater = all.filter(row => ms(row.fromDate) > ms(at) && lib.active(row, row.fromDate))
+    if (!same && plannedLater.length && !flag(p.withdrawPlanned))
         denied(
             "PLAN_PENDING",
             "A policy is planned from " +
                 plannedLater.map(row => dateText(row.fromDate)).join(", ") +
                 ": start this one then or later, or withdraw the plan"
         )
-    for (const row of Array.from(find(POLICY, {organizationPartyId}).conditionDate("fromDate", "thruDate", at).list()))
-        if (!same || ms(row.fromDate) !== ms(same.fromDate))
-            call("update#" + POLICY, {organizationPartyId, fromDate: row.fromDate, thruDate: at})
-    for (const row of plannedLater) call("update#" + POLICY, {organizationPartyId, fromDate: row.fromDate, thruDate: row.fromDate})
-    const fields = Object.assign({organizationPartyId, fromDate: at, thruDate: null}, values, {
-        changedByUserId: ec.user.userId,
-        comments: text(p.comments)
-    })
-    call((same ? "update#" : "create#") + POLICY, fields)
-    return {organizationPartyId, fromDate: at}
+    const withdraw = plannedLater.length && flag(p.withdrawPlanned)
+    if (withdraw) periods.check(p, all, "maintenancePolicyId", selected, true)
+    if (existing && !same)
+        call("update#" + POLICY, {maintenancePolicyId: existing.maintenancePolicyId, thruDate: at})
+    if (withdraw) {
+        for (const row of plannedLater)
+            call("update#" + POLICY, {maintenancePolicyId: row.maintenancePolicyId, thruDate: row.fromDate})
+    }
+    const thruDate = withdraw && ms(existing?.thruDate) === ms(plannedLater[0].fromDate)
+        ? null : existing?.thruDate || null
+    const fields = Object.assign(values, {changedByUserId: ec.user.userId, changeReason: text(p.comments)})
+    const maintenancePolicyId = same ? existing.maintenancePolicyId : call("create#" + POLICY, {
+        organizationPartyId, fromDate: at, thruDate, ...fields
+    }).maintenancePolicyId
+    if (same) call("update#" + POLICY, {maintenancePolicyId, ...fields, thruDate})
+    return {maintenancePolicyId, organizationPartyId, fromDate: at}
 }
 
 // ===== targets, teams and people =====

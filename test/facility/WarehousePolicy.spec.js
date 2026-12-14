@@ -243,6 +243,7 @@ feature("tracking inherits by scope and date, retains history and cannot weaken 
                 changeReason: "Future exception"
             })
             const middle = invoke(W + "store#TrackingPolicy", {
+                scheduleRevision: future.scheduleRevision,
                 organizationPartyId: "WHP_ORG",
                 facilityId: "WHP_FAC",
                 productId: "WHP_PRODUCT",
@@ -263,6 +264,7 @@ feature("tracking inherits by scope and date, retains history and cannot weaken 
                     asOfDate: futureDate
                 })
             const duplicate = invoke(W + "store#TrackingPolicy", {
+                scheduleRevision: now.scheduleRevision,
                 organizationPartyId: "WHP_ORG",
                 facilityId: "WHP_FAC",
                 productId: "WHP_PRODUCT",
@@ -272,11 +274,11 @@ feature("tracking inherits by scope and date, retains history and cannot weaken 
             const stale = invoke(W + "store#TrackingPolicy", {
                 organizationPartyId: "WHP_ORG",
                 productId: "WHP_PRODUCT",
-                expectedFromDate: null,
                 lotRequired: "N",
                 changeReason: "Stale refused"
             })
             const past = invoke(W + "store#TrackingPolicy", {
+                scheduleRevision: now.scheduleRevision,
                 organizationPartyId: "WHP_ORG",
                 facilityId: "WHP_FAC",
                 productId: "WHP_PRODUCT",
@@ -408,5 +410,32 @@ feature("a stock planner may change product exceptions but cannot replace all-pr
     },
     then({error}) {
         error.includes("manager authority")
+    }
+})
+
+feature("a scheduled warehouse correction keeps the same ID and requires both current revisions at the right scope", {
+    when() {
+        return as("whp_manager", () => {
+            const key = {organizationPartyId: "WHP_ORG", facilityId: "WHP_FAC", productId: "WHP_PRODUCT"}
+            const store = W + "store#TrackingPolicy"
+            const start = Date.now() + 1800000
+            const before = call(W + "resolve#WarehousePolicy", key)
+            const scheduled = invoke(store, {...key, scheduleRevision: before.scheduleRevision, fromDate: start, changeReason: "Later"})
+            const stale = invoke(store, {...key, scheduleRevision: before.scheduleRevision, fromDate: start + 60000, changeReason: "Stale"})
+            const {warehousePolicyId, expectedRevision, scheduleRevision} = scheduled
+            const form = {...key, warehousePolicyId, expectedRevision, scheduleRevision, correct: true, changeReason: "Correction"}
+            const wrong = invoke(store, {...form, facilityId: "_NA_"})
+            const old = invoke(store, {...form, expectedRevision: Number(expectedRevision) - 1})
+            const fixed = invoke(store, {...form, fromDate: start + 1000, lotRequired: "Y"})
+            return {scheduled, stale, wrong, old, fixed, start, actor: ec.user.userId}
+        })
+    },
+    then({scheduled, stale, wrong, old, fixed, start, actor}) {
+        fixed.configuredPolicy.createdByUserId == actor && !!actor
+        scheduled.error == "" && !!scheduled.warehousePolicyId
+        stale.error.includes("POLICY_CHANGED") && wrong.error.includes("POLICY_CHANGED") && old.error.includes("POLICY_CHANGED")
+        fixed.error == "" && fixed.warehousePolicyId == scheduled.warehousePolicyId
+        Number(fixed.configuredPolicy.fromDate) == start + 1000
+        fixed.configuredPolicy.lotRequired == "Y" && fixed.history.length == scheduled.history.length
     }
 })

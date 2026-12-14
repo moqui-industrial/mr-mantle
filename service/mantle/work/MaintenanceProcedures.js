@@ -77,16 +77,12 @@ function procedureOf(workEffortId) {
     const root = workEffortId ? one(WORK, {workEffortId}) : null
     if (!root || root.isTemplate !== "Y" || root.rootWorkEffortId || root.parentWorkEffortId) return null
     if (root.workEffortTypeEnumId !== "WetTask" || root.purposeEnumId !== "WepMaintenance") return null
-    const policy = latestPolicy(root.workEffortId)
+    const policy = procedurePolicy(root.workEffortId)
     if (!policy || policy.processPolicyEnumId !== PROCEDURE) return null
     return {root, policy, organizationPartyId: root.ownerPartyId}
 }
-// The process policy row of a procedure: the one in effect, else the latest (a procedure keeps one row; its effectivity is in its
-// publication fields).
-function latestPolicy(workEffortId) {
-    const found = rows(PROCESS, {workEffortId}).sort((a, b) => ms(b.fromDate) - ms(a.fromDate))
-    return found.find(row => openAt(row, nowMs())) || found[0] || null
-}
+// A process has one policy. The publication fields determine its effective dates.
+const procedurePolicy = workEffortId => one(PROCESS, {workEffortId})
 // The caller's work orders made from a procedure (assigned to the root or a step), for a technician's read of it.
 function assignedExecution(userScope, procedureId) {
     if (!userScope.capabilities.workRead || !userScope.partyId) return false
@@ -213,7 +209,6 @@ function touch(found) {
     clearNotices(root.workEffortId)
     call("update#" + PROCESS, {
         workEffortId: policy.workEffortId,
-        fromDate: policy.fromDate,
         lastAuthorUserId: ec.user.userId,
         lastAuthoredDate: ec.user.nowTimestamp
     })
@@ -338,11 +333,7 @@ function findProcesses(p) {
                 )
                 .list()
         ))
-            if (
-                row.processPolicyEnumId === PROCEDURE &&
-                (!policies[row.workEffortId] || ms(row.fromDate) > ms(policies[row.workEffortId].fromDate))
-            )
-                policies[row.workEffortId] = row
+            if (row.processPolicyEnumId === PROCEDURE) policies[row.workEffortId] = row
     const at = blank(p.effectiveDate) ? nowMs() : ms(p.effectiveDate)
     const target = usable ? targetOf(userScope, p) : null
     let found = roots.filter(root => policies[root.workEffortId])
@@ -501,7 +492,6 @@ function getProcess(p) {
     const tree = nodesOf(root)
     const ordered = orderedNodes(tree, root)
     const nodeIds = ordered.map(node => node.workEffortId)
-    const stepPolicies = Object.fromEntries(nodeIds.map(id => [id, workProcesses.stepPolicyOf(id)]))
     const edges = dependenciesOf(nodeIds)
     const names = Object.fromEntries(ordered.map(node => [node.workEffortId, node.workEffortName || node.workEffortId]))
     const requirements = requirementsOf(nodeIds)
@@ -510,9 +500,11 @@ function getProcess(p) {
     const steps = ordered
         .filter(node => node.workEffortId !== root.workEffortId)
         .map(node => {
-            const policyRow = stepPolicies[node.workEffortId] || {}
+            const {policy: stepPolicy, selection} = workProcesses.stepPeriod(node.workEffortId)
+            const policyRow = stepPolicy || {}
             const siblings = tree.children[node.parentWorkEffortId] || []
             return {
+                ...selection,
                 workEffortId: node.workEffortId,
                 parentWorkEffortId: node.parentWorkEffortId === root.workEffortId ? null : node.parentWorkEffortId,
                 workEffortName: node.workEffortName || node.workEffortId,
@@ -885,9 +877,9 @@ function storeProcess(p) {
             if (p[field] != null) fields[field] = blank(p[field]) ? null : p[field]
         if (fields.workEffortName === null) denied("NAME_REQUIRED", "Name the procedure")
         if (Object.keys(fields).length > 1) call("update#" + WORK, fields)
-        const policyFields = {workEffortId: found.policy.workEffortId, fromDate: found.policy.fromDate}
+        const policyFields = {workEffortId: found.policy.workEffortId}
         for (const field of applicabilityFields) if (p[field] != null) policyFields[field] = text(p[field])
-        if (Object.keys(policyFields).length > 2) call("update#" + PROCESS, policyFields)
+        if (Object.keys(policyFields).length > 1) call("update#" + PROCESS, policyFields)
         return {workEffortId: id, statusId: one(WORK, {workEffortId: id}).statusId}
     }
     const name = text(p.workEffortName)
@@ -978,6 +970,10 @@ function cloneDefinition(sourceRoot, rootId, organizationPartyId) {
 
 // ===== store#ProcessStep (the checked path) =====
 const stepParameters = [
+    "workEffortStepPolicyId",
+    "expectedRevision",
+    "scheduleRevision",
+    "changeReason",
     "workEffortId",
     "parentWorkEffortId",
     "workEffortName",
@@ -1053,7 +1049,10 @@ function storeDependency(p) {
         .map(text)
         .filter(Boolean)
     touch(found)
-    workProcesses.storeStep({rootWorkEffortId: found.root.workEffortId, workEffortId: id, dependsOnIds: wanted})
+    workProcesses.storeStep({
+        rootWorkEffortId: found.root.workEffortId, workEffortId: id, dependsOnIds: wanted,
+        workEffortStepPolicyId: p.workEffortStepPolicyId, expectedRevision: p.expectedRevision, scheduleRevision: p.scheduleRevision
+    })
     return {workEffortId: id}
 }
 
@@ -1382,7 +1381,6 @@ function approveProcess(p) {
     const published = publishInstructions(root, effectiveMs)
     call("update#" + PROCESS, {
         workEffortId: policy.workEffortId,
-        fromDate: policy.fromDate,
         effectiveFromDate: stamp(effectiveMs),
         effectiveThruDate: null,
         approvedByUserId: ec.user.userId,
@@ -1390,7 +1388,7 @@ function approveProcess(p) {
     })
     const contentId = storeDocument(procedureOf(id))
     if (contentId)
-        call("update#" + PROCESS, {workEffortId: policy.workEffortId, fromDate: policy.fromDate, publishedContentId: contentId})
+        call("update#" + PROCESS, {workEffortId: policy.workEffortId, publishedContentId: contentId})
     clearNotices(id)
     return {
         workEffortId: id,
@@ -1439,7 +1437,6 @@ function retireProcess(p) {
     call("update#" + WORK, {workEffortId: root.workEffortId, statusId: "WeClosed"})
     call("update#" + PROCESS, {
         workEffortId: policy.workEffortId,
-        fromDate: policy.fromDate,
         effectiveThruDate: ec.user.nowTimestamp,
         comments: text(p.comments) ?? policy.comments
     })

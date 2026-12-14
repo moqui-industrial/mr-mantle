@@ -926,7 +926,7 @@ feature("dated self-approval is explicit and historical cost readers cannot open
             const current = call("mantle.product.ProductServices.get#CatalogSettings", {organizationPartyId: "CST_ORG"})
             return invoke("mantle.product.ProductServices.store#CatalogSettings", {
                 organizationPartyId: "CST_ORG",
-                expectedVersion: current.versionSeqId,
+                productCatalogSettingId: current.productCatalogSettingId, expectedRevision: current.expectedRevision, scheduleRevision: current.scheduleRevision,
                 changeReason: "Let me approve my own",
                 settings: {allowCostSelfApproval: true}
             })

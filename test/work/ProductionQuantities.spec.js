@@ -715,19 +715,12 @@ feature("a loss above its reason's threshold waits for a supervisor, who approve
 feature("with allowSelfApproval Y a supervisor's own loss above the threshold is approved as it is recorded", {
     when() {
         const r = runningRun(10)
-        // the organization's row in effect, which this change ends (its start is the change's expected start)
-        const inEffect = Array.from(
-            ec.entity
-                .find("mantle.work.production.ProductionPolicy")
-                .condition({organizationPartyId: org})
-                .disableAuthz()
-                .orderBy("-fromDate")
-                .list()
-        ).find(row => !row.thruDate && (!row.facilityId || row.facilityId == "_NA_"))
+        const {productionPolicyId, expectedRevision, scheduleRevision} =
+            run("ppq_admin", P + "get#ProductionPolicy", {organizationPartyId: org})
         const policy = run("ppq_admin", P + "store#ProductionPolicy", {
             organizationPartyId: org,
             allowSelfApproval: "Y",
-            expectedFromDate: inEffect ? inEffect.fromDate : null,
+            productionPolicyId, expectedRevision, scheduleRevision,
             changeReason: "Supervisors approve their own"
         })
         const own = loss("ppq_super", r.workEffortId, {lossTypeEnumId: "PltOutputScrap", quantity: 2, reasonCode: "PPQ_BIG"})

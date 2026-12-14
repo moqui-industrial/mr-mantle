@@ -1,4 +1,5 @@
 // Dated pricing policies. Role associations carry counterparties; audit rows carry changes.
+const periods = ec.resource.script("component://mr-mantle/service/mantle/product/SettingPeriods.js")
 const P = "mantle.product.",
     L = P + "ProductPriceList",
     R = P + "ProductPriceRule",
@@ -436,11 +437,12 @@ function settings(p) {
             direction: has("SUPPLIER_PRICE_VIEW") || has("SUPPLIER_PRICE_EDIT") ? "purchase" : "sales"
         })
     const date = p.asOfDate || ec.user.nowTimestamp,
-        r = rows(S, {organizationPartyId: org})
-            .filter(r => at(r, date))
+        schedule = rows(S, {organizationPartyId: org}),
+        r = schedule.filter(r => at(r, date))
             .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0]
     return {
         organizationPartyId: org,
+        ...periods.tokens(schedule, "productPricingSettingId", r),
         fromDate: r?.fromDate,
         settings: r
             ? map(r)
@@ -459,16 +461,17 @@ function storeSettings(p) {
         throw new Error("Catalog administrator authority in the organization is required")
     lock()
     reason(p)
+    find("mantle.party.Party", {partyId: org}).forNoKeyUpdate(true).one()
     const now = ms(ec.user.nowTimestamp),
-        old = rows(S, {organizationPartyId: org})
-            .filter(r => at(r, now))
+        schedule = rows(S, {organizationPartyId: org}),
+        old = schedule.filter(r => at(r, now))
             .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0]
-    if (ms(p.expectedFromDate) !== ms(old?.fromDate)) throw new Error("Pricing settings changed; reload before saving")
+    periods.check(periods.tokens(schedule, "productPricingSettingId", old), p, "productPricingSettingId", "Pricing settings")
     const data = Object.assign({}, old ? map(old) : {}, pick(p, settingFields)),
         date = p.fromDate || now
     if (!one("mantle.party.PartyRole", {partyId: org, roleTypeId: "OrgInternal"}) || !Number.isFinite(ms(date)) || ms(date) < now)
         throw new Error("Choose an internal organization and an effective date now or later")
-    if (rows(S, {organizationPartyId: org}).some(r => ms(r.fromDate) > now))
+    if (schedule.some(r => ms(r.fromDate) > now && at(r, r.fromDate)))
         throw new Error("A future pricing policy is already scheduled")
     if (old && ms(date) <= ms(old.fromDate)) throw new Error("New settings must start after the current row")
     if (one("moqui.basic.Uom", {uomId: data.defaultCurrencyUomId})?.uomTypeEnumId !== "UT_CURRENCY_MEASURE")
@@ -493,14 +496,14 @@ function storeSettings(p) {
         for (const role of rows(A, {priceListId: list.priceListId})) party(role.partyId, s)
     }
     audit([...settingFields, "fromDate", "thruDate"], p.changeReason)
-    if (old)
+    if (old && (!old.thruDate || ms(old.thruDate) > ms(date)))
         call("update#" + S, {
-            organizationPartyId: org,
-            fromDate: iso(old.fromDate),
+            productPricingSettingId: old.productPricingSettingId,
             thruDate: iso(date),
             changeReason: p.changeReason
         })
-    call("create#" + S, Object.assign(pick(data, settingFields), {organizationPartyId: org, fromDate: iso(date)}))
+    const thruDate = old?.thruDate && ms(old.thruDate) > ms(date) ? old.thruDate : null
+    call("create#" + S, Object.assign(pick(data, settingFields), {organizationPartyId: org, fromDate: iso(date), thruDate}))
     return settings({organizationPartyId: org, asOfDate: date})
 }
 function execute(op, p) {

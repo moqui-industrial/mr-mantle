@@ -161,7 +161,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="invoiceId" type="id"/>
         <field name="invoiceItemSeqId" type="id"/>
         <field name="originalCostEventId" type="id"/>
-        <field name="reasonCode" type="text-short"/>
+        <field name="reasonCode" type="id"/>
         <field name="eventDate" type="date-time"/>
         <field name="accountingDate" type="date"/>
         <field name="afterClose" type="text-indicator"/>
@@ -366,14 +366,15 @@ along with this software (see the LICENSE.md file). If not, see
     the row in effect and starts the next, with its fields audit-logged, so a run reads its policy as of its release time
     and an event its reason as of its date. ProductionPolicy.js reads and writes them. -->
     <entity entity-name="ProductionPolicy" package="mantle.work.production" cache="never">
-        <description>Dated production policy of an organization (facilityId _NA_, its default) or of one of its facilities
+        <description>Dated production policy of an organization (facilityId empty, its default) or of one of its facilities
             (a plant's override). An empty field inherits: a facility's row from the facility above it, then the
             organization's, then the built-in default (Mantle's behavior with no row). The flags that change an existing
             Mantle service are off by default (impl-manufacturing §2). Written by
             mantle.work.ProductionServices.store#ProductionPolicy, read by get#ProductionPolicy.</description>
-        <field name="organizationPartyId" type="id" is-pk="true"/>
-        <field name="facilityId" type="id" is-pk="true" default="'_NA_'"/>
-        <field name="fromDate" type="date-time" is-pk="true" enable-audit-log="true"/>
+        <field name="productionPolicyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.work.production.ProductionPolicy')"/>
+        <field name="organizationPartyId" type="id" create-only="true" not-null="true" audit-identity="true"/>
+        <field name="facilityId" type="id" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <!-- consumption -->
         <field name="consumptionMethodEnumId" type="id" enable-audit-log="true"><description>ProductionConsumption: manual
@@ -430,6 +431,7 @@ along with this software (see the LICENSE.md file). If not, see
             method's lead time entered on the BOM or derived from its routing's standards</description></field>
         <field name="freshnessLimitHours" type="number-integer" enable-audit-log="true"><description>How old a supply
             plan may be before it is shown stale</description></field>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <relationship type="one" related="mantle.party.Party"><key-map field-name="organizationPartyId" related="partyId"/>
         </relationship>
@@ -449,6 +451,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="ProductionLeadTimeBasis" related="moqui.basic.Enumeration"
                 short-alias="leadTimeBasisEnum"><key-map field-name="leadTimeBasisEnumId"/></relationship>
         <relationship type="one-nofk" related="mantle.work.calendar.Calendar"/>
+        <index name="PRODUCTION_POLICY_DATE"><index-field name="organizationPartyId"/><index-field name="facilityId"/><index-field name="fromDate"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Production Consumption" enumTypeId="ProductionConsumption"/>
             <moqui.basic.Enumeration enumId="PcmManual" description="Manual issue" sequenceNum="1"
@@ -496,9 +499,10 @@ along with this software (see the LICENSE.md file). If not, see
             is in effect; deactivating ends it and never deletes it, so the events that name the code keep it, and each
             event keeps the classification it was recorded with. Written by
             mantle.work.ProductionServices.store#ProductionReasons.</description>
-        <field name="organizationPartyId" type="id" is-pk="true"/>
-        <field name="reasonCode" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true" enable-audit-log="true"/>
+        <field name="productionReasonId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.work.production.ProductionReason')"/>
+        <field name="organizationPartyId" type="id" create-only="true" not-null="true" audit-identity="true"/>
+        <field name="reasonCode" type="id" create-only="true" not-null="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="reasonName" type="text-medium" enable-audit-log="true"/>
         <field name="reasonCategoryEnumId" type="id" enable-audit-log="true"/>
@@ -510,11 +514,13 @@ along with this software (see the LICENSE.md file). If not, see
             a supervisor's approval: a loss in percent of the run's quantity, a stop in minutes; empty never</description>
         </field>
         <field name="sequenceNum" type="number-integer"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <relationship type="one" related="mantle.party.Party"><key-map field-name="organizationPartyId" related="partyId"/>
         </relationship>
         <relationship type="one" title="ProductionReasonCategory" related="moqui.basic.Enumeration"
                 short-alias="reasonCategoryEnum"><key-map field-name="reasonCategoryEnumId"/></relationship>
+        <index name="PRODUCTION_REASON_DATE"><index-field name="organizationPartyId"/><index-field name="reasonCode"/><index-field name="fromDate"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Production Reason Category" enumTypeId="ProductionReasonCategory"/>
             <moqui.basic.Enumeration enumId="PrcScrap" description="Scrap" sequenceNum="1"
@@ -587,7 +593,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="runRevision" type="number-integer"/>
         <field name="assetReceiptId" type="id"/>
         <field name="productionLossId" type="id"/>
-        <field name="reasonCode" type="text-short"/>
+        <field name="reasonCode" type="id"/>
         <field name="reason" type="text-medium"/>
         <field name="approvalStatusEnumId" type="id" enable-audit-log="true"/>
         <field name="approvedByUserId" type="id" enable-audit-log="true"/>
@@ -629,7 +635,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="quantityUomId" type="id"/>
         <field name="fromHeld" type="text-indicator"><description>Y: the scrapped output asset was held (quarantine, on hold
             or defective) when it was issued back</description></field>
-        <field name="reasonCode" type="text-short"/>
+        <field name="reasonCode" type="id"/>
         <field name="reasonName" type="text-medium"/>
         <field name="reasonCategoryEnumId" type="id"/>
         <field name="comments" type="text-medium"/>
@@ -719,7 +725,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="hours" type="number-decimal" enable-audit-log="true"/>
-        <field name="reasonCode" type="text-short"/>
+        <field name="reasonCode" type="id"/>
         <field name="comments" type="text-medium"/>
         <field name="workCenterRateId" type="id"/>
         <field name="rateAmount" type="currency-precise"/>

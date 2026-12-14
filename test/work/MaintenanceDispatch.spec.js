@@ -338,18 +338,30 @@ feature("team membership grants no permission; the team is read with its members
             assigneePartyIds: []
         })
         const techReads = as(state.tech, S + "get#MaintenanceWorkOrder", {workEffortId: state.pump})
+        const future = Date.now() + 5 * day
+        call("create#mantle.work.maintenance.MaintenanceTeamDefaults", {
+            teamPartyId: team, organizationPartyId: orgA, fromDate: future
+        })
         const teams = as(state.planner, T + "find#MaintenanceTeams", {organizationPartyId: orgA})
         const plannerStores = as(state.planner, T + "store#MaintenanceTeamDefaults", {teamPartyId: team, intakeTag: "pumps"})
         const notMember = as(state.supervisor, T + "store#MaintenanceTeamDefaults", {
             teamPartyId: team,
             defaultAssigneePartyId: prefix + "_P_PLANNER"
         })
+        const selected = teams.teamList.find(row => row.teamPartyId === team)
+        const edit = {
+            teamPartyId: team, maintenanceTeamDefaultsId: selected.maintenanceTeamDefaultsId,
+            expectedRevision: selected.expectedRevision, scheduleRevision: selected.scheduleRevision
+        }
         const stored = as(state.supervisor, T + "store#MaintenanceTeamDefaults", {
-            teamPartyId: team,
+            ...edit,
             facilityId: prefix + "_SITE",
             defaultAssigneePartyId: state.qualified,
             intakeTag: "Dispatch-Spec-Compressors"
         })
+        const written = ec.entity.find("mantle.work.maintenance.MaintenanceTeamDefaults")
+            .condition("maintenanceTeamDefaultsId", stored.maintenanceTeamDefaultsId).one()
+        const staleTeam = as(state.supervisor, T + "store#MaintenanceTeamDefaults", edit)
         const otherTeam = as(state.otherPlanner, T + "find#MaintenanceTeams", {teamPartyId: team})
         const otherFacility = as(state.supervisor, T + "store#MaintenanceTeamDefaults", {
             teamPartyId: team,
@@ -366,6 +378,9 @@ feature("team membership grants no permission; the team is read with its members
             notMember,
             stored,
             otherTeam,
+            staleTeam,
+            future,
+            written,
             otherFacility,
             after,
             ranked
@@ -374,6 +389,9 @@ feature("team membership grants no permission; the team is read with its members
     then(r) {
         r.memberReads == "PERMISSION_DENIED"
         r.memberTeams == "PERMISSION_DENIED"
+        r.staleTeam == "RECORD_CHANGED"
+        Number(r.written.thruDate) == r.future
+        r.after.maintenanceTeamDefaultsId == r.stored.maintenanceTeamDefaultsId
         r.techReads == "NOT_ASSIGNED"
         const found = r.teams.teamList.find(row => row.teamPartyId == team)
         found.memberCount == 3 && found.leadName.includes("Away")

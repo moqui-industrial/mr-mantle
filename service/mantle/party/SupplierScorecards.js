@@ -17,6 +17,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const {find, one, rows, call, denied, access, ms, map} = lib
 
+const periods = ec.resource.script("component://mr-mantle/service/mantle/PolicyPeriods.js")
 const POLICY = "mantle.party.supplier.SupplierScorecardPolicy",
     CRITERION = "mantle.party.supplier.SupplierScorecardCriterion",
     ACTION = "mantle.party.supplier.SupplierScorecardAction",
@@ -124,8 +125,8 @@ function inEffect(entity, conditions, at) {
         .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))
 }
 // The scorecard policy of an organization at a time: the defaults with the row in effect's values, and that row.
-function policyAt(organizationPartyId, at = now()) {
-    const row = inEffect(POLICY, {organizationPartyId}, at)[0] || null
+function policyAt(organizationPartyId, at = now(), schedule = rows(POLICY, {organizationPartyId})) {
+    const row = schedule.find(r => current(r, at)) || null
     const policy = Object.assign({}, policyDefaults)
     if (row) for (const name of Object.keys(policyDefaults)) if (!blank(row[name])) policy[name] = row[name]
     policy.periodDays = Number(policy.periodDays)
@@ -133,8 +134,7 @@ function policyAt(organizationPartyId, at = now()) {
     return {policy, row}
 }
 // Each measure's weight, target and floor at a time: the criterion row in effect, else the built-in.
-function criteriaAt(organizationPartyId, at = now()) {
-    const all = rows(CRITERION, {organizationPartyId})
+function criteriaAt(organizationPartyId, at = now(), all = rows(CRITERION, {organizationPartyId})) {
     return metrics.map(metric => {
         const row =
             all
@@ -170,8 +170,10 @@ function getPolicy(p) {
     requireAny(readPermissions)
     const organizationPartyId = scopeOf(p)
     const at = now()
-    const {policy, row} = policyAt(organizationPartyId, at)
-    const criteria = criteriaAt(organizationPartyId, at)
+    const policyRows = rows(POLICY, {organizationPartyId})
+    const criterionRows = rows(CRITERION, {organizationPartyId})
+    const {policy, row} = policyAt(organizationPartyId, at, policyRows)
+    const criteria = criteriaAt(organizationPartyId, at, criterionRows)
     const actions = rows(ACTION, {organizationPartyId})
         .filter(action => (ms(action.thruDate) ?? Infinity) > at)
         .sort((a, b) => ms(a.fromDate) - ms(b.fromDate))
@@ -181,9 +183,13 @@ function getPolicy(p) {
         policy: Object.assign({}, policy, {dueDateBasisText: enumText(policy.dueDateBasisEnumId)}),
         policyFromDate: row ? row.fromDate : null,
         policyFromDateText: row ? lib.dateText(row.fromDate) : "",
-        expectedFromDate: row ? row.fromDate : null,
+        ...periods.tokens(policyRows, "supplierScorecardPolicyId", row),
         configuredPolicy: row ? map(row) : {},
         criterionRows: criteria.map(criterion => ({
+            ...periods.tokens(criterionRows.filter(r => r.metricEnumId === criterion.metricEnumId),
+                "supplierScorecardCriterionId", criterion.row),
+            history: criterionRows.filter(r => r.metricEnumId === criterion.metricEnumId)
+                .map(r => ({...map(r), expectedRevision: ms(r.lastUpdatedStamp)})),
             metricEnumId: criterion.metricEnumId,
             metricText: criterion.label,
             weight: plain(criterion.weight, 0),
@@ -204,10 +210,11 @@ function getPolicy(p) {
                 inEffect: current(action, at)
             })
         ),
-        history: rows(POLICY, {organizationPartyId})
+        history: policyRows
             .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))
             .map(each =>
                 Object.assign(map(each), {
+                    expectedRevision: ms(each.lastUpdatedStamp),
                     fromDateText: lib.dateText(each.fromDate),
                     thruDateText: lib.dateText(each.thruDate),
                     dueDateBasisText: enumText(each.dueDateBasisEnumId),
@@ -219,15 +226,6 @@ function getPolicy(p) {
 }
 
 // ===== dated changes =====
-// The time a change starts: the given start (now or later), else now, after the row in effect started. Refuses a start in
-// the past and a second row at the same time.
-function changeStart(p, inEffectRow, all) {
-    const at = blank(p.fromDate) ? Math.max(now(), (inEffectRow ? ms(inEffectRow.fromDate) : 0) + 1) : ms(p.fromDate)
-    if (!Number.isFinite(at)) denied("POLICY_INVALID", "Choose a valid start")
-    if (at < now() - 1000) denied("POLICY_INVALID", "Changes take effect now or later")
-    if (all.some(row => ms(row.fromDate) === at)) denied("POLICY_INVALID", "A row already starts at this time")
-    return at
-}
 function reasonOf(p) {
     const why = String(p.changeReason || "").trim()
     if (!why) denied("POLICY_INVALID", "Give a reason for the change")
@@ -241,20 +239,14 @@ function lockOrganization(organizationPartyId) {
 }
 
 // store#ScorecardPolicy: a dated change of the period, minimum sample and due-date basis; the row in effect ends where the
-// new one starts, and fields not given carry over. Refuses a stale expectedFromDate (POLICY_CHANGED) and invalid values.
+// new one starts, and fields not given carry over. Refuses a stale schedule (POLICY_CHANGED) and invalid values.
 function storePolicy(p) {
     requireAny(["PURCHASE_POLICY_EDIT"])
     const organizationPartyId = scopeOf(p)
     const why = reasonOf(p)
-    lockOrganization(organizationPartyId)
     const key = {organizationPartyId}
-    const all = rows(POLICY, key).sort((a, b) => ms(a.fromDate) - ms(b.fromDate))
-    const inEffectRow = all.filter(row => current(row, now())).at(-1) || null
-    if (Object.keys(p).includes("expectedFromDate") && ms(p.expectedFromDate) !== (inEffectRow ? ms(inEffectRow.fromDate) : null))
-        denied("POLICY_CHANGED", "The scorecard policy changed; reload before saving")
-    const at = changeStart(p, inEffectRow, all)
-    const before = all.filter(row => ms(row.fromDate) < at && (row.thruDate == null || ms(row.thruDate) > at)).at(-1),
-        after = all.find(row => ms(row.fromDate) > at)
+    const edit = periods.edit(p, POLICY, "supplierScorecardPolicyId", key, "Scorecard")
+    const before = edit.before
     const data = {
         periodDays: before?.periodDays ?? null,
         minimumSample: before?.minimumSample ?? null,
@@ -272,18 +264,8 @@ function storePolicy(p) {
             denied("POLICY_INVALID", "Choose a due-date basis")
     }
     logReason(["fromDate", "thruDate", "periodDays", "minimumSample", "dueDateBasisEnumId", "changeReason"], why)
-    const fromDate = iso(at)
-    if (before) call("update#" + POLICY, {organizationPartyId, fromDate: iso(ms(before.fromDate)), thruDate: fromDate})
-    call(
-        "create#" + POLICY,
-        Object.assign({}, key, data, {
-            fromDate,
-            thruDate: after ? iso(ms(after.fromDate)) : null,
-            changeReason: why,
-            changedByUserId: ec.user.userId
-        })
-    )
-    return getPolicy({organizationPartyId})
+    const supplierScorecardPolicyId = edit.save({...data, changeReason: why, createdByUserId: ec.user.userId})
+    return {supplierScorecardPolicyId, organizationPartyId, policyFromDate: iso(edit.fromDate)}
 }
 
 // store#ScorecardCriterion: a dated change of one measure's weight, target and floor (a value not given carries over from
@@ -295,13 +277,9 @@ function storeCriterion(p) {
     const metric = metricOf(p.metricEnumId)
     if (!metric) denied("CRITERION_INVALID", "Choose a measure")
     const why = reasonOf(p)
-    lockOrganization(organizationPartyId)
     const key = {organizationPartyId, metricEnumId: metric.metricEnumId}
-    const all = rows(CRITERION, key).sort((a, b) => ms(a.fromDate) - ms(b.fromDate))
-    const inEffectRow = all.filter(row => current(row, now())).at(-1) || null
-    const at = changeStart(p, inEffectRow, all)
-    const before = all.filter(row => ms(row.fromDate) < at && (row.thruDate == null || ms(row.thruDate) > at)).at(-1),
-        after = all.find(row => ms(row.fromDate) > at)
+    const edit = periods.edit(p, CRITERION, "supplierScorecardCriterionId", key, "Scorecard criterion")
+    const before = edit.before
     const pick = (name, fallback) => (Object.keys(p).includes(name) && !blank(p[name]) ? p[name] : (before?.[name] ?? fallback))
     let weight, target, floor
     try {
@@ -317,21 +295,8 @@ function storeCriterion(p) {
             metric.label + (metric.lowerBetter ? ": the target is below the floor" : ": the target is above the floor")
         )
     logReason(["fromDate", "thruDate", "weight", "targetValue", "floorValue", "changeReason"], why)
-    const fromDate = iso(at)
-    if (before) call("update#" + CRITERION, Object.assign({}, key, {fromDate: iso(ms(before.fromDate)), thruDate: fromDate}))
-    call(
-        "create#" + CRITERION,
-        Object.assign({}, key, {
-            fromDate,
-            thruDate: after ? iso(ms(after.fromDate)) : null,
-            weight,
-            targetValue: target,
-            floorValue: floor,
-            changeReason: why,
-            changedByUserId: ec.user.userId
-        })
-    )
-    return getPolicy({organizationPartyId})
+    const supplierScorecardCriterionId = edit.save({weight, targetValue: target, floorValue: floor, changeReason: why, createdByUserId: ec.user.userId})
+    return {supplierScorecardCriterionId, organizationPartyId}
 }
 
 // store#ScorecardAction: a new response rule (a score band, a risk severity or both, and its effect), a change of one (the
@@ -737,6 +702,7 @@ function measure(organizationPartyId, supplierPartyId, from, thru, policy, crite
             weight: criterion.weight,
             targetValue: criterion.target,
             floorValue: criterion.floor,
+            supplierScorecardCriterionId: criterion.row?.supplierScorecardCriterionId || null,
             criterionFromDate: criterion.row ? criterion.row.fromDate : null,
             measureValue: null,
             score: null,
@@ -831,6 +797,7 @@ function evaluateOne(p) {
         supplierPartyId: p.supplierPartyId,
         periodFromDate: new Date(from),
         periodThruDate: new Date(thru),
+        supplierScorecardPolicyId: policyRow?.supplierScorecardPolicyId || null,
         policyFromDate: policyRow ? policyRow.fromDate : null,
         dueDateBasisEnumId: policy.dueDateBasisEnumId,
         minimumSample: policy.minimumSample,

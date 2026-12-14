@@ -4,6 +4,114 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Product and store settings
+
+Rebuild the five settings tables and retain a full key map. Give each row a new
+sequenced ID, including expired, future and withdrawn periods. Preserve each start,
+end, value, change reason and known author. Leave unknown authors empty. Review
+overlaps within a scope before resuming writes.
+
+| Entity | Former key | New key |
+| --- | --- | --- |
+| ProductCatalogSetting | organizationPartyId, fromDate | productCatalogSettingId |
+| ProductVariantSetting | organizationPartyId, fromDate | productVariantSettingId |
+| ProductPricingSetting | organizationPartyId, fromDate | productPricingSettingId |
+| ProductStoreSetting | productStoreId, settingTypeEnumId, fromDate | productStoreSettingId |
+| ProductStoreEmail | productStoreId, emailTypeEnumId, fromDate | productStoreEmailId |
+
+For Java stores, load stores, templates and enumeration values first. Use
+`import-snapshot --set java-store-policies` to convert their settings and mail.
+Compare values and mail configuration across gaps and at each start and end.
+For existing MR data, remap audit keys using the full former key so that store
+history follows each setting through its new ID. Check row counts by organization
+or store and type. In a clone, the destination must have its own period IDs.
+
+Reload open editors. Product settings saves take the active ID, the original
+`lastUpdatedStamp` in milliseconds as `expectedRevision`, and the complete
+`scheduleRevision` read with the settings. Store setting and email corrections
+and withdrawals select the specific row and its timestamp. Every store save
+includes the revision of its tab or grouped policy, even for an empty schedule.
+
+## Process policies and preventive maintenance
+
+Pause process changes, maintenance planning and generation. Save a mapping from each full
+old key to the key below. Retain dates, end points, gaps, audit history and withdrawn rows.
+Resolve overlaps within each scope before resuming writes.
+
+| Table | Old key | New key |
+| --- | --- | --- |
+| WorkEffortProcessPolicy | workEffortId, fromDate | workEffortId |
+| WorkEffortStepPolicy | workEffortId, fromDate | workEffortStepPolicyId |
+| MaintenancePolicy | organizationPartyId, fromDate | maintenancePolicyId |
+| MaintenanceTeamDefaults | teamPartyId, fromDate | maintenanceTeamDefaultsId |
+| MaintenanceScheduleTerm | maintenanceScheduleId, fromDate | maintenanceScheduleTermId |
+
+The process policy is one extension per root. Reconcile any root with multiple source rows
+before rebuilding. Preserve its original dates, operation key and publication evidence. For
+each other table, assign a fresh ID per row. For maintenance policy and team defaults move
+`comments` to `changeReason`. Preserve the last editor in `changedByUserId`. Populate
+`createdByUserId` only where the original creator is known.
+
+Before retiring `MaintenanceOccurrence.termFromDate`, match it together with
+`maintenanceScheduleId` to the exact old term and set `maintenanceScheduleTermId`.
+Retain missing references as unknown. Resolve every nonempty unmatched reference before
+resuming the job. A later schedule change or reopened obligation retains the original term.
+
+Reopen settings forms to load the period ID, its original `expectedRevision` in milliseconds
+and `scheduleRevision`. Plan edits keep the plan revision in `expectedRevision` and carry the
+term stamp in `termRevision`.
+
+## Warehouse and purchasing policies
+
+Pause policy and purchase approval changes while rebuilding these two tables. Map each full
+old key to a distinct sequenced ID. Keep ended and future periods, original timestamps,
+change reasons and audit history. Preserve the last editor in `changedByUserId` where
+recorded. Set `createdByUserId` only for a known original creator.
+
+| Table | Old key | New ID |
+| --- | --- | --- |
+| PurchasePolicy | organizationPartyId, fromDate | purchasePolicyId |
+| WarehousePolicy | organizationPartyId, policyType, facilityId, productId, fromDate | warehousePolicyId |
+
+Resolve overlaps within each scope without filling gaps. Consecutive periods can share
+a boundary. Keep the warehouse `policyType` and the `_NA_` markers for any facility or
+product until the separate K2 scope migration. Match `PurchaseApprovalDecision.policyFromDate`
+and the decision's organization to exactly one old purchase policy and store its
+`purchasePolicyId`. Leave built-in defaults unlinked. Resolve missing or ambiguous
+references before dropping the old date column.
+
+Reload open forms. Replace `expectedFromDate` with the period ID, `expectedRevision`
+(the original `lastUpdatedStamp` in milliseconds) and `scheduleRevision` from the read
+service. Include the schedule even when no period currently applies. Only the first
+create in an empty scope can omit it. Use `correct=true` to amend a selected period
+under its own ID. A scheduled change creates a new ID and ends the previous period
+at the new start when it was in effect then.
+
+## Scorecards and production settings
+
+Rebuild the four tables with one sequenced ID per old key. Keep the organization, start
+and end times, change reasons, audit identities and gaps. For scorecards copy the original
+`changedByUserId` to `createdByUserId` when it identifies the author. Leave unknown authors empty.
+
+| Table | Old key after organizationPartyId | New ID |
+| --- | --- | --- |
+| SupplierScorecardPolicy | fromDate | supplierScorecardPolicyId |
+| SupplierScorecardCriterion | metricEnumId, fromDate | supplierScorecardCriterionId |
+| ProductionPolicy | facilityId, fromDate | productionPolicyId |
+| ProductionReason | reasonCode, fromDate | productionReasonId |
+
+Link each scorecard to the policy at its recorded `policyFromDate` in its own organization
+and each measure to the criterion at its `criterionFromDate` for that organization and metric.
+Keep the dates as snapshots. Built-in defaults have no FK. Resolve missing or ambiguous matches
+before restarting evaluation. Convert the organization-wide production facility marker `_NA_`
+to null, and check effective policies at historical run release times.
+
+Reload open forms. Send the selected ID, `expectedRevision` (the original stamp in milliseconds)
+and `scheduleRevision` from the read service. A new effective period receives its own ID.
+For a correction to a scorecard or production policy period use `correct=true` with that
+period's ID and original stamp. Check adjacent periods separately. Production events retain
+the code and the classification recorded at the event.
+
 ## Segment membership, filters, landing pages and menus
 
 Pause audience edits and publication jobs. Rebuild each table below with a distinct ID for

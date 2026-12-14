@@ -233,8 +233,10 @@ feature(
                 productStoreId: ids.store,
                 partyId: prefix + "_OUTSIDER"
             })
+            const snapshot = run(users.manager, A + "get#Store", {productStoreId: ids.store, include: ["settings", "emails"]})
             const setting = run(users.manager, A + "store#StoreSetting", {
                 productStoreId: ids.store,
+                scheduleRevision: snapshot.store.settingsRevision,
                 settingTypeEnumId: "PsstShipLabelMarkup",
                 settingValue: "12.5"
             })
@@ -250,6 +252,7 @@ feature(
             })
             const email = run(users.manager, A + "store#StoreEmail", {
                 productStoreId: ids.store,
+                scheduleRevision: snapshot.store.emailsRevision,
                 emailTypeEnumId: "PsetOrderPlaced",
                 emailTemplateId: prefix + "_MAIL",
                 detailLinkPath: "/order"
@@ -689,5 +692,46 @@ feature("store staff scope changes at the start and exclusive end without a writ
     then(r) {
         r.member.productStorePartyId != null
         r.scope == ["", "RECORD_UNAVAILABLE", "RECORD_UNAVAILABLE", "", ""]
+    }
+})
+
+feature("store settings and emails require the selected period, update stamp and unchanged schedule", {
+    when() {
+        const productStoreId = ids.second
+        const read = () => run(users.manager, A + "get#Store", {productStoreId, include: ["settings", "emails"]})
+        const save = (snapshot, changes) => run(users.manager, A + "store#StoreSetting", {
+            productStoreId, settingTypeEnumId: "PsstShipLabelName", settingValue: "Before",
+            scheduleRevision: snapshot.store.settingsRevision, ...changes
+        })
+        const start = Date.now() + 86400000
+        const before = read()
+        const first = save(before, {fromDate: start, thruDate: start + 5000})
+        const stale = save(before, {fromDate: start + 1000})
+        const middle = read()
+        const next = save(middle, {fromDate: start + 1000, settingValue: "After"})
+        const binding = run(users.manager, A + "store#StoreEmail", {
+            productStoreId, emailTypeEnumId: "PsetOrderPlaced", fromDate: start,
+            scheduleRevision: before.store.emailsRevision, emailTemplateId: prefix + "_MAIL"
+        })
+        const loaded = read()
+        const selected = loaded.settings.find(row => row.productStoreSettingId === next.productStoreSettingId)
+        const email = loaded.emails.find(row => row.productStoreEmailId === binding.productStoreEmailId)
+        const mismatch = save(loaded, {...selected, settingTypeEnumId: "PsstShipLabelCompany", end: true})
+        const staleStamp = save(loaded, {...selected, expectedRevision: 1, end: true})
+        const ended = run(users.manager, A + "store#StoreEmail", {
+            productStoreId, productStoreEmailId: email.productStoreEmailId, emailTypeEnumId: email.emailTypeEnumId,
+            expectedRevision: email.expectedRevision, scheduleRevision: loaded.store.emailsRevision, end: true
+        })
+        const saved = list(S + "ProductStoreSetting", {productStoreSettingId: next.productStoreSettingId})[0]
+        return {first, next, stale, mismatch, staleStamp, ended, email, saved, start}
+    },
+    then({first, next, stale, mismatch, staleStamp, ended, email, saved, start}) {
+        first.error === "" && next.error === "" && first.productStoreSettingId !== next.productStoreSettingId
+        Number(saved.thruDate) === start + 5000
+        !!saved.createdByUserId
+        code(stale) === "STALE_REVISION"
+        code(staleStamp) === "STALE_REVISION"
+        code(mismatch) === "RECORD_UNAVAILABLE"
+        ended.ended && ended.productStoreEmailId === email.productStoreEmailId
     }
 })

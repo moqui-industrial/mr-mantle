@@ -16,8 +16,9 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
     <entity entity-name="ProductCatalogSetting" package="mantle.product">
         <description>Organization catalog policy effective at a date. Successors close the prior row; key fields retain their audit history.</description>
-        <field name="organizationPartyId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true" enable-audit-log="true"/>
+        <field name="productCatalogSettingId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.ProductCatalogSetting')"/>
+        <field name="organizationPartyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="defaultProductTypeEnumId" type="id" enable-audit-log="true"/>
         <field name="defaultAmountUomId" type="id" enable-audit-log="true"/>
@@ -29,20 +30,29 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="priceListsEnabled" type="text-indicator" enable-audit-log="true"/>
         <field name="idPolicy" type="text-short" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
+        <relationship type="one" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <relationship type="one" related="mantle.party.Party"><key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <index name="PRD_CATALOG_SETTING_DATE"><index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
     </entity>
 
     <entity entity-name="ProductVariantSetting" package="mantle.product">
         <description>Organization variant policy. Changes close the current dated row and create its successor.</description>
-        <field name="organizationPartyId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true" enable-audit-log="true"/>
+        <field name="productVariantSettingId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.ProductVariantSetting')"/>
+        <field name="organizationPartyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="batchLimit" type="number-integer" enable-audit-log="true"/>
         <field name="copyFields" type="text-long" enable-audit-log="true"/>
         <field name="copyCategoryMembers" type="text-indicator" enable-audit-log="true"/>
         <field name="identifierPattern" type="text-medium" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
+        <relationship type="one" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <relationship type="one" related="mantle.party.Party"><key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <index name="PRD_VARIANT_SETTING_DATE"><index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
     </entity>
 
     <entity entity-name="ProductVariantIdentity" package="mantle.product">
@@ -949,8 +959,9 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ProductPricingSetting" package="mantle.product">
-        <field name="organizationPartyId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true" enable-audit-log="true"/>
+        <field name="productPricingSettingId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.ProductPricingSetting')"/>
+        <field name="organizationPartyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="defaultPriceListId" type="id" enable-audit-log="true"/>
         <field name="defaultCurrencyUomId" type="id" enable-audit-log="true"/>
@@ -958,7 +969,11 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="roundingIncrement" type="number-decimal" enable-audit-log="true"/>
         <field name="allowedPurposeIds" type="text-long" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
+        <relationship type="one" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <relationship type="one" title="Organization" related="mantle.party.Party"><key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <index name="PRD_PRICING_SETTING_DATE"><index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
     </entity>
 
   <entity entity-name="ProductReviewImage" package="mantle.product" cache="never">
