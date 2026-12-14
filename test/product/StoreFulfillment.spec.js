@@ -119,7 +119,7 @@ function resetCartCreations() {
     const wasDisabled = ec.artifactExecution.disableAuthz()
     try {
         ec.entity
-            .find("moqui.security.public.AccountAttempt")
+            .find("moqui.server.BucketCounter")
             .condition({bucketId: ec.user.singleUseCodeHash("cart-create:" + requester + ":" + window)})
             .deleteAll()
     } finally {

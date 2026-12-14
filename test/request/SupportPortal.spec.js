@@ -158,7 +158,7 @@ const token = name => (prefix + name + "0".repeat(48)).slice(0, 48)
 const requester = () => ec.resource.script("component://framework/service/org/moqui/public/Account.js").requesterKey()
 function clearBucket(key, windowMillis) {
     const bucketId = ec.user.singleUseCodeHash(key + ":" + Math.floor(Date.now() / windowMillis))
-    find("moqui.security.public.AccountAttempt", {bucketId}).deleteAll()
+    find("moqui.server.BucketCounter", {bucketId}).deleteAll()
 }
 // The specs of one run share the requester's link lookups (100 in ten minutes, ExternalAccess.js tokenCapability): this
 // spec's many go between a clear of this window's bucket before and after them, as ShopOperations does for cart creations;
@@ -347,14 +347,18 @@ feature("a staged file's type is read from its first eight bytes alone (SEC-PSS-
 feature("a site's article ratings are bounded per hour, whoever sends them (SEC-PSS-25)", {
     when() {
         // the site's bucket filled to the limit for this hour (record#Attempt's, the framework's Account.js)
+        const timeMillis = ec.user.timestampMillis(ec.user.nowTimestamp)
         const bucketId = ec.user.singleUseCodeHash(
-            "article-rating-site:" + siteId + ":" + Math.floor(ec.user.timestampMillis(ec.user.nowTimestamp) / 3600000)
+            "article-rating-site:" + siteId + ":" + Math.floor(timeMillis / 3600000)
         )
-        svc("create#moqui.security.public.AccountAttempt", {bucketId, attemptCount: 500, expiresAt: new Date(Date.now() + 7200000)})
+        svc("org.moqui.CounterServices.adjust#BucketCounter", {
+            counterScope: "PublicAccount", counterKey: bucketId,
+            timeMillis, windowMillis: 3600000, delta: 500
+        })
         const rating = {wikiPageId: "SPP_NO_PAGE", token: "n".repeat(32), helpful: "Y"}
         const full = page(null, "mantle.request.KnowledgeServices.rate#Article", rating)
         ec.artifactExecution.disableAuthz()
-        find("moqui.security.public.AccountAttempt", {bucketId}).deleteAll()
+        find("moqui.server.BucketCounter", {bucketId}).deleteAll()
         // with room left the same rating goes on to the article's own check
         const room = page(null, "mantle.request.KnowledgeServices.rate#Article", rating)
         return {full, room}

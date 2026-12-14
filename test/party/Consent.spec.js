@@ -404,11 +404,15 @@ feature("list link lookups count against the requester first: past the limit eve
         const out = anonymously(14, () => {
             // a requester of this feature's own, its bucket filled to the limit for this window (record#Attempt's, Account.js)
             const requester = "spec:list-token-throttle"
+            const timeMillis = ec.user.timestampMillis(ec.user.nowTimestamp)
             const bucketId = ec.user.singleUseCodeHash(
-                "list-token:" + requester + ":" + Math.floor(ec.user.timestampMillis(ec.user.nowTimestamp) / 600000))
+                "list-token:" + requester + ":" + Math.floor(timeMillis / 600000))
             ec.artifactExecution.disableAuthz()
-            ec.service.sync().name("create#moqui.security.public.AccountAttempt").parameters({ bucketId, attemptCount: 100,
-                expiresAt: new Date(Date.now() + 1200000) }).requireNewTransaction(true).call()
+            ec.service.sync().name("org.moqui.CounterServices.adjust#BucketCounter")
+                .parameters({
+                    counterScope: "PublicAccount", counterKey: bucketId,
+                    timeMillis, windowMillis: 600000, delta: 100
+                }).requireNewTransaction(true).call()
             ec.artifactExecution.enableAuthz()
             ec.user.context.passRequester = requester
             try {
@@ -416,7 +420,7 @@ feature("list link lookups count against the requester first: past the limit eve
             } finally {
                 ec.user.context.remove("passRequester")
                 ec.artifactExecution.disableAuthz()
-                ec.entity.find("moqui.security.public.AccountAttempt").condition("bucketId", bucketId).deleteAll()
+                ec.entity.find("moqui.server.BucketCounter").condition("bucketId", bucketId).deleteAll()
                 ec.artifactExecution.enableAuthz()
             }
         })

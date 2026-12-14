@@ -774,13 +774,13 @@ feature("Billing's and the bill upload's posts count against the requester first
         logout()
         // a requester of this feature's own, its posts' bucket filled to the limit for this window (record#Attempt's, Account.js)
         const requester = "spec:billing-post-throttle"
+        const timeMillis = ec.user.timestampMillis(ec.user.nowTimestamp)
         const bucketId = ec.user.singleUseCodeHash(
-            "billing-post:" + requester + ":" + Math.floor(ec.user.timestampMillis(ec.user.nowTimestamp) / 600000)
+            "billing-post:" + requester + ":" + Math.floor(timeMillis / 600000)
         )
-        settlement().call("create#moqui.security.public.AccountAttempt", {
-            bucketId,
-            attemptCount: 60,
-            expiresAt: new Date(Date.now() + 1200000)
+        settlement().call("org.moqui.CounterServices.adjust#BucketCounter", {
+            counterScope: "PublicAccount", counterKey: bucketId,
+            timeMillis, windowMillis: 600000, delta: 60
         })
         const as = (who, name, input) => {
             ec.user.context.passRequester = who
@@ -800,7 +800,7 @@ feature("Billing's and the bill upload's posts count against the requester first
         }
         login("john.doe")
         ec.artifactExecution.disableAuthz()
-        ec.entity.find("moqui.security.public.AccountAttempt").condition("bucketId", bucketId).deleteAll()
+        ec.entity.find("moqui.server.BucketCounter").condition("bucketId", bucketId).deleteAll()
         return result
     },
     then({payment, bill, share, other}) {
@@ -837,7 +837,7 @@ feature("token lookups count before the lookup: past the limit even a good token
     cleanup() {
         const old = ec.artifactExecution.disableAuthz()
         try {
-            ec.entity.find("moqui.security.public.AccountAttempt").condition("attemptCount", "greater", 100).deleteAll()
+            ec.entity.find("moqui.server.BucketCounter").condition("counterScope", "PublicAccount").condition("countValue", "greater", 100).deleteAll()
         } finally {
             if (!old) ec.artifactExecution.enableAuthz()
         }

@@ -192,7 +192,7 @@ feature("the servlet counts wrong client secrets by address: past ten, a secret 
     cleanup() {
         const window = Math.floor(ec.user.timestampMillis(ec.user.nowTimestamp) / 600000)
         const buckets = [window, window - 1].map(at => ec.user.singleUseCodeHash("pass-client-secret:203.0.113.77:" + at))
-        sys(() => ec.entity.find("moqui.security.public.AccountAttempt").condition("bucketId", "in", buckets).deleteAll())
+        sys(() => ec.entity.find("moqui.server.BucketCounter").condition("bucketId", "in", buckets).deleteAll())
     }
 })
 feature("an account action runs the account service, and a registered client's sign-in gets a working delegation", {

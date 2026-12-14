@@ -99,7 +99,7 @@ function resetCartCreations() {
     const wasDisabled = ec.artifactExecution.disableAuthz()
     try {
         ec.entity
-            .find("moqui.security.public.AccountAttempt")
+            .find("moqui.server.BucketCounter")
             .condition({bucketId: ec.user.singleUseCodeHash("cart-create:" + requester + ":" + window)})
             .deleteAll()
     } finally {
@@ -383,14 +383,18 @@ feature("an account's address and card setup posts count against its requester (
     when() {
         // a requester of this feature's own, filled to the limit for this window (record#Attempt's bucket, Account.js)
         const requester = "spec:shop-customer-throttle"
+        const timeMillis = ec.user.timestampMillis(ec.user.nowTimestamp)
         const bucketId = ec.user.singleUseCodeHash(
-            "shop-account:" + requester + ":" + Math.floor(ec.user.timestampMillis(ec.user.nowTimestamp) / 600000)
+            "shop-account:" + requester + ":" + Math.floor(timeMillis / 600000)
         )
         system(() =>
             ec.service
                 .sync()
-                .name("create#moqui.security.public.AccountAttempt")
-                .parameters({bucketId, attemptCount: 30, expiresAt: new Date(Date.now() + 1200000)})
+                .name("org.moqui.CounterServices.adjust#BucketCounter")
+                .parameters({
+                    counterScope: "PublicAccount", counterKey: bucketId,
+                    timeMillis, windowMillis: 600000, delta: 30
+                })
                 .requireNewTransaction(true)
                 .call()
         )
@@ -411,7 +415,7 @@ feature("an account's address and card setup posts count against its requester (
         const address = asRequester("store#Address", {address1: "9 Limit Lane", city: "Springfield", postalCode: "62701"})
         const setup = asRequester("begin#PaymentMethodSetup", {})
         const finish = asRequester("finish#PaymentMethodSetup", {setupReference: "x"})
-        system(() => ec.entity.find("moqui.security.public.AccountAttempt").condition("bucketId", bucketId).deleteAll())
+        system(() => ec.entity.find("moqui.server.BucketCounter").condition("bucketId", bucketId).deleteAll())
         return {address, setup, finish}
     },
     then({address, setup, finish}) {

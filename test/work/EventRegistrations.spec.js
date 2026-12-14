@@ -960,7 +960,7 @@ feature("a cancelled order releases its places; a client's reservations past its
 
 // ===== follow-up 1 (§4 Nov 15, the user's calls) =====
 // the request limits are spent by the features above (the last one on purpose): these start from none
-const freshLimits = () => system(() => ec.entity.find("moqui.security.public.AccountAttempt").deleteAll())
+const freshLimits = () => system(() => ec.entity.find("moqui.server.BucketCounter").condition("counterScope", "PublicAccount").deleteAll())
 const P = "mantle.account.payment.Payment"
 const billedInvoices = orderId => [...new Set(rows("mantle.order.OrderItemBilling", {orderId}).map(billing => billing.invoiceId))]
 const invoiceTotal = invoiceId =>
@@ -1747,10 +1747,17 @@ feature("SEC-PSS-89: the provider's return looks a payment up at once the first 
             call("update#mantle.account.payment.PortalPaymentAttempt", {paymentId, checkCount: 0, lastCheckDate: null})
         })
         const checks = () => Number(row("mantle.account.payment.PortalPaymentAttempt", {paymentId}).checkCount || 0)
-        returned(siteA, reserved.token)
-        const first = checks()
-        returned(siteA, reserved.token)
-        returned(siteA, reserved.token)
+        // All three arrivals are within one provider lookup interval even on a slow worker.
+        let first
+        ec.user.setEffectiveTime(Date.now())
+        try {
+            returned(siteA, reserved.token)
+            first = checks()
+            returned(siteA, reserved.token)
+            returned(siteA, reserved.token)
+        } finally {
+            ec.user.setEffectiveTime(null)
+        }
         // the signed-in buyer reaching its own reservation by its id: each call counts against the requester as a capability's
         const buyer = accountWith(prefix + "_PACED_BUYER", "paced.buyer@mkrg.example.test", true)
         const mine = asAccount(buyer, "reserve#Registration", {
@@ -1764,7 +1771,7 @@ feature("SEC-PSS-89: the provider's return looks a payment up at once the first 
         const lookups = () => {
             const requesterKey = ec.resource.script("component://framework/service/org/moqui/public/Account.js").requesterKey()
             const bucketId = ec.user.singleUseCodeHash("mkt-token:" + requesterKey + ":" + Math.floor(Date.now() / 600000))
-            return Number(row("moqui.security.public.AccountAttempt", {bucketId})?.attemptCount || 0)
+            return Number(row("moqui.server.BucketCounter", {bucketId})?.countValue || 0)
         }
         const before = lookups()
         const read = asAccount(buyer, "get#Registration", {siteId: siteA, reservationId: mine.registration.reference})
