@@ -257,3 +257,15 @@ feature("the policy row in effect: started and not ended, the most specific firs
         order == "ended,wide,wideLater,narrow,narrowNext"
     }
 })
+
+feature("a save keeps what it is not given, an undefined value too, and clears what is given empty", {
+    when() {
+        const row = {a: "A", b: "B", c: "C", d: "D"}
+        const given = {a: "new", b: "", c: null, d: undefined}
+        return {kept: lib.keepUnsent(given, row, ["a", "b", "c", "d"]), none: lib.keepUnsent({}, row, ["a"]), made: lib.keepUnsent(given, null, ["a"]), given}
+    },
+    then({kept, none, made, given}) {
+        kept.a == "new" && kept.b == "" && kept.c == null && kept.d == "D"
+        none.a == "A" && made.a == "new" && given.d === undefined
+    }
+})

@@ -38,7 +38,7 @@ const rowInEffect = (candidates, date = ec.user.nowTimestamp, rank = () => 0) =>
 // does not show stays as it is, and only one sent empty is cleared. A create (no row) takes them as they are.
 function keepUnsent(p, row, fields) {
     const values = Object.assign({}, p)
-    if (row) for (const field of fields) if (!Object.hasOwn(values, field)) values[field] = row[field]
+    if (row) for (const field of fields) if (values[field] === undefined) values[field] = row[field]
     return values
 }
 const pick = (row, fields) => Object.fromEntries(fields.filter(key => row[key] !== undefined).map(key => [key, row[key]]))
