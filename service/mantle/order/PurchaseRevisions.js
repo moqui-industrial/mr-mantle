@@ -657,12 +657,9 @@ function apply(p) {
                 call("update#" + ITEM, changes)
             }
         })
-        call("create#mantle.order.OrderNote", {
-            orderId: po.orderId,
-            noteDate: ec.user.nowTimestamp,
-            noteText: "Revision " + (fromRevision + 1) + ": " + reason,
-            internalNote: "Y",
-            userId: ec.user.userId
+        ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create("mantle.order.OrderHeader", po.orderId, {
+            audienceEnumId: "RecInternal",
+            body: "Revision " + (fromRevision + 1) + ": " + reason
         })
     })
     call("mantle.order.OrderServices.increment#OrderRevision", {orderId: po.orderId, revisionKind: "commercial"})

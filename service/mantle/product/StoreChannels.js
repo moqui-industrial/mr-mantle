@@ -1195,7 +1195,8 @@ function consumeChannelOrder(p) {
                 unitAmount: order[field],
                 itemDescription: description
             })
-    if (order.note) call("create#mantle.order.OrderNote", {orderId, noteDate: ec.user.nowTimestamp, noteText: order.note})
+    if (order.note) ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create(
+        "mantle.order.OrderHeader", orderId, {body: order.note, audienceEnumId: "RecExternal"})
     call("mantle.order.OrderServices.place#Order", {orderId, requireInventory: false})
     call("update#" + MESSAGE, {systemMessageId: m.systemMessageId, orderId, orderPartSeqId})
     call("create#mantle.order.OrderSystemMessage", {orderId, systemMessageId: m.systemMessageId, externalId: order.externalId})

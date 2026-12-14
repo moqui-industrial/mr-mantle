@@ -51,7 +51,7 @@ const PURPOSE = "DbfpCaseFeedback",
     SCOPE = "CaseFeedback",
     TOPIC = "CaseFeedbackFollowUp",
     TEMPLATE = "MANTLE_CASE_FEEDBACK_EMAIL"
-const CUSTOMER = "CfaCustomer"
+const CUSTOMER = "RecExternal"
 const dayMs = 86400000
 // the posts one requester may make in ten minutes (PASS's throttling of the Feedback page)
 const POST_LIMIT = 30

@@ -23,6 +23,15 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="contactMechTypeEnumId" type="id"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
 
+        <field name="audienceEnumId" type="id" default="'RecInternal'" enable-audit-log="update">
+            <description>How far the record's own access rules can share the event. Missing means internal.</description></field>
+        <field name="audienceReviewCode" type="text-short"/>
+        <field name="isRecordNote" type="text-indicator" create-only="true"/>
+        <field name="noteUserId" type="id" create-only="true"><description>The note's exact author when known. A legacy
+            account may no longer exist. fromPartyId remains the event's sender.</description></field>
+        <field name="noteOrderId" type="id"/>
+        <field name="noteOrganizationPartyId" type="id"/>
+        <field name="noteBuyerOrganizationPartyId" type="id"/>
         <field name="parentCommEventId" type="id"/>
         <field name="rootCommEventId" type="id"/>
 
@@ -50,6 +59,16 @@ along with this software (see the LICENSE.md file). If not, see
             mantle.request.RequestServices.update#RequestComment); empty for one never changed. A timeline shows it as
             edited.</description></field>
 
+        <relationship type="one" title="RecordAudience" related="moqui.basic.Enumeration" short-alias="audience">
+            <key-map field-name="audienceEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="NoteAuthor" related="moqui.security.UserAccount">
+            <key-map field-name="noteUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="Note" related="mantle.order.OrderHeader">
+            <key-map field-name="noteOrderId" related="orderId"/></relationship>
+        <relationship type="one-nofk" title="NoteOrganization" related="mantle.party.Party">
+            <key-map field-name="noteOrganizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="NoteBuyerOrganization" related="mantle.party.Party">
+            <key-map field-name="noteBuyerOrganizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.party.communication.CommunicationEventType" short-alias="type"/>
         <relationship type="one" title="ContactMechType" related="moqui.basic.Enumeration" short-alias="contactMechType">
             <key-map field-name="contactMechTypeEnumId"/></relationship>

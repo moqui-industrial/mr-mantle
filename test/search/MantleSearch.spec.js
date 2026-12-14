@@ -92,6 +92,18 @@ function fixture() {
         <mantle.party.Person firstName="Shared" lastName="Sfscope"/></mantle.party.Party>
     <mantle.party.Party partyId="SF_SCOPE_OTHER" partyTypeEnumId="PtyPerson" ownerPartyId="SF_OTHER_ORG">
         <mantle.party.Person firstName="Other" lastName="Sfscope"/></mantle.party.Party>
+    <mantle.party.communication.CommunicationEvent communicationEventId="SF_PUBLIC_NOTE" isRecordNote="Y" audienceEnumId="RecPublic"
+            communicationEventTypeId="Comment" statusId="CeSent" body="Sfnoteopen"/>
+    <mantle.party.communication.CommunicationEvent communicationEventId="SF_STAFF_NOTE" isRecordNote="Y" audienceEnumId="RecInternal"
+            communicationEventTypeId="Comment" statusId="CeSent" body="Sfnotestaff"/>
+    <mantle.party.communication.CommunicationEvent communicationEventId="SF_OTHER_NOTE" isRecordNote="Y" audienceEnumId="RecInternal"
+            communicationEventTypeId="Comment" statusId="CeSent" body="Sfnotestaff"/>
+    <mantle.party.communication.CommunicationEvent communicationEventId="SF_NOT_NOTE" audienceEnumId="RecPublic"
+            communicationEventTypeId="Email" statusId="CeSent" body="Sfnoteunrelated"/>
+    <mantle.party.communication.CommunicationEventParty communicationEventId="SF_PUBLIC_NOTE" partyId="SF_SCOPE_OWN" roleTypeId="_NA_"/>
+    <mantle.party.communication.CommunicationEventParty communicationEventId="SF_STAFF_NOTE" partyId="SF_SCOPE_OWN" roleTypeId="_NA_"/>
+    <mantle.party.communication.CommunicationEventParty communicationEventId="SF_OTHER_NOTE" partyId="SF_SCOPE_OTHER" roleTypeId="_NA_"/>
+    <mantle.party.communication.CommunicationEventParty communicationEventId="SF_NOT_NOTE" partyId="SF_SCOPE_OWN" roleTypeId="_NA_"/>
     <moqui.security.EntityFilterSet entityFilterSetId="SF_APP_ORG" description="An app's own organization filter set" allowMissingAlias="Y">
         <filters entityFilterId="SF_APP_ORG_PTY" entityName="mantle.party.Party" filterMap="({ownerPartyId: ['_NA_'].concat(filterOrgIds || [])})"/>
     </moqui.security.EntityFilterSet>
@@ -228,6 +240,38 @@ feature("party search by any field finds both fixture customers", {
         ids.includes("SF_CUST_A")
         ids.includes("SF_CUST_B")
     },
+})
+
+feature("only linked public notes reach a party document, while staff search finds notes under the party's scope", {
+    when() {
+        const open = documentCount("mantle", "MantleParty", "Sfnoteopen")
+        const staff = documentCount("mantle", "MantleParty", "Sfnotestaff")
+        const messages = documentCount("mantle", "MantleCommunicationEvent", "Sfnotestaff")
+        const unrelated = documentCount("mantle", "MantleParty", "Sfnoteunrelated")
+        ec.user.internalLoginUser("sf.org.user")
+        ec.artifactExecution.enableAuthz()
+        try {
+            call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
+            const found = call("mantle.party.PartyServices.search#Party", {anyField: "Sfnotestaff"})
+            const universal = call("mantle.search.UniversalSearchServices.search#Universal", {q: "Sfnotestaff", entityType: "MantleParty"})
+            return {
+                open, staff, messages, unrelated,
+                parties: Array.from(found.documentList || [], row => row.partyId),
+                universal: Array.from(universal.results || [], row => row.id),
+                text: JSON.stringify([found.documentList, universal.results])
+            }
+        } finally {
+            ec.artifactExecution.disableAuthz()
+            ec.user.internalLoginUser("john.doe")
+        }
+    },
+    then(r) {
+        r.open == 1
+        r.staff == 0 && r.messages == 0 && r.unrelated == 0
+        r.parties == ["SF_SCOPE_OWN"]
+        r.universal == ["SF_SCOPE_OWN"]
+        !r.text.includes("Sfnotestaff")
+    }
 })
 
 // the party search's trusted organization filter is what the user's organization filters read, whatever their set is named

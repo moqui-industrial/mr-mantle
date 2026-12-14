@@ -1234,11 +1234,21 @@ function commit(p) {
     lib.complete(operation, REQUEST, rfq.requestId, result)
     return Object.assign(result, {alreadyApplied: false})
 }
-// Whether this award placed a quote already: its note names the operation (an award has no record of its own).
-const awardedBy = (orderId, operationKey) =>
-    rows("mantle.order.OrderNote", {orderId}).some(note => String(note.noteText || "").includes("(award " + operationKey + ")"))
-// The approver's placing of an approved award: the user decides purchase approvals, and the award's operation is approved
-// (every step done) and names the quote.
+// Each successful quote commits separately, before the overall award can publish its result.
+// Bind a retry to that transaction's receipt, even when someone edits or removes the reason.
+const awardReceipts = ec.resource.script("component://framework/service/org/moqui/OperationReceipt.js")
+function groupReceipt(p, orderId, operationKey) {
+    const lines = Array.from(p.lines || [], row => [row.orderItemSeqId, row.requestItemSeqId || null, String(row.quantity),
+        truthy(row.substituteApproved)])
+    return {
+        receiptKind: "award",
+        operationType: "QuoteAwardGroup",
+        scopeKey: orderId,
+        callerKey: operationKey,
+        requestHash: lib.hash([p.requestId, p.awardKey || null, lines])
+    }
+}
+
 function requireAwardApproved(requestId, awardKey, orderId) {
     requirePermission("PURCHASE_APPROVE")
     const op = one(OPERATION, {operationKey: awardKey})
@@ -1271,8 +1281,10 @@ function commitGroup(p) {
     const supplierName = partyName(po.supplierPartyId)
     const links = rows(ITEM_ORDER, {orderId: po.orderId}).filter(link => link.requestId === requestId)
     if (!links.length) denied("INVITATION_UNAVAILABLE", "Order " + po.orderId + " is not a quote of RFQ " + requestId)
+    const receipt = groupReceipt(p, po.orderId, operationKey)
     if (po.order.statusId !== "OrderProposed") {
-        if (awardedStatus(po.order.statusId) && awardedBy(po.orderId, operationKey))
+        const old = awardReceipts.previous(receipt)
+        if (awardedStatus(po.order.statusId) && old?.completedDate && old.resultRecordEntityName === ORDER && old.resultRecordId === po.orderId)
             return {orderId: po.orderId, statusId: po.order.statusId, existing: true, allocatedQuantity: ""}
         denied("QUOTE_CLOSED", supplierName + "'s quote " + po.orderId + " is " + statusText(po.order.statusId).toLowerCase())
     }
@@ -1281,6 +1293,8 @@ function commitGroup(p) {
         (!blank(p.quoteStamp) && quoteStamp(po.orderId) !== String(p.quoteStamp))
     )
         denied("SOURCE_CHANGED", supplierName + "'s quote " + po.orderId + " changed since it was compared")
+    const claim = awardReceipts.claim(receipt)
+    if (claim.duplicate) denied("OPERATION_KEY_CONFLICT", "This quote was already awarded under the supplied operation key")
     if (sourcingScript().expired(po.part))
         denied("QUOTE_EXPIRED", supplierName + "'s quote " + po.orderId + " expired " + dateText(po.part.validThruDate))
     const checked = policyModule.supplierUsable(po.organizationPartyId, po.supplierPartyId)
@@ -1440,18 +1454,14 @@ function commitGroup(p) {
         }
         allocated = allocated.add(demandQuantity)
     }
-    call("create#mantle.order.OrderNote", {
-        orderId: po.orderId,
-        noteDate: ec.user.nowTimestamp,
-        noteText:
-            reason +
+    ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create("mantle.order.OrderHeader", po.orderId, {
+        audienceEnumId: "RecInternal",
+        body: reason +
             " (award " +
             operationKey +
             "): lines " +
             chosenSeqIds.join(", ") +
-            (removed.length ? "; not awarded and taken off: " + removed.join("; ") : ""),
-        internalNote: "Y",
-        userId: ec.user.userId
+            (removed.length ? "; not awarded and taken off: " + removed.join("; ") : "")
     })
     // the awarded prices kept: a line repriced (update#OrderItem without a price) or a zero total would let Mantle's
     // autoApprove#Order approve the placed order with the gate off, so the group is refused by name instead (F-P12-4)
@@ -1470,7 +1480,9 @@ function commitGroup(p) {
     const statusId = one(ORDER, {orderId: po.orderId}).statusId
     if (statusId === "OrderPlaced")
         approvalsScript().notify(approvalsScript().orderSource(ordersScript().purchaseOrder(po.orderId)))
-    return {orderId: po.orderId, orderPartSeqId: po.orderPartSeqId, statusId, existing: false, allocatedQuantity: qty(allocated)}
+    const result = {orderId: po.orderId, orderPartSeqId: po.orderPartSeqId, statusId, existing: false, allocatedQuantity: qty(allocated)}
+    awardReceipts.complete(claim.row, JSON.stringify(result), ORDER, po.orderId)
+    return result
 }
 // record#AwardDecision: one approver's decision on an award waiting, in its own transaction (so the placing that follows
 // sees it): the step's checks (Purchasing's policy steps for PasAward), the decision kept at the award's revision; a refusal
@@ -1742,12 +1754,9 @@ function close(p) {
     for (const quote of closing) {
         // Cancel Quote (OrderProposed) or Cancel Quote Request (OrderRequested, never answered): Not awarded
         call("mantle.order.OrderServices.update#OrderStatus", {orderId: quote.orderId, statusId: "OrderCancelled"})
-        call("create#mantle.order.OrderNote", {
-            orderId: quote.orderId,
-            noteDate: ec.user.nowTimestamp,
-            noteText: "Not awarded: " + reason,
-            internalNote: "Y",
-            userId: ec.user.userId
+        ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create("mantle.order.OrderHeader", quote.orderId, {
+            audienceEnumId: "RecInternal",
+            body: "Not awarded: " + reason
         })
         // its supplier links end by P16's SupplierPortalRevoke EECA on the quote's leaving OrderRequested/OrderProposed
     }

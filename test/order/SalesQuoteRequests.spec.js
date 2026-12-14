@@ -9,6 +9,8 @@
 // claim is no source. Standalone: spec-local organizations, teams, users, accounts, products, mail and a claim; the users' services
 // run with artifact authorization on under a spec grant of the services, as an app root's grant gives them.
 // Run: ./moq test mr-mantle --spec SalesQuoteRequests
+const requestNotes = requestId =>
+    ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").list("mantle.request.Request", requestId)
 const prefix = "SQR"
 const orgA = prefix + "_ORG_A",
     orgB = prefix + "_ORG_B"
@@ -526,7 +528,7 @@ feature("a declined request tells its requester only at the address the preview 
             declined,
             sent,
             request: one(REQUEST, {requestId}),
-            notes: rowsOf("mantle.request.RequestNote", {requestId}).map(row => row.noteText),
+            notes: requestNotes(requestId).map(row => row.body),
             filed: rowsOf("mantle.request.RequestEmailMessage", {requestId}).map(row => row.emailMessageId),
             again: as(users.rep, "decline#QuoteRequest", {requestId, requestRevision: revision(), reason: "Again"})
         }

@@ -108,7 +108,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="title"/>
             <parameter name="tooltip"/>
             <parameter name="fieldTypeEnumId"/>
-            <parameter name="audienceEnumId"><description>CfaCustomer or CfaInternal (the default)</description></parameter>
+            <parameter name="audienceEnumId"><description>RecExternal or RecInternal (the default)</description></parameter>
             <parameter name="isRequired"/>
             <parameter name="layoutSequenceNum"/>
             <parameter name="optionText"/>

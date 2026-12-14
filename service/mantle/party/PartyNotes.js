@@ -17,7 +17,8 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {one, rows, call, denied, ms, access} = lib
 
-const NOTE = "mantle.party.PartyNote"
+const PARTY = "mantle.party.Party"
+const notes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
 const blank = value => value == null || String(value).trim() === ""
 const text = value => (blank(value) ? null : String(value).trim())
 
@@ -94,39 +95,30 @@ function readable(partyId) {
     }
     return party
 }
-// A note of the party, by its author or a holder of RECORD_NOTE_ADMIN; the same answer for a missing note and another's.
-function ownNote(p) {
-    const noteDate = ms(p.noteDate)
-    const note = noteDate == null ? null : rows(NOTE, {partyId: p.partyId}).find(row => ms(row.noteDate) === noteDate)
-    if (!note) denied("NOTE_UNAVAILABLE", "The note is not available")
-    if (note.userId !== ec.user.userId && !ec.user.hasPermission("RECORD_NOTE_ADMIN"))
-        denied("NOTE_UNAVAILABLE", "Only its author changes a note")
-    return note
+// The customer panel of an order or shipment can be open without a right to the party itself.
+function visibleNotes(partyId) {
+    if (!partyId || !ec.entity.find(PARTY).condition("partyId", partyId).one()) return []
+    try {
+        readable(partyId)
+    } catch (error) {
+        if (lib.reasonCode(error) === "PARTY_UNAVAILABLE") return []
+        throw error
+    }
+    return notes.visibleList(PARTY, partyId, {external: ec.user.hasPermission("PROJECT_CLIENT") || ec.user.hasPermission("EXTERNAL_USER")})
+        .map(event => ({...notes.legacy(event), partyId, canEdit: notes.author(event) || access.has("RECORD_NOTE_ADMIN")}))
 }
-
 function createNote(p) {
     readable(p.partyId)
-    const noteText = text(p.noteText)
-    if (!noteText) denied("NOTE_REQUIRED", "Write the note")
-    // the note's key is the party and the time: a second note in the same millisecond takes the next one
-    const taken = new Set(rows(NOTE, {partyId: p.partyId}).map(row => ms(row.noteDate)))
-    let time = ms(ec.user.nowTimestamp)
-    while (taken.has(time)) time++
-    call("create#" + NOTE, {partyId: p.partyId, noteDate: time, noteText, userId: ec.user.userId})
-    return {noteDate: time}
+    return {communicationEventId: notes.create(PARTY, p.partyId, {body: p.noteText})}
 }
 function updateNote(p) {
     readable(p.partyId)
-    const note = ownNote(p)
-    const noteText = text(p.noteText)
-    if (!noteText) denied("NOTE_REQUIRED", "Write the note")
-    call("update#" + NOTE, {partyId: note.partyId, noteDate: note.noteDate, noteText})
-    return {noteDate: note.noteDate}
+    notes.update(PARTY, p.partyId, p.communicationEventId, {body: p.noteText})
+    return {}
 }
 function deleteNote(p) {
     readable(p.partyId)
-    const note = ownNote(p)
-    call("delete#" + NOTE, {partyId: note.partyId, noteDate: note.noteDate})
+    notes.remove(PARTY, p.partyId, p.communicationEventId)
     return {}
 }
 
@@ -199,6 +191,7 @@ function setRepresentative(p) {
 const entry = {createNote, updateNote, deleteNote, removeRole, requireAddRole, removeSetting, setRepresentative}
 ;({
     readable,
+    visibleNotes,
     execute: (op, parameters) => {
         if (!entry[op]) throw new Error("Unknown party note operation " + op)
         return entry[op](parameters)

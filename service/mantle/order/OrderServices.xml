@@ -1694,12 +1694,13 @@ General Order Placement and eCommerce Usage
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="noteText"/>
-            <parameter name="internalNote"><description>Y for a note the customer never sees; N when not given</description></parameter>
+            <parameter name="internalNote"><description>Internal unless N explicitly shares it with outside parties</description></parameter>
         </in-parameters>
-        <out-parameters><parameter name="noteDate" type="Timestamp"/></out-parameters>
+        <out-parameters><parameter name="noteDate" type="Timestamp"/><parameter name="communicationEventId"/></out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').execute('createNote', context)"/>
             <set field="noteDate" from="out.noteDate"/>
+            <set field="communicationEventId" from="out.communicationEventId"/>
         </actions>
     </service>
     <service verb="update" noun="OrderNote" allow-remote="false">
@@ -1707,7 +1708,7 @@ General Order Placement and eCommerce Usage
             (NOTE_UNAVAILABLE otherwise, as for a missing note), with the order's checks of create#OrderNote.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
-            <parameter name="noteDate" type="Timestamp" required="true"/>
+            <parameter name="communicationEventId" required="true"/>
             <parameter name="noteText"/>
             <parameter name="internalNote"/>
         </in-parameters>
@@ -1720,7 +1721,7 @@ General Order Placement and eCommerce Usage
             create#OrderNote.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
-            <parameter name="noteDate" type="Timestamp" required="true"/>
+            <parameter name="communicationEventId" required="true"/>
         </in-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').execute('deleteNote', context)</script>
@@ -2853,9 +2854,7 @@ General Order Placement and eCommerce Usage
                 </iterate>
             </if>
             <if condition="copyNote">
-                <entity-find entity-name="mantle.order.OrderNote" list="valueList">
-                    <econdition field-name="orderId" from="baseOrderId"/></entity-find>
-                <iterate list="valueList" entry="value"><set field="value.orderId" from="orderId"/><entity-create value-field="value"/></iterate>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').copy(baseOrderId, orderId)</script>
             </if>
             <if condition="copyPartParty">
                 <entity-find entity-name="mantle.order.OrderPartParty" list="valueList">
@@ -3634,7 +3633,7 @@ General Order Placement and eCommerce Usage
             ordered quantity less what was received, accepted and rejected (OrderItem.quantity is already net of what was
             cancelled), recorded through cancel#OrderItem with that explicit cancelQuantity (never its default, which
             measures issuances and would cancel a received purchase line in full), lowering the line's Requirement
-            allocation (RequirementOrderItem) by it, and keeping the reason as an internal OrderNote. A part with nothing
+            allocation (RequirementOrderItem) by it, and keeping the reason as an internal comment on the order. A part with nothing
             open is completed, and a completed or cancelled order releases what is left of its budget commitments
             (mantle.other.BudgetServices.release#ClosedSourceCommitments). A line in another unit than its product's stock
             unit compares the received stock quantity in the line's unit. Requires PURCHASE_ORDER_EDIT (PERMISSION_DENIED)

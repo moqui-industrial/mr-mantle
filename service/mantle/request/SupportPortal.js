@@ -13,6 +13,7 @@
 // mount's offers, the priority, assignee and SLA are the queue's, and the template values are checked for the customer
 // audience. Refusals are PASS error kinds (NotFound, AuthenticationRequired, Unprocessable, Conflict, Tarpit), saying nothing
 // of a record the asker may not reach. CC0 1.0 Universal plus Grant of Patent License.
+const caseAudience = ec.resource.script("component://mr-mantle/service/mantle/request/CaseAudience.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const cases = ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")
 const templates = () => ec.resource.script("component://mr-mantle/service/mantle/request/CaseTemplates.js")
@@ -44,7 +45,6 @@ const customerTexts = {
     ReqCancelled: "Cancelled"
 }
 // message kinds that are never the customer's: a note, an internal message, a status update
-const internalTypes = ["Comment", "Message", "StatusUpdate"]
 // RATE_SITE_LIMIT: a site's article ratings an hour, whoever sends them (SEC-PSS-25), as Marketing's anonymous writes are
 // CODE_LIMIT, CODE_ORDER_LIMIT: an order link's emailed codes (SEC-PSS-23), a requester's in ten minutes and an order's an hour
 const POST_LIMIT = 30,
@@ -307,24 +307,18 @@ function customerSide(requestId, customerPartyId) {
 // counts once it is sent. A staff sender shows as the organization.
 function outwardMessages(theCase) {
     const side = customerSide(theCase.requestId, theCase.customerPartyId)
+    const viewer = theCase.checked && theCase.checked.via !== "token" ? ec.user.userAccount?.partyId : theCase.customerPartyId
     const orgName = cases.partyName(theCase.organizationPartyId)
     const out = []
     for (const link of rows("mantle.request.RequestCommEvent", {requestId: theCase.requestId})) {
         const event = one(COMM, {communicationEventId: link.communicationEventId})
-        if (!event || internalTypes.includes(event.communicationEventTypeId)) continue
+        if (!caseAudience.allows(event, viewer, theCase.requestId)) continue
         if (["CeCancelled", "CeBounced", "CeInProgress", "CeReady"].includes(event.statusId)) continue
-        if (
-            one("mantle.party.communication.CommunicationEventPurpose", {
-                communicationEventId: event.communicationEventId,
-                purposeEnumId: "CpServiceInternal"
-            })
-        )
-            continue
         const fromCustomer = side.has(event.fromPartyId)
         if (!fromCustomer && !side.has(event.toPartyId)) continue
         if (!fromCustomer && event.emailMessageId) {
             const mail = one("moqui.basic.email.EmailMessage", {emailMessageId: event.emailMessageId})
-            if (mail && mail.statusId !== "ES_SENT") continue
+            if (mail?.statusId !== "ES_SENT") continue
         }
         const html = String(event.contentType || "").includes("html")
         out.push({
@@ -430,7 +424,7 @@ function caseView(theCase) {
 // acting for no customer) only the public ones.
 function helpSources(organizationPartyId, customer) {
     const spaces = cases.listOf(settingOf(organizationPartyId)?.wikiSpaceIds)
-    const audiences = customer ? knowledge().customerAudiences : ["SkaPublic"]
+    const audiences = customer ? knowledge().customerAudiences : ["RecPublic"]
     return knowledge()
         .currentSources([organizationPartyId])
         .filter(source => audiences.includes(source.audienceEnumId) && (!spaces.length || spaces.includes(source.wikiSpaceId)))
@@ -1037,6 +1031,7 @@ function postMessage(theCase, body, subject) {
         theCase.checked.via === "token" ? theCase.customerPartyId : ec.user.userAccount?.partyId || theCase.customerPartyId
     const communicationEventId = call("create#" + COMM, {
         communicationEventTypeId: "WebSite",
+        audienceEnumId: "RecExternal",
         statusId: "CeReceived",
         fromPartyId,
         toPartyId: theCase.organizationPartyId,

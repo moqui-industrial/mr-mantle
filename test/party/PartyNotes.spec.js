@@ -6,6 +6,7 @@
 // Run: ./moq test mr-mantle --spec PartyNotes
 const settle = () => ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
 const P = "mantle.party.PartyServices."
+const notes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
 let f, other, clerk, colleague, noteAdmin, sales, otherSales, directory
 const PARTY = "SPEC_PNT_PARTY"
 const rows = (entity, conditions) => settle().lib.rows(entity, conditions)
@@ -38,27 +39,64 @@ feature("a note is written by one who reads the party and changed or removed by 
     when() {
         const out = {}
         login(clerk)
-        const {noteDate} = settle().call(P + "create#PartyNote", {partyId: PARTY, noteText: " Called them "})
+        const {communicationEventId} = settle().call(P + "create#PartyNote", {partyId: PARTY, noteText: " Called them "})
         out.empty = settle().rejected(P + "create#PartyNote", {partyId: PARTY, noteText: " "})
         login(otherSales)
         out.otherOrg = settle().rejected(P + "create#PartyNote", {partyId: PARTY, noteText: "Not ours"})
         login(colleague)
-        out.colleague = settle().rejected(P + "update#PartyNote", {partyId: PARTY, noteDate, noteText: "Changed"})
-        out.colleagueDelete = settle().rejected(P + "delete#PartyNote", {partyId: PARTY, noteDate})
+        out.colleague = settle().rejected(P + "update#PartyNote", {partyId: PARTY, communicationEventId, noteText: "Changed"})
+        out.colleagueDelete = settle().rejected(P + "delete#PartyNote", {partyId: PARTY, communicationEventId})
         login(noteAdmin)
-        settle().call(P + "update#PartyNote", {partyId: PARTY, noteDate, noteText: "Corrected"})
-        out.changed = rows("mantle.party.PartyNote", {partyId: PARTY})
+        settle().call(P + "update#PartyNote", {partyId: PARTY, communicationEventId, noteText: "Corrected"})
+        out.changed = notes.list("mantle.party.Party", PARTY)
         login(clerk)
-        settle().call(P + "delete#PartyNote", {partyId: PARTY, noteDate})
-        out.after = rows("mantle.party.PartyNote", {partyId: PARTY})
+        settle().call(P + "delete#PartyNote", {partyId: PARTY, communicationEventId})
+        out.after = notes.list("mantle.party.Party", PARTY)
         return out
     },
     then({empty, otherOrg, colleague, colleagueDelete, changed, after}) {
         empty.includes("NOTE_REQUIRED")
         otherOrg.includes("PARTY_UNAVAILABLE")
         colleague.includes("NOTE_UNAVAILABLE") && colleagueDelete.includes("NOTE_UNAVAILABLE")
-        changed.length == 1 && changed[0].noteText == "Corrected" && changed[0].userId == clerk
+        changed.length == 1 && changed[0].body == "Corrected" && changed[0].noteUserId == clerk
         after.length == 0
+    }
+})
+
+feature("same-time notes have distinct IDs and exact links, and the audience must be explicit to share them", {
+    when() {
+        login(clerk)
+        const type = "mantle.party.Party"
+        const entryDate = ec.user.nowTimestamp
+        const first = notes.create(type, PARTY, {entryDate, body: "Internal"})
+        const second = notes.create(type, PARTY, {entryDate, body: "External", audienceEnumId: "RecExternal"})
+        const changed = settle().rejected(P + "update#PartyNote", {
+            partyId: f.org,
+            communicationEventId: first,
+            noteText: "Wrong owner"
+        })
+        const shared = notes.create(type, PARTY, {entryDate, body: "Also linked elsewhere", audienceEnumId: "RecPublic"})
+        settle().call("create#mantle.party.communication.CommunicationEventParty", {
+            communicationEventId: shared, partyId: f.org, roleTypeId: "_NA_"
+        })
+        const sharedRemoval = settle().rejected(P + "delete#PartyNote", {partyId: PARTY, communicationEventId: shared})
+        return {
+            first, second, changed, sharedRemoval, all: notes.list(type, PARTY),
+            outside: notes.list(type, PARTY, {external: true}),
+            link: rows("mantle.party.communication.CommunicationEventParty", {communicationEventId: first})[0],
+            missing: notes.external({})
+        }
+    },
+    then(r) {
+        r.first != r.second
+        r.sharedRemoval.includes("NOTE_UNAVAILABLE")
+        r.all.length == 2
+        r.all.every(row => row.isRecordNote == "Y" && row.communicationEventTypeId == "Comment" && row.statusId == "CeSent")
+        r.all.find(row => row.communicationEventId == r.first).body == "Internal"
+        r.changed.includes("NOTE_UNAVAILABLE")
+        r.outside.map(row => row.communicationEventId) == [r.second]
+        r.link.partyId == PARTY && r.link.roleTypeId == "_NA_"
+        !r.missing
     }
 })
 

@@ -1497,6 +1497,7 @@ methods.publishPost = (p) => {
         create(E + 'CommunicationEvent', {
             communicationEventId: postId,
             communicationEventTypeId: 'Message',
+            audienceEnumId: 'RecInternal',
             // A record's post has no category of its own: its topic names the scope.
             contactListId: isRecord ? null : a.category.contactListId,
             fromPartyId: me(),

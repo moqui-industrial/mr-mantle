@@ -58,15 +58,15 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="ORD_CONTENT_ORG"><index-field name="organizationPartyId"/><index-field name="orderId"/></index>
         <index name="ORD_CONTENT_BUYER"><index-field name="buyerOrganizationPartyId"/><index-field name="orderId"/></index>
     </extend-entity>
-    <extend-entity entity-name="OrderNote" package="mantle.order">
+    <extend-entity entity-name="OrderCommunicationEvent" package="mantle.order">
         <field name="organizationPartyId" type="id" enable-audit-log="update"/>
         <field name="buyerOrganizationPartyId" type="id" enable-audit-log="update"/>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="BuyerOrganization" related="mantle.party.Party" short-alias="buyerOrganization">
             <key-map field-name="buyerOrganizationPartyId" related="partyId"/></relationship>
-        <index name="ORD_NOTE_ORG"><index-field name="organizationPartyId"/><index-field name="orderId"/></index>
-        <index name="ORD_NOTE_BUYER"><index-field name="buyerOrganizationPartyId"/><index-field name="orderId"/></index>
+        <index name="ORD_COMM_ORG"><index-field name="organizationPartyId"/><index-field name="orderId"/></index>
+        <index name="ORD_COMM_BUYER"><index-field name="buyerOrganizationPartyId"/><index-field name="orderId"/></index>
     </extend-entity>
     <extend-entity entity-name="OrderHoldReason" package="mantle.order">
         <field name="organizationPartyId" type="id" enable-audit-log="update"/>

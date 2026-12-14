@@ -67,7 +67,7 @@ function part(p, old) {
     if (!order.organizationPartyId && owner.organizationPartyId) {
         if (rows(PART, {orderId: p.orderId}).some(row => row.orderPartSeqId !== p.orderPartSeqId)) refuse()
         marked(marker, p.orderId, () => order.setAll(owner).update())
-        for (const name of ["OrderItem", "OrderContent", "OrderNote", "OrderHoldReason"])
+        for (const name of ["OrderItem", "OrderContent", "OrderCommunicationEvent", "OrderHoldReason"])
             find("mantle.order." + name, {orderId: p.orderId}).updateAll(owner)
     }
     if (!same(order, owner)) refuse()

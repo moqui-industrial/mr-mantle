@@ -9,6 +9,7 @@
 // the text cleaned (StringUtilities.cleanHtml). Feedback is reviewed by a knowledge author into a task (made, or one given
 // linked) on the page, never a change of the article; a batch names each failure and goes on. An article from a case is a
 // redacted, unpublished draft in a source's draft space, linked to the case by WikiPageRequest. Refusals carry reason codes.
+const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const cases = ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")
@@ -21,8 +22,8 @@ const SOURCE = "mantle.request.support.ServiceKnowledgeSource",
     PAGE_REQUEST = "mantle.request.WikiPageRequest",
     PAGE_TASK = "mantle.work.effort.WikiPageWorkEffort",
     PARTY = "mantle.request.RequestParty"
-const audiences = ["SkaInternal", "SkaCustomer", "SkaPublic"]
-const customerAudiences = ["SkaCustomer", "SkaPublic"]
+const audiences = ["RecInternal", "RecExternal", "RecPublic"]
+const customerAudiences = ["RecExternal", "RecPublic"]
 const decisions = ["AfdImprove", "AfdNoChange", "AfdDismissed"]
 // words a subject is matched on: three letters or more, not these
 const stopWords = new Set(
@@ -152,7 +153,7 @@ function sourceOfPage(sources, page) {
             bestLength = best ? prefixOf(best).length : -1
         if (
             length > bestLength ||
-            (length === bestLength && source.audienceEnumId === "SkaInternal" && best.audienceEnumId !== "SkaInternal")
+            (length === bestLength && source.audienceEnumId === "RecInternal" && best.audienceEnumId !== "RecInternal")
         )
             best = source
     }
@@ -184,10 +185,10 @@ function saveSource(p) {
     // only a wiki space the user may view (a source never names a space hidden from its editor)
     if (!wikiSpaceId || !one(SPACE, {wikiSpaceId}) || !spaceAccess(wikiSpaceId).canView)
         denied("SPACE_UNAVAILABLE", "Choose a wiki space you may read")
-    const audienceEnumId = p.audienceEnumId || old?.audienceEnumId || "SkaInternal"
+    const audienceEnumId = p.audienceEnumId || old?.audienceEnumId || "RecInternal"
     if (!audiences.includes(audienceEnumId)) denied("AUDIENCE_INVALID", audienceEnumId + " is not an audience")
     // an internal source in a space with a public address would publish agents' notes on the public site (F-P12-2)
-    if (audienceEnumId === "SkaInternal" && !blank(one(SPACE, {wikiSpaceId})?.publicPageUrl))
+    if (audienceEnumId === "RecInternal" && !blank(one(SPACE, {wikiSpaceId})?.publicPageUrl))
         denied(
             "INTERNAL_PUBLIC_SPACE",
             "A space with a public address holds customer articles; put internal ones in a space of their own"
@@ -349,7 +350,7 @@ function suggestions(p) {
         serviceKnowledgeSourceId: source.serviceKnowledgeSourceId,
         audienceEnumId: source.audienceEnumId,
         audienceText: audienceText(source.audienceEnumId),
-        internal: source.audienceEnumId === "SkaInternal",
+        internal: source.audienceEnumId === "RecInternal",
         localeLanguage: source.localeLanguage,
         inRequesterLanguage: !!requesterLanguageCode && source.localeLanguage === requesterLanguageCode,
         published: !!page.publishedVersionName,
@@ -751,7 +752,7 @@ function caseMessages(theCase) {
     ).map(event => ({
         event,
         kind:
-            event.communicationEventTypeId !== "Email"
+            !recordNotes.external(event) || event.communicationEventTypeId !== "Email"
                 ? "internal"
                 : customerSide.has(event.fromPartyId)
                   ? "customer"

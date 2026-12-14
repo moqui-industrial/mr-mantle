@@ -64,7 +64,7 @@ spec({
             viewPermission: PERMISSION,
             accessEnumIds: "FpaInvited,FpaAnonymous",
             formNoun: "form",
-            fieldAudienceEnumId: "CfaCustomer"
+            fieldAudienceEnumId: "RecExternal"
         })
         call("create#mantle.party.Party", {partyId: org, partyTypeEnumId: "PtyOrganization", ownerPartyId: org})
         call("create#mantle.party.Organization", {partyId: org, organizationName: "Form Publications Spec"})
@@ -173,7 +173,7 @@ feature("a publication opens only a published form by an access kind its purpose
         r.draftAnswer === "PUBLICATION_CLOSED"
         r.published.error === ""
         // every field of the purpose is customer-visible; the choice carries its scores
-        r.fields.every(f => f.audienceEnumId === "CfaCustomer")
+        r.fields.every(f => f.audienceEnumId === "RecExternal")
         r.fields
             .find(f => f.fieldName === "liked")
             .options.map(o => o.score)

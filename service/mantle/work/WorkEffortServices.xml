@@ -188,11 +188,13 @@ along with this software (see the LICENSE.md file). If not, see
                     <entity-create value-field="value"/>
                 </iterate>
             </if>
-            <if condition="copyNote">
-                <entity-find entity-name="mantle.work.effort.WorkEffortNote" list="valueList">
-                    <econdition field-name="workEffortId" from="baseWorkEffortId"/></entity-find>
-                <iterate list="valueList" entry="value"><set field="value.workEffortId" from="workEffortId"/><entity-create value-field="value"/></iterate>
-            </if>
+            <if condition="copyNote"><script><![CDATA[
+                const notes = ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js')
+                for (const row of notes.list('mantle.work.effort.WorkEffort', baseWorkEffortId))
+                    notes.create('mantle.work.effort.WorkEffort', workEffortId, {body:row.body, subject:row.subject, contentType:row.contentType,
+                        entryDate:row.entryDate, audienceEnumId:row.audienceEnumId || 'RecInternal', noteUserId:row.noteUserId || null,
+                        fromPartyId:row.fromPartyId || null})
+            ]]></script></if>
             <if condition="copyParty">
                 <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="valueList">
                     <date-filter/><econdition field-name="workEffortId" from="baseWorkEffortId"/></entity-find>

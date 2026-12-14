@@ -65,6 +65,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="partyIdListPageRangeHigh" type="Integer"/>
         </out-parameters>
     </service>
+    <service verb="get" noun="PartyNoteDocumentData" authenticate="anonymous-all" allow-remote="false">
+        <description>Only an explicitly public note filed on this party goes to the shared search index.</description>
+        <in-parameters><parameter name="dataDocumentId"/><parameter name="document" type="Map"/></in-parameters>
+        <out-parameters><parameter name="document" type="Map"/></out-parameters>
+        <actions><set field="document" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyNoteSearch.js').documentData(document)"/></actions>
+    </service>
     <service verb="search" noun="Party">
         <in-parameters>
             <parameter name="searchPartyIndexName" default-value="mantle_party"/>
@@ -110,7 +116,12 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- auto prefix with '*:' so that highlighting works -->
             <set field="queryString" from="anyField ? elasticQueryAutoWildcard(anyField, true) : ''"/>
 
-            <if condition="queryString"><set field="queryString" from="'(' + queryString + ')'"/></if>
+            <if condition="queryString">
+                <if condition="documentType === 'MantleParty'">
+                    <set field="queryString" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyNoteSearch.js').query(anyField, queryString)"/>
+                </if>
+                <set field="queryString" from="'(' + queryString + ')'"/>
+            </if>
 
             <if condition="roleTypeId">
                 <set field="queryString" from="(queryString ? queryString + ' AND ' : '' ) + 'roles.roleTypeId:' + roleTypeId"/></if>
@@ -1349,19 +1360,19 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="create" noun="PartyNote" allow-remote="false">
         <description>A note on a party the user reads (as remove#PartyRole reads it; PARTY_UNAVAILABLE otherwise), as the user
-            and at the call's time (a note in the same millisecond takes the next one). Refuses an empty note
+            and at the call's time as a communication event. Refuses an empty note
             (NOTE_REQUIRED).</description>
         <in-parameters><parameter name="partyId" required="true"/><parameter name="noteText"/></in-parameters>
-        <out-parameters><parameter name="noteDate" type="Timestamp"/></out-parameters>
+        <out-parameters><parameter name="communicationEventId"/></out-parameters>
         <actions>
-            <set field="noteDate" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('createNote', context).noteDate"/>
+            <set field="communicationEventId" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('createNote', context).communicationEventId"/>
         </actions>
     </service>
     <service verb="update" noun="PartyNote" allow-remote="false">
         <description>Change a party's note: by its author or a holder of RECORD_NOTE_ADMIN, on a party the user reads
             (NOTE_UNAVAILABLE for another's note or a missing one). Refuses an empty note (NOTE_REQUIRED).</description>
         <in-parameters>
-            <parameter name="partyId" required="true"/><parameter name="noteDate" required="true"/><parameter name="noteText"/>
+            <parameter name="partyId" required="true"/><parameter name="communicationEventId" required="true"/><parameter name="noteText"/>
         </in-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('updateNote', context)</script>
@@ -1369,7 +1380,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="delete" noun="PartyNote" allow-remote="false">
         <description>Remove a party's note: by its author or a holder of RECORD_NOTE_ADMIN, as update#PartyNote.</description>
-        <in-parameters><parameter name="partyId" required="true"/><parameter name="noteDate" required="true"/></in-parameters>
+        <in-parameters><parameter name="partyId" required="true"/><parameter name="communicationEventId" required="true"/></in-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('deleteNote', context)</script>
         </actions>

@@ -937,6 +937,7 @@ kit => {
         create(E + "CommunicationEvent", {
             communicationEventId: postId,
             communicationEventTypeId: "Message",
+            audienceEnumId: "RecInternal",
             contactListId: null,
             fromPartyId: author,
             subject: title,
@@ -991,6 +992,7 @@ kit => {
         create(E + "CommunicationEvent", {
             communicationEventId: postId,
             communicationEventTypeId: "Message",
+            audienceEnumId: "RecInternal",
             contactListId: null,
             fromPartyId: o.author || null,
             rootCommEventId,

@@ -584,7 +584,11 @@ function reviewPerson(message) {
     return {partyId, contactMechId}
 }
 function noteHeld(requestId, reason) {
-    call("create#mantle.request.RequestNote", {requestId, noteDate: now(), noteText: L("Held for review") + ": " + L(reason)})
+    const {communicationEventId} = call("mantle.request.RequestServices.add#RequestComment", {
+        requestId,
+        body: L("Held for review") + ": " + L(reason)
+    })
+    call("create#mantle.party.communication.CommunicationEventPurpose", {communicationEventId, purposeEnumId: "CpServiceHoldReason"})
 }
 function recordRouteError(route, error) {
     if (!route) return
@@ -953,7 +957,7 @@ function forumIntake(p) {
 // ===== calls (design ChannelSessions LogCall) =====
 // log#CaseCall: a call on a case, as a Phone communication event filed on it: in from or out to the case's contact (its
 // Reporter, else its customer, or the one given: the customer or a contact of it), when, how long, the summary and the
-// outcome; an internal call is not customer-visible (CpServiceInternal) and, with one that reached no one, never a response.
+// outcome; an internal call is not customer-visible (RecInternal) and, with one that reached no one, never a response.
 function logCall(p) {
     cases.requirePermission("SUPPORT_CASE_EDIT")
     const theCase = cases.caseOf(p.requestId)
@@ -986,6 +990,7 @@ function logCall(p) {
     const body = "<p>" + escape(summary).replace(/\n/g, "<br>") + "</p>"
     const communicationEventId = call("create#" + COMM, {
         communicationEventTypeId: "Phone",
+        audienceEnumId: truthy(p.internal) ? "RecInternal" : "RecExternal",
         contactMechTypeEnumId: "CmtTelecomNumber",
         statusId: out ? "CeSent" : "CeReceived",
         fromPartyId: out ? agentPartyId : contactPartyId,
@@ -1002,11 +1007,6 @@ function logCall(p) {
         communicationEventId,
         purposeEnumId: "CpCustomerService"
     })
-    if (truthy(p.internal))
-        call("create#mantle.party.communication.CommunicationEventPurpose", {
-            communicationEventId,
-            purposeEnumId: "CpServiceInternal"
-        })
     // filed on the case last, so its rules (the customer's reply, the first response) see the purposes
     call("create#mantle.request.RequestCommEvent", {requestId: theCase.requestId, communicationEventId})
     return {communicationEventId}
@@ -1050,10 +1050,9 @@ function reviewHeld(p) {
         request.set("statusId", "ReqCancelled")
         request.set("requestResolutionEnumId", "RrRejected")
         request.update()
-        call("create#mantle.request.RequestNote", {
+        call("mantle.request.RequestServices.add#RequestComment", {
             requestId: request.requestId,
-            noteDate: now(),
-            noteText: L("Dismissed in review") + (text(p.reason) ? ": " + text(p.reason) : "")
+            body: L("Dismissed in review") + (text(p.reason) ? ": " + text(p.reason) : "")
         })
         return {requestId: request.requestId, isCase: false, statusId: "ReqCancelled"}
     }

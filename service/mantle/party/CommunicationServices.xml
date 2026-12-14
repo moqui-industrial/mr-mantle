@@ -20,9 +20,8 @@ along with this software (see the LICENSE.md file). If not, see
             a watcher, or a party the event was filed on), newest first unless ordered otherwise. Posts to a mailbox
             (contactListId set) belong to the mailbox's members and are left out unless includeListPosts is true, a
             contactListId is given, or the post was filed on the party (its _NA_ row, link#CommunicationEventRecord).
-            The service audience (Customer Service P6, design ChannelSessions): audience customer keeps what passed between
-            the organization and the party (no note, internal message or status update, and no call logged as internal,
-            CpServiceInternal); empty keeps everything.
+            For audience customer keep only external and public events. A note about another record never appears
+            just because this party wrote it.
         </description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
@@ -41,22 +40,10 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- list posts are left out, except those filed on the party -->
             <script><![CDATA[
+                if (ec.user.userId && (ec.user.hasPermission('EXTERNAL_USER') || ec.user.hasPermission('PROJECT_CLIENT'))) audience = 'customer'
                 linkedPostIds = includeListPosts || contactListId ? [] : Array.from(ec.entity.find('mantle.party.communication.CommunicationEventPartyAndEvent')
                         .condition('partyId', partyId).condition('roleTypeId', '_NA_').condition('contactListId', 'not-equals', null)
                         .selectField('communicationEventId').list()).map((row) => row.communicationEventId)
-                // the service audience: the internal kinds, and the party's calls logged as internal, left out for the customer's
-                const internalTypes = ['Comment', 'Message', 'StatusUpdate']
-                const typeIds = String(communicationEventTypeId || '').split(',').map((id) => id.trim()).filter((id) => id)
-                internalEventIds = []
-                if (audience === 'customer') {
-                    const cf = ec.entity.conditionFactory
-                    internalEventIds = Array.from(ec.entity.find('mantle.party.communication.CommunicationEventPartyAndPurpose')
-                            .condition(cf.makeCondition([cf.makeCondition('fromPartyId', 'equals', partyId), cf.makeCondition('toPartyId', 'equals', partyId),
-                                cf.makeCondition('recipientPartyId', 'equals', partyId)], 'or'))
-                            .condition('purposeEnumId', 'CpServiceInternal').selectField('communicationEventId').distinct(true).limit(1000).list())
-                            .map((row) => row.communicationEventId)
-                }
-                if (audience === 'customer') communicationEventTypeId = typeIds.filter((id) => !internalTypes.includes(id)).join(',') || '_NONE_'
                 // the party's posts in record conversations (an issue's; ForumTopic.kind record) are left out in the query, so a
                 // page is of what is shown; past 2000 of them the query takes them and the filter below drops them
                 recordPostIds = Array.from(ec.entity.find('mantle.forum.ForumPostSearch').condition('fromPartyId', partyId).condition('kind', 'record')
@@ -73,7 +60,14 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="recipientPartyId" from="partyId"/>
                 </econditions>
                 <econdition field-name="communicationEventTypeId" operator="in"/>
-                <econdition field-name="communicationEventId" operator="not-in" from="internalEventIds" ignore="!internalEventIds.length"/>
+                <econdition field-name="audienceEnumId" operator="in" from="['RecExternal','RecPublic']" ignore="audience !== 'customer'"/>
+                <econditions combine="or">
+                    <econdition field-name="isRecordNote" operator="not-equals" value="Y" or-null="true"/>
+                    <econditions>
+                        <econdition field-name="recipientPartyId" from="partyId"/>
+                        <econdition field-name="recipientRoleTypeId" value="_NA_"/>
+                    </econditions>
+                </econditions>
                 <econdition field-name="communicationEventId" operator="not-in" from="recordPostIds" ignore="!recordPostIds.length"/>
                 <econditions combine="or">
                     <econdition field-name="contactListId" operator="is-null" ignore="includeListPosts || contactListId"/>
@@ -83,10 +77,17 @@ along with this software (see the LICENSE.md file). If not, see
                 <select-field field-name="communicationEventId"/><select-field field-name="entryDate"/>
                 <select-field field-name="statusId"/><select-field field-name="fromPartyId"/><select-field field-name="toPartyId"/>
                 <select-field field-name="subject"/><select-field field-name="communicationEventTypeId"/>
+                <select-field field-name="isRecordNote"/><select-field field-name="audienceEnumId"/>
             </entity-find>
             <!-- IronStone People P21: a note or message filed on a confidential case is its people's, read on the case in People
                 alone, never on a party's timeline (PeopleCases.js caseEvents) -->
             <script><![CDATA[
+                const notes = Array.from(commEventList).filter(row => row.isRecordNote === 'Y')
+                if (notes.length) {
+                    const visible = new Set(ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js')
+                            .partyOnly(notes).map(row => row.communicationEventId))
+                    commEventList = Array.from(commEventList).filter(row => row.isRecordNote !== 'Y' || visible.has(row.communicationEventId))
+                }
                 const listedIds = Array.from(commEventList).map((row) => row.communicationEventId)
                 const onCase = listedIds.length ? ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').caseEvents(listedIds) : {}
                 if (Object.keys(onCase).length) commEventList = Array.from(commEventList).filter((row) => !onCase[row.communicationEventId])
@@ -132,6 +133,7 @@ along with this software (see the LICENSE.md file). If not, see
                 post to a mailbox bound to a forum) as allow-html="safe"</description></parameter>
             <parameter name="fromPartyId" default="ec.user.userAccount.partyId"/>
             <parameter name="communicationEventTypeId" default-value="Message"/>
+            <parameter name="audienceEnumId" default-value="RecInternal"/>
             <parameter name="statusId" default-value="CeReceived"/>
             <parameter name="entryDate" default="ec.user.nowTimestamp"/>
 
@@ -154,6 +156,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <script><![CDATA[
+                if (isRecordNote === 'Y') noteUserId = fromPartyId && fromPartyId === ec.user.userAccount?.partyId ? ec.user.userId : null
                 // the body cleaned by the event's kind (SEC-CLI-82): an internal Message is read only by signed-in users, so it keeps
                 // only this server's images (clean#AppHtml, allow-html="app"); a Comment or a post through a forum stays safe
                 if (body != null && body !== '') {
@@ -380,6 +383,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="toPartyIdList" type="List"/>
             <parameter name="ccPartyIdList" type="List"/>
             <parameter name="mentionPartyIdList" type="List"/>
+            <parameter name="audienceEnumId" default-value="RecInternal"/>
         </in-parameters>
         <out-parameters>
             <parameter name="communicationEventId"/>
@@ -396,6 +400,11 @@ along with this software (see the LICENSE.md file). If not, see
             // IronStone People P21 review: a note or message filed on a confidential case is answered only by its people
             if (ec.user.userId && ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').hiddenEventIds([parentCommEventId]).length) {
                 ec.message.addError(`Communication event ${parentCommEventId} not found`); return }
+            const canShare = ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').external(parent)
+            if (audienceEnumId !== 'RecInternal' && (!canShare || (audienceEnumId === 'RecPublic' && parent.audienceEnumId !== 'RecPublic'))) {
+                ec.message.addError('A reply cannot widen the audience of its parent')
+                return
+            }
             const isMessage = parent.communicationEventTypeId === 'Message'
             communicationEventTypeId = isMessage ? 'Message' : 'Comment'
             rootCommEventId = parent.rootCommEventId || parentCommEventId
@@ -433,7 +442,7 @@ along with this software (see the LICENSE.md file). If not, see
             const out = ec.service.sync().name('mantle.party.CommunicationServices.create#Message').parameters({
                 communicationEventTypeId: communicationEventTypeId, contactMechTypeEnumId: 'CmtWebForm', statusId: statusId,
                 parentCommEventId: parentCommEventId, rootCommEventId: rootCommEventId, fromPartyId: fromPartyId,
-                toPartyIdList: toIds, ccPartyIdList: ccIds.concat(asList(ccPartyIdList)), mentionPartyIdList: mentionPartyIdList,
+                audienceEnumId, toPartyIdList: toIds, ccPartyIdList: ccIds.concat(asList(ccPartyIdList)), mentionPartyIdList: mentionPartyIdList,
                 contactListId: contactListId, entryDate: ec.user.nowTimestamp, contentType: contentType, subject: subject, body: body}).call()
             if (ec.message.hasError()) return
             communicationEventId = out.communicationEventId
@@ -2080,9 +2089,10 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                     return workEffortVisible(workIds).length > 0 || requestVisible(requestIdList).length > 0
                 }
+                const cases = ec.resource.script('component://mr-mantle/service/mantle/request/CaseAudience.js')
                 for (const event of events) {
                     const id = event.communicationEventId
-                    if (event.statusId === 'CeCancelled') continue
+                    if (event.statusId === 'CeCancelled' || !['RecExternal', 'RecPublic'].includes(event.audienceEnumId) || !cases.allows(event, me)) continue
                     if (event.communicationEventTypeId === 'StatusUpdate') { if (updates.has(id)) visibleCommunicationEventIds.push(id); continue }
                     if (!event.communicationEventTypeId || event.communicationEventTypeId === 'Comment') continue
                     const parties = new Set(partiesOf.get(id) || [])
@@ -2274,7 +2284,6 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="commEventJoin" type="Map"><description>{entityName, keyField}</description></parameter>
             <parameter name="workEffortJoin" type="Map"><description>{entityName, keyField}</description></parameter>
             <parameter name="requestJoin" type="Map"><description>{entityName, keyField}</description></parameter>
-            <parameter name="noteEntity" type="Map"><description>{entityName, keyField}</description></parameter>
             <parameter name="contentEntity" type="Map"><description>{entityName, keyField, typeField, dateField}</description></parameter>
             <parameter name="recordVisible" type="Boolean"><description>Whether the user may see the record; null when it was
                 not checked (checkRecord false)</description></parameter>
@@ -2282,11 +2291,7 @@ along with this software (see the LICENSE.md file). If not, see
                 user)</description></parameter>
         </out-parameters>
         <actions><script><![CDATA[
-            const commEventJoins = {
-                'mantle.order.OrderHeader': {entityName: 'mantle.order.OrderCommunicationEvent', keyField: 'orderId'},
-                'mantle.request.Request': {entityName: 'mantle.request.RequestCommEvent', keyField: 'requestId'},
-                'mantle.work.effort.WorkEffort': {entityName: 'mantle.work.effort.WorkEffortCommEvent', keyField: 'workEffortId'},
-                'moqui.resource.wiki.WikiPage': {entityName: 'mantle.party.communication.WikiPageCommunicationEvent', keyField: 'wikiPageId'}}
+            const commEventJoins = ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').JOINS
             const workEffortJoins = {
                 'mantle.request.Request': {entityName: 'mantle.request.RequestWorkEffort', keyField: 'requestId'},
                 // IronStone Sales' opportunity (impl-sales P4, design-sales §12.2): its activities keep SalesOpportunityWorkEffort
@@ -2296,12 +2301,6 @@ along with this software (see the LICENSE.md file). If not, see
             const requestJoins = {
                 'mantle.work.effort.WorkEffort': {entityName: 'mantle.request.RequestWorkEffort', keyField: 'workEffortId'},
                 'moqui.resource.wiki.WikiPage': {entityName: 'mantle.request.WikiPageRequest', keyField: 'wikiPageId'}}
-            const noteEntities = {
-                'mantle.party.Party': {entityName: 'mantle.party.PartyNote', keyField: 'partyId'},
-                'mantle.work.effort.WorkEffort': {entityName: 'mantle.work.effort.WorkEffortNote', keyField: 'workEffortId'},
-                'mantle.request.Request': {entityName: 'mantle.request.RequestNote', keyField: 'requestId'},
-                'mantle.order.OrderHeader': {entityName: 'mantle.order.OrderNote', keyField: 'orderId'},
-                'mantle.facility.Facility': {entityName: 'mantle.facility.FacilityNote', keyField: 'facilityId'}}
             // Only specialized attachments have their own key and date fields.
             const content = (entityName, keyField, typeField, dateField = 'contentDate') => ({entityName, keyField, typeField, dateField})
             const contentEntities = {
@@ -2349,7 +2348,6 @@ along with this software (see the LICENSE.md file). If not, see
             commEventJoin = commEventJoins[recordEntityName] || null
             workEffortJoin = workEffortJoins[recordEntityName] || null
             requestJoin = requestJoins[recordEntityName] || null
-            noteEntity = noteEntities[recordEntityName] || null
             const host = registrations[recordEntityName]
             contentEntity = host.contentPath
                 ? {...content('mantle.record.RecordContent', 'recordId', 'contentTypeEnumId'), recordEntityName, parentKeyField: recordKeyField,
@@ -3124,6 +3122,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="contactOwnerUserIdList" type="List"><description>The users whose personal contacts may match</description></parameter>
             <parameter name="requireMatch" type="Boolean" default="false"/>
             <parameter name="ignoreAddressList" type="List"><description>Addresses whose match alone does not make an event</description></parameter>
+            <parameter name="audienceEnumId"><description>Only for a new event. A retry never broadens an existing one.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="communicationEventId"/>
@@ -3220,8 +3219,11 @@ along with this software (see the LICENSE.md file). If not, see
             const statusByEmail = {ES_DRAFT: 'CeInProgress', ES_SCHEDULED: 'CeInProgress', ES_READY: 'CeReady', ES_SENT: 'CeSent',
                 ES_RECEIVED: 'CeReceived', ES_VIEWED: 'CeViewed', ES_BOUNCED: 'CeBounced', ES_CANCELLED: 'CeCancelled'}
             const parent = eventOf(email.parentEmailMessageId)
+            // An unmatched address or an exchange between staff is no proof of an outside recipient.
+            const externalParty = id => !ec.resource.script('component://mr-mantle/service/mantle/request/Knowledge.js').isStaff(id)
             const out = ec.service.sync().name('create#mantle.party.communication.CommunicationEvent').parameters({
                 communicationEventTypeId: 'Email', contactMechTypeEnumId: 'CmtEmailAddress', emailMessageId: emailMessageId,
+                audienceEnumId: audienceEnumId || (matchedPartyIdList.some(externalParty) ? 'RecExternal' : 'RecInternal'),
                 statusId: statusByEmail[email.statusId] || (email.receivedDate ? 'CeReceived' : 'CeSent'),
                 fromPartyId: from?.partyId ?? null, fromContactMechId: from?.contactMechId ?? null,
                 toPartyId: to?.partyId ?? null, toContactMechId: to?.contactMechId ?? null,
@@ -3312,12 +3314,12 @@ along with this software (see the LICENSE.md file). If not, see
             }
             if (info.isParty) {
                 const isPost = !!commEvent.contactListId
-                if (!isPost && (commEvent.fromPartyId === recordId || commEvent.toPartyId === recordId)) {
+                if (!isPost && commEvent.isRecordNote !== 'Y' && (commEvent.fromPartyId === recordId || commEvent.toPartyId === recordId)) {
                     linkEntityName = 'mantle.party.communication.CommunicationEvent'
                 } else {
                     linkEntityName = 'mantle.party.communication.CommunicationEventParty'
                     let partyFind = ec.entity.find(linkEntityName).condition('communicationEventId', communicationEventId).condition('partyId', recordId)
-                    if (isPost) partyFind = partyFind.condition('roleTypeId', '_NA_')
+                    if (isPost || commEvent.isRecordNote === 'Y') partyFind = partyFind.condition('roleTypeId', '_NA_')
                     if (partyFind.list().length === 0) createRow(linkEntityName, {communicationEventId: communicationEventId, partyId: recordId, roleTypeId: '_NA_'})
                 }
             } else if (info.commEventJoin) {
@@ -3708,8 +3710,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>
             The history of a record, newest first: its communication events (messages; a Comment is a note) through the
             own join or CommunicationEventRecord with the replies in their threads, and for a party those it is from, to
-            or a party to (find#PartyCommunicationEvents, mailbox posts left out unless includeListPosts); its *Note rows
-            as notes (PartyNote, WorkEffortNote, RequestNote, OrderNote, FacilityNote); its done activities (work efforts
+            or a party to (find#PartyCommunicationEvents, mailbox posts left out unless includeListPosts). Done activities (work efforts
             with the purpose WepPhoneCall, WepEmail, WepToDo or WepMeeting through RequestWorkEffort, WikiPageWorkEffort
             or WorkEffortRecord); its changes from the entity audit log, never of a field its entity marks ai-opt-out or
             encrypted or names as a password, secret or token (SEC-BAP-94), nor of an ownership field such as ownerPartyId or
@@ -3735,7 +3736,7 @@ along with this software (see the LICENSE.md file). If not, see
             source (the entity or service it came from)} with the fields of its kind:
             communicationEventId, communicationEventTypeId, fromPartyId, toPartyId, parentCommEventId, rootCommEventId,
             emailMessageId, contactListId, editedDate (when its author last changed its text, update#RecordNote) and
-            attachments (the CommunicationEventContent rows) for a message or a Comment note; noteDate and internalNote for a *Note row; workEffortId and purposeEnumId for an activity;
+            attachments and audienceEnumId for a message or a Comment note; workEffortId and purposeEnumId for an activity;
             auditHistorySeqId, fieldName, oldValue, newValue, oldValueDescription and newValueDescription (status
             descriptions) and changeReason for a change; contentKey, contentLocation and contentTypeEnumId for a file;
             for a chat message (kind chat, source moqui.chat.ChatEvent: the room's messages of the main timeline, not
@@ -3836,7 +3837,7 @@ along with this software (see the LICENSE.md file). If not, see
                     const typeIds = ec.entity.find('mantle.party.communication.CommunicationEventType').useCache(true).list()
                             .map((type) => type.communicationEventTypeId).join(',')
                     const parameters = {partyId: recordId, communicationEventTypeId: typeIds, includeListPosts: includeListPosts,
-                        orderByField: '-entryDate', pageIndex: 0, pageSize: fetch}
+                        orderByField: '-entryDate,-communicationEventId', pageIndex: 0, pageSize: fetch}
                     if (before) parameters.entryDate_thru = new Date(before.getTime() - 1)
                     const found = callSource('mantle.party.CommunicationServices.find#PartyCommunicationEvents', parameters)
                     if (ec.message.hasError()) return
@@ -3853,7 +3854,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const idCondition = info.isParty ? cf.makeCondition('communicationEventId', 'in', idList) : cf.makeCondition([
                     cf.makeCondition('communicationEventId', 'in', idList), cf.makeCondition('rootCommEventId', 'in', idList)], 'or')
                 let find = ec.entity.find('mantle.party.communication.CommunicationEvent').condition(idCondition)
-                        .condition(cf.makeCondition('statusId', 'not-equals', 'CeCancelled', true)).orderBy('-entryDate')
+                        .condition(cf.makeCondition('statusId', 'not-equals', 'CeCancelled', true)).orderBy('-entryDate,-communicationEventId')
                 if (before) find = find.condition(cf.makeCondition('entryDate', 'less', before))
                 let found
                 if (clientMode) {
@@ -3877,7 +3878,8 @@ along with this software (see the LICENSE.md file). If not, see
                     const kind = commEvent.communicationEventTypeId === 'Comment' ? 'note' : 'message'
                     if (!wants(kind)) continue
                     entries.push({kind: kind, date: commEvent.entryDate ?? commEvent.datetimeStarted ?? commEvent.lastUpdatedStamp,
-                        entryKey: `ce:${commEvent.communicationEventId}`, authorPartyId: commEvent.fromPartyId ?? null, authorUserId: null,
+                        entryKey: `ce:${commEvent.communicationEventId}`, authorPartyId: commEvent.fromPartyId ?? null,
+                        authorUserId: commEvent.noteUserId ?? null, audienceEnumId: commEvent.audienceEnumId || 'RecInternal',
                         title: commEvent.subject ?? null,
                         body: commEvent.body ?? null, contentType: commEvent.contentType ?? null, statusId: commEvent.statusId ?? null,
                         source: 'mantle.party.communication.CommunicationEvent', communicationEventId: commEvent.communicationEventId,
@@ -3885,20 +3887,6 @@ along with this software (see the LICENSE.md file). If not, see
                         toPartyId: commEvent.toPartyId ?? null, parentCommEventId: commEvent.parentCommEventId ?? null,
                         rootCommEventId: commEvent.rootCommEventId ?? null, emailMessageId: commEvent.emailMessageId ?? null,
                         contactListId: commEvent.contactListId ?? null, editedDate: commEvent.editedDate ?? null})
-                }
-            })
-
-            // notes: the record's *Note rows
-            if (wants('note') && info.noteEntity) runSource('notes', () => {
-                let find = ec.entity.find(info.noteEntity.entityName).condition(info.noteEntity.keyField, recordId)
-                        .orderBy('-noteDate').limit(fetch)
-                if (before) find = find.condition(cf.makeCondition('noteDate', 'less', before))
-                for (const value of find.list()) {
-                    const note = value.getMap()
-                    entries.push({kind: 'note', date: note.noteDate, entryKey: `note:${toMillis(note.noteDate)}`, authorPartyId: null,
-                        authorUserId: note.userId ?? null,
-                        title: null, body: note.noteText ?? null, contentType: 'text/plain', statusId: null,
-                        source: info.noteEntity.entityName, noteDate: note.noteDate, internalNote: note.internalNote ?? null})
                 }
             })
 
@@ -4161,6 +4149,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
             const messageOut = ec.service.sync().name('mantle.party.CommunicationServices.create#Message').parameters({
                 communicationEventTypeId: 'Comment', contactMechTypeEnumId: 'CmtWebForm', statusId: 'CeSent', subject: subject,
+                audienceEnumId: 'RecInternal', isRecordNote: 'Y',
                 body: body, contentType: contentType, parentCommEventId: parentCommEventId, rootCommEventId: rootCommEventId}).call()
             if (ec.message.hasError()) return
             communicationEventId = messageOut.communicationEventId
@@ -4168,6 +4157,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .parameters({communicationEventId: communicationEventId, recordEntityName: recordEntityName, recordId: recordId}).call()
             if (ec.message.hasError()) return
             linkEntityName = linkOut.linkEntityName
+            ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').changed(linkOut.recordEntityName, recordId)
 
             const notifyParameters = {recordEntityName: linkOut.recordEntityName, recordId: recordId, communicationEventId: communicationEventId,
                 subject: subject, body: body, recordUrl: recordUrl}
@@ -4228,7 +4218,9 @@ along with this software (see the LICENSE.md file). If not, see
             const found = (entityName, keys) => ec.entity.find(entityName).condition(keys).count() > 0
             let on = false
             if (info.isParty) {
-                on = value.fromPartyId === recordId || value.toPartyId === recordId ||
+                on = value.isRecordNote === 'Y'
+                        ? found('mantle.party.communication.CommunicationEventParty', {communicationEventId, partyId: recordId, roleTypeId:'_NA_'})
+                        : value.fromPartyId === recordId || value.toPartyId === recordId ||
                         found('mantle.party.communication.CommunicationEventParty', {communicationEventId: communicationEventId, partyId: recordId})
             } else {
                 for (const id of [value.communicationEventId, value.rootCommEventId].filter((item) => item)) {
@@ -4242,14 +4234,14 @@ along with this software (see the LICENSE.md file). If not, see
                     if (on) break
                 }
             }
-            if (!on) { notFound(); return }
+            const notes = ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js')
+            if (!on || !notes.exclusive(value, recordEntityName, recordId)) { notFound(); return }
             if (value.communicationEventTypeId !== 'Comment') {
                 ec.message.addError(action === 'update' ? 'Only a note or a comment can be changed: a message once sent stays as it is'
                         : 'Only a note or a comment can be deleted: take a message off the record instead')
                 return
             }
-            const partyId = ec.user.userAccount?.partyId || null
-            isAuthor = !!partyId && value.fromPartyId === partyId
+            isAuthor = notes.author(value)
             isAdmin = !!ec.user.userId && ec.user.isInGroup('ADMIN')
             if (action === 'update' && !isAuthor) { ec.message.addError('You may change only your own notes'); return }
             if (action === 'delete') {
@@ -4258,7 +4250,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const replies = ec.entity.find('mantle.party.communication.CommunicationEvent').condition(cf.makeCondition([
                     cf.makeCondition('parentCommEventId', 'equals', communicationEventId),
                     cf.makeCondition('rootCommEventId', 'equals', communicationEventId)], 'or'))
-                        .condition(cf.makeCondition('communicationEventId', 'not-equals', communicationEventId)).count()
+                        .condition(cf.makeCondition('communicationEventId', 'not-equals', communicationEventId)).disableAuthz().count()
                 if (replies > 0) { ec.message.addError('This note has replies: delete the replies first'); return }
             }
             commEvent = value.getMap()
@@ -4311,6 +4303,7 @@ along with this software (see the LICENSE.md file). If not, see
                     subject: newSubject, body: body, contentType: newType, editedDate: ec.user.nowTimestamp}).call()
             }
             if (ec.message.hasError()) return
+            ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').changed(access.recordEntityName, recordId)
             editedDate = ec.entity.find('mantle.party.communication.CommunicationEvent').condition('communicationEventId', communicationEventId)
                     .one()?.editedDate ?? ec.user.nowTimestamp
 
@@ -4363,6 +4356,7 @@ along with this software (see the LICENSE.md file). If not, see
                         .parameter('communicationEventId', communicationEventId).call()
             }
             if (ec.message.hasError()) return
+            ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').changed(access.recordEntityName, recordId)
             deleted = true
         ]]></script></actions>
     </service>
@@ -4386,7 +4380,7 @@ along with this software (see the LICENSE.md file). If not, see
             const replies = ec.entity.find(COMM_EVENT).condition(cf.makeCondition([
                 cf.makeCondition('parentCommEventId', 'equals', communicationEventId),
                 cf.makeCondition('rootCommEventId', 'equals', communicationEventId)], 'or'))
-                    .condition(cf.makeCondition('communicationEventId', 'not-equals', communicationEventId)).count()
+                    .condition(cf.makeCondition('communicationEventId', 'not-equals', communicationEventId)).disableAuthz().count()
             if (replies > 0) { ec.message.addError('This note has replies: delete the replies first'); return }
             for (const entityName of ['mantle.party.communication.CommunicationEventRecord', 'mantle.request.RequestCommEvent',
                     'mantle.work.effort.WorkEffortCommEvent', 'mantle.order.OrderCommunicationEvent',

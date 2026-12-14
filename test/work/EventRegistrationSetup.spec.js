@@ -367,7 +367,7 @@ feature(
                     formId: form.formId,
                     title: "Dietary needs",
                     fieldTypeEnumId: "DBFFT_text-line",
-                    audienceEnumId: "CfaCustomer"
+                    audienceEnumId: "RecExternal"
                 })
                 as(users.content, "mantle.party.FormDefinitionServices.publish#Form", {formId: form.formId})
                 return form.formId

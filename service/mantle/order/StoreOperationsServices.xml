@@ -345,7 +345,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="add" noun="StoreOrderNote" allow-remote="false">
-        <description>An internal note on a store order or cart of the user's stores (OrderNote with internalNote Y and the user), as Commerce's Assist "Log as note" files an answer (impl-commerce P13, F111); never sent to the customer, and nothing else on the order changes. COMMERCE_ORDER_VIEW and the order's store scope.</description>
+        <description>An internal note on a store order or cart of the user's stores (an internal comment from the user), as Commerce's Assist "Log as note" files an answer (impl-commerce P13, F111); never sent to the customer, and nothing else on the order changes. COMMERCE_ORDER_VIEW and the order's store scope.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="noteText"/>
@@ -353,6 +353,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="orderId"/>
             <parameter name="noteDate" type="Timestamp"/>
+            <parameter name="communicationEventId"/>
             <parameter name="message"/>
         </out-parameters>
         <actions>

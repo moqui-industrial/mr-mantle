@@ -805,7 +805,7 @@ function withdraw(p) {
         denied("CHANGE_CLOSED", "Order change " + ch.requestId + " is " + statusText(ch.request.statusId))
     if (blank(p.reason)) denied("REASON_REQUIRED", "Say why the change is withdrawn")
     call("update#" + REQUEST, {requestId: ch.requestId, statusId: "ReqCancelled", requestResolutionEnumId: "RrWontFix"})
-    call("create#mantle.request.RequestNote", {requestId: ch.requestId, noteText: "Withdrawn: " + String(p.reason).trim()})
+    call("mantle.request.RequestServices.add#RequestComment", {requestId: ch.requestId, body: "Withdrawn: " + String(p.reason).trim()})
     clearNotices(ch.requestId)
     return {statusId: "ReqCancelled"}
 }

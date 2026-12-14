@@ -9,6 +9,7 @@
 // answers the first. Each service checks SUPPORT_CASE_EDIT or SUPPORT_CASE_MANAGE and the case's organization
 // (SupportCases.caseOf) and reads with artifact authorization off. Refusals carry reason codes (EntityLib.denied).
 // CC0 1.0 Universal plus Grant of Patent License.
+const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const cases = ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")
 const portal = () => ec.resource.script("component://mr-mantle/service/mantle/request/SupportPortal.js")
@@ -65,12 +66,7 @@ function allMessages(theCase) {
     for (const link of rows("mantle.request.RequestCommEvent", {requestId: theCase.requestId})) {
         const event = one(COMM, {communicationEventId: link.communicationEventId})
         if (!event) continue
-        const internal =
-            ["Comment", "Message", "StatusUpdate"].includes(event.communicationEventTypeId) ||
-            !!one("mantle.party.communication.CommunicationEventPurpose", {
-                communicationEventId: event.communicationEventId,
-                purposeEnumId: "CpServiceInternal"
-            })
+        const internal = !recordNotes.external(event)
         const html = String(event.contentType || "").includes("html")
         out.push({
             fromText: event.fromPartyId ? cases.partyName(event.fromPartyId) : "",

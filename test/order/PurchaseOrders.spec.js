@@ -474,10 +474,10 @@ feature(
         when() {
             const orderId = state.approvedId
             const before = revisionOf(orderId)
-            call("create#mantle.order.OrderNote", {orderId, noteDate: ec.user.nowTimestamp, noteText: "Flag on"})
+            ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create("mantle.order.OrderHeader", orderId, {body: "Flag on", audienceEnumId: "RecInternal"})
             const flagOn = revisionOf(orderId)
             policy({approvalGateEnabled: "N", commercialRevisionOnly: "N"})
-            call("create#mantle.order.OrderNote", {orderId, noteDate: Number(ec.user.nowTimestamp) + 1, noteText: "Flag off"})
+            ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create("mantle.order.OrderHeader", orderId, {body: "Flag off", audienceEnumId: "RecInternal"})
             const flagOff = revisionOf(orderId)
             // with the flag off, the send's own writes still do not count: the issued PDF, and Approved to Sent after an
             // un-send (which, a status change, counts)

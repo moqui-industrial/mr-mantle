@@ -307,8 +307,6 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="workEffortId"/></relationship>
         <relationship type="many" related="mantle.work.effort.WorkEffortFacility" short-alias="facilities">
             <key-map field-name="workEffortId"/></relationship>
-        <relationship type="many" related="mantle.work.effort.WorkEffortNote" short-alias="notes">
-            <key-map field-name="workEffortId"/></relationship>
         <relationship type="many" related="mantle.work.effort.WorkEffortParty" short-alias="parties">
             <key-map field-name="workEffortId"/></relationship>
         <relationship type="many" related="mantle.work.effort.WorkEffortProduct" short-alias="products">
@@ -510,7 +508,6 @@ along with this software (see the LICENSE.md file). If not, see
             </detail>
             <detail relationship="contents"><detail relationship="type"/></detail>
             <detail relationship="facilities"><detail relationship="facility"/><detail relationship="type"/></detail>
-            <detail relationship="notes"/>
             <detail relationship="parties">
                 <detail relationship="party" use-master="basic"/><detail relationship="role"/>
                 <detail relationship="status"/><detail relationship="availability"/>
@@ -771,16 +768,6 @@ along with this software (see the LICENSE.md file). If not, see
                 placeholder booking policy of mantle.work.EventServices.book#Resource until Maintenance designs the real one -->
             <mantle.party.RoleType description="Booking Approver" roleTypeId="BookingApprover"/>
         </seed-data>
-    </entity>
-
-    <entity entity-name="WorkEffortNote" package="mantle.work.effort" cache="never">
-        <field name="workEffortId" type="id" is-pk="true"/>
-        <field name="noteDate" type="date-time" is-pk="true" default="ec.user.nowTimestamp"/>
-        <field name="noteText" type="text-very-long" enable-audit-log="true"/>
-        <field name="internalNote" type="text-indicator"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort"/>
-        <relationship type="one" related="moqui.security.UserAccount"/>
     </entity>
 
     <entity entity-name="WorkEffortParty" package="mantle.work.effort" cache="never">
@@ -1190,7 +1177,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="updateDate" type="date-time"/>
         <field name="healthEnumId" type="id"/>
         <field name="percentComplete" type="number-integer"/>
-        <field name="clientVisible" type="text-indicator"><description>Y when posted for the project's client contacts</description></field>
+        <field name="audienceEnumId" type="id" default="'RecInternal'"><description>The same audience as the associated status event.</description></field>
+        <relationship type="one" title="Audience" related="moqui.basic.Enumeration" short-alias="audienceEnum">
+            <key-map field-name="audienceEnumId"/></relationship>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" related="mantle.party.communication.CommunicationEvent" short-alias="communicationEvent"/>
         <relationship type="one" title="WorkEffortHealth" related="moqui.basic.Enumeration" short-alias="health">

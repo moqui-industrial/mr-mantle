@@ -763,6 +763,7 @@ function activateAutomation(p) {
         if (!send.communicationEventId)
             values.communicationEventId = call("create#mantle.party.communication.CommunicationEvent", {
                 communicationEventTypeId: "Email",
+                audienceEnumId: "RecExternal",
                 contactMechTypeEnumId: "CmtEmailAddress",
                 statusId: "CeSent",
                 fromPartyId: row.organizationPartyId,

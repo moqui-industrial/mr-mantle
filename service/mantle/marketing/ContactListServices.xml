@@ -793,7 +793,8 @@ along with this software (see the LICENSE.md file). If not, see
             // the send's communication event, committed (in a transaction of its own, when the caller has one) before the
             // members' rows refer to it from theirs
             communicationEventId = ec.service.sync().name('create#mantle.party.communication.CommunicationEvent').requireNewTransaction(true).parameters({
-                communicationEventTypeId: 'Email', contactMechTypeEnumId: 'CmtEmailAddress', statusId: 'CeSent', fromPartyId: list.ownerPartyId || null,
+                communicationEventTypeId: 'Email',
+                audienceEnumId: 'RecExternal', contactMechTypeEnumId: 'CmtEmailAddress', statusId: 'CeSent', fromPartyId: list.ownerPartyId || null,
                 contactListId: contactListId, subject: subject || template.subject || listName, contentType: body ? 'text/html' : (bodyText ? 'text/plain' : null),
                 body: body || bodyText || null, entryDate: ec.user.nowTimestamp, datetimeStarted: ec.user.nowTimestamp}).call()?.communicationEventId ?? null
             if (ec.message.hasError() || !communicationEventId) return

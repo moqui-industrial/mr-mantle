@@ -268,7 +268,7 @@ feature("the sales commercial revision: under the flag a note and a hold do not 
     when() {
         const counted = orderId => {
             const start = revisionOfOrder(orderId)
-            call("create#mantle.order.OrderNote", {orderId, noteText: "A note", noteDate: ec.user.nowTimestamp})
+            ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create("mantle.order.OrderHeader", orderId, {body: "A note", audienceEnumId: "RecInternal"})
             const afterNote = revisionOfOrder(orderId)
             const held = call("mantle.order.OrderServices.hold#Order", {
                 orderId,

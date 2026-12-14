@@ -14,6 +14,35 @@ for settings. Where the old result lacks a complete key, report it for review an
 On AccountingPeriodRunResult and BudgetCommitment copy sourceEntityName and sourceId to recordEntityName
 and recordId. On commitments move sourceRevision and sourceItemId to recordRevision and recordItemId.
 
+## Party and marketing campaign notes
+
+Give each old note its own communication event ID. Keep its date as `entryDate`, its text as
+`body` of type `text/plain` and its author as `noteUserId` and, where known, `fromPartyId`.
+Use `Comment`, `CmtWebForm`, `CeSent` and `isRecordNote=Y`. A party note explicitly marked
+external keeps `RecExternal`. Use `RecInternal` when the audience is uncertain.
+
+File each party note through `CommunicationEventParty` with the subject party and `_NA_` role,
+even if that party wrote it. Link a campaign note through `CommunicationEventRecord` with
+`mantle.marketing.campaign.MarketingCampaign` and the campaign ID. Switch callers of the
+party note services to `communicationEventId` for edits and removal. Compare row and link counts
+before retiring `PartyNote` and `MarketingCampaignNote`.
+
+Rebuild the party and communication event search documents before reopening search. Only a
+public note linked exclusively to the party can supply its shared search text. Staff searches
+also match restricted notes in the database under the party's access rules. The shared index
+never needs their text for suggestions or snippets.
+
+## Request messages and field audiences
+
+Before switching readers, convert each `RequestNote` to a `Comment` linked by `RequestCommEvent` with
+`isRecordNote=Y` and `audienceEnumId=RecInternal`. Preserve the entry time and body, the author's user and party
+when known, and any legacy item sequence as a line at the start of the body. Use the communication event ID for edits.
+
+Map `CfaInternal` and `SkaInternal` to `RecInternal`, `CfaCustomer` and `SkaCustomer` to `RecExternal`, and
+`SkaPublic` to `RecPublic` on form fields, form purposes, knowledge sources and case relation snapshots. Preserve
+each snapshot's own audience. Convert `CpServiceInternal` to the event's internal audience before removing that purpose.
+An unset audience stays internal. A customer still needs access to the case and the message.
+
 ## Payroll and form references
 
 On `PayrollInputSource`, copy `sourceEntityName`, `sourceId`, `sourcePart` and `sourceRevision` to
@@ -25,6 +54,24 @@ On `FormPublication` and `FormInvitation`, copy `contextEntityName` and `context
 `contextRecordEntityName` and `contextRecordId`. Keep the invitation's subject fields
 `recordEntityName` and `recordId` separate. Review incomplete context pairs before loading.
 A recipient inherits the publication's context when the recipient omits both context fields.
+
+## Order, work and facility notes
+
+Convert each note to a separate `CommunicationEvent` with type `Comment`, `isRecordNote=Y`,
+the original timestamp as `entryDate`, the original text as `body` and the author as
+`noteUserId` and, where known, `fromPartyId`. Retain the note's audience. Facility notes
+are internal. Review missing or ambiguous audiences as internal until resolved.
+
+Use `OrderCommunicationEvent` for each order note and `WorkEffortCommEvent` for each work note.
+For a facility note, use `CommunicationEventRecord` with `mantle.facility.Facility` and the facility ID.
+Copy the order's organization and buyer organization to the order link and the corresponding
+`noteOrganizationPartyId` and `noteBuyerOrganizationPartyId` on the event, with its `noteOrderId`.
+Reload the organization and client filters and remove the old note filters.
+
+The edit and delete actions take `communicationEventId` instead of a timestamp. New order notes
+default to internal. An explicit `internalNote=N` shares a note with external parties, including
+a drop-ship supplier. Set `WorkEffortUpdate.audienceEnumId` and its status event's audience
+to `RecExternal` for `clientVisible=Y` and `RecInternal` otherwise.
 
 ## Production and product references
 

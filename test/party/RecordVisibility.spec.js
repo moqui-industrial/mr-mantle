@@ -458,7 +458,7 @@ feature("the timeline cursor pages through entries of one date with no entry ski
                     toPartyId: "ORG_ZIZI_RETAIL" }).communicationEventId
             call(`${COMM}.link#CommunicationEventRecord`, { communicationEventId, recordEntityName: REQUEST, recordId: "RV-R3" })
         }
-        call("create#mantle.request.RequestNote", { requestId: "RV-R3", noteDate: ec.user.nowTimestamp, noteText: "Same minute note", userId: "EX_JOHN_DOE" })
+        ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create(REQUEST, "RV-R3", {body:"Same minute note"})
         call("create#mantle.record.RecordContent", { recordEntityName: "mantle.request.Request", recordId: "RV-R3", contentLocation: "dbresource://mantle/content/Request/RV-R3/same.txt",
                 contentDate: ec.user.nowTimestamp })
         fileOn("Same minute one")

@@ -420,12 +420,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- IronStone People P21 review: a confidential case is its people's alone (PeopleCases.js): missing to anyone else -->
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').hiddenRequestIds([requestId]).length"><return error="true" message="Request ${requestId} not found"/></if>
-            <service-call name="create#mantle.party.communication.CommunicationEvent" out-map="context"
-                    in-map="{communicationEventTypeId:'Comment', contactMechTypeEnumId:'CmtWebForm', statusId:'CeSent',
-                        fromPartyId:ec.user.userAccount.partyId, entryDate:ec.user.nowTimestamp,
-                        contentType:contentType, subject:subject, body:body}"/>
-            <service-call name="create#mantle.request.RequestCommEvent"
-                    in-map="{requestId:requestId, communicationEventId:communicationEventId}"/>
+            <set field="communicationEventId" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js')
+                    .create('mantle.request.Request', requestId, {body, subject, contentType, audienceEnumId:'RecInternal'})"/>
         </actions>
     </service>
     <service verb="update" noun="RequestComment">
@@ -944,8 +940,7 @@ along with this software (see the LICENSE.md file). If not, see
                     received = true
                     requestId = made.requestId || null
                     if (!requestId) return
-                    if (org) ec.service.sync().name('create#mantle.request.RequestNote').parameters({requestId: requestId, noteDate: ec.user.nowTimestamp,
-                        noteText: ec.resource.expand('Organization (as the requester gave it): ${org}', '', {org})}).call()
+                    if (org) ec.service.sync().name('mantle.request.RequestServices.add#RequestComment').parameters({requestId: requestId, body: ec.resource.expand('Organization (as the requester gave it): ${org}', '', {org})}).call()
                     files.forEach((file, index) => {
                         try {
                             const requestFiles = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
@@ -986,8 +981,7 @@ along with this software (see the LICENSE.md file). If not, see
                 // SEC-PSS-28): staff see "sender not verified" until a reply from that address or the filer signed in confirms it
                 ec.service.sync().name('update#mantle.request.Request').parameters({requestId: requestId, rootWorkEffortId: project.workEffortId,
                     salesChannelEnumId: 'ScWeb', senderVerified: 'N'}).call()
-                if (org) ec.service.sync().name('create#mantle.request.RequestNote').parameters({requestId: requestId, noteDate: ec.user.nowTimestamp,
-                    noteText: ec.resource.expand('Organization (as the requester gave it): ${org}', '', {org})}).call()
+                if (org) ec.service.sync().name('mantle.request.RequestServices.add#RequestComment').parameters({requestId: requestId, body: ec.resource.expand('Organization (as the requester gave it): ${org}', '', {org})}).call()
                 if (settings.triagePartyId) ec.service.sync().name('create#mantle.request.RequestParty').parameters({requestId: requestId,
                     partyId: settings.triagePartyId, roleTypeId: 'Assignee', fromDate: ec.user.nowTimestamp}).call()
                 // each file on its own: one that cannot be kept is logged and the request stands
@@ -1103,8 +1097,8 @@ along with this software (see the LICENSE.md file). If not, see
                 if (ec.message.hasError()) return
                 requestId = out.requestId
                 created = true
-                if (!sender.authenticated) ec.service.sync().name('create#mantle.request.RequestNote').parameters({requestId: requestId,
-                    noteDate: ec.user.nowTimestamp, noteText: ec.l10n.localize('Sender not verified') + ': ' + (sender.problem || '') + ' (From '
+                if (!sender.authenticated) ec.service.sync().name('mantle.request.RequestServices.add#RequestComment').parameters({requestId: requestId,
+                    body: ec.l10n.localize('Sender not verified') + ': ' + (sender.problem || '') + ' (From '
                         + (message.fromAddress || '') + ')'}).call()
                 ec.service.sync().name('mantle.request.RequestServices.file#RequestEmail').parameters({requestId: requestId, emailMessageId: emailMessageId}).call()
                 if (ec.message.hasError()) return
@@ -1172,7 +1166,7 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.service.sync().name('create#mantle.work.effort.WorkEffortParty').parameters({workEffortId: workEffortId, partyId: account.partyId,
                     roleTypeId: 'Reporter', fromDate: ec.user.nowTimestamp}).call()
                 const comm = ec.service.sync().name('mantle.party.CommunicationServices.create#EmailCommunicationEvent').parameters({emailMessageId: emailMessageId,
-                    contactOwnerUserIdList: []}).call()
+                    contactOwnerUserIdList: [], audienceEnumId: 'RecExternal'}).call()
                 if (comm?.communicationEventId) ec.service.sync().name('create#mantle.work.effort.WorkEffortCommEvent').parameters({workEffortId: workEffortId,
                     communicationEventId: comm.communicationEventId}).call()
                 for (const file of ec.entity.find('moqui.basic.email.EmailMessageAttachment').condition('emailMessageId', emailMessageId).list()) {
@@ -1375,7 +1369,7 @@ along with this software (see the LICENSE.md file). If not, see
                 })
                 step('conversation', () => {
                     const out = ec.service.sync().name('mantle.party.CommunicationServices.create#EmailCommunicationEvent').parameters({emailMessageId: emailMessageId,
-                        contactOwnerUserIdList: []}).call()
+                        contactOwnerUserIdList: [], audienceEnumId: 'RecExternal'}).call()
                     communicationEventId = out?.communicationEventId || null
                     if (automatic && communicationEventId && ec.entity.find('mantle.party.communication.CommunicationEventPurpose')
                             .condition({communicationEventId: communicationEventId, purposeEnumId: 'CpAcknowledgement'}).count() === 0)

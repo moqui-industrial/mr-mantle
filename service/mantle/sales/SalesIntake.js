@@ -845,6 +845,7 @@ function logOpportunityCall(p) {
     const out = direction === "out"
     const communicationEventId = call("create#mantle.party.communication.CommunicationEvent", {
         communicationEventTypeId: "Phone",
+        audienceEnumId: "RecExternal",
         contactMechTypeEnumId: "CmtTelecomNumber",
         statusId: out ? "CeSent" : "CeReceived",
         fromPartyId: out ? userScope.partyId : contactPartyId,

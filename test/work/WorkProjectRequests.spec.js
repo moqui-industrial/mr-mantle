@@ -9,6 +9,8 @@
 // (complete#RequestFromWork, the WorkEffort status rule; off with WstRequestFromWork N); and convert#RequestToProject. Who
 // sees a request of a project (get#RecordLinkInfo) is checked through IronStone's screens (mr-boss test/ProjectRequests).
 // New spec, no Groovy original.
+const requestNotes = requestId =>
+    ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").list("mantle.request.Request", requestId)
 const effectiveTime = Date.now()
 const REQ = "mantle.request.RequestServices"
 const PROJECT = "mantle.work.ProjectServices"
@@ -145,7 +147,7 @@ feature("a request from the public form: in the project, Submitted on channel We
         const row = request(out.requestId)
         return { out, row, reporter: current("mantle.request.RequestParty", { requestId: out.requestId, roleTypeId: "Reporter" }),
             assignee: current("mantle.request.RequestParty", { requestId: out.requestId, roleTypeId: "Assignee" }),
-            note: all("mantle.request.RequestNote", { requestId: out.requestId })[0],
+            note: requestNotes(out.requestId)[0],
             email: row?.emailContactMechId ? one("mantle.party.contact.ContactMech", { contactMechId: row.emailContactMechId }) : null }
     },
     then({ out, row, reporter, assignee, note, email }) {
@@ -160,7 +162,7 @@ feature("a request from the public form: in the project, Submitted on channel We
         reporter.length == 1
         row.filedByPartyId == reporter[0].partyId
         assignee.map((party) => party.partyId) == ["EX_JOHN_DOE"]
-        note.noteText.includes("Formby Ltd")
+        note.body.includes("Formby Ltd")
         email.infoString == "fern.formby@example.com"
     },
 })
@@ -324,7 +326,7 @@ feature("a From the gateway did not authenticate makes no work item, joins no re
             workItems: workEvent ? all("mantle.work.effort.WorkEffortCommEvent", { communicationEventId: workEvent.communicationEventId }).length : 0,
             replyRequest,
             customers: replyRequest ? all("mantle.request.RequestParty", { requestId: replyRequest, roleTypeId: "Customer" }).length : -1,
-            note: replyRequest ? (all("mantle.request.RequestNote", { requestId: replyRequest })[0]?.noteText || "") : ""
+            note: replyRequest ? (requestNotes(replyRequest)[0]?.body || "") : ""
         }
     },
     then({ workItems, replyRequest, customers, note }) {

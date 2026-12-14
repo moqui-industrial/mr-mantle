@@ -263,7 +263,7 @@ feature("a feedback form is made and published by the administrator, and the pol
         form.rating.fieldName == "rating"
         form.rating.high == 5
         form.policies.includes(policy.feedbackPolicyId)
-        form.fields.every(field => field.audienceEnumId == "CfaCustomer")
+        form.fields.every(field => field.audienceEnumId == "RecExternal")
     }
 })
 

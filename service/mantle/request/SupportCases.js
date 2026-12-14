@@ -13,6 +13,7 @@
 // SUPPORT_CASE_MANAGE or SUPPORT_POLICY_EDIT and the case's organization (FacilityScope requestScope, get#PartyOrganizationInfo); they
 // write the Request through its entity so Mantle's update#Request guard, which refuses a case's due date, resolution or close
 // from any other path, does not stop them. Refusals carry reason codes (EntityLib.denied).
+const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
 const recordTags = ec.resource.script("component://mr-mantle/service/mantle/record/RecordTags.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
@@ -1034,7 +1035,7 @@ function customerReply(p) {
             communicationEventId: event.communicationEventId,
             purposeEnumId
         })
-    if (purpose("CpAcknowledgement") || purpose("CpServiceInternal")) return {}
+    if (!recordNotes.external(event) || purpose("CpAcknowledgement")) return {}
     const parties = partiesOf(p.requestId)
     const customerPartyId = roleParty(parties, "Customer")
     const fromCustomer =

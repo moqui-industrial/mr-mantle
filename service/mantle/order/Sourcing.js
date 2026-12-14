@@ -453,12 +453,9 @@ function invite(p) {
         const reason = text(p.reason)
         if (!reason) denied("REASON_REQUIRED", "Give the supplier's reason")
         call("mantle.order.OrderServices.update#OrderStatus", {orderId: invitation.orderId, statusId: "OrderRejected"})
-        call("create#mantle.order.OrderNote", {
-            orderId: invitation.orderId,
-            noteDate: ec.user.nowTimestamp,
-            noteText: "Declined: " + reason,
-            internalNote: "Y",
-            userId: ec.user.userId
+        ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create("mantle.order.OrderHeader", invitation.orderId, {
+            audienceEnumId: "RecInternal",
+            body: "Declined: " + reason
         })
         return {requestId: rfq.requestId, orderId: invitation.orderId, statusId: "OrderRejected"}
     }

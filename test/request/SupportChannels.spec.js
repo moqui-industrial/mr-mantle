@@ -11,6 +11,8 @@
 // from it named in letters of any script with their combining marks, in NFC (ForumIntegration.js); at most three
 // acknowledgements an hour to an address. Standalone: spec-local organizations, customers, groups and users, artifact
 // authorization disabled (the rules are the services' own checks). Run: ./moq test mr-mantle --spec SupportChannels
+const requestNotes = requestId =>
+    ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").list("mantle.request.Request", requestId)
 const prefix = "SCH"
 const org = prefix + "_ORG",
     otherOrg = prefix + "_OTHER_ORG",
@@ -558,7 +560,7 @@ feature("mail the gateway did not authenticate, or whose From is not one plain m
         const outOf = fields => {
             const id = receive(Object.assign({bodyText: "Change my address."}, fields))
             const out = mail(id)
-            const note = rows("mantle.request.RequestNote", {requestId: out.requestId})[0]?.noteText || ""
+            const note = requestNotes(out.requestId)[0]?.body || ""
             const customer = rows("mantle.request.RequestParty", {requestId: out.requestId, roleTypeId: "Customer"}).length
             return {request: out.requestId, joined: out.joined, held: note.startsWith("Held for review") && !customer, note}
         }
@@ -729,7 +731,7 @@ feature("an unknown sender and staff are held for review, not cases; a held requ
         })
         return {
             request: one(REQUEST, {requestId: unknownId}),
-            notes: rows("mantle.request.RequestNote", {requestId: unknownId}),
+            notes: requestNotes(unknownId),
             acks: acksOf(unknownId).length,
             heldProfile,
             staffProfile,
@@ -746,7 +748,7 @@ feature("an unknown sender and staff are held for review, not cases; a held requ
     },
     then(r) {
         r.request.requestCategoryId == state.queue
-        r.notes.some(note => String(note.noteText).includes("unknown sender"))
+        r.notes.some(note => String(note.body).includes("unknown sender"))
         r.acks == 0
         r.heldProfile == null
         r.staffProfile == null
@@ -1163,7 +1165,9 @@ feature("a forum topic escalated through a route: in the queue on ScForum, held 
         Object.assign(state, {forumSite: siteId, forumTopic: rootId})
         // a public member who is no customer: held for review (the Nov 5 rule), until an agent accepts the poster as customer
         const heldRole = one("mantle.party.PartyRole", {partyId: poster, roleTypeId: "Customer"})
-        const note = rows("mantle.request.RequestNote", {requestId})[0]
+        const note = requestNotes(requestId).find(({communicationEventId}) =>
+            one("mantle.party.communication.CommunicationEventPurpose", {communicationEventId, purposeEnumId: "CpServiceHoldReason"})
+        )
         const accepted = run(state.agent, S + "review#HeldRequest", {requestId, decision: "accept"})
         return {
             route,
@@ -1185,7 +1189,7 @@ feature("a forum topic escalated through a route: in the queue on ScForum, held 
         request.salesChannelEnumId == "ScForum"
         request.priority == 4
         heldRole == null
-        String(note?.noteText).includes("Held for review")
+        String(note?.body).includes("Held for review")
         accepted.error == ""
         accepted.isCase == true
         customerRows.length == 1

@@ -299,8 +299,7 @@ function makeOrder(header, group, result) {
             "create#mantle.order.OrderItemWorkEffort",
             Object.assign(lib.map(effort), {orderId, orderItemSeqId: seqOf[effort.orderItemSeqId]})
         )
-    for (const note of rows("mantle.order.OrderNote", {orderId: header.orderId}).filter(note => note.internalNote !== "Y"))
-        call("create#mantle.order.OrderNote", Object.assign(lib.map(note), {orderId}))
+    ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js").copy(header.orderId, orderId, true)
     call("mantle.order.OrderServices.update#OrderPartTotal", {orderId, orderPartSeqId})
     const unpriced = result.unpricedItems.some(row => items.some(item => item.orderItemSeqId === row.orderItemSeqId))
     if (unpriced) {

@@ -1039,12 +1039,7 @@ function declineQuoteRequest(p) {
             if (!wasDisabled) ec.artifactExecution.enableAuthz()
         }
     }
-    call("create#mantle.request.RequestNote", {
-        requestId,
-        noteDate: ec.user.nowTimestamp,
-        noteText: L("Declined") + ": " + reason,
-        userId: ec.user.userId
-    })
+    call("mantle.request.RequestServices.add#RequestComment", {requestId, body: L("Declined") + ": " + reason})
     call("update#" + REQUEST, {requestId, statusId: "ReqCancelled", requestResolutionEnumId: "RrRejected"})
     return {requestId, notified: !!emailMessageId, emailMessageId}
 }

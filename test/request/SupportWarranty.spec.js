@@ -185,7 +185,7 @@ spec({
             title: "Serial number",
             fieldTypeEnumId: "DBFFT_text-line",
             layoutSequenceNum: 10,
-            audienceEnumId: "CfaCustomer",
+            audienceEnumId: "RecExternal",
             fromDate: since
         })
         call("create#mantle.request.support.ServiceRequestType", {

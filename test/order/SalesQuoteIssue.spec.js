@@ -93,7 +93,7 @@ feature("a send issues the quote at its revision with its PDF; a file, a note an
         const mails = capture.getMessages()
         // a note, a file and a new owner row: the revision the issue binds stays
         system(() => {
-            make("mantle.order.OrderNote", {orderId, noteDate: ec.user.nowTimestamp, noteText: "Called the buyer"})
+            ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create("mantle.order.OrderHeader", orderId, {body: "Called the buyer", audienceEnumId: "RecInternal"})
             make("mantle.order.OrderContent", {
                 orderId,
                 contentLocation: "dbresource://spec/sqi/notes.txt",

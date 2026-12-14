@@ -124,6 +124,7 @@ function message(requestId, typeId, fromPartyId, sent = false) {
         }).emailMessageId
     const communicationEventId = call("create#mantle.party.communication.CommunicationEvent", {
         communicationEventTypeId: typeId,
+        audienceEnumId: typeId === "Comment" ? "RecInternal" : "RecExternal",
         statusId: sent ? "CeSent" : "CeReady",
         fromPartyId,
         toPartyId: fromPartyId === customer ? org : customer,
@@ -355,8 +356,8 @@ feature("a merge keeps the kept case's clock and carries the source's breach; th
         r.onTarget.includes(r.reply)
         r.onTarget.includes(r.note)
         r.replyEvents.length == 0
-        r.items.some(row => row.communicationEventId == r.reply && row.audienceEnumId == "CfaCustomer")
-        r.items.some(row => row.communicationEventId == r.note && row.audienceEnumId == "CfaInternal")
+        r.items.some(row => row.communicationEventId == r.reply && row.audienceEnumId == "RecExternal")
+        r.items.some(row => row.communicationEventId == r.note && row.audienceEnumId == "RecInternal")
         r.items.some(row => row.itemTypeEnumId == "CriClock" && row.carriedEpisodeId != null)
         code(r.moveSource) == "CASE_MERGED"
         code(r.updateSource) == "CASE_MERGED"
@@ -432,7 +433,7 @@ feature(
         },
         then(r) {
             r.preview.messages.some(
-                row => row.communicationEventId == r.issue && row.chosen && row.audienceEnumId == "CfaCustomer"
+                row => row.communicationEventId == r.issue && row.chosen && row.audienceEnumId == "RecExternal"
             )
             r.preview.startFrom == "message"
             code(r.notOnCase) == "EVIDENCE_UNAVAILABLE"

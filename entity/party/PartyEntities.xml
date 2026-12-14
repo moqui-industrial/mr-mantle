@@ -163,7 +163,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="accessEnumIds" type="text-medium"/>
         <field name="formNoun" type="text-short"/>
         <field name="fieldAudienceEnumId" type="id"><description>impl-marketing P12: the audience every field of the purpose takes
-            (CfaCustomer for a public purpose, whose every question a visitor answers); empty: the one each field is given,
+            (RecExternal for a public purpose, whose every question a visitor answers); empty: the one each field is given,
             internal by default</description></field>
         <field name="ownServices" type="text-indicator"><description>Y: its forms are built only through its app's own services,
             which add the app's rules (Customer Service's case templates and case feedback: CaseTemplateServices and
@@ -829,7 +829,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="partyId"/></relationship>
         <relationship type="many" related="mantle.party.PartyIdentification" short-alias="identifications">
             <key-map field-name="partyId"/></relationship>
-        <relationship type="many" related="mantle.party.PartyNote" short-alias="notes">
+        <relationship type="many" title="Note" related="mantle.party.communication.CommunicationEventParty" short-alias="notes">
             <key-map field-name="partyId"/></relationship>
         <relationship type="many" related="mantle.party.PartyRole" short-alias="roles">
             <key-map field-name="partyId"/></relationship>
@@ -1289,15 +1289,6 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-    <entity entity-name="PartyNote" package="mantle.party">
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="noteDate" type="date-time" is-pk="true" default="ec.user.nowTimestamp"/>
-        <field name="noteText" type="text-long" enable-audit-log="true"/>
-        <field name="internalNote" type="text-indicator"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.party.Party"/>
-        <relationship type="one" related="moqui.security.UserAccount"/>
-    </entity>
 
     <entity entity-name="PartyNotDuplicate" package="mantle.party" cache="never">
         <description>A decision that two parties are not duplicates (mantle.party.DuplicateServices mark#PartyNotDuplicate and

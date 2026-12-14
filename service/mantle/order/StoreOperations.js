@@ -1306,7 +1306,7 @@ function addStoreRequestNote(p) {
     return {communicationEventId: out.communicationEventId}
 }
 
-// Commerce P13 (impl-commerce F111, design §1.4's "Log as note"): an internal note on a store order or cart (OrderNote,
+// Commerce P13 (impl-commerce F111, design §1.4's "Log as note"): an internal note on a store order or cart (a comment,
 // internalNote Y, the user's), filed from an Assist answer; never sent to the customer and changing nothing else.
 function addStoreOrderNote(p) {
     const s = scope()
@@ -1315,13 +1315,12 @@ function addStoreOrderNote(p) {
     const noteText = text(p.noteText)
     if (!noteText) denied("VALUE_REQUIRED", "The note is empty")
     if (noteText.length > 4000) denied("VALUE_INVALID", "A note is at most 4000 characters")
-    // two notes of one order in the same millisecond keep their own keys
-    const taken = new Set(rows("mantle.order.OrderNote", {orderId: order.orderId}).map(row => ms(row.noteDate)))
-    let noteDate = nowMs()
-    while (taken.has(noteDate)) noteDate += 1
-    call("create#mantle.order.OrderNote", {orderId: order.orderId, noteDate, noteText, internalNote: "Y", userId: ec.user.userId})
+    const noteDate = ec.user.nowTimestamp
+    const communicationEventId = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create(
+        "mantle.order.OrderHeader", order.orderId, {body: noteText, entryDate: noteDate, audienceEnumId: "RecInternal"})
     return {
         orderId: order.orderId,
+        communicationEventId,
         noteDate,
         message: "Note logged on " + (order.statusId === "OrderOpen" ? "cart " : "order ") + order.orderId
     }

@@ -558,7 +558,7 @@ feature(
                 lines,
                 item: one("mantle.order.OrderItem", {orderId: selfOrder, orderItemSeqId: "01"}),
                 order: one("mantle.order.OrderHeader", {orderId: selfOrder}),
-                notes: rows("mantle.order.OrderNote", {orderId: selfOrder}),
+                notes: ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js").list(selfOrder),
                 commitment: one("mantle.other.budget.BudgetCommitment", {budgetCommitmentId: "WHR_COMMIT"}),
                 shipment: one("mantle.shipment.Shipment", {shipmentId: self})
             }

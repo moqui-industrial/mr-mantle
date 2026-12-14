@@ -79,7 +79,7 @@ function order(orderId, vendorPartyId, customerPartyId) {
     })
 }
 const notesOf = orderId =>
-    Array.from(ec.entity.find("mantle.order.OrderNote").condition("orderId", orderId).disableAuthz().list())
+    ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js").list(orderId)
 const partyRow = orderId =>
     ec.entity
         .find("mantle.order.OrderPartParty")
@@ -114,23 +114,25 @@ feature("a note is written by anyone of the order's organization and changed or 
         const empty = as(seller, S + "create#OrderNote", {orderId: SALE, noteText: " "})
         const otherOrder = as(seller, S + "create#OrderNote", {orderId: OTHER, noteText: "ONOTE other"})
         const outsiderNote = as(outsider, S + "create#OrderNote", {orderId: SALE, noteText: "ONOTE outsider"})
-        const noteDate = notesOf(SALE)[0]?.noteDate
+        const stored = notesOf(SALE)[0]
+        const communicationEventId = stored?.communicationEventId
         // a colleague of another side writes a note of their own; a note admin changes it
         const buyerNote = as(buyer, S + "create#OrderNote", {orderId: SALE, noteText: "ONOTE buyer"})
         const adminChange = as(noteAdmin, S + "update#OrderNote", {
             orderId: SALE,
-            noteDate: buyerNote.noteDate,
+            communicationEventId: buyerNote.communicationEventId,
             noteText: "ONOTE buyer, corrected"
         })
         const buyerText = notesOf(SALE).find(row => row.userId === prefix + "_BUYER")?.noteText
-        as(noteAdmin, S + "delete#OrderNote", {orderId: SALE, noteDate: buyerNote.noteDate})
-        const notAuthor = as(colleague, S + "update#OrderNote", {orderId: SALE, noteDate, noteText: "ONOTE changed by another"})
-        const changed = as(seller, S + "update#OrderNote", {orderId: SALE, noteDate, noteText: "ONOTE call on Monday"})
+        as(noteAdmin, S + "delete#OrderNote", {orderId: SALE, communicationEventId: buyerNote.communicationEventId})
+        const notAuthor = as(colleague, S + "update#OrderNote", {orderId: SALE, communicationEventId, noteText: "ONOTE changed by another"})
+        const changed = as(seller, S + "update#OrderNote", {orderId: SALE, communicationEventId, noteText: "ONOTE call on Monday"})
         const afterChange = notesOf(SALE).map(row => row.noteText)
-        const notAuthorDelete = as(colleague, S + "delete#OrderNote", {orderId: SALE, noteDate})
-        const deleted = as(seller, S + "delete#OrderNote", {orderId: SALE, noteDate})
+        const notAuthorDelete = as(colleague, S + "delete#OrderNote", {orderId: SALE, communicationEventId})
+        const deleted = as(seller, S + "delete#OrderNote", {orderId: SALE, communicationEventId})
         return {
             written,
+            stored,
             empty,
             otherOrder,
             outsiderNote,
@@ -146,6 +148,7 @@ feature("a note is written by anyone of the order's organization and changed or 
     },
     then({
         written,
+        stored,
         empty,
         otherOrder,
         outsiderNote,
@@ -158,7 +161,8 @@ feature("a note is written by anyone of the order's organization and changed or 
         notAuthorDelete,
         deleted
     }) {
-        written.error == "" && written.noteDate != null
+        written.error == "" && written.communicationEventId != null
+        stored.audienceEnumId == "RecInternal"
         empty.error.includes("NOTE_REQUIRED")
         otherOrder.error.includes("ORDER_UNAVAILABLE") && notesOf(OTHER).length == 0
         outsiderNote.error.includes("ORDER_UNAVAILABLE")

@@ -87,8 +87,6 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="facilityId"/></relationship>
         <relationship type="many" related="mantle.facility.FacilityLocationType" short-alias="locationTypes">
             <key-map field-name="facilityId"/></relationship>
-        <relationship type="many" related="mantle.facility.FacilityNote" short-alias="notes">
-            <key-map field-name="facilityId"/></relationship>
         <relationship type="many" related="mantle.facility.FacilityParty" short-alias="parties">
             <key-map field-name="facilityId"/></relationship>
         <relationship type="many" related="mantle.facility.FacilityPrinter" short-alias="printers">
@@ -130,7 +128,6 @@ along with this software (see the LICENSE.md file). If not, see
             <detail relationship="contents"/>
             <detail relationship="groups"><detail relationship="group"/></detail>
             <!-- NOTE: could be lots of these, leave out to get separately: <detail relationship="locations"/> -->
-            <detail relationship="notes"/>
             <detail relationship="parties">
                 <detail relationship="party" use-master="basic"/>
                 <detail relationship="role"/>
@@ -346,15 +343,6 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="locationTypeEnumId"/></relationship>
         <relationship type="one" title="Asset" related="moqui.basic.StatusItem" short-alias="autoStatusItem">
             <key-map field-name="autoStatusId"/></relationship>
-    </entity>
-
-    <entity entity-name="FacilityNote" package="mantle.facility" cache="never">
-        <field name="facilityId" type="id" is-pk="true"/>
-        <field name="noteDate" type="date-time" is-pk="true"/>
-        <field name="userId" type="id"/>
-        <field name="noteText" type="text-very-long"/>
-        <relationship type="one" related="mantle.facility.Facility"/>
-        <relationship type="one" related="moqui.security.UserAccount"/>
     </entity>
 
     <entity entity-name="FacilityParty" package="mantle.facility" cache="never">

@@ -22,8 +22,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="save" noun="ServiceKnowledgeSource">
         <description>A knowledge source of an organization (design KnowledgeSources ServiceKnowledgeSources) from its date: a wiki
-            space the user may read (SPACE_UNAVAILABLE), or the part of it under pagePathPrefix; its audience (SkaInternal,
-            SkaCustomer, SkaPublic: AUDIENCE_INVALID; never internal in a space with a public address: INTERNAL_PUBLIC_SPACE), the language of its pages (LANGUAGE_REQUIRED), the queue
+            space the user may read (SPACE_UNAVAILABLE), or the part of it under pagePathPrefix; its audience (RecInternal,
+            RecExternal, RecPublic: AUDIENCE_INVALID; never internal in a space with a public address: INTERNAL_PUBLIC_SPACE), the language of its pages (LANGUAGE_REQUIRED), the queue
             (QUEUE_UNAVAILABLE) or product category it is first for, its priority, whether it is suggested, its review team (a
             team of the organization: TEAM_UNAVAILABLE) and the draft space for articles from cases. A save of an existing
             source (serviceKnowledgeSourceId) or of the same space and path ends the row it replaces; with end, ends it. Wiki

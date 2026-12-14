@@ -21,6 +21,7 @@
 //   than its organization's autoCloseDays, keeping ReqCompleted; bounded batches, each case in its own transaction, a failing
 //   one named and the rest going on; a rerun changes nothing.
 // Refusals carry reason codes (EntityLib.denied). Nothing here acts on a request that is not a case.
+const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const cases = ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")
 const {find, one, rows, call, denied, access, ms} = lib
@@ -42,7 +43,6 @@ const REQUEST = "mantle.request.Request",
 const R = "mantle.request.RequestServices."
 const dayMs = 86400000
 const maxSources = 10
-const internalTypes = ["Comment", "Message", "StatusUpdate"]
 const runningStates = ["SlsRunning", "SlsPaused"]
 
 const blank = value => value == null || String(value).trim() === ""
@@ -129,15 +129,8 @@ function customerSide(partyId, parties) {
 }
 
 // ===== items and audiences =====
-function messageAudience(event) {
-    if (!event || internalTypes.includes(event.communicationEventTypeId)) return "CfaInternal"
-    const internal = one("mantle.party.communication.CommunicationEventPurpose", {
-        communicationEventId: event.communicationEventId,
-        purposeEnumId: "CpServiceInternal"
-    })
-    return internal ? "CfaInternal" : "CfaCustomer"
-}
-const fileAudience = row => (row.audienceEnumId === "RecExternal" ? "CfaCustomer" : "CfaInternal")
+const messageAudience = event => (recordNotes.external(event) ? event.audienceEnumId : "RecInternal")
+const fileAudience = messageAudience
 // The receipt of a message: its mail's received date, else when it happened, else when it was entered.
 function receiptOf(event) {
     const mail = event?.emailMessageId ? one(MAIL, {emailMessageId: event.emailMessageId}) : null
@@ -186,7 +179,7 @@ function summaryOf(theCase) {
     const requestId = theCase.requestId
     const request = theCase.request
     const messages = rows(COMM_LINK, {requestId}).map(link => one(COMM, {communicationEventId: link.communicationEventId}))
-    const customerMessages = messages.filter(event => messageAudience(event) === "CfaCustomer").length
+    const customerMessages = messages.filter(event => recordNotes.external(event)).length
     const files = Array.from(attachments.find("mantle.request.Request", requestId).list())
     const clocks = rows(EPISODE, {requestId})
     const records = rows(RECORD, {requestId}).map(link => ({
@@ -336,12 +329,12 @@ function mergeOne(source, target, reason, operationKey) {
             itemTypeEnumId: "CriRecord",
             recordEntityName: link.recordEntityName,
             recordId: link.recordId,
-            audienceEnumId: "CfaInternal"
+            audienceEnumId: "RecInternal"
         })
         linkRecord(target.requestId, link.recordEntityName, link.recordId)
     }
     for (const link of rows(WORK, {requestId: source.requestId})) {
-        item({itemTypeEnumId: "CriWork", workEffortId: link.workEffortId, audienceEnumId: "CfaInternal"})
+        item({itemTypeEnumId: "CriWork", workEffortId: link.workEffortId, audienceEnumId: "RecInternal"})
         linkWork(target.requestId, link.workEffortId)
     }
     for (const clock of sla().carryOnMerge(source.requestId, target.requestId, caseRelationId))
@@ -349,7 +342,7 @@ function mergeOne(source, target, reason, operationKey) {
             itemTypeEnumId: "CriClock",
             caseSlaEpisodeId: clock.caseSlaEpisodeId,
             carriedEpisodeId: clock.carriedEpisodeId,
-            audienceEnumId: "CfaInternal"
+            audienceEnumId: "RecInternal"
         })
     // the source: cancelled as a duplicate when it was open (its clocks already ended Merged), and closed
     if (cases.openStatuses.includes(source.request.statusId))
@@ -417,7 +410,7 @@ function splitEvidence(source, p) {
                 receivedMs: receiptOf(event),
                 receivedText: dateText(receiptOf(event)),
                 audienceEnumId,
-                audienceText: audienceEnumId === "CfaCustomer" ? L("Customer-visible") : L("Internal"),
+                audienceText: recordNotes.external({audienceEnumId}) ? L("Customer-visible") : L("Internal"),
                 chosen: chosen.messages.has(event.communicationEventId)
             }
         })
@@ -451,7 +444,7 @@ function splitEvidence(source, p) {
                     .pop() ||
                 row.recordContentId,
             audienceEnumId,
-            audienceText: audienceEnumId === "CfaCustomer" ? L("Customer-visible") : L("Internal"),
+            audienceText: recordNotes.external({audienceEnumId}) ? L("Customer-visible") : L("Internal"),
             chosen: chosen.files.has(row.recordContentId)
         }
     })
@@ -594,12 +587,12 @@ function split(p) {
             itemTypeEnumId: "CriRecord",
             recordEntityName: row.recordEntityName,
             recordId: row.recordId,
-            audienceEnumId: "CfaInternal"
+            audienceEnumId: "RecInternal"
         })
         linkRecord(requestId, row.recordEntityName, row.recordId)
     }
     for (const row of evidence.work.filter(row => row.chosen)) {
-        item({itemTypeEnumId: "CriWork", workEffortId: row.workEffortId, audienceEnumId: "CfaInternal"})
+        item({itemTypeEnumId: "CriWork", workEffortId: row.workEffortId, audienceEnumId: "RecInternal"})
         linkWork(requestId, row.workEffortId)
     }
     for (const row of evidence.files.filter(row => row.chosen))
@@ -690,7 +683,7 @@ function makeFollowUp(requestId, o = {}) {
             itemTypeEnumId: "CriMessage",
             communicationEventId,
             emailMessageId: o.emailMessageId || null,
-            audienceEnumId: "CfaCustomer"
+            audienceEnumId: messageAudience(communicationEventId ? one(COMM, {communicationEventId}) : null)
         })
     comment(requestId, L("Followed up by case") + " " + newId)
     comment(newId, L("Follow-up of case") + " " + requestId + (text(o.reason) ? ": " + text(o.reason) : ""))
@@ -718,7 +711,7 @@ function createFollowUp(p) {
 function followUpReply(p) {
     const request = one(REQUEST, {requestId: p.requestId})
     const event = one(COMM, {communicationEventId: p.communicationEventId})
-    if (!request || !event || !one(PROFILE, {requestId: p.requestId})) return {}
+    if (!request || !recordNotes.external(event) || !one(PROFILE, {requestId: p.requestId})) return {}
     const done = rows(ITEM, {communicationEventId: p.communicationEventId}).some(
         row => one(RELATION, {caseRelationId: row.caseRelationId})?.relationTypeEnumId === "CrtFollowUp"
     )
@@ -750,7 +743,7 @@ function replyArrived(requestId, communicationEventId) {
         const profile = one(PROFILE, {requestId})
         const request = profile ? one(REQUEST, {requestId}) : null
         const event = request ? one(COMM, {communicationEventId}) : null
-        if (!event?.fromPartyId) return {}
+        if (!event?.fromPartyId || !recordNotes.external(event)) return {}
         if (find(ITEM, {toRequestId: requestId, communicationEventId}).count() > 0) return {}
         const parties = cases.partiesOf(requestId)
         if (!customerSide(event.fromPartyId, parties)) return {}
@@ -959,7 +952,7 @@ function lineage(p) {
                 typeText: enumText(row.itemTypeEnumId),
                 itemText: itemText(row),
                 audienceEnumId: row.audienceEnumId,
-                audienceText: row.audienceEnumId === "CfaCustomer" ? L("Customer-visible") : L("Internal")
+                audienceText: recordNotes.external(row) ? L("Customer-visible") : L("Internal")
             }))
             const user = relation.userId ? one("moqui.security.UserAccount", {userId: relation.userId}) : null
             return {

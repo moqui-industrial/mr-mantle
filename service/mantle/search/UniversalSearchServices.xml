@@ -186,6 +186,13 @@ along with this software (see the LICENSE.md file). If not, see
                 return false
             }
             let lexicalQuery = query.trim() ? ec.search.parseQuery(elasticQueryAutoWildcard(query, false)) : 'match_all'
+            if (types.includes('MantleParty') && query.trim() && mode !== 'autocomplete' && !near) {
+                const ids = ec.resource.script('component://mr-mantle/service/mantle/party/PartyNoteSearch.js').matches(query)
+                if (ids.length) lexicalQuery = {bool:{any:[lexicalQuery, {bool:{all:[
+                    {field:{name:'_document', op:'eq', value:'MantleParty'}},
+                    {field:{name:'partyId', op:'in', values:ids}}
+                ]}}]}}
+            }
             const request = {documentType: types, filter: filter, offset: offset, limit: limit}
             if (near && near.terms) {
                 if (!needs('proximity', 'A near search')) return

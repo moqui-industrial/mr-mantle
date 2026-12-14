@@ -195,7 +195,7 @@ feature("a People form takes no publication and its invitations no link; a case 
                 run(state.support, F + "save#FormField", {
                     formId: feedback.formId,
                     title: "Internal",
-                    audienceEnumId: "CfaInternal"
+                    audienceEnumId: "RecInternal"
                 })
             ),
             genericCreate: code(

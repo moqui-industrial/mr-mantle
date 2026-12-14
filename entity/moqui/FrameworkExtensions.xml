@@ -84,15 +84,10 @@ along with this software (see the LICENSE.md file). If not, see
         under. A published field's audience is not edited: a change is a successor field from a date (create#DbFormFieldSuccessor),
         so an internal answer never becomes customer-visible. No audience is internal. -->
     <extend-entity entity-name="DbFormField" package="moqui.screen.form">
-        <field name="audienceEnumId" type="id" enable-audit-log="true"><description>CfaCustomer: the customer sees and
-            answers it (the Support app's form, a customer-visible print); CfaInternal or empty: agents only</description></field>
-        <relationship type="one-nofk" title="CaseFieldAudience" related="moqui.basic.Enumeration" short-alias="audience">
+        <field name="audienceEnumId" type="id" enable-audit-log="true"><description>RecExternal: the customer sees and
+            answers it (the Support app's form, a customer-visible print); RecInternal or empty: agents only</description></field>
+        <relationship type="one-nofk" title="RecordAudience" related="moqui.basic.Enumeration" short-alias="audience">
             <key-map field-name="audienceEnumId" related="enumId"/></relationship>
-        <seed-data>
-            <moqui.basic.EnumerationType description="Case Field Audience" enumTypeId="CaseFieldAudience"/>
-            <moqui.basic.Enumeration enumId="CfaCustomer" description="Customer-visible" sequenceNum="1" enumTypeId="CaseFieldAudience"/>
-            <moqui.basic.Enumeration enumId="CfaInternal" description="Internal" sequenceNum="2" enumTypeId="CaseFieldAudience"/>
-        </seed-data>
     </extend-entity>
 
     <extend-entity entity-name="UserAccount" package="moqui.security">

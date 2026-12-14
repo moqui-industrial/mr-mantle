@@ -135,14 +135,14 @@ feature("a template's fields, options and conditions, the allowlist's refusals, 
         const kind = field(formId, {
             title: "Product kind",
             fieldTypeEnumId: "DBFFT_radio",
-            audienceEnumId: "CfaCustomer",
+            audienceEnumId: "RecExternal",
             optionText: "equipment | Equipment (a thermostat)\nsupply | Filter or supply\nother | Something else"
         })
-        const serial = field(formId, {title: "Serial number", audienceEnumId: "CfaCustomer"})
+        const serial = field(formId, {title: "Serial number", audienceEnumId: "RecExternal"})
         const assessment = field(formId, {
             title: "Agent assessment",
             fieldTypeEnumId: "DBFFT_text-area",
-            audienceEnumId: "CfaInternal"
+            audienceEnumId: "RecInternal"
         })
         const show = condition(formId, {
             sourceFieldName: kind.fieldName,
@@ -375,7 +375,7 @@ feature("a change from a date leaves an earlier case's values readable as submit
                     fieldName: state.kind,
                     title: "Product kind",
                     fieldTypeEnumId: "DBFFT_radio",
-                    audienceEnumId: "CfaInternal",
+                    audienceEnumId: "RecInternal",
                     optionText: "equipment | Equipment\nsupply | Supply",
                     fromDate: ec.user.nowTimestamp
                 })
@@ -389,7 +389,7 @@ feature("a change from a date leaves an earlier case's values readable as submit
             fieldName: state.kind,
             title: "What kind of product",
             fieldTypeEnumId: "DBFFT_radio",
-            audienceEnumId: "CfaCustomer",
+            audienceEnumId: "RecExternal",
             optionText: "equipment | A device\nsupply | A filter or supply",
             fromDate: ec.user.nowTimestamp
         })

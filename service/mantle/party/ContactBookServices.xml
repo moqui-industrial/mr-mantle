@@ -1106,7 +1106,7 @@ along with this software (see the LICENSE.md file). If not, see
             party, a party with a user account or an internal organization (OrgInternal); that is user and organization
             setup, not a contact. A party no business row refers to is removed with its own rows: its person or organization,
             roles, relationships to others, contact mechanism links (the ContactMech rows stay, as other records may name them),
-            notes, contents, identifications, classifications, dimensions, settings, geo points, book and group memberships,
+            contents, identifications, classifications, dimensions, settings, geo points, book and group memberships,
             not-duplicate decisions and record followers. A party that other rows refer to (orders, invoices, payments,
             shipments, accounts, assets, agreements, work efforts, requests, messages and records filed on it, consents, lists,
             time, employment, relationships of other parties to it, parties merged into it: every foreign key to Party in the
@@ -1246,7 +1246,7 @@ along with this software (see the LICENSE.md file). If not, see
             // nothing else refers to it: the party and its own rows go
             const byParty = ['mantle.party.contact.ContactBookGroupParty', 'mantle.party.contact.ContactBookParty', 'mantle.party.contact.PartyContactMech',
                 'mantle.party.PartyClassificationAppl', 'mantle.party.PartyContent', 'mantle.party.PartyDimension', 'mantle.party.PartyGeoPoint',
-                'mantle.party.PartyIdentification', 'mantle.party.PartyNote', 'mantle.party.PartyRole', 'mantle.party.PartySetting']
+                'mantle.party.PartyIdentification', 'mantle.party.PartyRole', 'mantle.party.PartySetting']
             for (const entityName of byParty) ec.entity.find(entityName).condition('partyId', partyId).deleteAll()
             ec.entity.find('mantle.party.PartyRelationship').condition('fromPartyId', partyId).deleteAll()
             ec.entity.find('mantle.party.PartyNotDuplicate').condition(cf.makeCondition([cf.makeCondition('partyId', 'equals', partyId),

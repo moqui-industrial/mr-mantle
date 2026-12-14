@@ -74,7 +74,7 @@ feature("a project with a member who has a user, and work items", {
 feature("post#ProjectUpdate puts the update on the project's Chatter, sets its health and tells the other members", {
     when() {
         const out = call(`${PROJECT}.post#ProjectUpdate`, { workEffortId: "PHA", healthEnumId: "WehAtRisk", percentComplete: 30,
-                body: "The **API** is late by a week.", clientVisible: "Y" })
+                body: "The **API** is late by a week.", audienceEnumId: "RecExternal" })
         const event = ec.entity.find("mantle.party.communication.CommunicationEvent").condition("communicationEventId", out.communicationEventId).one()
         const link = ec.entity.find("mantle.work.effort.WorkEffortCommEvent").condition("workEffortId", "PHA")
                 .condition("communicationEventId", out.communicationEventId).one()
@@ -93,7 +93,7 @@ feature("post#ProjectUpdate puts the update on the project's Chatter, sets its h
         link != null
         update.healthEnumId == "WehAtRisk"
         update.percentComplete == 30
-        update.clientVisible == "Y"
+        update.audienceEnumId == "RecExternal" && event.audienceEnumId == "RecExternal"
         project.healthEnumId == "WehAtRisk"
         // Hana is told, john.doe (who posted) is not
         notes.length == 1

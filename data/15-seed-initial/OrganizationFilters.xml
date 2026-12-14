@@ -70,6 +70,8 @@
                 filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_RecordTag" entityName="mantle.record.RecordTag"
                 filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_NoteOrder" entityName="mantle.party.communication.CommunicationEvent"
+                filterMap="({_join:'or', _list:[{noteOrderId:null}, {noteOrganizationPartyId:(filterOrgIds || [])}, {noteBuyerOrganizationPartyId:(filterOrgIds || [])}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_RecordContent" entityName="mantle.record.RecordContent" joinOr="Y"
             filterMap="({organizationPartyId: (filterOrgIds || []), scopeFromPartyId: (filterOrgIds || []), scopeToPartyId: (filterOrgIds || []), scopeOverrideOrgPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_InvoiceParty" entityName="mantle.account.invoice.InvoiceParty" joinOr="Y"
@@ -111,7 +113,7 @@
             filterMap="({_join:'or', _list:[{organizationPartyId:(filterOrgIds || [])}, {buyerOrganizationPartyId:(filterOrgIds || [])}, {orderItemSeqId:null}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_OrderHoldReason" entityName="mantle.order.OrderHoldReason"
             filterMap="({_join:'or', _list:[{organizationPartyId:(filterOrgIds || [])}, {buyerOrganizationPartyId:(filterOrgIds || [])}]})"/>
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_OrderNote" entityName="mantle.order.OrderNote"
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_OrderCE" entityName="mantle.order.OrderCommunicationEvent"
             filterMap="({_join:'or', _list:[{organizationPartyId:(filterOrgIds || [])}, {buyerOrganizationPartyId:(filterOrgIds || [])}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_OrderContent" entityName="mantle.order.OrderContent"
             filterMap="({_join:'or', _list:[{organizationPartyId:(filterOrgIds || [])}, {buyerOrganizationPartyId:(filterOrgIds || [])}]})"/>
@@ -245,6 +247,8 @@
                 filterMap="({organizationPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_RecordTag" entityName="mantle.record.RecordTag"
                 filterMap="({organizationPartyId: activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_NoteOrder" entityName="mantle.party.communication.CommunicationEvent"
+                filterMap="({_join:'or', _list:[{noteOrderId:null}, {noteOrganizationPartyId:activeOrgId}, {noteBuyerOrganizationPartyId:activeOrgId}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_RecordContent" entityName="mantle.record.RecordContent" joinOr="Y"
             filterMap="({organizationPartyId: activeOrgId, scopeFromPartyId: activeOrgId, scopeToPartyId: activeOrgId, scopeOverrideOrgPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_InvoiceParty" entityName="mantle.account.invoice.InvoiceParty" joinOr="Y"
@@ -286,7 +290,7 @@
             filterMap="({_join:'or', _list:[{organizationPartyId:activeOrgId}, {buyerOrganizationPartyId:activeOrgId}, {orderItemSeqId:null}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_OrderHoldReason" entityName="mantle.order.OrderHoldReason"
             filterMap="({_join:'or', _list:[{organizationPartyId:activeOrgId}, {buyerOrganizationPartyId:activeOrgId}]})"/>
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_OrderNote" entityName="mantle.order.OrderNote"
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_OrderCE" entityName="mantle.order.OrderCommunicationEvent"
             filterMap="({_join:'or', _list:[{organizationPartyId:activeOrgId}, {buyerOrganizationPartyId:activeOrgId}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_OrderContent" entityName="mantle.order.OrderContent"
             filterMap="({_join:'or', _list:[{organizationPartyId:activeOrgId}, {buyerOrganizationPartyId:activeOrgId}]})"/>

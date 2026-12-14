@@ -61,10 +61,10 @@ function asUser(username, run) {
 function timeline(recordEntityName, recordId, params) {
     return call("mantle.party.CommunicationServices.get#RecordTimeline", Object.assign({ recordEntityName, recordId }, params || {}))
 }
-// an entry as kind:what, the subject of an event, the text of a *Note row, the new value of a change
+// an entry as kind:what, the subject of an event, the text of an untitled note, the new value of a change
 function shape(entry) {
     if (entry.kind === "change") return `change:${entry.newValue}`
-    if (entry.kind === "note" && !entry.communicationEventId) return `note:${entry.body}`
+    if (entry.kind === "note" && !entry.title) return `note:${entry.body}`
     return `${entry.kind}:${entry.title}`
 }
 const count = (entityName, fields) => ec.entity.find(entityName).condition(fields).count()
@@ -269,13 +269,13 @@ feature("activities go on a request through RequestWorkEffort and on other recor
 feature("a note, a file and a status change on the request", {
     when() {
         at(3)
-        call("create#mantle.request.RequestNote", { requestId: "RL-R1", noteDate: ec.user.nowTimestamp, noteText: "Called in about access", userId: "EX_JOHN_DOE" })
+        ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create(REQUEST, "RL-R1", {body:"Called in about access"})
         at(4)
         call("create#mantle.record.RecordContent", { recordEntityName: "mantle.request.Request", recordId: "RL-R1", contentLocation: "dbresource://mantle/content/Request/RL-R1/screenshot.png",
                 description: "Screenshot", contentDate: ec.user.nowTimestamp })
         at(6)
         call("update#mantle.request.Request", { requestId: "RL-R1", statusId: "ReqReviewed" })
-        return { notes: count("mantle.request.RequestNote", { requestId: "RL-R1" }), files: count("mantle.record.RecordContent", { recordEntityName: "mantle.request.Request", recordId: "RL-R1" }) }
+        return { notes: ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").list(REQUEST, "RL-R1").length, files: count("mantle.record.RecordContent", { recordEntityName: "mantle.request.Request", recordId: "RL-R1" }) }
     },
     then({ notes, files }) {
         notes == 1
@@ -388,7 +388,7 @@ feature("the timeline by kinds, by page, and before a date", {
 })
 
 // the failing source here is a registered one naming a service that does not exist; each built-in source runs in the
-// same try and catch, by name (communicationEvents, notes, activities, auditLog, content, attachments, authors)
+// same try and catch, by name (communicationEvents, activities, auditLog, content, attachments, authors)
 feature("a timeline source that fails is logged and left out, and the other sources are returned", {
     when() {
         call("create#moqui.service.ServiceRegister", { serviceRegisterId: "RL_BROKEN_SOURCE", serviceTypeEnumId: "RecordTimelineSource",
@@ -407,7 +407,7 @@ feature("a timeline source that fails is logged and left out, and the other sour
 feature("a party's timeline has the events it is from, to or a party to, and its notes, without mailbox posts", {
     when() {
         at(14)
-        call("create#mantle.party.PartyNote", { partyId: rileyId, noteDate: ec.user.nowTimestamp, noteText: "Prefers email", userId: "EX_JOHN_DOE" })
+        ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create(PARTY, rileyId, {body:"Prefers email"})
         const shapes = (params) => timeline(PARTY, rileyId, Object.assign({ kinds: "messages,notes" }, params)).entryList.map(shape)
         const about = timeline(PARTY, rileyId, { kinds: "messages", pageSize: 1 }).entryList[0]
         return { byDefault: shapes({}), withPosts: shapes({ includeListPosts: true }), before: shapes({ beforeDate: about.date }), about: shape(about) }
@@ -440,11 +440,30 @@ feature("a framework email is filed through its communication event, created onc
         onShipment.linkEntityName == "mantle.party.communication.CommunicationEventRecord"
         onOrder.linkEntityName == "mantle.order.OrderCommunicationEvent"
         event.communicationEventTypeId == "Email"
+        event.audienceEnumId == "RecExternal"
         event.fromPartyId == rileyId
         event.toPartyId == null
         event.statusId == "CeReceived"
         shipment == ["message:Shipment question", "message:Filed on Shipment"]
     },
+})
+
+feature("an unmatched email stays internal when filed again, even by a caller with an outside audience", {
+    when() {
+        const emailMessageId = "RL_EMAIL_UNKNOWN"
+        call("create#moqui.basic.email.EmailMessage", {emailMessageId, statusId: "ES_RECEIVED", subject: "Unknown sender",
+            fromAddress: "rl-unknown-source@example.invalid", toAddresses: "rl-unknown-target@example.invalid"})
+        const first = call("mantle.party.CommunicationServices.findOrCreate#EmailCommunicationEvent", {emailMessageId})
+        const retry = ec.service.sync().name("mantle.party.CommunicationServices.create#EmailCommunicationEvent")
+            .parameters({emailMessageId, audienceEnumId: "RecExternal"}).disableAuthz().call()
+        const event = ec.entity.find("mantle.party.communication.CommunicationEvent")
+            .condition("communicationEventId", first.communicationEventId).one()
+        return {first,retry,event}
+    },
+    then({first,retry,event}) {
+        first.communicationEventId == retry.communicationEventId
+        event.audienceEnumId == "RecInternal"
+    }
 })
 
 feature("add#WikiPageComment returns its communication event, which the wiki page's timeline shows as a note", {

@@ -376,7 +376,7 @@ feature("each seller sees only its order and the same customer number and shared
                 const {orderId, orderPartSeqId} = order
                 make("mantle.order.OrderItem", {orderId, orderPartSeqId, orderItemSeqId:"01", itemTypeEnumId:"ItemProduct",
                     quantity:1, unitAmount:orderId===sibling.orderId ? 40 : 60})
-                make("mantle.order.OrderNote", {orderId, noteDate:ec.user.nowTimestamp, noteText:"Private " + orderId})
+                ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create("mantle.order.OrderHeader", orderId, {body: "Private " + orderId, audienceEnumId: "RecInternal"})
                 make("mantle.order.OrderContent", {orderId, description:"File " + orderId})
                 make("mantle.order.OrderHoldReason", {orderId, orderPartSeqId, holdTypeEnumId:"OhtManual", holdComment:"Hold " + orderId})
             }
@@ -390,11 +390,13 @@ feature("each seller sees only its order and the same customer number and shared
                 ["none",null,[]], ["admin",orgA,[0,2]], ["admin",orgB,[1,2]]]) {
             found(users[who], active, () => {
                 const expected = visible.map(index=>ids[index]).sort().join()
-                for (const suffix of ["Header","Part","Item","Content","HoldReason","Note","HeaderAndPart","ItemAndPart"]) {
+                for (const suffix of ["Header","Part","Item","Content","HoldReason","CommunicationEvent","HeaderAndPart","ItemAndPart"]) {
                     const records = ec.entity.find("mantle.order.Order"+suffix).condition("orderId","in",ids).list()
                     if (Array.from(records, r=>r.orderId).sort().join() !== expected)
                         failures.push([who,active,suffix,Array.from(records,r=>r.orderId),expected])
                 }
+                const notes = ec.entity.find("mantle.party.communication.CommunicationEvent").condition("noteOrderId","in",ids).list()
+                if (Array.from(notes, r => r.noteOrderId).sort().join() !== expected) failures.push(who + " order note bodies")
                 const groups = ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js")
                 for (const [index,{orderId}] of [lead,sibling].entries()) {
                     let data

@@ -206,13 +206,13 @@
     <moqui.basic.Enumeration enumId="DbfpRegistration" description="Registration questions" sequenceNum="32" enumTypeId="DbFormPurpose"/>
     <mantle.party.FormPurpose purposeEnumId="DbfpSurvey" publicationPurposeEnumId="FppSurvey" editPermission="MARKETING_CONTENT_EDIT"
             viewPermission="MARKETING_AUDIENCE_VIEW,MARKETING_REPORT_VIEW" scopeServiceName="mantle.marketing.MarketingFormServices.get#FormScope"
-            accessEnumIds="FpaInvited,FpaAnonymous,FpaAccount" formNoun="survey" fieldAudienceEnumId="CfaCustomer"/>
+            accessEnumIds="FpaInvited,FpaAnonymous,FpaAccount" formNoun="survey" fieldAudienceEnumId="RecExternal"/>
     <mantle.party.FormPurpose purposeEnumId="DbfpLead" publicationPurposeEnumId="FppLead" editPermission="MARKETING_CONTENT_EDIT"
             viewPermission="MARKETING_AUDIENCE_VIEW,MARKETING_REPORT_VIEW" scopeServiceName="mantle.marketing.MarketingFormServices.get#FormScope"
-            accessEnumIds="FpaAnonymous,FpaAccount" formNoun="form" fieldAudienceEnumId="CfaCustomer"/>
+            accessEnumIds="FpaAnonymous,FpaAccount" formNoun="form" fieldAudienceEnumId="RecExternal"/>
     <mantle.party.FormPurpose purposeEnumId="DbfpRegistration" publicationPurposeEnumId="FppRegistration" editPermission="MARKETING_CONTENT_EDIT"
             viewPermission="MARKETING_AUDIENCE_VIEW,MARKETING_REPORT_VIEW" scopeServiceName="mantle.marketing.MarketingFormServices.get#FormScope"
-            accessEnumIds="FpaAnonymous,FpaAccount" formNoun="form" fieldAudienceEnumId="CfaCustomer"/>
+            accessEnumIds="FpaAnonymous,FpaAccount" formNoun="form" fieldAudienceEnumId="RecExternal"/>
     <!-- ===== end of Marketing P12 ===== -->
 
     <!-- ===== Marketing P15: tracking links and capture; a landing page's optional review (impl-marketing P15, §4 Nov 14) ===== -->

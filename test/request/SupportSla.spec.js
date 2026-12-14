@@ -84,7 +84,7 @@ const newCase = (customerPartyId = customer, priority = 5) =>
 const move = (requestId, toStatusId, extra = {}) =>
     run(state.manager, S + "transition#Case", Object.assign({requestId, toStatusId}, extra))
 // a message on the case, as Chatter and the mail filing leave one: a note, or a mail in a state (ES_SENT once sent)
-function message(requestId, typeId, fromPartyId, mailStatusId, purposeEnumId) {
+function message(requestId, typeId, fromPartyId, mailStatusId, purposeEnumId, audience = "RecExternal") {
     let emailMessageId = null
     if (mailStatusId)
         emailMessageId = call("create#moqui.basic.email.EmailMessage", {
@@ -95,6 +95,7 @@ function message(requestId, typeId, fromPartyId, mailStatusId, purposeEnumId) {
         }).emailMessageId
     const communicationEventId = call("create#mantle.party.communication.CommunicationEvent", {
         communicationEventTypeId: typeId,
+        audienceEnumId: typeId === "Comment" ? "RecInternal" : audience,
         statusId: mailStatusId === "ES_SENT" ? "CeSent" : "CeReady",
         fromPartyId,
         toPartyId: customer,
@@ -267,6 +268,7 @@ feature("a note and a send that failed do not meet first response; a sent reply 
         now("2026-11-10", "09:15")
         message(state.caseA, "Comment", state.agent)
         message(state.caseA, "Email", state.agent, "ES_READY")
+        message(state.caseA, "Email", state.agent, "ES_SENT", null, "RecInternal")
         // an automatic acknowledgement, sent, is no response
         const acknowledgement = message(state.caseA, "Email", state.agent, "ES_SENT", "CpAcknowledgement")
         const before = clock(state.caseA, "SlcFirstResponse").stateEnumId

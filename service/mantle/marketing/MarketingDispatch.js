@@ -300,6 +300,7 @@ function releaseSend(p) {
     const prepared = sends().preparedContent(row)
     const communicationEventId = call("create#mantle.party.communication.CommunicationEvent", {
         communicationEventTypeId: "Email",
+        audienceEnumId: "RecExternal",
         contactMechTypeEnumId: "CmtEmailAddress",
         statusId: "CeSent",
         fromPartyId: row.organizationPartyId,

@@ -363,12 +363,9 @@ function cancel(p) {
     if (one(ORDER, {orderId: po.orderId}).statusId === "OrderCancelled")
         call("mantle.other.BudgetServices.release#ClosedSourceCommitments", {sourceEntityName: ORDER, sourceId: po.orderId})
     approvals().clearNotices(approvals().orderSource(po))
-    call("create#mantle.order.OrderNote", {
-        orderId: po.orderId,
-        noteDate: ec.user.nowTimestamp,
-        noteText: "Cancelled: " + reason,
-        internalNote: "Y",
-        userId: ec.user.userId
+    ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create("mantle.order.OrderHeader", po.orderId, {
+        audienceEnumId: "RecInternal",
+        body: "Cancelled: " + reason
     })
     return {orderId: po.orderId, statusId: one(ORDER, {orderId: po.orderId}).statusId}
 }

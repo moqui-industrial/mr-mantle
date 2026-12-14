@@ -25,7 +25,7 @@ const CAMPAIGN = "mantle.marketing.campaign.MarketingCampaign"
 const PARTY = "mantle.marketing.campaign.MarketingCampaignParty"
 const ASSOCIATION = "mantle.marketing.campaign.CampaignAssociation"
 const COST = "mantle.marketing.campaign.CampaignCost"
-const NOTE = "mantle.marketing.campaign.MarketingCampaignNote"
+const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
 const roles = {
     organization: "MarketingOrganization",
     manager: "MarketingCampaignManager",
@@ -783,10 +783,9 @@ function get(p) {
         .filter(child => marketingAccess.covers(userScope, child.organizationPartyId))
         .map(child => listRow(child))
     const parent = row.parentCampaignId ? one(CAMPAIGN, {marketingCampaignId: row.parentCampaignId}) : null
-    const notes = rows(NOTE, {marketingCampaignId: id})
-        .filter(note => (lib.ms(note.noteDate) ?? 0) <= asOfMs)
-        .sort((a, b) => (lib.ms(b.noteDate) ?? 0) - (lib.ms(a.noteDate) ?? 0))
-        .map(note => ({noteDateText: lib.dateText(note.noteDate), noteText: note.noteText || ""}))
+    const notes = recordNotes.list(CAMPAIGN, id)
+        .filter(note => (lib.ms(note.entryDate) ?? 0) <= asOfMs)
+        .map(note => ({communicationEventId: note.communicationEventId, noteDateText: lib.dateText(note.entryDate), noteText: note.body || ""}))
     const costs = ec.resource
         .script("component://mr-mantle/service/mantle/marketing/MarketingCosts.js")
         .summary(userScope, row, asOf)

@@ -374,9 +374,12 @@ feature("An award places A's group with its supply while blocked D's fails by na
         }).find(row => String(row.changeReason || "").includes("Awarded from RFQ"))
         const supplies = rows("mantle.request.requirement.RequirementSupply", {requirementId: requirement})
         state.firstKey = operationKey
-        return {preview, first, again, placedLine, quantityAudit, supplies}
+        const receipt = rows("moqui.service.OperationReceipt", {operationType:"QuoteAwardGroup", callerKey:operationKey})
+        return {preview, first, again, placedLine, quantityAudit, supplies, receipt}
     },
-    then({preview, first, again, placedLine, quantityAudit, supplies}) {
+    then({preview, first, again, placedLine, quantityAudit, supplies, receipt}) {
+        receipt.length == 1 && receipt[0].completedDate != null
+        receipt[0].scopeKey == state.quoteA && receipt[0].resultRecordId == state.quoteA
         preview.groupRows.find(row => row.orderId == state.quoteD).errorCode == "SUPPLIER_BLOCKED"
         preview.groupRows.find(row => row.orderId == state.quoteA).resultStatus == "READY"
         first.error == ""

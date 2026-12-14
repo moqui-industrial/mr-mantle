@@ -245,11 +245,11 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="FacilityNote">
         <in-parameters>
             <parameter name="facilityId" required="true"/>
-            <parameter name="userId" default="ec.user.userId"/>
-            <parameter name="noteDate" default="ec.user.nowTimestamp"/>
             <parameter name="noteText" required="true"/>
         </in-parameters>
-        <actions><service-call name="create#mantle.facility.FacilityNote" in-map="context"/></actions>
+        <out-parameters><parameter name="communicationEventId"/></out-parameters>
+        <actions><service-call name="mantle.party.CommunicationServices.log#RecordNote" out-map="context"
+                in-map="{recordEntityName:'mantle.facility.Facility', recordId:facilityId, body:noteText}"/></actions>
     </service>
 
     <service verb="get" noun="ScannedIdGeneral">

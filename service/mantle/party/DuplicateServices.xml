@@ -959,8 +959,6 @@ along with this software (see the LICENSE.md file). If not, see
                 // PartyIdentification
                 for (const value of ec.entity.find("mantle.party.PartyIdentification").condition("partyId", fromPartyId).list()) copyToParty(value)
 
-                // PartyNote
-                for (const value of ec.entity.find("mantle.party.PartyNote").condition("partyId", fromPartyId).list()) copyToParty(value)
 
                 // PartyRelationship
                 relCount = moveAll("mantle.party.PartyRelationship", "fromPartyId", "fromPartyId")
@@ -1051,6 +1049,7 @@ along with this software (see the LICENSE.md file). If not, see
                 for (const role of roles) requestParties.transfer(role, toPartyId)
                 requestCount = roles.length
                 if (requestCount) ec.message.addMessage(`Moved ${requestCount} Request parties from Party ${fromPartyId} to ${toPartyId}`)
+                // Includes party notes filed by the _NA_ role. Keep each event and its original author.
                 commPartyCount = moveKeyed("mantle.party.communication.CommunicationEventParty", "partyId")
                 if (commPartyCount) ec.message.addMessage(`Moved ${commPartyCount} Communication Event parties from Party ${fromPartyId} to ${toPartyId}`)
                 // Marketing P19 (impl-marketing F82, X15; mantle/marketing/MarketingPartyMerge.js): list memberships, where both
