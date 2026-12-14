@@ -394,6 +394,7 @@ function previous(op) {
     denied,
     reasonCode,
     check,
+    errorsError,
     call,
     probe,
     json,

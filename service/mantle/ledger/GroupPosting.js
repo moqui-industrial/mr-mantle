@@ -8,6 +8,8 @@ const ledger = "mantle.ledger.LedgerServices."
 const auto = "mantle.ledger.PaymentAutoPostServices."
 const mismatch = () => denied("POSTING_MISMATCH", "Check the shared payment, capture and all affected books")
 const captured = p => ec.resource.script("component://mr-mantle/service/mantle/account/GroupCapture.js").captured(p.paymentId)
+const posting = (work, action) =>
+    ec.resource.script("component://mr-mantle/service/mantle/account/GroupPayment.js").within({step: "post", ...work}, action)
 const active = criteria =>
     find(txEntity, criteria)
         .condition("reversedByAcctgTransId", "is-null", null)
@@ -18,7 +20,9 @@ const active = criteria =>
 function postCapture(paymentId, paymentGatewayResponseId) {
     if (!paymentGatewayResponseId) mismatch()
     return ec.transaction.runUseOrBegin(null, "Post group payment capture", () => {
-        call(auto + "post#Payment", {paymentId, captureResponseId: paymentGatewayResponseId})
+        posting({paymentId, paymentGatewayResponseId}, () =>
+            call(auto + "post#Payment", {paymentId, captureResponseId: paymentGatewayResponseId})
+        )
         call("mantle.account.PaymentServices.update#PaymentTotals", {paymentId})
     })
 }
@@ -167,7 +171,7 @@ function postApplication(app) {
             .script("component://mr-mantle/service/mantle/ledger/Currencies.js")
             .execute("convertApplication", {acctgTransId})
         if (conversion.missing) denied(conversion.code, conversion.message)
-        call(ledger + "post#AcctgTrans", {acctgTransId})
+        posting({paymentId, paymentApplicationId}, () => call(ledger + "post#AcctgTrans", {acctgTransId}))
         if (one(txEntity, {acctgTransId}).isPosted !== "Y") mismatch()
         books.set({
             paymentId,

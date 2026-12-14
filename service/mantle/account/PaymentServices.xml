@@ -980,13 +980,12 @@ along with this software (see the LICENSE.md file). If not, see
                     (payment.effectiveDate || invoice.invoiceDate || ec.user.nowTimestamp))"/>
             <script>ec.resource.script(settlement).execute('checkApplication', {paymentId:paymentId, invoiceId:invoiceId,
                 amount:amountApplied, appliedDate:appliedDate, accountingDate:accountingDate})</script>
-            <set field="seller" from="ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js')
-                .application(payment, invoice, amountApplied, overrideGlAccountId)"/>
-            <service-call name="create#mantle.account.payment.PaymentApplication" out-map="context"
-                    in-map="{paymentId:paymentId, invoiceId:invoiceId, sellerOrderId:seller.sellerOrderId,
-                        sellerOrganizationPartyId:seller.sellerOrganizationPartyId, billingAccountId:billingAccountId,
-                        overrideGlAccountId:overrideGlAccountId, amountApplied:amountApplied,
-                        appliedDate:appliedDate, accountingDate:accountingDate}"/>
+            <set field="groupPayment" from="ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js')"/>
+            <set field="seller" from="groupPayment.application(payment, invoice, amountApplied, overrideGlAccountId)"/>
+            <set field="paymentApplicationId" from="groupPayment.apply({paymentId:paymentId, invoiceId:invoiceId,
+                    sellerOrderId:seller.sellerOrderId, sellerOrganizationPartyId:seller.sellerOrganizationPartyId,
+                    billingAccountId:billingAccountId, overrideGlAccountId:overrideGlAccountId, amountApplied:amountApplied,
+                    appliedDate:appliedDate, accountingDate:accountingDate})"/>
 
             <!-- Payment Applied, now update Invoice status -->
             <service-call name="mantle.account.InvoiceServices.get#InvoiceTotal" in-map="{invoiceId:invoiceId}" out-map="context"/>
@@ -1327,9 +1326,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!toDecimal(paymentApplication.amountApplied ?? 0).isZero()">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentSettlement.js')
                     .execute('checkUnapply', {paymentApplication:paymentApplication})</script>
-                <service-call name="update#mantle.account.payment.PaymentApplication"
-                        in-map="{paymentApplicationId:paymentApplicationId, amountApplied:0.0,
-                            amountOriginallyApplied:paymentApplication.amountApplied}"/>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js')
+                    .unapply(paymentApplication)</script>
 
                 <script>
                     const invoices = ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')

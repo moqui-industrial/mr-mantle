@@ -1703,8 +1703,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="invoice.statusId == 'InvoiceInProcess'">
                         <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoiceFinalized'}"/>
                     </if>
-                    <service-call name="mantle.account.PaymentServices.apply#OrderPaymentsToInvoice"
-                            in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, invoiceId:invoiceId}"/>
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js')
+                        .applyShipment({shipmentId, orderId, orderPartSeqId, invoiceId})</script>
                 </iterate>
             </if>
         </actions>
@@ -5034,9 +5034,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="update#mantle.account.invoice.Invoice"
                         in-map="{invoiceId:invoiceId, statusId:'InvoiceFinalized'}"/>
                 <iterate list="Array.from(orderPartsByInvoice[invoiceId])" entry="orderPartKey">
-                    <service-call name="mantle.account.PaymentServices.apply#OrderPaymentsToInvoice"
-                            in-map="{orderId:orderPartKey.split(':')[0], orderPartSeqId:orderPartKey.split(':')[1],
-                                invoiceId:invoiceId}"/>
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js')
+                        .applyShipment({shipmentId, orderId:orderPartKey.split(':')[0],
+                            orderPartSeqId:orderPartKey.split(':')[1], invoiceId})</script>
                 </iterate>
                 <script>invoiceIdList.push(invoiceId)</script>
             </iterate>

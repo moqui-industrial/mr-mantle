@@ -228,3 +228,53 @@ feature("a supplier bill reconciles in its payable book with the book's approval
         rows.every(row => row.statusId == "InvoiceApproved" && row.sharedStatusId != "InvoiceApproved")
     }
 })
+feature("the workflow of a shared payment ends with its call, and a later direct write or apply is refused", {
+    when() {
+        const h = helper(),
+            p = receipt()
+        const {paymentId, invoiceId, orderId} = p
+        const shipmentId = h.call("create#mantle.shipment.Shipment", {
+            shipmentTypeEnumId: "ShpTpOutgoing",
+            statusId: "ShipShipped",
+            fromPartyId: seller.org,
+            toPartyId: lead.customer
+        }).shipmentId
+        const bill = h.lib.rows("mantle.order.OrderItemBilling", {invoiceId})[0]
+        const {orderItemSeqId} = bill
+        h.call("create#mantle.shipment.ShipmentItem", {shipmentId, productId: "DEMO_1_1", quantity: "1"})
+        h.call("create#mantle.shipment.ShipmentItemSource", {shipmentId, productId: "DEMO_1_1", orderId, orderItemSeqId, quantity: "1"})
+        h.call("update#mantle.order.OrderItemBilling", {orderItemBillingId: bill.orderItemBillingId, shipmentId})
+        const group = ec.resource.script("component://mr-mantle/service/mantle/account/GroupPayment.js")
+        const apps = () => h.lib.rows(application, {paymentId, invoiceId})
+        // the seller's clerk has no payment permission and no place in the collecting organization
+        login(seller.users.ar)
+        const before = h.rejected(service + "apply#OrderPaymentsToInvoice", p)
+        // another shipment's number gives nothing
+        let other = ""
+        try {
+            ec.transaction.runRequireNew(null, "Other shipment", () => group.applyShipment({...p, shipmentId: "NO_SHIPMENT"}))
+        } catch (error) {
+            other = error.message
+            ec.message.clearErrors()
+        }
+        ec.transaction.runUseOrBegin(null, "Invoice shipment", () => group.applyShipment({...p, shipmentId}))
+        const shipped = apps()
+        const posted = h.lib.rows(transaction, {paymentApplicationId: shipped[0]?.paymentApplicationId})
+        login("john.doe")
+        const {paymentApplicationId, sellerOrderId, sellerOrganizationPartyId} = shipped[0]
+        const zeroed = h.rejected("update#" + application, {paymentApplicationId, amountApplied: "0"})
+        h.call(service + "unapply#PaymentApplication", {paymentApplicationId})
+        const forged = h.rejected("create#" + application, {
+            paymentId, invoiceId, amountApplied: "20", sellerOrderId, sellerOrganizationPartyId
+        })
+        login(seller.users.ar)
+        const after = h.rejected(service + "apply#OrderPaymentsToInvoice", p)
+        return {before, other, shipped, posted, zeroed, forged, after, count: apps().length}
+    },
+    then({before, other, shipped, posted, zeroed, forged, after, count}) {
+        [before, other, zeroed, forged, after].every(text => text.includes("GROUP_PAYMENT_UNAVAILABLE"))
+        shipped.length === 1 && toDecimal(shipped[0].amountApplied).eq(20)
+        posted.length === 2 && posted.every(tx => tx.isPosted === "Y")
+        count === 1
+    }
+})
