@@ -214,3 +214,17 @@ feature("cancelling one seller's invoice with its payments keeps the shared paym
         toDecimal(unapplied).eq(30)
     }
 })
+feature("a supplier bill reconciles in its payable book with the book's approval, not the shared issue status", {
+    when() {
+        const h = helper()
+        const invoiceId = h.invoice(seller, "25", "payable")
+        const rows = Array.from(ec.entity.find("mantle.account.invoice.InvoiceOrgGlImpactSummary")
+            .condition({invoiceId, organizationPartyId: seller.org, direction: "payable"})
+            .selectField("invoiceId,statusId,sharedStatusId,itemsTotal").list())
+        return {rows}
+    },
+    then({rows}) {
+        rows.length >= 1
+        rows.every(row => row.statusId == "InvoiceApproved" && row.sharedStatusId != "InvoiceApproved")
+    }
+})
