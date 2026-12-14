@@ -299,7 +299,7 @@ function supplierSource(organizationPartyId, supplierPartyId) {
         profile: current,
         statusId: current?.approvalStatusId || null,
         label: "supplier " + partyName(supplierPartyId),
-        submittedBy: userId => !!current && current.changedByUserId === userId
+        submittedBy: userId => !!current && current.createdByUserId === userId
     }
 }
 
