@@ -82,6 +82,10 @@ function captureGroup({orderId, orderPartSeqId, paymentId, invoiceId, amount}) {
     // deposited or filed, a further capture could not be posted. Hold before the gateway charges the customer.
     if (gross.compare(0) > 0 && !ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js")
         .capturable(paymentId)) return hold()
+    // nor would a capture post on a closed or locked day: it posts at its own time
+    const closed = ec.resource.script("component://mr-mantle/service/mantle/ledger/PostingGuard.js")
+        .cashFindings(paymentId, {at: ec.user.nowTimestamp, invoiceId})
+    if (closed.length) denied(closed[0].code, closed.map(row => row.message).join("; "))
     const auth = responses(paymentId, ["PgoAuthorize"]).find(r => r.resultSuccess === "Y")
     const expired = auth?.authorizationExpiresDate && ms(auth.authorizationExpiresDate) <= ms(ec.user.nowTimestamp)
     if (expired || payment.statusId === "PmntPromised" || (!auth && !payment.paymentRefNum)) {

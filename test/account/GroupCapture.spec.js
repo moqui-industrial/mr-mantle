@@ -142,6 +142,25 @@ feature("two captures can be replayed once and refunded from the collecting bank
         applied.length === 1 && toDecimal(applied[0].amountApplied).eq(40)
     }
 })
+feature("a shared payment is not captured on a locked day", {
+    when() {
+        const {run, state, paymentId} = group("locked")
+        const {call, lib} = helper()
+        // asking it would fail as a missing service
+        call("update#mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId: "SPLIT_locked", captureServiceName: adapters + "none#PaymentCapture"})
+        const key = {accountingLockId: "CAPTURE_LOCK"}
+        call("create#mantle.ledger.config.AccountingLock", {...key, organizationPartyId: seller.org, lockScope: "all",
+            lockThroughDate: seller.day, isHard: "Y", changeReason: "Audit"})
+        let refused = ""
+        try { run(0) } catch (error) { refused = String(error.message) }
+        ec.message.clearErrors()
+        lib.one("mantle.ledger.config.AccountingLock", key).delete()
+        return {refused, last: state()}
+    },
+    then({refused, last}) {
+        refused.includes("HARD_LOCK") && last.charges === "" && last.status === "PmntAuthorized"
+    }
+})
 feature("a reconciled first capture holds the next shipment before the customer is charged again", {
     when() {
         const {run,state,docs,paymentId} = group("fixed")

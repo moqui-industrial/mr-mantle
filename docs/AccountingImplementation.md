@@ -208,9 +208,12 @@ with a `PAYMENT_HELD` warning. There is no flag: no flow spec holds a bill.
 (`InvoiceSettlement.js`). The `PaymentBillApproval` SECA refuses the delivery of a payment for such a bill where
 `invoiceApprovalRequired` is `Y`, and otherwise approves the bill for its payer (`approveByPayer`). Before a gateway is asked
 for the money (`capture#`, a sale, `refund#SinglePayment`, an order's payments), `requireChargeable` runs the whole approval
-in a transaction that is rolled back, so nothing it refuses is found after the charge. A charge the gateway reports as made
-is delivered and posted whatever the bill's state, and stays unapplied with a `PAYMENT_UNAPPROVED` warning until the bill's
-approval applies it. Between two internal organizations the caller names the side it pays in (`organizationPartyId` or
+in a transaction that is rolled back, and reads the payment's own book day (`PostingGuard.cashFindings`: the fiscal period and
+the posting locks of each organization whose cash moves), so nothing it refuses is found after the charge. Payments of
+unapproved bills are captured one to a transaction (`BILL_BUSY`). A charge the gateway reports as made is delivered whatever
+the bill's state, and stays unapplied with a `PAYMENT_UNAPPROVED` warning until the bill's approval applies it; its posting,
+refused by the guard, is held in the error journal (`PAYMENT_UNPOSTED`) for finance to post. An approver of the buyer alone
+leaves it waiting for a user of both organizations (`PAYMENT_WAITS`). An order's unapproved bill takes no payment. Between two internal organizations the caller names the side it pays in (`organizationPartyId` or
 `direction`); only a user of the seller, or no user, settles as the seller.
 
 **Receipt billing (D2).** `create#PurchaseShipmentInvoices` and `create#SalesShipmentInvoices` take `acceptedOnly`: a

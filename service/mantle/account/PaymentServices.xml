@@ -1027,7 +1027,8 @@ along with this software (see the LICENSE.md file). If not, see
             unapplied, with a warning naming the bill (PAYMENT_HELD). One for an invoice not issued yet (a return's credit memo
             is paid out before it is finalized) is left for the invoice's issue, which applies it
             (apply#InvoiceForPayments), with no message. Money a gateway has already taken for a bill that cannot be approved
-            now stays unapplied too, with a warning (PAYMENT_UNAPPROVED), until the bill's approval applies it.</description>
+            now stays unapplied too, with a warning (PAYMENT_UNAPPROVED), until the bill's approval applies it, and so does money
+            taken on a book day that refuses its posting (PAYMENT_UNPOSTED), until finance posts and applies it.</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
             <parameter name="organizationPartyId"/>
@@ -1046,11 +1047,11 @@ along with this software (see the LICENSE.md file). If not, see
                     <message type="warning">PAYMENT_HELD: Payment ${paymentId} waits: bill ${payment.forInvoiceId} is held</message>
                     <return/>
                 </if>
-                <if condition="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
-                        .waits({paymentId, organizationPartyId, direction})">
-                    <log level="warn"
-                            message="PAYMENT_UNAPPROVED: payment ${paymentId} left unapplied, bill ${payment.forInvoiceId} is not approved"/>
-                    <message type="warning">PAYMENT_UNAPPROVED: Payment ${paymentId} waits: bill ${payment.forInvoiceId} is not approved</message>
+                <set field="waiting" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
+                        .waits({paymentId, organizationPartyId, direction})"/>
+                <if condition="waiting">
+                    <log level="warn" message="${waiting}"/>
+                    <message type="warning">${waiting}</message>
                     <return/>
                 </if>
             </if>
@@ -1070,7 +1071,9 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="apply" noun="InvoiceForPayments">
         <description>Apply the delivered payments for an invoice (forInvoiceId) to it. For a bill on hold they stay
-            unapplied, with a warning naming the bill (PAYMENT_HELD).</description>
+            unapplied, with a warning naming the bill (PAYMENT_HELD), and so does one whose own posting is in the error journal
+            (PAYMENT_UNPOSTED), and one between two internal organizations when the buyer's approver does not work in both
+            (PAYMENT_WAITS), so the bill is approved all the same.</description>
         <in-parameters><parameter name="invoiceId" required="true"/></in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
@@ -1093,6 +1096,13 @@ along with this software (see the LICENSE.md file). If not, see
                     </if>
                     <if condition="payment.isGroupPayment !== 'Y' &amp;&amp; payment.toPartyId != invoice.fromPartyId">
                         <message type="warning">Cannot apply payment ${payment.paymentId} to invoice ${invoiceId}, payment is to a different party (${payment.toPartyId}) than invoice is from (${invoice.fromPartyId})</message>
+                        <continue/>
+                    </if>
+                    <set field="waiting" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
+                            .leaves(payment.paymentId, invoiceId)"/>
+                    <if condition="waiting">
+                        <log level="warn" message="${waiting}"/>
+                        <message type="warning">${waiting}</message>
                         <continue/>
                     </if>
                     <!-- apply the payment to the invoice -->
@@ -2008,6 +2018,9 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="capture" noun="SinglePayment">
+        <description>Capture a payment's authorization at its gateway, authorized first when it is not, then deliver it. Before
+            the gateway is asked it refuses what would refuse the payment after the charge: the approval of the bill it is for,
+            tried in full and rolled back, and its own book day in each organization whose cash moves. A charge the gateway reports as made is always recorded.</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
             <parameter name="payment" type="EntityValue"/>
@@ -2470,8 +2483,11 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="testGatewayRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/account/TestGateways.js').refusal(paymentGatewayConfig)"/>
             <if condition="testGatewayRefusal"><return error="true" message="${testGatewayRefusal}"/></if>
             <!-- a refund that pays a return's credit needs the credit approved, as any payment of a bill, before the money goes -->
-            <if condition="refundPayment != null"><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
-                .requireChargeable({paymentId:refundPayment.paymentId, organizationPartyId:refundPayment.fromPartyId})</script></if>
+            <script>
+                const settlement = ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
+                if (refundPayment) settlement.requireChargeable({paymentId:refundPayment.paymentId, organizationPartyId:refundPayment.fromPartyId})
+                else settlement.requireCash({paymentId, at:ec.user.nowTimestamp})
+            </script>
             <service-call name="${paymentGatewayConfig.refundServiceName}" out-map="refundOut"
                     in-map="{paymentId:payment.paymentId, amount:amount, paymentGatewayConfigId:paymentGatewayConfig.paymentGatewayConfigId,
                         operationKey:operationKey, idempotencyKey:keyOut.idempotencyKey, refundPaymentId:refundPaymentId}"/>
@@ -2509,16 +2525,22 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- with refundPayment.forInvoiceId its delivery applied it to that invoice (apply#PaymentForInvoice), else
                         apply it to the original -->
                     <if condition="!refundPayment.forInvoiceId">
-                        <service-call name="mantle.account.PaymentServices.apply#RefundPayment"
-                                in-map="{paymentId:refundPayment.paymentId}"/>
+                        <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
+                            .taken('mantle.account.PaymentServices.apply#RefundPayment', {paymentId:refundPayment.paymentId})</script>
                     </if>
                 </then><else>
                     <!-- create separate refund payment, apply to this payment -->
                     <service-call name="mantle.account.PaymentServices.create#RefundPayment" out-map="refundOut" in-map="{
-                        paymentId:paymentId, amount:amount, statusId:'PmntDelivered', paymentMethodId:payment.toPaymentMethodId,
+                        paymentId:paymentId, amount:amount, statusId:'PmntPromised', paymentMethodId:payment.toPaymentMethodId,
                         toPaymentMethodId:payment.paymentMethodId, paymentInstrumentEnumId:payment.paymentInstrumentEnumId,
                         paymentGatewayConfigId:payment.paymentGatewayConfigId, paymentRefNum:paymentGatewayResponse.referenceNum}"/>
                     <set field="refundPaymentId" from="refundOut.paymentId"/>
+                    <script>
+                        const recorder = ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
+                        recorder.taken('update#mantle.account.payment.Payment', {paymentId:refundPaymentId, statusId:'PmntDelivered',
+                            effectiveDate:ec.user.nowTimestamp})
+                        recorder.taken('mantle.account.PaymentServices.apply#RefundPayment', {paymentId:refundPaymentId})
+                    </script>
                 </else></if>
             </then><else-if condition="refundPayment != null &amp;&amp; paymentGatewayResponse?.resultDeclined == 'Y'">
                 <service-call name="update#mantle.account.payment.Payment"
@@ -2707,7 +2729,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- a pending gateway refund now delivered funds its original, as refund#SinglePayment would have -->
                     <if condition="payment.paymentTypeEnumId == 'PtRefund' &amp;&amp; payment.refundForPaymentId &amp;&amp;
                             ['PmntDelivered', 'PmntConfirmed'].includes(detailOut.gatewayStatusId)">
-                        <service-call name="mantle.account.PaymentServices.apply#RefundPayment" in-map="{paymentId:paymentId}"/>
+                        <script>settlement.taken('mantle.account.PaymentServices.apply#RefundPayment', {paymentId})</script>
                     </if>
                     <message>Status for Payment ${paymentId} updated from gateway transaction status</message>
                 </then><else>
@@ -4267,7 +4289,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Review a gateway action on a payment (get#PaymentGatewayActions): authorize, capture or release its
             amount, or refund up to what is left to refund. Retained for ten minutes for its user to
             confirm with execute#PaymentGatewayAction; contacts no gateway and changes no financial record. Refuses an
-            action the payment does not offer, an amount over the limit or finer than its currency, and a missing
+            action the payment does not offer, a capture or refund its book day would refuse to post, an amount over the limit or finer than its currency, and a missing
             reason.</description>
         <implements service="mantle.account.PaymentServices.define#PaymentGatewayReview"/>
         <in-parameters>
@@ -4298,6 +4320,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true"
                         message="GATEWAY_AMOUNT_INVALID: Enter an amount from 0 to ${maximumAmount} in ${currencyUomId}"/>
             </if>
+            <!-- a book day that would refuse the posting after the charge is shown now -->
+            <if condition="['capture', 'refund'].includes(action)"><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
+                .requireCash({paymentId, at:action == 'refund' ? ec.user.nowTimestamp : null})</script></if>
             <set field="afterStatusId" from="{authorize:'PmntAuthorized', capture:'PmntDelivered', release:'PmntPromised',
                     refund:payment.statusId}[action]"/>
             <set field="request" from="{organizationPartyId:gatewayOut.organizationPartyId, paymentId:paymentId,

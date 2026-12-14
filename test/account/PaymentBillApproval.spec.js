@@ -227,13 +227,20 @@ feature("a gateway payment between two organizations is made in the side named, 
                 inputFingerprint: preview.inputFingerprint, operationKey: "bill-gw-" + paymentId})}
         }
         const bought = review(buyer.org), sold = review(seller.org)
+        // a customer's payment to the seller is not the buyer's user to charge
+        const receipt = helper().payment(seller, "40", "receivable", {statusId: "PmntAuthorized", paymentRefNum: "REF",
+            paymentInstrumentEnumId: "PiAch", paymentGatewayConfigId: "BILL_NONE"})
+        login(buyer.users.treasury)
+        const foreign = charge(receipt)
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
         prefer(buyer, {invoiceApprovalRequired: "N"})
         const billId = bill(), payable = review(buyer.org, billId)
-        return {unnamed, unapproved, payable: payable.refused, billed: book(billId).statusId, bought: bought.refused, sold: sold.refused, delivered: one(P, {paymentId: sold.paymentId}).statusId,
+        return {unnamed, unapproved, foreign, payable: payable.refused, billed: book(billId).statusId, bought: bought.refused, sold: sold.refused, delivered: one(P, {paymentId: sold.paymentId}).statusId,
             states: books().forInvoice(invoiceId).map(row => row.direction + ":" + row.statusId).sort().join()}
     },
-    then({unnamed, unapproved, payable, billed, bought, sold, delivered, states}) {
-        unnamed.includes("ORGANIZATION_REQUIRED")
+    then({unnamed, unapproved, foreign, payable, billed, bought, sold, delivered, states}) {
+        unnamed.includes("ORGANIZATION_REQUIRED") && foreign.includes("ORGANIZATION_DENIED")
         unapproved.includes("APPROVAL_REQUIRED") && bought.includes("APPROVAL_REQUIRED")
         sold == "" && delivered == "PmntDelivered"
         payable == "" && billed == "InvoicePmtSent"
@@ -310,5 +317,26 @@ feature("a purchase order with an authorized payment is billed, and its bill's a
     then({results}) {
         results.length == 8
         results.every(row => row.refused == "" && row.billed == 1 && row.statusId == "PmntAuthorized" && row.book == "InvoiceIncoming")
+    }
+})
+
+feature("an approver of the buyer alone approves a bill its gateway was paid for, and the payment waits for a user of both", {
+    when() {
+        prefer(buyer, {invoiceApprovalRequired: "Y"})
+        const invoiceId = sale(), paymentId = payment(invoiceId, "OK", {statusId: "PmntPromised", paymentRefNum: null})
+        call(service + "record#PaymentAuthorized", {paymentId, captured: true, referenceNum: "REF"})
+        login(buyer.users.approve)
+        call("mantle.account.InvoiceServices.approve#Payable", {organizationPartyId: buyer.org, invoiceId,
+            lastUpdatedStamp: one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId, organizationPartyId: buyer.org}).lastUpdatedStamp})
+        const warnings = ec.message.getMessagesString(), approved = book(invoiceId), waiting = applied(paymentId)
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        call(service + "apply#InvoicePayment", {paymentId, invoiceId, organizationPartyId: buyer.org})
+        return {warnings, approved, waiting, applied: applied(paymentId), paid: book(invoiceId).statusId}
+    },
+    then({warnings, approved, waiting, applied, paid}) {
+        approved.statusId == "InvoiceApproved" && approved.approvedByUserId == buyer.users.approve
+        waiting == 0 && warnings.includes("PAYMENT_WAITS")
+        applied == 1 && paid == "InvoicePmtSent"
     }
 })

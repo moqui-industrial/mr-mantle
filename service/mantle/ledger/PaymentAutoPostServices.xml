@@ -227,7 +227,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- ==== post the tx ==== -->
 
             <script><![CDATA[
-                if (useErrorJournal && (fromPartyAcctgPreference?.postingGuardEnabled === 'Y' || toPartyAcctgPreference?.postingGuardEnabled === 'Y'))
+                if (useErrorJournal && !ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').takenPayment(fromAcctgTrans || toAcctgTrans) &&
+                        (fromPartyAcctgPreference?.postingGuardEnabled === 'Y' || toPartyAcctgPreference?.postingGuardEnabled === 'Y'))
                     throw new Error('MAPPING_MISSING: Financial posting requires complete organization mappings')
             ]]></script>
             <if condition="useErrorJournal"><then>
@@ -751,7 +752,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="exchangeOut" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/Currencies.js')
                             .execute('convertApplication', {acctgTransId:applicationTrans.acctgTransId})"/>
                     <if condition="exchangeOut.missing">
-                        <if condition="applicationPreference.postingGuardEnabled == 'Y'">
+                        <if condition="applicationPreference.postingGuardEnabled == 'Y' &amp;&amp; !ec.resource
+                                .script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').takenPayment(applicationTrans)">
                             <return error="true" message="${exchangeOut.code}: ${exchangeOut.message}"/>
                         </if>
                         <message type="danger">Not posting application ${paymentApplicationId}: ${exchangeOut.message}.</message>
@@ -763,7 +765,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- ==== post the tx ==== -->
 
             <script><![CDATA[
-                if (useErrorJournal && (fromPartyAcctgPreference?.postingGuardEnabled === 'Y' || toPartyAcctgPreference?.postingGuardEnabled === 'Y'))
+                if (useErrorJournal && !ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').takenPayment(fromAcctgTrans || toAcctgTrans) &&
+                        (fromPartyAcctgPreference?.postingGuardEnabled === 'Y' || toPartyAcctgPreference?.postingGuardEnabled === 'Y'))
                     throw new Error('MAPPING_MISSING: Financial posting requires complete organization mappings')
             ]]></script>
             <if condition="useErrorJournal"><then>
