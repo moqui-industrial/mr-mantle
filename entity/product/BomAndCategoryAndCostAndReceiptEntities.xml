@@ -302,9 +302,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="rateAmount" type="currency-precise" enable-audit-log="true"/>
         <field name="amount" type="currency-precise" enable-audit-log="true"/>
         <field name="priceUomId" type="id" enable-audit-log="true"/>
-        <field name="sourceEntityName" type="text-medium" enable-audit-log="true"/>
-        <field name="sourceId" type="text-long" enable-audit-log="true"/>
-        <field name="sourceFromDate" type="date-time" enable-audit-log="true"/>
+        <field name="sourceRecordEntityName" type="text-medium" enable-audit-log="true"/>
+        <field name="sourceRecordId" type="id" enable-audit-log="true"/>
         <field name="sourceFingerprint" type="text-long" enable-audit-log="true"/>
         <field name="costAllocationFactor" type="number-decimal" enable-audit-log="true"/>
         <field name="sourceRequiredCapability" type="text-short" enable-audit-log="true"/>

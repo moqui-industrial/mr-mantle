@@ -298,8 +298,8 @@ function remember(replay, checkout, result) {
         completedDate: ec.user.nowTimestamp,
         requestHash: replay.requestHash,
         status: "complete",
-        resultEntityName: C,
-        resultId: checkout.checkoutId,
+        resultRecordEntityName: C,
+        resultRecordId: checkout.checkoutId,
         resultJson: JSON.stringify(kept)
     })
     return result

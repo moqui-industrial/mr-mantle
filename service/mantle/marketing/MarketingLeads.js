@@ -197,7 +197,7 @@ function teamChooser(organizationPartyId) {
 // The team a rule hands its leads to now: its own, else the organization's default team.
 const queueOf = rule => rule.teamPartyId || defaultTeamOf(rule.organizationPartyId)
 const teamNameOf = teamPartyId => (teamPartyId ? salesSettings().teamRow(teamPartyId)?.teamName || teamPartyId : "")
-const campaignOfPublication = row => (row.contextEntityName === CAMPAIGN && row.contextId ? row.contextId : null)
+const campaignOfPublication = row => (row.contextRecordEntityName === CAMPAIGN && row.contextRecordId ? row.contextRecordId : null)
 const campaignName = marketingCampaignId =>
     marketingCampaignId ? one(CAMPAIGN, {marketingCampaignId})?.campaignName || marketingCampaignId : ""
 // The customer-visible fields of a form as of a date (published ones; with drafts, what an author is building).

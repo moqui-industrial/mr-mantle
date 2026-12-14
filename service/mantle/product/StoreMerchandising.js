@@ -809,7 +809,7 @@ function publishStoreProducts(p) {
         failedCount: results.filter(result => !result.ok).length,
         sites: siteGenerations(store.productStoreId).map(site => ({siteId: site.siteId, generation: site.generation}))
     }
-    lib.complete(op, PUBLICATION, store.productStoreId, answer)
+    lib.complete(op, S + "ProductStore", store.productStoreId, answer)
     return answer
 }
 

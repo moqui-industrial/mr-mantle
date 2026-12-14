@@ -162,8 +162,8 @@ along with this software (see the LICENSE.md file). If not, see
             the transaction that posted it and any that reversed it.</description>
         <field name="periodRunId" type="id" is-pk="true"/>
         <field name="resultSeqId" type="id" is-pk="true"/>
-        <field name="sourceEntityName" type="text-medium"/>
-        <field name="sourceId" type="id"/>
+        <field name="recordEntityName" type="text-medium"/>
+        <field name="recordId" type="id"/>
         <field name="description" type="text-medium"/>
         <field name="amount" type="currency-amount"/>
         <field name="debitGlAccountId" type="id"/>
@@ -504,8 +504,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="previewId" type="id" enable-audit-log="true"/>
         <field name="previewFingerprint" type="text-long" enable-audit-log="true"/>
         <field name="status" type="text-short" enable-audit-log="true"/>
-        <field name="resultEntityName" type="text-medium" enable-audit-log="true"/>
-        <field name="resultId" type="id" enable-audit-log="true"/>
+        <field name="resultRecordEntityName" type="text-medium" enable-audit-log="true"/>
+        <field name="resultRecordId" type="id" enable-audit-log="true"/>
         <field name="completedDate" type="date-time" enable-audit-log="true"/>
     </entity>
 </entities>

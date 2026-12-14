@@ -229,7 +229,7 @@ function applyItem(p) {
         itemSeqId: p.itemSeqId,
         result: "created",
         resultRecordId: changed.productPriceId,
-        resultEntityName: E,
+        resultRecordEntityName: E,
         errorMessage: null,
         completedDate: ec.user.nowTimestamp
     })

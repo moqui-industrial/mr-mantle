@@ -149,7 +149,7 @@ feature("under a Warn budget control an order over its budget is approved with t
         run(state.buyer, P + "place#PurchaseOrder", {orderId: state.orderId})
         const preview = run(state.approver, P + "preview#PurchaseApproval", {orderId: state.orderId})
         const approved = run(state.approver, P + "decide#PurchaseApproval", {orderId: state.orderId})
-        const reserved = rows("mantle.other.budget.BudgetCommitment", {sourceId: state.orderId, statusId: "BcReserved"})
+        const reserved = rows("mantle.other.budget.BudgetCommitment", {recordId: state.orderId, statusId: "BcReserved"})
         return {preview, approved, reserved}
     },
     then({preview, approved, reserved}) {
@@ -159,7 +159,7 @@ feature("under a Warn budget control an order over its budget is approved with t
         approved.messages.some(message => message.includes("Over budget"))
         reserved.length == 1
         reserved[0].decisionEnumId == "BcdWarned"
-        reserved[0].sourceRevision == String(approved.orderRevision)
+        reserved[0].recordRevision == String(approved.orderRevision)
     }
 })
 
@@ -171,8 +171,8 @@ feature("closing the order's remainder with nothing received releases its unused
         })
         return {
             closed,
-            reserved: rows("mantle.other.budget.BudgetCommitment", {sourceId: state.orderId, statusId: "BcReserved"}),
-            released: rows("mantle.other.budget.BudgetCommitment", {sourceId: state.orderId, statusId: "BcReleased"})
+            reserved: rows("mantle.other.budget.BudgetCommitment", {recordId: state.orderId, statusId: "BcReserved"}),
+            released: rows("mantle.other.budget.BudgetCommitment", {recordId: state.orderId, statusId: "BcReleased"})
         }
     },
     then({closed, reserved, released}) {

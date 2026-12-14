@@ -52,7 +52,7 @@ function calculate(kind, s, period, day, sourceIdList) {
 }
 const versionOf = results =>
     lib.hash(
-        results.map(r => [r.sourceEntityName, r.sourceId, r.amount == null ? null : String(r.amount), r.failureCode || null])
+        results.map(r => [r.recordEntityName, r.recordId, r.amount == null ? null : String(r.amount), r.failureCode || null])
     )
 
 function preview(p) {
@@ -83,8 +83,8 @@ function preview(p) {
         call("create#" + RESULT, {
             periodRunId: run.periodRunId,
             resultSeqId: String(index + 1).padStart(5, "0"),
-            sourceEntityName: r.sourceEntityName || null,
-            sourceId: r.sourceId || null,
+            recordEntityName: r.recordEntityName || null,
+            recordId: r.recordId || null,
             description: r.description || null,
             amount: r.amount == null ? null : toDecimal(r.amount),
             debitGlAccountId: r.debitGlAccountId || null,

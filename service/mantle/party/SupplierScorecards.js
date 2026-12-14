@@ -908,7 +908,7 @@ function evaluate(p) {
         evaluatedCount: resultRows.filter(row => row.supplierScorecardId).length,
         failedCount: resultRows.filter(row => !row.supplierScorecardId).length
     }
-    if (operation) lib.complete(operation, SCORECARD, null, result)
+    if (operation) lib.complete(operation, null, null, result)
     return result
 }
 

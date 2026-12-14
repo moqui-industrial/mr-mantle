@@ -35,9 +35,8 @@ const headerFields = [
         "rateAmount",
         "amount",
         "priceUomId",
-        "sourceEntityName",
-        "sourceId",
-        "sourceFromDate",
+        "sourceRecordEntityName",
+        "sourceRecordId",
         "sourceFingerprint",
         "sourceRequiredCapability",
         "costAllocationFactor"
@@ -78,21 +77,21 @@ function sourceVisible(row, s) {
         (row.sourceRequiredCapability === "methodRead" && !s.methodRead)
     )
         return false
-    if (!row.sourceEntityName || !row.sourceId) return true
+    if (!row.sourceRecordEntityName || !row.sourceRecordId) return true
     try {
-        if (row.sourceEntityName === "mantle.product.ProductPrice") {
-            const price = one(row.sourceEntityName, {productPriceId: row.sourceId})
+        if (row.sourceRecordEntityName === "mantle.product.ProductPrice") {
+            const price = one(row.sourceRecordEntityName, {productPriceId: row.sourceRecordId})
             if (!price) return false
             ec.resource.script("component://mr-mantle/service/mantle/product/PricePolicy.js").execute("access", price)
             return true
         }
-        if (row.sourceEntityName === "mantle.work.production.WorkCenterRate") {
-            const rate = one(row.sourceEntityName, {workCenterRateId: row.sourceId}),
+        if (row.sourceRecordEntityName === "mantle.work.production.WorkCenterRate") {
+            const rate = one(row.sourceRecordEntityName, {workCenterRateId: row.sourceRecordId}),
                 f = rate ? one("mantle.facility.Facility", {facilityId: rate.facilityId}) : null
             return !!f && f.ownerPartyId === s.organizationPartyId
         }
-        if (row.sourceEntityName === H) {
-            get(row.sourceId)
+        if (row.sourceRecordEntityName === H) {
+            get(row.sourceRecordId)
             return true
         }
         return true
@@ -262,8 +261,8 @@ function storeComponent(p) {
     if (g.estimate.state !== "draft") throw new Error("Approved cost components are immutable")
     if ((p.productStandardCostId && p.productStandardCostId !== id) || (p.productStandardCostComponentId && !old))
         throw new Error("Cost component is not available")
-    if (g.estimate.calculationId || old?.sourceEntityName) throw new Error("Recalculate sourced components; they are read only")
-    if (p.sourceEntityName || p.sourceId)
+    if (g.estimate.calculationId || old?.sourceRecordEntityName) throw new Error("Recalculate sourced components; they are read only")
+    if (p.sourceRecordEntityName || p.sourceRecordId)
         throw new Error("The calculator records source identities; a manual component has a manual rate")
     const data = Object.assign(
         {componentTypeEnumId: "PccMaterial", quantity: 1, quantityUomId: g.estimate.quantityUomId, rateAmount: 0},
@@ -456,9 +455,8 @@ function material(productId, quantity, unit, request, s, evidence) {
             quantityUomId: cost.quantityUomId,
             rateAmount: String(fx.amount),
             amount: String(entered.quantity.multiply(fx.amount)),
-            sourceEntityName: H,
-            sourceId: cost.productStandardCostId,
-            sourceFromDate: cost.fromDate,
+            sourceRecordEntityName: H,
+            sourceRecordId: cost.productStandardCostId,
             sourceFingerprint: policy().fingerprint(map(cost))
         }
     }
@@ -541,9 +539,8 @@ function material(productId, quantity, unit, request, s, evidence) {
             quantityUomId: unit,
             rateAmount: String(fx.amount),
             amount: String(toDecimal(quantity).multiply(fx.amount)),
-            sourceEntityName: entity,
-            sourceId: price.productPriceId || price.priceRuleId,
-            sourceFromDate: source.fromDate,
+            sourceRecordEntityName: entity,
+            sourceRecordId: price.productPriceId || price.priceRuleId,
             sourceFingerprint: policy().fingerprint(map(source)),
             sourceRequiredCapability: basis === "supplier" ? "supplierRead" : null
         }
@@ -596,9 +593,8 @@ function material(productId, quantity, unit, request, s, evidence) {
             quantityUomId: product.amountUomId || unit,
             rateAmount: String(fx.amount),
             amount: String(entered.quantity.multiply(fx.amount)),
-            sourceEntityName: "mantle.product.receipt.AssetReceipt",
-            sourceId: selected.assetReceiptId,
-            sourceFromDate: selected.receivedDate,
+            sourceRecordEntityName: "mantle.product.receipt.AssetReceipt",
+            sourceRecordId: selected.assetReceiptId,
             sourceFingerprint: policy().fingerprint([map(selected), String(asset.acquireCost), asset.acquireCostUomId])
         }
     }
@@ -797,9 +793,8 @@ function calculate(p) {
                     rateAmount: amount == null ? null : String(amount.divide(child.requiredQuantity)),
                     amount: amount == null ? null : String(amount),
                     priceUomId: request.priceUomId,
-                    sourceEntityName: "mantle.product.bom.ProductBom",
-                    sourceId: child.header.productBomId,
-                    sourceFromDate: date,
+                    sourceRecordEntityName: "mantle.product.bom.ProductBom",
+                    sourceRecordId: child.header.productBomId,
                     sourceFingerprint: policy().fingerprint(children),
                     sourceRequiredCapability: "methodRead",
                     costAllocationFactor: "1"
@@ -843,9 +838,8 @@ function calculate(p) {
                         rateAmount: String(fx.amount),
                         amount: String(toDecimal(row.hours).multiply(fx.amount)),
                         priceUomId: request.priceUomId,
-                        sourceEntityName: "mantle.work.production.WorkCenterRate",
-                        sourceId: row.workCenterRateId,
-                        sourceFromDate: rate.fromDate,
+                        sourceRecordEntityName: "mantle.work.production.WorkCenterRate",
+                        sourceRecordId: row.workCenterRateId,
                         sourceFingerprint: policy().fingerprint(map(rate)),
                         sourceRequiredCapability: "methodRead",
                         costAllocationFactor: "1"
@@ -1192,8 +1186,8 @@ function history(p) {
             amount: row.totalCost,
             priceUomId: row.priceUomId,
             state: row.state,
-            sourceEntityName: H,
-            sourceId: row.productStandardCostId
+            sourceRecordEntityName: H,
+            sourceRecordId: row.productStandardCostId
         })
     for (const receipt of rows("mantle.product.receipt.AssetReceipt", p.productId ? {productId: p.productId} : {}))
         try {
@@ -1218,8 +1212,8 @@ function history(p) {
                 unitCost: acquired.unitCost,
                 amount: String(toDecimal(receipt.quantityAccepted || 0).multiply(acquired.unitCost)),
                 priceUomId: acquired.amountUomId,
-                sourceEntityName: "mantle.product.receipt.AssetReceipt",
-                sourceId: receipt.assetReceiptId
+                sourceRecordEntityName: "mantle.product.receipt.AssetReceipt",
+                sourceRecordId: receipt.assetReceiptId
             })
         } catch (e) {
             ec.logger.error("Cost history receipt " + receipt.assetReceiptId + ": " + e)
@@ -1240,8 +1234,8 @@ function history(p) {
                 amount: event.amount,
                 priceUomId: event.unitCostUomId || event.amountUomId,
                 amountUomId: event.amountUomId,
-                sourceEntityName: "mantle.product.asset.AssetBookEvent",
-                sourceId: s.financeRead ? event.assetBookEventId : null,
+                sourceRecordEntityName: "mantle.product.asset.AssetBookEvent",
+                sourceRecordId: s.financeRead ? event.assetBookEventId : null,
                 sourceRestricted: !s.financeRead
             }
             if (s.financeRead) row.acctgTransId = event.acctgTransId

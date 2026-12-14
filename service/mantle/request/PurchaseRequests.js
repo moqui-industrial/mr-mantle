@@ -1398,18 +1398,18 @@ function convertOrderCommitments(po, revision, overrideReason) {
             currencyUomId: order.currencyUomId,
             overrideReason: text(overrideReason)
         }
-        const earlier = rows(COMMITMENT, {sourceEntityName: ORDER, sourceId: po.orderId, stageEnumId: "BcsOrder"}).filter(
-            row => row.sourceItemId === link.orderItemSeqId && !["BcBlocked", "BcReversed"].includes(row.statusId)
+        const earlier = rows(COMMITMENT, {recordEntityName: ORDER, recordId: po.orderId, stageEnumId: "BcsOrder"}).filter(
+            row => row.recordItemId === link.orderItemSeqId && !["BcBlocked", "BcReversed"].includes(row.statusId)
         )
         // the request line's commitment still open; a line that already holds a commitment at this revision (a retry, or a
         // lowered line's) answers it through reserve#Commitment
-        const parent = earlier.some(row => String(row.sourceRevision) === String(revision))
+        const parent = earlier.some(row => String(row.recordRevision) === String(revision))
             ? null
             : rows(COMMITMENT, {
                   organizationPartyId: po.organizationPartyId,
-                  sourceEntityName: REQUEST,
-                  sourceId: link.requestId,
-                  sourceItemId: link.requestItemSeqId,
+                  recordEntityName: REQUEST,
+                  recordId: link.requestId,
+                  recordItemId: link.requestItemSeqId,
                   statusId: "BcReserved"
               })[0]
         if (parent) {

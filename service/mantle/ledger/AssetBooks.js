@@ -268,7 +268,7 @@ function post(p) {
             operation.requestHash !== requestHash
         )
             throw new Error("Operation key was used for a different request")
-        return {acctgTransId: operation.resultId, alreadyPosted: true}
+        return {acctgTransId: operation.resultRecordId, alreadyPosted: true}
     }
     if (c.postedAcctgTransId) throw new Error("This preview was already posted with another operation key")
     const args = JSON.parse(c.requestJson)
@@ -369,8 +369,8 @@ function postReviewed(p, c, args, requestHash, out) {
     call("update#" + O, {
         operationKey: p.operationKey,
         status: "posted",
-        resultEntityName: "mantle.ledger.transaction.AcctgTrans",
-        resultId: acctgTransId,
+        resultRecordEntityName: "mantle.ledger.transaction.AcctgTrans",
+        resultRecordId: acctgTransId,
         completedDate: ec.user.nowTimestamp
     })
     return {acctgTransId, assetBookEventIds: eventIds, alreadyPosted: false}

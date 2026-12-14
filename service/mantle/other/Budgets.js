@@ -728,7 +728,7 @@ function decide(evaluation, p, key) {
             .disableAuthz()
             .call()
     } catch (error) {
-        ec.logger.error("Blocked budget commitment for " + key.sourceId + " was not recorded: " + error.message)
+        ec.logger.error("Blocked budget commitment for " + key.recordId + " was not recorded: " + error.message)
     }
     if (reason) denied("PERMISSION_DENIED", "BUDGET_OVERRIDE authority is required to pass a Stop. " + evaluation.message)
     denied("BUDGET_EXCEEDED", evaluation.message + "; an override needs a reason and BUDGET_OVERRIDE authority")
@@ -741,10 +741,10 @@ function commitmentFields(evaluation, key, statusId) {
         glAccountId: evaluation.glAccountId,
         timePeriodId: evaluation.timePeriodId || null,
         commitmentDate: key.commitmentDate,
-        sourceEntityName: key.sourceEntityName,
-        sourceId: key.sourceId,
-        sourceItemId: key.sourceItemId || null,
-        sourceRevision: key.sourceRevision,
+        recordEntityName: key.recordEntityName,
+        recordId: key.recordId,
+        recordItemId: key.recordItemId || null,
+        recordRevision: key.recordRevision,
         stageEnumId: key.stageEnumId,
         amount: key.amount,
         currencyUomId: evaluation.currencyUomId || key.currencyUomId || null,
@@ -769,12 +769,12 @@ function recordBlocked(p) {
     // and its posting the accounts)
     find(ITEM, {budgetId: fields.budgetId, budgetItemSeqId: fields.budgetItemSeqId}).forUpdate(true).one()
     const existing = rows(COMMITMENT, {
-        sourceEntityName: fields.sourceEntityName,
-        sourceId: fields.sourceId,
-        sourceRevision: fields.sourceRevision,
+        recordEntityName: fields.recordEntityName,
+        recordId: fields.recordId,
+        recordRevision: fields.recordRevision,
         stageEnumId: fields.stageEnumId,
         statusId: "BcBlocked"
-    }).find(row => (row.sourceItemId || null) === (fields.sourceItemId || null) && row.glAccountId === fields.glAccountId)
+    }).find(row => (row.recordItemId || null) === (fields.recordItemId || null) && row.glAccountId === fields.glAccountId)
     if (existing) return {budgetCommitmentId: existing.budgetCommitmentId, notified: false}
     const budgetCommitmentId = call("create#" + COMMITMENT, fields).budgetCommitmentId
     const payables = ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js")
@@ -787,8 +787,8 @@ function recordBlocked(p) {
         message: {
             budgetCommitmentId,
             organizationPartyId: fields.organizationPartyId,
-            sourceEntityName: fields.sourceEntityName,
-            sourceId: fields.sourceId,
+            recordEntityName: fields.recordEntityName,
+            recordId: fields.recordId,
             amount: String(fields.amount),
             currencyUomId: fields.currencyUomId,
             message: fields.decisionMessage
@@ -799,23 +799,23 @@ function recordBlocked(p) {
 // The commitments of a source key that are not blocked.
 function keyed(key) {
     return rows(COMMITMENT, {
-        sourceEntityName: key.sourceEntityName,
-        sourceId: key.sourceId,
+        recordEntityName: key.recordEntityName,
+        recordId: key.recordId,
         stageEnumId: key.stageEnumId
     }).filter(
         row =>
             !["BcBlocked", "BcReversed"].includes(row.statusId) &&
-            (row.sourceItemId || null) === (key.sourceItemId || null) &&
-            (key.sourceRevision == null || row.sourceRevision === key.sourceRevision)
+            (row.recordItemId || null) === (key.recordItemId || null) &&
+            (key.recordRevision == null || row.recordRevision === key.recordRevision)
     )
 }
 // Overriders' notices about a source line are read once it passes.
 function clearBlocked(key, glAccountId) {
     const blocked = rows(COMMITMENT, {
-        sourceEntityName: key.sourceEntityName,
-        sourceId: key.sourceId,
+        recordEntityName: key.recordEntityName,
+        recordId: key.recordId,
         statusId: "BcBlocked"
-    }).filter(row => (row.sourceItemId || null) === (key.sourceItemId || null) && row.glAccountId === glAccountId)
+    }).filter(row => (row.recordItemId || null) === (key.recordItemId || null) && row.glAccountId === glAccountId)
     const payables = ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js")
     for (const row of blocked)
         payables.execute("clearNotices", {
@@ -838,10 +838,10 @@ function sourceKey(p, organizationPartyId, stageEnumId) {
         denied("AMOUNT_INVALID", "A commitment amount is more than zero")
     return {
         organizationPartyId,
-        sourceEntityName: p.sourceEntityName,
-        sourceId: p.sourceId,
-        sourceItemId: p.sourceItemId || null,
-        sourceRevision: String(p.sourceRevision),
+        recordEntityName: p.sourceEntityName,
+        recordId: p.sourceId,
+        recordItemId: p.sourceItemId || null,
+        recordRevision: String(p.sourceRevision),
         stageEnumId,
         amount: dec(p.amount),
         currencyUomId: p.currencyUomId || null,
@@ -876,7 +876,7 @@ function reserve(p) {
     // what the source line's earlier revisions already passed on to later stages stays there: the new revision holds
     // the rest
     const earlier = () =>
-        keyed(Object.assign({}, key, {sourceRevision: null})).filter(row => row.sourceRevision !== key.sourceRevision)
+        keyed(Object.assign({}, key, {recordRevision: null})).filter(row => row.recordRevision !== key.recordRevision)
     const carried = () => {
         const before = earlier()
         const consumed = consumedAmounts(before.map(row => row.budgetCommitmentId))
@@ -957,10 +957,10 @@ function convert(p) {
     if (!parent && p.fromSourceEntityName)
         parent = rows(COMMITMENT, {
             organizationPartyId,
-            sourceEntityName: p.fromSourceEntityName,
-            sourceId: p.fromSourceId,
+            recordEntityName: p.fromSourceEntityName,
+            recordId: p.fromSourceId,
             statusId: "BcReserved"
-        }).find(row => (row.sourceItemId || null) === (p.fromSourceItemId || null))
+        }).find(row => (row.recordItemId || null) === (p.fromSourceItemId || null))
     if (!parent || parent.organizationPartyId !== organizationPartyId)
         denied("COMMITMENT_UNAVAILABLE", "No open commitment of the source to convert")
     const glAccountId = p.glAccountId || parent.glAccountId
@@ -1016,7 +1016,7 @@ function releaseShare(parent, amount, key, glAccountId) {
                     timePeriodId: parent.timePeriodId,
                     currencyUomId: parent.currencyUomId,
                     decisionEnumId: "BcdNoControl",
-                    message: "Spent on account " + glAccountId + " by " + key.sourceId
+                    message: "Spent on account " + glAccountId + " by " + key.recordId
                 },
                 Object.assign({}, key, {amount, convertedFromId: parent.budgetCommitmentId}),
                 "BcReleased"
@@ -1039,15 +1039,15 @@ function convertInvoice(p) {
     const revision = invoice.approvedSourceVersion || wf.fingerprint(invoice)
     const base = {
         organizationPartyId,
-        sourceEntityName: INVOICE,
-        sourceId: p.invoiceId,
-        sourceRevision: revision,
+        recordEntityName: INVOICE,
+        recordId: p.invoiceId,
+        recordRevision: revision,
         stageEnumId: "BcsExpense",
         currencyUomId: invoice.currencyUomId,
         commitmentDate: policy.bookDay(invoice.accountingDate, invoice.invoiceDate, organizationPartyId)
     }
     const done = () =>
-        rows(COMMITMENT, {sourceEntityName: INVOICE, sourceId: p.invoiceId, sourceRevision: revision}).filter(
+        rows(COMMITMENT, {recordEntityName: INVOICE, recordId: p.invoiceId, recordRevision: revision}).filter(
             row => !["BcBlocked", "BcReversed"].includes(row.statusId)
         )
     if (done().length) return {budgetCommitmentIds: done().map(row => row.budgetCommitmentId), existing: true}
@@ -1086,9 +1086,9 @@ function convertInvoice(p) {
         })
         for (const billing of billings[line.invoiceItemSeqId])
             for (const row of rows(COMMITMENT, {
-                sourceEntityName: ORDER,
-                sourceId: billing.orderId,
-                sourceItemId: billing.orderItemSeqId,
+                recordEntityName: ORDER,
+                recordId: billing.orderId,
+                recordItemId: billing.orderItemSeqId,
                 statusId: "BcReserved"
             }))
                 parentBudgets.push({budgetId: row.budgetId})
@@ -1110,9 +1110,9 @@ function convertInvoice(p) {
         for (const billing of billings[line.invoiceItemSeqId]) {
             const reserved = Array.from(
                 find(COMMITMENT, {
-                    sourceEntityName: ORDER,
-                    sourceId: billing.orderId,
-                    sourceItemId: billing.orderItemSeqId,
+                    recordEntityName: ORDER,
+                    recordId: billing.orderId,
+                    recordItemId: billing.orderItemSeqId,
                     statusId: "BcReserved"
                 })
                     .orderBy("budgetCommitmentId")
@@ -1151,7 +1151,7 @@ function convertInvoice(p) {
     groups.forEach(group => {
         const {glAccountId, accountLines, amount, consumed} = group
         if (!lineOf[glAccountId] && !group.linked) return
-        const accountKey = Object.assign({}, base, {amount, sourceItemId: accountLines[0].invoiceItemSeqId})
+        const accountKey = Object.assign({}, base, {amount, recordItemId: accountLines[0].invoiceItemSeqId})
         const evaluation = decide(
             evaluate(
                 organizationPartyId,
@@ -1168,7 +1168,7 @@ function convertInvoice(p) {
         )
         if (evaluation.decisionEnumId === "BcdWarned") ec.message.addMessage(evaluation.message, "warning")
         for (const line of accountLines) {
-            const lineKey = Object.assign({}, base, {sourceItemId: line.invoiceItemSeqId})
+            const lineKey = Object.assign({}, base, {recordItemId: line.invoiceItemSeqId})
             // the part converted from each order commitment on the line's account, then the rest of the line on its own;
             // a commitment on another account gives up its share
             const pieces = []
@@ -1196,7 +1196,7 @@ function convertInvoice(p) {
 // commitments, so the order commitments they converted are open again.
 function reverseInvoice(p) {
     // the budgets first, then the commitment rows
-    const affected = rows(COMMITMENT, {sourceEntityName: INVOICE, sourceId: p.invoiceId}).filter(
+    const affected = rows(COMMITMENT, {recordEntityName: INVOICE, recordId: p.invoiceId}).filter(
         row => row.statusId === "BcActual" || (row.statusId === "BcReleased" && row.convertedFromId)
     )
     const parents = [...new Set(affected.map(row => row.convertedFromId).filter(Boolean))].map(id =>
@@ -1204,10 +1204,10 @@ function reverseInvoice(p) {
     )
     lockBudgets(affected.concat(parents.filter(Boolean)))
     const actual = Array.from(
-        find(COMMITMENT, {sourceEntityName: INVOICE, sourceId: p.invoiceId, statusId: "BcActual"}).forUpdate(true).list()
+        find(COMMITMENT, {recordEntityName: INVOICE, recordId: p.invoiceId, statusId: "BcActual"}).forUpdate(true).list()
     )
     // the order shares released to another account by the bill come back too
-    const shares = rows(COMMITMENT, {sourceEntityName: INVOICE, sourceId: p.invoiceId, statusId: "BcReleased"}).filter(
+    const shares = rows(COMMITMENT, {recordEntityName: INVOICE, recordId: p.invoiceId, statusId: "BcReleased"}).filter(
         row => row.convertedFromId
     )
     for (const row of actual.concat(shares))
@@ -1226,13 +1226,13 @@ function reverseInvoice(p) {
         }
         // the order line was revised since: its current revision holds the amount again
         const current = rows(COMMITMENT, {
-            sourceEntityName: parent.sourceEntityName,
-            sourceId: parent.sourceId,
+            recordEntityName: parent.recordEntityName,
+            recordId: parent.recordId,
             stageEnumId: parent.stageEnumId
         })
             .filter(
                 other =>
-                    (other.sourceItemId || null) === (parent.sourceItemId || null) &&
+                    (other.recordItemId || null) === (parent.recordItemId || null) &&
                     ["BcReserved", "BcConverted"].includes(other.statusId)
             )
             .sort((a, b) => ms(b.createdDate) - ms(a.createdDate))[0]
@@ -1271,7 +1271,7 @@ function releaseClosed(p) {
         denied("SOURCE_OPEN", "Only a closed or cancelled source's commitments are released")
     const organizations = [
         ...new Set(
-            rows(COMMITMENT, {sourceEntityName: p.sourceEntityName, sourceId: p.sourceId, statusId: "BcReserved"}).map(
+            rows(COMMITMENT, {recordEntityName: p.sourceEntityName, recordId: p.sourceId, statusId: "BcReserved"}).map(
                 row => row.organizationPartyId
             )
         )
@@ -1286,17 +1286,17 @@ function releaseOpen(organizationPartyId, p) {
     const open = Array.from(
         find(COMMITMENT, {
             organizationPartyId,
-            sourceEntityName: p.sourceEntityName,
-            sourceId: p.sourceId,
+            recordEntityName: p.sourceEntityName,
+            recordId: p.sourceId,
             statusId: "BcReserved"
         })
             .forUpdate(true)
             .list()
     ).filter(
         row =>
-            (!p.sourceItemId || row.sourceItemId === p.sourceItemId) &&
+            (!p.sourceItemId || row.recordItemId === p.sourceItemId) &&
             (!p.stageEnumId || row.stageEnumId === p.stageEnumId) &&
-            (!p.sourceRevision || row.sourceRevision === String(p.sourceRevision))
+            (!p.sourceRevision || row.recordRevision === String(p.sourceRevision))
     )
     for (const row of open)
         call("update#" + COMMITMENT, {
@@ -1321,13 +1321,13 @@ function lowerSource(p) {
     const loweredLines = []
     for (const line of Array.from(p.lines || [])) {
         const key = {
-            sourceEntityName: p.sourceEntityName,
-            sourceId: p.sourceId,
-            sourceItemId: line.sourceItemId || null,
-            sourceRevision: null,
+            recordEntityName: p.sourceEntityName,
+            recordId: p.sourceId,
+            recordItemId: line.sourceItemId || null,
+            recordRevision: null,
             stageEnumId
         }
-        const earlier = keyed(key).filter(row => row.sourceRevision !== revision)
+        const earlier = keyed(key).filter(row => row.recordRevision !== revision)
         const open = earlier.filter(row => row.statusId === "BcReserved")
         if (!open.length) continue
         const consumed = consumedAmounts(earlier.map(row => row.budgetCommitmentId))
@@ -1354,9 +1354,9 @@ function lowerSource(p) {
                     "glAccountId",
                     "timePeriodId",
                     "commitmentDate",
-                    "sourceEntityName",
-                    "sourceId",
-                    "sourceItemId",
+                    "recordEntityName",
+                    "recordId",
+                    "recordItemId",
                     "stageEnumId",
                     "currencyUomId",
                     "convertedFromId",
@@ -1372,7 +1372,7 @@ function lowerSource(p) {
             budgetCommitmentId = call(
                 "create#" + COMMITMENT,
                 Object.assign(fields, {
-                    sourceRevision: revision,
+                    recordRevision: revision,
                     amount: needed,
                     statusId: "BcReserved",
                     decisionMessage: ("Lowered by revision " + revision + "; " + (newest.decisionMessage || "")).slice(0, 255),
@@ -1501,7 +1501,7 @@ function variance(p) {
 
 // An invoice's budget evidence (InvoiceDetail's Budget details): its commitments with their budget, account and status.
 function invoiceCommitments(invoiceId) {
-    return rows(COMMITMENT, {sourceEntityName: INVOICE, sourceId: invoiceId})
+    return rows(COMMITMENT, {recordEntityName: INVOICE, recordId: invoiceId})
         .filter(row => row.statusId !== "BcBlocked")
         .sort((a, b) => ms(a.createdDate) - ms(b.createdDate))
         .map(row => {
@@ -1517,7 +1517,7 @@ function invoiceCommitments(invoiceId) {
             if (row.convertedFromId) {
                 const from = one(COMMITMENT, {budgetCommitmentId: row.convertedFromId})
                 out.convertedFromText = from
-                    ? "Order " + from.sourceId + (from.sourceItemId ? " line " + from.sourceItemId : "")
+                    ? "Order " + from.recordId + (from.recordItemId ? " line " + from.recordItemId : "")
                     : ""
             }
             return out

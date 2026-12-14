@@ -358,7 +358,7 @@ feature(
                 assetAfter: n(one(ASSET, {assetId: state.stock.rm1}).quantityOnHandTotal),
                 read: quantities("ppq_reader", r.workEffortId),
                 finance: quantities("ppq_finance", r.workEffortId),
-                costEvent: one(COST, {sourceEntityName: LOSS, sourceId: scrapped.result?.productionLossId}),
+                costEvent: one(COST, {sourceRecordEntityName: LOSS, sourceRecordId: scrapped.result?.productionLossId}),
                 costs: run("ppq_finance", P + "get#ProductionCosts", {workEffortId: r.workEffortId})
             }
         },
@@ -452,7 +452,7 @@ feature("scrapping a received and a held output asset of the open run issues eac
             scrapHeld,
             issuance,
             trans,
-            event: one(COST, {sourceEntityName: ISSUANCE, sourceId: scrapGood.result?.assetIssuanceId}),
+            event: one(COST, {sourceRecordEntityName: ISSUANCE, sourceRecordId: scrapGood.result?.assetIssuanceId}),
             goodAsset: one(ASSET, {assetId: goodAsset}),
             after: quantities("ppq_reader", r.workEffortId)
         }

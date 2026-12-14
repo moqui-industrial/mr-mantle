@@ -26,7 +26,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- A Marketing publication's own fields (Commons keeps FormPublication; mantle.marketing.MarketingFormServices store#Publication):
         the list a respondent may choose to subscribe to beside the answers (a separate choice, filed through the audience's evidenced
         request with its own confirmation, never inferred from an answer or a typed address). The campaign is the publication's
-        context record (contextEntityName MarketingCampaign) and its CampaignAssociation (CakForm). -->
+        context record (contextRecordEntityName MarketingCampaign) and its CampaignAssociation (CakForm). -->
     <extend-entity entity-name="FormPublication" package="mantle.party">
         <field name="subscriptionListId" type="id"/>
         <relationship type="one-nofk" title="SubscriptionList" related="mantle.marketing.contact.ContactList">

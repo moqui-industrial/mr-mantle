@@ -1001,14 +1001,14 @@ function lossReport(p) {
             )
             const events = rowsIn(
                 COST_EVENT,
-                "sourceId",
+                "sourceRecordId",
                 inScope.map(loss => loss.productionLossId),
-                {sourceEntityName: LOSS}
+                {sourceRecordEntityName: LOSS}
             ).concat(
                 rowsIn(COST_EVENT, "assetIssuanceId", Array.from(issuanceLoss.keys()), {costEventTypeEnumId: "PcetOutputScrap"})
             )
             for (const event of events) {
-                const lossId = event.sourceEntityName === LOSS ? event.sourceId : issuanceLoss.get(event.assetIssuanceId)
+                const lossId = event.sourceRecordEntityName === LOSS ? event.sourceRecordId : issuanceLoss.get(event.assetIssuanceId)
                 if (!byLoss.has(lossId)) byLoss.set(lossId, [])
                 byLoss.get(lossId).push(event)
             }

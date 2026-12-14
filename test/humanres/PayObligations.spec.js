@@ -328,9 +328,9 @@ spec({
         }).payrollInputId
         call("create#mantle.humanres.payroll.PayrollInputSource", {
             payrollInputId: claimInput,
-            sourceEntityName: "mantle.humanres.expense.ExpenseClaim",
-            sourceId: state.claim,
-            sourcePart: "claim",
+            recordEntityName: "mantle.humanres.expense.ExpenseClaim",
+            recordId: state.claim,
+            recordPartCode: "claim",
             sourceKey: "mantle.humanres.expense.ExpenseClaim:" + state.claim,
             activeSourceKey: "mantle.humanres.expense.ExpenseClaim:" + state.claim,
             amount: "100"

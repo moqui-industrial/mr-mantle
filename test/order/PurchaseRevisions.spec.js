@@ -225,10 +225,10 @@ spec({
         state.r2 = state.r1 + 1
         state.commitmentId = call("create#mantle.other.budget.BudgetCommitment", {
             organizationPartyId: org,
-            sourceEntityName: "mantle.order.OrderHeader",
-            sourceId: state.orderId,
-            sourceItemId: "01",
-            sourceRevision: String(state.r1),
+            recordEntityName: "mantle.order.OrderHeader",
+            recordId: state.orderId,
+            recordItemId: "01",
+            recordRevision: String(state.r1),
             stageEnumId: "BcsOrder",
             amount: 75,
             currencyUomId: "USD",
@@ -403,7 +403,7 @@ feature(
                 changedFieldName: "quantity",
                 pkPrimaryValue: state.orderId
             }).find(row => row.newValueText != null && Number(row.newValueText) === 8)
-            const commitments = rows("mantle.other.budget.BudgetCommitment", {sourceId: state.orderId})
+            const commitments = rows("mantle.other.budget.BudgetCommitment", {recordId: state.orderId})
             // F118 (P17): the new revision waits for its approval, so it is neither acknowledged nor reminded
             const acknowledged = run(state.buyer, O + "record#Acknowledgement", {orderId: state.orderId})
             const reminded = run(state.buyer, O + "send#PurchaseReminder", {orderIds: [state.orderId], occurrence: "pending"})
@@ -421,8 +421,8 @@ feature(
             sourceOf(state.sourceId).quantity == 8
             sourceOf(state.sourceId).quantityNotHandled == 3
             commitments.find(row => row.budgetCommitmentId == state.commitmentId).statusId == "BcReleased"
-            commitments.find(row => row.sourceRevision == String(state.r2)).amount == 60
-            commitments.find(row => row.sourceRevision == String(state.r2)).statusId == "BcReserved"
+            commitments.find(row => row.recordRevision == String(state.r2)).amount == 60
+            commitments.find(row => row.recordRevision == String(state.r2)).statusId == "BcReserved"
             statusOf(state.orderId) == "OrderHold"
             replay.alreadyApplied == true
             replay.orderRevision == state.r2

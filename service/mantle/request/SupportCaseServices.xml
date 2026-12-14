@@ -242,19 +242,31 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="revision" from="out.revision"/>
         </actions>
     </service>
+    <service verb="save" noun="CaseTagDefinition" allow-remote="false">
+        <description>A service policy editor manages their organization's case tags. Omit recordTagDefinitionId to create with a tagCode.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="recordTagDefinitionId"/>
+            <parameter name="tagCode"/>
+            <parameter name="description" required="true"/>
+            <parameter name="sequenceNum" type="Integer"/>
+        </in-parameters>
+        <out-parameters><parameter name="recordTagDefinitionId"/></out-parameters>
+        <actions><set field="recordTagDefinitionId" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordTags.js').save(context)"/></actions>
+    </service>
     <service verb="set" noun="CaseTags">
-        <description>Adds (mode add, the default), removes or replaces a case's tags (RequestTag rows of the RequestTag
-            enumeration; a removed tag is ended). Needs SUPPORT_CASE_EDIT and the case's organization; refuses an unknown tag
+        <description>Adds (mode add, the default), removes or replaces a case's tags (the owning organization’s definitions,
+            ended when removed). Needs SUPPORT_CASE_EDIT and the case's organization; refuses an unknown tag
             (TAG_UNKNOWN).</description>
         <in-parameters>
             <parameter name="requestId" required="true"/>
-            <parameter name="tagEnumIds" type="List" required="true"/>
+            <parameter name="recordTagDefinitionIds" type="List" required="true"/>
             <parameter name="mode" default-value="add"/>
         </in-parameters>
-        <out-parameters><parameter name="tagEnumIds" type="List"/></out-parameters>
+        <out-parameters><parameter name="recordTagDefinitionIds" type="List"/></out-parameters>
         <actions>
             <set field="cases" from="ec.resource.script('component://mr-mantle/service/mantle/request/SupportCases.js')"/>
-            <set field="tagEnumIds" from="cases.execute('tags', context).tagEnumIds"/>
+            <set field="recordTagDefinitionIds" from="cases.execute('tags', context).recordTagDefinitionIds"/>
         </actions>
     </service>
 
@@ -486,7 +498,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="priority"/>
             <parameter name="salesChannelEnumId"/>
             <parameter name="customerPartyId"/>
-            <parameter name="tagEnumIds"/>
+            <parameter name="recordTagDefinitionIds"/>
             <parameter name="assignmentRuleId"/>
         </in-parameters>
         <out-parameters>

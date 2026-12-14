@@ -1040,11 +1040,12 @@ along with this software (see the LICENSE.md file). If not, see
             did. Refuses a source that is not a production run's movement (SOURCE_INVALID) and a receipt without a cost, which
             would post nothing (COST_UNAVAILABLE, F13); an unknown source entity is an error.</description>
         <in-parameters>
-            <parameter name="sourceEntityName" required="true"><description>mantle.product.issuance.AssetIssuance or
+            <parameter name="sourceRecordEntityName" required="true"><description>mantle.product.issuance.AssetIssuance or
                 mantle.product.receipt.AssetReceipt, or mantle.work.production.ProductionLoss for a scrap of issued material (P7);
                 later phases add theirs; a later revision of a bill match line (P14) is the reversal of its variance once the
                 match is unapplied, recorded by the cost close (P15)</description></parameter>
-            <parameter name="sourceId" required="true"/>
+            <parameter name="sourceRecordId" required="true"/>
+            <parameter name="invoiceMatchLineSeqId"><description>For an InvoiceMatch source, the line being valued.</description></parameter>
             <parameter name="sourceRevision" type="Integer"><description>1 when empty; a correction of the source (a
                 timesheet reopened, a rate changed) is its next revision</description></parameter>
             <parameter name="sourceRemoved" type="Boolean"><description>The source is being deleted (a time entry's

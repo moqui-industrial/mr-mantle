@@ -538,8 +538,8 @@ function reorderOrder(p) {
             completedDate: ec.user.nowTimestamp,
             requestHash: lib.hash({orderId: reached.order.orderId, lines: lines.map(line => line.orderItemSeqId)}),
             status: "complete",
-            resultEntityName: ORDER,
-            resultId: reached.order.orderId,
+            resultRecordEntityName: ORDER,
+            resultRecordId: reached.order.orderId,
             resultJson: JSON.stringify({added, unavailableItems: missing})
         })
     return Object.assign(result, token ? {token} : {})

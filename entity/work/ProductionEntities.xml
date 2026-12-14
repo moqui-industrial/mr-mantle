@@ -124,7 +124,7 @@ along with this software (see the LICENSE.md file). If not, see
         correction, its delta or reversal linked by originalCostEventId; timeEntryId names the entry with no foreign key, as a
         reopened week's entry may be deleted after its reversal), and a service acceptance or bill match (P14).
         amount is signed for the run's WIP: what adds to it is positive, what relieves it negative, in amountUomId, at
-        rateAmount from its rate row (rateEntityName, rateId: the asset's acquire cost, the frozen standard, a
+        rateAmount from its rate row (rateRecordEntityName, rateRecordId: the asset's acquire cost, the frozen standard, a
         WorkCenterRate or RateAmount). An event with no value (no cost on the asset, no rate in effect) is PcvUnvalued.
         ledgerStatusEnumId says where it is in the GL: posted by its stock movement's hook (acctgTransId), not posted by it,
         awaiting the cost close, or posted at the close (closeAcctgTransId); the events not yet in the GL are those awaiting
@@ -137,15 +137,19 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="productionRunLineId" type="id"/>
         <field name="costEventTypeEnumId" type="id"/>
         <field name="costComponentEnumId" type="id"/>
-        <field name="sourceEntityName" type="text-medium"/>
-        <field name="sourceId" type="text-medium"/>
+        <field name="sourceRecordEntityName" type="text-medium"/>
+        <field name="sourceRecordId" type="id"/>
+        <field name="invoiceMatchLineSeqId" type="id" default="'_NA_'" not-null="true">
+            <description>The variance's line within the source invoice match. Other sources use _NA_ so one revision
+                of one cost component remains unique even on databases that treat nulls as distinct.</description>
+        </field>
         <field name="sourceRevision" type="number-integer"/>
         <field name="productId" type="id"/>
         <field name="quantity" type="number-decimal"/>
         <field name="quantityUomId" type="id"/>
         <field name="rateAmount" type="currency-precise"/>
-        <field name="rateEntityName" type="text-medium"/>
-        <field name="rateId" type="id"/>
+        <field name="rateRecordEntityName" type="text-medium"/>
+        <field name="rateRecordId" type="id"/>
         <field name="amount" type="currency-precise"/>
         <field name="amountUomId" type="id"/>
         <field name="valuationStatusEnumId" type="id" enable-audit-log="true"/>
@@ -200,8 +204,9 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="CreatedBy" related="moqui.security.UserAccount" short-alias="createdByUser">
             <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="PRODCOSTEVT_SOURCE" unique="true">
-            <index-field name="sourceEntityName"/>
-            <index-field name="sourceId"/>
+            <index-field name="sourceRecordEntityName"/>
+            <index-field name="sourceRecordId"/>
+            <index-field name="invoiceMatchLineSeqId"/>
             <index-field name="costComponentEnumId"/>
             <index-field name="sourceRevision"/>
         </index>

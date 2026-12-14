@@ -299,8 +299,8 @@ function remember(replay, cart, result) {
         completedDate: ec.user.nowTimestamp,
         requestHash: replay.requestHash,
         status: "complete",
-        resultEntityName: "mantle.order.OrderHeader",
-        resultId: cart.row.orderId,
+        resultRecordEntityName: "mantle.order.OrderHeader",
+        resultRecordId: cart.row.orderId,
         resultJson: JSON.stringify(result)
     })
     return result

@@ -292,10 +292,10 @@ along with this software (see the LICENSE.md file). If not, see
             against.</description></field>
         <field name="commitmentDate" type="date"><description>The book day of the spending, which places it in a
             period.</description></field>
-        <field name="sourceEntityName" type="text-medium"/>
-        <field name="sourceId" type="id"/>
-        <field name="sourceItemId" type="id"/>
-        <field name="sourceRevision" type="text-medium"/>
+        <field name="recordEntityName" type="text-medium"/>
+        <field name="recordId" type="id"/>
+        <field name="recordItemId" type="id"/>
+        <field name="recordRevision" type="text-medium"/>
         <field name="stageEnumId" type="id"/>
         <field name="amount" type="currency-amount" enable-audit-log="update"/>
         <field name="currencyUomId" type="id"/>
@@ -367,7 +367,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Over budget, stopped" enumId="BcdBlocked"
                     enumTypeId="BudgetCommitmentDecision" sequenceNum="5"/>
         </seed-data>
-        <index name="BUDGET_COMMIT_SOURCE"><index-field name="sourceEntityName"/><index-field name="sourceId"/></index>
+        <index name="BUDGET_COMMIT_SOURCE"><index-field name="recordEntityName"/><index-field name="recordId"/></index>
         <index name="BUDGET_COMMIT_ACCOUNT"><index-field name="organizationPartyId"/><index-field name="glAccountId"/>
             <index-field name="commitmentDate"/></index>
         <index name="BUDGET_COMMIT_FROM"><index-field name="convertedFromId"/></index>

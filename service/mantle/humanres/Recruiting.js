@@ -767,8 +767,8 @@ function interviewsOf(applicationIds) {
     )
     const invitations = Array.from(
         find(INVITATION)
-            .condition("contextEntityName", WORK)
-            .condition("contextId", "in", eventIds)
+            .condition("contextRecordEntityName", WORK)
+            .condition("contextRecordId", "in", eventIds)
             .condition("recordEntityName", APPLICATION)
             .list()
     )
@@ -776,7 +776,7 @@ function interviewsOf(applicationIds) {
         .map(row => ({
             row,
             event: events.get(row.workEffortId),
-            invitations: invitations.filter(item => item.contextId === row.workEffortId)
+            invitations: invitations.filter(item => item.contextRecordId === row.workEffortId)
         }))
         .filter(item => item.event)
         .sort((a, b) => (ms(a.event.estimatedStartDate) ?? 0) - (ms(b.event.estimatedStartDate) ?? 0))
@@ -799,7 +799,7 @@ function scorecardRows(invitationRows, access, partyId) {
         return {
             invitationId: row.invitationId,
             formId: row.formId,
-            workEffortId: row.contextId,
+            workEffortId: row.contextRecordId,
             reviewerPartyId: row.partyId,
             reviewerName: names[row.partyId] || row.partyId || "",
             own: row.partyId === partyId,
@@ -1085,8 +1085,8 @@ function scheduleInterview(p) {
                 formId,
                 organizationPartyId: application.organizationPartyId,
                 partyId,
-                contextEntityName: WORK,
-                contextId: workEffortId,
+                contextRecordEntityName: WORK,
+                contextRecordId: workEffortId,
                 recordEntityName: APPLICATION,
                 recordId: application.employmentApplicationId,
                 invitationKey: "interview:" + workEffortId + ":" + partyId,
@@ -1288,8 +1288,8 @@ function submitScorecard(p) {
 function visibleInterviews(userScope, startMs, endMs) {
     const panelIds = unique(
         panelInvitations(userScope.partyId)
-            .filter(row => row.contextEntityName === WORK)
-            .map(row => row.contextId)
+            .filter(row => row.contextRecordEntityName === WORK)
+            .map(row => row.contextRecordId)
     )
     const factory = ec.entity.conditionFactory
     const reach = []
@@ -1370,8 +1370,8 @@ function getInterviewProjection(p) {
     const userScope = people.scopeOf()
     const panelIds = unique(
         panelInvitations(userScope.partyId)
-            .filter(row => row.contextEntityName === WORK)
-            .map(row => row.contextId)
+            .filter(row => row.contextRecordEntityName === WORK)
+            .map(row => row.contextRecordId)
     )
     const admitted = !!userScope.partyId && panelIds.length > 0
     if (!admitted || truthy(p.checkOnly)) return {admitted, eventList: []}
@@ -1400,7 +1400,7 @@ function getInterviewProjection(p) {
 
 // ===== My interviews (the user's call of Nov 12, 2026: a panel member answers from their self-service) =====
 // The caller's own scorecard assignments of interviews, newest first.
-const myInvitations = partyId => panelInvitations(partyId).filter(row => row.contextEntityName === WORK)
+const myInvitations = partyId => panelInvitations(partyId).filter(row => row.contextRecordEntityName === WORK)
 // find#MyInterviews: the interviews the caller is on the panel of (no party parameter: their own), the coming ones and those of
 // the last 30 days, and any older one whose scorecard is still to submit; each with when, the applicant's name, the opening, its
 // employer and the scorecard's state. Nothing about the application beyond those.
@@ -1408,7 +1408,7 @@ function findMyInterviews(p) {
     const userScope = people.scopeOf()
     const invitations = myInvitations(userScope.partyId)
     if (!invitations.length) return {interviews: [], toAnswerCount: 0}
-    const byEvent = new Map(invitations.map(row => [row.contextId, row]))
+    const byEvent = new Map(invitations.map(row => [row.contextRecordId, row]))
     const interviews = Array.from(
         find(INTERVIEW).condition("workEffortId", "in", Array.from(byEvent.keys())).limit(listCap).list()
     )
@@ -1473,7 +1473,7 @@ function findMyInterviews(p) {
 function getMyInterview(p) {
     const userScope = people.scopeOf()
     const workEffortId = text(p.workEffortId)
-    const invitation = workEffortId ? myInvitations(userScope.partyId).find(row => row.contextId === workEffortId) : null
+    const invitation = workEffortId ? myInvitations(userScope.partyId).find(row => row.contextRecordId === workEffortId) : null
     const interview = invitation ? one(INTERVIEW, {workEffortId}) : null
     const event = interview ? one(WORK, {workEffortId}) : null
     const application = interview ? one(APPLICATION, {employmentApplicationId: interview.employmentApplicationId}) : null

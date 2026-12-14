@@ -1665,7 +1665,7 @@ feature("an unpriced non-phantom subassembly is rolled first with its own routin
         complete.complete == true
         complete.standardCost.totalCost == 51
         complete.componentRows.length == 1
-        complete.componentRows[0].sourceEntityName == "mantle.product.bom.ProductBom"
+        complete.componentRows[0].sourceRecordEntityName == "mantle.product.bom.ProductBom"
         complete.componentRows[0].amount == 51
         missing.complete == false
         missing.standardCost.unitCost == null

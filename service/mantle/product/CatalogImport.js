@@ -413,21 +413,21 @@ function applyItem(p) {
         call(g.cfg.afterStoreService, Object.assign({}, params, out, {rowParameters: params, storeResult: out}))
     const productId = out.productId || params.productId,
         resultRecordId = out.productPriceId || out.productFeatureApplId || out.productCategoryMemberId || productId || out.resultRecordId
-    let resultEntityName = "mantle.product.Product"
-    if (out.productPriceId) resultEntityName = "mantle.product.ProductPrice"
-    else if (out.productFeatureApplId) resultEntityName = "mantle.product.feature.ProductFeatureAppl"
-    else if (out.productCategoryMemberId) resultEntityName = "mantle.product.category.ProductCategoryMember"
+    let resultRecordEntityName = resultRecordId ? "mantle.product.Product" : null
+    if (out.productPriceId) resultRecordEntityName = "mantle.product.ProductPrice"
+    else if (out.productFeatureApplId) resultRecordEntityName = "mantle.product.feature.ProductFeatureAppl"
+    else if (out.productCategoryMemberId) resultRecordEntityName = "mantle.product.category.ProductCategoryMember"
     call("update#" + I, {
         operationKey: p.operationKey,
         itemSeqId: p.itemSeqId,
         result: "applied",
         resultProductId: productId,
         resultRecordId,
-        resultEntityName,
+        resultRecordEntityName,
         errorMessage: null,
         completedDate: ec.user.nowTimestamp
     })
-    return {applied: true, resultProductId: productId, resultRecordId}
+    return {applied: true, resultProductId: productId, resultRecordEntityName, resultRecordId}
 }
 function failedItem(p) {
     const g = job(p, false, true),
@@ -537,6 +537,7 @@ function get(p) {
                 result: r.result,
                 errorMessage: r.errorMessage,
                 resultProductId: r.resultProductId,
+                resultRecordEntityName: r.resultRecordEntityName,
                 resultRecordId: r.resultRecordId
             }
         })

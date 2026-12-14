@@ -171,10 +171,10 @@ function storePublication(p) {
     let campaign = null
     if (!blank(p.marketingCampaignId)) {
         campaign = campaignOf(p.marketingCampaignId, org)
-        if (row?.contextId && row.contextId !== campaign.marketingCampaignId && row.contextEntityName === CAMPAIGN)
+        if (row?.contextRecordId && row.contextRecordId !== campaign.marketingCampaignId && row.contextRecordEntityName === CAMPAIGN)
             denied("CAMPAIGN_FIXED", "A publication keeps its campaign; make another for a different campaign")
-        input.contextEntityName = CAMPAIGN
-        input.contextId = campaign.marketingCampaignId
+        input.contextRecordEntityName = CAMPAIGN
+        input.contextRecordId = campaign.marketingCampaignId
     }
     const subscriptionListId =
         p.subscriptionListId !== undefined && p.subscriptionListId !== null
@@ -214,7 +214,7 @@ function readinessOf(row) {
         checks.push({
             name: "campaign",
             label: L("A campaign for its invitation sends"),
-            ready: row.contextEntityName === CAMPAIGN && !!row.contextId
+            ready: row.contextRecordEntityName === CAMPAIGN && !!row.contextRecordId
         })
     return checks
 }
@@ -235,7 +235,7 @@ function publishPublication(p) {
 function publicationRow(row, form) {
     const view = publications().publicationView(row, form)
     const campaign =
-        row.contextEntityName === CAMPAIGN && row.contextId ? one(CAMPAIGN, {marketingCampaignId: row.contextId}) : null
+        row.contextRecordEntityName === CAMPAIGN && row.contextRecordId ? one(CAMPAIGN, {marketingCampaignId: row.contextRecordId}) : null
     return Object.assign(view, {
         accessText: L(accessTexts[row.accessEnumId] || row.accessEnumId || ""),
         repeatText: L(repeatTexts[row.repeatEnumId] || row.repeatEnumId || ""),
@@ -261,7 +261,7 @@ function findPublications(p) {
     query = query.condition("organizationPartyId", "in", ids.length ? ids : ["-"])
     if (!blank(p.formId)) query = query.condition("formId", text(p.formId))
     if (!blank(p.marketingCampaignId))
-        query = query.condition("contextEntityName", CAMPAIGN).condition("contextId", text(p.marketingCampaignId))
+        query = query.condition("contextRecordEntityName", CAMPAIGN).condition("contextRecordId", text(p.marketingCampaignId))
     const out = []
     for (const row of Array.from(query.list())) {
         const form = one(FORM, {formId: row.formId})
@@ -355,11 +355,11 @@ function createInvitations(p) {
     const {row, form} = marketingPublication(p.publicationId, true)
     if (row.accessEnumId !== "FpaInvited") denied("PUBLICATION_NOT_OFFERED", "This publication is answered without an invitation")
     if (publications().stateOf(row) === "closed") denied("PUBLICATION_CLOSED", "The publication is closed")
-    if (row.contextEntityName !== CAMPAIGN || !row.contextId)
+    if (row.contextRecordEntityName !== CAMPAIGN || !row.contextRecordId)
         denied("CAMPAIGN_REQUIRED", "Give the publication a campaign first: an invitation send is the campaign's")
     if (!row.siteId) denied("NOT_READY", "Give the publication a site first: its invitation links open there")
     const made = call("mantle.marketing.CampaignSendServices.create#Send", {
-        marketingCampaignId: row.contextId,
+        marketingCampaignId: row.contextRecordId,
         sendName: text(p.sendName) || L("Invitation") + ": " + (row.titleText || form.description || row.publicationId),
         contactListId: p.contactListId,
         messageTemplateId: text(p.messageTemplateId),

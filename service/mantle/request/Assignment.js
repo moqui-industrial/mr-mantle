@@ -14,6 +14,7 @@
 // behaviour. A team's user group (SVT_<team>, the audience of its saved replies) follows its members, and its organization's
 // (SVO_<organization>, the audience of its service-wide replies) the members of all its teams and its service managers and
 // administrators (F131).
+const recordTags = ec.resource.script("component://mr-mantle/service/mantle/record/RecordTags.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const time = ec.resource.script("component://mr-mantle/service/mantle/work/BusinessTime.js")
 const {find, one, rows, call, denied, access, ms} = lib
@@ -35,7 +36,7 @@ const operatorsOf = {
     AcfTag: ["AcoHas", "AcoHasNot"],
     AcfCustomer: ["AcoIs", "AcoIsNot"]
 }
-const enumTypeOf = {AcfType: "RequestType", AcfBand: "CasePriorityBand", AcfChannel: "SalesChannel", AcfTag: "RequestTag"}
+const enumTypeOf = {AcfType: "RequestType", AcfBand: "CasePriorityBand", AcfChannel: "SalesChannel"}
 
 // SupportCases.js, read once for this evaluation of the module (a script is evaluated afresh on each load)
 let casesModule = null
@@ -209,9 +210,13 @@ function factsOf(requestId) {
         salesChannelEnumId: request?.salesChannelEnumId || null,
         customerPartyId: parties.find(row => row.roleTypeId === "Customer")?.partyId || null,
         assigneePartyId: parties.find(row => row.roleTypeId === "Assignee")?.partyId || null,
-        tagEnumIds: cases()
-            .currentRows("mantle.request.RequestTag", {requestId})
-            .map(row => row.tagEnumId)
+        recordTagDefinitionIds: cases()
+            .currentRows(recordTags.TAG, {
+                recordEntityName: REQUEST,
+                recordId: requestId,
+                organizationPartyId: request.organizationPartyId
+            })
+            .map(row => row.recordTagDefinitionId)
     }
 }
 // Whether one condition holds for the facts, with its text.
@@ -240,7 +245,8 @@ function holds(condition, facts) {
             return is === "AcoIs" ? priority === Number(value) : priority !== Number(value)
         }
         case "AcfTag": {
-            const has = (facts.tagEnumIds || []).includes(value)
+            if (!recordTags.definition(facts.organizationPartyId, value)) return false
+            const has = (facts.recordTagDefinitionIds || []).includes(value)
             return is === "AcoHas" ? has : !has
         }
         default:
@@ -248,13 +254,15 @@ function holds(condition, facts) {
     }
     return is === "AcoIs" ? actual === value : actual !== value
 }
-function conditionText(condition) {
+function conditionText(condition, organizationPartyId) {
     const value =
         condition.fieldEnumId === "AcfCustomer"
             ? partyName(condition.conditionValue)
-            : enumTypeOf[condition.fieldEnumId]
-              ? enumText(condition.conditionValue)
-              : condition.conditionValue
+            : condition.fieldEnumId === "AcfTag"
+              ? recordTags.definition(organizationPartyId, condition.conditionValue)?.description
+              : enumTypeOf[condition.fieldEnumId]
+                ? enumText(condition.conditionValue)
+                : condition.conditionValue
     return enumText(condition.fieldEnumId) + " " + enumText(condition.operatorEnumId) + " " + (value || "")
 }
 
@@ -343,7 +351,7 @@ function evaluate(facts, options = {}) {
                 fieldEnumId: row.fieldEnumId,
                 operatorEnumId: row.operatorEnumId,
                 conditionValue: row.conditionValue,
-                text: conditionText(row),
+                text: conditionText(row, rule.organizationPartyId),
                 holds: holds(row, facts)
             })
         )
@@ -541,8 +549,15 @@ function preview(p) {
             priority: blank(p.priority) ? 5 : Number(p.priority),
             salesChannelEnumId: p.salesChannelEnumId || null,
             customerPartyId: p.customerPartyId || null,
-            tagEnumIds: listOf(p.tagEnumIds)
+            recordTagDefinitionIds: listOf(p.recordTagDefinitionIds)
         }
+        if (
+            facts.recordTagDefinitionIds.length &&
+            !facts.recordTagDefinitionIds.every(id =>
+                recordTags.choices(organizationPartyId).some(tag => tag.recordTagDefinitionId === id)
+            )
+        )
+            denied("TAG_UNKNOWN", "Choose a tag of this organization")
     }
     let rule = null
     if (p.assignmentRuleId) {
@@ -578,6 +593,8 @@ function checkCondition(condition, organizationPartyId) {
     if (!value) invalid()
     if (enumTypeOf[fieldEnumId]) {
         if (one("moqui.basic.Enumeration", {enumId: value})?.enumTypeId !== enumTypeOf[fieldEnumId]) invalid()
+    } else if (fieldEnumId === "AcfTag") {
+        if (!recordTags.forWrite(organizationPartyId, value)) invalid()
     } else if (fieldEnumId === "AcfPriority") {
         if (!/^[1-9]$/.test(value)) invalid()
     } else if (fieldEnumId === "AcfCustomer") {

@@ -70,8 +70,8 @@ function approved(p, ids) {
     const consumed = new Set(
         Array.from(
             call("mantle.humanres.PayrollInputServices.check#SourceUse", {
-                sourceEntityName: "mantle.work.time.TimeEntry",
-                sourceIdList: ready.map(row => row.timeEntryId)
+                recordEntityName: "mantle.work.time.TimeEntry",
+                recordIdList: ready.map(row => row.timeEntryId)
             }).consumedIdList || []
         )
     )

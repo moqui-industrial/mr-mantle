@@ -231,18 +231,18 @@ feature("a month's depreciation posts each asset once; one fails to calculate, o
                     .disableAuthz()
                     .list()
             )
-            const status = Object.fromEntries(results.map(r => [r.sourceId, r.statusId]))
+            const status = Object.fromEntries(results.map(r => [r.recordId, r.statusId]))
             const truckRow = one("mantle.product.asset.AssetDepreciation", {assetId: "P12_TRUCK", timePeriodId: f.monthId})
             return {preview, shown, posted, again, status, results, truckRow}
         })
     },
     then({preview, shown, posted, again, status, results, truckRow}) {
         preview.resultCount == 5 && preview.failedCount == 1
-        shown.results.find(r => r.sourceId == "P12_TRUCK").endingNetBook.toNumber() == 11850
+        shown.results.find(r => r.recordId == "P12_TRUCK").endingNetBook.toNumber() == 11850
         posted.statusId == "PrnPartial" && posted.postedCount == 3 && posted.failedCount == 1
         status["P12_TRUCK"] == "PrrPosted" && status["P12_VAN"] == "PrrPosted" && status["P12_OLD"] == "PrrPosted"
         status["P12_PRESS"] == "PrrFailed" && status["P12_PRINTER"] == "PrrFailed"
-        results.find(r => r.sourceId == "P12_PRESS").failureCode == "ENTRY_INVALID"
+        results.find(r => r.recordId == "P12_PRESS").failureCode == "ENTRY_INVALID"
         toDecimal(truckRow.monthlyDepreciation).toNumber() == 150 && lines(truckRow.acctgTransId) == "C 182000000 150, D 672000000 150"
         toDecimal(asset("P12_VAN").depreciation).toNumber() == 100
         one("mantle.product.asset.AssetDepreciation", {assetId: "P12_PRESS", timePeriodId: f.monthId}) == null

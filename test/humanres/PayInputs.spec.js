@@ -346,6 +346,9 @@ feature("preparing twice makes each input once; an unapproved week, or time on a
             },
             anaFirst,
             anaAgain: summary(state.anaEmp),
+            tuesday: rows(INPUT + "Source", {recordEntityName: "mantle.work.time.TimeEntry", recordId: state.anaTue})
+                .map(row => [row.recordPartCode, !!row.recordRevision, !!row.sourceKey && row.activeSourceKey === row.sourceKey])
+                .sort(),
             benInputs: live(state.benEmp).length,
             deeInputs: live(state.deeEmp).length,
             ana: [
@@ -361,7 +364,7 @@ feature("preparing twice makes each input once; an unapproved week, or time on a
             hrReconciles: code(run(state.hr, S + "get#Reconciliation", {payrollGroupId: state.sheets, timePeriodId: state.march}))
         }
     },
-    then({codes, anaFirst, anaAgain, benInputs, deeInputs, ana, ben, amounts, managerSees, hrReconciles}) {
+    then({codes, anaFirst, anaAgain, tuesday, benInputs, deeInputs, ana, ben, amounts, managerSees, hrReconciles}) {
         codes ==
             {
                 preview: {ANA: "ready", BEN: "WEEK_NOT_APPROVED", DEE: "WORKER_INVOICED"},
@@ -384,6 +387,10 @@ feature("preparing twice makes each input once; an unapproved week, or time on a
                 "PitWorked 03-03 7.5"
             ]
         anaAgain == anaFirst
+        tuesday == [
+            ["hours", true, true],
+            ["pieces", true, true]
+        ]
         benInputs == 0
         deeInputs == 0
         ana == ["prepared", "15.5", "16", 1]
@@ -418,8 +425,8 @@ feature("the group's time basis decides which stream pays a day, and a day's ent
             // the timesheet stream is comparison evidence on the attendance basis: Cy's 9 hours are not consumed
             cyTimeConsumed: Array.from(
                 run(state.payroll, S + "check#SourceUse", {
-                    sourceEntityName: "mantle.work.time.TimeEntry",
-                    sourceIdList: [state.cyEntry]
+                    recordEntityName: "mantle.work.time.TimeEntry",
+                    recordIdList: [state.cyEntry]
                 }).consumedIdList || []
             ).length,
             // Monday is paid by attendance already: a second payment of the day is refused

@@ -185,6 +185,6 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- the pick operations of a source line, which reverse#Pick reads for the locations the stock came from -->
     <extend-entity entity-name="PostingOperation" package="mantle.ledger.transaction">
-        <index name="POSTOP_RESULT"><index-field name="resultId"/><index-field name="operationType"/></index>
+        <index name="POSTOP_RESULT"><index-field name="resultRecordId"/><index-field name="operationType"/></index>
     </extend-entity>
 </entities>

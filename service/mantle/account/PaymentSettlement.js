@@ -866,7 +866,7 @@ function receipt(action, review, operationKey, result) {
         if (action === "replay") {
             const old = receipts.previous(request)
             if (!old) return result // completed before the receipt was introduced
-            if (!old.completedDate || old.resultId !== review.previewId) conflict()
+            if (!old.completedDate || old.resultRecordId !== review.previewId) conflict()
             return JSON.parse(old.resultJson)
         }
         if (action === "claim") {

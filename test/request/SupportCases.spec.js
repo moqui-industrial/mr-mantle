@@ -94,6 +94,9 @@ spec({
         ec.artifactExecution.disableAuthz()
         party(org, "Support Spec Org", "OrgInternal")
         party(otherOrg, "Support Spec Other Org", "OrgInternal")
+        const recordTags = ec.resource.script("component://mr-mantle/service/mantle/record/RecordTags.js")
+        state.tags = Object.fromEntries(recordTags.seed(org).map(row => [row.tagCode, row.recordTagDefinitionId]))
+        state.otherTagId = recordTags.seed(otherOrg)[0].recordTagDefinitionId
         party(customer, "Support Spec Customer", "Customer", org)
         party(shared, "Support Spec Shared Customer", "Customer", "_NA_")
         party(otherCustomer, "Support Spec Other Customer", "Customer", otherOrg)
@@ -525,7 +528,11 @@ feature("update#Case, its moves and tags: another agent's case a manager's only;
         const notMine = run(state.agent, S + "update#Case", {requestId: state.case, priority: 3})
         // the same rule on a move and the tags: the case is agent2's now
         const notMineMove = run(state.agent, S + "transition#Case", {requestId: state.case, toStatusId: "ReqWaitingCustomer"})
-        const notMineTags = run(state.agent, S + "set#CaseTags", {requestId: state.case, tagEnumIds: ["RtgBilling"], mode: "add"})
+        const notMineTags = run(state.agent, S + "set#CaseTags", {
+            requestId: state.case,
+            recordTagDefinitionIds: [state.tags.RtgBilling],
+            mode: "add"
+        })
         const stale = run(state.admin, S + "update#Case", {requestId: state.case, priority: 3, caseRevision: 1})
         const otherQueue = run(state.admin, S + "update#Case", {requestId: state.case, requestCategoryId: "SCS_NO_SUCH"})
         const byManager = run(state.admin, S + "update#Case", {
@@ -605,26 +612,87 @@ feature("transition#Case by its workflow: a pause, a resolution required, a reop
 
 feature("tags on a case: added, replaced (the old one ended), an unknown tag refused", {
     when() {
-        const added = run(state.agent2, S + "set#CaseTags", {requestId: state.case, tagEnumIds: ["RtgBilling", "RtgVip"]})
+        const create = {organizationPartyId: org, tagCode: "Customer", description: "Customer follow-up"}
+        const own = run(state.admin, S + "save#CaseTagDefinition", create)
+        const blocked = run(state.otherAdmin, S + "save#CaseTagDefinition", {
+            ...create,
+            recordTagDefinitionId: own.recordTagDefinitionId
+        })
+        const agent = run(state.agent, S + "save#CaseTagDefinition", {
+            ...create,
+            recordTagDefinitionId: own.recordTagDefinitionId
+        })
+        const deletion = run(state.admin, "delete#mantle.record.RecordTagDefinition", {
+            recordTagDefinitionId: own.recordTagDefinitionId
+        })
+        const forged = run(state.agent2, "create#mantle.record.RecordTag", {
+            recordEntityName: "mantle.request.Request",
+            recordId: state.case,
+            organizationPartyId: org,
+            userId: state.agent,
+            recordTagDefinitionId: state.tags.RtgProduct,
+            fromDate: ec.user.nowTimestamp
+        })
+        const manual = run(state.admin, "create#mantle.record.RecordTag", {
+            recordEntityName: "mantle.request.Request",
+            recordId: state.case,
+            organizationPartyId: org,
+            recordTagDefinitionId: state.otherTagId,
+            fromDate: ec.user.nowTimestamp
+        })
+        const added = run(state.agent2, S + "set#CaseTags", {requestId: state.case, recordTagDefinitionIds: [state.tags.RtgBilling, state.tags.RtgVip]})
         const replaced = run(state.agent2, S + "set#CaseTags", {
             requestId: state.case,
-            tagEnumIds: ["RtgShipping"],
+            recordTagDefinitionIds: [state.tags.RtgShipping],
             mode: "replace"
         })
-        const unknown = run(state.agent2, S + "set#CaseTags", {requestId: state.case, tagEnumIds: ["RrFixed"]})
-        const again = run(state.agent2, S + "set#CaseTags", {requestId: state.case, tagEnumIds: ["RtgBilling"]})
-        run(state.agent2, S + "set#CaseTags", {requestId: state.case, tagEnumIds: ["RtgBilling"], mode: "remove"})
-        return {added, replaced, unknown, again, rows: rows("mantle.request.RequestTag", {requestId: state.case})}
+        const unknown = run(state.agent2, S + "set#CaseTags", {requestId: state.case, recordTagDefinitionIds: ["RrFixed"]})
+        const foreign = run(state.agent2, S + "set#CaseTags", {
+            requestId: state.case,
+            recordTagDefinitionIds: [state.otherTagId]
+        })
+        const again = run(state.agent2, S + "set#CaseTags", {
+            requestId: state.case,
+            recordTagDefinitionIds: [state.tags.RtgBilling]
+        })
+        run(state.agent2, S + "set#CaseTags", {
+            requestId: state.case,
+            recordTagDefinitionIds: [state.tags.RtgBilling],
+            mode: "remove"
+        })
+        return {
+            own,
+            blocked,
+            agent,
+            manual,
+            deletion,
+            forged,
+            added,
+            replaced,
+            unknown,
+            foreign,
+            again,
+            rows: rows("mantle.record.RecordTag", {recordEntityName: "mantle.request.Request", recordId: state.case})
+        }
     },
     then(r) {
-        r.added.tagEnumIds.length == 2
-        r.replaced.tagEnumIds.join() == "RtgShipping"
+        r.own.error == ""
+        !!r.own.recordTagDefinitionId
+        code(r.agent) == "PERMISSION_DENIED"
+        code(r.blocked) == "PERMISSION_DENIED"
+        code(r.manual) == "TAG_UNKNOWN"
+        code(r.deletion) == "TAG_HISTORY"
+        code(r.forged) == "TAG_AUTHOR"
+        code(r.foreign) == "TAG_UNKNOWN"
+        r.rows.every(row => row.organizationPartyId === org && row.userId === state.agent2)
+        r.added.recordTagDefinitionIds.length == 2
+        r.replaced.recordTagDefinitionIds.join() == state.tags.RtgShipping
         code(r.unknown) == "TAG_UNKNOWN"
-        r.again.tagEnumIds.length == 2
+        r.again.recordTagDefinitionIds.length == 2
         r.rows.length == 4
-        r.rows.every(row => !!row.requestTagId)
-        new Set(r.rows.map(row => row.requestTagId)).size == 4
-        r.rows.filter(row => row.tagEnumId === "RtgBilling" && row.thruDate).length == 2
+        r.rows.every(row => !!row.recordTagId)
+        new Set(r.rows.map(row => row.recordTagId)).size == 4
+        r.rows.filter(row => row.recordTagDefinitionId === state.tags.RtgBilling && row.thruDate).length == 2
         r.rows.filter(row => !row.thruDate).length == 1
     }
 })

@@ -2889,7 +2889,10 @@ along with this software (see the LICENSE.md file). If not, see
                 if (entityName === 'mantle.product.ProductCatalogOperation' && value.operationType === 'labels') return !!ec.resource.script('component://mr-mantle/service/mantle/product/Labels.js').execute('access',{operationKey:value.operationKey}).recordVisible
                 if (['mantle.product.ProductContent','mantle.product.category.ProductCategoryContent','mantle.product.ContentEditConflict'].includes(entityName)) {
                     const content = ec.resource.script('component://mr-mantle/service/mantle/product/Content.js')
-                    if (entityName === 'mantle.product.ContentEditConflict') return !!content.get({recordKind:value.contentEntityName==='mantle.product.category.ProductCategoryContent'?'category':'product',contentId:value.contentId})
+                    if (entityName === 'mantle.product.ContentEditConflict') {
+                        if (!['mantle.product.ProductContent', 'mantle.product.category.ProductCategoryContent'].includes(value.recordEntityName)) return false
+                        return !!content.get({recordKind:value.recordEntityName==='mantle.product.category.ProductCategoryContent'?'category':'product',contentId:value.recordId})
+                    }
                     return !!content.get({recordKind:entityName==='mantle.product.category.ProductCategoryContent'?'category':'product',contentId:id})
                 }
                 if (['mantle.product.receipt.AssetReceipt','mantle.product.issuance.AssetIssuance','mantle.product.asset.AssetDetail'].includes(entityName)) {

@@ -347,7 +347,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireCreate(context)"><return/></if>
             <set field="createOperation" from="operationKey ? ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                     .operation(context, 'TaskCreate', null, {rootWorkEffortId:rootWorkEffortId, parentWorkEffortId:parentWorkEffortId, workEffortName:workEffortName}) : null"/>
-            <if condition="createOperation?.old"><set field="workEffortId" from="createOperation.old.resultId"/>
+            <if condition="createOperation?.old"><set field="workEffortId" from="createOperation.old.resultRecordId"/>
                 <set field="alreadyApplied" from="true"/><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>

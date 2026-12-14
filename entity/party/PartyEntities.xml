@@ -94,8 +94,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="formId" type="id"/>
         <field name="purposeEnumId" type="id"/>
         <field name="organizationPartyId" type="id"/>
-        <field name="contextEntityName" type="text-medium"/>
-        <field name="contextId" type="id"/>
+        <field name="contextRecordEntityName" type="text-medium"/>
+        <field name="contextRecordId" type="id"/>
         <field name="siteId" type="id"/>
         <field name="accessEnumId" type="id"/>
         <field name="repeatEnumId" type="id"/>
@@ -225,8 +225,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="FormInvitation" package="mantle.party" cache="never">
         <description>One recipient's invitation to answer a publication once: the recipient (partyId, the party the answer is
-            of: a case's customer) and who it is sent to (contactPartyId, emailAddress), its context record (contextEntityName
-            and contextId: for case feedback the case's resolution CaseSlaEpisode, else the Request) and the record that holds
+            of: a case's customer) and who it is sent to (contactPartyId, emailAddress), its context record (contextRecordEntityName
+            and contextRecordId: for case feedback the case's resolution CaseSlaEpisode, else the Request) and the record that holds
             it (recordEntityName and recordId: the Request), the app's policy row it was made under (policyId) and the key
             that makes it once (invitationKey: one per case, or per resolution); when it is sent (scheduledDate), until when
             its link works (expireDate), its delivery (statusEnumId, the sends, reminders and the last error) and its one
@@ -239,8 +239,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyId" type="id"/>
         <field name="contactPartyId" type="id"/>
         <field name="emailAddress" type="text-medium"/>
-        <field name="contextEntityName" type="text-medium"/>
-        <field name="contextId" type="id"/>
+        <field name="contextRecordEntityName" type="text-medium"/>
+        <field name="contextRecordId" type="id"/>
         <field name="recordEntityName" type="text-medium"/>
         <field name="recordId" type="id"/>
         <field name="policyId" type="id"><description>The app's delivery policy row (case feedback:

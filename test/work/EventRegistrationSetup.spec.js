@@ -466,7 +466,7 @@ feature(
             code(surveyForm) == "FORM_INVALID"
             questions.refusal == "" && !!questions.formPublicationId
             publication.purposeEnumId == "FppRegistration" && publication.organizationPartyId == orgA
-            publication.contextId == published.registrationPolicyId && publication.siteId == site && publication.fromDate != null
+            publication.contextRecordId == published.registrationPolicyId && publication.siteId == site && publication.fromDate != null
             formPage.kind == "NotFound"
             termsRevision == 2
             paid.refusal == ""

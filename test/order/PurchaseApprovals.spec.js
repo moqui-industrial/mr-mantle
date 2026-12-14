@@ -426,9 +426,9 @@ feature(
                 operationKey: orderId + "-approve"
             })
             const decisionCount = rows(DECISION, {sourceEntityName: ORDER, sourceId: orderId}).length
-            const reserved = rows("mantle.other.budget.BudgetCommitment", {sourceEntityName: "mantle.order.OrderHeader", sourceId: orderId, statusId: "BcReserved"})
+            const reserved = rows("mantle.other.budget.BudgetCommitment", {recordEntityName: "mantle.order.OrderHeader", recordId: orderId, statusId: "BcReserved"})
             const cancelled = run(state.buyer, P + "cancel#PurchaseOrder", {orderId, reason: "No longer needed"})
-            const released = rows("mantle.other.budget.BudgetCommitment", {sourceEntityName: "mantle.order.OrderHeader", sourceId: orderId, statusId: "BcReleased"})
+            const released = rows("mantle.other.budget.BudgetCommitment", {recordEntityName: "mantle.order.OrderHeader", recordId: orderId, statusId: "BcReleased"})
             return {
                 preview,
                 buyerPreview,

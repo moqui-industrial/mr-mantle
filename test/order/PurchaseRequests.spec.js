@@ -265,7 +265,7 @@ feature(
             const requirementParty = link.length
                 ? rows("mantle.request.requirement.RequirementParty", {requirementId: link[0].requirementId})
                 : []
-            const reserved = rows("mantle.other.budget.BudgetCommitment", {sourceId: requestId, stageEnumId: "BcsRequest"})
+            const reserved = rows("mantle.other.budget.BudgetCommitment", {recordId: requestId, stageEnumId: "BcsRequest"})
             const progress = run(state.requester, R + "get#PurchaseRequestProgress", {requestId}).progress || {}
             return {
                 outside,
@@ -419,10 +419,10 @@ feature("approving a sourced purchase order converts the request's commitment, s
         const requestId = state.sourcedRequestId
         const link = rows("mantle.request.RequestItemOrder", {requestId, requestItemSeqId: "01"})[0]
         const orderId = link.orderId
-        const before = rows("mantle.other.budget.BudgetCommitment", {sourceId: requestId, stageEnumId: "BcsRequest"})
+        const before = rows("mantle.other.budget.BudgetCommitment", {recordId: requestId, stageEnumId: "BcsRequest"})
         run(state.buyer, P + "place#PurchaseOrder", {orderId})
         const decided = run(state.approver, P + "decide#PurchaseApproval", {orderId})
-        const order = rows("mantle.other.budget.BudgetCommitment", {sourceId: orderId, stageEnumId: "BcsOrder"})
+        const order = rows("mantle.other.budget.BudgetCommitment", {recordId: orderId, stageEnumId: "BcsOrder"})
         const parent = one("mantle.other.budget.BudgetCommitment", {budgetCommitmentId: before[0]?.budgetCommitmentId})
         // a revision raising the line to the request's maximum (4 at 10): the new revision converts the request's remainder
         // and replaces the first order commitment, so 40 is held, not the request's 10 beside it (F-P10-6)
@@ -433,9 +433,9 @@ feature("approving a sourced purchase order converts the request's commitment, s
             reason: "One more"
         })
         const revised = run(state.approver, P + "decide#PurchaseApproval", {orderId})
-        const after = rows("mantle.other.budget.BudgetCommitment", {sourceId: orderId, stageEnumId: "BcsOrder"})
+        const after = rows("mantle.other.budget.BudgetCommitment", {recordId: orderId, stageEnumId: "BcsOrder"})
         const open = [
-            ...rows("mantle.other.budget.BudgetCommitment", {sourceId: requestId, stageEnumId: "BcsRequest"}),
+            ...rows("mantle.other.budget.BudgetCommitment", {recordId: requestId, stageEnumId: "BcsRequest"}),
             ...after
         ].filter(row => row.statusId == "BcReserved")
         const opened = open.reduce((total, row) => {
@@ -492,7 +492,7 @@ feature("completing a partly sourced request needs a reason and releases the uns
             again,
             status: statusOf(requestId),
             requirement: one("mantle.request.requirement.Requirement", {requirementId}),
-            commitments: rows("mantle.other.budget.BudgetCommitment", {sourceId: requestId, stageEnumId: "BcsRequest"}),
+            commitments: rows("mantle.other.budget.BudgetCommitment", {recordId: requestId, stageEnumId: "BcsRequest"}),
             orders: rows("mantle.request.RequestItemOrder", {requestId}).map(
                 row => one("mantle.order.OrderHeader", {orderId: row.orderId}).statusId
             )
@@ -524,7 +524,7 @@ feature("a cancel releases the unsourced demand and its commitment, and names th
         const requirementId = rows("mantle.request.requirement.RequirementRequestItem", {requestId})[0].requirementId
         const noReason = run(state.requester, R + "cancel#PurchaseRequest", {requestId})
         const cancelled = run(state.requester, R + "cancel#PurchaseRequest", {requestId, reason: "Project dropped"})
-        const commitments = rows("mantle.other.budget.BudgetCommitment", {sourceId: requestId})
+        const commitments = rows("mantle.other.budget.BudgetCommitment", {recordId: requestId})
         const sourcedCancel = run(state.buyer, R + "cancel#PurchaseRequest", {requestId: state.sourcedRequestId, reason: "Spec"})
         return {
             noReason,

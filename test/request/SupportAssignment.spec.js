@@ -96,6 +96,9 @@ spec({
         now("2026-11-02", "00:00")
         party(org, "Assignment Spec Org", "OrgInternal")
         party(otherOrg, "Assignment Spec Other Org", "OrgInternal")
+        const tags = ec.resource.script("component://mr-mantle/service/mantle/record/RecordTags.js")
+        state.tag = tags.choices(org)[0].recordTagDefinitionId
+        state.foreignTag = tags.seed(otherOrg)[0].recordTagDefinitionId
         party(customer, "Assignment Spec Customer", "Customer", org)
         state.admin = user("ADMIN", ["SUPPORT_POLICY_EDIT", "SUPPORT_CASE_MANAGE", "SUPPORT_CASE_EDIT", "WORKING_HOURS_EDIT"])
         state.manager = user("MANAGER", ["SUPPORT_CASE_MANAGE", "SUPPORT_CASE_EDIT"])
@@ -197,6 +200,21 @@ feature("the rule saves: typed conditions and their refusals; a draft changes in
             Object.assign({}, rule, {requestCategoryId: state.otherQueue})
         )
         const otherOrg = run(state.otherAdmin, S + "save#AssignmentRule", rule)
+        const tagged = recordTagDefinitionId =>
+            run(state.admin, S + "save#AssignmentRule", {
+                ...rule,
+                draft: true,
+                ruleName: "Tag filter",
+                conditions: [{fieldEnumId: "AcfTag", operatorEnumId: "AcoHas", conditionValue: recordTagDefinitionId}]
+            })
+        const foreignTag = tagged(state.foreignTag)
+        const stored = tagged(state.tag)
+        const preview = run(state.admin, S + "preview#Assignment", {
+            assignmentRuleId: stored.assignmentRuleId,
+            organizationPartyId: org,
+            requestCategoryId: state.queue,
+            recordTagDefinitionIds: [state.tag]
+        })
         const outsider = run(state.admin, S + "save#AssignmentRule", Object.assign({}, rule, {eligiblePartyIds: state.agent3}))
         // a draft, its condition added in place, then published; then a change of the published rule
         const draft = run(state.admin, S + "save#AssignmentRule", Object.assign({}, rule, {draft: true, sequenceNum: 20}))
@@ -223,6 +241,9 @@ feature("the rule saves: typed conditions and their refusals; a draft changes in
         return {
             agent,
             unknownField,
+            foreignTag,
+            stored,
+            preview,
             wrongOperator,
             badValue,
             badPriority,
@@ -241,6 +262,9 @@ feature("the rule saves: typed conditions and their refusals; a draft changes in
         code(r.agent) == "PERMISSION_DENIED"
         code(r.unknownField) == "CONDITION_FIELD_UNKNOWN"
         code(r.wrongOperator) == "CONDITION_OPERATOR_INVALID"
+        code(r.foreignTag) == "CONDITION_VALUE_INVALID"
+        r.stored.error == ""
+        r.preview.error == ""
         code(r.badValue) == "CONDITION_VALUE_INVALID"
         code(r.badPriority) == "CONDITION_VALUE_INVALID"
         code(r.otherQueue) == "QUEUE_UNAVAILABLE"

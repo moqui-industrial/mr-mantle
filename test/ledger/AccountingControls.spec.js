@@ -172,7 +172,7 @@ feature(
             return { first, again, receipt: receipt.getMap() }
         },
         then({ first, again, receipt }) {
-            receipt.resultId == txId && receipt.completedDate != null && receipt.expireDate == null
+            receipt.resultRecordId == txId && receipt.completedDate != null && receipt.expireDate == null
             first.acctgTransId == txId
             again.alreadyPosted == true
         },

@@ -13,6 +13,7 @@
 // SUPPORT_CASE_MANAGE or SUPPORT_POLICY_EDIT and the case's organization (FacilityScope requestScope, get#PartyOrganizationInfo); they
 // write the Request through its entity so Mantle's update#Request guard, which refuses a case's due date, resolution or close
 // from any other path, does not stop them. Refusals carry reason codes (EntityLib.denied).
+const recordTags = ec.resource.script("component://mr-mantle/service/mantle/record/RecordTags.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const {find, one, rows, call, denied, access, ms} = lib
@@ -26,7 +27,6 @@ const REQUEST = "mantle.request.Request",
     POLICY = "mantle.request.support.ServicePolicy",
     MAPPING = "mantle.request.support.CaseStatusMapping",
     TRANSITION = "mantle.request.support.CaseTransition",
-    TAG = "mantle.request.RequestTag",
     RELATIONSHIP = "mantle.party.PartyRelationship"
 const defaultWorkflow = "CwfDefault"
 const teamRelationship = "PrtServiceTeam"
@@ -686,33 +686,38 @@ function transition(p) {
         revision: revisionOf(theCase.requestId)
     }
 }
-// set#CaseTags: add, remove or replace the case's tags (RequestTag rows of the RequestTag enumeration; ended, not deleted).
+// set#CaseTags: add, remove or replace the case's tags (periods of the owning organization).
 function tags(p) {
     requirePermission("SUPPORT_CASE_EDIT")
     // Serialize the whole replacement, including tag sets that currently have no members.
     const theCase = caseOf(p.requestId, true)
     refuseMerged(theCase)
     requireMine(theCase)
-    const wanted = listOf(p.tagEnumIds)
-    for (const tagEnumId of wanted)
-        if (one("moqui.basic.Enumeration", {enumId: tagEnumId})?.enumTypeId !== "RequestTag")
-            denied("TAG_UNKNOWN", tagEnumId + " is not a request tag")
+    const wanted = listOf(p.recordTagDefinitionIds)
+    for (const recordTagDefinitionId of wanted)
+        if (!recordTags.forWrite(theCase.organizationPartyId, recordTagDefinitionId))
+            denied("TAG_UNKNOWN", recordTagDefinitionId + " is not a request tag")
     const mode = p.mode || "add"
-    const live = currentRows(TAG, {requestId: theCase.requestId})
-    const has = new Set(live.map(row => row.tagEnumId))
+    if (!["add", "remove", "replace"].includes(mode)) denied("MODE_UNKNOWN", "Choose add, remove or replace")
+    const parent = {recordEntityName: REQUEST, recordId: theCase.requestId, organizationPartyId: theCase.organizationPartyId}
+    const live = currentRows(recordTags.TAG, parent)
+    const has = new Set(live.map(row => row.recordTagDefinitionId))
     for (const row of live)
-        if ((mode === "remove" && wanted.includes(row.tagEnumId)) || (mode === "replace" && !wanted.includes(row.tagEnumId))) {
+        if (
+            (mode === "remove" && wanted.includes(row.recordTagDefinitionId)) ||
+            (mode === "replace" && !wanted.includes(row.recordTagDefinitionId))
+        ) {
             row.set("thruDate", now())
             row.update()
-            has.delete(row.tagEnumId)
+            has.delete(row.recordTagDefinitionId)
         }
     if (mode !== "remove")
-        for (const tagEnumId of wanted)
-            if (!has.has(tagEnumId)) {
-                call("create#" + TAG, {requestId: theCase.requestId, tagEnumId, fromDate: now()})
-                has.add(tagEnumId)
+        for (const recordTagDefinitionId of wanted)
+            if (!has.has(recordTagDefinitionId)) {
+                call("create#" + recordTags.TAG, {...parent, recordTagDefinitionId, fromDate: now()})
+                has.add(recordTagDefinitionId)
             }
-    return {tagEnumIds: Array.from(has)}
+    return {recordTagDefinitionIds: Array.from(has)}
 }
 
 // ===== settings (CS-SETTINGS) =====

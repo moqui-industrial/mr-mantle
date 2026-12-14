@@ -108,7 +108,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="createOperation" from="operationKey ? ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                     .operation(context, 'ProjectCreate', null, {workEffortId:workEffortId, workEffortName:workEffortName, clientPartyId:clientPartyId}) : null"/>
-            <if condition="createOperation?.old"><set field="workEffortId" from="createOperation.old.resultId"/>
+            <if condition="createOperation?.old"><set field="workEffortId" from="createOperation.old.resultRecordId"/>
                 <set field="alreadyApplied" from="true"/><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>

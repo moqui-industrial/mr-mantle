@@ -361,11 +361,11 @@ function slipObligations(run, group, slip, taken) {
     } else if (wageNet.compare(0) < 0) out.push(...recoveryOf(run, group, slip, lines, wageNet.negate(), what))
     // each claim reimbursed: its own invoice, linked (design §9: no second expense; a combined payment pays both)
     for (const input of reimbursements) {
-        const source = rows(SOURCE, {payrollInputId: input.payrollInputId}).find(row => row.sourceEntityName === CLAIM)
+        const source = rows(SOURCE, {payrollInputId: input.payrollInputId}).find(row => row.recordEntityName === CLAIM)
         if (!source) continue
         out.push(
             obligation({
-                obligationKey: "CLAIM:" + source.sourceId,
+                obligationKey: "CLAIM:" + source.recordId,
                 obligationKindEnumId: "PokClaim",
                 payrollRunId: run.payrollRunId,
                 payslipId: slip.payslipId,
@@ -374,7 +374,7 @@ function slipObligations(run, group, slip, taken) {
                 organizationPartyId: run.organizationPartyId,
                 payeePartyId: slip.partyId,
                 currencyUomId: run.currencyUomId,
-                invoiceId: source.sourceId,
+                invoiceId: source.recordId,
                 amount: decimalOf(input.amount)
             })
         )
@@ -1028,7 +1028,7 @@ function recoveryState(recovery) {
         const invoice = one(INVOICE, {invoiceId: recovery.invoiceId})
         recovered = decimalOf(recovery.amount).subtract(decimalOf(invoice?.unpaidTotal ?? recovery.amount))
     } else {
-        const inputIds = rows(SOURCE, {sourceEntityName: RECOVERY, sourceId: recovery.payrollRecoveryId}).map(
+        const inputIds = rows(SOURCE, {recordEntityName: RECOVERY, recordId: recovery.payrollRecoveryId}).map(
             row => row.payrollInputId
         )
         recovered = rowsIn(INPUT, "payrollInputId", inputIds)
@@ -1164,7 +1164,7 @@ function recoveryInputs(member, group, period) {
         if (recovery.currencyUomId !== group.currencyUomId) continue
         const state = recoveryState(recovery)
         if (state.remaining.compare(0) <= 0) continue
-        const sources = rows(SOURCE, {sourceEntityName: RECOVERY, sourceId: recovery.payrollRecoveryId}).filter(
+        const sources = rows(SOURCE, {recordEntityName: RECOVERY, recordId: recovery.payrollRecoveryId}).filter(
             row => row.activeSourceKey
         )
         const elsewhere = rowsIn(
@@ -1189,12 +1189,12 @@ function recoveryInputs(member, group, period) {
             deferred: false,
             sources: [
                 {
-                    sourceEntityName: RECOVERY,
-                    sourceId: recovery.payrollRecoveryId,
-                    sourcePart: period.timePeriodId,
+                    recordEntityName: RECOVERY,
+                    recordId: recovery.payrollRecoveryId,
+                    recordPartCode: period.timePeriodId,
                     sourceKey: key,
                     amount: left,
-                    sourceRevision: String(left)
+                    recordRevision: String(left)
                 }
             ]
         })

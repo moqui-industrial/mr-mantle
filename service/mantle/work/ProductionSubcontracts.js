@@ -966,8 +966,8 @@ function acceptanceEvent(serviceAcceptanceId) {
         quantity,
         quantityUomId: acceptance.quantityUomId || item?.quantityUomId || null,
         rateAmount: price,
-        rateEntityName: price == null ? null : ITEM,
-        rateId: null,
+        rateRecordEntityName: price == null ? null : HEADER,
+        rateRecordId: price == null ? null : item.orderId,
         amount: price == null ? null : quantity.multiply(price),
         amountUomId: header?.currencyUomId || null,
         valuationStatusEnumId: price == null ? "PcvUnvalued" : "PcvValued",
@@ -982,14 +982,13 @@ function acceptanceEvent(serviceAcceptanceId) {
 }
 // The price variance of a matched bill line of a subcontract's service: the bill's price less the order's, times the
 // quantity matched, added to the run's WIP (negative when the bill is lower), awaiting the cost close. The source is the
-// match line, "invoiceMatchId|invoiceMatchLineSeqId".
-function billVarianceEvent(sourceId) {
-    const [invoiceMatchId, invoiceMatchLineSeqId] = String(sourceId).split("|")
+// invoice match and the typed line number within it.
+function billVarianceEvent(invoiceMatchId, invoiceMatchLineSeqId) {
     const line = invoiceMatchId && invoiceMatchLineSeqId ? one(MATCH_LINE, {invoiceMatchId, invoiceMatchLineSeqId}) : null
-    if (!line || !line.orderId) denied("SOURCE_INVALID", "Match line " + sourceId + " is not available")
+    if (!line || !line.orderId) denied("SOURCE_INVALID", "Match line " + invoiceMatchLineSeqId + " is not available")
     const item = one(ITEM, {orderId: line.orderId, orderItemSeqId: line.orderItemSeqId})
     const link = rows(OIWE, {orderId: line.orderId, orderItemSeqId: line.orderItemSeqId})[0]
-    const {run, operationWorkEffortId} = runOfWork(link?.workEffortId, "Match line " + sourceId)
+    const {run, operationWorkEffortId} = runOfWork(link?.workEffortId, "Match line " + invoiceMatchLineSeqId)
     const quantity = dec(line.quantity)
     const variance = dec(line.invoiceUnitAmount).subtract(dec(line.orderUnitAmount))
     return {
@@ -1001,8 +1000,8 @@ function billVarianceEvent(sourceId) {
         quantity,
         quantityUomId: item?.quantityUomId || null,
         rateAmount: variance,
-        rateEntityName: MATCH_LINE,
-        rateId: null,
+        rateRecordEntityName: "mantle.account.invoice.InvoiceMatch",
+        rateRecordId: invoiceMatchId,
         amount: quantity.multiply(variance),
         amountUomId: line.currencyUomId || null,
         valuationStatusEnumId: "PcvValued",
@@ -1028,8 +1027,9 @@ function recordBillVariances(invoiceMatchId) {
         const parent = work?.parentWorkEffortId ? one(WORK, {workEffortId: work.parentWorkEffortId}) : null
         if (work?.purposeEnumId !== runPurpose && parent?.purposeEnumId !== runPurpose) continue
         const out = call("mantle.work.ProductionServices.record#ProductionCostEvent", {
-            sourceEntityName: MATCH_LINE,
-            sourceId: line.invoiceMatchId + "|" + line.invoiceMatchLineSeqId
+            sourceRecordEntityName: "mantle.account.invoice.InvoiceMatch",
+            sourceRecordId: line.invoiceMatchId,
+            invoiceMatchLineSeqId: line.invoiceMatchLineSeqId
         })
         ids.push(out.productionCostEventId)
     }

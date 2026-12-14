@@ -137,6 +137,56 @@ along with this software (see the LICENSE.md file). If not, see
             <mantle.record.RecordLinkType recordEntityName="mantle.work.production.ProductionDowntime" ownerText="Mantle: a production stop, a maintenance request's link (ProductionDowntime.js)" organizationField="organizationPartyId"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.other.budget.Budget" contentPath="budget" contentEnumTypeId="BudgetContentType"
                     ownerText="Mantle budget" organizationField="organizationPartyId"/>
+            <!-- These single-key types occur in stored record references. Registering them for migration
+                must not give callers a shared timeline, search result or file panel. -->
+            <mantle.record.RecordLinkType recordEntityName="mantle.account.invoice.DunningRun" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.account.invoice.InvoiceMatch" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.account.payment.PaymentApplication" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.account.payment.PaymentRun" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.attendance.AttendanceDay" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.expense.EmployeeAdvance" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.leave.LeaveRequest" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.payroll.PayrollRecovery" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.rate.RateAmount" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.ledger.transaction.AccountingCloseRun" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.ledger.transaction.AccountingPeriodRun" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.marketing.campaign.CampaignCost" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.order.StoreCheckout" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.order.purchase.PurchaseApprovalDecision" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.order.purchase.ServiceAcceptance" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.other.budget.BudgetCommitment" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.other.tax.TaxStatement" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.party.MessageDelivery" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.party.PartyRelationship" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.party.agreement.AgreementRelease" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.ProductPrice" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.ProductPriceRule" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.asset.PhysicalInventoryCount" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.category.ProductCategoryMember" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.feature.ProductFeatureAppl" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.subscription.StoreRenewalOccurrence" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.public.PublicThemeRelease" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.request.support.ArticleFeedback" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.request.support.CaseRelation" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.request.support.CaseSlaEpisode" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.request.support.OrderChangeDecision" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.request.support.WarrantyDecision" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.sales.quote.SalesQuoteIssue" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.sales.quote.SalesQuoteResponse" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.shipment.ShipmentItemSource" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.effort.ResourceUnavailability" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.effort.WorkEffortContent" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.production.InstructionAcknowledgment" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.production.MachineRuntimeEvent" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.production.ProductionChange" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.production.ProductionLoss" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.production.ProductionQuantityEvent" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.production.ProductionRunLine" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.production.ProductionScheduleChange" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.registration.EventRegistrationPolicy" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.time.TimeEntry" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="moqui.basic.email.EmailMessage" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="moqui.service.message.SystemMessageRemote" disabled="Y" ownerText="Mantle reference only"/>
         </seed-data>
     </entity>
 

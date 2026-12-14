@@ -348,9 +348,9 @@ feature("sales and supplier price adapters use their own grants, selected party 
         purchase.valid.validCount == 1
         purchase.valid.errorCount == 1
         purchase.applied.appliedCount == 1
-        const price = one(P + "ProductPrice", {
-            productPriceId: purchase.applied.importRows.find(r => r.result === "applied").resultRecordId
-        })
+        const target = purchase.applied.importRows.find(r => r.result === "applied")
+        target.resultRecordEntityName === P + "ProductPrice"
+        const price = one(P + "ProductPrice", {productPriceId: target.resultRecordId})
         price.vendorPartyId == "IMP_VENDOR"
         price.customerPartyId == "IMP_ORG"
         price.pricePurposeEnumId == "PppPurchase"

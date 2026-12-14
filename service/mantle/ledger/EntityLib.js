@@ -340,6 +340,9 @@ function operation(p, type, organizationPartyId, request, reserve = true) {
     return old || reserve ? beginPosting(op) : op
 }
 function complete(op, resultEntityName, resultId, result) {
+    // A batch with no representative record publishes only its replay result.
+    if (!resultId) resultEntityName = resultId = null
+    if (resultId && !resultEntityName) denied("RECORD_REQUIRED", "Name the type of the operation result")
     // Some callers build their own operation after checking a domain-specific key and locking the
     // source. They still claim before publishing the durable audit record and the replay answer together.
     const receipt = capabilityPosting(op) ? null : receipts.claim(postingRequest(op)).row
@@ -354,8 +357,8 @@ function complete(op, resultEntityName, resultId, result) {
         completedDate: ec.user.nowTimestamp,
         requestHash: op.requestHash,
         status: "complete",
-        resultEntityName,
-        resultId,
+        resultRecordEntityName: resultEntityName,
+        resultRecordId: resultId,
         resultJson
     })
     if (receipt) receipts.complete(receipt, resultJson, resultEntityName, resultId)

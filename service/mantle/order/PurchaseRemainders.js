@@ -166,8 +166,8 @@ function remainders(p) {
     let releasedCommitments = 0
     if (["OrderCompleted", "OrderCancelled"].includes(after.statusId)) {
         const open = find("mantle.other.budget.BudgetCommitment", {
-            sourceEntityName: ORDER,
-            sourceId: p.orderId,
+            recordEntityName: ORDER,
+            recordId: p.orderId,
             statusId: "BcReserved"
         }).count()
         if (open)

@@ -672,14 +672,14 @@ function lossCostEvent(productionLossId) {
         denied("SOURCE_INVALID", "Loss " + productionLossId + " is not a production run's")
     let cost = null,
         currency = null,
-        rateEntityName = null,
-        rateId = null
+        rateRecordEntityName = null,
+        rateRecordId = null
     const asset = loss.assetId ? one(ASSET, {assetId: loss.assetId}) : null
     if (asset?.acquireCost != null) {
         cost = dec(asset.acquireCost)
         currency = asset.acquireCostUomId || null
-        rateEntityName = ASSET
-        rateId = asset.assetId
+        rateRecordEntityName = ASSET
+        rateRecordId = asset.assetId
     } else {
         // the line's issued cost a unit: what was issued to it at each asset's cost over the quantity issued
         let quantity = zero(),
@@ -693,8 +693,8 @@ function lossCostEvent(productionLossId) {
         }
         if (quantity.compare(0) > 0) {
             cost = value.divide(quantity, 6, "HALF_UP")
-            rateEntityName = LINE
-            rateId = loss.productionRunLineId
+            rateRecordEntityName = LINE
+            rateRecordId = loss.productionRunLineId
         }
     }
     const valued = cost != null && !cost.isZero()
@@ -708,8 +708,8 @@ function lossCostEvent(productionLossId) {
         quantity: dec(loss.quantity),
         quantityUomId: loss.quantityUomId || null,
         rateAmount: valued ? cost : null,
-        rateEntityName: valued ? rateEntityName : null,
-        rateId: valued ? rateId : null,
+        rateRecordEntityName: valued ? rateRecordEntityName : null,
+        rateRecordId: valued ? rateRecordId : null,
         amount: valued ? dec(loss.quantity).multiply(cost) : null,
         amountUomId: currency,
         valuationStatusEnumId: valued ? "PcvValued" : "PcvUnvalued",
@@ -1276,8 +1276,8 @@ function lossRow(loss, financial) {
     // the loss's cost only with financial read, left out otherwise (§2)
     if (financial) {
         const event = loss.assetIssuanceId
-            ? find(COST_EVENT, {sourceEntityName: ISSUANCE, sourceId: loss.assetIssuanceId}).one()
-            : find(COST_EVENT, {sourceEntityName: LOSS, sourceId: loss.productionLossId}).one()
+            ? find(COST_EVENT, {sourceRecordEntityName: ISSUANCE, sourceRecordId: loss.assetIssuanceId}).one()
+            : find(COST_EVENT, {sourceRecordEntityName: LOSS, sourceRecordId: loss.productionLossId}).one()
         row.costAmount = event?.amount == null ? null : text(event.amount)
         row.costUomId = event?.amountUomId || null
     }

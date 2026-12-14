@@ -684,7 +684,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="createOperation" from="operationKey ? ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                     .operation(context, 'InvoiceCreate', null, {fromPartyId:fromPartyId, toPartyId:toPartyId, invoiceTypeEnumId:invoiceTypeEnumId,
                         financeOrganizationPartyId:financeOrganizationPartyId, financeDirection:financeDirection, overrideOrgPartyId:overrideOrgPartyId}) : null"/>
-            <if condition="createOperation?.old"><set field="invoiceId" from="createOperation.old.resultId"/>
+            <if condition="createOperation?.old"><set field="invoiceId" from="createOperation.old.resultRecordId"/>
                 <set field="alreadyApplied" from="true"/><return/></if>
             <entity-find-count entity-name="mantle.party.PartyRole" count-field="fromOrgInternalCount">
                 <econdition field-name="partyId" from="fromPartyId"/><econdition field-name="roleTypeId" value="OrgInternal"/></entity-find-count>
@@ -2182,7 +2182,7 @@ along with this software (see the LICENSE.md file). If not, see
                 parameters, as an entry already on a worker invoice is -->
             <if condition="ratePurposeEnumId == 'RaprVendor' &amp;&amp; Array.from(timeEntryList).length">
                 <service-call name="mantle.humanres.PayrollInputServices.check#SourceUse" out-map="payUse" disable-authz="true"
-                        in-map="{sourceEntityName:'mantle.work.time.TimeEntry', sourceIdList:Array.from(timeEntryList).map((te) => te.timeEntryId)}"/>
+                        in-map="{recordEntityName:'mantle.work.time.TimeEntry', recordIdList:Array.from(timeEntryList).map((te) => te.timeEntryId)}"/>
                 <if condition="payUse.consumedIdList?.length">
                     <if condition="timeEntryIdsGiven">
                         <return error="true" message="PAY_SOURCE_CONSUMED: Payroll pays time entry ${Array.from(payUse.consumedIdList).join(', ')}: a worker invoice cannot take it"/>

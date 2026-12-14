@@ -141,8 +141,8 @@ function costEvent(r, values) {
                 organizationPartyId: org,
                 workEffortId: r.workEffortId,
                 operationWorkEffortId: r.operationWorkEffortId,
-                sourceEntityName: "PccSpecSource",
-                sourceId: "PCC-" + ++eventSeq,
+                sourceRecordEntityName: "PccSpecSource",
+                sourceRecordId: "PCC-" + ++eventSeq,
                 sourceRevision: 1,
                 amountUomId: "USD",
                 valuationStatusEnumId: "PcvValued",
@@ -184,8 +184,8 @@ function machine(r, hours, amount) {
         createdDate: ec.user.nowTimestamp
     })
     return call(P + "record#ProductionCostEvent", {
-        sourceEntityName: "mantle.work.production.MachineRuntimeEvent",
-        sourceId: machineRuntimeEventId
+        sourceRecordEntityName: "mantle.work.production.MachineRuntimeEvent",
+        sourceRecordId: machineRuntimeEventId
     }).productionCostEventId
 }
 const outside = (r, amount) =>
@@ -708,37 +708,38 @@ feature("the variance of a subcontract bill whose match was unapplied is reverse
             orderItemSeqId: "01",
             workEffortId: r.operationWorkEffortId
         })
-        call("create#mantle.account.invoice.InvoiceMatch", {
-            invoiceMatchId: "PCC_MATCH",
-            organizationPartyId: org,
-            statusId: "ImApplied"
+        // The full parent id and typed line keys cannot fit into one id together.
+        const invoiceMatchId = "PCC_MATCH_" + "7".repeat(30)
+        call("create#mantle.account.invoice.InvoiceMatch", {invoiceMatchId, organizationPartyId: org, statusId: "ImApplied"})
+        const record = invoiceMatchLineSeqId => call(P + "record#ProductionCostEvent", {
+            sourceRecordEntityName: "mantle.account.invoice.InvoiceMatch", sourceRecordId: invoiceMatchId, invoiceMatchLineSeqId
         })
-        call("create#mantle.account.invoice.InvoiceMatchLine", {
-            invoiceMatchId: "PCC_MATCH",
-            invoiceMatchLineSeqId: "01",
-            orderId: "PCC_PO",
-            orderItemSeqId: "01",
-            quantity: 2,
-            invoiceUnitAmount: 12,
-            orderUnitAmount: 10,
-            currencyUomId: "USD"
-        })
-        const variance = call(P + "record#ProductionCostEvent", {
-            sourceEntityName: "mantle.account.invoice.InvoiceMatchLine",
-            sourceId: "PCC_MATCH|01"
-        }).productionCostEventId
-        call("update#mantle.account.invoice.InvoiceMatch", {invoiceMatchId: "PCC_MATCH", statusId: "ImUnapplied"})
+        for (const invoiceMatchLineSeqId of ["01", "02"]) {
+            call("create#mantle.account.invoice.InvoiceMatchLine", {
+                invoiceMatchId, invoiceMatchLineSeqId, orderId: "PCC_PO", orderItemSeqId: "01",
+                quantity: invoiceMatchLineSeqId === "01" ? 2 : 3, invoiceUnitAmount: 12, orderUnitAmount: 10, currencyUomId: "USD"
+            })
+        }
+        const variance = record("01").productionCostEventId
+        const secondVariance = record("02").productionCostEventId
+        const retried = record("01")
+        call("update#mantle.account.invoice.InvoiceMatch", {invoiceMatchId, statusId: "ImUnapplied"})
         const previewed = preview("pcc_poster", r.workEffortId)
         const posted = post("pcc_poster", previewed)
         const reversal = rows(EVENT, {originalCostEventId: variance})[0] || null
-        return {variance, previewed, posted, reversal}
+        const otherReversal = rows(EVENT, {originalCostEventId: secondVariance})[0]
+        return {variance, secondVariance, retried, previewed, posted, reversal, otherReversal, invoiceMatchId}
     },
-    then({variance, previewed, posted, reversal}) {
+    then({variance, secondVariance, retried, previewed, posted, reversal, otherReversal, invoiceMatchId}) {
+        variance != secondVariance && retried.existing && retried.productionCostEventId == variance
+        reversal.sourceRecordId == invoiceMatchId && reversal.invoiceMatchLineSeqId == "01"
+        otherReversal.sourceRecordId == invoiceMatchId && otherReversal.invoiceMatchLineSeqId == "02"
+        n(otherReversal.amount) == -6
         previewed.error == ""
         previewed.absorptionRows
             .filter(row => row.componentText == "Outside processing")
             .map(row => n(row.amount))
-            .sort() == [-4, 4]
+            .sort((a, b) => a - b) == [-6, -4, 4, 6]
         previewed.absorptionRows.find(row => n(row.amount) == -4).reversalOf == variance
         posted.error == ""
         reversal != null

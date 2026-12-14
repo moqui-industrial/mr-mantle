@@ -79,7 +79,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="payConsumed" from="false"/>
             <if condition="timeEntry != null">
                 <service-call name="mantle.humanres.PayrollInputServices.check#SourceUse" out-map="payUse" disable-authz="true"
-                        in-map="{sourceEntityName:'mantle.work.time.TimeEntry', sourceIdList:[timeEntryId]}"/>
+                        in-map="{recordEntityName:'mantle.work.time.TimeEntry', recordIdList:[timeEntryId]}"/>
                 <if condition="payUse.finalizedIdList?.length">
                     <return error="true" message="PAY_FINALIZED: Payroll has paid time entry ${timeEntryId}: it is not changed"/></if>
                 <set field="payConsumed" from="!!payUse.consumedIdList?.length"/>
@@ -383,7 +383,7 @@ along with this software (see the LICENSE.md file). If not, see
                         .map((value) => value == null ? '' : String(value)).join('|')"/>
                 <if condition="payReadAfter != payReadBefore">
                     <service-call name="mantle.humanres.PayrollInputServices.release#Sources" disable-authz="true"
-                            in-map="{sourceEntityName:'mantle.work.time.TimeEntry', sourceIdList:[timeEntryId], reason:'Its time entry changed'}"/>
+                            in-map="{recordEntityName:'mantle.work.time.TimeEntry', recordIdList:[timeEntryId], reason:'Its time entry changed'}"/>
                     <if condition="ec.message.hasError()"><return/></if>
                 </if>
             </if>
@@ -532,7 +532,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- time payroll consumed (impl-people P24): a finalized pay input's entry is not removed; one not finalized is voided
                 when the entry goes -->
             <service-call name="mantle.humanres.PayrollInputServices.check#SourceUse" out-map="payUse" disable-authz="true"
-                    in-map="{sourceEntityName:'mantle.work.time.TimeEntry', sourceIdList:[timeEntryId]}"/>
+                    in-map="{recordEntityName:'mantle.work.time.TimeEntry', recordIdList:[timeEntryId]}"/>
             <if condition="payUse.finalizedIdList?.length">
                 <return error="true" message="PAY_FINALIZED: Payroll has paid time entry ${timeEntryId}: it is not removed"/></if>
             <!-- an entry of a submitted or approved week is locked (mantle.work.TimesheetServices, the policy's lock) -->
@@ -570,7 +570,7 @@ along with this software (see the LICENSE.md file). If not, see
                     in-map="{timeEntryIdList:[timeEntryId], deleting:true}"/>
             <if condition="payUse.consumedIdList?.length">
                 <service-call name="mantle.humanres.PayrollInputServices.release#Sources" disable-authz="true"
-                        in-map="{sourceEntityName:'mantle.work.time.TimeEntry', sourceIdList:[timeEntryId], reason:'Its time entry was removed'}"/>
+                        in-map="{recordEntityName:'mantle.work.time.TimeEntry', recordIdList:[timeEntryId], reason:'Its time entry was removed'}"/>
                 <if condition="ec.message.hasError()"><return/></if>
             </if>
             <service-call name="delete#mantle.work.time.TimeEntry" in-map="context"/>
@@ -1090,7 +1090,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="String(timeEntry.vendorHourRate ?? '') != String(payRatesBefore.vendorHourRate ?? '') ||
                     String(timeEntry.vendorPieceRate ?? '') != String(payRatesBefore.vendorPieceRate ?? '')">
                 <service-call name="mantle.humanres.PayrollInputServices.check#SourceUse" out-map="payUse" disable-authz="true"
-                        in-map="{sourceEntityName:'mantle.work.time.TimeEntry', sourceIdList:[timeEntryId]}"/>
+                        in-map="{recordEntityName:'mantle.work.time.TimeEntry', recordIdList:[timeEntryId]}"/>
                 <if condition="payUse.finalizedIdList?.length"><then>
                     <set field="timeEntry.vendorRateAmountId" from="payRatesBefore.vendorRateAmountId"/>
                     <set field="timeEntry.vendorPieceRateAmountId" from="payRatesBefore.vendorPieceRateAmountId"/>
@@ -1102,7 +1102,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="vendorPieceRateAmount" from="payRatesBefore.vendorPieceRate"/>
                 </then><else-if condition="payUse.consumedIdList?.length">
                     <service-call name="mantle.humanres.PayrollInputServices.release#Sources" disable-authz="true"
-                            in-map="{sourceEntityName:'mantle.work.time.TimeEntry', sourceIdList:[timeEntryId], reason:'Its worker rate changed'}"/>
+                            in-map="{recordEntityName:'mantle.work.time.TimeEntry', recordIdList:[timeEntryId], reason:'Its worker rate changed'}"/>
                     <if condition="ec.message.hasError()"><return/></if>
                 </else-if></if>
             </if>

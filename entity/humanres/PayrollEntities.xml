@@ -496,26 +496,26 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="PayrollInputSource" package="mantle.humanres.payroll" cache="never">
         <description>A source record a pay input consumed (design §8.1 PayrollInputSource): a time entry (its hours or its pieces),
             an attendance day, a day of a leave request, an expense claim, or the advance an adjustment recovers; its part
-            (quantity or amount), the source's fingerprint when it was prepared (sourceRevision: its hours, rates, minutes or state,
+            (quantity or amount), the source's fingerprint when it was prepared (recordRevision: its hours, rates, minutes or state,
             so a change since is seen) and its key (sourceKey; activeSourceKey while its input is neither voided nor refused,
             unique, so a source is consumed once). Mantle's time writers read it: a worker invoice refuses a time entry a pay input
             consumed, and a change of a consumed entry or the reopening of its week voids an input not finalized and is refused for
             a finalized one.</description>
         <field name="payrollInputSourceId" type="id" is-pk="true"/>
         <field name="payrollInputId" type="id"/>
-        <field name="sourceEntityName" type="text-medium"/>
-        <field name="sourceId" type="id"/>
-        <field name="sourcePart" type="text-short"><description>The part of the source: hours or pieces of a time entry, the day of
+        <field name="recordEntityName" type="text-medium"/>
+        <field name="recordId" type="id"/>
+        <field name="recordPartCode" type="text-short"><description>The part of the source: hours or pieces of a time entry, the day of
             a leave request</description></field>
         <field name="sourceKey" type="text-medium"/>
         <field name="activeSourceKey" type="text-medium"/>
         <field name="quantity" type="number-decimal"/>
         <field name="amount" type="currency-amount"/>
-        <field name="sourceRevision" type="text-medium"/>
+        <field name="recordRevision" type="text-medium"/>
         <field name="createdDate" type="date-time"/>
         <relationship type="one" related="mantle.humanres.payroll.PayrollInput" short-alias="input"/>
         <index name="PAY_INSRC_INPUT"><index-field name="payrollInputId"/></index>
-        <index name="PAY_INSRC_SOURCE"><index-field name="sourceEntityName"/><index-field name="sourceId"/></index>
+        <index name="PAY_INSRC_SOURCE"><index-field name="recordEntityName"/><index-field name="recordId"/></index>
         <index name="PAY_INSRC_ACTIVE" unique="true"><index-field name="activeSourceKey"/></index>
     </entity>
 

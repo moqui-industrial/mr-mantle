@@ -328,7 +328,7 @@ function resend(p) {
         statusId: sent.statusId || null,
         status: sent.sent ? "sent" : sent.sendError ? "failed" : "queued"
     })
-    lib.complete(operation, EMAIL, draft.emailMessageId, result)
+    lib.complete(operation, "moqui.basic.email.EmailMessage", draft.emailMessageId, result)
     return Object.assign(result, {alreadyApplied: false})
 }
 

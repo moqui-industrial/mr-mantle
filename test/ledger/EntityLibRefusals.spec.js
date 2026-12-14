@@ -201,6 +201,6 @@ feature("posting keys are claimed globally before work and retain the durable po
         receipt.completedDate != null && receipt.expireDate == null
         receipt.callerKey == record.operationKey && receipt.scopeKey == record.organizationPartyId
         receipt.resultJson == record.resultJson && receipt.requestHash == record.requestHash
-        receipt.resultId == record.resultId && receipt.resultEntityName == record.resultEntityName
+        receipt.resultRecordId == record.resultRecordId && receipt.resultRecordEntityName == record.resultRecordEntityName
     }
 })

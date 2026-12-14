@@ -125,8 +125,8 @@ function repost(p) {
         submittedDate: ec.user.nowTimestamp,
         requestHash,
         status: posted ? "complete" : "error",
-        resultEntityName: T,
-        resultId: out.acctgTransId
+        resultRecordEntityName: out.acctgTransId ? T : null,
+        resultRecordId: out.acctgTransId
     })
     return true
 }

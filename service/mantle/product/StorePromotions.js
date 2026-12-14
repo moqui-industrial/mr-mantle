@@ -886,7 +886,7 @@ function generatePromoCodes(p) {
         failedCount: results.filter(result => !result.ok).length,
         collisions: counter.collisions
     }
-    lib.complete(op, CODE, promotion.storePromotionId, answer)
+    lib.complete(op, PROMOTION, promotion.storePromotionId, answer)
     return answer
 }
 

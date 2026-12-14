@@ -77,7 +77,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="ApplicationInterview" package="mantle.humanres.recruitment" cache="never">
         <description>An interview of an application: its private event (a WetEvent, WevRestricted, owned by who scheduled it,
             with the panel and the candidate as its attendees), the scorecard form the panel answers (each reviewer's
-            FormInvitation, recordEntityName EmploymentApplication, contextEntityName WorkEffort) and the video call link
+            FormInvitation, recordEntityName EmploymentApplication, contextRecordEntityName WorkEffort) and the video call link
             when it has one (org.moqui.call CallLink; its token is only in the invitation the attendees get).</description>
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="employmentApplicationId" type="id"/>

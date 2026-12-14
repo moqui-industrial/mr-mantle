@@ -143,8 +143,8 @@ function campaigns(context) {
         for (const {registration} of registrationsOf(context)) add(registration.marketingCampaignId, "registered")
     if (caps.audienceView || caps.reportView)
         for (const {publication} of submissionsOf(context))
-            if (publication.contextEntityName === "mantle.marketing.campaign.MarketingCampaign")
-                add(publication.contextId, "answered a form")
+            if (publication.contextRecordEntityName === "mantle.marketing.campaign.MarketingCampaign")
+                add(publication.contextRecordId, "answered a form")
     const found = rowsIn("mantle.marketing.campaign.MarketingCampaign", "marketingCampaignId", Array.from(how.keys())).filter(
         row => context.covers(row.organizationPartyId)
     )

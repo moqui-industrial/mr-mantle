@@ -4,6 +4,48 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Posting and operation references
+
+Move the result pair on PostingOperation and the framework OperationReceipt from resultEntityName and
+resultId to resultRecordEntityName and resultRecordId. Keep the operation key, fingerprint and replay data
+unchanged. Resolve composite results to their owning record using the stored result and the original transaction.
+Use the email ID for email deliveries, the order ID for sales decisions and the owning store or promotion ID
+for settings. Where the old result lacks a complete key, report it for review and leave both fields empty.
+On AccountingPeriodRunResult and BudgetCommitment copy sourceEntityName and sourceId to recordEntityName
+and recordId. On commitments move sourceRevision and sourceItemId to recordRevision and recordItemId.
+
+## Payroll and form references
+
+On `PayrollInputSource`, copy `sourceEntityName`, `sourceId`, `sourcePart` and `sourceRevision` to
+`recordEntityName`, `recordId`, `recordPartCode` and `recordRevision` respectively. Preserve `sourceKey`
+and `activeSourceKey` exactly, including the empty active key on released inputs. Pass
+`recordEntityName` and `recordIdList` to `check#SourceUse` and `release#Sources`.
+
+On `FormPublication` and `FormInvitation`, copy `contextEntityName` and `contextId` to
+`contextRecordEntityName` and `contextRecordId`. Keep the invitation's subject fields
+`recordEntityName` and `recordId` separate. Review incomplete context pairs before loading.
+A recipient inherits the publication's context when the recipient omits both context fields.
+
+## Production and product references
+
+In `ProductionCostEvent` and `ProductStandardCostComponent`, move `sourceEntityName` and `sourceId`
+to `sourceRecordEntityName` and `sourceRecordId`. Use the full entity name and its single primary key.
+Check that each standard cost's rate ID resolves to the historical `WorkCenterRate` row before dropping
+`sourceFromDate`. In production events also move `rateEntityName` and `rateId` to
+`rateRecordEntityName` and `rateRecordId`. For subcontract order item rates use the order header
+and `orderId`, keeping `orderItemSeqId` on the event.
+
+For production events sourced from `InvoiceMatchLine`, resolve the old
+`invoiceMatchId|invoiceMatchLineSeqId` against the match lines. Store `mantle.account.invoice.InvoiceMatch`
+and its ID as the source and the line number separately in `invoiceMatchLineSeqId`. Use that same
+parent pair for match line rates. Flag unresolved or ambiguous keys for review. Backfill
+`invoiceMatchLineSeqId` with `_NA_` for all other sources before rebuilding the unique index.
+
+Rename `ProductCatalogOperationItem.resultEntityName` to `resultRecordEntityName`, preserving
+`resultRecordId`. Where only `resultProductId` was recorded, set the pair to `mantle.product.Product`
+and that ID. Copy `ContentEditConflict.contentEntityName` and `contentId` to `recordEntityName`
+and `recordId` respectively.
+
 ## Record types and attachments
 
 Reload registrations and artifact grants after moving `RecordLinkType`, `ConfidentialRecordType`
@@ -438,13 +480,19 @@ A party merge preserves the IDs and refuses overlapping roles or a transfer of
 confidential case access. Compare case assignment counts by start in each reporting
 period, including reassignments to an earlier holder.
 
-## Request tags
+## Record tags
 
-Assign a `requestTagId` to each request, tag and original start, including withdrawn
-rows. Keep that ID in the map of audit subjects and for registry references. Preserve
-the original user, dates and global RequestTag enumeration. A tag that returns has a
-new ID even when removal and reapplication share one timestamp. Resolve overlapping
-periods for the same tag on a request before enabling writes.
+Give each organization a separate `mantle.record.RecordTagDefinition` for every case tag.
+The five former defaults appear in the tag choices and are created on first use. Use
+`mantle.request.SupportCaseServices.save#CaseTagDefinition` to add or relabel a tag.
+Use the organization's `recordTagDefinitionId` in saved reply actions, assignment conditions and case filters.
+Pass `recordTagDefinitionIds` to `set#CaseTags`. A saved reply with tag actions must have the same owner.
+
+Map each old assignment to one `mantle.record.RecordTag` with its original ID as
+`recordTagId`, the request type and ID as `recordEntityName` and `recordId`, the request's
+organization, the matching definition ID, the author and both dates. Reconcile rows, rules
+or replies without a clear owner before use. Keep ended periods, including a removal and
+reapplication at one timestamp. Reload organization filters in Mantle, Marble and BOSS.
 
 ## Historical leave and payroll tables
 

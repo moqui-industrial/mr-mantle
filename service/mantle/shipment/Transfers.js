@@ -207,7 +207,7 @@ function sourceOf(tr, shipmentItemSourceId, lock = true) {
 // What the line's direct dispatches moved (dispatch#SubcontractStock's stored answers for the line).
 function movedOn(shipmentItemSourceId) {
     return Array.from(
-        find(OPERATION, {resultId: shipmentItemSourceId, operationType: "SubcontractDispatch", resultEntityName: SOURCE}).list()
+        find(OPERATION, {resultRecordId: shipmentItemSourceId, operationType: "SubcontractDispatch", resultRecordEntityName: SOURCE}).list()
     ).reduce((sum, row) => sum.add(dec(lib.json(row.resultJson, {}).quantity)), zero())
 }
 // Each issuance of the line (the stock it came from) with what its receipts accepted and rejected.
@@ -284,7 +284,7 @@ function piecesToSend(userScope, tr, source, assetId, quantity) {
     // what the line's picks took onto each asset, less what the line already issued from it
     const picked = new Map()
     for (const row of Array.from(
-        find(OPERATION, {resultId: source.shipmentItemSourceId, operationType: "ShipmentPick", resultEntityName: SOURCE}).list()
+        find(OPERATION, {resultRecordId: source.shipmentItemSourceId, operationType: "ShipmentPick", resultRecordEntityName: SOURCE}).list()
     ))
         for (const move of lib.json(row.resultJson, {}).moves || [])
             if (move.toAssetId) picked.set(move.toAssetId, (picked.get(move.toAssetId) || zero()).add(dec(move.quantity)))

@@ -10,6 +10,7 @@
 // mail client (send#EmailDraft, filed on the case once it is sent, ES_SENT, so a sent reply meets first response and a
 // failed one does not, P4). The message keeps its pending or failed state by its emailMessageId; the operation key answers a
 // retry with the first result, and a retry of one whose send failed sends that same message again, never a second reply.
+const recordTags = ec.resource.script("component://mr-mantle/service/mantle/record/RecordTags.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, call, denied, access, ms} = lib
 
@@ -228,7 +229,7 @@ function actionCheck(action, theCase, actions = []) {
             return {allowed: true, reasonCode: null, message: ""}
         }
         case "SraAddTag":
-            if (one("moqui.basic.Enumeration", {enumId: action.tagEnumId})?.enumTypeId !== "RequestTag")
+            if (!recordTags.definition(theCase.organizationPartyId, action.recordTagDefinitionId))
                 return refuse("TAG_UNKNOWN", "Not a case tag")
             if (othersCase) return notYours("The case is another agent's: a service manager changes it")
             return {allowed: true, reasonCode: null, message: ""}
@@ -255,7 +256,7 @@ function actionCheck(action, theCase, actions = []) {
     }
 }
 // An action as a sentence.
-function actionText(action) {
+function actionText(action, organizationPartyId) {
     switch (action.actionEnumId) {
         case "SraSetStatus":
             return (
@@ -263,7 +264,9 @@ function actionText(action) {
                 (one("moqui.basic.StatusItem", {statusId: action.statusId})?.description || action.statusId)
             )
         case "SraAddTag":
-            return "Add the tag " + enumText(action.tagEnumId)
+            return (
+                "Add the tag " + (recordTags.definition(organizationPartyId, action.recordTagDefinitionId)?.description || "")
+            )
         case "SraAssign":
             return "Assign to " + partyName(action.assigneePartyId)
         case "SraAssignSelf":
@@ -290,7 +293,7 @@ function runAction(action, theCase) {
                 })
             return
         case "SraAddTag":
-            cases().setTags({requestId, tagEnumIds: [action.tagEnumId], mode: "add"})
+            cases().setTags({requestId, recordTagDefinitionIds: [action.recordTagDefinitionId], mode: "add"})
             return
         case "SraAssign":
         case "SraAssignSelf":
@@ -340,7 +343,7 @@ function previewOf(p, theCase) {
                 savedReplyActionId: action.savedReplyActionId,
                 sequenceNum: action.sequenceNum,
                 actionEnumId: action.actionEnumId,
-                text: actionText(action)
+                text: actionText(action, theCase.organizationPartyId)
             },
             actionCheck(action, theCase, actions)
         )

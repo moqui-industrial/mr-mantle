@@ -1179,7 +1179,7 @@ function confirm(p) {
         recipient,
         status: sent.sent ? "sent" : sent.sendError ? "failed" : "queued"
     }
-    lib.complete(operation, "mantle.order.OrderEmailMessage", draft.emailMessageId, result)
+    lib.complete(operation, "moqui.basic.email.EmailMessage", draft.emailMessageId, result)
     return Object.assign(result, {alreadyApplied: false})
 }
 const escapeHtml = value =>

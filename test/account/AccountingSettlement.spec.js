@@ -132,7 +132,7 @@ feature("a retry with the review's operation key answers the first result and a 
         }
     },
     then({receipt, replay, bad}) {
-        receipt.resultId == reviewed.previewId && receipt.completedDate != null && receipt.expireDate == null
+        receipt.resultRecordId == reviewed.previewId && receipt.completedDate != null && receipt.expireDate == null
         replay.alreadyApplied == true
         JSON.stringify(replay.applicationIds) == JSON.stringify(result.applicationIds)
         bad.includes("OPERATION_KEY_CONFLICT")

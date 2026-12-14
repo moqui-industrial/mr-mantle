@@ -571,8 +571,8 @@ function completed(acctgTransId) {
                 lines: rows(E, {acctgTransId}).map(map)
             }),
             status: "complete",
-            resultEntityName: T,
-            resultId: acctgTransId,
+            resultRecordEntityName: T,
+            resultRecordId: acctgTransId,
             completedDate: ec.user.nowTimestamp
         })
 }

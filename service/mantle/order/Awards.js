@@ -1223,8 +1223,8 @@ function commit(p) {
             submittedDate: new Date(submitted),
             requestHash: operation.requestHash,
             status: "pending",
-            resultEntityName: REQUEST,
-            resultId: rfq.requestId,
+            resultRecordEntityName: REQUEST,
+            resultRecordId: rfq.requestId,
             resultJson: JSON.stringify(result)
         })
         const notified = approvalsScript().notify(source, state)
@@ -1246,7 +1246,7 @@ function requireAwardApproved(requestId, awardKey, orderId) {
     if (
         !op ||
         op.operationType !== "QuoteAward" ||
-        op.resultId !== requestId ||
+        op.resultRecordId !== requestId ||
         !["approved", "complete"].includes(op.status) ||
         !Array.from(pending.allocations || []).some(row => row.orderId === orderId)
     )
@@ -1480,7 +1480,7 @@ function recordDecision(p) {
     const rfq = sourcingScript().rfqOf(p.requestId, true)
     const awardKey = text(p.awardKey)
     const op = awardKey ? find(OPERATION, {operationKey: awardKey}).forUpdate(true).one() : null
-    if (!op || op.operationType !== "QuoteAward" || op.resultId !== rfq.requestId)
+    if (!op || op.operationType !== "QuoteAward" || op.resultRecordId !== rfq.requestId)
         denied("AWARD_UNAVAILABLE", "No award " + (awardKey || "") + " of RFQ " + rfq.requestId + " waits for a decision")
     const pending = lib.json(op.resultJson, {})
     if (["complete", "refused"].includes(op.status)) return {resultStatus: "DECIDED"}
@@ -1641,7 +1641,7 @@ function close(p) {
     const rfq = sourcingScript().rfqOf(p.requestId, !isPreview)
     requireOpen(rfq)
     const pendingAward =
-        find(OPERATION, {operationType: "QuoteAward", resultId: rfq.requestId})
+        find(OPERATION, {operationType: "QuoteAward", resultRecordId: rfq.requestId})
             .condition("status", "in", ["pending", "approved"])
             .count() > 0
     if (pendingAward && !isPreview)

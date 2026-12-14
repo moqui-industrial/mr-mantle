@@ -115,7 +115,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="AcfBand" description="Priority band" sequenceNum="2" enumCode="CasePriorityBand" enumTypeId="AssignmentConditionField"/>
             <moqui.basic.Enumeration enumId="AcfPriority" description="Priority" sequenceNum="3" enumCode="priority" enumTypeId="AssignmentConditionField"/>
             <moqui.basic.Enumeration enumId="AcfChannel" description="Channel" sequenceNum="4" enumCode="SalesChannel" enumTypeId="AssignmentConditionField"/>
-            <moqui.basic.Enumeration enumId="AcfTag" description="Tag" sequenceNum="5" enumCode="RequestTag" enumTypeId="AssignmentConditionField"/>
+            <moqui.basic.Enumeration enumId="AcfTag" description="Tag" sequenceNum="5" enumCode="recordTagDefinitionId" enumTypeId="AssignmentConditionField"/>
             <moqui.basic.Enumeration enumId="AcfCustomer" description="Customer" sequenceNum="6" enumCode="customer" enumTypeId="AssignmentConditionField"/>
             <moqui.basic.EnumerationType description="Assignment Condition Operator" enumTypeId="AssignmentConditionOperator"/>
             <moqui.basic.Enumeration enumId="AcoIs" description="is" sequenceNum="1" enumTypeId="AssignmentConditionOperator"/>
@@ -168,11 +168,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="actionEnumId" type="id"/>
         <field name="statusId" type="id"/>
         <field name="resolutionEnumId" type="id"/>
-        <field name="tagEnumId" type="id"/>
+        <field name="recordTagDefinitionId" type="id"/>
         <field name="assigneePartyId" type="id"/>
         <field name="priority" type="number-integer"/>
         <field name="noteText" type="text-long"/>
         <relationship type="one" related="mantle.request.support.SavedReply" short-alias="reply"/>
+        <relationship type="one" related="mantle.record.RecordTagDefinition" short-alias="tag"/>
         <relationship type="one" title="SavedReplyAction" related="moqui.basic.Enumeration" short-alias="action">
             <key-map field-name="actionEnumId" related="enumId"/></relationship>
         <index name="SAVED_REPLY_ACTION_TB"><index-field name="emailTextBlockId"/></index>

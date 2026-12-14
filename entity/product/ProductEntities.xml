@@ -85,7 +85,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="itemKey" type="text-long"/>
         <field name="requestJson" type="text-very-long"/>
         <field name="result" type="text-short"/>
-        <field name="resultProductId" type="id"/><field name="resultRecordId" type="id"/><field name="resultEntityName" type="text-medium"/>
+        <field name="resultProductId" type="id"/><field name="resultRecordId" type="id"/><field name="resultRecordEntityName" type="text-medium"/>
         <field name="errorMessage" type="text-long"/>
         <field name="completedDate" type="date-time"/>
         <relationship type="one" related="mantle.product.ProductCatalogOperation"/>
@@ -94,8 +94,8 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="ContentEditConflict" package="mantle.product" cache="never" create-only="true">
         <description>A retained edit submitted against an older content revision. The current resource remains unchanged; this separate draft may be downloaded and reconciled.</description>
         <field name="contentEditConflictId" type="id" is-pk="true"/>
-        <field name="contentEntityName" type="text-medium"/>
-        <field name="contentId" type="id"/>
+        <field name="recordEntityName" type="text-medium"/>
+        <field name="recordId" type="id"/>
         <field name="expectedRevision" type="text-long"/>
         <field name="currentRevision" type="text-long"/>
         <field name="draftLocation" type="text-medium"/>

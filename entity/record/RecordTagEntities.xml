@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
+    <entity entity-name="RecordTagDefinition" package="mantle.record" cache="never">
+        <description>An organization's vocabulary. A label can change without changing assignments or rules.</description>
+        <field name="recordTagDefinitionId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.record.RecordTagDefinition')"/>
+        <field name="organizationPartyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="tagCode" type="text-short" not-null="true" create-only="true"/>
+        <field name="description" type="text-medium" not-null="true" enable-audit-log="true"/>
+        <field name="sequenceNum" type="number-integer"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <index name="RECORD_TAG_CODE" unique="true"><index-field name="organizationPartyId"/><index-field name="tagCode"/></index>
+    </entity>
+    <entity entity-name="RecordTag" package="mantle.record" cache="never">
+        <description>One period of a tag on a registered record, kept when the tag is removed or applied again.</description>
+        <field name="recordTagId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.record.RecordTag')"/>
+        <field name="recordEntityName" type="text-medium" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="recordId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="organizationPartyId" type="id" not-null="true" create-only="true"/>
+        <field name="recordTagDefinitionId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
+        <field name="userId" type="id" default="ec.user.userId" create-only="true"/>
+        <relationship type="one" related="mantle.record.RecordTagDefinition" short-alias="tag"/>
+        <relationship type="one-nofk" related="mantle.record.RecordLinkType"/>
+        <relationship type="one" related="moqui.security.UserAccount"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <index name="RECORD_TAG_PERIOD"><index-field name="recordEntityName"/><index-field name="recordId"/><index-field name="recordTagDefinitionId"/><index-field name="fromDate"/></index>
+        <index name="TAG_RECORD_PERIOD"><index-field name="recordTagDefinitionId"/><index-field name="fromDate"/><index-field name="recordEntityName"/><index-field name="recordId"/></index>
+    </entity>
+</entities>

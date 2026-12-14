@@ -532,7 +532,7 @@ function inputsOf(slip) {
                     ? moneyText(input.amount, input.currencyUomId)
                     : String(input.quantity ?? "") + " " + (input.quantityUomId || ""),
             sourceText: (sources[input.payrollInputId] || [])
-                .map(row => (sourceNames[row.sourceEntityName] || "source") + " " + row.sourceId)
+                .map(row => (sourceNames[row.recordEntityName] || "source") + " " + row.recordId)
                 .join(", "),
             reason: input.reason || input.description || ""
         }))

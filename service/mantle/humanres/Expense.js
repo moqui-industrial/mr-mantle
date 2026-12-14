@@ -1053,8 +1053,8 @@ function reserveClaimSettlement(p) {
         // P24: a payroll reservation released frees the pay input not finalized that took the claim; a finalized one keeps it
         if (routeEnumId === "EcrPayroll")
             call("mantle.humanres.PayrollInputServices.release#Sources", {
-                sourceEntityName: CLAIM,
-                sourceIdList: [claim.invoiceId],
+                recordEntityName: CLAIM,
+                recordIdList: [claim.invoiceId],
                 reason: "Its payroll reservation was released"
             })
         call("update#" + CLAIM, {
@@ -1121,7 +1121,7 @@ function advanceMoney(advance) {
     // recovered of it by deduction (its PitAdvanceRecovery inputs once finalized; their net pay invoices withheld it)
     const recoverySources = Array.from(
         find("mantle.humanres.payroll.PayrollInputSource")
-            .condition({sourceEntityName: ADVANCE, sourceId: advance.employeeAdvanceId})
+            .condition({recordEntityName: ADVANCE, recordId: advance.employeeAdvanceId})
             .condition("activeSourceKey", "is-not-null", null)
             .list()
     )
@@ -1461,8 +1461,8 @@ function advanceStagesOf(advances) {
         const credited = idsIn(APPLICATION, "invoiceId", unique(recoveries.map(row => row.creditInvoiceId).filter(Boolean)), q =>
             q.condition("toInvoiceId", "is-not-null", null)
         )
-        const sources = idsIn("mantle.humanres.payroll.PayrollInputSource", "sourceId", advanceIds, q =>
-            q.condition({sourceEntityName: ADVANCE}).condition("activeSourceKey", "is-not-null", null)
+        const sources = idsIn("mantle.humanres.payroll.PayrollInputSource", "recordId", advanceIds, q =>
+            q.condition({recordEntityName: ADVANCE}).condition("activeSourceKey", "is-not-null", null)
         )
         const finalizedIds = new Set(
             idsIn("mantle.humanres.payroll.PayrollInput", "payrollInputId", unique(sources.map(row => row.payrollInputId)), q =>
@@ -1480,7 +1480,7 @@ function advanceStagesOf(advances) {
             const applied = sum(credited.filter(row => creditIds.has(row.invoiceId)).map(row => row.amountApplied))
             const recovered = sum(
                 sources
-                    .filter(row => row.sourceId === advance.employeeAdvanceId && finalizedIds.has(row.payrollInputId))
+                    .filter(row => row.recordId === advance.employeeAdvanceId && finalizedIds.has(row.payrollInputId))
                     .map(row => row.amount)
             )
             const left = delivered.subtract(applied).subtract(recovered)

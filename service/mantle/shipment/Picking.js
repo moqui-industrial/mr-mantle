@@ -281,7 +281,7 @@ function writeShort(sh, source, plan, p, op) {
 function pickedMoves(source) {
     const answers = type =>
         Array.from(
-            find(OPERATION, {resultId: source.shipmentItemSourceId, operationType: type, resultEntityName: SOURCE})
+            find(OPERATION, {resultRecordId: source.shipmentItemSourceId, operationType: type, resultRecordEntityName: SOURCE})
                 .orderBy("completedDate")
                 .list()
         ).map(row => lib.json(row.resultJson, {}))
