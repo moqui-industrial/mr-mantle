@@ -465,8 +465,10 @@ feature("item, settlement and ledger summaries answer their organization's rows,
     when() {
         const key = {}
         system(() => {
+            // a product another organization owns: the sale is the seller's own
             const productId = prefix + "_VIEW_PRODUCT"
-            make("mantle.product.Product", {productId, productTypeEnumId: "PtAsset", productName: "Scope view", ownerPartyId: "_NA_"})
+            make("mantle.product.Product", {productId, productTypeEnumId: "PtAsset", productName: "Scope view",
+                ownerPartyId: prefix + "_EXTERNAL"})
             const contact = prefix + "_PRIVATE"
             make("mantle.party.Party", {partyId: contact, partyTypeEnumId: "PtyPerson", privateOwnerUserId: users.both})
             for (const partyId of [orgA, orgB]) {
