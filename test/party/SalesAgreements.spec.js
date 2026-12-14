@@ -192,7 +192,7 @@ feature(
             r.activated.refused == ""
             status(t.agreement) == "AgmStActive"
             system(() =>
-                ec.entity.find("mantle.party.agreement.AgreementContent").condition("agreementId", t.agreement).count()
+                ec.entity.find("mantle.record.RecordContent").condition("recordEntityName","mantle.party.agreement.Agreement").condition("recordId", t.agreement).count()
             ) == 1
         }
     }

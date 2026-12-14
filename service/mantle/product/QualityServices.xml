@@ -526,31 +526,17 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A file of an inspection of the user's organizations, for a user who inspects, verifies or disposes
             (PERMISSION_DENIED, RECORD_UNAVAILABLE).</description>
         <in-parameters>
-            <auto-parameters entity-name="mantle.product.quality.QualityInspectionContent" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
             <parameter name="qualityInspectionId" required="true"/>
+            <parameter name="contentTypeEnumId"/>
+            <parameter name="description"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <out-parameters><parameter name="qualityInspectionContentId"/></out-parameters>
         <actions>
-            <set field="quality" from="ec.resource.script('component://mr-mantle/service/mantle/product/Quality.js')"/>
-            <script>quality.execute('contentAccess', context)</script>
-            <service-call name="create#mantle.product.quality.QualityInspectionContent" in-map="context" out-map="context"
-                    disable-authz="true"/>
-            <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <set field="filename" from="contentFile.getName()"/>
-                <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-large-root') ||
-                        'dbresource://mantle/content'"/>
-                <set field="contentLocation"
-                        value="${contentRoot}/inspection/${qualityInspectionId}/${qualityInspectionContentId}/${filename}"/>
-                <set field="docRr" from="ec.resource.getLocationReference(contentLocation)"/>
-                <script>
-                    const fileStream = contentFile.getInputStream()
-                    try { docRr.putStream(fileStream) } finally { fileStream.close() }
-                </script>
-                <service-call name="update#mantle.product.quality.QualityInspectionContent" disable-authz="true"
-                        in-map="{qualityInspectionContentId:qualityInspectionContentId, contentLocation:contentLocation}"/>
-            </if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/Quality.js').execute('contentAccess', context)</script>
+            <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
+            <set field="qualityInspectionContentId" from="files.create('mantle.product.quality.QualityInspection', qualityInspectionId,
+                    {contentTypeEnumId:contentTypeEnumId, description:description, contentFile:contentFile})"/>
         </actions>
     </service>
 </services>

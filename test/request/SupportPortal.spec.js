@@ -508,14 +508,16 @@ feature("a case shows outward messages and shared files only, takes a reply, and
             entryDate: ec.user.nowTimestamp
         }).communicationEventId
         svc("create#mantle.request.RequestCommEvent", {requestId, communicationEventId: note})
-        svc("create#mantle.request.RequestContent", {
-            requestId,
+        svc("create#mantle.record.RecordContent", {
+            recordEntityName: "mantle.request.Request",
+            recordId: requestId,
             contentTypeEnumId: "RqCntInternal",
             contentLocation: "dbresource://spp/internal.pdf",
             contentDate: ec.user.nowTimestamp
         })
-        svc("create#mantle.request.RequestContent", {
-            requestId,
+        svc("create#mantle.record.RecordContent", {
+            recordEntityName: "mantle.request.Request",
+            recordId: requestId,
             contentTypeEnumId: "RqCntCustomerShared",
             contentLocation: "dbresource://spp/size-chart.pdf",
             contentDate: ec.user.nowTimestamp

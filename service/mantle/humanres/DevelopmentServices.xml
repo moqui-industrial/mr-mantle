@@ -155,17 +155,21 @@ along with this software (see the LICENSE.md file). If not, see
             editor of an employer of theirs (check#QualificationAccess: RECORD_UNAVAILABLE outside the scope, PERMISSION_DENIED
             otherwise).</description>
         <in-parameters>
-            <auto-parameters entity-name="mantle.humanres.ability.PartyQualificationContent" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
+            <parameter name="contentTypeEnumId"/><parameter name="description"/>
+            <parameter name="contentDate" type="Timestamp"/><parameter name="userId"/>
             <parameter name="partyQualificationId" required="true"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <out-parameters><parameter name="partyQualificationContentId"/></out-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/Development.js').execute('contentAccess', context)</script>
-            <service-call name="create#mantle.humanres.ability.PartyQualificationContent" in-map="context" out-map="context" disable-authz="true"/>
-            <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <service-call name="mantle.humanres.DevelopmentServices.save#QualificationContentFile" in-map="context" disable-authz="true"/></if>
+            <script>
+                partyQualificationContentId = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+                    .create('mantle.humanres.ability.PartyQualification', partyQualificationId, {
+                    contentTypeEnumId, description, contentDate:contentDate || ec.user.nowTimestamp, userId:userId || ec.user.userId,
+                    contentFile:contentFile?.size > 0 ? contentFile : null
+                })
+            </script>
         </actions>
     </service>
     <service verb="save" noun="QualificationContentFile" allow-remote="false">
@@ -178,21 +182,11 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/></out-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.humanres.ability.PartyQualificationContent" value-field="contentRow" disable-authz="true"/>
-            <if condition="contentRow == null || contentRow.partyQualificationId != partyQualificationId">
-                <return error="true" message="RECORD_UNAVAILABLE: File ${partyQualificationContentId} is not of qualification ${partyQualificationId}"/></if>
-            <set field="filename" from="contentFile.getName()"/>
-            <set field="rootSetting" from="ResourceReference.isTextFilename(filename) ? 'mantle@content-root'
-                    : 'mantle@content-large-root'"/>
-            <set field="contentRoot" from="ec.factory.getConfValue(rootSetting) || 'dbresource://mantle/content'"/>
-            <set field="contentLocation" value="${contentRoot}/qualification/${partyQualificationId}/content_${partyQualificationContentId}/${filename}"/>
-            <set field="docRr" from="ec.resource.getLocationReference(contentLocation)"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/Development.js').execute('contentAccess', context)</script>
             <script>
-                const fileStream = contentFile.getInputStream()
-                try { docRr.putStream(fileStream) } finally { fileStream.close() }
+                contentLocation = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+                    .save('mantle.humanres.ability.PartyQualification', partyQualificationId, partyQualificationContentId, contentFile)
             </script>
-            <service-call name="update#mantle.humanres.ability.PartyQualificationContent" disable-authz="true"
-                    in-map="{partyQualificationContentId:partyQualificationContentId, contentLocation:contentLocation}"/>
         </actions>
     </service>
 

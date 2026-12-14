@@ -21,7 +21,7 @@
 // and applications and every scorecard; PEOPLE_RECRUIT_EDIT changes them. A panel member (the user's call of Nov 12, 2026: from
 // People or from their self-service, find#MyInterviews and get#MyInterview) reads of an application they interview only the
 // applicant's name, the opening and its employer, the interviews they are on the panel of with their own scorecard, and the
-// files shared with the panel (EmploymentApplicationContent.panelShared: a resume when attached, P17, another file once a recruiter
+// files shared with the panel (RecordContent.audienceEnumId: a resume when attached, P17, another file once a recruiter
 // shares it; get#ApplicationFile): never its stage,
 // source, referral, contact, notes or other files, the application's record (its notes and files host is the recruiters'),
 // another reviewer's scorecard nor another opening's candidates. Missing and unauthorized records are refused alike
@@ -37,7 +37,7 @@ const {find, one, rows, denied, call, dateText, ms} = lib
 const OPENING = "mantle.humanres.recruitment.JobOpening",
     OPENING_POSITION = "mantle.humanres.recruitment.JobOpeningPosition",
     APPLICATION = "mantle.humanres.employment.EmploymentApplication",
-    CONTENT = "mantle.humanres.employment.EmploymentApplicationContent",
+    attachments = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js"),
     INTERVIEW = "mantle.humanres.recruitment.ApplicationInterview",
     INVITATION = "mantle.party.FormInvitation",
     POSITION = "mantle.humanres.position.EmplPosition",
@@ -847,11 +847,11 @@ function interviewRows(items, access, partyId) {
 // applicant's name, the opening, the stage, the files and their interviews, and their own scorecards to answer or answered).
 // The files of an application a recruiter shared with its interview panels.
 function sharedFiles(employmentApplicationId) {
-    return rows(CONTENT, {employmentApplicationId})
-        .filter(file => file.panelShared === "Y" && !!file.contentLocation)
+    return Array.from(attachments.find(APPLICATION, employmentApplicationId).list())
+        .filter(file => file.audienceEnumId === "RecExternal" && !!file.contentLocation)
         .sort((a, b) => (ms(b.contentDate) ?? 0) - (ms(a.contentDate) ?? 0))
         .map(file => ({
-            applicationContentId: file.applicationContentId,
+            applicationContentId: file.recordContentId,
             description: fileName(file),
             typeText: one("moqui.basic.Enumeration", {enumId: file.contentTypeEnumId})?.description || "",
             contentDateText: dateText(file.contentDate)
@@ -862,7 +862,7 @@ const fileName = file =>
     String(file.contentLocation || "")
         .split("/")
         .pop() ||
-    file.applicationContentId
+    file.recordContentId
 // The interviews of an application a party is on the panel of (their scorecard assignments name them).
 const panelInterviews = (employmentApplicationId, partyId) =>
     interviewsOf([employmentApplicationId]).filter(item => item.invitations.some(row => row.partyId === partyId))
@@ -902,15 +902,15 @@ function getApplication(p) {
     const row = applicationRows(userScope, [application])[0]
     const opening = application.jobOpeningId ? one(OPENING, {jobOpeningId: application.jobOpeningId}) : null
     const recruiter = access === "recruiter"
-    const files = rows(CONTENT, {employmentApplicationId: application.employmentApplicationId})
+    const files = Array.from(attachments.find(APPLICATION, application.employmentApplicationId).list())
         .sort((a, b) => (ms(b.contentDate) ?? 0) - (ms(a.contentDate) ?? 0))
         .map(file => ({
-            applicationContentId: file.applicationContentId,
+            applicationContentId: file.recordContentId,
             description: fileName(file),
             typeText: one("moqui.basic.Enumeration", {enumId: file.contentTypeEnumId})?.description || "",
             contentDateText: dateText(file.contentDate),
             hasFile: !!file.contentLocation,
-            panelShared: file.panelShared === "Y"
+            panelShared: file.audienceEnumId === "RecExternal"
         }))
     const interviews = interviewRows(interviewsOf([application.employmentApplicationId]), access, userScope.partyId)
     const out = Object.assign(row, {
@@ -1523,23 +1523,24 @@ function applicationAccess(p) {
 // panels, or stops sharing it.
 function shareApplicationContent(p) {
     const userScope = recruiterScope(true)
-    const file = blank(p.applicationContentId) ? null : one(CONTENT, {applicationContentId: text(p.applicationContentId)})
-    const application = file ? one(APPLICATION, {employmentApplicationId: file.employmentApplicationId}) : null
+    const file = blank(p.applicationContentId) ? null : attachments.lookup(APPLICATION, text(p.applicationContentId))
+    const application = file ? one(APPLICATION, {employmentApplicationId: file.recordId}) : null
     if (!application || !recruitEdits(userScope, application.organizationPartyId)) unavailable("File", p.applicationContentId)
-    const panelShared = truthy(p.shared) ? "Y" : "N"
-    if ((file.panelShared || "N") !== panelShared)
-        call("update#" + CONTENT, {applicationContentId: file.applicationContentId, panelShared})
-    return {applicationContentId: file.applicationContentId, shared: panelShared === "Y"}
+    const shared = truthy(p.shared)
+    const audienceEnumId = shared ? "RecExternal" : "RecInternal"
+    if (file.audienceEnumId !== audienceEnumId)
+        attachments.update(APPLICATION, file.recordId, file.recordContentId, {audienceEnumId})
+    return {applicationContentId: file.recordContentId, shared}
 }
 // get#ApplicationFile: a file of an application for a recruiter of its employer, or for a member of one of its interview panels
 // when it is shared with the panel; its location, name and whether it may show inline (a raster image or a PDF). Refused alike
 // when missing or not the caller's to read (RECORD_UNAVAILABLE).
 function applicationFile(p) {
-    const file = blank(p.applicationContentId) ? null : one(CONTENT, {applicationContentId: text(p.applicationContentId)})
-    const application = file ? one(APPLICATION, {employmentApplicationId: file.employmentApplicationId}) : null
+    const file = blank(p.applicationContentId) ? null : attachments.lookup(APPLICATION, text(p.applicationContentId))
+    const application = file ? one(APPLICATION, {employmentApplicationId: file.recordId}) : null
     const userScope = people.scopeOf()
     const access = accessOf(userScope, application)
-    if (!file || !file.contentLocation || !access || (access === "panel" && file.panelShared !== "Y"))
+    if (!file || !access || (access === "panel" && file.audienceEnumId !== "RecExternal") || !attachments.validLocation(file))
         unavailable("File", p.applicationContentId)
     const name = String(file.contentLocation).split("/").pop() || fileName(file)
     return {
@@ -1667,26 +1668,17 @@ function createApplicationFromEmail(p) {
 // Files of a received message or chat event kept as an application's private files, the first its resume, which is shared with
 // the interview panel (the user's call of Nov 12, 2026, P17); a file that cannot be copied is logged and the rest go on.
 function keepFiles(employmentApplicationId, files, what) {
-    let first = !rows(CONTENT, {employmentApplicationId}).length
+    let first = !attachments.find(APPLICATION, employmentApplicationId).count()
     for (const file of files) {
         try {
             const name = String(file.fileName || "attachment").replace(/[\/\\?#%:]/g, "_")
-            const applicationContentId = call("create#" + CONTENT, {
-                employmentApplicationId,
+            attachments.create(APPLICATION, employmentApplicationId, {
                 contentTypeEnumId: first ? "EactResume" : "EactOther",
-                panelShared: first ? "Y" : "N",
+                audienceEnumId: first ? "RecExternal" : "RecInternal",
                 description: name,
-                contentDate: ec.user.nowTimestamp
-            }).applicationContentId
-            const location =
-                "dbresource://mantle/content/employmentApplication/" +
-                employmentApplicationId +
-                "/content_" +
-                applicationContentId +
-                "/" +
-                name
-            ec.resource.getLocationReference(location).copyFrom(file.location)
-            call("update#" + CONTENT, {applicationContentId, contentLocation: location})
+                contentDate: ec.user.nowTimestamp,
+                contentFile: {name, getInputStream: () => ec.resource.getLocationReference(file.location).openStream()}
+            })
             first = false
         } catch (error) {
             ec.logger.error(

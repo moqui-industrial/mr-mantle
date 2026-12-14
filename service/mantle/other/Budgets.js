@@ -422,17 +422,17 @@ function storeDocument(scope, revisionSeqId) {
             lines
         })
         const location = "dbresource://mantle/content/budget/" + budgetId + "/" + revisionSeqId + "/Budget-" + budgetId + ".pdf"
-        ec.resource.getLocationReference(location).putBytes(ec.resource.xslFoTransform(html, null, null, "application/pdf"))
-        return call("create#mantle.other.budget.BudgetContent", {
-            budgetId,
-            revisionSeqId,
+        const pdf = ec.resource.xslFoTransform(html, null, null, "application/pdf")
+        const files = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
+        return files.retain("mantle.other.budget.Budget", budgetId, {
+            recordRevision: revisionSeqId,
             contentTypeEnumId: "BctApprovedDocument",
             contentLocation: location,
             contentDate: ec.user.nowTimestamp,
             userId: ec.user.userId,
             description:
                 "Budget " + budgetId + ", " + (Number(revisionSeqId) === 0 ? "approved" : "revision " + Number(revisionSeqId))
-        }).budgetContentId
+        }, pdf, "approved-budget")
     } catch (error) {
         ec.logger.error("Budget " + budgetId + " revision " + revisionSeqId + " PDF was not stored: " + error.message)
         return null
@@ -1550,5 +1550,6 @@ const operations = {
         return operations[op](parameters)
     },
     commitPermissions,
-    readPermissions
+    readPermissions,
+    readScope
 })

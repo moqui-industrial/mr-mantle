@@ -785,32 +785,19 @@ function createContent(p) {
     if (p.productBomContentTypeEnumId && !["BomctDocument", "BomctInstruction"].includes(p.productBomContentTypeEnumId))
         throw new Error("Choose a method file type")
     if (!p.contentFile && !p.contentText) throw new Error("Choose a method file or enter instruction text")
-    const id = "bmc-" + ec.user.randomString(24),
-        filename = String(p.contentFile?.getName() || p.filename || "instruction.txt")
-            .replace(/[\/\\?#%:*"<>|]/g, "_")
-            .slice(0, 160),
-        location = "dbresource://mantle/content/bom/" + p.productBomId + "/content_" + id + "/" + filename,
-        ref = ec.resource.getLocationReference(location)
-    if (p.contentFile) {
-        const stream = p.contentFile.getInputStream()
-        try {
-            ref.putStream(stream)
-        } finally {
-            stream.close()
-        }
-    } else ref.putText(String(p.contentText))
-    const why = "Method file added"
-    policy().audit(["productBomId", "productBomContentTypeEnumId", "description", "contentLocation", "fromDate", "userId"], why)
-    call("create#mantle.product.bom.ProductBomContent", {
-        productBomContentId: id,
-        productBomId: p.productBomId,
-        productBomContentTypeEnumId: p.productBomContentTypeEnumId || "BomctDocument",
+    const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+    const filename = p.contentFile?.getName() || p.filename || "instruction.txt"
+    policy().audit(["recordId", "contentTypeEnumId", "description", "contentLocation", "locale", "fromDate", "userId"], "Method file added")
+    const type = "mantle.product.bom.ProductBom"
+    const id = files.create(type, p.productBomId, {
+        contentTypeEnumId: p.productBomContentTypeEnumId || "BomctDocument",
         description: p.description || filename,
-        contentLocation: location,
-        fromDate: ec.user.nowTimestamp,
-        userId: ec.user.userId
+        locale: p.locale,
+        fileName: filename,
+        contentFile: p.contentFile,
+        contentText: p.contentText
     })
-    return {productBomContentId: id, contentLocation: location}
+    return {productBomContentId: id, contentLocation: files.one(type, p.productBomId, id).contentLocation}
 }
 function access(p) {
     try {

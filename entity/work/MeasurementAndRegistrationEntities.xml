@@ -493,27 +493,13 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <!-- A registration's files (design §14.1 EventRegistrationContent): the RecordFiles host association of EventRegistration -->
-    <entity entity-name="EventRegistrationContent" package="mantle.work.registration" cache="never">
-        <field name="organizationPartyId" type="id" create-only="true"/>
-        <field name="registrationContentId" type="id" is-pk="true"/>
-        <field name="registrationId" type="id"/>
-        <field name="contentTypeEnumId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="description" type="text-long"/>
-        <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.work.registration.EventRegistration" short-alias="registration"/>
-        <relationship type="one" title="RegistrationContentType" related="moqui.basic.Enumeration">
-            <key-map field-name="contentTypeEnumId"/></relationship>
-        <relationship type="one" related="moqui.security.UserAccount"/>
+    <extend-entity entity-name="RecordContent" package="mantle.record">
         <seed-data>
             <moqui.basic.EnumerationType description="Event Registration Content Type" enumTypeId="RegistrationContentType"/>
             <moqui.basic.Enumeration description="Document" enumId="RctDocument" enumTypeId="RegistrationContentType" sequenceNum="1"/>
             <moqui.basic.Enumeration description="Correspondence" enumId="RctCorrespondence" enumTypeId="RegistrationContentType" sequenceNum="2"/>
         </seed-data>
-        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
-            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
-    </entity>
+    </extend-entity>
 
     <!-- ===== end of Marketing P17 ===== -->
     <!-- ===== Marketing P18: check-in (impl-marketing P18; design-marketing §9 CheckIn, RegistrationDetail's Attendance, §14.1) ===== -->

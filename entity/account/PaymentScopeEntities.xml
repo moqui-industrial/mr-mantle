@@ -19,11 +19,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="scopeToPartyId" type="id"/>
         <field name="scopeOverrideOrgPartyId" type="id"/>
     </extend-entity>
-    <extend-entity entity-name="PaymentContent" package="mantle.account.payment">
-        <field name="scopeFromPartyId" type="id"/>
-        <field name="scopeToPartyId" type="id"/>
-        <field name="scopeOverrideOrgPartyId" type="id"/>
-    </extend-entity>
     <extend-entity entity-name="PaymentGatewayResponse" package="mantle.account.method">
         <field name="scopeFromPartyId" type="id"/>
         <field name="scopeToPartyId" type="id"/>

@@ -271,11 +271,11 @@ feature("a note, a file and a status change on the request", {
         at(3)
         call("create#mantle.request.RequestNote", { requestId: "RL-R1", noteDate: ec.user.nowTimestamp, noteText: "Called in about access", userId: "EX_JOHN_DOE" })
         at(4)
-        call("create#mantle.request.RequestContent", { requestId: "RL-R1", contentLocation: "dbresource://mantle/content/Request/RL-R1/screenshot.png",
+        call("create#mantle.record.RecordContent", { recordEntityName: "mantle.request.Request", recordId: "RL-R1", contentLocation: "dbresource://mantle/content/Request/RL-R1/screenshot.png",
                 description: "Screenshot", contentDate: ec.user.nowTimestamp })
         at(6)
         call("update#mantle.request.Request", { requestId: "RL-R1", statusId: "ReqReviewed" })
-        return { notes: count("mantle.request.RequestNote", { requestId: "RL-R1" }), files: count("mantle.request.RequestContent", { requestId: "RL-R1" }) }
+        return { notes: count("mantle.request.RequestNote", { requestId: "RL-R1" }), files: count("mantle.record.RecordContent", { recordEntityName: "mantle.request.Request", recordId: "RL-R1" }) }
     },
     then({ notes, files }) {
         notes == 1

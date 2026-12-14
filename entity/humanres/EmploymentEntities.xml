@@ -211,23 +211,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-    <entity entity-name="EmploymentContent" package="mantle.humanres.employment" cache="never">
-        <description>A file of an employment: a contract, a letter, an identity or right-to-work document (IronStone People design
-            §13 RecordFiles, PE-01; impl-people P2). The employment is People's content host, keyed by its partyRelationshipId, so an
-            HR file is never on the person's broadly visible Party record; get#RecordLinkInfo and RecordFiles admit it only to a
-            People HR reader of the employer (mantle.humanres.PeopleServices.check#EmploymentAccess), and it has no Records-drive
-            folder, so nothing shares it. Written through mantle.humanres.PeopleServices.create#EmploymentContent.</description>
-        <field name="employmentContentId" type="id" is-pk="true"/>
-        <field name="partyRelationshipId" type="id"/>
-        <field name="contentTypeEnumId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="description" type="text-long"/>
-        <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.humanres.employment.Employment"/>
-        <relationship type="one" title="EmploymentContentType" related="moqui.basic.Enumeration">
-            <key-map field-name="contentTypeEnumId"/></relationship>
-        <relationship type="one" related="moqui.security.UserAccount"/>
+    <extend-entity entity-name="RecordContent" package="mantle.record">
         <seed-data>
             <moqui.basic.EnumerationType description="Employment Content Type" enumTypeId="EmploymentContentType"/>
             <moqui.basic.Enumeration description="Document" enumId="EmcntDocument" enumTypeId="EmploymentContentType" sequenceNum="1"/>
@@ -236,7 +220,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Identity or right to work" enumId="EmcntIdentity" enumTypeId="EmploymentContentType"
                     sequenceNum="4"/>
         </seed-data>
-    </entity>
+    </extend-entity>
 
     <entity entity-name="EmploymentAssignment" package="mantle.humanres.employment" cache="never">
         <description>A dated assignment inside an employment (IronStone People design §4, PE-02; impl-people P6): the department,
@@ -827,32 +811,14 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-    <entity entity-name="EmploymentApplicationContent" package="mantle.humanres.employment" cache="never">
-        <description>A private file of an application (its resume, a cover letter; the application's content host, PE-01): read
-            and added only by a recruiter of its employer (mantle.humanres.RecruitingServices.check#ApplicationAccess), never on
-            the applicant's Party record or a public link. A file is shared with the interview panel (panelShared Y): a resume when
-            attached (the user's call of Nov 12, 2026, P17; the recruiter can stop sharing it), another file once a recruiter shares
-            it; a panel member reads the shared files of the applications they interview, and no other (get#ApplicationFile).</description>
-        <field name="applicationContentId" type="id" is-pk="true"/>
-        <field name="employmentApplicationId" type="id"/>
-        <field name="contentTypeEnumId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="description" type="text-medium"/>
-        <field name="contentDate" type="date-time"/>
-        <field name="userId" type="id"/>
-        <field name="panelShared" type="text-indicator" enable-audit-log="update"><description>Y: shared with the
-            application's interview panels</description></field>
-        <relationship type="one" related="mantle.humanres.employment.EmploymentApplication" short-alias="application"/>
-        <relationship type="one" title="EmploymentApplicationContentType" related="moqui.basic.Enumeration" short-alias="type">
-            <key-map field-name="contentTypeEnumId"/></relationship>
-        <index name="EMPL_APP_CONTENT"><index-field name="employmentApplicationId"/></index>
+    <extend-entity entity-name="RecordContent" package="mantle.record">
         <seed-data>
             <moqui.basic.EnumerationType description="Employment Application Content Type" enumTypeId="EmploymentApplicationContentType"/>
             <moqui.basic.Enumeration enumId="EactResume" description="Resume" sequenceNum="1" enumTypeId="EmploymentApplicationContentType"/>
             <moqui.basic.Enumeration enumId="EactCoverLetter" description="Cover letter" sequenceNum="2" enumTypeId="EmploymentApplicationContentType"/>
             <moqui.basic.Enumeration enumId="EactOther" description="Other" sequenceNum="9" enumTypeId="EmploymentApplicationContentType"/>
         </seed-data>
-    </entity>
+    </extend-entity>
 
     <entity entity-name="EmploymentLetter" package="mantle.humanres.employment" cache="never">
         <description>A letter People issued (design §15 "Employment/offer and lifecycle letters"; impl-people P17): an offer's

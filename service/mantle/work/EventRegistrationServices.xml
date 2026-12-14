@@ -556,11 +556,11 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="create" noun="EventRegistrationContent" allow-remote="false">
-        <description>A file kept on a registration (EventRegistrationContent, the RecordFiles host) by an events manager of its
+        <description>A file kept on a registration (RecordContent) by an events manager of its
             organization.</description>
         <in-parameters>
             <parameter name="registrationId" required="true"/>
-            <parameter name="contentLocation" required="true"/>
+            <parameter name="contentFile" type="FileItem" required="true"/>
             <parameter name="contentTypeEnumId"/>
             <parameter name="description"/>
         </in-parameters>

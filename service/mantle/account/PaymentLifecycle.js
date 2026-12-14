@@ -18,7 +18,7 @@ const {find, one, rows, call, denied, map, hash, policy} = lib
 const settlement = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentSettlement.js")
 const REVIEWS = "mantle.account.PaymentServices.",
     EVENT = "mantle.account.payment.PaymentLifecycleEvent",
-    CONTENT = "mantle.account.payment.PaymentContent",
+    files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js'),
     TX = "mantle.ledger.transaction.AcctgTrans",
     ENTRY = "mantle.ledger.transaction.AcctgTransEntry"
 // The status each lifecycle action leads to; whether the payment may go there is StatusFlowTransition data.
@@ -318,8 +318,14 @@ function evidenceFile(row, budget = maxTotalEvidenceBytes) {
             )
         ],
         prefix = roots.find(root =>
-            location.startsWith(root.replace(/\/+$/, "") + "/payment/" + row.paymentId + "/content_" + row.paymentContentId + "/")
+            location.startsWith(root.replace(/\/+$/, "") + "/payment/" + row.recordId + "/content_" + row.recordContentId + "/")
         )
+    if (row.contentUseId) {
+        const bytes = files.bytes(P, row.recordId, row.recordContentId)
+        if (bytes.length > maxEvidenceBytes || bytes.length > budget)
+            denied("PAYMENT_EVIDENCE_SIZE_LIMIT", "Evidence files are limited to 10 MiB each and 20 MiB total")
+        return reviewedFile(row, location, bytes, location.split("/").pop() || "document", "application/octet-stream")
+    }
     if (
         !prefix ||
         /[\\?#\x00-\x1f]|%2e|%2f|%5c/i.test(location) ||
@@ -337,27 +343,34 @@ function evidenceFile(row, budget = maxTotalEvidenceBytes) {
     try {
         const bytes = stream.readAllBytes()
         if (bytes.length !== size) denied("STALE_PAYMENT_EVIDENCE", "The evidence changed; review it again")
-        const contentHash = hash(StringUtilities.base64Encode(bytes)),
-            fileName = String(ref.getFileName())
-                .replace(/[\\/:?*"<>\x00-\x1f\x7f]/g, "_")
-                .slice(0, 180),
-            manifest = {
-                paymentContentId: row.paymentContentId,
-                fileName,
-                contentType: ref.getContentType() || "application/octet-stream",
-                contentSize: size,
-                contentHash,
-                version: hash({
-                    paymentContentId: row.paymentContentId,
-                    stamp: String(row.lastUpdatedStamp),
-                    location,
-                    size,
-                    contentHash
-                })
-            }
-        return {manifest, bytes}
+        return reviewedFile(row, location, bytes, ref.getFileName(), ref.getContentType())
     } finally {
         stream.close()
+    }
+}
+function reviewedFile(row, location, bytes, name, contentType) {
+    const contentHash = ec.resource.digestBytes(bytes)
+    if (row.contentHash && row.contentHash !== contentHash)
+        denied("STALE_PAYMENT_EVIDENCE", "Replace the changed file with its reviewed copy before using it")
+    const size = bytes.length
+    const paymentContentId = row.recordContentId
+    const manifest = {
+        paymentContentId,
+        fileName: String(name).replace(/[\\/:?*"<>\x00-\x1f\x7f]/g, "_").slice(0,180),
+        contentType: contentType || "application/octet-stream",
+        contentSize: size,
+        contentHash,
+        version: hash({paymentContentId, stamp:String(row.lastUpdatedStamp), location,size,contentHash})
+    }
+    return {manifest, bytes}
+}
+// The exact copies selected for this financial action survive changes to their sources.
+function retainEvidence(n, eventId) {
+    for (const {manifest,bytes} of n.evidence) {
+        files.retain(P, n.scope.record.paymentId, {
+            recordRevision:eventId + ":" + manifest.paymentContentId,
+            description:manifest.fileName, fileName:manifest.fileName
+        }, bytes, "payment-evidence")
     }
 }
 function evidenceOptions(scope, contentRows) {
@@ -365,6 +378,8 @@ function evidenceOptions(scope, contentRows) {
         errors = []
     let budget = maxTotalEvidenceBytes
     for (const row of contentRows.slice(0, 100)) {
+        // A check image has a narrower audience than a payment event. It stays a treasury document.
+        if (row.contentTypeEnumId === "PctCheckImage") continue
         try {
             const file = evidenceFile(row, budget)
             budget -= file.manifest.contentSize
@@ -372,9 +387,9 @@ function evidenceOptions(scope, contentRows) {
         } catch (error) {
             const reasonCode = String(error.message).split(":")[0]
             if (reasonCode.startsWith("PAYMENT_EVIDENCE_") || reasonCode === "STALE_PAYMENT_EVIDENCE")
-                ec.logger.warn("Payment evidence " + row.paymentContentId + ": " + error.message)
-            else ec.logger.error("Payment evidence " + row.paymentContentId + ": " + error.message)
-            errors.push({paymentContentId: row.paymentContentId, reasonCode})
+                ec.logger.warn("Payment evidence " + row.recordContentId + ": " + error.message)
+            else ec.logger.error("Payment evidence " + row.recordContentId + ": " + error.message)
+            errors.push({paymentContentId: row.recordContentId, reasonCode})
         }
     }
     return {
@@ -390,18 +405,18 @@ function selectedEvidence(scope, p, lock = false) {
     if (ids.length > maxEvidenceCount) denied("PAYMENT_EVIDENCE_COUNT_LIMIT", "Select at most ten payment evidence files")
     if (!ids.length) return []
     const records = Array.from(
-        find(CONTENT, {paymentId: scope.record.paymentId})
-            .condition("paymentContentId", "in", ids)
-            .orderBy("paymentContentId")
+        files.find(P, scope.record.paymentId)
+            .condition("recordContentId", "in", ids)
+            .orderBy("recordContentId")
             .forUpdate(lock)
             .list()
     )
-    if (records.length !== ids.length)
+    if (records.length !== ids.length || records.some(row => row.contentTypeEnumId === "PctCheckImage"))
         denied("PAYMENT_EVIDENCE_UNAVAILABLE", "A selected evidence file does not belong to this payment")
     let budget = maxTotalEvidenceBytes
     return records.map(row => {
         const file = evidenceFile(row, budget)
-        if (!p.evidenceVersions?.[row.paymentContentId] || p.evidenceVersions[row.paymentContentId] !== file.manifest.version)
+        if (!p.evidenceVersions?.[row.recordContentId] || p.evidenceVersions[row.recordContentId] !== file.manifest.version)
             denied("STALE_PAYMENT_EVIDENCE", "The evidence changed; review it again")
         budget -= file.manifest.contentSize
         return file
@@ -782,6 +797,7 @@ function changeState(p) {
             .issue(n.scope, n.request, op.operationKey)
     }
     const eventResult = event(n.scope, action, before, op, n.request)
+    retainEvidence(n, eventResult.paymentLifecycleEventId)
     const result = Object.assign(draftResult(one(P, {paymentId}), n.scope.organizationPartyId), {
         action,
         settlementDateText: n.request._settlementDay,
@@ -1141,6 +1157,7 @@ function executeCorrection(n, op) {
             replacementAcctgTransIds: replacementIds
         },
         ev = event(n.scope, n.request.action, before, op, n.request)
+    retainEvidence(n, ev.paymentLifecycleEventId)
     return Object.assign(draftResult(one(P, {paymentId}), n.scope.organizationPartyId), {
         action: n.request.action,
         applicationResults: n.applications.map(row => ({

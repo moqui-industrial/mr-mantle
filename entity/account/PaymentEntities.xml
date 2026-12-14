@@ -188,8 +188,9 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="paymentId"/></relationship>
         <relationship type="many" title="To" related="mantle.account.payment.PaymentApplication" short-alias="toApplications">
             <key-map field-name="paymentId" related="toPaymentId"/></relationship>
-        <relationship type="many" related="mantle.account.payment.PaymentContent" short-alias="contents">
-            <key-map field-name="paymentId"/></relationship>
+        <relationship type="many" related="mantle.record.RecordContent" short-alias="contents">
+            <key-map field-name="paymentId" related="recordId"/>
+            <key-value related="recordEntityName" value="mantle.account.payment.Payment"/></relationship>
 
         <index name="PAYMENT_REFNUM"><index-field name="paymentRefNum"/></index>
 
@@ -396,17 +397,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.account.payment.Payment"/>
     </entity>
 
-    <entity entity-name="PaymentContent" package="mantle.account.payment" cache="never">
-        <field name="paymentContentId" type="id" is-pk="true"/>
-        <field name="paymentId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="contentTypeEnumId" type="id"/>
-        <field name="description" type="text-long"/>
-        <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.account.payment.Payment" short-alias="payment"/>
-        <relationship type="one" title="PaymentContentType" related="moqui.basic.Enumeration" short-alias="contentTypeEnum">
-            <key-map field-name="contentTypeEnumId"/></relationship>
+    <extend-entity entity-name="RecordContent" package="mantle.record">
         <seed-data>
             <!-- Payment Content Type -->
             <moqui.basic.EnumerationType description="Payment Content Type" enumTypeId="PaymentContentType"/>
@@ -414,7 +405,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="PctReceipt" description="Receipt" enumTypeId="PaymentContentType"/>
             <moqui.basic.Enumeration enumId="PctCheckImage" description="Check Image" enumTypeId="PaymentContentType"/>
         </seed-data>
-    </entity>
+    </extend-entity>
 
     <entity entity-name="PaymentRun" package="mantle.account.payment" cache="never">
         <description>A batch of supplier payments from one of the organization's bank accounts: the due approved bills

@@ -32,7 +32,9 @@ function refresh(row, original) {
             .updateAll(fields(row))
         return
     }
-    for (const entity of ["payment.PaymentContent", "payment.PaymentApplication", "method.PaymentGatewayResponse"])
+    find("mantle.record.RecordContent", {recordEntityName: "mantle.account.payment.Payment", recordId: row.paymentId})
+        .updateAll(ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js").scope(row))
+    for (const entity of ["payment.PaymentApplication", "method.PaymentGatewayResponse"])
         find("mantle.account." + entity, {paymentId: row.paymentId}).updateAll(fields(row))
 }
 ;({copy, refresh})

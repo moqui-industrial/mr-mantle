@@ -76,58 +76,43 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="disabled" type="text-indicator"/>
         <seed-data>
             <mantle.record.RecordLinkType recordEntityName="mantle.order.OrderHeader" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.request.Request" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.request.Request" contentPath="request" contentEnumTypeId="RequestContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.work.effort.WorkEffort" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="moqui.resource.wiki.WikiPage" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.sales.opportunity.SalesOpportunity" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.party.Party" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.facility.Facility" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.ledger.transaction.AcctgTrans" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.product.bom.ProductBom" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.party.agreement.Agreement" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.product.maintenance.AssetMaintenance" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.party.communication.CommunicationEvent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.sales.opportunity.SalesOpportunity" contentPath="salesOpportunity" contentEnumTypeId="SalesOpportunityContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.party.Party" contentPath="party" contentEnumTypeId="PartyContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.facility.Facility" contentPath="facility" contentEnumTypeId="FacilityContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.ledger.transaction.AcctgTrans" contentPath="journal" contentEnumTypeId="AcctgTransContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.bom.ProductBom" contentPath="bom" contentEnumTypeId="ProductBomContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.party.agreement.Agreement" contentPath="agreement" contentEnumTypeId="AgreementContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.maintenance.AssetMaintenance" contentPath="asset/*/maintenance" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.party.communication.CommunicationEvent" contentPath="CommunicationEvent" contentEnumTypeId="CommunicationContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.account.invoice.Invoice" contentEnumTypeId="InvoiceContentType" contentPath="invoice" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.account.payment.Payment" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.account.method.PaymentMethod" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.account.payment.Payment" contentPath="payment" contentEnumTypeId="PaymentContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.account.method.PaymentMethod" contentPath="paymentMethod" contentEnumTypeId="PaymentMethodContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.product.Product" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.product.category.ProductCategory" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.shipment.Shipment" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.product.asset.Asset" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.product.quality.QualityInspection" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.order.return.ReturnHeader" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.employment.Employment" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.employment.EmploymentApplication" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.ability.PartyQualification" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.ability.PerformanceReview" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.payroll.Payslip" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.marketing.campaign.MarketingCampaign" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.marketing.campaign.CampaignSend" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.work.registration.EventRegistration" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.asset.Asset" contentPath="asset" contentEnumTypeId="AssetContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.quality.QualityInspection" contentPath="inspection" contentEnumTypeId="QualityInspectionContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.order.return.ReturnHeader" contentPath="return" contentEnumTypeId="ReturnContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.employment.Employment" contentPath="employment" contentEnumTypeId="EmploymentContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.employment.EmploymentApplication" contentPath="employmentApplication" contentEnumTypeId="EmploymentApplicationContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.ability.PartyQualification" contentPath="qualification" contentEnumTypeId="QualificationContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.ability.PerformanceReview" contentPath="review" contentEnumTypeId="PerformanceReviewContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.payroll.Payslip" contentPath="payslip" contentEnumTypeId="PayslipContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.marketing.campaign.MarketingCampaign" contentPath="marketingCampaign" contentEnumTypeId="CampaignAssetType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.marketing.campaign.CampaignSend" contentPath="campaignSend" contentEnumTypeId="CampaignSendContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.registration.EventRegistration" contentPath="registration" contentEnumTypeId="RegistrationContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="moqui.resource.GitMergeRequest" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="moqui.resource.GitRepository" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.work.time.Timesheet" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="moqui.security.UserAccount" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="moqui.security.UserGroup" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="moqui.entity.EntityAuditLog" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.ledger.transaction.AcctgTransContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.record.RecordContent" ownerText="Mantle: the attached record"
                     parentEntityField="recordEntityName" parentField="recordId"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.account.payment.PaymentContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.account.method.PaymentMethodContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.product.asset.AssetContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.order.return.ReturnContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.product.quality.QualityInspectionContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.sales.opportunity.SalesOpportunityContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.marketing.campaign.CampaignSendContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.work.registration.EventRegistrationContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.order.OrderContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.request.RequestContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.employment.EmploymentContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.employment.EmploymentApplicationContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.ability.PartyQualificationContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.ability.PerformanceReviewContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.payroll.PayslipContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.product.feature.ProductFeature" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.product.feature.ProductFeatureGroup" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.product.ProductIdentifierPolicy" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
@@ -146,11 +131,12 @@ along with this software (see the LICENSE.md file). If not, see
             <mantle.record.RecordLinkType recordEntityName="mantle.product.cost.ProductStandardCostComponent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.product.cost.ProductCostCalculation" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.product.bom.ProductBomItem" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.product.bom.ProductBomContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.work.method.MethodReleaseDecision" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.work.production.WorkCenter" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.work.production.WorkCenterRate" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.work.production.ProductionDowntime" ownerText="Mantle: a production stop, a maintenance request's link (ProductionDowntime.js)" organizationField="organizationPartyId"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.other.budget.Budget" contentPath="budget" contentEnumTypeId="BudgetContentType"
+                    ownerText="Mantle budget" organizationField="organizationPartyId"/>
         </seed-data>
     </entity>
 

@@ -156,16 +156,22 @@ feature("equipment and maintenance", {
         if (!ec.entity.find("moqui.basic.EnumerationType").condition("enumTypeId", "AssetMaintContentType").one()) call("create#moqui.basic.EnumerationType", { enumTypeId: "AssetMaintContentType", description: "Asset Maintenance Content Type" })
         if (!ec.entity.find("moqui.basic.Enumeration").condition("enumId", "AmctOther").one()) call("create#moqui.basic.Enumeration", { enumId: "AmctOther", description: "Other", enumTypeId: "AssetMaintContentType" })
         const maintContent = call("mantle.product.EquipmentServices.create#AssetMaintenanceContent", { assetMaintenanceId: maint.assetMaintenanceId, contentTypeEnumId: "AmctOther", description: "photo" })
-        call("mantle.product.EquipmentServices.update#AssetMaintenanceContent", { assetMaintenanceId: maint.assetMaintenanceId, contentDate: maintContent.contentDate, description: "photo edited" })
-        // the content is keyed by its date, so the second one comes a moment later
-        ec.user.setEffectiveTime(effectiveTime + 5000)
+        call("mantle.product.EquipmentServices.update#AssetMaintenanceContent", { assetMaintenanceId: maint.assetMaintenanceId, recordContentId: maintContent.recordContentId, description: "photo edited" })
+        // Two attachments created at the same instant remain independently editable.
         const maintFile = call("mantle.product.EquipmentServices.create#AssetMaintenanceContent", { assetMaintenanceId: maint.assetMaintenanceId, contentTypeEnumId: "AmctOther", contentFile: uploadedFile("maint.txt", "log") })
-        call("mantle.product.EquipmentServices.update#AssetMaintenanceContent", { assetMaintenanceId: maint.assetMaintenanceId, contentDate: maintFile.contentDate, contentFile: uploadedFile("maint2.txt", "log 2") })
+        call("mantle.product.EquipmentServices.update#AssetMaintenanceContent", { assetMaintenanceId: maint.assetMaintenanceId, recordContentId: maintFile.recordContentId, contentFile: uploadedFile("maint2.txt", "log 2") })
         ec.user.setEffectiveTime(effectiveTime)
         const after = call("mantle.product.EquipmentServices.get#AssetMaintenanceNeeded", { assetId: equipmentId, productMaintenanceId })
-        return { before, maint, after }
+        const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+        const lookup = id => files.one("mantle.product.maintenance.AssetMaintenance", maint.assetMaintenanceId, id)
+        return { before, maint, after, first: lookup(maintContent.recordContentId), second: lookup(maintFile.recordContentId) }
     },
-    then({ before, maint, after }) {
+    then({ before, maint, after, first, second }) {
+        first.recordContentId != second.recordContentId
+        String(first.contentDate) == String(second.contentDate)
+        first.description == "photo edited"
+        second.contentHash.length == 64
+        second.contentLocation.endsWith("/maint2.txt")
         equipmentId != null
         n(before.nextMaintenanceInterval) == 500
         maint.assetMaintenanceId != null

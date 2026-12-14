@@ -25,7 +25,6 @@ const CAMPAIGN = "mantle.marketing.campaign.MarketingCampaign"
 const PARTY = "mantle.marketing.campaign.MarketingCampaignParty"
 const ASSOCIATION = "mantle.marketing.campaign.CampaignAssociation"
 const COST = "mantle.marketing.campaign.CampaignCost"
-const ASSET = "mantle.marketing.campaign.CampaignAsset"
 const NOTE = "mantle.marketing.campaign.MarketingCampaignNote"
 const roles = {
     organization: "MarketingOrganization",

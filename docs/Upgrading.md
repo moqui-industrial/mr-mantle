@@ -20,6 +20,21 @@ Use `mantle.record.RecordServices.verify#RecordContent` to check bytes after aut
 A missing digest gives `notRecorded`. Reconcile missing, mismatched and unverified imports before reuse.
 An observation during import does not establish what was issued earlier.
 
+For each registered attachment host with a `contentPath`, move plain attachment rows to
+`mantle.record.RecordContent`. Map each source table and complete key to a distinct
+`recordContentId`, even when two parent types share the same ID. Keep the parent type, ID,
+audience, author and effective dates. Remap stored links and trash entries to the new key.
+Store only `PcntInternal` and `PcntUserDefined` party uploads here. Keep logos, identity
+documents and other named party slots on `PartyContent`. Preserve application panel sharing
+as `RecExternal` only when `panelShared` was Y. Only recruiters can read the whole application
+record. Panel members use the interview service for the specific files shared with them.
+
+Keep working copies under the configured content root in the registered parent folder,
+then `<parentId>/content_<recordContentId>/<filename>`. Copy a verified legacy working file
+to this location or read the verified protected import by its use ID. Unlinking an obsolete
+reference leaves bytes outside the registered location untouched. A party merge copies active
+uploads under the surviving party and retains the original protected uses on the retired party.
+
 For each claim line, map `ExpenseClaimItem.receiptContentId` to the new attachment ID.
 A submitted claim keeps one `ExpenseClaimReceiptEvidence` per line and file, with the
 submission ID in `ExpenseClaim.receiptRevisionId` and the approval revision. Keep earlier

@@ -68,19 +68,6 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Quantity" related="moqui.basic.Uom"><key-map field-name="quantityUomId" related="uomId"/></relationship>
     </entity>
 
-    <entity entity-name="ProductBomContent" package="mantle.product.bom">
-        <field name="productBomContentId" type="id" is-pk="true"/>
-        <field name="productBomId" type="id" enable-audit-log="true"/>
-        <field name="productBomContentTypeEnumId" type="id" enable-audit-log="true"/>
-        <field name="description" type="text-medium" enable-audit-log="true"/>
-        <field name="contentLocation" type="text-long" enable-audit-log="true"/>
-        <field name="locale" type="text-short" enable-audit-log="true"/>
-        <field name="fromDate" type="date-time" enable-audit-log="true"/>
-        <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <field name="userId" type="id" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.product.bom.ProductBom"/>
-    </entity>
-
     <!-- ========================================================= -->
     <!-- mantle.product.category -->
     <!-- ========================================================= -->
@@ -410,4 +397,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="ArjNotToSpec" description="Not to Specification" enumTypeId="RejectionReason"/>
         </seed-data>
     </entity>
+    <extend-entity entity-name="RecordContent" package="mantle.record">
+        <field name="locale" type="text-short" enable-audit-log="true"/>
+    </extend-entity>
 </entities>

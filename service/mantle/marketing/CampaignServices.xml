@@ -632,44 +632,32 @@ along with this software (see the LICENSE.md file). If not, see
             through save#CampaignAssetFile. Needs MARKETING_CAMPAIGN_EDIT on an open campaign the caller sees (RECORD_UNAVAILABLE,
             PERMISSION_DENIED).</description>
         <in-parameters>
-            <auto-parameters entity-name="mantle.marketing.campaign.CampaignAsset" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
             <parameter name="marketingCampaignId" required="true"/>
+            <parameter name="contentTypeEnumId"/>
+            <parameter name="description"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <out-parameters><parameter name="campaignAssetId"/></out-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingCampaigns.js').execute('assetAccess', context)</script>
-            <service-call name="create#mantle.marketing.campaign.CampaignAsset" in-map="context" out-map="context" disable-authz="true"/>
-            <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <service-call name="mantle.marketing.CampaignServices.save#CampaignAssetFile" in-map="context" disable-authz="true"/></if>
+            <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
+            <set field="campaignAssetId" from="files.create('mantle.marketing.campaign.MarketingCampaign', marketingCampaignId,
+                    {contentTypeEnumId:contentTypeEnumId, description:description, contentFile:contentFile})"/>
         </actions>
     </service>
     <service verb="save" noun="CampaignAssetFile" allow-remote="false">
         <description>Internal to create#CampaignAsset, which checks the caller: the file of a CampaignAsset row of that
             campaign.</description>
         <in-parameters>
-            <parameter name="campaignAssetId" required="true"/>
             <parameter name="marketingCampaignId" required="true"/>
+            <parameter name="campaignAssetId" required="true"/>
             <parameter name="contentFile" type="FileItem" required="true"/>
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/></out-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.marketing.campaign.CampaignAsset" value-field="assetRow" disable-authz="true"/>
-            <if condition="assetRow == null || assetRow.marketingCampaignId != marketingCampaignId">
-                <return error="true" message="RECORD_UNAVAILABLE: File ${campaignAssetId} is not of campaign ${marketingCampaignId}"/></if>
-            <set field="filename" from="contentFile.getName()"/>
-            <set field="rootSetting" from="ResourceReference.isTextFilename(filename) ? 'mantle@content-root'
-                    : 'mantle@content-large-root'"/>
-            <set field="contentRoot" from="ec.factory.getConfValue(rootSetting) || 'dbresource://mantle/content'"/>
-            <set field="contentLocation" value="${contentRoot}/marketingCampaign/${marketingCampaignId}/asset_${campaignAssetId}/${filename}"/>
-            <set field="docRr" from="ec.resource.getLocationReference(contentLocation)"/>
-            <script>
-                const fileStream = contentFile.getInputStream()
-                try { docRr.putStream(fileStream) } finally { fileStream.close() }
-            </script>
-            <service-call name="update#mantle.marketing.campaign.CampaignAsset" disable-authz="true"
-                    in-map="{campaignAssetId:campaignAssetId, contentLocation:contentLocation}"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingCampaigns.js').execute('assetAccess', context)</script>
+            <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
+            <set field="contentLocation" from="files.save('mantle.marketing.campaign.MarketingCampaign', marketingCampaignId, campaignAssetId, contentFile)"/>
         </actions>
     </service>
 </services>

@@ -608,12 +608,12 @@ feature("a campaign's file is kept under the content root setting, whatever the 
             ec.user.setPreference("mantle.content.root", null)
             ec.user.setPreference("mantle.content.large.root", null)
         }
-        const asset = system(() => row("mantle.marketing.campaign.CampaignAsset", {campaignAssetId: out.campaignAssetId}))
+        const asset = system(() => row("mantle.record.RecordContent", {recordContentId: out.campaignAssetId}))
         return {id, out, asset, moved: system(() => ec.resource.getLocationReference("runtime://tmp/mkc-content-root-moved").getExists())}
     },
     then({id, out, asset, moved}) {
         out.refusal == ""
-        asset.contentLocation == "dbresource://spec-mkc-root/marketingCampaign/" + id + "/asset_" + out.campaignAssetId + "/C_ brief.txt"
+        asset.contentLocation == "dbresource://spec-mkc-root/marketingCampaign/" + id + "/content_" + out.campaignAssetId + "/C_ brief.txt"
         system(() => ec.resource.getLocationReference(asset.contentLocation).getText()) == "Brief"
         !moved
     }

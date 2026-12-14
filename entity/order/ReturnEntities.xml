@@ -443,27 +443,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-    <entity entity-name="ReturnContent" package="mantle.order.return" cache="never">
-        <description>A file of a return: a photo of the goods, the customer's or supplier's authorization, a packing list
-            (crosscut CX-RECORD-HOSTS, the record files of get#RecordLinkInfo). Written through
-            mantle.order.ReturnServices.create#ReturnContent.</description>
-        <field name="returnContentId" type="id" is-pk="true"/>
-        <field name="returnId" type="id"/>
-        <field name="returnVendorPartyId" type="id" create-only="true"/>
-        <field name="returnCustomerPartyId" type="id" create-only="true"/>
-        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
-        <field name="contentTypeEnumId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="description" type="text-long"/>
-        <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" title="Organization" related="mantle.party.Party">
-            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
-        <relationship type="one" related="mantle.order.return.ReturnHeader"/>
-        <relationship type="one" title="ReturnContentType" related="moqui.basic.Enumeration">
-            <key-map field-name="contentTypeEnumId"/></relationship>
-        <relationship type="one" related="moqui.security.UserAccount"/>
-        <index name="RETURN_CONTENT_ORG"><index-field name="organizationPartyId"/><index-field name="returnId"/></index>
+    <extend-entity entity-name="RecordContent" package="mantle.record">
         <seed-data>
             <moqui.basic.EnumerationType description="Return Content Type" enumTypeId="ReturnContentType"/>
             <moqui.basic.Enumeration description="Document" enumId="RtcntDocument" enumTypeId="ReturnContentType"
@@ -474,5 +454,5 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Packing list" enumId="RtcntPackingList" enumTypeId="ReturnContentType"
                     sequenceNum="4"/>
         </seed-data>
-    </entity>
+    </extend-entity>
 </entities>

@@ -19,7 +19,7 @@ const HEADER = "mantle.order.return.ReturnHeader",
     REASON = "mantle.order.return.ReturnReasonPolicy",
     PARTY = "mantle.order.return.ReturnParty",
     DECISION = "mantle.order.return.ReturnAuthorizationDecision",
-    CONTENT = "mantle.order.return.ReturnContent",
+    files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js'),
     BILLING = "mantle.order.return.ReturnItemBilling"
 const readPermissions = ["SUPPORT_CASE_EDIT", "RETURN_AUTHORIZE", "RETURN_EXCEPTION_APPROVE", "RETURN_POLICY_EDIT"]
 const enterPermissions = ["SUPPORT_CASE_EDIT", "RETURN_AUTHORIZE"]
@@ -1618,9 +1618,9 @@ function returnState(p) {
         exceptionApproved: !!exceptionApproved(header.returnId, revision),
         effects: effectsOf(header.returnId),
         rmaContentId:
-            rows(CONTENT, {returnId: header.returnId, contentTypeEnumId: "RtcntAuthorization"}).sort(
+            Array.from(files.find(HEADER, header.returnId).condition("contentTypeEnumId", "RtcntAuthorization").condition("isImmutable", "Y").list()).sort(
                 (a, b) => msOf(b.contentDate) - msOf(a.contentDate)
-            )[0]?.returnContentId || null
+            )[0]?.recordContentId || null
     }
 }
 
@@ -1687,7 +1687,7 @@ function print(p) {
         denied("RETURN_NOT_AUTHORIZED", "Return " + header.returnId + " is not authorized yet")
     return Object.assign({returnId: header.returnId}, printOf(header))
 }
-// The RMA stored as the return's ReturnContent (RtcntAuthorization): its PDF, once per authorization.
+// The RMA stored as the return's RecordContent (RtcntAuthorization): its PDF, once per authorization.
 function storeAuthorization(returnId) {
     const header = one(HEADER, {returnId})
     const printed = printOf(header)
@@ -1697,15 +1697,14 @@ function storeAuthorization(returnId) {
         .replace(/[^A-Za-z0-9]/g, "")
         .slice(0, 24)
     const location = "dbresource://mantle/content/return/" + returnId + "/rma_" + key + "/" + printed.fileName
-    ec.resource.getLocationReference(location).putBytes(pdf)
-    return call("create#" + CONTENT, {
-        returnId,
+    return files.retain(HEADER, returnId, {
+        recordRevision: key,
         contentTypeEnumId: "RtcntAuthorization",
         contentLocation: location,
         description: "Return authorization " + (header.displayId || returnId),
         contentDate: ec.user.nowTimestamp,
         userId: ec.user.userId
-    }).returnContentId
+    }, pdf, "return-authorization")
 }
 // send#ReturnAuthorization: the stored RMA (stored now if it is not) and its label's tracking to a checked recipient (the
 // customer's or a current contact's address), as a mail client draft of an account the user sends from, sent and filed on
@@ -1735,11 +1734,14 @@ function send(p) {
         )
     const account = confirmations.senderAccount(p.emailAccountId, header.vendorPartyId)
     const stored =
-        rows(CONTENT, {returnId: header.returnId, contentTypeEnumId: "RtcntAuthorization"}).sort(
+        Array.from(files.find(HEADER, header.returnId).condition("contentTypeEnumId", "RtcntAuthorization").condition("isImmutable", "Y").list()).sort(
             (a, b) => msOf(b.contentDate) - msOf(a.contentDate)
-        )[0] || one(CONTENT, {returnContentId: storeAuthorization(header.returnId)})
+        )[0] || files.one(HEADER, header.returnId, storeAuthorization(header.returnId))
     const printed = printOf(header)
     const fileName = String(stored.contentLocation).substring(String(stored.contentLocation).lastIndexOf("/") + 1)
+    // The mail client needs a location. Stage the verified version in the private outbox, outside the editable drive.
+    const outbox = "dbresource://mantle/return-mail/" + ec.user.randomString(32) + "/authorization.pdf"
+    ec.resource.getLocationReference(outbox).putBytes(files.bytes(HEADER, header.returnId, stored.recordContentId, "return-authorization"))
     // P15 (F60): with no link given, the RMA's own: a ReturnRma capability on the organization's first published site with the
     // Support app (CustomerReturn), until the authorization expires; none without a site
     if (blank(p.linkUrl)) {
@@ -1781,7 +1783,7 @@ function send(p) {
         toAddresses: recipient,
         subject: p.subject || ec.l10n.localize("Return authorization") + " " + (header.displayId || header.returnId),
         body,
-        attachmentList: [{attachmentLocation: stored.contentLocation, fileName, contentType: "application/pdf"}]
+        attachmentList: [{attachmentLocation: outbox, fileName, contentType: "application/pdf"}]
     })
     const sent = lib.call("mantle.party.CommunicationServices.send#EmailDraft", {
         emailMessageId: draft.emailMessageId,
@@ -1790,7 +1792,7 @@ function send(p) {
     })
     const result = {
         returnId: header.returnId,
-        returnContentId: stored.returnContentId,
+        returnContentId: stored.recordContentId,
         emailMessageId: draft.emailMessageId,
         recipient,
         recipientPartyId: allowed.get(recipient),

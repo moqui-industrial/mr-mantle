@@ -321,6 +321,7 @@
         <in-parameters>
             <parameter name="productBomId" type="String"/>
             <parameter name="productBomContentTypeEnumId" type="String"/>
+            <parameter name="locale"/>
             <parameter name="description" type="String"/>
             <parameter name="contentText" type="String"/>
             <parameter name="filename" type="String"/>

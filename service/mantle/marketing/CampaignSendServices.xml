@@ -666,36 +666,23 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="campaignSendContentId"/></out-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingSends.js').execute('assetAccess', context)</script>
-            <service-call name="create#mantle.marketing.campaign.CampaignSendContent" out-map="context" disable-authz="true"
-                    in-map="{campaignSendId:campaignSendId, contentTypeEnumId:(contentTypeEnumId || 'CscDocument'), description:description}"/>
-            <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <service-call name="mantle.marketing.CampaignSendServices.save#CampaignSendContentFile" in-map="context" disable-authz="true"/></if>
+            <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
+            <set field="campaignSendContentId" from="files.create('mantle.marketing.campaign.CampaignSend', campaignSendId,
+                    {contentTypeEnumId:contentTypeEnumId || 'CscDocument', description:description, contentFile:contentFile})"/>
         </actions>
     </service>
     <service verb="save" noun="CampaignSendContentFile" allow-remote="false">
         <description>Internal to create#CampaignSendContent, which checks the caller: the file of a CampaignSendContent row of that send.</description>
         <in-parameters>
-            <parameter name="campaignSendContentId" required="true"/>
             <parameter name="campaignSendId" required="true"/>
+            <parameter name="campaignSendContentId" required="true"/>
             <parameter name="contentFile" type="FileItem" required="true"/>
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/></out-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.marketing.campaign.CampaignSendContent" value-field="contentRow" disable-authz="true"/>
-            <if condition="contentRow == null || contentRow.campaignSendId != campaignSendId">
-                <return error="true" message="RECORD_UNAVAILABLE: File ${campaignSendContentId} is not of send ${campaignSendId}"/></if>
-            <set field="filename" from="contentFile.getName()"/>
-            <set field="rootSetting" from="ResourceReference.isTextFilename(filename) ? 'mantle@content-root'
-                    : 'mantle@content-large-root'"/>
-            <set field="contentRoot" from="ec.factory.getConfValue(rootSetting) || 'dbresource://mantle/content'"/>
-            <set field="contentLocation" value="${contentRoot}/campaignSend/${campaignSendId}/content_${campaignSendContentId}/${filename}"/>
-            <set field="docRr" from="ec.resource.getLocationReference(contentLocation)"/>
-            <script>
-                const fileStream = contentFile.getInputStream()
-                try { docRr.putStream(fileStream) } finally { fileStream.close() }
-            </script>
-            <service-call name="update#mantle.marketing.campaign.CampaignSendContent" disable-authz="true"
-                    in-map="{campaignSendContentId:campaignSendContentId, contentLocation:contentLocation}"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingSends.js').execute('assetAccess', context)</script>
+            <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
+            <set field="contentLocation" from="files.save('mantle.marketing.campaign.CampaignSend', campaignSendId, campaignSendContentId, contentFile)"/>
         </actions>
     </service>
 </services>

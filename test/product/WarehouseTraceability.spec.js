@@ -1,6 +1,6 @@
 // Stock ledger, lineage and stock records (impl-warehouse P4): mantle.product.TraceabilityServices.find#Movements and
 // get#Traceability, mantle.product.AssetRecordServices (asset metadata, lots, containers), the status and transit totals of
-// get#ProductStockTotals, and the AssetContent record host. Spec-local organizations, facilities and users, whose
+// get#ProductStockTotals, and the RecordContent record host. Spec-local organizations, facilities and users, whose
 // spec-local groups hold the permissions. New spec, no Groovy original.
 const T = "mantle.product.TraceabilityServices."
 const A = "mantle.product.AssetRecordServices."
@@ -552,7 +552,7 @@ feature("stock totals count on hand by status and what shipped transfers still c
         dec(totals.heldQuantity).toNumber() == 2
     }
 })
-feature("an asset's files are hosted by AssetContent", {
+feature("an asset's files are hosted by RecordContent", {
     when() {
         ec.artifactExecution.disableAuthz()
         try {
@@ -566,8 +566,8 @@ feature("an asset's files are hosted by AssetContent", {
         }
     },
     then(info) {
-        info.contentEntity.entityName == "mantle.product.asset.AssetContent"
-        info.contentEntity.keyField == "assetId"
+        info.contentEntity.entityName == "mantle.record.RecordContent"
+        info.contentEntity.keyField == "recordId"
     }
 })
 

@@ -148,7 +148,7 @@ feature(
                 second,
                 third,
                 withinTolerance,
-                pdf: rows("mantle.party.agreement.AgreementContent", {agreementId: made.agreementId}),
+                pdf: rows("mantle.record.RecordContent", {recordEntityName:"mantle.party.agreement.Agreement",recordId: made.agreementId}),
                 balance: run(state.buyer, A + "get#ReleaseBalance", {agreementId: made.agreementId}).balance
             }
         },

@@ -509,56 +509,59 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="requestId" required="true"/>
             <parameter name="contentTypeEnumIdList" type="List" required="true"/>
         </in-parameters>
-        <out-parameters>
-            <parameter name="contentLocation"/>
-            <parameter name="requestContent"/>
-        </out-parameters>
-        <actions>
-            <!-- IronStone People P21 review: a confidential case is its people's alone (PeopleCases.js): missing to anyone else -->
-            <if condition="ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').hiddenRequestIds([requestId]).length"><return error="true" message="Request ${requestId} not found"/></if>
-            <iterate list="contentTypeEnumIdList" entry="contentTypeEnumId">
-                <entity-find entity-name="mantle.request.RequestContent" list="requestContentList">
-                    <econdition field-name="requestId"/><econdition field-name="contentTypeEnumId"/>
-                    <order-by field-name="-contentDate"/></entity-find>
-                <if condition="(requestContentList?.length > 0)">
-                    <set field="requestContent" from="requestContentList[0]"/>
-                    <break/>
-                </if>
-            </iterate>
-            <set field="contentLocation" from="requestContent ? requestContent.contentLocation : null"/>
-        </actions>
+        <out-parameters><parameter name="contentLocation"/><parameter name="requestContent"/></out-parameters>
+        <actions><script><![CDATA[
+            const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+            if (ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').hiddenRequestIds([requestId]).length)
+                throw new Error('RECORD_UNAVAILABLE: Request not found')
+            for (const type of contentTypeEnumIdList) {
+                const row = files.find('mantle.request.Request', requestId).condition('contentTypeEnumId', type)
+                    .orderBy('-contentDate').limit(1).list()[0]
+                if (!row) continue
+                requestContent = row
+                contentLocation = row.contentUseId ? null : row.contentLocation
+                break
+            }
+        ]]></script></actions>
     </service>
 
     <service verb="create" noun="RequestContent">
         <in-parameters>
-            <auto-parameters entity-name="mantle.request.RequestContent" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
             <parameter name="requestId" required="true"/>
+            <parameter name="contentTypeEnumId"/><parameter name="description"/>
+            <parameter name="contentDate" type="Timestamp"/><parameter name="sequenceNum" type="Integer"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <out-parameters><parameter name="requestContentId"/></out-parameters>
-        <actions>
-            <service-call name="create#mantle.request.RequestContent" in-map="context" out-map="context"/>
-            <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <service-call name="mantle.request.RequestServices.save#RequestContentFile" in-map="context"/></if>
-        </actions>
+        <actions><script><![CDATA[
+            const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+            if (ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').hiddenRequestIds([requestId]).length)
+                throw new Error('RECORD_UNAVAILABLE: Request not found')
+            requestContentId = files.create('mantle.request.Request', requestId,
+                Object.fromEntries(Object.entries({contentTypeEnumId, description, contentDate, sequenceNum, contentFile}).filter(([, value]) => value != null)))
+        ]]></script></actions>
     </service>
+
     <service verb="update" noun="RequestContent">
         <in-parameters>
             <parameter name="requestContentId" required="true"/>
-            <auto-parameters entity-name="mantle.request.RequestContent" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
+            <parameter name="requestId"/>
+            <parameter name="contentTypeEnumId"/><parameter name="description"/>
+            <parameter name="contentDate" type="Timestamp"/><parameter name="sequenceNum" type="Integer"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
-        <actions>
-            <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <entity-find-one entity-name="mantle.request.RequestContent" value-field="requestContent"/>
-                <service-call name="mantle.request.RequestServices.save#RequestContentFile" out-map="context"
-                        in-map="Object.assign({}, context, {requestId:requestContent.requestId, saveContentLocation:false})"/>
-            </if>
-            <service-call name="update#mantle.request.RequestContent" in-map="context"/>
-        </actions>
+        <actions><script><![CDATA[
+            const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+            const current = files.lookup('mantle.request.Request', requestContentId, true)
+            if (!current || (requestId && current.recordId !== requestId)) throw new Error('CONTENT_UNAVAILABLE: File is not on this record')
+            requestId = current.recordId
+            if (ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').hiddenRequestIds([requestId]).length)
+                throw new Error('RECORD_UNAVAILABLE: Request not found')
+            files.update('mantle.request.Request', requestId, requestContentId,
+                Object.fromEntries(Object.entries({contentTypeEnumId, description, contentDate, sequenceNum, contentFile}).filter(([, value]) => value != null)))
+        ]]></script></actions>
     </service>
+
     <service verb="save" noun="RequestContentFile">
         <in-parameters>
             <parameter name="requestContentId" required="true"/>
@@ -567,29 +570,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="saveContentLocation" type="Boolean" default="true"/>
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/></out-parameters>
-        <actions>
-            <set field="filename" from="contentFile.getName()"/>
-            <if condition="ResourceReference.isTextFilename(filename)"><then>
-                <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-root') || 'dbresource://mantle/content'"/>
-            </then><else>
-                <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-large-root') || 'dbresource://mantle/content'"/>
-            </else></if>
-            <!-- IronStone People P21: a confidential case's files are kept outside the Records drive's request folder (an unmapped
-                folder, as an employment's files), so the drive never lists them -->
-            <entity-find-one entity-name="mantle.request.Request" value-field="contentRequest" disable-authz="true">
-                <field-map field-name="requestId"/></entity-find-one>
-            <set field="contentFolder" from="contentRequest?.requestTypeEnumId == 'RqtHrCase' ? 'peoplecase' : 'request'"/>
-            <set field="contentLocation" value="${contentRoot}/${contentFolder}/${requestId}/content_${requestContentId}/${filename}"/>
-
-            <set field="docRr" from="ec.resource.getLocationReference(contentLocation)"/>
-            <script>
-                const fileStream = contentFile.getInputStream()
-                try { docRr.putStream(fileStream) } finally { fileStream.close() }
-            </script>
-
-            <if condition="saveContentLocation"><service-call name="update#mantle.request.RequestContent"
-                    in-map="{requestContentId:requestContentId, contentLocation:contentLocation}"/></if>
-        </actions>
+        <actions><script><![CDATA[
+            const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+            if (ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').hiddenRequestIds([requestId]).length)
+                throw new Error('RECORD_UNAVAILABLE: Request not found')
+            contentLocation = files.save('mantle.request.Request', requestId, requestContentId, contentFile)
+        ]]></script></actions>
     </service>
 
     <service verb="link" noun="RequestRecord">
@@ -962,13 +948,14 @@ along with this software (see the LICENSE.md file). If not, see
                         noteText: ec.resource.expand('Organization (as the requester gave it): ${org}', '', {org})}).call()
                     files.forEach((file, index) => {
                         try {
-                            const content = ec.service.sync().name('create#mantle.request.RequestContent').parameters({requestId: requestId,
-                                contentTypeEnumId: 'RqCntUserDefined', description: fileNames[index], contentDate: ec.user.nowTimestamp}).call()
-                            const location = `dbresource://mantle/content/request/${requestId}/content_${content.requestContentId}/${fileNames[index]}`
+                            const requestFiles = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+                            const recordContentId = requestFiles.create('mantle.request.Request', requestId, {
+                                contentTypeEnumId: 'RqCntUserDefined', description: fileNames[index], contentDate: ec.user.nowTimestamp})
+                            const location = `dbresource://mantle/content/request/${requestId}/content_${recordContentId}/${fileNames[index]}`
                             const stream = file.getInputStream()
                             try { ec.resource.getLocationReference(location).putStream(stream) } finally { stream.close() }
-                            ec.service.sync().name('update#mantle.request.RequestContent').parameters({requestContentId: content.requestContentId,
-                                contentLocation: location}).call()
+                            requestFiles.update('mantle.request.Request', requestId, recordContentId,
+                                {contentLocation: location, contentHash: ec.resource.digest(location)})
                         } catch (err) {
                             ec.logger.error(`Public request form: file ${fileNames[index]} of request ${requestId} not kept: ${err && err.message ? err.message : err}`)
                         }
@@ -1006,13 +993,14 @@ along with this software (see the LICENSE.md file). If not, see
                 // each file on its own: one that cannot be kept is logged and the request stands
                 files.forEach((file, index) => {
                     try {
-                        const content = ec.service.sync().name('create#mantle.request.RequestContent').parameters({requestId: requestId,
-                            contentTypeEnumId: 'RqCntUserDefined', description: fileNames[index], contentDate: ec.user.nowTimestamp}).call()
-                        const location = `dbresource://mantle/content/request/${requestId}/content_${content.requestContentId}/${fileNames[index]}`
+                        const requestFiles = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+                        const recordContentId = requestFiles.create('mantle.request.Request', requestId, {
+                            contentTypeEnumId: 'RqCntUserDefined', description: fileNames[index], contentDate: ec.user.nowTimestamp})
+                        const location = `dbresource://mantle/content/request/${requestId}/content_${recordContentId}/${fileNames[index]}`
                         const stream = file.getInputStream()
                         try { ec.resource.getLocationReference(location).putStream(stream) } finally { stream.close() }
-                        ec.service.sync().name('update#mantle.request.RequestContent').parameters({requestContentId: content.requestContentId,
-                            contentLocation: location}).call()
+                        requestFiles.update('mantle.request.Request', requestId, recordContentId,
+                            {contentLocation: location, contentHash: ec.resource.digest(location)})
                     } catch (err) {
                         ec.logger.error(`Public request form: file ${fileNames[index]} of request ${requestId} not kept: ${err && err.message ? err.message : err}`)
                     }
@@ -1401,12 +1389,13 @@ along with this software (see the LICENSE.md file). If not, see
                     if (!file.attachmentLocation || file.isInline === 'Y') continue
                     step('file ' + (file.fileName || file.emailMessageAttachmentId), () => {
                         const name = String(file.fileName || 'attachment').split(/[\\/]/).pop().replace(/[^A-Za-z0-9._ -]/g, '_').replace(/^\.+/, '').substring(0, 120) || 'attachment'
-                        const content = ec.service.sync().name('create#mantle.request.RequestContent').parameters({requestId: requestId,
-                            contentTypeEnumId: 'RqCntUserDefined', description: name, contentDate: message.receivedDate || ec.user.nowTimestamp}).call()
-                        const location = `dbresource://mantle/content/request/${requestId}/content_${content.requestContentId}/${name}`
+                        const requestFiles = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+                        const recordContentId = requestFiles.create('mantle.request.Request', requestId, {
+                            contentTypeEnumId: 'RqCntUserDefined', description: name, contentDate: message.receivedDate || ec.user.nowTimestamp})
+                        const location = `dbresource://mantle/content/request/${requestId}/content_${recordContentId}/${name}`
                         ec.resource.getLocationReference(location).copyFrom(file.attachmentLocation)
-                        ec.service.sync().name('update#mantle.request.RequestContent').parameters({requestContentId: content.requestContentId,
-                            contentLocation: location}).call()
+                        requestFiles.update('mantle.request.Request', requestId, recordContentId,
+                            {contentLocation: location, contentHash: ec.resource.digest(location)})
                     })
                 }
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }

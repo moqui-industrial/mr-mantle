@@ -644,9 +644,9 @@ function untouchedLead(lead, before) {
         recordId: salesOpportunityId
     })
     if (stampOf([lead].concat(records)) > made + touchMarginMs) return false
+    if (find("mantle.record.RecordContent", {recordEntityName: OPPORTUNITY, recordId: salesOpportunityId}).count()) return false
     for (const entityName of [
         "mantle.sales.opportunity.SalesOpportunityWorkEffort",
-        "mantle.sales.opportunity.SalesOpportunityContent",
         "mantle.sales.opportunity.SalesOpportunityCompetitor",
         "mantle.sales.opportunity.SalesOpportunityOrder"
     ])

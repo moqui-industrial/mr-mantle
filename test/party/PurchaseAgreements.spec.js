@@ -177,7 +177,7 @@ feature(
                 made,
                 otherDecides,
                 agreement: agreementOf(made.agreementId),
-                contents: rows("mantle.party.agreement.AgreementContent", {agreementId: made.agreementId}),
+                contents: rows("mantle.record.RecordContent", {recordEntityName:"mantle.party.agreement.Agreement",recordId: made.agreementId}),
                 templateDecided,
                 templateRelease,
                 copiedItems: rows("mantle.party.agreement.AgreementItem", {agreementId: fromTemplate.agreementId}),

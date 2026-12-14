@@ -402,6 +402,27 @@ along with this software (see the LICENSE.md file). If not, see
             ec.user.context.clientShareHoursProjectIds = list(info.shareHoursProjectIds)
             ec.user.context.clientStatusUpdateIds = list(info.statusUpdateIds)
             ec.user.context.clientScopePartyIds = list(info.scopePartyIds)
+            // The file table serves unrelated record types. Match only parents the client can read, under the
+            // same request and message filters entered above. A note is never a client attachment.
+            ec.user.context.clientFileRequestIds = none
+            ec.user.context.clientFileEventIds = none
+            if (clientUser && info.userPartyId) {
+                const cf = ec.entity.conditionFactory
+                const requests = ec.entity.find('mantle.request.Request').condition(cf.makeCondition([
+                    cf.makeCondition('filedByPartyId', 'equals', info.userPartyId),
+                    cf.makeCondition([cf.makeCondition('rootWorkEffortId','in', list(info.clientProjectIds)),
+                        cf.makeCondition('filedByPartyId','in',list(info.clientContactPartyIds))], 'and')
+                ], 'or')).condition(cf.makeCondition([cf.makeCondition('senderVerified','is-null',null),
+                    cf.makeCondition('senderVerified','equals','Y')], 'or'))
+                    .condition(cf.makeCondition('requestTypeEnumId','not-equals','RqtHrCase',true)).selectField('requestId').list()
+                const events = ec.entity.find('mantle.party.communication.CommunicationEvent')
+                    .condition(cf.makeCondition([cf.makeCondition('fromPartyId','in',list(info.clientPartyIds)),
+                        cf.makeCondition('toPartyId','in',list(info.clientPartyIds)),
+                        cf.makeCondition('communicationEventId','in',list(info.statusUpdateIds))], 'or'))
+                    .condition('communicationEventTypeId', 'not-equals', 'Comment').selectField('communicationEventId').list()
+                ec.user.context.clientFileRequestIds = list(Array.from(requests, row => row.requestId))
+                ec.user.context.clientFileEventIds = list(Array.from(events, row => row.communicationEventId))
+            }
         ]]></script></actions>
     </service>
 

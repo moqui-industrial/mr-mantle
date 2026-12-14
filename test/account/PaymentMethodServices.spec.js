@@ -231,7 +231,7 @@ feature("payment method files: complete and cancel", {
 feature("expunge removes a payment method and its clones", {
     when() {
         // expunge leaves clearing records that refer to the payment method as a TODO, so remove the content made above
-        ec.entity.find("mantle.account.method.PaymentMethodContent").condition("paymentMethodId", card2Id).deleteAll()
+        ec.entity.find("mantle.record.RecordContent").condition("recordEntityName","mantle.account.method.PaymentMethod").condition("recordId", card2Id).deleteAll()
         call("mantle.account.PaymentMethodServices.expunge#PaymentMethod", { paymentMethodId: card2Id })
         return { first: pm(cardId), second: pm(card2Id) }
     },

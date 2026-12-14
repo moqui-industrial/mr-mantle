@@ -50,8 +50,6 @@
             filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="M_USER_ORG_BudgetScenarioApplication" entityName="mantle.other.budget.BudgetScenarioApplication"
             filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_BudgetContent" entityName="mantle.other.budget.BudgetContent"
-            filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_TaxStatement" entityName="mantle.other.tax.TaxStatement"
             filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_ReturnDecision" entityName="mantle.order.return.ReturnAuthorizationDecision"
@@ -65,8 +63,6 @@
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_ReturnItemBilling" entityName="mantle.order.return.ReturnItemBilling" joinOr="Y"
             filterMap="({returnVendorPartyId: (filterOrgIds || []), returnCustomerPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_ReturnParty" entityName="mantle.order.return.ReturnParty" joinOr="Y"
-            filterMap="({returnVendorPartyId: (filterOrgIds || []), returnCustomerPartyId: (filterOrgIds || [])})"/>
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_ReturnContent" entityName="mantle.order.return.ReturnContent" joinOr="Y"
             filterMap="({returnVendorPartyId: (filterOrgIds || []), returnCustomerPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_InvoiceItem" entityName="mantle.account.invoice.InvoiceItem" joinOr="Y"
             filterMap="({invoiceFromPartyId: (filterOrgIds || []), invoiceToPartyId: (filterOrgIds || []), invoiceOverrideOrgPartyId: (filterOrgIds || [])})"/>
@@ -99,8 +95,6 @@
             filterMap="({organizationPartyId:(filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_PaymentApplication" entityName="mantle.account.payment.PaymentApplication"
             filterMap="({_join:'or', _list:[{scopeFromPartyId:(filterOrgIds || [])}, {scopeToPartyId:(filterOrgIds || [])}, {scopeOverrideOrgPartyId:(filterOrgIds || [])}, {sellerOrganizationPartyId:(filterOrgIds || [])}, {paymentApplicationId:null}]})"/>
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_PaymentContent" entityName="mantle.account.payment.PaymentContent"
-            filterMap="({_join:'or', _list:[{scopeFromPartyId:(filterOrgIds || [])}, {scopeToPartyId:(filterOrgIds || [])}, {scopeOverrideOrgPartyId:(filterOrgIds || [])}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_PaymentGatewayResponse" entityName="mantle.account.method.PaymentGatewayResponse"
             filterMap="({_join:'or', _list:[{scopeFromPartyId:(filterOrgIds || [])}, {scopeToPartyId:(filterOrgIds || [])}, {scopeOverrideOrgPartyId:(filterOrgIds || [])}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_2" entityName="mantle.account.payment.Payment" joinOr="Y"
@@ -227,8 +221,6 @@
             filterMap="({organizationPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="M_ACTIVE_ORG_BudgetScenarioApplication" entityName="mantle.other.budget.BudgetScenarioApplication"
             filterMap="({organizationPartyId: activeOrgId})"/>
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_BudgetContent" entityName="mantle.other.budget.BudgetContent"
-            filterMap="({organizationPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_TaxStatement" entityName="mantle.other.tax.TaxStatement"
             filterMap="({organizationPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_ReturnDecision" entityName="mantle.order.return.ReturnAuthorizationDecision"
@@ -242,8 +234,6 @@
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_ReturnItemBilling" entityName="mantle.order.return.ReturnItemBilling" joinOr="Y"
             filterMap="({returnVendorPartyId: activeOrgId, returnCustomerPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_ReturnParty" entityName="mantle.order.return.ReturnParty" joinOr="Y"
-            filterMap="({returnVendorPartyId: activeOrgId, returnCustomerPartyId: activeOrgId})"/>
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_ReturnContent" entityName="mantle.order.return.ReturnContent" joinOr="Y"
             filterMap="({returnVendorPartyId: activeOrgId, returnCustomerPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_InvoiceItem" entityName="mantle.account.invoice.InvoiceItem" joinOr="Y"
             filterMap="({invoiceFromPartyId: activeOrgId, invoiceToPartyId: activeOrgId, invoiceOverrideOrgPartyId: activeOrgId})"/>
@@ -276,8 +266,6 @@
             filterMap="({organizationPartyId:activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_PaymentApplication" entityName="mantle.account.payment.PaymentApplication"
             filterMap="({_join:'or', _list:[{scopeFromPartyId:activeOrgId}, {scopeToPartyId:activeOrgId}, {scopeOverrideOrgPartyId:activeOrgId}, {sellerOrganizationPartyId:activeOrgId}, {paymentApplicationId:null}]})"/>
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_PaymentContent" entityName="mantle.account.payment.PaymentContent"
-            filterMap="({_join:'or', _list:[{scopeFromPartyId:activeOrgId}, {scopeToPartyId:activeOrgId}, {scopeOverrideOrgPartyId:activeOrgId}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_PaymentGatewayResponse" entityName="mantle.account.method.PaymentGatewayResponse"
             filterMap="({_join:'or', _list:[{scopeFromPartyId:activeOrgId}, {scopeToPartyId:activeOrgId}, {scopeOverrideOrgPartyId:activeOrgId}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_2" entityName="mantle.account.payment.Payment" joinOr="Y"

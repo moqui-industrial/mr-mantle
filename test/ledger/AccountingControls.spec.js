@@ -657,9 +657,9 @@ feature(
                 ),
             })
             const content = lib().one(
-                "mantle.ledger.transaction.AcctgTransContent",
+                "mantle.record.RecordContent",
                 {
-                    acctgTransContentId: file.acctgTransContentId,
+                    recordContentId: file.acctgTransContentId,
                 },
             )
             login("FIN_NATIVE_READ")

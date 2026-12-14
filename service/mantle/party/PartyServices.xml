@@ -1582,6 +1582,15 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <iterate list="partyContentTypeEnumIdList" entry="partyContentTypeEnumId">
+                <if condition="['PcntInternal','PcntUserDefined'].includes(partyContentTypeEnumId)">
+                    <script><![CDATA[
+                        const row = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js').find('mantle.party.Party', partyId)
+                            .condition('contentTypeEnumId', partyContentTypeEnumId).orderBy('-contentDate').limit(1).list()[0]
+                        if (row) partyContent = {...row.getMap(), partyContentId:row.recordContentId, partyId,
+                            partyContentTypeEnumId, contentLocation:row.contentUseId ? null : row.contentLocation}
+                    ]]></script>
+                    <if condition="partyContent"><break/></if>
+                </if>
                 <entity-find entity-name="mantle.party.PartyContent" list="partyContentList">
                     <econdition field-name="partyId"/><econdition field-name="partyContentTypeEnumId"/>
                     <order-by field-name="-contentDate"/></entity-find>
@@ -1611,23 +1620,50 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="partyContentId"/></out-parameters>
         <actions>
+            <!-- Generic uploads belong to the record. A typed slot, such as an invoice message or photo, keeps its own identity. -->
+            <if condition="!partyContentTypeEnumId || ['PcntInternal','PcntUserDefined'].includes(partyContentTypeEnumId)">
+                <script><![CDATA[
+                    partyContentId = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js').create('mantle.party.Party', partyId,
+                        {contentTypeEnumId:partyContentTypeEnumId || 'PcntUserDefined', contentFile, description, contentDate})
+                ]]></script>
+                <return/>
+            </if>
             <service-call name="create#mantle.party.PartyContent" in-map="context" out-map="context"/>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <service-call name="mantle.party.PartyServices.save#PartyContentFile" in-map="context"/></if>
+                <service-call name="mantle.party.PartyServices.save#PartyContentFile" in-map="Object.assign({}, context, {typedSlotOnly:true})"/></if>
         </actions>
     </service>
     <service verb="update" noun="PartyContent">
         <in-parameters>
-            <parameter name="partyContentId" required="true"/>
+            <parameter name="partyContentId" required="true"/><parameter name="recordContentId"/>
             <auto-parameters entity-name="mantle.party.PartyContent" include="nonpk">
                 <exclude field-name="contentLocation"/></auto-parameters>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <actions>
+            <script><![CDATA[
+                const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+                const upload = files.lookup('mantle.party.Party', partyContentId)
+                const slot = ec.entity.find('mantle.party.PartyContent').condition('partyContentId', partyContentId).one()
+                if (recordContentId && (recordContentId !== partyContentId || !upload)) throw new Error('CONTENT_UNAVAILABLE: Invalid attachment')
+                if (!recordContentId && slot && upload && slot.partyId === upload.recordId && !partyContentTypeEnumId)
+                    throw new Error('CONTENT_AMBIGUOUS: Select the attachment or typed slot')
+                isUpload = !!recordContentId || !!upload && (!slot || ['PcntInternal','PcntUserDefined'].includes(partyContentTypeEnumId))
+                if (isUpload) {
+                    if (partyContentTypeEnumId && !['PcntInternal','PcntUserDefined'].includes(partyContentTypeEnumId))
+                        throw new Error('PARTY_SLOT: An upload cannot replace a typed party slot')
+                    if (partyId && partyId !== upload.recordId) throw new Error('CONTENT_UNAVAILABLE: File does not belong to this party')
+                    files.update('mantle.party.Party', upload.recordId, partyContentId, {contentFile, description, contentDate,
+                        contentTypeEnumId:partyContentTypeEnumId || upload.contentTypeEnumId})
+                } else if (!slot || (partyId && slot.partyId !== partyId) || ['PcntInternal','PcntUserDefined'].includes(partyContentTypeEnumId)) {
+                    throw new Error('CONTENT_UNAVAILABLE: Choose the correct typed party slot')
+                }
+            ]]></script>
+            <if condition="isUpload"><return/></if>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
                 <entity-find-one entity-name="mantle.party.PartyContent" value-field="partyContent"/>
                 <service-call name="mantle.party.PartyServices.save#PartyContentFile" out-map="context"
-                        in-map="Object.assign({}, context, {partyId:partyContent.partyId, saveContentLocation:false})"/>
+                        in-map="Object.assign({}, context, {partyId:partyContent.partyId, saveContentLocation:false, typedSlotOnly:true})"/>
             </if>
             <service-call name="update#mantle.party.PartyContent" in-map="context"/>
         </actions>
@@ -1636,11 +1672,21 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="partyContentId" required="true"/>
             <parameter name="partyId" required="true"/>
+            <parameter name="typedSlotOnly" type="Boolean" default="false"/>
             <parameter name="contentFile" type="FileItem" required="true"/>
             <parameter name="saveContentLocation" type="Boolean" default="true"/>
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/></out-parameters>
         <actions>
+            <entity-find-one entity-name="mantle.party.PartyContent" value-field="typedSlot"/>
+            <if condition="!typedSlotOnly &amp;&amp; typedSlot &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js').one('mantle.party.Party',partyId,partyContentId)">
+                <return error="true" message="Ambiguous party file. Choose the attachment or the typed slot."/>
+            </if>
+            <if condition="!typedSlot">
+                <set field="contentLocation" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js').save('mantle.party.Party', partyId, partyContentId, contentFile)"/>
+                <return/>
+            </if>
+            <if condition="typedSlot.partyId !== partyId"><return error="true" message="The slot belongs to another party"/></if>
             <set field="filename" from="contentFile.getName()"/>
             <if condition="ResourceReference.isTextFilename(filename)"><then>
                 <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-root') || 'dbresource://mantle/content'"/>

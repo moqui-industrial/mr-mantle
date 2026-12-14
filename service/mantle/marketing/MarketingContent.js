@@ -27,7 +27,7 @@ const {find, one, rows, denied, call, ms} = lib
 
 const CONTENT = "mantle.marketing.campaign.CampaignContent"
 const CAMPAIGN = "mantle.marketing.campaign.MarketingCampaign"
-const ASSET = "mantle.marketing.campaign.CampaignAsset"
+const recordFiles = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
 const SEND = "mantle.marketing.campaign.CampaignSend"
 const SEND_POST = "mantle.marketing.campaign.CampaignSendPost"
 const LIST_POLICY = "mantle.marketing.contact.ContactListPolicy"
@@ -225,12 +225,12 @@ function sourceView(row) {
             if (!page || !pageAccess(page.wikiPageId).canView) throw new Error("unavailable")
             return Object.assign({title: page.pagePath, sourceId: page.wikiPageId}, wikiPagePublication(page))
         }
-        const asset = one(ASSET, {campaignAssetId: row.campaignAssetId})
+        const asset = recordFiles.one(CAMPAIGN, row.marketingCampaignId, row.recordContentId)
         if (!asset) throw new Error("missing")
         const name = String(asset.contentLocation || "")
             .split("/")
             .pop()
-        return Object.assign({title: asset.description || name, sourceId: asset.campaignAssetId}, filePublication())
+        return Object.assign({title: asset.description || name, sourceId: asset.recordContentId}, filePublication())
     } catch (error) {
         ec.message.clearErrors()
         return {
@@ -270,9 +270,9 @@ function sourceFields(userScope, campaign, kind, sourceId) {
         return {sitePageId: id}
     }
     if (kind === "CckFile") {
-        const asset = one(ASSET, {campaignAssetId: id})
-        if (!asset || asset.marketingCampaignId !== campaign.marketingCampaignId) unavailable("File")
-        return {campaignAssetId: id}
+        const asset = recordFiles.one(CAMPAIGN, campaign.marketingCampaignId, id)
+        if (!asset) unavailable("File")
+        return {recordContentId: id}
     }
     denied("KIND_UNAVAILABLE", "A campaign links a blog post, a landing page, a wiki page or a file")
 }
@@ -294,7 +294,7 @@ function contentRow(row, campaigns = {}) {
         wikiBlogId: row.wikiBlogId || null,
         sitePageId: row.sitePageId || null,
         wikiPageId: row.wikiPageId || null,
-        campaignAssetId: row.campaignAssetId || null,
+        recordContentId: row.recordContentId || null,
         useText: row.useText || "",
         intendedDate: row.intendedDate || null,
         intendedDateText: lib.dateText(row.intendedDate),

@@ -373,30 +373,13 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="BUDGET_COMMIT_FROM"><index-field name="convertedFromId"/></index>
     </entity>
 
-    <entity entity-name="BudgetContent" package="mantle.other.budget" cache="never">
-        <description>A file of a budget: the PDF of each approved revision (BctApprovedDocument), stored when it is approved
-            or revised and never changed.</description>
-        <field name="budgetContentId" type="id" is-pk="true"/>
-        <field name="budgetId" type="id" not-null="true"/>
-        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
-        <field name="revisionSeqId" type="id"/>
-        <field name="contentTypeEnumId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="contentDate" type="date-time"/>
-        <field name="userId" type="id"/>
-        <field name="description" type="text-medium"/>
-        <relationship type="one" title="Organization" related="mantle.party.Party">
-            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
-        <relationship type="one" related="mantle.other.budget.Budget"/>
-        <relationship type="one" title="BudgetContentType" related="moqui.basic.Enumeration">
-            <key-map field-name="contentTypeEnumId" related="enumId"/></relationship>
-        <index name="BUDGET_CONTENT_ORG"><index-field name="organizationPartyId"/><index-field name="budgetId"/></index>
+    <extend-entity entity-name="RecordContent" package="mantle.record">
         <seed-data>
             <moqui.basic.EnumerationType description="Budget Content Type" enumTypeId="BudgetContentType"/>
             <moqui.basic.Enumeration description="Approved budget" enumId="BctApprovedDocument"
                     enumTypeId="BudgetContentType"/>
         </seed-data>
-    </entity>
+    </extend-entity>
 
     <!-- ========================================================= -->
     <!-- mantle.other.tax -->

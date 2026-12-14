@@ -479,13 +479,14 @@ function run(p) {
     if (DOWNLOADS.includes(operation)) {
         const file = result.attachment || result.export || result.file
         // the file's place stays here; the transport streams it
-        const { location, range, sent, ...shown } = result
+        const { location, contentBytes, range, sent, ...shown } = result
         // Smithy DG5: a run's artifact the engine sent as this request's response (send#RunArtifact): nothing to stream
         if (sent === true) return { result: shown, sent: true }
         return {
             result: shown,
             download: {
                 location,
+                contentBytes,
                 contentType: servedType(file.mimeType),
                 filename: String(file.filename),
                 disposition:

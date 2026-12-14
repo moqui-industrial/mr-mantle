@@ -319,17 +319,21 @@ along with this software (see the LICENSE.md file). If not, see
             uploaded file saved through save#EmploymentContentFile. Needs an HR editor of the employer (check#EmploymentAccess:
             RECORD_UNAVAILABLE outside the scope, PERMISSION_DENIED without PEOPLE_HR_EDIT).</description>
         <in-parameters>
-            <auto-parameters entity-name="mantle.humanres.employment.EmploymentContent" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
+            <parameter name="contentTypeEnumId"/><parameter name="description"/>
+            <parameter name="contentDate" type="Timestamp"/><parameter name="userId"/>
             <parameter name="partyRelationshipId" required="true"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <out-parameters><parameter name="employmentContentId"/></out-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/Employees.js').execute('contentAccess', context)</script>
-            <service-call name="create#mantle.humanres.employment.EmploymentContent" in-map="context" out-map="context" disable-authz="true"/>
-            <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <service-call name="mantle.humanres.PeopleServices.save#EmploymentContentFile" in-map="context" disable-authz="true"/></if>
+            <script>
+                employmentContentId = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+                    .create('mantle.humanres.employment.Employment', partyRelationshipId, {
+                    contentTypeEnumId, description, contentDate:contentDate || ec.user.nowTimestamp, userId:userId || ec.user.userId,
+                    contentFile:contentFile?.size > 0 ? contentFile : null
+                })
+            </script>
         </actions>
     </service>
     <service verb="save" noun="EmploymentContentFile" allow-remote="false">
@@ -342,21 +346,11 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/></out-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.humanres.employment.EmploymentContent" value-field="contentRow" disable-authz="true"/>
-            <if condition="contentRow == null || contentRow.partyRelationshipId != partyRelationshipId">
-                <return error="true" message="RECORD_UNAVAILABLE: File ${employmentContentId} is not of employment ${partyRelationshipId}"/></if>
-            <set field="filename" from="contentFile.getName()"/>
-            <set field="rootSetting" from="ResourceReference.isTextFilename(filename) ? 'mantle@content-root'
-                    : 'mantle@content-large-root'"/>
-            <set field="contentRoot" from="ec.factory.getConfValue(rootSetting) || 'dbresource://mantle/content'"/>
-            <set field="contentLocation" value="${contentRoot}/employment/${partyRelationshipId}/content_${employmentContentId}/${filename}"/>
-            <set field="docRr" from="ec.resource.getLocationReference(contentLocation)"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/Employees.js').execute('contentAccess', context)</script>
             <script>
-                const fileStream = contentFile.getInputStream()
-                try { docRr.putStream(fileStream) } finally { fileStream.close() }
+                contentLocation = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+                    .save('mantle.humanres.employment.Employment', partyRelationshipId, employmentContentId, contentFile)
             </script>
-            <service-call name="update#mantle.humanres.employment.EmploymentContent" disable-authz="true"
-                    in-map="{employmentContentId:employmentContentId, contentLocation:contentLocation}"/>
         </actions>
     </service>
 

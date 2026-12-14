@@ -236,16 +236,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="description" type="text-medium" enable-audit-log="true"/>
     </entity>
 
-    <entity entity-name="AcctgTransContent" package="mantle.ledger.transaction" cache="never">
-        <field name="acctgTransContentId" type="id" is-pk="true"/>
-        <field name="acctgTransId" type="id" enable-audit-log="true"/>
-        <field name="contentTypeEnumId" type="id" enable-audit-log="true"/>
-        <field name="contentDate" type="date-time" enable-audit-log="true"/>
-        <field name="contentLocation" type="text-long" enable-audit-log="true"/>
-        <field name="description" type="text-medium" enable-audit-log="true"/>
-        <field name="userId" type="id" enable-audit-log="true"/>
-    </entity>
-
     <!-- ========================================================= -->
     <!-- mantle.ledger.transaction -->
     <!-- ========================================================= -->

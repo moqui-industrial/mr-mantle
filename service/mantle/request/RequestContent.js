@@ -12,4 +12,7 @@ const customerContentTypeIds = [
 function customerVisibleContentType(contentTypeEnumId) {
     return !!contentTypeEnumId && customerContentTypeIds.includes(String(contentTypeEnumId))
 }
-;({customerContentTypeIds, customerVisibleContentType})
+function audience(contentTypeEnumId) {
+    return customerVisibleContentType(contentTypeEnumId) ? "RecExternal" : "RecInternal"
+}
+;({customerContentTypeIds, customerVisibleContentType, audience})

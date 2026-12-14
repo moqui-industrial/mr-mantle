@@ -915,7 +915,7 @@ function treasury(scope) {
 // The payment's content the user may read: check images only with treasury authority.
 function contentQuery(scope) {
     const cf = ec.entity.conditionFactory
-    let query = find("mantle.account.payment.PaymentContent", {paymentId: scope.record.paymentId})
+    let query = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js').find(P, scope.record.paymentId)
     if (!treasury(scope))
         query = query.condition(
             cf.makeCondition(
@@ -1070,11 +1070,11 @@ function paymentDetailRead(p) {
         })
     }
     out.contentRows = contentQuery(scope)
-        .orderBy("-contentDate,paymentContentId")
+        .orderBy("-contentDate,recordContentId")
         .limit(100)
         .list()
         .map(row =>
-            lib.policy.pick(lib.display(row), [
+            lib.policy.pick({...lib.display(row), paymentContentId:row.recordContentId}, [
                 "paymentContentId",
                 "contentTypeEnumId",
                 "description",
@@ -1144,7 +1144,7 @@ function paymentDetailRead(p) {
     if (scope.broad && has("PAYMENT_EDIT")) {
         const evidence = ec.resource
             .script("component://mr-mantle/service/mantle/account/PaymentLifecycle.js")
-            .evidenceOptions(scope, Array.from(contentQuery(scope).orderBy("-contentDate,paymentContentId").limit(101).list()))
+            .evidenceOptions(scope, Array.from(contentQuery(scope).orderBy("-contentDate,recordContentId").limit(101).list()))
         out.evidenceRows = evidence.evidenceRows
         out.evidenceIncomplete = evidence.incomplete
         const byId = Object.fromEntries(evidence.evidenceRows.map(row => [row.paymentContentId, row]))

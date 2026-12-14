@@ -30,7 +30,6 @@ const obligations = () => ec.resource.script("component://mr-mantle/service/mant
 
 const SLIP = "mantle.humanres.payroll.Payslip"
 const ITEM = "mantle.humanres.payroll.PayslipItem"
-const CONTENT = "mantle.humanres.payroll.PayslipContent"
 const RUN = "mantle.humanres.payroll.PayrollRun"
 const UNIT = "mantle.humanres.payroll.PayrollRunEmployment"
 const RESULT = "mantle.humanres.payroll.PayrollRunResult"

@@ -283,8 +283,9 @@ feature(
                 })
             )
             const noSenderMails = capture.count()
-            const noSenderPublished = rows("mantle.request.RequestContent", {
-                requestId: state.requestId,
+            const noSenderPublished = rows("mantle.record.RecordContent", {
+                recordEntityName: "mantle.request.Request",
+                recordId: state.requestId,
                 contentTypeEnumId: "RqCntRfqPublished"
             }).length
             const noSenderStatus = one("mantle.request.Request", {requestId: state.requestId}).statusId
@@ -300,8 +301,9 @@ feature(
                 operationKey: state.sendKey,
                 emailTemplateId: template
             })
-            const published = rows("mantle.request.RequestContent", {
-                requestId: state.requestId,
+            const published = rows("mantle.record.RecordContent", {
+                recordEntityName: "mantle.request.Request",
+                recordId: state.requestId,
                 contentTypeEnumId: "RqCntRfqPublished"
             })
             state.firstSendAt = Number(ec.user.nowTimestamp)
@@ -377,8 +379,9 @@ feature("A material change after the send moves the revision; the requested quot
         })
         const earlier = run(state.buyer, S + "get#QuoteRequestPrint", {requestId: state.requestId, asOfDate: state.firstSendAt})
         const now = run(state.buyer, S + "get#QuoteRequestPrint", {requestId: state.requestId})
-        const published = rows("mantle.request.RequestContent", {
-            requestId: state.requestId,
+        const published = rows("mantle.record.RecordContent", {
+            recordEntityName: "mantle.request.Request",
+            recordId: state.requestId,
             contentTypeEnumId: "RqCntRfqPublished"
         })
         return {before, described, changed, quoteLine, resent, mails: capture.count(), earlier, now, published}

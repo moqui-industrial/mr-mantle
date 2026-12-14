@@ -18,10 +18,6 @@ along with this software (see the LICENSE.md file). If not, see
             run-before="true" get-entire-entity="true" get-original-value="true">
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentScope.js').copy(entityValue, originalValue)</script></actions>
     </eeca>
-    <eeca id="PaymentContentScope" entity="mantle.account.payment.PaymentContent" on-create="true" on-update="true"
-            run-before="true" get-entire-entity="true" get-original-value="true">
-        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentScope.js').copy(entityValue, originalValue)</script></actions>
-    </eeca>
     <eeca id="PaymentGatewayResponseScope" entity="mantle.account.method.PaymentGatewayResponse" on-create="true" on-update="true"
             run-before="true" get-entire-entity="true" get-original-value="true">
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentScope.js').copy(entityValue, originalValue)</script></actions>

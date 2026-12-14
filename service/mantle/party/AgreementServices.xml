@@ -24,16 +24,22 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="create" noun="AgreementContent">
         <in-parameters>
-            <auto-parameters entity-name="mantle.party.agreement.AgreementContent" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
+            <parameter name="contentTypeEnumId"/>
+            <parameter name="description"/>
+            <parameter name="contentDate" type="Timestamp"/>
+            <parameter name="userId"/>
             <parameter name="agreementId" required="true"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <out-parameters><parameter name="agreementContentId"/></out-parameters>
         <actions>
-            <service-call name="create#mantle.party.agreement.AgreementContent" in-map="context" out-map="context"/>
-            <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <service-call name="mantle.party.AgreementServices.save#AgreementContentFile" in-map="context"/></if>
+            <entity-find-one entity-name="mantle.party.agreement.Agreement" value-field="agreement">
+                <field-map field-name="agreementId" from="agreementId"/></entity-find-one>
+            <if condition="!agreement"><return error="true" message="RECORD_UNAVAILABLE: The agreement is unavailable"/></if>
+            <if condition="contentTypeEnumId == 'AcntApprovedVersion'">
+                <return error="true" message="AGREEMENT_APPROVED_FILE: Only approval creates an approved copy"/></if>
+            <set field="agreementContentId" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+                .create('mantle.party.agreement.Agreement', agreementId, {contentTypeEnumId,description,contentDate,userId,contentFile})"/>
         </actions>
     </service>
     <service verb="update" noun="AgreementContent">
@@ -42,19 +48,24 @@ along with this software (see the LICENSE.md file). If not, see
             (AGREEMENT_APPROVED_FILE).</description>
         <in-parameters>
             <parameter name="agreementContentId" required="true"/>
-            <auto-parameters entity-name="mantle.party.agreement.AgreementContent" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
+            <parameter name="contentTypeEnumId"/>
+            <parameter name="description"/>
+            <parameter name="contentDate" type="Timestamp"/>
+            <parameter name="userId"/>
+            <parameter name="agreementId"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.party.agreement.AgreementContent" value-field="agreementContent"/>
-            <if condition="agreementContent?.contentTypeEnumId == 'AcntApprovedVersion' || contentTypeEnumId == 'AcntApprovedVersion'">
+            <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
+            <set field="attachment" from="files.lookup('mantle.party.agreement.Agreement', agreementContentId, true)"/>
+            <if condition="!attachment || (agreementId &amp;&amp; attachment.recordId != agreementId)">
+                <return error="true" message="RECORD_UNAVAILABLE: The attachment is unavailable"/></if>
+            <entity-find-one entity-name="mantle.party.agreement.Agreement" value-field="agreement">
+                <field-map field-name="agreementId" from="attachment.recordId"/></entity-find-one>
+            <if condition="!agreement"><return error="true" message="RECORD_UNAVAILABLE: The agreement is unavailable"/></if>
+            <if condition="attachment.contentTypeEnumId == 'AcntApprovedVersion' || contentTypeEnumId == 'AcntApprovedVersion'">
                 <return error="true" message="AGREEMENT_APPROVED_FILE: The agreement as approved is kept as it was stored; add another document"/></if>
-            <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <service-call name="mantle.party.AgreementServices.save#AgreementContentFile" out-map="context"
-                        in-map="Object.assign({}, context, {agreementId:agreementContent.agreementId, saveContentLocation:false})"/>
-            </if>
-            <service-call name="update#mantle.party.agreement.AgreementContent" in-map="context"/>
+            <script>files.update('mantle.party.agreement.Agreement', attachment.recordId, agreementContentId, context)</script>
         </actions>
     </service>
     <service verb="save" noun="AgreementContentFile">
@@ -66,22 +77,16 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/></out-parameters>
         <actions>
-            <set field="filename" from="contentFile.getName()"/>
-            <if condition="ResourceReference.isTextFilename(filename)"><then>
-                <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-root') || 'dbresource://mantle/content'"/>
-            </then><else>
-                <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-large-root') || 'dbresource://mantle/content'"/>
-            </else></if>
-            <set field="contentLocation" value="${contentRoot}/agreement/${agreementId}/content_${agreementContentId}/${filename}"/>
-
-            <set field="docRr" from="ec.resource.getLocationReference(contentLocation)"/>
-            <script>
-                const fileStream = contentFile.getInputStream()
-                try { docRr.putStream(fileStream) } finally { fileStream.close() }
-            </script>
-
-            <if condition="saveContentLocation"><service-call name="update#mantle.party.agreement.AgreementContent"
-                    in-map="{agreementContentId:agreementContentId, contentLocation:contentLocation}"/></if>
+            <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
+            <set field="attachment" from="files.lookup('mantle.party.agreement.Agreement', agreementContentId, true)"/>
+            <if condition="!attachment || (agreementId &amp;&amp; attachment.recordId != agreementId)">
+                <return error="true" message="RECORD_UNAVAILABLE: The attachment is unavailable"/></if>
+            <entity-find-one entity-name="mantle.party.agreement.Agreement" value-field="agreement">
+                <field-map field-name="agreementId" from="attachment.recordId"/></entity-find-one>
+            <if condition="!agreement"><return error="true" message="RECORD_UNAVAILABLE: The agreement is unavailable"/></if>
+            <if condition="attachment.contentTypeEnumId == 'AcntApprovedVersion'">
+                <return error="true" message="AGREEMENT_APPROVED_FILE: The agreement as approved is kept as it was stored; add another document"/></if>
+            <set field="contentLocation" from="files.save('mantle.party.agreement.Agreement', agreementId, agreementContentId, contentFile)"/>
         </actions>
     </service>
 </services>

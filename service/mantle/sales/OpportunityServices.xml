@@ -625,17 +625,18 @@ along with this software (see the LICENSE.md file). If not, see
             file saved through save#OpportunityContentFile. Needs SALES_OPPORTUNITY_EDIT on a deal the caller sees
             (RECORD_UNAVAILABLE, PERMISSION_DENIED).</description>
         <in-parameters>
-            <auto-parameters entity-name="mantle.sales.opportunity.SalesOpportunityContent" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
+            <parameter name="contentTypeEnumId"/>
+            <parameter name="description"/>
+            <parameter name="contentDate" type="Timestamp"/>
+            <parameter name="userId"/>
             <parameter name="salesOpportunityId" required="true"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <out-parameters><parameter name="salesOpportunityContentId"/></out-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/sales/SalesOpportunities.js').execute('contentAccess', context)</script>
-            <service-call name="create#mantle.sales.opportunity.SalesOpportunityContent" in-map="context" out-map="context" disable-authz="true"/>
-            <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <service-call name="mantle.sales.OpportunityServices.save#OpportunityContentFile" in-map="context" disable-authz="true"/></if>
+            <set field="salesOpportunityContentId" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+                .create('mantle.sales.opportunity.SalesOpportunity', salesOpportunityId, {contentTypeEnumId,description,contentDate,userId,contentFile})"/>
         </actions>
     </service>
     <service verb="save" noun="OpportunityContentFile" allow-remote="false">
@@ -648,21 +649,11 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/></out-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.sales.opportunity.SalesOpportunityContent" value-field="contentRow" disable-authz="true"/>
-            <if condition="contentRow == null || contentRow.salesOpportunityId != salesOpportunityId">
-                <return error="true" message="RECORD_UNAVAILABLE: File ${salesOpportunityContentId} is not of deal ${salesOpportunityId}"/></if>
-            <set field="filename" from="contentFile.getName()"/>
-            <set field="rootSetting" from="ResourceReference.isTextFilename(filename) ? 'mantle@content-root'
-                    : 'mantle@content-large-root'"/>
-            <set field="contentRoot" from="ec.factory.getConfValue(rootSetting) || 'dbresource://mantle/content'"/>
-            <set field="contentLocation" value="${contentRoot}/salesOpportunity/${salesOpportunityId}/content_${salesOpportunityContentId}/${filename}"/>
-            <set field="docRr" from="ec.resource.getLocationReference(contentLocation)"/>
-            <script>
-                const fileStream = contentFile.getInputStream()
-                try { docRr.putStream(fileStream) } finally { fileStream.close() }
-            </script>
-            <service-call name="update#mantle.sales.opportunity.SalesOpportunityContent" disable-authz="true"
-                    in-map="{salesOpportunityContentId:salesOpportunityContentId, contentLocation:contentLocation}"/>
+            <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
+            <set field="attachment" from="files.lookup('mantle.sales.opportunity.SalesOpportunity', salesOpportunityContentId, true)"/>
+            <if condition="!attachment || (salesOpportunityId &amp;&amp; attachment.recordId != salesOpportunityId)">
+                <return error="true" message="RECORD_UNAVAILABLE: The attachment is unavailable"/></if>
+            <set field="contentLocation" from="files.save('mantle.sales.opportunity.SalesOpportunity', salesOpportunityId, salesOpportunityContentId, contentFile)"/>
         </actions>
     </service>
     <!-- ===== P5: lead intake (design §3 Leads, §9 LeadSources UtmSourceMap, §11 LeadIntakeForms, CX-MAIL-INTAKE; SalesIntake.js) ===== -->

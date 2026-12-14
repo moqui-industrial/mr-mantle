@@ -26,7 +26,7 @@ const {find, one, rows, call, ms} = lib
 
 const REQUEST = "mantle.request.Request",
     PROFILE = "mantle.request.support.CaseProfile",
-    CONTENT = "mantle.request.RequestContent",
+    attachments = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js"),
     COMM = "mantle.party.communication.CommunicationEvent",
     SETTING = "mantle.request.support.SupportAppSetting",
     PAGE = "moqui.resource.wiki.WikiPage",
@@ -340,11 +340,11 @@ function outwardMessages(theCase) {
     return out.sort((a, b) => a.atMs - b.atMs).map(row => (delete row.atMs, row))
 }
 const sharedFiles = requestId =>
-    rows(CONTENT, {requestId})
-        .filter(row => row.contentTypeEnumId === SHARED && row.contentLocation)
+    Array.from(attachments.find("mantle.request.Request", requestId).list())
+        .filter(row => row.contentTypeEnumId === SHARED && row.audienceEnumId === "RecExternal" && row.contentLocation)
         .sort((a, b) => Number(ms(a.contentDate) || 0) - Number(ms(b.contentDate) || 0))
         .map(row => ({
-            fileId: row.requestContentId,
+            fileId: row.recordContentId,
             filename: String(row.contentLocation).split("/").pop(),
             description: row.description || "",
             dateText: dateText(row.contentDate)
@@ -814,18 +814,15 @@ function getCaseIntake(p) {
 // A staged file kept as a case's file of the customer-shared type (or another, contentTypeEnumId).
 function keepCaseFile(requestId, staged, description, contentTypeEnumId = SHARED) {
     if (!staged) return null
-    const content = call("create#" + CONTENT, {
-        requestId,
-        contentTypeEnumId,
-        description: description || staged.filename,
-        contentDate: now()
+    const recordContentId = attachments.create("mantle.request.Request", requestId, {
+        contentTypeEnumId, description: description || staged.filename, contentDate: now(),
+        contentFile: {
+            getName: () => staged.filename,
+            getInputStream: () => ec.resource.getLocationReference(staged.location).openStream()
+        }
     })
-    const location =
-        media().contentRoot() + "/request/" + requestId + "/content_" + content.requestContentId + "/" + staged.filename
-    media().keep(staged, location)
-    call("update#" + CONTENT, {requestContentId: content.requestContentId, contentLocation: location})
     media().unstage(staged)
-    return content.requestContentId
+    return recordContentId
 }
 // create#CustomerCase: a signed-in customer's case in one of the mount's queues and types (the queue's priority, assignment
 // and service level; P7's template values for the customer audience; the selected order and the article read linked), or
@@ -1145,10 +1142,11 @@ function cancelCustomerCase(p) {
 function getCaseFile(p) {
     const organizationPartyId = served(p.siteId)
     const theCase = caseFor(p, organizationPartyId)
-    const row = blank(p.fileId) ? null : one(CONTENT, {requestContentId: p.fileId})
-    if (!row || row.requestId !== theCase.requestId || row.contentTypeEnumId !== SHARED || !row.contentLocation) unavailable()
+    const row = blank(p.fileId) ? null : attachments.one("mantle.request.Request", theCase.requestId, p.fileId)
+    if (!row || row.audienceEnumId !== "RecExternal" || row.contentTypeEnumId !== SHARED || !row.contentLocation) unavailable()
     const filename = String(row.contentLocation).split("/").pop()
-    return {file: {mimeType: media().typeOf(filename), filename}, location: row.contentLocation}
+    const file = {mimeType: media().typeOf(filename), filename}
+    return {file, contentBytes: attachments.bytes("mantle.request.Request", theCase.requestId, row.recordContentId)}
 }
 
 // ===== the Support mount's settings (BOSS ServiceDefaults) =====

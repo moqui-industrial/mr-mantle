@@ -505,7 +505,8 @@ feature("method files and native record visibility retain role guards with autho
             invoke(S + "create#ProductBomContent", {
                 productBomId: bomId,
                 contentText: "Approved procedure evidence",
-                filename: "method.txt"
+                filename: "method.txt",
+                locale: "en_US"
             })
         )
         const reader = as("mth_reader", () =>
@@ -525,15 +526,22 @@ feature("method files and native record visibility retain role guards with autho
                 checkOnly: true
             })
         )
-        return {file, reader, hidden, visible}
+        const saved = one("mantle.record.RecordContent", {recordContentId: file.productBomContentId})
+        const other = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
+            .one("mantle.product.asset.Asset", bomId, file.productBomContentId)
+        return {file, reader, hidden, visible, saved, other}
     },
-    then({file, reader, hidden, visible}) {
+    then({file, reader, hidden, visible, saved, other}) {
+        saved.locale == "en_US"
+        saved.contentHash.length == 64
+        saved.contentTypeEnumId == "BomctDocument"
+        other == null
         file.error == ""
         file.contentLocation.startsWith("dbresource://mantle/content/bom/")
         reader.error.includes("edit")
         hidden.recordVisible == false
         visible.recordVisible == true
-        visible.contentEntity.entityName == "mantle.product.bom.ProductBomContent"
+        visible.contentEntity.entityName == "mantle.record.RecordContent"
     }
 })
 feature("routing dependency and resource changes retain dated evidence and cannot remove an operation referenced by a BOM", {

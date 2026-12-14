@@ -7,8 +7,8 @@
 // eligible lines within a self-service policy, its customer-visible reasons and the policy's remedies; nothing else (a
 // facility, a carrier, a payment method, an unreferenced line, an exception) is accepted from a page, and a requested remedy is
 // not an approved refund. A withdrawal is cancel#CustomerReturn's, before any physical or financial effect; after it the page
-// says to ask an agent. Evidence is a staged and scanned file (PortalMedia.js) kept as ReturnContent of the customer evidence
-// type; the return label is the one Issue return label requested (request#ReturnLabel), kept once as ReturnContent and
+// says to ask an agent. Evidence is a staged and scanned file (PortalMedia.js) kept as RecordContent of the customer evidence
+// type; the return label is the one Issue return label requested (request#ReturnLabel), kept once as RecordContent and
 // downloaded through the facade. The answers name no cost, amount, stock disposition or internal note. CC0 1.0 Universal plus
 // Grant of Patent License.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -22,7 +22,7 @@ const httpsUrl = lib.httpsUrl
 
 const HEADER = "mantle.order.return.ReturnHeader",
     ITEM = "mantle.order.return.ReturnItem",
-    CONTENT = "mantle.order.return.ReturnContent",
+    files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js'),
     REASON = "mantle.order.return.ReturnReasonPolicy",
     SOURCE = "mantle.shipment.ShipmentItemSource",
     ROUTE_SEG = "mantle.shipment.ShipmentPackageRouteSeg"
@@ -355,20 +355,20 @@ function requestCustomerReturn(p) {
 }
 function keepEvidence(returnId, staged, note) {
     if (!staged && !note) return null
-    const content = call("create#" + CONTENT, {
-        returnId,
+    const fields = {
         contentTypeEnumId: EVIDENCE,
+        audienceEnumId: "RecExternal",
         description: (note || staged?.filename || "").substring(0, 4000),
         contentDate: ec.user.nowTimestamp
-    })
-    if (staged) {
-        const location =
-            media().contentRoot() + "/return/" + returnId + "/content_" + content.returnContentId + "/" + staged.filename
-        media().keep(staged, location)
-        call("update#" + CONTENT, {returnContentId: content.returnContentId, contentLocation: location})
+    }
+    if (!staged) return files.create(HEADER, returnId, fields)
+    const stream = ec.resource.getLocationReference(staged.location).openStream()
+    try {
+        return files.retain(HEADER, returnId, {...fields, fileName: staged.filename}, stream.readAllBytes(), "return-evidence")
+    } finally {
+        stream.close()
         media().unstage(staged)
     }
-    return content.returnContentId
 }
 
 // ===== CustomerReturn =====
@@ -391,10 +391,10 @@ function getCustomerReturn(p) {
             revision: policies.revisionOf(header.returnId)
         }),
         lineList: lineRows(header),
-        evidenceList: rows(CONTENT, {returnId: header.returnId})
-            .filter(row => row.contentTypeEnumId === EVIDENCE)
+        evidenceList: Array.from(files.find(HEADER, header.returnId).list())
+            .filter(row => row.contentTypeEnumId === EVIDENCE && row.audienceEnumId === "RecExternal")
             .map(row => ({
-                fileId: row.returnContentId,
+                fileId: row.recordContentId,
                 description: row.description || "",
                 dateText: lib.dateText(row.contentDate),
                 hasFile: !!row.contentLocation
@@ -466,7 +466,7 @@ function withdrawCustomerReturn(p) {
         alreadyApplied: false
     }
 }
-// getReturnLabel: the label of an authorized return, kept once as ReturnContent (Return label) from its route segment's image,
+// getReturnLabel: the label of an authorized return, kept once as RecordContent (Return label) from its route segment's image,
 // for the page's download (the transport streams it).
 function getReturnLabel(p) {
     const s = portal()
@@ -476,33 +476,18 @@ function getReturnLabel(p) {
     const label = labelsOf(theReturn.returnId).find(row => row.hasLabel)
     if (!label) s.unavailable()
     const key = label.shipmentId + "-" + label.seg.shipmentPackageSeqId + "-" + label.seg.shipmentRouteSegmentSeqId
-    let kept = rows(CONTENT, {returnId: theReturn.returnId}).find(
-        row => row.contentTypeEnumId === LABEL && String(row.description || "") === key && row.contentLocation
-    )
-    if (!kept) {
-        const image = label.seg.labelImage != null ? label.seg.labelImage : label.seg.returnLabelImage
-        const content = call("create#" + CONTENT, {
-            returnId: theReturn.returnId,
-            contentTypeEnumId: LABEL,
-            description: key,
-            contentDate: ec.user.nowTimestamp
-        })
-        const location =
-            media().contentRoot() +
-            "/return/" +
-            theReturn.returnId +
-            "/content_" +
-            content.returnContentId +
-            "/return-label-" +
-            theReturn.returnId +
-            ".pdf"
-        ec.resource.getLocationReference(location).putBytes(image)
-        call("update#" + CONTENT, {returnContentId: content.returnContentId, contentLocation: location})
-        kept = one(CONTENT, {returnContentId: content.returnContentId})
-    }
+    const filename = "return-label-" + theReturn.returnId + ".pdf"
+    // Serialize first download so two requests cannot publish different versions of this label.
+    find(HEADER, {returnId: theReturn.returnId}).forNoKeyUpdate(true).one()
+    const kept = files.find(HEADER, theReturn.returnId).condition("contentTypeEnumId", LABEL)
+        .condition("recordRevision", key).condition("audienceEnumId", "RecExternal").condition("isImmutable", "Y").limit(1).list()[0]
+    const fileId = kept?.recordContentId || files.retain(HEADER, theReturn.returnId, {
+        contentTypeEnumId: LABEL, description: key, recordRevision: key,
+        audienceEnumId: "RecExternal", fileName: filename
+    }, label.seg.labelImage ?? label.seg.returnLabelImage, "return-label")
     return {
-        file: {mimeType: "application/pdf", filename: "return-label-" + theReturn.returnId + ".pdf"},
-        location: kept.contentLocation
+        file: {mimeType: "application/pdf", filename},
+        contentBytes: files.bytes(HEADER, theReturn.returnId, fileId, "return-label")
     }
 }
 

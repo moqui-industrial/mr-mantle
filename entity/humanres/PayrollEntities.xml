@@ -798,30 +798,13 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PAYSLIP_ITEM_SLIP"><index-field name="payslipId"/></index>
     </entity>
 
-    <entity entity-name="PayslipContent" package="mantle.humanres.payroll" cache="never">
-        <description>A file of a payslip (IronStone People PE-01, the payslip content host): evidence payroll keeps with a result (a
-            signed statement, a calculation sheet). The payslip is People's content host, so the file is never on the person's
-            broadly visible Party record; get#RecordLinkInfo and RecordFiles admit it only to a payroll reader of the slip's
-            employer (mantle.humanres.PayrollResultServices.check#PayslipAccess; the person reads their issued slip, never these
-            files); no Records-drive folder maps it. Written through PayrollResultServices.create#PayslipContent (a payroll editor's).</description>
-        <field name="payslipContentId" type="id" is-pk="true"/>
-        <field name="payslipId" type="id"/>
-        <field name="contentTypeEnumId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="description" type="text-long"/>
-        <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.humanres.payroll.Payslip"/>
-        <relationship type="one" title="PayslipContentType" related="moqui.basic.Enumeration">
-            <key-map field-name="contentTypeEnumId"/></relationship>
-        <relationship type="one" related="moqui.security.UserAccount"/>
-        <index name="PAYSLIP_CNT_SLIP"><index-field name="payslipId"/></index>
+    <extend-entity entity-name="RecordContent" package="mantle.record">
         <seed-data>
             <moqui.basic.EnumerationType description="Payslip Content Type" enumTypeId="PayslipContentType"/>
             <moqui.basic.Enumeration description="Evidence" enumId="PsctEvidence" enumTypeId="PayslipContentType" sequenceNum="1"/>
             <moqui.basic.Enumeration description="Other" enumId="PsctOther" enumTypeId="PayslipContentType" sequenceNum="2"/>
         </seed-data>
-    </entity>
+    </extend-entity>
 
 <!-- People's payroll exchange (IronStone People design §8.4 external processing and migration, PayrollExchange, §15 the payroll
     history and provider exchange; PE-19; impl-people P28; PayrollExchange.js): a batch of one of three kinds, previewed, reconciled

@@ -953,6 +953,7 @@ along with this software (see the LICENSE.md file). If not, see
 
                 // PartyContent
                 contentCount = moveAll("mantle.party.PartyContent", "partyId", "partyId")
+                contentCount += ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js').move("mantle.party.Party", fromPartyId, toPartyId)
                 if (contentCount) ec.message.addMessage(`Moved ${contentCount} Content records from Party ${fromPartyId} to ${toPartyId}`)
 
                 // PartyIdentification

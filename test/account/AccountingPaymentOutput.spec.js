@@ -16,7 +16,7 @@ spec({
     }
 })
 function contentRows(h, paymentId) {
-    return h.lib.rows("mantle.account.payment.PaymentContent", {paymentId})
+    return h.lib.rows("mantle.record.RecordContent", {recordEntityName: "mantle.account.payment.Payment", recordId: paymentId})
 }
 function bytesOf(location) {
     const stream = ec.resource.getLocationReference(location).getInputStream()
@@ -34,7 +34,7 @@ feature("delivery issues a receipt and a detail as payment content and reading o
             before = contentRows(h, paymentId),
             receipt = h.native("get#PaymentOutput", {organizationPartyId: f.org, paymentId, outputType: "receipt"}),
             again = h.native("get#PaymentOutput", {organizationPartyId: f.org, outputId: receipt.outputId}),
-            content = h.lib.one("mantle.account.payment.PaymentContent", {paymentContentId: receipt.outputId})
+            content = h.lib.one("mantle.record.RecordContent", {recordContentId: receipt.outputId})
         return {before, after: contentRows(h, paymentId), receipt, again, content, pdf: bytesOf(content.contentLocation)}
     },
     then({before, after, receipt, again, content, pdf}) {
@@ -45,9 +45,11 @@ feature("delivery issues a receipt and a detail as payment content and reading o
         after.length == before.length
         again.outputId == receipt.outputId
         again.outputType == "receipt"
-        receipt.fileName == "Payment-" + content.paymentId + "-receipt.pdf"
-        content.contentLocation.includes("/payment/" + content.paymentId + "/content_" + content.paymentContentId + "/")
+        receipt.fileName == "Payment-" + content.recordId + "-receipt.pdf"
+        content.contentLocation.includes("/payment/" + content.recordId + "/content_" + content.recordContentId + "/")
         String.fromCharCode(pdf[0], pdf[1], pdf[2], pdf[3]) == "%PDF"
+        content.isImmutable == "Y" && content.contentHash == ec.resource.digestBytes(receipt.contentBytes)
+        ec.resource.digestBytes(again.contentBytes) == content.contentHash
         toDecimal(receipt.summary.amount).eq(40)
         receipt.summary.currencyUomId == "USD"
         receipt.summary.methodLabel.includes("6789")
@@ -88,6 +90,7 @@ feature("an outgoing check is numbered at delivery and its document needs treasu
         check.summary.checkNumber == String(number.checkNumber)
         treasuryView.capabilities.canPrintCheck == true
         treasuryView.contentRows.some(row => row.contentTypeEnumId === "PctCheckImage")
+        treasuryView.evidenceRows.every(row => row.paymentContentId !== check.outputId)
         readerView.capabilities.canPrintCheck == false
         readerView.contentRows.some(row => row.contentTypeEnumId === "PctCheckImage") == false
         refused.includes("Treasury authority")
@@ -110,7 +113,7 @@ feature("a posted payment's files are kept as issued while new files can still b
         const paymentId = h.delivered(f),
             issued = contentRows(h, paymentId).find(row => row.contentTypeEnumId === "PctReceipt"),
             replaced = h.rejected("update#PaymentContent", {
-                paymentContentId: issued.paymentContentId,
+                paymentContentId: issued.recordContentId,
                 contentFile: uploadedFile("Receipt.pdf", "Forged receipt")
             }),
             added = h.native("create#PaymentContent", {
@@ -228,5 +231,54 @@ feature("legacy foreign and private application links are omitted while valid sa
         JSON.stringify(view).includes(foreignInvoice) == false
         toDecimal(view.totals.appliedTotal).eq(15)
         toDecimal(view.totals.unappliedTotal).eq(10)
+    }
+})
+
+feature("payment actions preserve reviewed evidence but cannot copy treasury checks into ordinary evidence", {
+    when() {
+        const h = helper()
+        login(f.users.treasury)
+        const paymentId = h.draft(f, {cashDirection: "outgoing", amount: "15"})
+        const attach = (name, contentTypeEnumId) =>
+            h.native("create#PaymentContent", {
+                paymentId,
+                contentTypeEnumId,
+                contentFile: uploadedFile(name, "reviewed")
+            }).paymentContentId
+        const check = attach("private.txt", "PctCheckImage")
+        const source = attach("proof.txt", null)
+        const detail = h.detail(f, paymentId)
+        const denied = h.rejected("preview#PaymentState", {
+            organizationPartyId: f.org,
+            paymentId,
+            action: "deliver",
+            sourceVersion: detail.sourceVersion,
+            referenceNumber: "Manual",
+            reason: "Reviewed",
+            settlementDate: f.timestamp,
+            evidenceContentIdList: [check],
+            evidenceVersions: {[check]: "untrusted"}
+        })
+        const version = detail.evidenceRows.find(row => row.paymentContentId === source).version
+        const review = h.preview(f, paymentId, "deliver", {
+            evidenceContentIdList: [source],
+            evidenceVersions: {[source]: version}
+        })
+        const result = h.confirm(review)
+        const files = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
+        const type = "mantle.account.payment.Payment"
+        const copy = files
+            .find(type, paymentId)
+            .condition("recordRevision", result.paymentLifecycleEventId + ":" + source)
+            .list()[0]
+        const working = files.one(type, paymentId, source)
+        ec.resource.getLocationReference(working.contentLocation).delete()
+        const hash = ec.resource.digestBytes(files.bytes(type, paymentId, copy.recordContentId))
+        return {denied, copy, hash, working}
+    },
+    then({denied, copy, hash, working}) {
+        denied.includes("PAYMENT_EVIDENCE_UNAVAILABLE")
+        copy.isImmutable == "Y"
+        hash == working.contentHash && hash == copy.contentHash
     }
 })

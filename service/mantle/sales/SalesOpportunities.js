@@ -15,7 +15,7 @@
 // - Every write of an existing deal names the revision it read (expectedRevision: the latest stamp of the deal and its party and
 //   competitor rows, REVISION_CHANGED naming the current one); qualification carries an operation key, so a retry answers the first result
 //   (PostingOperation, EntityLib.js operation); a batch runs each deal on its own and names each failure.
-// - Collaboration: files are SalesOpportunityContent rows (create#OpportunityContent); activities are Commons tasks linked by
+// - Collaboration: files are RecordContent rows (create#OpportunityContent); activities are Commons tasks linked by
 //   link#WorkEffortRecord, which writes SalesOpportunityWorkEffort, the opportunity's own join (get#RecordLinkInfo).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")

@@ -30,7 +30,7 @@ feature("a payment's content records", {
         const type = enumOf("PaymentContentType")
         const contentId = call("mantle.account.PaymentServices.create#PaymentContent", { paymentId, contentTypeEnumId: type, description: "receipt" }).paymentContentId
         call("mantle.account.PaymentServices.update#PaymentContent", { paymentContentId: contentId, description: "receipt edited" })
-        const content = ec.entity.find("mantle.account.payment.PaymentContent").condition("paymentContentId", contentId).one()
+        const content = ec.entity.find("mantle.record.RecordContent").condition("recordContentId",contentId).one()
         const location = call("mantle.account.PaymentServices.get#PaymentContentLocation", { paymentId, contentTypeEnumIdList: [type] })
         const fileId = call("mantle.account.PaymentServices.create#PaymentContent", { paymentId, contentTypeEnumId: type, contentFile: uploadedFile("pay.txt", "proof") }).paymentContentId
         call("mantle.account.PaymentServices.update#PaymentContent", { paymentContentId: fileId, contentFile: uploadedFile("pay2.txt", "proof 2") })
@@ -39,7 +39,8 @@ feature("a payment's content records", {
     then({ content, location, contentId }) {
         contentId != null
         content.description == "receipt edited"
-        content.paymentId == paymentId
+        content.recordEntityName == "mantle.account.payment.Payment"
+        content.recordId == paymentId
         // the entity's defaults: the effective time and the signed-in user
         String(content.contentDate) == String(effectiveTime)
         content.userId != null
@@ -56,11 +57,12 @@ feature("an agreement's content records", {
         call("mantle.party.AgreementServices.update#AgreementContent", { agreementContentId: contentId, description: "terms edited" })
         const fileId = call("mantle.party.AgreementServices.create#AgreementContent", { agreementId, contentTypeEnumId: type, contentFile: uploadedFile("agr.txt", "signed") }).agreementContentId
         call("mantle.party.AgreementServices.update#AgreementContent", { agreementContentId: fileId, contentFile: uploadedFile("agr2.txt", "signed 2") })
-        return { content: ec.entity.find("mantle.party.agreement.AgreementContent").condition("agreementContentId", contentId).one() }
+        return { content: ec.entity.find("mantle.record.RecordContent").condition("recordContentId",contentId).one() }
     },
     then({ content }) {
         content.description == "terms edited"
-        content.agreementId == agreementId
+        content.recordEntityName == "mantle.party.agreement.Agreement"
+        content.recordId == agreementId
     },
 })
 
@@ -68,8 +70,9 @@ feature("an approved agreement's PDF is neither changed nor replaced, and no oth
     when() {
         const location = `dbresource://mantle/content/agreement/${agreementId}/approved/Agreement.txt`
         ec.resource.getLocationReference(location).putText("as approved")
-        const rowOf = (agreementContentId) => ec.entity.find("mantle.party.agreement.AgreementContent").condition({ agreementContentId }).one()
-        const approvedId = call("create#mantle.party.agreement.AgreementContent", { agreementId, contentLocation: location, contentTypeEnumId: "AcntApprovedVersion" }).agreementContentId
+        const rowOf = (agreementContentId) => ec.entity.find("mantle.record.RecordContent").condition({ recordContentId:agreementContentId }).one()
+        const approvedId = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js').retain("mantle.party.agreement.Agreement", agreementId,
+            {contentLocation: location,contentTypeEnumId: "AcntApprovedVersion",recordRevision:"1"}, StringUtilities.base64Decode(StringUtilities.base64Encode("as approved")), "approved-agreement")
         const otherId = call("mantle.party.AgreementServices.create#AgreementContent", { agreementId, contentTypeEnumId: "AcntDocument", description: "draft" }).agreementContentId
         const refusal = (parameters) => {
             ec.message.pushErrors()
@@ -101,7 +104,7 @@ feature("an approved agreement's PDF is neither changed nor replaced, and no oth
 
 feature("a party's content records", {
     when() {
-        const type = enumOf("PartyContentType")
+        const type = "PcntFaceImage"
         const contentId = call("mantle.party.PartyServices.create#PartyContent", { partyId: personId, partyContentTypeEnumId: type, description: "photo" }).partyContentId
         call("mantle.party.PartyServices.update#PartyContent", { partyContentId: contentId, description: "photo edited" })
         const fileId = call("mantle.party.PartyServices.create#PartyContent", { partyId: personId, partyContentTypeEnumId: type, contentFile: uploadedFile("face.txt", "face") }).partyContentId
@@ -115,4 +118,24 @@ feature("a party's content records", {
         content.partyId == personId
         location != null
     },
+})
+
+feature("ordinary party uploads use a scoped file while the typed photo stays in the party slot", {
+    when() {
+        const service = "mantle.party.PartyServices."
+        const upload = call(service + "create#PartyContent", {partyId:personId, partyContentTypeEnumId:"PcntUserDefined",
+            contentFile:uploadedFile("letter.txt","first")})
+        const id = upload.partyContentId
+        call(service + "update#PartyContent", {partyId:personId, partyContentId:id, recordContentId:id, description:"Letter",
+            contentFile:uploadedFile("letter.txt","second")})
+        const row = ec.entity.find("mantle.record.RecordContent").condition("recordContentId",id).one()
+        const found = call(service + "get#PartyContentLocation", {partyId:personId,partyContentTypeEnumIdList:["PcntUserDefined"]})
+        return {row, found}
+    },
+    then({row, found}) {
+        row.recordEntityName == "mantle.party.Party" && row.recordId == personId
+        row.contentTypeEnumId == "PcntUserDefined" && row.description == "Letter"
+        row.contentHash == ec.resource.digestText("second")
+        found.contentLocation == row.contentLocation
+    }
 })

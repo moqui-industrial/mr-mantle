@@ -23,7 +23,6 @@ const TEMPLATE = "mantle.product.quality.InspectionTemplate",
     INSPECTION = "mantle.product.quality.QualityInspection",
     READING = "mantle.product.quality.InspectionReading",
     DISPOSITION = "mantle.product.quality.QualityInspectionDisposition",
-    CONTENT = "mantle.product.quality.QualityInspectionContent",
     ASSET = "mantle.product.asset.Asset",
     RECEIPT = "mantle.product.receipt.AssetReceipt",
     FACILITY = "mantle.facility.Facility"

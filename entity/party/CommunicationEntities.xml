@@ -81,8 +81,9 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="CommunicationEventReason" related="moqui.basic.Enumeration" short-alias="reason">
             <key-map field-name="reasonEnumId"/></relationship>
 
-        <relationship type="many" related="mantle.party.communication.CommunicationEventContent" short-alias="contents">
-            <key-map field-name="communicationEventId"/></relationship>
+        <relationship type="many" related="mantle.record.RecordContent" short-alias="contents">
+            <key-map field-name="communicationEventId" related="recordId"/>
+            <key-value related="recordEntityName" value="mantle.party.communication.CommunicationEvent"/></relationship>
         <relationship type="many" related="mantle.party.communication.CommunicationEventParty" short-alias="parties">
             <key-map field-name="communicationEventId"/></relationship>
         <relationship type="many" related="mantle.party.communication.CommunicationEventProduct" short-alias="products">
@@ -166,25 +167,14 @@ along with this software (see the LICENSE.md file). If not, see
         </master>
     </entity>
 
-    <entity entity-name="CommunicationEventContent" package="mantle.party.communication" cache="never">
-        <field name="communicationEventContentId" type="id" is-pk="true"/>
-        <field name="communicationEventId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="contentTypeEnumId" type="id"/>
-        <field name="description" type="text-long"/>
-        <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <field name="sequenceNum" type="number-integer"/>
-        <relationship type="one" related="moqui.security.UserAccount"/>
-        <relationship type="one" title="CommunicationContentType" related="moqui.basic.Enumeration">
-            <key-map field-name="contentTypeEnumId"/></relationship>
+    <extend-entity entity-name="RecordContent" package="mantle.record">
         <seed-data>
             <moqui.basic.EnumerationType description="Communication Content Type" enumTypeId="CommunicationContentType"/>
             <moqui.basic.Enumeration description="Plain Text" enumId="CmctPlainText" enumTypeId="CommunicationContentType"/>
             <moqui.basic.Enumeration description="HTML Text" enumId="CmctHtmlText" enumTypeId="CommunicationContentType"/>
             <moqui.basic.Enumeration description="Attachment" enumId="CmctAttachment" enumTypeId="CommunicationContentType"/>
         </seed-data>
-    </entity>
+    </extend-entity>
 
     <entity entity-name="CommunicationEventParty" package="mantle.party.communication" cache="never">
         <field name="communicationEventId" type="id" is-pk="true"/>

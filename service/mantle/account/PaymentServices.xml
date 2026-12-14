@@ -374,13 +374,17 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <!-- find signatures for PaymentMethod, if applicable -->
                 <if condition="canSign &amp;&amp; payment.paymentMethodId &amp;&amp; payment.paymentMethodId == checkScope.record.legPaymentMethodId">
-                    <entity-find entity-name="mantle.account.method.PaymentMethodContent" list="primarySignatureList">
-                        <econdition field-name="paymentMethodId" from="payment.paymentMethodId"/>
+                    <entity-find entity-name="mantle.record.RecordContent" list="primarySignatureList">
+                        <econdition field-name="recordEntityName" value="mantle.account.method.PaymentMethod"/>
+                        <econdition field-name="recordId" from="payment.paymentMethodId"/>
+                        <econdition field-name="importedEvidenceStatus" operator="is-null"/><date-filter/>
                         <econdition field-name="contentTypeEnumId" value="PmctSignaturePrimary"/>
                     </entity-find>
                     <set field="paymentSignaturePrimaryLocation" from="primarySignatureList.length ? primarySignatureList[0].contentLocation : null"/>
-                    <entity-find entity-name="mantle.account.method.PaymentMethodContent" list="secondarySignatureList">
-                        <econdition field-name="paymentMethodId" from="payment.paymentMethodId"/>
+                    <entity-find entity-name="mantle.record.RecordContent" list="secondarySignatureList">
+                        <econdition field-name="recordEntityName" value="mantle.account.method.PaymentMethod"/>
+                        <econdition field-name="recordId" from="payment.paymentMethodId"/>
+                        <econdition field-name="importedEvidenceStatus" operator="is-null"/><date-filter/>
                         <econdition field-name="contentTypeEnumId" value="PmctSignatureSecondary"/>
                     </entity-find>
                     <set field="paymentSignatureSecondaryLocation" from="secondarySignatureList.length ? secondarySignatureList[0].contentLocation : null"/>
@@ -2678,51 +2682,37 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="contentLocation"/>
-            <parameter name="paymentContent"/>
+            <parameter name="paymentContent" type="Map"/>
         </out-parameters>
-        <actions>
-            <iterate list="contentTypeEnumIdList" entry="contentTypeEnumId">
-                <entity-find entity-name="mantle.account.payment.PaymentContent" list="paymentContentList">
-                    <econdition field-name="paymentId"/><econdition field-name="contentTypeEnumId"/>
-                    <order-by field-name="-contentDate"/></entity-find>
-                <if condition="(paymentContentList?.length > 0)">
-                    <set field="paymentContent" from="paymentContentList[0]"/>
-                    <break/>
-                </if>
-            </iterate>
-            <set field="contentLocation" from="paymentContent ? paymentContent.contentLocation : null"/>
-        </actions>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/PaymentFiles.js')
+            .execute('payment','get',context))</script></actions>
     </service>
 
     <service verb="create" noun="PaymentContent">
         <in-parameters>
-            <auto-parameters entity-name="mantle.account.payment.PaymentContent" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
+            <parameter name="contentTypeEnumId"/>
+            <parameter name="description"/>
+            <parameter name="contentDate" type="Timestamp"/>
+            <parameter name="userId"/>
             <parameter name="paymentId" required="true"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <out-parameters><parameter name="paymentContentId"/></out-parameters>
-        <actions>
-            <service-call name="create#mantle.account.payment.PaymentContent" in-map="context" out-map="context"/>
-            <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <service-call name="mantle.account.PaymentServices.save#PaymentContentFile" in-map="context"/></if>
-        </actions>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/PaymentFiles.js')
+            .execute('payment','create',context))</script></actions>
     </service>
     <service verb="update" noun="PaymentContent">
         <in-parameters>
             <parameter name="paymentContentId" required="true"/>
-            <auto-parameters entity-name="mantle.account.payment.PaymentContent" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
+            <parameter name="contentTypeEnumId"/>
+            <parameter name="description"/>
+            <parameter name="contentDate" type="Timestamp"/>
+            <parameter name="userId"/>
+            <parameter name="paymentId"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
-        <actions>
-            <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <entity-find-one entity-name="mantle.account.payment.PaymentContent" value-field="paymentContent"/>
-                <service-call name="mantle.account.PaymentServices.save#PaymentContentFile" out-map="context"
-                        in-map="Object.assign({}, context, {paymentId:paymentContent.paymentId, saveContentLocation:false})"/>
-            </if>
-            <service-call name="update#mantle.account.payment.PaymentContent" in-map="context"/>
-        </actions>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/PaymentFiles.js')
+            .execute('payment','update',context))</script></actions>
     </service>
     <service verb="save" noun="PaymentContentFile">
         <in-parameters>
@@ -2732,33 +2722,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="saveContentLocation" type="Boolean" default="true"/>
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/></out-parameters>
-        <actions>
-            <!-- a payment's files are kept as they are once the payment is posted; new files may still be added -->
-            <entity-find-one entity-name="mantle.account.payment.PaymentContent" value-field="existingContent"/>
-            <if condition="existingContent?.contentLocation">
-                <entity-find-count entity-name="mantle.ledger.transaction.AcctgTrans" count-field="postedCount">
-                    <econdition field-name="paymentId"/>
-                    <econdition field-name="isPosted" value="Y"/>
-                </entity-find-count>
-                <if condition="postedCount &gt; 0">
-                    <return error="true" message="Payment ${paymentId} is posted, its file ${paymentContentId} cannot be replaced"/>
-                </if>
-            </if>
-            <set field="filename" from="contentFile.getName()"/>
-            <!-- the content type, and so text or not, comes from the file name's extension -->
-            <if condition="ec.resource.getLocationReference('dbresource://' + filename).isText()"><then>
-                <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-root') || 'dbresource://mantle/content'"/>
-            </then><else>
-                <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-large-root') || 'dbresource://mantle/content'"/>
-            </else></if>
-            <set field="contentLocation" value="${contentRoot}/payment/${paymentId}/content_${paymentContentId}/${filename}"/>
-
-            <set field="docRr" from="ec.resource.getLocationReference(contentLocation)"/>
-            <script>docRr.putUpload(contentFile)</script>
-
-            <if condition="saveContentLocation"><service-call name="update#mantle.account.payment.PaymentContent"
-                    in-map="{paymentContentId:paymentContentId, contentLocation:contentLocation}"/></if>
-        </actions>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/PaymentFiles.js')
+            .execute('payment','save',context))</script></actions>
     </service>
 
     <!-- ============================================= -->
@@ -3866,8 +3831,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="issue" noun="PaymentDocuments" allow-remote="false">
         <description>Issue the documents of a delivered payment as its content, each a PDF of the PaymentDocument template
             under the content-large-root setting (mantle@content-large-root): the receipt (PctReceipt) and detail (PctPaymentDocument), and the check
-            (PctCheckImage) of a payment with a check number; an internal transfer gets its detail only. Once the payment
-            is posted save#PaymentContentFile keeps these files as issued. Refuses a payment that is not
+            (PctCheckImage) of a payment with a check number; an internal transfer gets its detail only. The exact bytes are retained at issue. Refuses a payment that is not
             delivered.</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
@@ -3889,7 +3853,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="outputTypeList" from="payment.paymentTypeEnumId == 'PtInternalTransfer' ? ['detail']
                     : (checkCount &gt; 0 ? ['receipt', 'detail', 'check'] : ['receipt', 'detail'])"/>
             <set field="contentTypes" from="{receipt:'PctReceipt', detail:'PctPaymentDocument', check:'PctCheckImage'}"/>
-            <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-large-root') || 'dbresource://mantle/content'"/>
+            <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
             <set field="documentTemplate" value="component://mr-mantle/template/account/PaymentDocument.html.fancy"/>
             <set field="outputRows" from="[]"/>
             <iterate list="outputTypeList" entry="outputType">
@@ -3898,14 +3862,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="documentHtml" from="ec.resource.template(documentTemplate, {document:info.document})"/>
                 <set field="pdfBytes" from="ec.resource.xslFoTransform(documentHtml, null, null, 'application/pdf')"/>
                 <set field="fileName" value="Payment-${paymentId}-${outputType}.pdf"/>
-                <service-call name="create#mantle.account.payment.PaymentContent" out-map="contentOut"
-                        in-map="{paymentId:paymentId, contentTypeEnumId:contentTypes[outputType], description:fileName}"/>
-                <set field="contentLocation"
-                        value="${contentRoot}/payment/${paymentId}/content_${contentOut.paymentContentId}/${fileName}"/>
-                <script>ec.resource.getLocationReference(contentLocation).putBytes(pdfBytes)</script>
-                <service-call name="update#mantle.account.payment.PaymentContent"
-                        in-map="{paymentContentId:contentOut.paymentContentId, contentLocation:contentLocation}"/>
-                <script>outputRows.push({outputId:contentOut.paymentContentId, paymentContentId:contentOut.paymentContentId,
+                <set field="outputId" from="files.retain('mantle.account.payment.Payment',paymentId,
+                    {contentTypeEnumId:contentTypes[outputType],description:fileName,fileName,
+                    recordRevision:String(payment.lastUpdatedStamp)},pdfBytes,'payment-'+outputType)"/>
+                <script>outputRows.push({outputId:outputId, paymentContentId:outputId,
                         paymentId:paymentId, outputType:outputType, fileName:fileName, canOpen:true})</script>
             </iterate>
         </actions>
@@ -3930,21 +3890,21 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="fileName"/>
             <parameter name="contentType"/>
             <parameter name="documentHtml"/>
+            <parameter name="contentBytes" type="Object"/>
             <parameter name="summary" type="Map"/>
         </out-parameters>
         <actions>
             <set field="contentTypes" from="{receipt:'PctReceipt', detail:'PctPaymentDocument', check:'PctCheckImage'}"/>
             <set field="outputTypes" from="{PctReceipt:'receipt', PctPaymentDocument:'detail', PctCheckImage:'check'}"/>
+            <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
             <set field="content" from="null"/>
             <if condition="outputId">
-                <entity-find-one entity-name="mantle.account.payment.PaymentContent" value-field="content" disable-authz="true">
-                    <field-map field-name="paymentContentId" from="outputId"/>
-                </entity-find-one>
-                <set field="otherPayment" from="paymentId &amp;&amp; content?.paymentId != paymentId"/>
+                <set field="content" from="files.lookup('mantle.account.payment.Payment', outputId)"/>
+                <set field="otherPayment" from="paymentId &amp;&amp; content?.recordId != paymentId"/>
                 <if condition="content == null || !outputTypes[content.contentTypeEnumId] || otherPayment">
                     <return error="true" message="The issued payment document is unavailable"/>
                 </if>
-                <set field="paymentId" from="content.paymentId"/>
+                <set field="paymentId" from="content.recordId"/>
                 <set field="outputType" from="outputTypes[content.contentTypeEnumId]"/>
             </if>
             <if condition="!paymentId">
@@ -3958,20 +3918,17 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.account.PaymentServices.get#PaymentDocumentInfo" out-map="info"
                     in-map="{paymentId:paymentId, organizationPartyId:organizationPartyId, outputType:outputType}"/>
             <if condition="content == null">
-                <entity-find entity-name="mantle.account.payment.PaymentContent" list="contentList" limit="1"
-                        disable-authz="true">
-                    <econdition field-name="paymentId"/>
-                    <econdition field-name="contentTypeEnumId" from="contentTypes[outputType]"/>
-                    <order-by field-name="-contentDate"/>
-                </entity-find>
-                <set field="content" from="contentList.length ? contentList[0] : null"/>
+                <set field="content" from="files.find('mantle.account.payment.Payment', paymentId)
+                    .condition('contentTypeEnumId',contentTypes[outputType]).condition('isImmutable','Y')
+                    .orderBy('-contentDate,-recordContentId').limit(1).list()[0]"/>
             </if>
-            <if condition="content == null || !content.contentLocation">
+            <if condition="content == null || content.isImmutable != 'Y' || !content.contentLocation">
                 <return error="true" message="The ${outputType} of payment ${paymentId} has not been issued"/>
             </if>
-            <set field="outputId" from="content.paymentContentId"/>
+            <set field="outputId" from="content.recordContentId"/>
             <set field="fileName" from="content.contentLocation.substring(content.contentLocation.lastIndexOf('/') + 1)"/>
-            <set field="contentType" from="ec.resource.getLocationReference(content.contentLocation).getContentType()"/>
+            <set field="contentType" value="application/pdf"/>
+            <set field="contentBytes" from="files.bytes('mantle.account.payment.Payment',paymentId,outputId,'payment-'+outputType)"/>
             <set field="documentTemplate" value="component://mr-mantle/template/account/PaymentDocument.html.fancy"/>
             <set field="documentHtml" from="ec.resource.template(documentTemplate, {document:info.document})"/>
             <set field="summary" from="info.document"/>

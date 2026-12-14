@@ -434,7 +434,7 @@ feature("an identity document or work permit needs an expiry; its number is the 
                 [false, false]
             ]
         out.linkInfo == false && out.hrLinkInfo.recordVisible
-        out.hrLinkInfo.contentEntity.entityName == "mantle.humanres.ability.PartyQualificationContent"
+        out.hrLinkInfo.contentEntity.recordEntityName == "mantle.humanres.ability.PartyQualification"
     }
 })
 

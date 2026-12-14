@@ -166,7 +166,7 @@ feature("a budget editor drafts a budget that another user approves as revision 
             approved,
             draftEdit,
             budget: one("mantle.other.budget.Budget", {budgetId}),
-            contents: rows("mantle.other.budget.BudgetContent", {budgetId}),
+            contents: rows("mantle.record.RecordContent", {recordEntityName:"mantle.other.budget.Budget",recordId:budgetId}),
             reviews: rows("mantle.other.budget.BudgetReview", {budgetId})
         }
     },
@@ -184,7 +184,8 @@ feature("a budget editor drafts a budget that another user approves as revision 
         reviews.length == 1
         reviews[0].budgetReviewResultEnumId == "BrrApproved"
         contents.length == 1
-        contents[0].revisionSeqId == "000"
+        contents[0].recordRevision == "000"
+        contents[0].isImmutable == "Y" && !!contents[0].contentUseId
         contents[0].contentLocation.endsWith(".pdf")
     }
 })
@@ -319,7 +320,7 @@ feature("a revision keeps the approved numbers: the budget reads as of either re
             audit,
             asApproved: row(report({budgetId, revisionSeqId: "000"}), spreadAccount),
             asRevised: row(report({budgetId}), spreadAccount),
-            contents: rows("mantle.other.budget.BudgetContent", {budgetId}).length,
+            contents: rows("mantle.record.RecordContent", {recordEntityName:"mantle.other.budget.Budget",recordId:budgetId}).length,
             // the history's When (ACC-UI-016)
             revisedTexts: Array.from(latest.revisionList || []).map(row => row.dateRevisedText)
         }

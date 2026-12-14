@@ -130,17 +130,7 @@ along with this software (see the LICENSE.md file). If not, see
         </master>
     </entity>
 
-    <entity entity-name="PaymentMethodContent" package="mantle.account.method" cache="never">
-        <field name="paymentMethodContentId" type="id" is-pk="true"/>
-        <field name="paymentMethodId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="contentTypeEnumId" type="id"/>
-        <field name="description" type="text-long"/>
-        <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.account.method.PaymentMethod"/>
-        <relationship type="one" title="PaymentMethodContentType" related="moqui.basic.Enumeration">
-            <key-map field-name="contentTypeEnumId"/></relationship>
+    <extend-entity entity-name="RecordContent" package="mantle.record">
         <seed-data>
             <!-- Payment Method Content Type -->
             <moqui.basic.EnumerationType description="Payment Method Content Type" enumTypeId="PaymentMethodContentType"/>
@@ -148,7 +138,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="PmctSignatureSecondary" description="Signature Secondary" enumTypeId="PaymentMethodContentType"/>
             <moqui.basic.Enumeration enumId="PmctImage" description="Image" enumTypeId="PaymentMethodContentType"/>
         </seed-data>
-    </entity>
+    </extend-entity>
 
     <entity entity-name="PaymentMethodFile" package="mantle.account.method" cache="never">
         <field name="paymentMethodFileId" type="id" is-pk="true"/>

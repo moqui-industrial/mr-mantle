@@ -351,8 +351,8 @@ feature(
                 header,
                 item: items(submitted.returnId)[0],
                 billings: rows("mantle.order.return.ReturnItemBilling", {returnId: submitted.returnId}).length,
-                rma: rows("mantle.order.return.ReturnContent", {
-                    returnId: submitted.returnId,
+                rma: rows("mantle.record.RecordContent", {
+                    recordEntityName:"mantle.order.return.ReturnHeader", recordId: submitted.returnId,
                     contentTypeEnumId: "RtcntAuthorization"
                 }),
                 decisions: rows("mantle.order.return.ReturnAuthorizationDecision", {returnId: submitted.returnId})

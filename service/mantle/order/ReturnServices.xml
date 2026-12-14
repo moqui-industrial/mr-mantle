@@ -1912,8 +1912,10 @@ along with this software (see the LICENSE.md file). If not, see
             QUALITY_DISPOSE, RETURN_AUTHORIZE, SUPPLIER_RETURN_AUTHORIZE, PURCHASE_ORDER_EDIT, RECEIVABLE_EDIT, PAYABLE_EDIT; PERMISSION_DENIED) and the
             return's vendor or customer in the user's organizations (FacilityScope.js; RECORD_UNAVAILABLE).</description>
         <in-parameters>
-            <auto-parameters entity-name="mantle.order.return.ReturnContent" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
+            <parameter name="contentTypeEnumId"/>
+            <parameter name="description"/>
+            <parameter name="contentDate" type="Timestamp"/>
+            <parameter name="userId"/>
             <parameter name="returnId" required="true"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
@@ -1932,9 +1934,10 @@ along with this software (see the LICENSE.md file). If not, see
                 if (!parties.some(partyId => facilityScope.owns(userScope, partyId)))
                     lib.denied('RECORD_UNAVAILABLE', 'Return ' + returnId + ' is not available')
             ]]></script>
-            <service-call name="create#mantle.order.return.ReturnContent" in-map="context" out-map="context"/>
-            <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <service-call name="mantle.order.ReturnServices.save#ReturnContentFile" in-map="context"/></if>
+            <if condition="['RtcntAuthorization','RtcntReturnLabel'].includes(contentTypeEnumId)">
+                <return error="true" message="Only the return process can issue a label or authorization"/></if>
+            <set field="returnContentId" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+                .create('mantle.order.return.ReturnHeader', returnId, {contentTypeEnumId,description,contentDate,userId,contentFile})"/>
         </actions>
     </service>
     <service verb="save" noun="ReturnContentFile" allow-remote="false">
@@ -1947,21 +1950,11 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/></out-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.order.return.ReturnContent" value-field="contentRow"/>
-            <if condition="contentRow == null || contentRow.returnId != returnId">
-                <return error="true" message="RECORD_UNAVAILABLE: File ${returnContentId} is not of return ${returnId}"/></if>
-            <set field="filename" from="contentFile.getName()"/>
-            <set field="rootSetting" from="ResourceReference.isTextFilename(filename) ? 'mantle@content-root'
-                    : 'mantle@content-large-root'"/>
-            <set field="contentRoot" from="ec.factory.getConfValue(rootSetting) || 'dbresource://mantle/content'"/>
-            <set field="contentLocation" value="${contentRoot}/return/${returnId}/content_${returnContentId}/${filename}"/>
-            <set field="docRr" from="ec.resource.getLocationReference(contentLocation)"/>
-            <script>
-                const fileStream = contentFile.getInputStream()
-                try { docRr.putStream(fileStream) } finally { fileStream.close() }
-            </script>
-            <service-call name="update#mantle.order.return.ReturnContent"
-                    in-map="{returnContentId:returnContentId, contentLocation:contentLocation}"/>
+            <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
+            <set field="attachment" from="files.lookup('mantle.order.return.ReturnHeader', returnContentId, true)"/>
+            <if condition="!attachment || (returnId &amp;&amp; attachment.recordId != returnId)">
+                <return error="true" message="RECORD_UNAVAILABLE: The attachment is unavailable"/></if>
+            <set field="contentLocation" from="files.save('mantle.order.return.ReturnHeader', returnId, returnContentId, contentFile)"/>
         </actions>
     </service>
     <!-- ===== Purchasing's supplier returns (design-purchasing §9 Returns and ReturnDetail, PUR-RETURN; impl-purchasing P8;

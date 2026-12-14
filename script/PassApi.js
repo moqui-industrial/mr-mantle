@@ -191,12 +191,10 @@ function respond(response, answer) {
         // answers as an error, not as a partial download
         const wasDisabled = ec.artifactExecution.disableAuthz()
         try {
-            const stream = ec.resource
-                .getLocationReference(file.location)
-                .openStream()
-            if (!stream) throw new Error('The file of a download is not there: ' + file.location)
+            const stream = file.contentBytes ? null : ec.resource.getLocationReference(file.location).openStream()
+            if (!stream && !file.contentBytes) throw new Error('The file of a download is not there: ' + file.location)
             try {
-                let bytes = stream.read(0, RANGE_WINDOW)
+                let bytes = file.contentBytes || stream.read(0, RANGE_WINDOW)
                 response.setContentType(file.contentType)
                 if (sandboxed(file.contentType, file.disposition)) response.setHeader('Content-Security-Policy', SANDBOX)
                 // Shop P8 (F75): a public product image of the current generation is the one file a shared cache may keep
@@ -210,10 +208,11 @@ function respond(response, answer) {
                 )
                 for (let at = 0; bytes.length; bytes = stream.read(at, RANGE_WINDOW)) {
                     response.write(bytes)
+                    if (!stream) break
                     at += bytes.length
                 }
             } finally {
-                stream.close()
+                stream?.close()
             }
         } finally {
             if (!wasDisabled) ec.artifactExecution.enableAuthz()

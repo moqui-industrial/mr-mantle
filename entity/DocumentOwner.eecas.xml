@@ -61,12 +61,6 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/DocumentOwner.js').child(entityValue, originalValue, 'mantle.other.budget.Budget', 'budgetId')"/>
         </actions>
     </eeca>
-    <eeca id="BudgetContentOwner" entity="mantle.other.budget.BudgetContent" on-create="true" on-update="true"
-            run-before="true" get-entire-entity="true" get-original-value="true" set-results="true">
-        <actions>
-            <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/DocumentOwner.js').child(entityValue, originalValue, 'mantle.other.budget.Budget', 'budgetId')"/>
-        </actions>
-    </eeca>
     <eeca id="TaxStatementOwner" entity="mantle.other.tax.TaxStatement" on-create="true" on-update="true"
             run-before="true" get-entire-entity="true" get-original-value="true" set-results="true">
         <actions>
@@ -104,12 +98,6 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </eeca>
     <eeca id="ReturnPartyOwner" entity="mantle.order.return.ReturnParty" on-create="true" on-update="true"
-            run-before="true" get-entire-entity="true" get-original-value="true">
-        <actions>
-            <script>ec.resource.script('component://mr-mantle/service/mantle/DocumentOwner.js').returnChild(entityValue, originalValue)</script>
-        </actions>
-    </eeca>
-    <eeca id="ReturnContentOwner" entity="mantle.order.return.ReturnContent" on-create="true" on-update="true"
             run-before="true" get-entire-entity="true" get-original-value="true">
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/DocumentOwner.js').returnChild(entityValue, originalValue)</script>

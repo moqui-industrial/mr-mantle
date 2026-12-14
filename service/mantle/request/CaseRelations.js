@@ -23,7 +23,6 @@
 // Refusals carry reason codes (EntityLib.denied). Nothing here acts on a request that is not a case.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const cases = ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")
-const requestContent = ec.resource.script("component://mr-mantle/service/mantle/request/RequestContent.js")
 const {find, one, rows, call, denied, access, ms} = lib
 
 const REQUEST = "mantle.request.Request",
@@ -38,7 +37,7 @@ const REQUEST = "mantle.request.Request",
     COMM_LINK = "mantle.request.RequestCommEvent",
     RECORD = "mantle.request.RequestRecord",
     WORK = "mantle.request.RequestWorkEffort",
-    CONTENT = "mantle.request.RequestContent",
+    attachments = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js"),
     MAIL = "moqui.basic.email.EmailMessage"
 const R = "mantle.request.RequestServices."
 const dayMs = 86400000
@@ -138,7 +137,7 @@ function messageAudience(event) {
     })
     return internal ? "CfaInternal" : "CfaCustomer"
 }
-const fileAudience = row => (requestContent.customerVisibleContentType(row.contentTypeEnumId) ? "CfaCustomer" : "CfaInternal")
+const fileAudience = row => (row.audienceEnumId === "RecExternal" ? "CfaCustomer" : "CfaInternal")
 // The receipt of a message: its mail's received date, else when it happened, else when it was entered.
 function receiptOf(event) {
     const mail = event?.emailMessageId ? one(MAIL, {emailMessageId: event.emailMessageId}) : null
@@ -188,7 +187,7 @@ function summaryOf(theCase) {
     const request = theCase.request
     const messages = rows(COMM_LINK, {requestId}).map(link => one(COMM, {communicationEventId: link.communicationEventId}))
     const customerMessages = messages.filter(event => messageAudience(event) === "CfaCustomer").length
-    const files = rows(CONTENT, {requestId})
+    const files = Array.from(attachments.find("mantle.request.Request", requestId).list())
     const clocks = rows(EPISODE, {requestId})
     const records = rows(RECORD, {requestId}).map(link => ({
         recordEntityName: link.recordEntityName,
@@ -329,8 +328,8 @@ function mergeOne(source, target, reason, operationKey) {
         })
         linkMessage(target.requestId, link.communicationEventId)
     }
-    for (const row of rows(CONTENT, {requestId: source.requestId}))
-        item({itemTypeEnumId: "CriFile", requestContentId: row.requestContentId, audienceEnumId: fileAudience(row)})
+    for (const row of attachments.find("mantle.request.Request", source.requestId).list())
+        item({itemTypeEnumId: "CriFile", recordContentId: row.recordContentId, audienceEnumId: fileAudience(row)})
     for (const link of rows(RECORD, {requestId: source.requestId})) {
         if (link.recordEntityName === REQUEST && [source.requestId, target.requestId].includes(link.recordId)) continue
         item({
@@ -441,19 +440,19 @@ function splitEvidence(source, p) {
             one("mantle.work.effort.WorkEffort", {workEffortId: link.workEffortId})?.workEffortName || link.workEffortId,
         chosen: chosen.work.has(link.workEffortId)
     }))
-    const files = rows(CONTENT, {requestId}).map(row => {
+    const files = Array.from(attachments.find("mantle.request.Request", requestId).list()).map(row => {
         const audienceEnumId = fileAudience(row)
         return {
-            requestContentId: row.requestContentId,
+            requestContentId: row.recordContentId,
             fileName:
                 row.description ||
                 String(row.contentLocation || "")
                     .split("/")
                     .pop() ||
-                row.requestContentId,
+                row.recordContentId,
             audienceEnumId,
             audienceText: audienceEnumId === "CfaCustomer" ? L("Customer-visible") : L("Internal"),
-            chosen: chosen.files.has(row.requestContentId)
+            chosen: chosen.files.has(row.recordContentId)
         }
     })
     const missing = (set, list, key) => Array.from(set).filter(id => !list.some(row => row[key] === id))
@@ -604,7 +603,7 @@ function split(p) {
         linkWork(requestId, row.workEffortId)
     }
     for (const row of evidence.files.filter(row => row.chosen))
-        item({itemTypeEnumId: "CriFile", requestContentId: row.requestContentId, audienceEnumId: row.audienceEnumId})
+        item({itemTypeEnumId: "CriFile", recordContentId: row.requestContentId, audienceEnumId: row.audienceEnumId})
     if (assigneePartyId) cases.assignParty(cases.caseOf(requestId), assigneePartyId)
     if (templateFormId) templates().record(requestId, templateFormId, templateValues)
     comment(source.requestId, L("Split into case") + " " + requestId + ": " + name)
@@ -914,13 +913,13 @@ function itemText(row) {
                 : L("Mail") + " " + (row.emailMessageId || "")
         }
         case "CriFile": {
-            const file = one(CONTENT, {requestContentId: row.requestContentId})
+            const file = attachments.lookup("mantle.request.Request", row.recordContentId)
             return (
                 file?.description ||
                 String(file?.contentLocation || "")
                     .split("/")
                     .pop() ||
-                row.requestContentId
+                row.recordContentId
             )
         }
         case "CriRecord":

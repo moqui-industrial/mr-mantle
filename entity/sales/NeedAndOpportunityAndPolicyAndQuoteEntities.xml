@@ -120,25 +120,14 @@ along with this software (see the LICENSE.md file). If not, see
         pattern; get#RecordLinkInfo and RecordFiles admit it to a Sales reader of the opportunity
         (mantle.sales.OpportunityServices check#OpportunityAccess), and it is written through create#OpportunityContent, which
         needs its editor. -->
-    <entity entity-name="SalesOpportunityContent" package="mantle.sales.opportunity" cache="never">
-        <field name="salesOpportunityContentId" type="id" is-pk="true"/>
-        <field name="salesOpportunityId" type="id"/>
-        <field name="contentTypeEnumId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="description" type="text-long"/>
-        <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.sales.opportunity.SalesOpportunity"/>
-        <relationship type="one" title="SalesOpportunityContentType" related="moqui.basic.Enumeration">
-            <key-map field-name="contentTypeEnumId"/></relationship>
-        <relationship type="one" related="moqui.security.UserAccount"/>
+    <extend-entity entity-name="RecordContent" package="mantle.record">
         <seed-data>
             <moqui.basic.EnumerationType description="Sales Opportunity Content Type" enumTypeId="SalesOpportunityContentType"/>
             <moqui.basic.Enumeration description="Document" enumId="SocDocument" enumTypeId="SalesOpportunityContentType" sequenceNum="1"/>
             <moqui.basic.Enumeration description="Proposal" enumId="SocProposal" enumTypeId="SalesOpportunityContentType" sequenceNum="2"/>
             <moqui.basic.Enumeration description="Requirements" enumId="SocRequirements" enumTypeId="SalesOpportunityContentType" sequenceNum="3"/>
         </seed-data>
-    </entity>
+    </extend-entity>
 
     <entity entity-name="SalesOpportunityParty" package="mantle.sales.opportunity">
         <field name="salesOpportunityPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.sales.opportunity.SalesOpportunityParty')"/>

@@ -117,7 +117,7 @@ feature("two organizations, a store, a request, a project and tasks, messages an
         call("create#mantle.request.Request", { requestId: "RV-R1", requestName: "Visibility request", requestTypeEnumId: "RqtSupport",
                 statusId: "ReqSubmitted", requestDate: ec.user.nowTimestamp, productStoreId: "RV_STORE" })
         call("create#mantle.request.RequestParty", { requestId: "RV-R1", partyId: parties.Pat, roleTypeId: "Customer", fromDate: past })
-        call("create#mantle.request.RequestContent", { requestId: "RV-R1", contentLocation: "dbresource://mantle/content/Request/RV-R1/log.txt",
+        call("create#mantle.record.RecordContent", { recordEntityName: "mantle.request.Request", recordId: "RV-R1", contentLocation: "dbresource://mantle/content/Request/RV-R1/log.txt",
                 description: "Log", contentDate: ec.user.nowTimestamp })
         // a task of RV_ORG Pat is assigned to; a project Oz is a party to, and a task in it of nobody's here
         call("mantle.work.TaskServices.create#Task", { workEffortId: "RV-T1", workEffortName: "Visibility task", ownerPartyId: "RV_ORG",
@@ -459,7 +459,7 @@ feature("the timeline cursor pages through entries of one date with no entry ski
             call(`${COMM}.link#CommunicationEventRecord`, { communicationEventId, recordEntityName: REQUEST, recordId: "RV-R3" })
         }
         call("create#mantle.request.RequestNote", { requestId: "RV-R3", noteDate: ec.user.nowTimestamp, noteText: "Same minute note", userId: "EX_JOHN_DOE" })
-        call("create#mantle.request.RequestContent", { requestId: "RV-R3", contentLocation: "dbresource://mantle/content/Request/RV-R3/same.txt",
+        call("create#mantle.record.RecordContent", { recordEntityName: "mantle.request.Request", recordId: "RV-R3", contentLocation: "dbresource://mantle/content/Request/RV-R3/same.txt",
                 contentDate: ec.user.nowTimestamp })
         fileOn("Same minute one")
         fileOn("Same minute two")

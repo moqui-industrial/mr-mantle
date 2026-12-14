@@ -118,3 +118,63 @@ feature("only a retained invoice file can be bound to this invoice, with the cor
         released == "missing"
     }
 })
+
+feature("two record types with the same id keep separate files, immutable copies and histories", {
+    when() {
+        const files = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
+        const party = "mantle.party.Party",
+            facility = "mantle.facility.Facility"
+        const id = "RC_DOCK",
+            target = "RC_TARGET"
+        for (const partyId of [id, target]) call("create#" + party, {partyId, partyTypeEnumId: "PtyPerson"})
+        call("create#" + facility, {facilityId: id, ownerPartyId: "ORG_ZIZI_RETAIL", facilityName: "Test dock"})
+        const doc = files.create(facility, id, {
+            contentTypeEnumId: "FcntInternal",
+            fileName: "manifest.txt",
+            contentText: "manifest"
+        })
+        const attachment = files.create(party, id, {fileName: "note.txt", contentBytes: new Uint8Array([110, 111, 116, 101])})
+        const lookup = files.lookup(party, doc)
+        const row = files.one(facility, id, doc)
+        const visible = files.findMany(facility, [id]).count()
+        const parent = {recordEntityName: party, recordId: id}
+        const slot = refused("create#" + CONTENT, {...parent, contentTypeEnumId: "PcntLogoImage"})
+        const attributes = ["locale", "assetLabel"].map(field => refused("create#" + CONTENT, {...parent, [field]: "other"}))
+        const immutable = files.retain(party, id, {fileName: "note.txt"}, files.bytes(party, id, attachment))
+        const use = files.one(party, id, immutable).contentUseId
+        const moved = ec.transaction.runUseOrBegin(null, "Move files", () => files.move(party, id, target))
+        const copy = files.find(party, target).condition("isImmutable", "Y").list()[0]
+        const distinct = copy.contentUseId !== use && copy.recordContentId !== immutable
+        const verified = verify(copy.recordContentId)
+        const before = files.find(party, id).count()
+        ec.transaction.runUseOrBegin(null, "End file", () => files.end(facility, id, doc))
+        return {
+            lookup,
+            row,
+            visible,
+            slot,
+            attributes,
+            moved,
+            distinct,
+            verified,
+            before,
+            active: files.find(facility, id).count(),
+            history: files.find(facility, id, true).count()
+        }
+    },
+    then({lookup, row, visible, slot, attributes, moved, distinct, verified, before, active, history}) {
+        lookup == null
+        row.organizationPartyId == "ORG_ZIZI_RETAIL"
+        row.contentHash == ec.resource.digestText("manifest")
+        row.contentLocation.includes("/facility/RC_DOCK/content_")
+        visible == 1
+        slot.includes("PARTY_SLOT")
+        attributes.every(error => error.includes("CONTENT_TYPE_INVALID"))
+        moved == 2
+        distinct
+        verified == "unchanged"
+        before == 1
+        active == 0
+        history == 1
+    }
+})

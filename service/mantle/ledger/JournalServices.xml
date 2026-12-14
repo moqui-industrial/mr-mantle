@@ -117,10 +117,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="Only a draft may be deleted"/>
             </if>
             <script>policy.revision(journalEntry, lastUpdatedStamp)</script>
-            <entity-find-count entity-name="mantle.ledger.transaction.AcctgTransContent" count-field="contentCount"
-                    disable-authz="true">
-                <econdition field-name="acctgTransId" from="journalEntry.acctgTransId"/>
-            </entity-find-count>
+            <set field="contentCount" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+                .find('mantle.ledger.transaction.AcctgTrans', journalEntry.acctgTransId).count()"/>
             <if condition="contentCount &gt; 0">
                 <return error="true" message="Remove attached files before deleting this draft"/>
             </if>
