@@ -1458,7 +1458,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="undelete" noun="PartyContactMech">
-        <description>Un-delete any type of ContactMech from a Party, removes thruDate from PartyContactMech record</description>
+        <description>Un-delete any type of ContactMech from a Party: a period that has not ended, or ended only now, is reopened; one that ended earlier is kept, and the contact returns from now in a new period, whose ID is returned.</description>
         <in-parameters>
             <parameter name="partyContactMechId"/>
             <parameter name="partyId" required="true"/>

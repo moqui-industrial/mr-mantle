@@ -77,15 +77,24 @@ function expire(p) {
     return rows.map(row => row.partyContactMechId)
 }
 
+// Undo the end of a period. One that has not ended yet, or ended only now, is reopened; one that ended earlier
+// keeps its history, and the contact returns from now in a period of its own (a return after a gap).
 function restore(p) {
     if (!p.partyContactMechId && p.fromDate == null) changed()
     lock(p.partyId)
-    const [row] = selected(p, p.contactMechPurposeId, ec.user.nowTimestamp)
-    if (row.thruDate != null) {
+    const at = ec.user.nowTimestamp
+    const [row] = selected(p, p.contactMechPurposeId, at)
+    if (row.thruDate == null) return row.partyContactMechId
+    if (end(row) >= ms(at)) {
         row.set("thruDate", null)
         row.update()
+        return row.partyContactMechId
     }
-    return row.partyContactMechId
+    const fields = row.getMap()
+    for (const name of ["partyContactMechId", "fromDate", "thruDate", "lastUpdatedStamp"]) delete fields[name]
+    const returned = ec.entity.makeValue(entity).setAll(fields).set("fromDate", at)
+    returned.setSequencedIdPrimary().create()
+    return returned.partyContactMechId
 }
 
 function store(p) {

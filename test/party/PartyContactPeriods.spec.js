@@ -26,7 +26,7 @@ spec({
     setupSpec() {
         login("john.doe")
         ec.artifactExecution.disableAuthz()
-        for (const name of ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "RACE"])
+        for (const name of ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "RACE"])
             call("create#mantle.party.Party", {partyId: party(name), partyTypeEnumId: "PtyPerson"})
         call("create#mantle.party.contact.ContactMech", {
             contactMechId: "SPEC_PCM_EMAIL",
@@ -113,6 +113,19 @@ feature("a corrected boundary, future return, cancellation and undelete each aff
         Number(r.rows[1].fromDate) === now - 200
         r.rows[1].thruDate == null
         Number(r.rows[2].thruDate) === now + 100
+    }
+})
+feature("restoring a period that ended earlier keeps the gap and starts a new period now", {
+    when() {
+        const p = key("K")
+        const ended = add("K", now - 300, now - 200)
+        const restored = call(contacts + "undelete#PartyContactMech", {...p, partyContactMechId: ended}).partyContactMechId
+        return {ended, restored, rows: [ended, restored].map(row)}
+    },
+    then(r) {
+        r.restored !== r.ended
+        Number(r.rows[0].fromDate) === now - 300 && Number(r.rows[0].thruDate) === now - 200
+        Number(r.rows[1].fromDate) === now && r.rows[1].thruDate == null
     }
 })
 feature("a replacement binds to the selected purpose and carries a scheduled expiry without changing billing", {
