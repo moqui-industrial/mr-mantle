@@ -101,6 +101,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="facilityId"/>
             <parameter name="postalContactMechId"/>
+            <parameter name="postalFacilityContactMechId"/>
             <parameter name="postalContactMech" type="Map"/>
             <parameter name="postalContactMechPurposeId"/>
             <parameter name="postalAddress" type="Map">
@@ -112,13 +113,16 @@ along with this software (see the LICENSE.md file). If not, see
                 <auto-parameters entity-name="moqui.basic.GeoPoint"/></parameter>
             <parameter name="postalTrustLevelEnum" type="Map"/>
             <parameter name="telecomContactMechId"/>
+            <parameter name="telecomFacilityContactMechId"/>
             <parameter name="telecomContactMechPurposeId"/>
             <parameter name="telecomNumber" type="Map">
                 <auto-parameters entity-name="mantle.party.contact.TelecomNumber"/></parameter>
             <parameter name="emailContactMechId"/>
+            <parameter name="emailFacilityContactMechId"/>
             <parameter name="emailContactMechPurposeId"/>
             <parameter name="emailAddress"/>
             <parameter name="otherContactMechId"/>
+            <parameter name="otherFacilityContactMechId"/>
             <parameter name="otherContactMechPurposeId"/>
             <parameter name="otherInfoString"/>
         </out-parameters>
@@ -138,6 +142,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="(postalFcmList?.length > 0)"><set field="postalContactMechPurposeId" value="PostalPrimary"/></if>
                 </if>
                 <set field="postalContactMechId" from="postalFcmList?.length ? postalFcmList[0].contactMechId : null"/>
+                <set field="postalFacilityContactMechId" from="postalFcmList?.[0]?.facilityContactMechId"/>
             </if>
             <entity-find-one entity-name="mantle.party.contact.ContactMech" value-field="postalContactMech">
                 <field-map field-name="contactMechId" from="postalContactMechId"/></entity-find-one>
@@ -163,6 +168,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="(telecomFcmList?.length > 0)"><set field="telecomContactMechPurposeId" value="PhonePrimary"/></if>
                 </if>
                 <set field="telecomContactMechId" from="telecomFcmList?.length ? telecomFcmList[0].contactMechId : null"/>
+                <set field="telecomFacilityContactMechId" from="telecomFcmList?.[0]?.facilityContactMechId"/>
             </if>
             <entity-find-one entity-name="mantle.party.contact.TelecomNumber" value-field="telecomNumber">
                 <field-map field-name="contactMechId" from="telecomContactMechId"/></entity-find-one>
@@ -182,6 +188,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="(emailFcmList?.length > 0)"><set field="emailContactMechPurposeId" value="EmailPrimary"/></if>
                 </if>
                 <set field="emailContactMechId" from="emailFcmList?.length ? emailFcmList[0].contactMechId : null"/>
+                <set field="emailFacilityContactMechId" from="emailFcmList?.[0]?.facilityContactMechId"/>
             </if>
             <entity-find-one entity-name="mantle.party.contact.ContactMech" value-field="emailContactMech">
                 <field-map field-name="contactMechId" from="emailContactMechId"/></entity-find-one>
@@ -194,6 +201,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <order-by field-name="-fromDate"/>
                 </entity-find>
                 <set field="otherContactMechId" from="otherFcmList?.length ? otherFcmList[0].contactMechId : null"/>
+                <set field="otherFacilityContactMechId" from="otherFcmList?.[0]?.facilityContactMechId"/>
             </if>
             <entity-find-one entity-name="mantle.party.contact.ContactMech" value-field="otherContactMech">
                 <field-map field-name="contactMechId" from="otherContactMechId"/></entity-find-one>
@@ -209,8 +217,8 @@ along with this software (see the LICENSE.md file). If not, see
             Update a Postal Address for a Facility. PostalAddress is immutable, so this creates a new one and associates
             it with the Facility, expiring the old associations (FacilityContactMech records).
 
-            If a contactMechPurposeId is passed in it will only update for that purpose, otherwise it will update for
-            all purposes.
+            Pass facilityContactMechId to replace one current period, or contactMechPurposeId for one purpose.
+            Without either selector the change applies to all current purposes of the contact.
 
             NOTE: if you want to update the ContactMech.paymentFraudEvidenceId or .trustLevelEnumId fields, do so
             directly on the ContactMech entity (do not use this service).
@@ -222,13 +230,22 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="facilityId" required="true"/>
             <parameter name="contactMechId" required="true"/>
             <parameter name="contactMechPurposeId"/>
+            <parameter name="facilityContactMechId"/>
+            <parameter name="fromDate" type="Timestamp"/>
 
             <parameter name="expireCurrent" type="Boolean" default="true"/>
         </in-parameters>
         <out-parameters>
             <parameter name="contactMechId" required="true"/>
+            <parameter name="facilityContactMechId"/>
+            <parameter name="facilityContactMechIdList" type="List"/>
         </out-parameters>
         <actions>
+            <set field="linksModule" value="component://mr-mantle/service/mantle/facility/FacilityContacts.js"/>
+            <set field="changedAt" from="ec.user.nowTimestamp"/>
+            <set field="origFcmList" from="ec.resource.script(linksModule).current(context, changedAt)"/>
+            <set field="facilityContactMechIdList" from="origFcmList.map(link => link.facilityContactMechId)"/>
+            <set field="facilityContactMechId" from="facilityContactMechIdList.length === 1 ? facilityContactMechIdList[0] : null"/>
             <entity-find-one entity-name="mantle.party.contact.PostalAddress" value-field="origPostalAddress"/>
 
             <!-- first handle the GeoPoint as a dependent record, getting an updated geoPointId if needed -->
@@ -258,16 +275,6 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
 
-            <entity-find entity-name="mantle.facility.FacilityContactMech" list="origFcmList">
-                <date-filter/>
-                <econdition field-name="facilityId"/>
-                <econdition field-name="contactMechId" from="contactMechId"/>
-                <econdition field-name="contactMechPurposeId" from="contactMechPurposeId" ignore-if-empty="true"/>
-            </entity-find>
-            <if condition="!origFcmList?.length">
-                <return error="true" message="Postal Address with ID [${contactMechId}] is not associated with Facility ID [${facilityId}] and purpose [${contactMechPurposeId||'N/A'}], not updating."/>
-            </if>
-
             <!-- at this point we have at least one FCM, so create the updated PostalAddress and then expire/update the FCMs -->
             <entity-find-one entity-name="mantle.party.contact.ContactMech" value-field="newContactMech"/>
             <set field="newContactMech.replacesContactMechId" from="newContactMech.contactMechId"/>
@@ -283,21 +290,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="newPostalAddress.shipGatewayAddressId" from="null"/>
             <entity-create value-field="newPostalAddress"/>
 
-            <iterate list="origFcmList" entry="origFcm">
-                <!-- expire origFcm, create new for new contactMechId -->
-                <if condition="expireCurrent">
-                    <set field="origFcm.thruDate" from="ec.user.nowTimestamp"/>
-                    <entity-update value-field="origFcm"/>
-                </if>
-
-                <entity-make-value entity-name="mantle.facility.FacilityContactMech" value-field="newFcm"
-                        map="{facilityId:facilityId, contactMechId:newContactMech.contactMechId, fromDate:ec.user.nowTimestamp}"/>
-                <set field="newFcm.contactMechPurposeId" from="origFcm.contactMechPurposeId"/>
-                <set field="newFcm.extension" from="origFcm.extension"/>
-                <set field="newFcm.comments" from="origFcm.comments"/>
-                <entity-create value-field="newFcm"/>
-            </iterate>
-
+            <set field="facilityContactMechIdList" from="ec.resource.script(linksModule)
+                    .replace(origFcmList, newContactMech.contactMechId, changedAt, expireCurrent)"/>
+            <set field="facilityContactMechId" from="facilityContactMechIdList.length === 1 ? facilityContactMechIdList[0] : null"/>
             <set field="contactMechId" from="newContactMech.contactMechId"/>
         </actions>
     </service>
@@ -308,8 +303,8 @@ along with this software (see the LICENSE.md file). If not, see
             Update a Telecom Number for a Facility. TelecomNumber is immutable, so this creates a new one and associates
             it with the Facility, expiring the old associations (FacilityContactMech records).
 
-            If a contactMechPurposeId is passed in it will only update for that purpose, otherwise it will update for
-            all purposes.
+            Pass facilityContactMechId to replace one current period, or contactMechPurposeId for one purpose.
+            Without either selector the change applies to all current purposes of the contact.
 
             NOTE: if you want to update the ContactMech.paymentFraudEvidenceId or .trustLevelEnumId fields, do so
             directly on the ContactMech entity (do not use this service).
@@ -320,11 +315,20 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="facilityId" required="true"/>
             <parameter name="contactMechId" required="true"/>
             <parameter name="contactMechPurposeId"/>
+            <parameter name="facilityContactMechId"/>
+            <parameter name="fromDate" type="Timestamp"/>
         </in-parameters>
         <out-parameters>
             <parameter name="contactMechId" required="true"/>
+            <parameter name="facilityContactMechId"/>
+            <parameter name="facilityContactMechIdList" type="List"/>
         </out-parameters>
         <actions>
+            <set field="linksModule" value="component://mr-mantle/service/mantle/facility/FacilityContacts.js"/>
+            <set field="changedAt" from="ec.user.nowTimestamp"/>
+            <set field="origFcmList" from="ec.resource.script(linksModule).current(context, changedAt)"/>
+            <set field="facilityContactMechIdList" from="origFcmList.map(link => link.facilityContactMechId)"/>
+            <set field="facilityContactMechId" from="facilityContactMechIdList.length === 1 ? facilityContactMechIdList[0] : null"/>
             <entity-find-one entity-name="mantle.party.contact.TelecomNumber" value-field="origTelecomNumber"/>
             <script>newTelecomNumber = origTelecomNumber.cloneValue()</script>
             <entity-set value-field="newTelecomNumber" include="nonpk"/>
@@ -333,19 +337,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
 
-            <entity-find entity-name="mantle.facility.FacilityContactMech" list="origFcmList">
-                <date-filter/>
-                <econdition field-name="facilityId" from="facilityId"/>
-                <econdition field-name="contactMechId" from="contactMechId"/>
-                <econdition field-name="contactMechPurposeId" from="contactMechPurposeId" ignore-if-empty="true"/>
-            </entity-find>
-            <if condition="!origFcmList?.length">
-                <return error="true" message="Telecom Number with ID [${contactMechId}] is not associated with Facility ID [${facilityId}] and purpose [${contactMechPurposeId||'N/A'}], not updating."/>
-            </if>
-
             <!-- at this point we have at least one FCM, so create the updated TelecomNumber and then expire/update the FCMs -->
             <entity-find-one entity-name="mantle.party.contact.ContactMech" value-field="newContactMech"/>
-            <set field="newContactMech.contactMechId" from="null"/>
             <set field="newContactMech.replacesContactMechId" from="newContactMech.contactMechId"/>
             <set field="newContactMech.contactMechId" from="null"/>
             <set field="newContactMech.gatewayCimId" from="null"/>
@@ -358,19 +351,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="newTelecomNumber.contactMechId" from="newContactMech.contactMechId"/>
             <entity-create value-field="newTelecomNumber"/>
 
-            <iterate list="origFcmList" entry="origFcm">
-                <!-- expire origFcm, create new for new contactMechId -->
-                <set field="origFcm.thruDate" from="ec.user.nowTimestamp"/>
-                <entity-update value-field="origFcm"/>
-
-                <entity-make-value entity-name="mantle.facility.FacilityContactMech" value-field="newFcm"
-                        map="{facilityId:facilityId, contactMechId:newContactMech.contactMechId, fromDate:ec.user.nowTimestamp}"/>
-                <set field="newFcm.contactMechPurposeId" from="origFcm.contactMechPurposeId"/>
-                <set field="newFcm.extension" from="origFcm.extension"/>
-                <set field="newFcm.comments" from="origFcm.comments"/>
-                <entity-create value-field="newFcm"/>
-            </iterate>
-
+            <set field="facilityContactMechIdList" from="ec.resource.script(linksModule)
+                    .replace(origFcmList, newContactMech.contactMechId, changedAt, true)"/>
+            <set field="facilityContactMechId" from="facilityContactMechIdList.length === 1 ? facilityContactMechIdList[0] : null"/>
             <set field="contactMechId" from="newContactMech.contactMechId"/>
         </actions>
     </service>
@@ -383,8 +366,8 @@ along with this software (see the LICENSE.md file). If not, see
             this creates a new one and associates it with the Facility, expiring the old associations (FacilityContactMech
             records).
 
-            If a contactMechPurposeId is passed in it will only update for that purpose, otherwise it will update for
-            all purposes.
+            Pass facilityContactMechId to replace one current period, or contactMechPurposeId for one purpose.
+            Without either selector the change applies to all current purposes of the contact.
 
             NOTE: if you want to update the ContactMech.paymentFraudEvidenceId or .trustLevelEnumId fields, do so
             directly on the ContactMech entity (do not use this service).
@@ -395,25 +378,20 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="facilityId" required="true"/>
             <parameter name="contactMechId"/>
             <parameter name="contactMechPurposeId"/>
+            <parameter name="facilityContactMechId"/>
+            <parameter name="fromDate" type="Timestamp"/>
         </in-parameters>
         <out-parameters>
             <parameter name="contactMechId" required="true"/>
+            <parameter name="facilityContactMechId"/>
+            <parameter name="facilityContactMechIdList" type="List"/>
         </out-parameters>
         <actions>
-            <if condition="!contactMechId &amp;&amp; !contactMechPurposeId">
-                <return error="false" message="Must specify either a contactMechId or contactMechPurposeId (or both)."/>
-            </if>
-
-            <entity-find entity-name="mantle.facility.FacilityContactMech" list="origFcmList">
-                <date-filter/>
-                <econdition field-name="facilityId"/>
-                <econdition field-name="contactMechId" from="contactMechId" ignore-if-empty="true"/>
-                <econdition field-name="contactMechPurposeId" from="contactMechPurposeId" ignore-if-empty="true"/>
-            </entity-find>
-            <if condition="!origFcmList?.length">
-                <log message="Contact Info with ID [${contactMechId}] is not associated with Facility ID [${facilityId}] and purpose [${contactMechPurposeId||'N/A'}], not updating."/>
-                <return/>
-            </if>
+            <set field="linksModule" value="component://mr-mantle/service/mantle/facility/FacilityContacts.js"/>
+            <set field="changedAt" from="ec.user.nowTimestamp"/>
+            <set field="origFcmList" from="ec.resource.script(linksModule).current(context, changedAt)"/>
+            <set field="facilityContactMechIdList" from="origFcmList.map(link => link.facilityContactMechId)"/>
+            <set field="facilityContactMechId" from="facilityContactMechIdList.length === 1 ? facilityContactMechIdList[0] : null"/>
             <set field="contactMechId" from="contactMechId || origFcmList[0].contactMechId"/>
 
             <entity-find-one entity-name="mantle.party.contact.ContactMech" value-field="origContactMech"/>
@@ -434,38 +412,24 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-sequenced-id-primary value-field="newContactMech"/>
             <entity-create value-field="newContactMech"/>
 
-            <iterate list="origFcmList" entry="origFcm">
-                <!-- expire origFcm, create new for new contactMechId -->
-                <set field="origFcm.thruDate" from="ec.user.nowTimestamp"/>
-                <entity-update value-field="origFcm"/>
-
-                <entity-make-value entity-name="mantle.facility.FacilityContactMech" value-field="newFcm"
-                        map="{facilityId:facilityId, contactMechId:newContactMech.contactMechId, fromDate:ec.user.nowTimestamp}"/>
-                <set field="newFcm.contactMechPurposeId" from="origFcm.contactMechPurposeId"/>
-                <set field="newFcm.extension" from="origFcm.extension"/>
-                <set field="newFcm.comments" from="origFcm.comments"/>
-                <entity-create value-field="newFcm"/>
-            </iterate>
-
+            <set field="facilityContactMechIdList" from="ec.resource.script(linksModule)
+                    .replace(origFcmList, newContactMech.contactMechId, changedAt, true)"/>
+            <set field="facilityContactMechId" from="facilityContactMechIdList.length === 1 ? facilityContactMechIdList[0] : null"/>
             <set field="contactMechId" from="newContactMech.contactMechId"/>
         </actions>
     </service>
 
     <service verb="delete" noun="FacilityContactMech">
-        <description>Delete service for all types of ContactMech, actually expires FacilityContactMech record.</description>
+        <description>Expire a current facility contact period. Without a purpose or period ID, end all current purposes of the contact.</description>
         <in-parameters>
             <parameter name="facilityId" required="true"/>
             <parameter name="contactMechId" required="true"/>
             <parameter name="contactMechPurposeId"/>
+            <parameter name="facilityContactMechId"/>
+            <parameter name="fromDate" type="Timestamp"/>
         </in-parameters>
         <actions>
-            <script><![CDATA[
-                let ef = ec.entity.find("mantle.facility.FacilityContactMech").condition({facilityId:facilityId, contactMechId:contactMechId})
-                if (contactMechPurposeId) ef = ef.condition("contactMechPurposeId", contactMechPurposeId)
-                // expire each matching record with an update, so entity ECAs run
-                const nowTimestamp = ec.user.nowTimestamp
-                for (const fcm of ef.list()) { fcm.set("thruDate", nowTimestamp); fcm.update() }
-                ]]></script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityContacts.js').expire(context)</script>
         </actions>
     </service>
 </services>

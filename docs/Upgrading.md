@@ -4,6 +4,40 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Facility features
+
+Each room feature now has a `facilityFeatureId`. Give existing MR data one ID for each facility, feature
+and original start. This association has no Java source. Preserve prior dates and comments. The room screen
+ends only the selected period. Pass its ID to `store#FacilityFeature` to correct a date. A second period
+can be scheduled while one is current if their dates do not overlap.
+
+## Facility groups and contacts
+
+Each group membership has a `facilityGroupMemberId`. Each use of a contact mechanism for a purpose has
+a `facilityContactMechId`. Correct dates by ID. A return after a gap gets a new ID. Periods for the same
+facility and group or for the same facility, contact and purpose may touch but may not overlap.
+
+Use `import-snapshot --set java-facility-links` on a clean target after loading facilities, groups, contact
+mechanisms, purposes, parties and roles. The mapping keeps the exact start in each former key, along with the
+end and any sequence, extension and comments. Review reversed dates and overlaps before cutover.
+
+Facility contact updates and deletes accept a period ID or the former key. Both operate on current periods.
+An edit of a contact without a purpose or period ID affects every current purpose of that contact. Replacements
+retain scheduled end dates and return `facilityContactMechIdList` and, for a single link, `facilityContactMechId`.
+
+## Facility roles and booking approval
+
+`mantle.facility.FacilityParty` assigns one `facilityPartyId` per facility, party, role and start. After loading
+facilities, parties and roles, import existing Java assignments through `import-snapshot --set java-facility-links`.
+Resolve overlaps on that business match. Different roles and parties may serve at once. The views
+`FacilityGlApplAccountOrg` and `FacilityAndPartyDetail` keep their previous `facilityPartyId` alias for the
+party and expose the assignment as `facilityPartyPeriodId`.
+
+`store#ResourceApprover` returns the selected facility period ID. Pass it to correct a start or end just that
+assignment, including a scheduled one. An older caller can end a period by exact start or select the current
+period by facility and party. A party merge checks for conflicting periods before transferring any roles.
+For an active or scheduled booking approver, the caller needs the same policy access as a handover.
+
 ## Badge scans and party measurements
 
 Use `partyBadgeScanId` from `scan#PartyBadge` to identify a scan. Two scans can share a badge and timestamp.

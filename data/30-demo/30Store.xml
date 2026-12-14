@@ -132,8 +132,8 @@
     <!-- Ziziwork Retail Warehouse Facility -->
     <mantle.facility.Facility facilityId="ZIRET_WH" facilityTypeEnumId="FcTpWarehouse" assetAllowIssueOverQoh="Y"
             ownerPartyId="ORG_ZIZI_RETAIL" facilityName="Ziziwork Retail Warehouse">
-        <contactMechs contactMechId="ORG_ZIZI_RTL_SA" contactMechPurposeId="PostalPrimary"/>
-        <contactMechs contactMechId="ORG_ZIZI_RTL_PT" contactMechPurposeId="PhonePrimary"/>
+        <contactMechs contactMechId="ORG_ZIZI_RTL_SA" contactMechPurposeId="PostalPrimary" facilityContactMechId="ZIRET_WH_PostalPrimary"/>
+        <contactMechs contactMechId="ORG_ZIZI_RTL_PT" contactMechPurposeId="PhonePrimary" facilityContactMechId="ZIRET_WH_PhonePrimary"/>
 
         <locations locationTypeEnumId="FltPick" locationSeqId="01010101" sequenceNum="1" areaId="01" aisleId="01" sectionId="01" levelId="01" positionId=""/>
         <locations locationTypeEnumId="FltPick" locationSeqId="01010201" sequenceNum="2" areaId="01" aisleId="01" sectionId="02" levelId="01" positionId=""/>

@@ -79,7 +79,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="FAC"><exclude field="externalId"/></alias-all>
         <alias name="joinFacilityId" entity-alias="FGLA" field="facilityId"/>
         <alias name="joinEnumId" entity-alias="GLEA" field="enumId"/>
+        <!-- Preserve the existing party alias and expose the period separately. -->
         <alias name="facilityPartyId" entity-alias="FPTY" field="partyId"/>
+        <alias name="facilityPartyPeriodId" entity-alias="FPTY" field="facilityPartyId"/>
         <alias name="facilityRoleTypeId" entity-alias="FPTY" field="roleTypeId"/>
     </view-entity>
 
@@ -108,7 +110,9 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="ORG" entity-name="mantle.party.Organization" join-from-alias="PTY" join-optional="true">
             <key-map field-name="partyId"/></member-entity>
         <alias-all entity-alias="FAC"/>
+        <alias entity-alias="FPTY" name="facilityPartyPeriodId" field="facilityPartyId"/>
         <alias-all entity-alias="FPTY" prefix="facilityParty">
+            <exclude field="facilityPartyId"/>
             <exclude field="partyId"/>
             <exclude field="facilityId"/></alias-all>
         <alias-all entity-alias="PTY"><exclude field="pseudoId"/><exclude field="ownerPartyId"/><exclude field="externalId"/></alias-all>

@@ -708,6 +708,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="contactMechId" required="true"/>
+            <parameter name="facilityContactMechId"/>
         </out-parameters>
         <actions>
             <if condition="!toName">
@@ -729,7 +730,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="partyId &amp;&amp; contactMechPurposeId">
                 <service-call name="create#mantle.party.contact.PartyContactMech" in-map="context"/></if>
             <if condition="facilityId &amp;&amp; contactMechPurposeId">
-                <service-call name="create#mantle.facility.FacilityContactMech" in-map="context"/></if>
+                <service-call name="create#mantle.facility.FacilityContactMech" out-map="context" in-map="context"/></if>
 
             <if condition="orderId">
                 <entity-find entity-name="mantle.order.OrderPart" list="orderPartList">
@@ -1036,6 +1037,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="contactMechId" required="true"/>
             <parameter name="trustLevelEnumId"/>
+            <parameter name="facilityContactMechId"/>
         </out-parameters>
         <actions>
             <service-call name="mantle.party.ContactServices.clean#TelecomNumber" in-map="context" out-map="context"/>
@@ -1055,7 +1057,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="partyId &amp;&amp; contactMechPurposeId">
                 <service-call name="create#mantle.party.contact.PartyContactMech" in-map="context"/></if>
             <if condition="facilityId &amp;&amp; contactMechPurposeId">
-                <service-call name="create#mantle.facility.FacilityContactMech" in-map="context"/></if>
+                <service-call name="create#mantle.facility.FacilityContactMech" out-map="context" in-map="context"/></if>
         </actions>
     </service>
     <service verb="update" noun="PartyTelecomNumber">
@@ -1202,6 +1204,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="contactMechId" required="true"/>
+            <parameter name="facilityContactMechId"/>
         </out-parameters>
         <actions>
             <service-call name="mantle.party.ContactServices.create#ContactMechOther" out-map="context"
@@ -1297,6 +1300,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="contactMechId" required="true"/>
+            <parameter name="facilityContactMechId"/>
         </out-parameters>
         <actions>
             <entity-make-value entity-name="mantle.party.contact.ContactMech" value-field="contactMech"
@@ -1308,7 +1312,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="partyId &amp;&amp; contactMechPurposeId">
                 <service-call name="create#mantle.party.contact.PartyContactMech" in-map="Object.assign({}, context, {fromDate:ec.user.nowTimestamp})"/></if>
             <if condition="facilityId &amp;&amp; contactMechPurposeId">
-                <service-call name="create#mantle.facility.FacilityContactMech" in-map="Object.assign({}, context, {fromDate:ec.user.nowTimestamp})"/></if>
+                <service-call name="create#mantle.facility.FacilityContactMech" out-map="context" in-map="Object.assign({}, context, {fromDate:ec.user.nowTimestamp})"/></if>
         </actions>
     </service>
     <service verb="update" noun="PartyContactOther">

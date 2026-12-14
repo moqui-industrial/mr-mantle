@@ -367,8 +367,18 @@ feature("a facility keeps its capacity, booking and zone, a room inherits the zo
         const twice = feature({})
         const ended = feature({end: true})
         const rows = Array.from(ec.entity.find("mantle.facility.FacilityFeature").condition({facilityId: state.room}).list())
+        const start = Date.now() + 86400000
+        const future = feature({fromDate: start + 60000})
+        const gap = feature({fromDate: start, thruDate: start + 30000})
+        const corrected = feature({facilityFeatureId: gap.facilityFeatureId, fromDate: start + 5000, thruDate: start + 60000})
+        const overlap = feature({facilityFeatureId: gap.facilityFeatureId, thruDate: start + 61000})
+        const stale = feature({facilityFeatureId: added.facilityFeatureId, end: true})
+        const missing = feature({end: true})
+        const cancelled = feature({facilityFeatureId: future.facilityFeatureId, end: true})
+        const reopen = feature({facilityFeatureId: future.facilityFeatureId, end: true, thruDate: start + 120000})
+        const scheduled = ec.entity.find("mantle.facility.FacilityFeature").condition("facilityFeatureId", future.facilityFeatureId).one()
         const listed = attempt(state.resources, services + "find#MaintenanceFacilities", {bookable: true})
-        return {stored, badZone, room, zone, added, twice, ended, rows, listed}
+        return {stored, badZone, room, zone, added, twice, ended, rows, listed, future, gap, corrected, overlap, stale, missing, cancelled, reopen, scheduled}
     },
     then(r) {
         !r.stored.refused
@@ -379,6 +389,15 @@ feature("a facility keeps its capacity, booking and zone, a room inherits the zo
         r.twice.refused.includes("FEATURE_EXISTS")
         !r.ended.refused
         r.rows.length == 1 && r.rows[0].thruDate != null
+        r.added.facilityFeatureId && r.ended.facilityFeatureId == r.added.facilityFeatureId
+        r.gap.facilityFeatureId && r.future.facilityFeatureId && r.future.facilityFeatureId != r.gap.facilityFeatureId
+        r.corrected.facilityFeatureId == r.gap.facilityFeatureId
+        r.overlap.refused.includes("FEATURE_EXISTS")
+        r.stale.refused.includes("RECORD_UNAVAILABLE")
+        r.missing.refused.includes("RECORD_UNAVAILABLE")
+        r.cancelled.facilityFeatureId == r.future.facilityFeatureId
+        r.reopen.refused.includes("RECORD_UNAVAILABLE")
+        Number(r.scheduled.fromDate) == Number(r.scheduled.thruDate)
         r.listed.facilityList.some(row => row.facilityId == state.room && row.timeZoneText == "America/Chicago (inherited)")
     }
 })

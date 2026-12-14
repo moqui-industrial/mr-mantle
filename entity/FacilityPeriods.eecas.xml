@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
+    <eeca id="FacilityGroupMemberPeriod" entity="mantle.facility.FacilityGroupMember" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityPeriods.js').guard(
+                'FacilityGroupMember', {facilityId, facilityGroupId}, {facilityGroupMemberId, fromDate, thruDate}, originalValue)</script>
+        </actions>
+    </eeca>
+    <eeca id="FacilityContactMechPeriod" entity="mantle.facility.FacilityContactMech" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityPeriods.js').guard(
+                'FacilityContactMech', {facilityId, contactMechId, contactMechPurposeId},
+                {facilityContactMechId, fromDate, thruDate}, originalValue)</script>
+        </actions>
+    </eeca>
+    <eeca id="FacilityFeaturePeriod" entity="mantle.facility.FacilityFeature" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityPeriods.js').guard(
+                'FacilityFeature', {facilityId, featureEnumId}, {facilityFeatureId, fromDate, thruDate}, originalValue)</script>
+        </actions>
+    </eeca>
+    <eeca id="FacilityPartyPeriod" entity="mantle.facility.FacilityParty" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityParties.js').guard(
+                {facilityId, partyId, roleTypeId}, {facilityPartyId, fromDate, thruDate}, originalValue)</script>
+        </actions>
+    </eeca>
+</eecas>

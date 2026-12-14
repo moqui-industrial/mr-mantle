@@ -554,3 +554,60 @@ feature(
         }
     }
 )
+
+feature("room approver edits target one period and an expired selection cannot end a return", {
+    when() {
+        const key = {facilityId: plainRoom, partyId: state.APPROVER_PARTY}
+        const save = params => as(state.resources, R + "store#ResourceApprover", {...key, ...params})
+        const start = Date.now() + day
+        const scheduled = save({fromDate: start})
+        const first = save({})
+        const repeated = save({})
+        const corrected = save({facilityPartyId: scheduled.facilityPartyId, fromDate: start + day})
+        const ended = save({facilityPartyId: first.facilityPartyId, end: "Y"})
+        const again = save({})
+        const stale = save({facilityPartyId: first.facilityPartyId, end: "Y"})
+        const cancelled = save({fromDate: start + day, end: "Y"})
+        const wrong = save({partyId: state.RESOURCES_PARTY, facilityPartyId: again.facilityPartyId, end: "Y"})
+        const list = as(state.resources, R + "get#ResourceBookingPolicy", {facilityId: plainRoom}).approverList
+        return {scheduled, first, repeated, corrected, ended, again, stale, cancelled, wrong, list}
+    },
+    then(r) {
+        r.scheduled.added && r.first.added
+        r.repeated.added === false
+        r.repeated.facilityPartyId === r.first.facilityPartyId
+        r.corrected.facilityPartyId === r.scheduled.facilityPartyId
+        r.ended.ended && r.ended.facilityPartyId === r.first.facilityPartyId
+        r.again.added && r.again.facilityPartyId !== r.first.facilityPartyId
+        code(r.stale) === "APPROVER_NONE"
+        r.cancelled.ended && r.cancelled.facilityPartyId === r.scheduled.facilityPartyId
+        code(r.wrong) === "APPROVER_NONE"
+        r.list.map(row => row.facilityPartyId) == [r.again.facilityPartyId]
+    }
+})
+
+feature("a party merger needs the facility's policy authority to transfer booking approvals", {
+    when() {
+        const check = username => {
+            login(username)
+            ec.artifactExecution.disableAuthz()
+            try {
+                ec.resource
+                    .script("component://mr-mantle/service/mantle/facility/FacilityParties.js")
+                    .checkMerge(state.BOB_PARTY, state.APPROVER_PARTY, false)
+                return "allowed"
+            } catch (e) {
+                return String(e.message)
+            } finally {
+                ec.message.clearErrors()
+                login("john.doe")
+                ec.artifactExecution.disableAuthz()
+            }
+        }
+        return {editor: check(state.resources), other: check(state.supervisor)}
+    },
+    then(r) {
+        r.editor === "allowed"
+        r.other.includes("RESOURCE_POLICY_EDIT")
+    }
+})
