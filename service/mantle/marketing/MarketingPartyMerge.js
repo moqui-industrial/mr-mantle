@@ -80,7 +80,7 @@ function query(entityName, conditions) {
 const listOf = (entityName, conditions) => Array.from(query(entityName, conditions).list())
 const ms = value => lib.ms(value)
 const nowMs = () => ms(ec.user.nowTimestamp)
-const current = row => (ms(row.fromDate) ?? -Infinity) <= nowMs() && (ms(row.thruDate) ?? Infinity) > nowMs()
+const current = row => lib.active(row)
 function refuse(reason, message) {
     const error = new Error(reason + ": " + message)
     error.reason = reason

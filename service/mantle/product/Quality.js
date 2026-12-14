@@ -134,7 +134,7 @@ function requireStatus(inspection, statuses, code, message) {
 }
 
 // ===== templates and their dated items =====
-const effective = (row, at) => !!row.fromDate && ms(row.fromDate) <= ms(at) && (!row.thruDate || ms(row.thruDate) > ms(at))
+const effective = (row, at) => !!row.fromDate && lib.active(row, at)
 const bySequence = (a, b) =>
     Number(a.sequenceNum ?? 0) - Number(b.sequenceNum ?? 0) ||
     String(a.characteristicName || "").localeCompare(String(b.characteristicName || ""))

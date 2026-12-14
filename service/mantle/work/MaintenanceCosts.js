@@ -127,9 +127,7 @@ const classTitle = classId =>
     classId ? one("mantle.humanres.position.EmplPositionClass", {emplPositionClassId: classId})?.title || classId : ""
 
 // ===== the estimate (the Approve gate's cost half) =====
-const openNow = row =>
-    (row.fromDate == null || ms(row.fromDate) <= ms(ec.user.nowTimestamp)) &&
-    (row.thruDate == null || ms(row.thruDate) > ms(ec.user.nowTimestamp))
+const openNow = row => lib.active(row)
 function assigneesOf(workEffortId) {
     if (!workEffortId) return []
     return ids(

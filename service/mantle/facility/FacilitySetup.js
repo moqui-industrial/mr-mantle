@@ -370,7 +370,7 @@ function storeFeature(p) {
         const candidates = rows.filter(row => {
             if (keyed) return row.facilityFeatureId === p.facilityFeatureId
             if (!blank(p.fromDate)) return ms(row.fromDate) === ms(p.fromDate)
-            return ms(row.fromDate) <= ms(now) && (row.thruDate == null || ms(row.thruDate) > ms(now))
+            return lib.active(row, now)
         })
         if (candidates.length > 1) denied("FEATURE_AMBIGUOUS", "Choose the facility feature period by ID")
         selected = candidates[0]

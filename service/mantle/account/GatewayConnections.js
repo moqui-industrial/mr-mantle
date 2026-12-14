@@ -37,7 +37,7 @@ const SHIPPING = "mantle.shipment.carrier.ShippingGatewayConfig"
 const TAX = "mantle.other.tax.TaxGatewayConfig"
 const production = () => text(ec.factory.getConfValue("instance@purpose")) === "production"
 const nowMs = () => ms(ec.user.nowTimestamp)
-const current = (row, at = nowMs()) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const current = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").active
 const count = (entity, conditions) => Number(find(entity, conditions).count())
 const enumName = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const organizationName = partyId =>

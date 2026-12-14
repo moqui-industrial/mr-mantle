@@ -204,8 +204,7 @@ function partiesAt(rootIds, at) {
                 .list()
         )) {
             if (row.statusId && inactiveParty.includes(row.statusId)) continue
-            if (row.fromDate != null && ms(row.fromDate) > at) continue
-            if (row.thruDate != null && ms(row.thruDate) <= at) continue
+            if (!lib.active(row, at)) continue
             const entry = out.get(row.workEffortId) || {teams: [], assignees: []}
             ;(row.roleTypeId === teamRole ? entry.teams : entry.assignees).push(row.partyId)
             out.set(row.workEffortId, entry)

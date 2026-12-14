@@ -95,7 +95,7 @@ const sourceTexts = {ElsEntered: "Entered", ElsMail: "By mail", ElsChat: "From c
 // ===== scope =====
 const employmentRow = partyRelationshipId =>
     partyRelationshipId ? one(RELATIONSHIP, {partyRelationshipId, relationshipTypeEnumId: "PrtEmployee"}) : null
-const currentAt = (row, atMs) => !!row && (ms(row.fromDate) ?? -Infinity) <= atMs && (ms(row.thruDate) ?? Infinity) > atMs
+const currentAt = (row, atMs) => !!row && lib.active(row, atMs)
 // The caller's People scope with the employers whose claims and advances they manage (PEOPLE_EXPENSE_MANAGE): the internal
 // organizations they work in, or the active one (every internal organization with PEOPLE_ALL_ORGANIZATIONS), read as People's
 // staff reads read theirs. PEOPLE_EXPENSE_MANAGE is no staff read: it opens no person's People record.

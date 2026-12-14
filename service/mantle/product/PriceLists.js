@@ -10,7 +10,7 @@ const one = (name, where) => find(name, where).one()
 const rows = (name, where) => Array.from(find(name, where).list())
 const map = r => (r?.getMap ? r.getMap() : Object.assign({}, r))
 const ms = v => (v == null || v === "" ? null : Number.isFinite(Number(String(v))) ? Number(String(v)) : Date.parse(String(v)))
-const at = (r, date) => (ms(r.fromDate) ?? -Infinity) <= ms(date) && (ms(r.thruDate) ?? Infinity) > ms(date)
+const at = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").active
 const iso = v => new Date(ms(v)).toISOString()
 const call = (name, params = {}) => {
     const out = ec.service.sync().name(name).parameters(params).disableAuthz().call() || {}

@@ -87,7 +87,7 @@ function refuse(code, message, kind) {
 }
 const notAvailable = () => refuse("FEED_UNAVAILABLE", "This feed is not available", "NotFound")
 const indicator = (value, fallback) => (value == null || value === "" ? fallback : value === "Y" || value === true ? "Y" : "N")
-const current = (row, at = nowMs()) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const current = lib.active
 // The query reading only these fields.
 const selecting = (query, fields) => fields.reduce((found, field) => found.selectField(field), query)
 const idsOf = build => (build.productIds ? String(build.productIds).split(",").filter(Boolean) : [])

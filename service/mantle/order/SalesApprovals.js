@@ -104,7 +104,7 @@ const moneyText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
 const percentText = value => (value == null ? "" : String(Number(toDecimal(value).setScale(1, "HALF_UP").toNumber())) + " %")
 const revisionOf = order => Number(order?.orderRevision ?? 1)
-const inEffect = (row, at = nowMs()) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const inEffect = lib.active
 const stamp = row => String(ms(row?.lastUpdatedStamp) ?? 0)
 
 // The audit log's reason for each field a write sets (entity-auto's <field>_changeReason).

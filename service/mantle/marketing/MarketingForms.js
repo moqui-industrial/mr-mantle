@@ -443,8 +443,7 @@ function versionedForm(formId) {
     const fieldRows = rows("moqui.screen.form.DbFormField", {formId})
     const optionRows = rows("moqui.screen.form.DbFormFieldOption", {formId})
     const cache = new Map()
-    const inEffect = (row, at) =>
-        row.fromDate != null && Number(ms(row.fromDate)) <= at && (row.thruDate == null || Number(ms(row.thruDate)) > at)
+    const inEffect = (row, at) => row.fromDate != null && lib.active(row, at)
     return date => {
         const at = Number(ms(date))
         const key =

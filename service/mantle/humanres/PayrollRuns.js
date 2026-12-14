@@ -138,7 +138,7 @@ const nowMs = () => ms(ec.user.nowTimestamp)
 const unique = people.unique
 const zero = () => toDecimal(0)
 const decimalOf = value => (value == null || value === "" ? zero() : toDecimal(value))
-const openAt = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const openAt = lib.active
 const voided = row => row.thruDate != null && ms(row.thruDate) <= (ms(row.fromDate) ?? -Infinity)
 const splitIds = value =>
     blank(value)

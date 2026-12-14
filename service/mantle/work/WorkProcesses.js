@@ -86,7 +86,7 @@ const nowMs = () => ms(ec.user.nowTimestamp)
 const text = value => String(value ?? "").trim()
 const stamp = millis => (millis == null ? null : new Date(millis))
 const truthy = value => value === true || value === "true" || value === "Y"
-const openAt = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const openAt = lib.active
 const processPolicyOf = (workEffortId, at = nowMs()) => {
     const policy = one(PROCESS, {workEffortId})
     return policy && openAt(policy, at) ? policy : null

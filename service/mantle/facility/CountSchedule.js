@@ -27,7 +27,7 @@ const blank = value => value == null || String(value).trim() === ""
 const text = value => (blank(value) ? null : String(value).trim())
 const whole = value => (blank(value) ? null : Number(String(value)))
 const iso = value => new Date(ms(value)).toISOString()
-const inEffect = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const inEffect = lib.active
 
 function checkEnum(value, enumTypeId, label) {
     if (value && one("moqui.basic.Enumeration", {enumId: value})?.enumTypeId !== enumTypeId)

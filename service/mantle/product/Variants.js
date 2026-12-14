@@ -6,9 +6,7 @@ const find = (n, p) => ec.entity.find(n).condition(p || {})
 const one = (n, p) => find(n, p).one()
 const rows = (n, p) => Array.from(find(n, p).list())
 const map = r => (r.getMap ? r.getMap() : Object.assign({}, r))
-const ms = x => (x == null ? null : Number.isFinite(Number(String(x))) ? Number(String(x)) : Date.parse(String(x)))
-const effective = (r, at = ms(ec.user.nowTimestamp)) =>
-    (ms(r.fromDate) == null || ms(r.fromDate) <= at) && (ms(r.thruDate) == null || ms(r.thruDate) > at)
+const effective = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").active
 const call = (n, p) => {
     const out =
         ec.service

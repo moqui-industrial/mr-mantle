@@ -168,7 +168,7 @@ function postPublication(blog, page) {
 // A site page's: its binding's version in its window.
 function sitePagePublication(page) {
     const at = nowMs()
-    const live = !!page.versionName && (ms(page.fromDate) ?? -Infinity) <= at && (ms(page.thruDate) ?? Infinity) > at
+    const live = !!page.versionName && lib.active(page, at)
     const withdrawn = !live && !!page.versionName && ms(page.thruDate) != null && ms(page.thruDate) <= at
     const mount = one(SITE_APP, {siteId: page.siteId, appMountId: page.appMountId})
     const state = live ? "published" : withdrawn ? "withdrawn" : page.scheduledFromDate ? "scheduled" : "draft"

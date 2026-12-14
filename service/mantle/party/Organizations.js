@@ -37,7 +37,7 @@ const nowMs = () => ms(ec.user.nowTimestamp)
 const iso = value => (value == null ? null : new Date(value).toISOString())
 const text = value => String(value ?? "").trim()
 const stamp = row => String(ms(row?.lastUpdatedStamp) ?? "")
-const openAt = (row, at = nowMs()) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const openAt = lib.active
 const refused = (reasonCode, reason, extra = {}) => Object.assign({applied: false, reasonCode, reason}, extra)
 const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})

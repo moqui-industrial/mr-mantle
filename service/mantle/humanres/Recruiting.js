@@ -160,11 +160,7 @@ function readableOpening(userScope, jobOpeningId) {
     return opening
 }
 // Whether an opening takes applications now: open, started and not past its closing.
-const isOpen = opening =>
-    !!opening &&
-    opening.statusId === "JoOpen" &&
-    (ms(opening.fromDate) ?? -Infinity) <= nowMs() &&
-    (ms(opening.thruDate) ?? Infinity) > nowMs()
+const isOpen = opening => !!opening && opening.statusId === "JoOpen" && lib.active(opening, nowMs())
 
 // ===== names =====
 function applicantEmails(partyIds) {
@@ -288,10 +284,7 @@ function checkSeats(organizationPartyId, positionIds) {
         const position = one(POSITION, {emplPositionId})
         if (!position || position.organizationPartyId !== organizationPartyId)
             denied("POSITION_UNAVAILABLE", "Position " + emplPositionId + " is not a seat of the employer")
-        const active =
-            position.statusId === "EmpsActive" &&
-            (ms(position.fromDate) ?? -Infinity) <= nowMs() &&
-            (ms(position.thruDate) ?? Infinity) > nowMs()
+        const active = position.statusId === "EmpsActive" && lib.active(position, nowMs())
         if (!active)
             denied(
                 "POSITION_NOT_APPROVED",

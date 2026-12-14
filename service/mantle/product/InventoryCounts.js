@@ -1372,8 +1372,7 @@ function schedulesFor(facility, at) {
     return rows(SCHEDULE, {organizationPartyId: facility.ownerPartyId}).filter(
         row =>
             (!row.facilityId || row.facilityId === facility.facilityId) &&
-            (ms(row.fromDate) ?? -Infinity) <= ms(at) &&
-            (ms(row.thruDate) ?? Infinity) > ms(at)
+            lib.active(row, at)
     )
 }
 // The due items of one facility up to a day: each location (or product at the facility) with the earliest next date of

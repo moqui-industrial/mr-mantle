@@ -60,7 +60,6 @@ const listOf = value =>
           : typeof value === "string"
             ? value.split(",").map(item => item.trim())
             : Array.from(value)
-const activeAt = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
 const rowsIn = (entity, field, values, conditions = {}) =>
     values.length ? Array.from(find(entity, conditions).condition(field, "in", values).list()) : []
 const productNames = ids =>
@@ -139,7 +138,7 @@ function publicationRows(productStoreId, productIds) {
 }
 // The row of a product in effect at a time (the latest start when rows overlap), and the next one to start after it.
 function rowAt(list, at) {
-    const current = (list || []).filter(row => activeAt(row, at)).sort((a, b) => (ms(b.fromDate) ?? 0) - (ms(a.fromDate) ?? 0))
+    const current = (list || []).filter(row => active(row, at)).sort((a, b) => (ms(b.fromDate) ?? 0) - (ms(a.fromDate) ?? 0))
     return current[0] || null
 }
 const laterRow = (list, at) =>
@@ -163,7 +162,7 @@ const stateLabels = {
 function virtualsOf(productIds, at) {
     const byVariant = new Map()
     for (const row of rowsIn(ASSOC, "toProductId", unique(productIds), {productAssocTypeEnumId: "PatVariant"})) {
-        if (!activeAt(row, at)) continue
+        if (!active(row, at)) continue
         if (!byVariant.has(row.toProductId)) byVariant.set(row.toProductId, [])
         byVariant.get(row.toProductId).push(row.productId)
     }
@@ -172,7 +171,7 @@ function virtualsOf(productIds, at) {
 const variantIdsOf = (productId, at) =>
     unique(
         rows(ASSOC, {productId, productAssocTypeEnumId: "PatVariant"})
-            .filter(row => activeAt(row, at))
+            .filter(row => active(row, at))
             .map(row => row.toProductId)
     )
 const sellable = (productId, productStoreId) => {
@@ -189,7 +188,7 @@ const sellable = (productId, productStoreId) => {
 function childrenOf(parentIds, at) {
     const byParent = new Map()
     for (const row of rowsIn(ROLLUP, "parentProductCategoryId", unique(parentIds))) {
-        if (!activeAt(row, at)) continue
+        if (!active(row, at)) continue
         if (!byParent.has(row.parentProductCategoryId)) byParent.set(row.parentProductCategoryId, [])
         byParent.get(row.parentProductCategoryId).push(row)
     }
@@ -222,7 +221,7 @@ function ancestorsOf(categoryIds, at, includeLater = false) {
         const next = []
         for (const row of rowsIn(ROLLUP, "productCategoryId", level))
             if (
-                (includeLater ? currentOrLater(row, at) : activeAt(row, at)) &&
+                (includeLater ? currentOrLater(row, at) : active(row, at)) &&
                 !seen.has(row.parentProductCategoryId)
             ) {
                 seen.add(row.parentProductCategoryId)
@@ -233,7 +232,7 @@ function ancestorsOf(categoryIds, at, includeLater = false) {
     return seen
 }
 // The store's current category roles.
-const storeCategoryRows = (productStoreId, at) => rows(STORE_CATEGORY, {productStoreId}).filter(row => activeAt(row, at))
+const storeCategoryRows = (productStoreId, at) => rows(STORE_CATEGORY, {productStoreId}).filter(row => active(row, at))
 // The products allowed by a store's role (PsctViewAllow, PsctPurchaseAllow) among these, or null when the store has none.
 function allowedBy(productStoreId, roleEnumId, productIds, virtuals, at) {
     const roots = storeCategoryRows(productStoreId, at).filter(row => row.storeCategoryTypeEnumId === roleEnumId)
@@ -247,7 +246,7 @@ function allowedBy(productStoreId, roleEnumId, productIds, virtuals, at) {
     const candidates = unique(productIds.concat(...productIds.map(id => virtuals.get(id) || [])))
     const members = new Set(
         rowsIn(MEMBER, "productCategoryId", categories)
-            .filter(row => activeAt(row, at) && candidates.includes(row.productId))
+            .filter(row => active(row, at) && candidates.includes(row.productId))
             .map(row => row.productId)
     )
     return new Set(productIds.filter(id => members.has(id) || (virtuals.get(id) || []).some(virtualId => members.has(virtualId))))
@@ -330,7 +329,7 @@ function getStorePublication(p) {
     if (!productIds.length) {
         const current = Array.from(
             find(PUBLICATION, {productStoreId: store.productStoreId}).orderBy("featuredRank,productId").list()
-        ).filter(row => activeAt(row, at) && kindOf(row) === PUBLISHED)
+        ).filter(row => active(row, at) && kindOf(row) === PUBLISHED)
         const listed = unique(current.map(row => row.productId))
         if (staff) {
             const paging = lib.pageList(listed, p, "products")
@@ -971,7 +970,7 @@ function moveStoreCategory(p) {
     ec.resource.script("component://mr-mantle/service/mantle/product/CategoryTree.js").graphLock()
     const now = nowMs()
     const childId = p.productCategoryId
-    const currentParents = rows(ROLLUP, {productCategoryId: childId}).filter(row => activeAt(row, now))
+    const currentParents = rows(ROLLUP, {productCategoryId: childId}).filter(row => active(row, now))
     // Move up or down keeps the parent: the one named, else the only current one
     const toParentId =
         p.toParentCategoryId ||
@@ -992,7 +991,7 @@ function moveStoreCategory(p) {
     const parentRows = rows(ROLLUP, {productCategoryId: childId})
     if (parentRows.some(row => ms(row.fromDate) > now && ms(row.fromDate) !== ms(row.thruDate)))
         denied("DATED_OVERLAP", "A move of this category starts later; end it first")
-    const current = parentRows.filter(row => activeAt(row, now))
+    const current = parentRows.filter(row => active(row, now))
     const fromParent = p.productCategoryRollupId
         ? current.find(row => row.productCategoryRollupId === p.productCategoryRollupId)
         : p.fromParentCategoryId
@@ -1034,7 +1033,7 @@ function moveStoreCategory(p) {
 // siblings 10, 20, 30... in that order, changing each current rollup's sequence in place.
 function placeAmongSiblings(parentId, childId, direction, beforeId, now) {
     const siblings = rows(ROLLUP, {parentProductCategoryId: parentId})
-        .filter(row => activeAt(row, now))
+        .filter(row => active(row, now))
         .sort(
             (a, b) =>
                 (a.sequenceNum ?? 0) - (b.sequenceNum ?? 0) || String(a.productCategoryId).localeCompare(b.productCategoryId)

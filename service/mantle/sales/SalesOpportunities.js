@@ -55,7 +55,7 @@ const amountText = (value, currencyUomId) =>
 const percentText = value => (value == null ? "" : Number(String(value)) + " %")
 const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const isOpen = row => !closedStatuses.includes(row.statusId)
-const current = (row, at = nowMs()) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const current = lib.active
 
 // ===== revisions =====
 // A deal's revision: the latest stamp of the deal, its party rows and its competitor rows, so a change of its people or its

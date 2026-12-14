@@ -15,7 +15,7 @@
 // OrgInternal, any role of an internal organization and any role not listed (the other Org* roles, OrgAccountingTemplate,
 // a system role) are a system administrator's (ROLE_PROTECTED). CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {one, rows, call, denied, ms, access} = lib
+const {one, rows, call, denied, access} = lib
 
 const PARTY = "mantle.party.Party"
 const notes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
@@ -175,7 +175,7 @@ function setRepresentative(p) {
         relationshipTypeEnumId: "PrtRepresentative",
         toPartyId: party.partyId
     }))
-        if ((ms(row.fromDate) ?? 0) <= ms(now) && (row.thruDate == null || ms(row.thruDate) > ms(now)))
+        if (lib.active(row, now))
             call("update#mantle.party.PartyRelationship", {partyRelationshipId: row.partyRelationshipId, thruDate: now})
     const made = call("create#mantle.party.PartyRelationship", {
         relationshipTypeEnumId: "PrtRepresentative",

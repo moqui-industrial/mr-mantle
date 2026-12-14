@@ -81,7 +81,7 @@ const families = {
     }
 }
 const storeFields = {reservationOrderEnumId: "reservationOrderEnumId", reservationAutoEnumId: "reservationAutoEnumId"}
-const current = (r, at) => (ms(r.fromDate) ?? -Infinity) <= at && (ms(r.thruDate) ?? Infinity) > at
+const current = lib.active
 const isClosed = location => location.thruDate != null && ms(location.thruDate) <= ms(ec.user.nowTimestamp)
 const openLocation = () => {
     const cf = ec.entity.conditionFactory

@@ -115,7 +115,7 @@ function runOf(p, lock = false) {
 }
 
 // ===== the allocation policy =====
-const current = (row, at) => ms(row.fromDate) <= at && (row.thruDate == null || ms(row.thruDate) > at)
+const current = entityLib.active
 // The organization's policy row in effect at a time, else the default (work-center hours, quantity).
 function policyAt(org, at = ec.user.nowTimestamp) {
     const when = ms(at)
@@ -400,7 +400,7 @@ function salesPrice(productId, currency) {
     const now = ms(ec.user.nowTimestamp)
     const row = rows("mantle.product.ProductPrice", {productId, priceTypeEnumId: "PptList", pricePurposeEnumId: "PppPurchase"})
         .filter(r => !r.customerPartyId && !r.productStoreId && (!currency || r.priceUomId === currency))
-        .filter(r => (ms(r.fromDate) ?? -Infinity) <= now && (r.thruDate == null || ms(r.thruDate) > now))
+        .filter(r => entityLib.active(r, now))
         .sort((a, b) => ms(a.fromDate) - ms(b.fromDate))
         .at(-1)
     return row?.price == null ? null : dec(row.price)

@@ -70,7 +70,7 @@ function policyFor(organizationPartyId, maintenanceKindEnumId, chain, date) {
     if (!organizationPartyId) return null
     const at = ms(date ?? ec.user.nowTimestamp)
     const rows = Array.from(find(POLICY, {organizationPartyId}).list()).filter(
-        row => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+        row => lib.active(row, at)
     )
     for (const facilityId of [...chain, null])
         for (const kind of maintenanceKindEnumId ? [maintenanceKindEnumId, null] : [null]) {

@@ -73,7 +73,7 @@ const given = value => value != null
 const flag = value => value === true || value === "true" || value === "Y"
 const stampOf = row => String(ms(row?.lastUpdatedStamp) ?? 0)
 const effective = value => (value == null || value === "" ? nowMs() : ec.user.timestampMillis(value))
-const openAt = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const openAt = lib.active
 const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 
 // ===== names and vocabularies =====

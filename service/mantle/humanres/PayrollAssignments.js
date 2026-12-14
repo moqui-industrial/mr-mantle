@@ -68,7 +68,7 @@ const truthy = value => value === true || value === "true" || value === "Y"
 const effective = value => (blank(value) ? nowMs() : ec.user.timestampMillis(value))
 const when = value => (blank(value) ? null : ec.user.timestampMillis(value))
 const stamp = millis => (millis == null ? null : new Date(Number(millis)))
-const openAt = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const openAt = lib.active
 // a row ended on its own start never took effect
 const voided = row => row.thruDate != null && ms(row.thruDate) <= (ms(row.fromDate) ?? -Infinity)
 const overlaps = (row, fromMs, thruMs) =>

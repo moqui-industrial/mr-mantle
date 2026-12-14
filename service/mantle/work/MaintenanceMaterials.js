@@ -56,7 +56,7 @@ const num = value => (value == null || value === "" ? 0 : Number(String(value)))
 const qty = value => (value == null ? null : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))
 const ids = list => Array.from(new Set(list.filter(Boolean)))
-const openAt = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const openAt = lib.active
 const lineKey = (workEffortId, productId) => workEffortId + "__" + productId
 const byId = (entity, field, list, fields = null) => {
     const wanted = ids(list)

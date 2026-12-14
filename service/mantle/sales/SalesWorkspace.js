@@ -31,8 +31,7 @@ const dayMs = 24 * 60 * 60 * 1000
 const blank = value => value == null || String(value).trim() === ""
 const text = value => (blank(value) ? null : String(value).trim())
 const L = value => ec.l10n.localize(value)
-const current = (row, at = ms(ec.user.nowTimestamp)) =>
-    (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const current = lib.active
 const dayOf = at => ec.l10n.format(new Date(at), "yyyy-MM-dd")
 
 // ===== get#SalesHome =====

@@ -23,7 +23,7 @@ const buyingFields = [
 const decidedStatuses = ["SupaApproved", "SupaRejected"]
 const blank = value => value == null || String(value).trim() === ""
 const iso = value => new Date(value).toISOString()
-const current = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const current = lib.active
 const given = (p, field) => Object.keys(p).includes(field) && p[field] !== undefined
 
 function supplierParty(partyId) {

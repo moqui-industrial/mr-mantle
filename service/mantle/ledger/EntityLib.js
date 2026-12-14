@@ -16,6 +16,8 @@ const ms = value =>
           : /^-?\d+$/.test(String(value))
             ? Number(value)
             : Date.parse(String(value))
+// Whether a dated row is in effect at a time (now by default): [fromDate, thruDate), from always when it has no start and
+// with no end when it has none. Use this in place of a copy. Calendar days with an inclusive end (TimePeriod) are not it.
 const active = (row, date = ec.user.nowTimestamp) =>
     (ms(row.fromDate) ?? -Infinity) <= ms(date) && (ms(row.thruDate) ?? Infinity) > ms(date)
 const pick = (row, fields) => Object.fromEntries(fields.filter(key => row[key] !== undefined).map(key => [key, row[key]]))

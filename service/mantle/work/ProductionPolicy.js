@@ -16,7 +16,7 @@ const POLICY = "mantle.work.production.ProductionPolicy",
     FACILITY = "mantle.facility.Facility"
 const blank = value => value == null || String(value).trim() === ""
 const iso = value => new Date(value).toISOString()
-const current = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const current = lib.active
 const yesNo = value => (value === "Y" ? "Yes" : value === "N" ? "No" : "")
 const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 

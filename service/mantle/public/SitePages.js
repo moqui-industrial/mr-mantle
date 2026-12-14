@@ -392,7 +392,7 @@ function currentVersionOf(wiki) {
 }
 
 // ===== page states =====
-const liveAt = (page, at) => !!page.versionName && (ms(page.fromDate) ?? -Infinity) <= at && (ms(page.thruDate) ?? Infinity) > at
+const liveAt = (page, at) => !!page.versionName && lib.active(page, at)
 function stateOf(page, at = nowMs()) {
     if (liveAt(page, at)) return "published"
     if (page.versionName && ms(page.thruDate) != null && ms(page.thruDate) <= at) return "withdrawn"
@@ -1112,7 +1112,7 @@ function menuOf(ctx, navigationId, forUpdate) {
 }
 function activeVersion(navigationId, at) {
     return rows(NAV_VERSION, {navigationId, publicationStateEnumId: "SpsActive"})
-        .filter(row => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at)
+        .filter(row => lib.active(row, at))
         .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0]
 }
 // One item from its input: label, destination (checked), parent and visibility.
@@ -1251,7 +1251,7 @@ function redirectOf(ctx, redirectId, forUpdate) {
     return redirect
 }
 const liveRedirect = (row, at) =>
-    row.publicationStateEnumId === "SpsActive" && (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+    row.publicationStateEnumId === "SpsActive" && lib.active(row, at)
 // The path a destination leads to on the site, for following redirects (null off the site).
 function targetPath(ctx, typeEnumId, value) {
     try {

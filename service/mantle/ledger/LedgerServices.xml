@@ -1104,7 +1104,8 @@ along with this software (see the LICENSE.md file). If not, see
                 }
             ]]></script>
             <entity-find entity-name="mantle.party.time.TimePeriodAndType" list="timePeriodList">
-                <!-- doesn't work as needed with date fields (only date-time): <date-filter valid-date="filterSqlDate" ignore-if-empty="true"/> -->
+                <!-- a TimePeriod's dates are calendar days and its thruDate is its last day, so both ends are inclusive, here and in
+                    check#NextFiscalTimePeriods. A date-filter is for [fromDate, thruDate) times -->
                 <econdition field-name="fromDate" operator="less-equals" from="filterSqlDate" ignore-if-empty="true"/>
                 <econdition field-name="thruDate" operator="greater-equals" from="filterSqlDate" ignore-if-empty="true"/>
                 <econdition field-name="periodPurposeEnumId" value="Fiscal" ignore="requestedTypeId"/>
@@ -1219,7 +1220,8 @@ along with this software (see the LICENSE.md file). If not, see
                 if (basis < new Date(Date.UTC(year, startMonth - 1, startDay))) year--
                 fiscalYearStart = year + '-' + String(startMonth).padStart(2, '0') + '-' + String(startDay).padStart(2, '0')
             ]]></script>
-            <!-- when a period of the day is missing, lock the organization so concurrent callers create it once -->
+            <!-- when a period of the day is missing, lock the organization so concurrent callers create it once. The thruDate of a
+                TimePeriod is its last day, so the end is inclusive in the finds here -->
             <entity-find-count entity-name="mantle.party.time.TimePeriod" count-field="currentCount">
                 <econdition field-name="fromDate" operator="less-equals" from="basisDate"/>
                 <econdition field-name="thruDate" operator="greater-equals" from="basisDate"/>

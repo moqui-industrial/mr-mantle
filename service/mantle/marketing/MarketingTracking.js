@@ -173,8 +173,7 @@ function landingPageOf(sitePageId, organizationPartyId) {
         denied("DESTINATION_INVALID", "Choose a landing page of the organization's Marketing mount")
     return page
 }
-const pageLive = (page, at = nowMs()) =>
-    !!page?.versionName && (ms(page.fromDate) ?? -Infinity) <= at && (ms(page.thruDate) ?? Infinity) > at
+const pageLive = (page, at = nowMs()) => !!page?.versionName && lib.active(page, at)
 // A link's own destination now (no UTM): a published landing page's address or the registered URL; null when it has none.
 function baseDestination(link) {
     if (link.destinationKindEnumId === "TdkSitePage") {
@@ -200,8 +199,7 @@ function withUtm(url, link) {
     const query = pairs.map(([name, value]) => name + "=" + encodeURIComponent(text(value))).join("&")
     return base + (base.includes("?") ? "&" : "?") + query + fragment
 }
-const linkCurrent = (link, at = nowMs()) =>
-    link.disabled !== "Y" && (ms(link.fromDate) ?? -Infinity) <= at && (ms(link.thruDate) ?? Infinity) > at
+const linkCurrent = (link, at = nowMs()) => link.disabled !== "Y" && lib.active(link, at)
 // Where a link sends a visitor now: its destination with the UTM values while it is current and has one, else its safe destination,
 // else null (the neutral page).
 function destinationOf(link) {

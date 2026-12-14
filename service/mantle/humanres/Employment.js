@@ -123,7 +123,7 @@ const unique = people.unique
 const truthy = value => value === true || value === "true" || value === "Y"
 // an effective date (now when empty): the start of a date alone, in the user's zone
 const effective = value => (value == null || value === "" ? nowMs() : ec.user.timestampMillis(value))
-const openAt = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const openAt = lib.active
 const stamp = millis => (millis == null ? null : new Date(millis))
 const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 // a parameter given: null (not passed) leaves a term as it is, an empty text clears it

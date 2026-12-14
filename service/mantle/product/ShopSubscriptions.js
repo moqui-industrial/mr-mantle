@@ -304,7 +304,7 @@ function subscriptionsOf(contractId) {
     return rows(SUBSCRIPTION, {resourceInstanceId: contractId, organizationPartyId: contract.organizationPartyId}).sort((a, b) => (ms(a.fromDate) ?? 0) - (ms(b.fromDate) ?? 0))
 }
 const accessActive = sub =>
-    !sub.accessRevokedDate && (ms(sub.fromDate) ?? 0) <= nowMs() && (ms(sub.thruDate) ?? Infinity) > nowMs()
+    !sub.accessRevokedDate && lib.active(sub)
 // Billing and access apart (design-shop §10): a cancelled renewal still has access until the paid term ends.
 function summary(contract) {
     const subs = subscriptionsOf(contract.contractId)

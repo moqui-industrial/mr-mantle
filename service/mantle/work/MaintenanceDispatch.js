@@ -105,7 +105,7 @@ function membershipRows(teamPartyIds, includeEnded = false) {
         )
     return Array.from(query.list())
 }
-const currentAt = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const currentAt = lib.active
 // The people who are members of a team now.
 function teamMemberIds(teamPartyId) {
     const at = nowMs()

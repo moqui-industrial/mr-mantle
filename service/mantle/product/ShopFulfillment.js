@@ -492,7 +492,7 @@ function unstarted(p) {
 // ===== downloads =====
 const shopOf = p => catalog().shopOf(p)
 const activeGrant = row =>
-    !!row && !row.revokedDate && (ms(row.fromDate) ?? 0) <= nowMs() && (ms(row.thruDate) ?? Infinity) > nowMs()
+    !!row && !row.revokedDate && lib.active(row)
 // What a call reaches: the guest's order link with the Download scope (its one order), else the signed-in verified buyer's
 // own grants in this store (the self relationship). {shop, orderId, partyId, via}.
 function reachDownloads(p) {

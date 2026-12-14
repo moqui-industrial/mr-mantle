@@ -1351,7 +1351,7 @@ const livePagesOf = siteId => {
     if (!mount) return 0
     const at = nowMs()
     return rows("mantle.public.PublicSitePage", {siteId, appMountId: mount.appMountId}).filter(
-        row => !!row.versionName && (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+        row => !!row.versionName && lib.active(row, at)
     ).length
 }
 

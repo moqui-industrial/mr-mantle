@@ -50,6 +50,8 @@ feature("set up a salaried employee with a USA home address and adjustments", {
         dedId = adjustment({ description: "Test Deduction", itemTypeEnumId: "ItemDedMisc", payrollPhaseEnumId: "PrphDeductible", deductFromDisposable: "Y" }, { flatAmount: "-100" })
         garnishId = adjustment({ description: "Test Garnishment", itemTypeEnumId: "ItemDedWageGarnish", payrollPhaseEnumId: "PrphGarnish", payeePartyId: "ORG_ZIZI_RETAIL",
                 garnishDisposablePercent: 25, garnishPriority: 1 }, { flatAmount: "-2000" })
+        // ended at the start of the pay date (the month's last day), so it is not in effect on it
+        adjustment({ description: "Ended Deduction", itemTypeEnumId: "ItemDedMisc", payrollPhaseEnumId: "PrphDeductible", thruDate: day(year, 3, 31) }, { flatAmount: "-50" })
         const refused = errorOf("mantle.humanres.PayrollServices.create#PayrollAdjustmentAndDetail", { organizationPartyId: orgId, itemTypeEnumId: "ItemDedMisc", isNegative: "Y", flatAmount: "10" })
         call("mantle.ledger.LedgerServices.check#NextFiscalTimePeriods", { organizationPartyId: orgId })
         call("mantle.humanres.EmploymentServices.check#NextPayrollTimePeriods", { organizationPartyId: orgId, basisDate: year + "-03-15" })
@@ -72,6 +74,7 @@ feature("the pay detail applies the adjustments in phase order and limits the ga
         n(byDesc("Test Social Security").amount) == -310
         n(byDesc("Test Social Security Employer").amount) == -310
         n(byDesc("Test Deduction").amount) == -100
+        byDesc("Ended Deduction") == null
         // 25% of disposable pay (5000 - 310 - 100 = 4590) is 1147.50, less than the 2000 asked for
         n(byDesc("Test Garnishment").amount) == -1147.5
         // the employer's share does not reduce the employee's net pay

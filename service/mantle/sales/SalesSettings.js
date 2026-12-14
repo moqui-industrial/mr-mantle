@@ -50,7 +50,7 @@ const revisionOf = row => String(ms(row?.lastUpdatedStamp) ?? 0)
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))
 const organizationName = partyId =>
     partyId ? one("mantle.party.Organization", {partyId})?.organizationName || partyId : "Every organization"
-const inEffect = (row, at = nowMs()) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const inEffect = lib.active
 const ended = (row, at = nowMs()) => (ms(row.thruDate) ?? Infinity) <= at
 const stateText = (row, at = nowMs()) =>
     ended(row, at)

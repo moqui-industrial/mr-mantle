@@ -63,7 +63,7 @@ const stamp = millis => (millis == null ? null : new Date(millis))
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))
 const number = value => (value == null || value === "" ? null : Number(String(value)))
 const unique = list => Array.from(new Set(list.filter(Boolean)))
-const openAt = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const openAt = lib.active
 const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const unavailable = id => denied("RECORD_UNAVAILABLE", "Procedure " + (id || "") + " is not available")
 

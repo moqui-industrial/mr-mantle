@@ -30,7 +30,7 @@ const given = value => value != null
 const effective = value => (value == null || value === "" ? nowMs() : ec.user.timestampMillis(value))
 const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const stampOf = row => ms(row?.lastUpdatedStamp) ?? 0
-const openAt = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const openAt = lib.active
 
 function readerScope() {
     const userScope = people.scopeOf()

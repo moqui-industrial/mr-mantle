@@ -160,7 +160,7 @@ function termFor(row, atMs, terms) {
         terms.set(
             key,
             rows(TERM, {payrollComponentId: row.payrollComponentId, statusId: "PtsPublished"}).find(
-                term => (lib.ms(term.fromDate) ?? -Infinity) <= atMs && (lib.ms(term.thruDate) ?? Infinity) > atMs
+                term => lib.active(term, atMs)
             ) || null
         )
     return terms.get(key)

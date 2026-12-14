@@ -84,7 +84,7 @@ const validPin = pin => /^\d{4,8}$/.test(text(pin))
 // ===== HR =====
 const employmentRow = partyRelationshipId =>
     partyRelationshipId ? one(RELATIONSHIP, {partyRelationshipId, relationshipTypeEnumId: "PrtEmployee"}) : null
-const currentAt = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const currentAt = lib.active
 // The employment as an HR reader of its employer reads it (edit: an HR editor), else refused as missing.
 function hrEmployment(partyRelationshipId, edit) {
     const userScope = people.scopeOf()

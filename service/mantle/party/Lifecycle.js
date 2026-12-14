@@ -90,7 +90,7 @@ const nowMs = () => ms(ec.user.nowTimestamp)
 const iso = value => (value == null ? null : new Date(value).toISOString())
 const text = value => String(value ?? "").trim()
 const stamp = row => String(ms(row?.lastUpdatedStamp) ?? "")
-const openAt = (row, at = nowMs()) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const openAt = lib.active
 const refused = (reasonCode, reason, extra = {}) => Object.assign({applied: false, reasonCode, reason}, extra)
 const timeText = value => (value == null ? "" : ec.l10n.format(Number(value), "yyyy-MM-dd HH:mm"))
 // An administrator's revocation of another account's access (sessions, keys, tokens, app passwords, SSH keys; the framework's
