@@ -84,24 +84,29 @@ function captureGroup({orderId, orderPartSeqId, paymentId, invoiceId, amount}) {
     const closed = ec.resource.script("component://mr-mantle/service/mantle/ledger/PostingGuard.js")
         .cashFindings(paymentId, {at: ec.user.nowTimestamp, invoiceId})
     if (closed.length) denied(closed[0].code, closed.map(row => row.message).join("; "))
+    // A gateway that takes one capture is asked for all the group's orders need, so the next seller's shipment finds its
+    // money, and not for what a discount has taken off them since the authorization.
+    const multi = config.supportsMultipleCaptures === "Y"
+    const unmet = groups.needed(paymentId).subtract(gross)
+    const charge = multi ? needed : unmet.compare(needed) < 0 ? needed : unmet.compare(remaining) > 0 ? remaining : unmet
     const auth = responses(paymentId, ["PgoAuthorize"]).find(r => r.resultSuccess === "Y")
     const expired = auth?.authorizationExpiresDate && ms(auth.authorizationExpiresDate) <= ms(ec.user.nowTimestamp)
     if (expired || payment.statusId === "PmntPromised" || (!auth && !payment.paymentRefNum)) {
-        const renewed = send(payment, config, "authorize", remaining, auth?.paymentGatewayResponseId || "initial")
+        const renewed = send(payment, config, "authorize", multi ? remaining : charge, auth?.paymentGatewayResponseId || "initial")
         if (renewed?.resultSuccess !== "Y" || !renewed.referenceNum) return hold()
         payment.set("paymentRefNum", renewed.referenceNum).set("paymentAuthCode", renewed.approvalCode || null)
             .set("statusId", "PmntAuthorized").update()
     }
-    const multi = config.supportsMultipleCaptures === "Y"
-    const receipt = send(payment, config, "capture", multi ? needed : remaining, invoiceId)
+    const receipt = send(payment, config, "capture", charge, invoiceId)
     if (receipt?.resultSuccess !== "Y") return hold()
     gross = captured(paymentId)
     if (gross.compare(payment.amount) > 0) unavailable()
     ec.resource.script("component://mr-mantle/service/mantle/ledger/GroupPosting.js")
         .postCapture(paymentId, receipt.paymentGatewayResponseId)
-    if (gross.eq(payment.amount)) {
+    // the one capture is the payment: its gateway takes no more of the authorization
+    if (!multi || gross.eq(payment.amount)) {
         const current = find(PAYMENT, {paymentId}).useCache(false).one()
-        current.set("effectiveDate", current.effectiveDate || ec.user.nowTimestamp).set("statusId", "PmntDelivered").update()
+        current.set("amount", gross).set("effectiveDate", current.effectiveDate || ec.user.nowTimestamp).set("statusId", "PmntDelivered").update()
     }
     return result(false)
 }

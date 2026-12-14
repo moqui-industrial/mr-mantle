@@ -136,7 +136,10 @@ gateway as those services do and the actions the user may review. `preview#Payme
 delivered and applied to its original (`apply#RefundPayment`); a declined one is `PmntDeclined`; a pending one stays
 promised until `lookup#PaymentGatewayDetails` (over `get#SinglePaymentGatewayDetails`) finds the gateway's answer.
 `find#PaymentGatewayTransactions` and `find#PaymentGatewayProviders` search the responses. Real gateways (Braintree,
-PayTrace, Authorize.Net) implement the same interfaces. Only a payment shared by a group of orders is captured in parts.
+PayTrace, Authorize.Net) implement the same interfaces. Only a payment shared by a group of orders is captured in parts,
+each shipment's invoice on its own, where its gateway allows several captures. One that allows a single capture is charged
+at the first shipment for what the orders need by then (`OrderGroups.needed`), so a discount given after the authorization
+is never taken, and the payment becomes that amount. What a later discount leaves over is unapplied credit.
 
 **Movements.** `PaymentOrganization` says which way a book's money moves and on which method (`legRole`,
 `legPaymentMethodId`; empty for a seller that has no money of its own in a shared payment). `PaymentLeg` is one movement

@@ -28,7 +28,7 @@ function group(mode, renew = "alwaysApprove", extra = {}) {
     const paymentGatewayConfigId = "SPLIT_" + mode
     call("create#mantle.account.method.PaymentGatewayConfig", {
         paymentGatewayConfigId, paymentGatewayTypeEnumId: "PgtTest", description: "Two shipment test",
-        supportsMultipleCaptures: mode === "once" ? "N" : "Y",
+        supportsMultipleCaptures: mode.startsWith("once") ? "N" : "Y",
         authorizeServiceName: adapters + renew + "#PaymentAuthorization",
         captureServiceName: adapters + "alwaysApprove#PaymentCapture",
         refundServiceName: adapters + "alwaysApprove#PaymentRefund",
@@ -83,6 +83,27 @@ feature("one capture becomes credit for the next seller, without a second charge
     then({first,last}) {
         first.charges === "100" && first.applications === 1 && first.status === "PmntDelivered"
         last.charges === "100" && last.applications === 2 && last.gross.eq(100)
+    }
+})
+feature("a discounted group is charged its net total by a gateway that takes one capture, and a later discount leaves credit", {
+    when() {
+        const {run, state, docs, paymentId} = group("once_net")
+        const {call, lib} = helper()
+        // $10 off the second seller's order before anything is captured
+        const total = grandTotal => lib.one("mantle.order.OrderHeader", {orderId: docs[1].orderId}).set("grandTotal", grandTotal).update()
+        total(30)
+        run(0)
+        const first = {...state(), amount: lib.one(payment, {paymentId}).amount}
+        // and $5 more after it: nothing is captured or refunded for it
+        total(25)
+        const offer = ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js").payments(docs[1].orderId)[0]
+        call("mantle.account.PaymentServices.apply#InvoicePayment", {paymentId, invoiceId: docs[1].invoiceId, amount: offer.applicableAmount})
+        return {first, offer, last: state(), credit: call("mantle.account.PaymentServices.get#PaymentTotals", {paymentId}).unappliedTotal}
+    },
+    then({first, offer, last, credit}) {
+        first.charges === "90" && first.status === "PmntDelivered" && toDecimal(first.amount).eq(90)
+        toDecimal(offer.applicableAmount).eq(25)
+        last.charges === "90" && last.applications === 2 && toDecimal(credit).eq(5)
     }
 })
 feature("retrying a shipment cannot double capture and a renewal authorizes only the uncaptured amount", {
