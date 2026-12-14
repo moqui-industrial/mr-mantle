@@ -303,7 +303,8 @@ along with this software (see the LICENSE.md file). If not, see
             paragraph of an article, a point of a paragraph)</description></field>
         <field name="itemNumber" type="text-short"><description>Number or letter as printed: 5, 1-bis, a, iii, 5.5.3.5,
             III</description></field>
-        <field name="itemTitle" type="text-medium"/>
+        <field name="itemTitle" type="text-long"><description>Title as printed; for the cell of a table, the header of its
+            column, which can join several levels</description></field>
         <field name="sequenceNum" type="number-integer"><description>Order among the items with the same parent</description></field>
         <field name="sourceLocation" type="text-medium"><description>Where the item is in the source document: the page
             of a PDF, the file of a Formex act</description></field>
