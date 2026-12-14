@@ -261,6 +261,20 @@ function saveInvitationPolicy(p) {
         })
         return {feedbackPolicyId: current.feedbackPolicyId, ended: true}
     }
+    p = lib.keepUnsent(p, policyAt(organizationPartyId, p.fromDate || now()), [
+        "formId",
+        "requestTypeEnumIds",
+        "requestCategoryIds",
+        "delayMinutes",
+        "frequencyEnumId",
+        "channelEnumId",
+        "tokenDays",
+        "reminderCount",
+        "reminderDays",
+        "lowScoreThreshold",
+        "followUpTeamPartyId",
+        "followUpDays"
+    ])
     const form = feedbackForm(p.formId)
     if (form.ownerPartyId !== organizationPartyId) denied("RECORD_UNAVAILABLE", "Choose a feedback form of the organization")
     if (!ratingOf(formFields(form.formId))) denied("FORM_NOT_PUBLISHED", "Publish the feedback form, with its rating, first")

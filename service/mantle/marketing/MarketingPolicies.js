@@ -59,8 +59,10 @@ const policyRow = row =>
               thruDateText: lib.dateText(row.thruDate)
           }
         : null
-// The values a store would write, checked.
-function settingsOf(p) {
+const listFields = ["testAddresses", "trackingDomains"]
+// The values a store would write, checked: those not given as the policy in effect has them.
+function settingsOf(given, current) {
+    const p = lib.keepUnsent(given, current, ["currencyUomId", ...indicatorFields, ...countFields, ...listFields])
     const values = {currencyUomId: text(p.currencyUomId) || null}
     if (
         values.currencyUomId &&
@@ -132,8 +134,8 @@ function get(p) {
 function preview(p) {
     configurer(p.organizationPartyId)
     const organizationPartyId = text(p.organizationPartyId)
-    const values = settingsOf(p)
     const current = approvals.policyOf(organizationPartyId)
+    const values = settingsOf(p, current)
     const findings = []
     const was = current?.selfApprovalAllowed === "Y"
     const pending = approvals.pendingRows([organizationPartyId]).slice(0, 200)
@@ -179,7 +181,7 @@ function store(p) {
             "STALE_REVISION",
             "The policy changed since it was read" + (current ? "; the one in effect is " + current.marketingPolicyId : "")
         )
-    const values = settingsOf(p)
+    const values = settingsOf(p, current)
     const now = ec.user.nowTimestamp
     if (current) call("update#" + POLICY, {marketingPolicyId: current.marketingPolicyId, thruDate: now})
     const marketingPolicyId = call(

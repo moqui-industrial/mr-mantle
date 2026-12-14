@@ -430,13 +430,26 @@ function publishPolicy({list, policy, now, thruDate}, changes) {
 function storeSubscriptionPolicy(p) {
     const edit = policyForEdit(p)
     const {list, policy} = edit
+    p = lib.keepUnsent(p, policy, [
+        "publicOffer",
+        "publicSiteId",
+        "offerFromDate",
+        "offerThruDate",
+        "confirmationRequired",
+        "purposeEnumId",
+        "evidenceText",
+        "confirmEmailTemplateId",
+        "noticeEmailTemplateId",
+        "wikiPageCategoryId",
+        "unsubscribeConfirmationRequired"
+    ])
     const purposeEnumId = text(p.purposeEnumId) || null
     if (purposeEnumId && one("moqui.basic.Enumeration", {enumId: purposeEnumId})?.enumTypeId !== "PartyConsentPurpose")
         denied("PURPOSE_INVALID", "Unknown consent purpose " + purposeEnumId)
     for (const templateId of [p.confirmEmailTemplateId, p.noticeEmailTemplateId])
         if (text(templateId) && !one("moqui.basic.email.EmailTemplate", {emailTemplateId: text(templateId)}))
             denied("TEMPLATE_INVALID", "Unknown email template " + text(templateId))
-    const wikiPageCategoryId = p.wikiPageCategoryId === undefined ? policy?.wikiPageCategoryId : text(p.wikiPageCategoryId)
+    const wikiPageCategoryId = text(p.wikiPageCategoryId)
     if (wikiPageCategoryId && !one("moqui.resource.wiki.WikiPageCategory", {wikiPageCategoryId}))
         denied("CATEGORY_INVALID", "Choose an existing newsletter category")
     // P7: the public offer's site (one whose Marketing mount targets the list's organization) and opening interval
@@ -459,9 +472,7 @@ function storeSubscriptionPolicy(p) {
         confirmEmailTemplateId: text(p.confirmEmailTemplateId) || null,
         noticeEmailTemplateId: text(p.noticeEmailTemplateId) || null,
         wikiPageCategoryId: wikiPageCategoryId || null,
-        unsubscribeConfirmationRequired: blank(p.unsubscribeConfirmationRequired)
-            ? policy?.unsubscribeConfirmationRequired || "N"
-            : p.unsubscribeConfirmationRequired === "Y" ? "Y" : "N",
+        unsubscribeConfirmationRequired: p.unsubscribeConfirmationRequired === "Y" ? "Y" : "N",
         changeReason: text(p.changeReason) || null
     })
 }

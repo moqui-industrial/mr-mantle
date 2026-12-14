@@ -482,6 +482,13 @@ feature(
                 expectedPolicyId: first.marketingPolicyId
             })
             const policy = as(users.configurer, C + "get#MarketingPolicy", {organizationPartyId: orgA})
+            const third = as(users.configurer, C + "store#MarketingPolicy", {
+                organizationPartyId: orgA,
+                testAddresses: "",
+                audienceLimit: 50,
+                expectedPolicyId: second.marketingPolicyId
+            })
+            const thirdPolicy = as(users.configurer, C + "get#MarketingPolicy", {organizationPartyId: orgA}).policy
             const authorPolicy = as(users.author, C + "get#MarketingPolicy", {organizationPartyId: orgA})
             const vocabulary = as(users.configurer, C + "store#Vocabulary", {
                 organizationPartyId: orgA,
@@ -510,6 +517,8 @@ feature(
                 preview,
                 second,
                 policy,
+                third,
+                thirdPolicy,
                 authorPolicy,
                 vocabulary,
                 taken,
@@ -527,6 +536,8 @@ feature(
             preview,
             second,
             policy,
+            third,
+            thirdPolicy,
             authorPolicy,
             vocabulary,
             taken,
@@ -542,6 +553,9 @@ feature(
             second.refusal == "" && policy.policy.currencyUomId == "EUR" && policy.history.length == 2
             policy.policy.testAddresses == "tester@mkc.example.test" && policy.policy.trackingDomains == "partner.example.test"
             policy.history.filter(found => found.thruDateText).length == 1
+            // a field not given stays, one given empty is cleared
+            third.refusal == "" && thirdPolicy.currencyUomId == "EUR" && thirdPolicy.trackingDomains == "partner.example.test"
+            thirdPolicy.testAddresses == "" && thirdPolicy.audienceLimit == 50
             authorPolicy.refusal.includes("PERMISSION_DENIED")
             vocabulary.refusal == "" && taken.refusal.includes("VALUE_TAKEN") && badEnum.refusal.includes("VALUE_INVALID")
             offered.vocabularyList.map(found => found.value).includes("newsletter")

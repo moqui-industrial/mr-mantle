@@ -379,6 +379,8 @@ feature("the policy and template bindings are dated; a single-use list is held b
         after.policyHistory.map(policy => policy.changeReason).join("|") == "|||The offer is over|"
         after.policyHistory.every(policy => policy.changedBy != "")
         after.policy.publicOffer == "N"
+        // not given with the second policy: kept
+        after.policy.evidenceText == "Yes, send me the spring newsletter"
         Array.from(after.templates).filter(template => template.current).length == 1
         Array.from(after.templates).find(row => row.current).emailTypeEnumId === "CONT_EMAIL_TEMPLATE"
         after.policy.unsubscribeConfirmationRequired === "Y"

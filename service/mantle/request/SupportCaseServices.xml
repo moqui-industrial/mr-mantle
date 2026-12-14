@@ -317,7 +317,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A request type as the organization offers it for cases (design CaseTypes ServiceTypes), from its date:
             service-enabled (needs its default queue, a service queue of the organization: QUEUE_REQUIRED,
             QUEUE_UNAVAILABLE), the customer label, default priority and workflow, and whether the customer pages offer
-            it. Needs SUPPORT_POLICY_EDIT and the organization.</description>
+            it. A setting not given stays as the row it replaces has it, and one given empty is cleared; so too in the
+            other dated saves here. Needs SUPPORT_POLICY_EDIT and the organization.</description>
         <implements service="mantle.request.SupportCaseServices.define#DatedSave"/>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>

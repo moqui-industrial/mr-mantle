@@ -34,6 +34,13 @@ const active = (row, date = ec.user.nowTimestamp) =>
 const startOf = row => ms(row.fromDate) ?? 0
 const rowInEffect = (candidates, date = ec.user.nowTimestamp, rank = () => 0) =>
     candidates.filter(row => active(row, date)).sort((a, b) => rank(b) - rank(a) || startOf(b) - startOf(a))[0] || null
+// The parameters of a save that replaces or changes a row, those the caller did not send taken from the row: a setting a form
+// does not show stays as it is, and only one sent empty is cleared. A create (no row) takes them as they are.
+function keepUnsent(p, row, fields) {
+    const values = Object.assign({}, p)
+    if (row) for (const field of fields) if (!Object.hasOwn(values, field)) values[field] = row[field]
+    return values
+}
 const pick = (row, fields) => Object.fromEntries(fields.filter(key => row[key] !== undefined).map(key => [key, row[key]]))
 // A drop-down's options ({value, label}) for its term: a term that is an option's value answers that option alone. A caption
 // asks for a value's label with the value as the term and takes the first option; a search that types an exact value gets
@@ -395,6 +402,7 @@ function previous(op) {
     ms,
     active,
     rowInEffect,
+    keepUnsent,
     pick,
     selectedOption,
     hash,

@@ -775,6 +775,12 @@ function saveQueue(p) {
             })
         return {requestCategoryId, serviceQueueId: null}
     }
+    p = lib.keepUnsent(p, currentRow(QUEUE, {requestCategoryId}, p.fromDate || now()), [
+        "offeredTypeEnumIds",
+        "visibilityEnumId",
+        "responsibleTeamPartyId",
+        "fallbackAssigneePartyId"
+    ])
     const visibilityEnumId = p.visibilityEnumId || "SqvOrganization"
     if (!visibilities.includes(visibilityEnumId)) denied("VISIBILITY_INVALID", visibilityEnumId + " is not a queue visibility")
     if (p.responsibleTeamPartyId) requireTeam(p.responsibleTeamPartyId, organizationPartyId)
@@ -815,6 +821,15 @@ function saveType(p) {
     const organizationPartyId = requireOrganization(p.organizationPartyId)
     if (one("moqui.basic.Enumeration", {enumId: p.requestTypeEnumId})?.enumTypeId !== "RequestType")
         denied("TYPE_UNKNOWN", (p.requestTypeEnumId || "") + " is not a request type")
+    const replaced = currentRow(TYPE, {organizationPartyId, requestTypeEnumId: p.requestTypeEnumId}, p.fromDate || now())
+    p = lib.keepUnsent(p, replaced, [
+        "serviceEnabled",
+        "customerLabel",
+        "defaultCategoryId",
+        "defaultPriority",
+        "caseWorkflowId",
+        "publicAvailable"
+    ])
     const serviceEnabled = yn(p.serviceEnabled)
     if (p.defaultCategoryId) {
         const queue = queueOf(p.defaultCategoryId)
@@ -836,8 +851,7 @@ function saveType(p) {
             publicAvailable: yn(p.publicAvailable),
             // P11: the type's template (the warranty claim's), kept from the row it replaces (as save#ServiceQueue keeps a
             // queue's, F127)
-            templateFormId:
-                currentRow(TYPE, {organizationPartyId, requestTypeEnumId: p.requestTypeEnumId})?.templateFormId || null,
+            templateFormId: replaced?.templateFormId || null,
             changeReason: text(p.changeReason)
         },
         p
@@ -914,6 +928,17 @@ function saveWorkflow(p) {
 function saveDefaults(p) {
     requirePermission("SUPPORT_POLICY_EDIT")
     const organizationPartyId = requireOrganization(p.organizationPartyId)
+    const replaced = currentRow(POLICY, {organizationPartyId}, p.fromDate || now())
+    p = lib.keepUnsent(p, replaced, [
+        "defaultCategoryId",
+        "caseWorkflowId",
+        "unknownSenderEnumId",
+        "reopenWindowDays",
+        "autoCloseDays",
+        "resolutionRequired",
+        "customerImmediateCancel",
+        "fallbackOwnerPartyId"
+    ])
     if (p.defaultCategoryId) {
         const queue = queueOf(p.defaultCategoryId)
         if (!queue || queue.organizationPartyId !== organizationPartyId)
@@ -922,7 +947,6 @@ function saveDefaults(p) {
     if (p.caseWorkflowId) requireWorkflow(p.caseWorkflowId)
     const days = blank(p.reopenWindowDays) ? 14 : Number(p.reopenWindowDays)
     if (!(days >= 0 && days <= 365)) denied("DAYS_INVALID", "The reopen window is 0 to 365 days")
-    const replaced = currentRow(POLICY, {organizationPartyId}, p.fromDate || now())
     const servicePolicyId = startRow(
         POLICY,
         "servicePolicyId",
@@ -935,9 +959,8 @@ function saveDefaults(p) {
             autoCloseDays: blank(p.autoCloseDays) ? null : Number(p.autoCloseDays),
             resolutionRequired: yn(p.resolutionRequired, "Y"),
             customerImmediateCancel: yn(p.customerImmediateCancel),
-            // not on the form: kept from the row it replaces
-            fallbackOwnerPartyId:
-                p.fallbackOwnerPartyId == null ? replaced?.fallbackOwnerPartyId || null : text(p.fallbackOwnerPartyId),
+            fallbackOwnerPartyId: text(p.fallbackOwnerPartyId),
+            // no parameters of this service: kept from the row it replaces
             returnExceptionSelfApproval: replaced?.returnExceptionSelfApproval || null,
             orderChangeSelfApproval: replaced?.orderChangeSelfApproval || null,
             orderChangeApprovalDays: replaced?.orderChangeApprovalDays ?? null,
