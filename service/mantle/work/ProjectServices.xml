@@ -726,8 +726,9 @@ along with this software (see the LICENSE.md file). If not, see
             same name; for a WorkEffortSetting the Projects setting the type's optionValue names (ProjBillingDefaults and the
             like, ProjectPolicy.js), whose enumCode key holds the value (a boolean as Y or N). Others have no organization
             default. settingSources tells for each value where it came from: project or organization. Where the caller's entity
-            filters leave the profile out (a client's) it has only the modules and the work item types, which decide what the
-            client sees.
+            filters apply to the profile and leave it out (a client's) it has of the profile's fields only the modules and the
+            work item types, which decide what the client sees: neither the project's own intake and records nor the
+            organization's.
         </description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
@@ -751,7 +752,11 @@ along with this software (see the LICENSE.md file). If not, see
             const profileFind = () => ec.entity.find('mantle.work.effort.ProjectProfile').condition('workEffortId', workEffortId)
             const profile = profileFind().one()
             const shown = profile || profileFind().selectField('workEffortId,modules,workItemTypesOffered').disableAuthz().one()
-            if (shown != null) for (const name of profile ? profileFields : ['modules', 'workItemTypesOffered']) {
+            // a project with no profile tells nothing: the filters themselves say whether the caller may read one
+            const hidden = !profile && (shown != null || (!ec.artifactExecution.authzDisabled()
+                    && Array.from(ec.artifactExecution.getFindFiltersForUser('mantle.work.effort.ProjectProfile') || []).length > 0))
+            const readable = hidden ? ['modules', 'workItemTypesOffered'] : profileFields
+            if (shown != null) for (const name of readable) {
                 if (shown[name] == null || shown[name] === '') continue
                 settings[name] = shown[name]
                 settingSources[name] = 'project'
@@ -763,7 +768,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (!organizationPartyId) return
             const policy = ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPolicy.js')
             for (const [name, value] of Object.entries(policy.execute('profileDefaults', {organizationPartyId}).defaults)) {
-                if (settings[name] !== undefined) continue
+                if (settings[name] !== undefined || !readable.includes(name)) continue
                 settings[name] = value
                 settingSources[name] = 'organization'
             }
