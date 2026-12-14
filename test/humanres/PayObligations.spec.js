@@ -739,8 +739,7 @@ feature("a negative correction is recovered: by capped deductions on the next ru
         // Emp's salary was too high: 6,000 a year from the start
         const salary = rows("mantle.humanres.employment.EmploymentSalary", {partyRelationshipId: state.EMPEmp})[0]
         call("update#mantle.humanres.employment.EmploymentSalary", {
-            partyRelationshipId: state.EMPEmp,
-            fromDate: salary.fromDate,
+            employmentSalaryId: salary.employmentSalaryId,
             amount: "6000"
         })
         const empCorrection = run(state.payroll, R + "create#Correction", {

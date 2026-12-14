@@ -437,7 +437,7 @@ function moveSeat(employment, before, after, at, thruMs, reason) {
         const held = rows(HOLDER, {emplPositionId: before, partyId, roleTypeId: "Employee"})
         const holding = held.find(row => openAt(row, at))
         if (position && holding && ms(holding.fromDate) < at)
-            positions().endHolding(position, partyId, ms(holding.fromDate), at, reason)
+            positions().endHolding(position, partyId, ms(holding.fromDate), at, reason, false, holding.emplPositionPartyId)
         else if (
             position &&
             !held.length &&
@@ -797,17 +797,14 @@ function restoreProjections(employment, withdrawn, before, at, endMs, reason) {
         const holdings = emplPositionId => rows(HOLDER, {emplPositionId, partyId, roleTypeId: "Employee"})
         const setThru = (row, thru) =>
             call("update#" + HOLDER, {
-                emplPositionId: row.emplPositionId,
-                partyId: row.partyId,
-                roleTypeId: row.roleTypeId,
-                fromDate: row.fromDate,
+                emplPositionPartyId: row.emplPositionPartyId,
                 thruDate: thru,
                 comments: [row.comments, reason].filter(Boolean).join("; ") || null
             })
         if (withdrawn.emplPositionId)
             for (const row of startedThen(holdings(withdrawn.emplPositionId))) setThru(row, row.fromDate)
         if (before.emplPositionId) {
-            const ended = endedThen(holdings(before.emplPositionId))
+            const ended = endedThen(holdings(before.emplPositionId)).filter(row => ms(row.fromDate) < at)
             if (ended.length) for (const row of ended) setThru(row, stamp(endMs))
             else positions().holdSeat(one(POSITION, {emplPositionId: before.emplPositionId}), partyId, at, endMs, reason)
         }
@@ -1015,7 +1012,7 @@ function applyChange(change) {
     if (kind === payKind) {
         if ((employment.fromMs ?? -Infinity) > at || (employment.thruMs ?? Infinity) <= at)
             denied("DATE_OUTSIDE", "The date is outside the employment")
-        payroll().writeSalary(
+        const written = payroll().writeSalary(
             change.partyRelationshipId,
             {
                 fromMs: at,
@@ -1028,6 +1025,7 @@ function applyChange(change) {
         )
         call("update#" + CHANGE, {
             employmentChangeId: change.employmentChangeId,
+            employmentSalaryId: written.employmentSalaryId,
             statusId: "EchApplied",
             appliedDate: ec.user.nowTimestamp
         })
@@ -2196,6 +2194,11 @@ function decideEmploymentChange(p) {
         : asked?.approvalKindEnumId === payApprovalKind
           ? payApprovalKind
           : approvalKind
+    // Keep the same lock order as applyEmploymentChange. A repair cannot slip between the salary revision check and apply.
+    if (kindEnumId === payApprovalKind) {
+        const payChange = named || changeOf(asked.sourceId)
+        if (payChange) find(RELATIONSHIP, {partyRelationshipId: payChange.partyRelationshipId}).forUpdate(true).one()
+    }
     const decided = call("mantle.humanres.PeopleApprovalServices.record#Decision", {
         approvalKindEnumId: kindEnumId,
         peopleApprovalId: text(p.peopleApprovalId) || null,

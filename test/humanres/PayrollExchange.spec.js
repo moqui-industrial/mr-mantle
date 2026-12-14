@@ -378,6 +378,41 @@ feature(
     }
 )
 
+feature("two prior payments on one day are replayed by source record ID and an ambiguous date is refused", {
+    when() {
+        const preview = (lines, totals = {}) => run(state.payroll, X + "preview#Batch", {
+            exchangeKind: "history", organizationPartyId: state.org, sourceSystem: "Old payroll", cutoverDate: state.month.from,
+            currencyUomId: "USD", importText: csv(["worker,payDate,gross,net,externalRecordId", ...lines]), ...totals
+        }).payrollExchangeBatchId
+        const first = state.ANN + ",2025-02-21,100,80,P-1"
+        const second = state.ANN + ",2025-02-21,150,125,P-2"
+        const unnumbered = state.ANN + ",2025-02-21,100,80,"
+        const mixed = outcomes(preview([first, unnumbered]))
+        const conflict = outcomes(preview([first, state.ANN + ",2025-02-21,200,100,P-1"]))
+        const payrollExchangeBatchId = preview([first, second, first], {expectedCount: "2", expectedGross: "250", expectedNet: "205"})
+        const initial = outcomes(payrollExchangeBatchId)
+        run(state.payroll, X + "reconcile#Batch", {payrollExchangeBatchId})
+        const applied = run(state.payroll, X + "execute#Batch", {payrollExchangeBatchId})
+        const details = rows(ROW, {payrollExchangeBatchId}).filter(row => row.outcome === "applied")
+        const matches = details.map(row => one(HISTORY, {employmentPayHistoryId: row.resultRef}))
+        const replay = outcomes(preview([second, first]))
+        const absent = outcomes(preview([unnumbered]))
+        const corrected = outcomes(preview([state.ANN + ",2025-02-22,100,80,P-1"]))
+        return {mixed, conflict, initial, applied, matches, replay, absent, corrected}
+    },
+    then({mixed, conflict, initial, applied, matches, replay, absent, corrected}) {
+        mixed == ["refused:AMBIGUOUS_HISTORY", "refused:AMBIGUOUS_HISTORY"]
+        conflict == ["refused:CONFLICT", "refused:CONFLICT"]
+        initial == ["ready", "ready", "duplicate"]
+        applied.appliedCount == 2
+        matches.map(row => row.externalRecordId).sort() == ["P-1", "P-2"]
+        matches.every(row => row.partyRelationshipId == state.ANNEmp && row.sourceSystem == "Old payroll")
+        replay == ["known", "known"]
+        absent == ["refused:AMBIGUOUS_HISTORY"]
+        corrected == ["refused:CONFLICT"]
+    }
+})
+
 feature("a processor's results wait for a live group, then become a pay run approved and finalized as any run", {
     when() {
         const results = csv([

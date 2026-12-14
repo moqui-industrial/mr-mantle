@@ -300,7 +300,9 @@ feature(
                     expectedRevision: revision
                 })
             )
-            const ended = hold({partyId: state.HOLDER, holderFromDate: String(from), thruDate: from + 15 * day})
+            const emplPositionPartyId = held.emplPositionPartyId
+            const wrong = code(hold({partyId: state.OTHER, emplPositionPartyId, thruDate: from + 15 * day}))
+            const ended = hold({partyId: state.HOLDER, emplPositionPartyId, thruDate: from + 15 * day})
             // a later holder, and the first holding's end moved into that holder's period refused
             const next = hold({partyId: state.OTHER, fromDate: from + 16 * day, thruDate: from + 18 * day})
             const extended = code(
@@ -317,6 +319,9 @@ feature(
             const reread = run(state.hr, S + "get#Position", {emplPositionId: state.first})
             return {
                 held: held.error,
+                wrong,
+                stable: !!emplPositionPartyId && ended.emplPositionPartyId === emplPositionPartyId &&
+                    position.holders[0].emplPositionPartyId === emplPositionPartyId && next.emplPositionPartyId !== emplPositionPartyId,
                 refusals,
                 before,
                 after,
@@ -349,6 +354,8 @@ feature(
         },
         then({
             held,
+            wrong,
+            stable,
             refusals,
             before,
             after,
@@ -367,6 +374,7 @@ feature(
             kept
         }) {
             held == ""
+            wrong == "RECORD_UNAVAILABLE" && stable
             refusals == {occupied: "POSITION_OCCUPIED", notEmployed: "NOT_EMPLOYED", reader: "PERMISSION_DENIED"}
             before == ["Clerk 1 vacant", "Clerk 2 vacant"]
             after == ["Clerk 1 filled Pos HOLDER", "Clerk 2 vacant"]
@@ -476,6 +484,11 @@ feature(
                 created: created.error,
                 refusals,
                 raised: raised.error,
+                gradePeriods:
+                    !!created.payGradeSalaryId && !!raised.payGradeSalaryId &&
+                    created.payGradeSalaryId !== raised.payGradeSalaryId &&
+                    payroll.payGrades[0].band.payGradeSalaryId === created.payGradeSalaryId &&
+                    later.payGrades[0].band.payGradeSalaryId === raised.payGradeSalaryId,
                 scheduled,
                 payrollNow: [
                     payroll.amountsShown,
@@ -496,6 +509,7 @@ feature(
             created,
             refusals,
             raised,
+            gradePeriods,
             scheduled,
             payrollNow,
             bands,
@@ -518,6 +532,7 @@ feature(
                     revision: "REVISION_CHANGED"
                 }
             raised == ""
+            gradePeriods
             scheduled == "BAND_SCHEDULED"
             payrollNow == [true, "2500", "Month"]
             bands == ["2700 future false", "2500 current true"]
@@ -697,5 +712,31 @@ feature("a job class another employer's position holds is changed only by an HR 
                 rateRename: "CLASS_SHARED",
                 allRename: ""
             }
+    }
+})
+
+feature("a withdrawn holding and a rebooking at its start can only be distinguished by ID", {
+    when() {
+        const key = {partyId: state.HOLDER, emplPositionId: state.second}
+        const fromDate = state.now + 30 * day
+        const cancelled = run(state.hr, "create#mantle.humanres.position.EmplPositionParty", {
+            ...key,
+            roleTypeId: "Employee",
+            fromDate,
+            thruDate: fromDate
+        })
+        const store = params => run(state.hr, S + "store#PositionHolder", {...key, ...params})
+        const held = store({fromDate})
+        const thruDate = fromDate + day
+        const ambiguous = code(store({holderFromDate: String(fromDate), thruDate}))
+        const withdrawn = code(store({emplPositionPartyId: cancelled.emplPositionPartyId, thruDate}))
+        const ended = store({emplPositionPartyId: held.emplPositionPartyId, thruDate})
+        return {held, cancelled, ambiguous, withdrawn, ended}
+    },
+    then(r) {
+        !!r.cancelled.emplPositionPartyId && !!r.held.emplPositionPartyId
+        r.ambiguous === "RECORD_UNAVAILABLE"
+        r.withdrawn === "HOLDER_ENDED"
+        r.ended.error === "" && r.ended.emplPositionPartyId === r.held.emplPositionPartyId
     }
 })

@@ -168,11 +168,27 @@ feature("a job class's requirement has a level, a certificate and required or de
         const read = () => run(state.dev, P + "get#JobClass", {emplPositionClassId: state.classId})
         const before = read()
         const safety = before.skills.find(row => row.skillTypeEnumId === state.safety)
-        out.stale = code(requirement({skillTypeEnumId: state.safety, change: true, minimumLevel: "1", expectedRevision: "0"}))
-        out.changed = code(
-            requirement({skillTypeEnumId: state.safety, change: true, minimumLevel: "1", expectedRevision: safety.revision})
-        )
-        out.removed = code(requirement({skillTypeEnumId: state.safety, remove: true}))
+        const change = {
+            skillTypeEnumId: state.safety,
+            emplPositionClassSkillId: safety.emplPositionClassSkillId,
+            change: true,
+            minimumLevel: "1",
+            expectedRevision: safety.revision
+        }
+        out.stale = code(requirement({...change, expectedRevision: "0"}))
+        const changed = requirement(change)
+        out.changed = code(changed)
+        const current = read().skills.find(row => row.skillTypeEnumId === state.safety)
+        out.replaced = !!safety.emplPositionClassSkillId && current.emplPositionClassSkillId !== safety.emplPositionClassSkillId &&
+            current.emplPositionClassSkillId === changed.emplPositionClassSkillId
+        const remove = {
+            skillTypeEnumId: state.safety,
+            remove: true,
+            emplPositionClassSkillId: current.emplPositionClassSkillId,
+            expectedRevision: current.revision
+        }
+        out.wrong = code(requirement({...remove, emplPositionClassSkillId: safety.emplPositionClassSkillId}))
+        out.removed = code(requirement(remove))
         const after = read()
         // each period its own row: the first (level 2) ended by the change, the changed one (level 1) ended by the removal
         const periods = () =>
@@ -194,6 +210,7 @@ feature("a job class's requirement has a level, a certificate and required or de
                 change: true,
                 minimumLevel: "3",
                 fromDate: stamp(30),
+                emplPositionClassSkillId: again.emplPositionClassSkillId,
                 expectedRevision: again.revision
             })
         )
@@ -215,6 +232,7 @@ feature("a job class's requirement has a level, a certificate and required or de
         out.weld.qualificationTypeName == "Qual spec welding certificate"
         out.safety.requiredText == "Desired" && out.safety.minimumLevel == 2
         out.stale == "REVISION_CHANGED" && out.changed == "" && out.removed == ""
+        out.replaced && out.wrong == "RECORD_UNAVAILABLE"
         out.afterSkills == [state.weld]
         out.kept ==
             [
@@ -514,5 +532,30 @@ feature("the skills matrix shows the person against their job class; an expiry i
         out.development == [true, false, 1, true] && out.devDevelopment && out.hidden == false
         out.managed == [true, "SksManagerEvaluated", state.max] && out.managedSource == "Manager's evaluation"
         out.managedState == "qualified" && out.notReport == "RECORD_UNAVAILABLE"
+    }
+})
+
+feature("removing a scheduled skill cancels it without preventing a new requirement at the same start", {
+    when() {
+        const {emplPositionClassId} = run(state.hr, P + "store#JobClass", {title: "Temporary safety lead"})
+        const store = params =>
+            run(state.hr, P + "store#JobRequirement", {emplPositionClassId, skillTypeEnumId: state.safety, ...params})
+        const read = () => run(state.hr, P + "get#JobClass", {emplPositionClassId}).skills
+        const fromDate = stamp(60)
+        const scheduled = store({fromDate})
+        const ended = store({
+            emplPositionClassSkillId: scheduled.emplPositionClassSkillId,
+            expectedRevision: read()[0].revision,
+            remove: true
+        })
+        const removed = read()
+        const again = store({fromDate})
+        return {scheduled, ended, removed, again, visible: read()}
+    },
+    then(r) {
+        !!r.scheduled.emplPositionClassSkillId && r.ended.emplPositionClassSkillId === r.scheduled.emplPositionClassSkillId
+        r.removed == []
+        !!r.again.emplPositionClassSkillId && r.again.emplPositionClassSkillId !== r.scheduled.emplPositionClassSkillId
+        r.visible.length === 1 && r.visible[0].emplPositionClassSkillId === r.again.emplPositionClassSkillId
     }
 })

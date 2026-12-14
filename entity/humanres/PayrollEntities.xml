@@ -922,6 +922,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="payrollComponentId" type="id"/>
         <field name="payrollInputId" type="id"><description>An export's input</description></field>
         <field name="sourceKey" type="text-medium"><description>An export's input's entitlement; an import's record key</description></field>
+        <field name="externalRecordId" type="text-medium"><description>History only. The optional identifier supplied by the former payroll.</description></field>
         <field name="payDate" type="date"/>
         <field name="quantity" type="number-decimal"/>
         <field name="amount" type="currency-amount" ai-opt-out="true"/>

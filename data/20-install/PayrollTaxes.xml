@@ -413,13 +413,13 @@
 
 
     <!-- ========== Payroll Garnishment Consumer Credit Protection Minimum Wage for USA ========== -->
-    <mantle.humanres.employment.PayrollGarnishMinWage stateOrCountryGeoId="USA" timePeriodTypeId="PayrollWeek"
+    <mantle.humanres.employment.PayrollGarnishMinWage payrollGarnishMinWageId="US_2010_Week" stateOrCountryGeoId="USA" timePeriodTypeId="PayrollWeek"
             fromDate="1265184000000" thruDate="" minimumWage="7.25" rangeLow="217.50" rangeHigh="290.00"/>
-    <mantle.humanres.employment.PayrollGarnishMinWage stateOrCountryGeoId="USA" timePeriodTypeId="PayrollBiWeek"
+    <mantle.humanres.employment.PayrollGarnishMinWage payrollGarnishMinWageId="US_2010_BiWeek" stateOrCountryGeoId="USA" timePeriodTypeId="PayrollBiWeek"
             fromDate="1265184000000" thruDate="" minimumWage="7.25" rangeLow="435.00" rangeHigh="580.00"/>
-    <mantle.humanres.employment.PayrollGarnishMinWage stateOrCountryGeoId="USA" timePeriodTypeId="PayrollSemiMonth"
+    <mantle.humanres.employment.PayrollGarnishMinWage payrollGarnishMinWageId="US_2010_SemiMonth" stateOrCountryGeoId="USA" timePeriodTypeId="PayrollSemiMonth"
             fromDate="1265184000000" thruDate="" minimumWage="7.25" rangeLow="471.25" rangeHigh="628.33"/>
-    <mantle.humanres.employment.PayrollGarnishMinWage stateOrCountryGeoId="USA" timePeriodTypeId="PayrollMonth"
+    <mantle.humanres.employment.PayrollGarnishMinWage payrollGarnishMinWageId="US_2010_Month" stateOrCountryGeoId="USA" timePeriodTypeId="PayrollMonth"
             fromDate="1265184000000" thruDate="" minimumWage="7.25" rangeLow="942.50" rangeHigh="1256.66"/>
 
     <!-- ========== California State Child Support Garnishment ========== -->

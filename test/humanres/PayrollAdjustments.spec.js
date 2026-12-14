@@ -89,7 +89,7 @@ feature("process the pay: employee, tax authority and payee invoices", {
         const tax = invoices.find(i => i.invoiceTypeEnumId == "InvoiceTax")
         const other = invoices.find(i => i.invoiceTypeEnumId == "InvoiceGarnishment" || i.invoiceTypeEnumId == "InvoicePayrollOther")
         const history = Array.from(ec.entity.find("mantle.humanres.employment.EmploymentPayHistory").condition("partyRelationshipId", relId).list())[0]
-        const detailRows = Array.from(ec.entity.find("mantle.humanres.employment.EmploymentPayDetail").condition("partyRelationshipId", relId).list())
+        const detailRows = Array.from(ec.entity.find("mantle.humanres.employment.EmploymentPayDetail").condition("employmentPayHistoryId", history.employmentPayHistoryId).list())
         return { out, pay, items, tax, other, history, detailRows, total: call("mantle.account.InvoiceServices.get#InvoiceTotal", { invoiceId: pay.invoiceId }) }
     },
     then({ out, pay, items, tax, other, history, detailRows, total }) {

@@ -307,7 +307,7 @@ along with this software (see the LICENSE.md file). If not, see
             manager change and a leave of absence are applied at once. Applied, the change has started the assignment
             employmentAssignmentId (a separation ends the employment's). P23: a pay change (payroll's part of a change: a new salary
             from the date, asked by a payroll editor) waits for approval too (its own kind, PakPayChange, the first salary
-            included), and once applied has started the EmploymentSalary row from its date; its salary fields are read only by a payroll reader of the
+            included), and once applied names the salary it started by employmentSalaryId; its salary fields are read only by a payroll reader of the
             employer and the approver of its step. Written only by PeopleServices (Employment.js).</description>
         <field name="employmentChangeId" type="id" is-pk="true"/>
         <field name="partyRelationshipId" type="id"/>
@@ -325,6 +325,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="holidayCategoryId" type="id"><description>The assignment's holiday calendar in place of the schedule's (P9)</description></field>
         <field name="terminationReasonEnumId" type="id"/>
         <field name="terminationTypeEnumId" type="id"/>
+        <field name="employmentSalaryId" type="id"><description>The salary started by this applied pay change</description></field>
         <field name="salaryAmount" type="currency-amount" ai-opt-out="true"><description>A pay change's new salary (P23)</description></field>
         <field name="salaryCurrencyUomId" type="id"/>
         <field name="salaryPeriodTypeId" type="id"><description>The salary's pay frequency, a Payroll time period type</description></field>
@@ -356,6 +357,7 @@ along with this software (see the LICENSE.md file). If not, see
             empty once one is made; the hire or change stands and the request is retried by its key</description></field>
         <field name="accessRequestDate" type="date-time"/>
         <relationship type="one" related="mantle.humanres.employment.Employment" short-alias="employment"/>
+        <relationship type="one" related="mantle.humanres.employment.EmploymentSalary" short-alias="salary"/>
         <relationship type="one" title="EmploymentChangeKind" related="moqui.basic.Enumeration" short-alias="kind">
             <key-map field-name="changeKindEnumId" related="enumId"/></relationship>
         <relationship type="one" title="EmploymentChange" related="moqui.basic.StatusItem" short-alias="status">
@@ -448,22 +450,25 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="EmploymentBenefit" package="mantle.humanres.employment" use="nontransactional">
-        <field name="partyRelationshipId" type="id" is-pk="true"/>
-        <field name="benefitTypeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="employmentBenefitId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.humanres.employment.EmploymentBenefit')"/>
+        <field name="partyRelationshipId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="benefitTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="cost" type="currency-amount" ai-opt-out="true"/>
         <field name="actualEmployerPaidPercent" type="number-float"/>
         <field name="availableTime" type="number-integer"/>
         <relationship type="one" related="mantle.humanres.employment.Employment"/>
         <relationship type="one" related="mantle.humanres.employment.BenefitType">
             <key-map field-name="benefitTypeId"/></relationship>
+        <index name="EMP_BENEFIT_DATE"><index-field name="partyRelationshipId"/><index-field name="benefitTypeId"/><index-field name="fromDate"/></index>
     </entity>
 
     <entity entity-name="EmploymentLeave" package="mantle.humanres.employment" use="nontransactional">
-        <field name="partyRelationshipId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date" is-pk="true"/>
-        <field name="thruDate" type="date"/>
+        <field name="employmentLeaveId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.humanres.employment.EmploymentLeave')"/>
+        <field name="partyRelationshipId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date" not-null="true" enable-audit-log="true" audit-identity="true"/>
+        <field name="thruDate" type="date" enable-audit-log="true"/>
         <field name="leaveTypeEnumId" type="id"/>
         <field name="leaveReasonEnumId" type="id"/>
         <field name="leaveApproved" type="text-indicator" enable-audit-log="true"/>
@@ -476,6 +481,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="leaveReasonEnumId"/></relationship>
         <relationship type="one" title="Approver" related="mantle.party.Party">
             <key-map field-name="approverPartyId"/></relationship>
+        <index name="EMP_LEAVE_DATE"><index-field name="partyRelationshipId"/><index-field name="fromDate"/></index>
         <seed-data>
             <!-- Employment Leave Type -->
             <moqui.basic.EnumerationType description="Employment Leave Type" enumTypeId="EmploymentLeaveType"/>
@@ -494,8 +500,11 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- IronStone People P26 (design-people §8.4, §5 Q8): the legacy pay history is read only, by its own key, labelled historical
         and never recalculated (mantle.humanres.PayrollResultServices find#Payslips and get#Payslip); its amounts are opted out of AI -->
     <entity entity-name="EmploymentPayHistory" package="mantle.humanres.employment" use="transactional">
-        <field name="partyRelationshipId" type="id" is-pk="true"/>
-        <field name="payDate" type="date" is-pk="true"/>
+        <field name="employmentPayHistoryId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.humanres.employment.EmploymentPayHistory')"/>
+        <field name="partyRelationshipId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="payDate" type="date" not-null="true" audit-identity="true" enable-audit-log="true"/>
+        <field name="sourceSystem" type="text-medium" create-only="true"/>
+        <field name="externalRecordId" type="text-medium" create-only="true"><description>Optional prior payroll identifier within this source and employment.</description></field>
         <field name="timePeriodId" type="id"/>
         <field name="invoiceId" type="id"/>
         <field name="internalPayroll" type="text-indicator"><description>If Y is included in year end tax reporting,
@@ -515,12 +524,14 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.account.invoice.Invoice"/>
         <relationship type="one" title="Currency" related="moqui.basic.Uom">
             <key-map field-name="currencyUomId"/></relationship>
+        <index name="EMP_PAY_DATE"><index-field name="partyRelationshipId"/><index-field name="payDate"/></index>
+        <index name="EMP_PAY_SOURCE" unique="true"><index-field name="partyRelationshipId"/>
+            <index-field name="sourceSystem"/><index-field name="externalRecordId"/></index>
     </entity>
 
     <entity entity-name="EmploymentPayDetail" package="mantle.humanres.employment" use="transactional">
         <field name="employmentPayDetailId" type="id" is-pk="true"/>
-        <field name="partyRelationshipId" type="id"/>
-        <field name="payDate" type="date"/>
+        <field name="employmentPayHistoryId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="payrollAdjustmentId" type="id"/>
         <field name="adjCalcServiceId" type="id"/>
         <field name="itemTypeEnumId" type="id"/>
@@ -542,8 +553,9 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="EmploymentSalary" package="mantle.humanres.employment" use="configuration">
         <description>The current and past actual salary amounts for Employment. Current salary found by standard date
             filter and sort (filter by fromDate, thruDate; sort by ascending fromDate; use first result).</description>
-        <field name="partyRelationshipId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
+        <field name="employmentSalaryId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.humanres.employment.EmploymentSalary')"/>
+        <field name="partyRelationshipId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"><description>Audited from its first value (IronStone People
             P23 review): a salary ends when the next starts, by an approved pay change or a data repair, with its reason</description></field>
         <field name="payGradeId" type="id"/>
@@ -556,6 +568,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Currency" related="moqui.basic.Uom">
             <key-map field-name="currencyUomId"/></relationship>
         <relationship type="one" related="mantle.party.time.TimePeriodType"/>
+        <index name="EMP_SALARY_DATE"><index-field name="partyRelationshipId"/><index-field name="fromDate"/></index>
     </entity>
 
     <entity entity-name="PayrollAdjustment" package="mantle.humanres.employment" use="configuration">
@@ -704,12 +717,14 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="PayrollAdjCalcParameter" package="mantle.humanres.employment" use="configuration" cache="true">
-        <field name="adjCalcServiceId" type="id" is-pk="true"/>
-        <field name="parameterName" type="text-short" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
-        <field name="parameterValue" type="text-medium"/>
+        <field name="payrollAdjCalcParameterId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.humanres.employment.PayrollAdjCalcParameter')"/>
+        <field name="adjCalcServiceId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="parameterName" type="text-short" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
+        <field name="parameterValue" type="text-medium" enable-audit-log="true"/>
         <relationship type="one" related="mantle.humanres.employment.PayrollAdjCalcService" short-alias="adjCalcService"/>
+        <index name="PAY_ADJ_PARAMETER_DATE"><index-field name="adjCalcServiceId"/><index-field name="parameterName"/><index-field name="fromDate"/></index>
     </entity>
 
     <entity entity-name="PayrollAllowance" package="mantle.humanres.employment" use="configuration">
@@ -752,16 +767,18 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="PayrollGarnishMinWage" package="mantle.humanres.employment" use="configuration">
-        <field name="stateOrCountryGeoId" type="id" is-pk="true"/>
-        <field name="timePeriodTypeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
-        <field name="minimumWage" type="number-decimal"/>
-        <field name="rangeLow" type="number-decimal"/>
-        <field name="rangeHigh" type="number-decimal"/>
+        <field name="payrollGarnishMinWageId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.humanres.employment.PayrollGarnishMinWage')"/>
+        <field name="stateOrCountryGeoId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="timePeriodTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
+        <field name="minimumWage" type="number-decimal" enable-audit-log="true"/>
+        <field name="rangeLow" type="number-decimal" enable-audit-log="true"/>
+        <field name="rangeHigh" type="number-decimal" enable-audit-log="true"/>
         <relationship type="one" title="StateOrCountry" related="moqui.basic.Geo">
             <key-map field-name="stateOrCountryGeoId"/></relationship>
         <relationship type="one" related="mantle.party.time.TimePeriodType"/>
+        <index name="PAY_GARNISH_DATE"><index-field name="stateOrCountryGeoId"/><index-field name="timePeriodTypeId"/><index-field name="fromDate"/></index>
     </entity>
 
     <entity entity-name="UnemploymentClaim" package="mantle.humanres.employment" use="nontransactional">

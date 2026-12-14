@@ -50,6 +50,11 @@ feature("set up employees, positions, salary and time", {
         hourlyEmployeeId = hourly.partyId; hourlyRelId = hourly.partyRelationshipId
         call("mantle.humanres.EmploymentServices.create#EmploymentSalary",
                 { partyRelationshipId: salaryRelId, amount: 5000, currencyUomId: "USD", fromDate: day(2026, 1, 1) })
+        // Cancelled before the raise took effect. March must still pay the January salary.
+        call("create#mantle.humanres.employment.EmploymentSalary", {
+            partyRelationshipId: salaryRelId, amount: 6000, currencyUomId: "USD", timePeriodTypeId: "PayrollMonth",
+            fromDate: day(2026, 3, 10), thruDate: day(2026, 3, 10)
+        })
         // hourly: a rate and two days of time
         const rateAmountId = call("mantle.humanres.RateServices.create#RateAmount",
                 { rateTypeEnumId: "RatpStandard", ratePurposeEnumId: "RaprVendor", partyId: hourlyEmployeeId,
@@ -170,13 +175,21 @@ feature("process then reopen a PayrollPeriod", {
         const out = call("mantle.humanres.PayrollServices.process#TimePeriodPay", { timePeriodId: febPeriodId })
         const closed = ec.entity.find("mantle.party.time.TimePeriod").condition("timePeriodId", febPeriodId).one().isClosed
         const invoices = ec.entity.find("mantle.account.invoice.Invoice").condition("timePeriodId", febPeriodId).list().length
+        const header = "mantle.humanres.employment.EmploymentPayHistory"
+        const detail = "mantle.humanres.employment.EmploymentPayDetail"
+        const pay = ec.entity.find(header).condition({ timePeriodId: febPeriodId, partyRelationshipId: salaryRelId }).one()
+        const other = call("create#" + header, { partyRelationshipId: salaryRelId, payDate: pay.payDate, internalPayroll: "N" })
+        for (const employmentPayHistoryId of [pay.employmentPayHistoryId, other.employmentPayHistoryId])
+            call("create#" + detail, { employmentPayHistoryId, amount: "32" })
         call("mantle.humanres.PayrollServices.reopen#PayrollPeriod", { timePeriodId: febPeriodId })
+        const detailsOf = row => ec.entity.find(detail).condition("employmentPayHistoryId", row.employmentPayHistoryId).count()
         const reopened = ec.entity.find("mantle.party.time.TimePeriod").condition("timePeriodId", febPeriodId).one().isClosed
         const invoicesAfter = ec.entity.find("mantle.account.invoice.Invoice").condition("timePeriodId", febPeriodId).list().length
         const history = ec.entity.find("mantle.humanres.employment.EmploymentPayHistory").condition("timePeriodId", febPeriodId).list().length
-        return { out, closed, invoices, reopened, invoicesAfter, history }
+        return { out, closed, invoices, reopened, invoicesAfter, history, removed: detailsOf(pay), retained: detailsOf(other) }
     },
-    then({ out, closed, invoices, reopened, invoicesAfter, history }) {
+    then({ out, closed, invoices, reopened, invoicesAfter, history, removed, retained }) {
+        removed == 0 && retained == 1
         closed == "Y"
         invoices >= 1
         reopened == "N"

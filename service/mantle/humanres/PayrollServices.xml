@@ -219,8 +219,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="timePeriodId"/></entity-find>
             <iterate list="payHistoryList" entry="payHistory">
                 <entity-delete-by-condition entity-name="mantle.humanres.employment.EmploymentPayDetail">
-                    <econdition field-name="partyRelationshipId" from="payHistory.partyRelationshipId"/>
-                    <econdition field-name="payDate" from="payHistory.payDate"/>
+                    <econdition field-name="employmentPayHistoryId" from="payHistory.employmentPayHistoryId"/>
                 </entity-delete-by-condition>
                 <entity-delete value-field="payHistory"/>
             </iterate>
@@ -419,6 +418,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="invoiceId"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="employmentPayHistoryId"/>
             <parameter name="invoiceId"/>
             <parameter name="payDate" type="Date"/>
             <parameter name="payAmount" type="BigDecimal"/>
@@ -429,7 +429,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="amountByPayrollAdjustmentId" type="Map"/>
         </out-parameters>
         <actions>
-            <!-- make sure there is no EmploymentPayHistory record for partyRelationshipId and timePeriodId -->
+            <!-- Serialize even the first payment for this employment. A pay date may span multiple periods. -->
+            <entity-find-one entity-name="mantle.party.PartyRelationship" value-field="payRelationship" for-update="true"/>
             <entity-find entity-name="mantle.humanres.employment.EmploymentPayHistory" list="existingPayHistoryList">
                 <econdition field-name="partyRelationshipId"/><econdition field-name="timePeriodId"/></entity-find>
             <if condition="(existingPayHistoryList?.length > 0)"><return message="Employment pay already processed for employment ${partyRelationshipId}, time period ${timePeriodId}"/></if>
@@ -526,7 +527,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="For employment [${partyRelationshipId}] invoice total [${totalOut.invoiceTotal}] did not match net pay [${netPayAmount}]"/></if>
 
             <!-- create EmploymentPayHistory and EmploymentPayDetail records -->
-            <service-call name="create#mantle.humanres.employment.EmploymentPayHistory"
+            <service-call name="create#mantle.humanres.employment.EmploymentPayHistory" out-map="context"
                     in-map="{partyRelationshipId:partyRelationshipId, payDate:payDate, timePeriodId:timePeriodId,
                         invoiceId:invoiceId, internalPayroll:'Y', payAmount:payAmount, taxablePayAmount:taxablePayAmount,
                         socialTaxablePayAmount:socialTaxablePayAmount, medicalTaxablePayAmount:medicalTaxablePayAmount,
@@ -536,7 +537,7 @@ along with this software (see the LICENSE.md file). If not, see
             <iterate list="adjustmentList" entry="adjustment">
                 <!-- add records for all adjustments, including employer paid (this is the only detail record we have of employer paid) -->
                 <service-call name="create#mantle.humanres.employment.EmploymentPayDetail"
-                        in-map="{partyRelationshipId:partyRelationshipId, payDate:payDate,
+                        in-map="{employmentPayHistoryId:employmentPayHistoryId,
                             payrollAdjustmentId:adjustment.payrollAdjustmentId, adjCalcServiceId:adjustment.adjCalcServiceId,
                             itemTypeEnumId:adjustment.itemTypeEnumId, quantity:adjustment.quantity, amount:adjustment.amount,
                             isEmployerPaid:adjustment.isEmployerPaid, taxAuthorityId:adjustment.taxAuthorityId,
@@ -611,7 +612,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- NOTE: if salary changes mid-period, pro-rate the rate by applicable time? currently uses salary on period thruDate -->
                 <entity-find entity-name="mantle.humanres.employment.EmploymentSalary" list="employmentSalaryList">
                     <econdition field-name="fromDate" operator="less-equals" from="thruTimestamp"/>
-                    <econdition field-name="thruDate" operator="greater-equals" from="fromTimestamp" or-null="true"/>
+                    <econdition field-name="thruDate" operator="greater" from="fromTimestamp" or-null="true"/>
+                    <econdition field-name="thruDate" operator="greater" to-field-name="fromDate" or-null="true"/>
                     <econdition field-name="partyRelationshipId"/>
                     <econdition field-name="timePeriodTypeId" from="timePeriod.timePeriodTypeId"/>
                     <order-by field-name="-fromDate"/><!-- if more than one get most recent -->
@@ -877,7 +879,9 @@ along with this software (see the LICENSE.md file). If not, see
                             medicalTaxablePayAmount:medicalTaxablePayAmount, taxableYtdIncome:taxableYtdIncome,
                             socialTaxableYtdIncome:socialTaxableYtdIncome, medicalTaxableYtdIncome:medicalTaxableYtdIncome,
                             priorAdjustmentList:adjustmentList}, calcAdjParameters)
-                    for (const adjParameter of adjCalcService.parameters) parmMap[adjParameter.parameterName] = adjParameter.parameterValue
+                    const periods = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeoplePeriods.js")
+                    for (const adjParameter of periods.parameters(adjCalcService.adjCalcServiceId, payTimestamp))
+                        parmMap[adjParameter.parameterName] = adjParameter.parameterValue
 
                     const serviceRegister = adjCalcService.serviceRegister
                     const result = ec.service.sync().name(serviceRegister.serviceName).parameters(parmMap).disableAuthz().call()
@@ -899,12 +903,12 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- find applicable garnish minimum wage -->
             <entity-find entity-name="mantle.humanres.employment.PayrollGarnishMinWage" list="garnishMinWageList">
-                <date-filter/><econdition field-name="stateOrCountryGeoId" from="homePostalAddress?.stateProvinceGeoId"/>
+                <date-filter valid-date="payTimestamp"/><econdition field-name="stateOrCountryGeoId" from="homePostalAddress?.stateProvinceGeoId"/>
                 <econdition field-name="timePeriodTypeId" from="timePeriod.timePeriodTypeId"/>
             </entity-find>
             <if condition="!garnishMinWageList?.length">
                 <entity-find entity-name="mantle.humanres.employment.PayrollGarnishMinWage" list="garnishMinWageList">
-                    <date-filter/><econdition field-name="stateOrCountryGeoId" from="homePostalAddress?.countryGeoId"/>
+                    <date-filter valid-date="payTimestamp"/><econdition field-name="stateOrCountryGeoId" from="homePostalAddress?.countryGeoId"/>
                     <econdition field-name="timePeriodTypeId" from="timePeriod.timePeriodTypeId"/>
                 </entity-find>
             </if>

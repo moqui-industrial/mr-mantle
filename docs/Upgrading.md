@@ -4,6 +4,70 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Historical leave and payroll tables
+
+Use `import-snapshot --set java-people` with the employments, geographies, payroll period
+types and adjustment services present. For an existing MR installation keep a map from the
+full old keys, including dates, to `employmentLeaveId`, `payrollAdjCalcParameterId` and
+`payrollGarnishMinWageId`. Preserve each historical absence even when dates coincide.
+Reconcile wage rows with installed US periods only when dates, minimum wage and both
+limits agree. Resolve other overlaps before cutover. Payroll selects the parameter by
+service and name and the wage by geography and period type on the pay date.
+
+## Salaries, grade bands and benefits
+
+Use `import-snapshot --set java-people` after loading employments, grades and benefit types.
+On an existing MR database keep a mapping from each original key to its new ID for audit lookups.
+Assign one `employmentSalaryId` per salary, one `payGradeSalaryId` per grade band and one
+`employmentBenefitId` per benefit period. Resolve overlaps within each employment, grade or
+employment and benefit type before cutover. Preserve cancellations with equal start and end dates.
+
+For every applied `EckPayChange`, set `EmploymentChange.employmentSalaryId` from the salary
+started by that change. Match the employment and exact effective timestamp and verify the
+amount, currency and frequency against the approved terms. Review missing or ambiguous matches
+and later repairs. Leave pending requests unlinked. End a benefit by its ID. The former
+`benefitFromDate` input works only when it identifies a single period for that employment and type.
+
+## Employment pay history
+
+Use `import-snapshot --set java-people` after the employments and referenced payroll,
+invoice and period records exist. Keep its journal so details can resolve their original
+employment and pay date to the same `employmentPayHistoryId` on a restart.
+
+For an existing MR database assign one ID per `EmploymentPayHistory` row. Save the former
+key and ID mapping. Use it to populate `EmploymentPayDetail.employmentPayHistoryId` and to
+translate historical payroll exchange result references. Keep the original detail IDs.
+Reconcile detail counts and totals per payment before dropping the copied employment and
+pay date from each detail. Investigate missing or ambiguous parent records before cutover.
+
+Historical payslip links now carry the ID in `legacyKey`. A bookmark with the old
+`partyRelationshipId|payDate` key opens only when it matches exactly one record the reader
+may see. The payroll history CSV accepts an optional `externalRecordId`. For several payments
+on one day supply an ID for every payment. Keep each ID stable across files from that
+source system for that employment. A changed date, currency or amount for an existing ID
+needs review. If a day already has unnumbered payments, reconcile their source IDs before
+importing numbered payments for it.
+
+## Position holders, class membership and skill requirements
+
+Use `import-snapshot --set java-people` after loading the positions, job classes, parties, roles
+and skill types. For an existing MR database, keep the mapping from every former key to its
+new ID for audit lookups. Keep all periods and their terms, including cancelled periods with
+equal start and end dates. Resolve overlaps before cutover. Adjacent periods may meet.
+
+- Assign an `emplPositionPartyId` to each position role. Only one employee can hold a seat
+  at a time. Other roles permit different parties to serve together. Reconcile employee
+  holdings with employment assignments. To end a holding, pass its ID from `get#Position`
+  to `store#PositionHolder` with the position and party. A legacy `holderFromDate` must
+  identify exactly one employee holding for that position and party.
+- Assign an `emplPositionClassPartyId` per class, party and period. A party can belong
+  to several classes at once.
+- Assign an `emplPositionClassSkillId` per requirement period for a class and skill. Keep
+  the start empty for undated Java requirements, which apply from the beginning.
+  Changes and removals through `store#JobRequirement` take the latest open period's ID
+  and revision from `get#JobClass`. Removal ends the current requirement for that class and
+  skill and cancels its scheduled changes.
+
 ## Asset assignments, pool memberships and readings
 
 Use `import-snapshot --set java-asset-links` after the assets, pools, parties, stores and
