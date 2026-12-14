@@ -1004,8 +1004,10 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="PartyBadgeScan" package="mantle.party">
-        <field name="partyBadgeId" type="id" is-pk="true"/>
-        <field name="scanDate" type="date-time" is-pk="true"/>
+        <field name="partyBadgeScanId" type="id" is-pk="true"
+                default="ec.entity.sequencedIdPrimary('mantle.party.PartyBadgeScan')"/>
+        <field name="partyBadgeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="scanDate" type="date-time" not-null="true" create-only="true" audit-identity="true"/>
         <field name="scanValue" type="text-short"/>
         <field name="scanPurposeEnumId" type="id"/>
         <field name="scanResultEnumId" type="id"/>
@@ -1018,6 +1020,9 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="scanResultEnumId"/></relationship>
         <relationship type="one" related="mantle.facility.Facility"/>
         <relationship type="one" related="mantle.work.time.TimeEntry"/>
+        <index name="PARTY_BADGE_SCAN_AT">
+            <index-field name="partyBadgeId"/><index-field name="scanDate"/>
+        </index>
         <seed-data>
             <moqui.basic.EnumerationType description="Party Badge Scan Purpose" enumTypeId="PartyBadgeScanPurpose"/>
             <moqui.basic.Enumeration description="Access" enumId="PbspAccess" enumTypeId="PartyBadgeScanPurpose"/>
@@ -1106,14 +1111,19 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     -->
     <entity entity-name="PartyDimension" package="mantle.party">
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="uomDimensionTypeId" type="id" is-pk="true"/>
-        <field name="dimensionDate" type="date-time" is-pk="true" default="ec.user.nowTimestamp"/>
+        <field name="partyDimensionId" type="id" is-pk="true"
+                default="ec.entity.sequencedIdPrimary('mantle.party.PartyDimension')"/>
+        <field name="partyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="uomDimensionTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="dimensionDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true" default="ec.user.nowTimestamp"/>
         <field name="value" type="number-decimal"/>
         <field name="uomId" type="id"/>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="moqui.basic.UomDimensionType" short-alias="type"/>
         <relationship type="one" related="moqui.basic.Uom" short-alias="uom"/>
+        <index name="PARTY_DIMENSION_AT" unique="true">
+            <index-field name="partyId"/><index-field name="uomDimensionTypeId"/><index-field name="dimensionDate"/>
+        </index>
     </entity>
 
     <entity entity-name="PartyConsent" package="mantle.party" cache="never">

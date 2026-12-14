@@ -4,6 +4,14 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Badge scans and party measurements
+
+Use `partyBadgeScanId` from `scan#PartyBadge` to identify a scan. Two scans can share a badge and timestamp.
+For a measurement, update by `partyDimensionId`. The combination of party, dimension type and measurement
+time stays unique. Load parties, badges, facilities, time entries, units, dimension types and the scan purpose
+and result enumerations before importing the Java rows with
+`import-snapshot --set java-party-facts`. Each former key maps to a stable ID, including the exact timestamp.
+
 ## Contact book memberships and CardDAV
 
 Each `mantle.party.contact.ContactBookParty` period has a sequenced `contactBookPartyId`. There is no Java

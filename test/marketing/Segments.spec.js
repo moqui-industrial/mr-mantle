@@ -101,11 +101,22 @@ spec({
                 ["Dee", 99, "LEN_cm"]
             ])
                 make("mantle.party.PartyDimension", {
+                    partyDimensionId: prefix + "_HEIGHT_" + name,
                     partyId: party[name],
                     uomDimensionTypeId: "Height",
                     dimensionDate: new Date(Date.now() - 86400000),
                     value,
                     uomId
+                })
+            // A scheduled measurement and an earlier measurement must not replace today's value.
+            for (const days of [-3, 3])
+                make("mantle.party.PartyDimension", {
+                    partyDimensionId: prefix + "_HEIGHT_Ann_" + days,
+                    partyId: party.Ann,
+                    uomDimensionTypeId: "Height",
+                    dimensionDate: new Date(Date.now() + days * 86400000),
+                    value: 50,
+                    uomId: "LEN_cm"
                 })
             // a lead of A whose contact is Eve, seen by a Sales reader of A's whole pipeline
             make("mantle.sales.opportunity.SalesOpportunity", {

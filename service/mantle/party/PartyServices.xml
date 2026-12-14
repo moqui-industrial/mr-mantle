@@ -1475,10 +1475,11 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="scan" noun="PartyBadge">
         <in-parameters>
             <auto-parameters entity-name="mantle.party.PartyBadgeScan" include="nonpk">
+                <exclude field-name="partyBadgeId"/><exclude field-name="scanDate"/>
                 <exclude field-name="scanResultEnumId"/><exclude field-name="timeEntryId"/></auto-parameters>
             <parameter name="scanValue" required="true"/>
             <parameter name="scanPurposeEnumId" default-value="PbspAccess"/>
-            <parameter name="scanDate" default="ec.user.nowTimestamp"/>
+            <parameter name="scanDate" type="Timestamp" default="ec.user.nowTimestamp"/>
 
             <!-- parameters for clock in -->
             <parameter name="rateTypeEnumId" default-value="RatpStandard"/>
@@ -1491,6 +1492,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="partyBadgeId"/>
+            <parameter name="partyBadgeScanId"/>
             <parameter name="partyId"/>
             <parameter name="organizationPartyId"/>
             <parameter name="scanResultEnumId"/>
@@ -1512,7 +1514,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="create#mantle.party.PartyBadgeScan" in-map="context" transaction="force-new"/>
                 <return error="true" message="Badge not yet valid"/>
             </if>
-            <if condition="partyBadge.thruDate &amp;&amp; Number(partyBadge.thruDate) &lt; Number(ec.user.nowTimestamp)">
+            <if condition="partyBadge.thruDate &amp;&amp; Number(partyBadge.thruDate) &lt;= Number(ec.user.nowTimestamp)">
                 <set field="scanResultEnumId" value="PbsrExpired"/>
                 <service-call name="create#mantle.party.PartyBadgeScan" in-map="context" transaction="force-new"/>
                 <return error="true" message="Badge expired"/>
@@ -1520,7 +1522,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- create the PartyBadgeScan record -->
             <set field="scanResultEnumId" value="PbsrSuccess"/>
-            <service-call name="create#mantle.party.PartyBadgeScan" in-map="context"/>
+            <service-call name="create#mantle.party.PartyBadgeScan" in-map="context" out-map="context"/>
 
             <!-- handle TimeEntry for clock in and clock out -->
             <if condition="breakMinutes"><set field="breakHours" from="toDecimal(breakHours ?? 0).add(toDecimal(breakMinutes).divide(60))"/></if>
@@ -1545,7 +1547,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="fromDate" from="scanDate"/>
                 <service-call name="mantle.work.TimeServices.create#TimeEntryClockIn" in-map="context" out-map="context"/>
                 <service-call name="update#mantle.party.PartyBadgeScan"
-                        in-map="{partyBadgeId:partyBadgeId, scanDate:scanDate, timeEntryId:timeEntryId}"/>
+                        in-map="{partyBadgeScanId:partyBadgeScanId, timeEntryId:timeEntryId}"/>
             </then><else-if condition="scanPurposeEnumId == 'PbspClockOut'">
                 <!-- If scanPurposeEnumId=PbspClockOut call mantle.work.TimeServices.store#TimeEntry -->
                 <if condition="openTimeEntry"><then>
@@ -1553,7 +1555,7 @@ along with this software (see the LICENSE.md file). If not, see
                             in-map="Object.assign({}, openTimeEntry, {thruDate:scanDate, breakHours:breakHours, pieceCount:pieceCount})"/>
                     <set field="closedTimeEntryId" from="openTimeEntry.timeEntryId"/>
                     <service-call name="update#mantle.party.PartyBadgeScan"
-                            in-map="{partyBadgeId:partyBadgeId, scanDate:scanDate, timeEntryId:closedTimeEntryId}"/>
+                            in-map="{partyBadgeScanId:partyBadgeScanId, timeEntryId:closedTimeEntryId}"/>
                 </then><else>
                     <return message="Scan succeeded but cannot clock out, no open time entry found"/>
                 </else></if>
