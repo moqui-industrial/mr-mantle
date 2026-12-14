@@ -166,6 +166,135 @@ feature("two captures can be replayed once and refunded from the collecting bank
         applied.length === 1 && toDecimal(applied[0].amountApplied).eq(40)
     }
 })
+// A shared payment whose gateway answers its captures this way, and what its movements came to
+function late(mode, capture, details = "alwaysApprove") {
+    const made = group(mode)
+    const {call, lib} = helper(), {paymentId} = made
+    const answer = (captures, lookup = details) => call("update#mantle.account.method.PaymentGatewayConfig", {
+        paymentGatewayConfigId: "SPLIT_" + mode, captureServiceName: adapters + captures + "#PaymentCapture",
+        detailsServiceName: adapters + lookup + "#PaymentDetails"})
+    answer(capture)
+    const total = (i, grandTotal) =>
+        lib.one("mantle.order.OrderHeader", {orderId: made.docs[i].orderId}).set("grandTotal", grandTotal).update()
+    const ask = () => call("mantle.account.PaymentServices.get#SinglePaymentGatewayDetails", {paymentId})
+    const numbers = rows => rows.map(row => toDecimal(row.amount).toNumber()).sort((a, b) => a - b).join()
+    const money = () => {
+        const legs = lib.rows(payment + "Leg", {paymentId})
+        const cash = lib.rows("mantle.ledger.transaction.AcctgTrans", {paymentId}).filter(tx => tx.acctgTransTypeEnumId === "AttIncomingPayment")
+        return {...made.state(), amount: toDecimal(lib.one(payment, {paymentId}).amount).toNumber(), legs: numbers(legs),
+            linked: legs.every(leg => leg.paymentGatewayResponseId && leg.acctgTransId), posted: cash.every(tx => tx.isPosted === "Y"),
+            cash: numbers(cash.flatMap(tx => lib.rows("mantle.ledger.transaction.AcctgTransEntry", {acctgTransId: tx.acctgTransId})
+                .filter(row => row.debitCreditFlag === "D"))), asked: lib.rows(response, {paymentId}).filter(r => r.paymentOperationEnumId === "PgoCapture").length}
+    }
+    return {...made, answer, total, ask, money}
+}
+feature("a discounted capture answered late, pending or lost, is recorded at the amount taken", {
+    when() {
+        const results = ["alwaysPending", "alwaysUnknown"].map(capture => {
+            const {run, total, ask, money, paymentId} = late("once_late_" + capture.slice(6), capture)
+            total(1, 30)
+            run(0)
+            const waiting = money()
+            // nobody can deliver it at the authorized amount before the answer is known
+            const refused = helper().rejected("update#" + payment, {paymentId, statusId: "PmntDelivered",
+                lastUpdatedStamp: helper().lib.one(payment, {paymentId}).lastUpdatedStamp})
+            ask()
+            ask()
+            const found = money()
+            run(0)
+            run(1)
+            return {waiting, refused, found, last: money()}
+        })
+        return {results}
+    },
+    then({results}) {
+        for (const {waiting, refused, found, last} of results) {
+            assert(waiting.charges === "" && waiting.legs === "" && waiting.cash === "", "nothing taken yet")
+            assert(refused.includes("GROUP_CAPTURE_PENDING"), refused)
+            assert(found.status === "PmntDelivered" && found.amount === 90 && found.charges === "90", "delivered at 90: " + JSON.stringify(found))
+            assert(found.legs === "90" && found.linked && found.posted && found.cash === "90", "moved and posted at 90: " + JSON.stringify(found))
+            assert(last.applications === 2 && last.asked === 1, "applied from the one capture")
+        }
+    }
+})
+feature("with several captures each late one is recorded at its own amount, and the rest stays authorized", {
+    when() {
+        const {run, answer, ask, money} = late("multiple_late", "alwaysPending")
+        run(0)
+        ask()
+        const first = money()
+        run(0)
+        // the second shipment's answer is lost: the payment's status cannot tell whether it was taken, its lookup does
+        answer("alwaysUnknown", "alwaysPending")
+        run(1)
+        ask()
+        const waiting = money()
+        answer("alwaysUnknown")
+        run(1)
+        return {first, waiting, last: money()}
+    },
+    then({first, waiting, last}) {
+        first.status === "PmntAuthorized" && first.amount === 100 && first.legs === "60" && first.cash === "60" && first.linked
+        waiting.status === "PmntAuthorized" && waiting.legs === "60" && waiting.applications === 1
+        last.status === "PmntDelivered" && last.legs === "40,60" && last.cash === "40,60" && last.linked && last.applications === 2
+        last.asked === 2
+    }
+})
+feature("a capture with no answer is looked up before another amount is asked for", {
+    when() {
+        const results = ["alwaysApprove", "notFound"].map(details => {
+            const {run, total, answer, money} = late("once_retry_" + details.slice(0, 3), "alwaysUnknown", details)
+            run(0)
+            total(1, 30)
+            answer("alwaysApprove")
+            run(0)
+            return money()
+        })
+        return {results}
+    },
+    then({results}) {
+        const [made, none] = results
+        // the gateway did the first, so nothing more is taken; it has none, so the discounted total is
+        made.charges === "100" && made.asked === 1 && made.amount === 100 && made.applications === 1
+        none.charges === "90" && none.asked === 2 && none.amount === 90 && none.legs === "90" && none.applications === 1
+    }
+})
+feature("a capture recorded but not posted is posted before the next shipment, which is not held", {
+    when() {
+        const {run, money, paymentId, docs} = late("multiple_unposted", "alwaysApprove")
+        helper().call("create#" + response, {paymentId, paymentGatewayConfigId: "SPLIT_multiple_unposted", amount: 60, amountUomId: "USD",
+            referenceNum: "TEST", resultSuccess: "Y", paymentOperationEnumId: "PgoCapture", captureInvoiceId: docs[0].invoiceId,
+            transactionDate: ec.user.nowTimestamp})
+        run(0)
+        const first = money()
+        run(1)
+        return {first, last: money()}
+    },
+    then({first, last}) {
+        first.asked === 1 && first.applications === 1 && first.legs === "60" && first.posted && first.linked
+        last.charges === "40,60" && last.applications === 2 && last.status === "PmntDelivered"
+    }
+})
+feature("money found taken on a day since locked is delivered, its posting waiting in the error journal", {
+    when() {
+        const {run, total, ask, money} = late("once_shut", "alwaysPending")
+        const {call, lib} = helper()
+        total(1, 30)
+        run(0)
+        const key = {accountingLockId: "CAPTURE_LATE_LOCK"}
+        call("create#mantle.ledger.config.AccountingLock", {...key, organizationPartyId: seller.org, lockScope: "all",
+            lockThroughDate: seller.day, isHard: "Y", changeReason: "Audit"})
+        ask()
+        // its invoice waits for finance to post it, and nothing is taken again
+        run(0)
+        lib.one("mantle.ledger.config.AccountingLock", key).delete()
+        return {last: money()}
+    },
+    then({last}) {
+        last.status === "PmntDelivered" && last.amount === 90 && last.legs === "90" && last.linked
+        !last.posted && last.applications === 0 && last.asked === 1
+    }
+})
 feature("a shared payment is not captured on a locked day", {
     when() {
         const {run, state, paymentId} = group("locked")

@@ -222,6 +222,7 @@ function applyOffers(orderId, orderPartSeqId, invoiceId, side) {
     if (!offers.length) return result
     if (offers.some(p => p.isGroupPayment === "Y"))
         settlement.execute("lockApplication", {paymentIds: offers.map(p => p.paymentId), invoiceIds: [invoiceId]})
+    const captures = ec.resource.script("component://mr-mantle/service/mantle/account/GroupCapture.js")
     let remaining = toDecimal(call("mantle.account.InvoiceServices.get#InvoiceTotal", {invoiceId}).unpaidTotal)
     const invoice = one("mantle.account.invoice.Invoice", {invoiceId})
     const shipmentId = works().find(matches({step: "ship", invoiceId}))?.shipmentId
@@ -244,12 +245,17 @@ function applyOffers(orderId, orderPartSeqId, invoiceId, side) {
             if (amount.compare(0) <= 0) continue
             if (["PmntPromised", "PmntAuthorized"].includes(offer.statusId)) {
                 settlement.execute("checkApplication", {paymentId, invoiceId, amount, appliedDate: ec.user.nowTimestamp})
-                const captures = ec.resource.script("component://mr-mantle/service/mantle/account/GroupCapture.js")
                 const capture = settle(() =>
                     captures.captureGroup({orderId, orderPartSeqId, paymentId, invoiceId, amount})
                 )
                 if (capture.held) break
                 amount = min(amount, capture.availableAmount)
+            } else if (!captures.applicable(paymentId)) {
+                const waiting = "PAYMENT_UNPOSTED: Payment " + paymentId + " waits: its posting is in the error journal. Post it, " +
+                    "then apply it to invoice " + invoiceId
+                ec.logger.warn(waiting)
+                ec.message.addMessage(waiting, "warning")
+                continue
             }
         } else {
             amount = min(amount, call(service + "get#PaymentTotals", {paymentId}).unappliedTotal)

@@ -194,9 +194,10 @@ function leaves(paymentId, invoiceId) {
     return sides.some(side => !postsFor(side.organizationPartyId)) ? "PAYMENT_WAITS: Payment " + paymentId + " waits: a user of both organizations applies it to invoice " +
         invoiceId : null
 }
-// A service that records what a gateway has done with a payment's money: its delivery, and what that applies.
+// A service, or an action, that records what a gateway has done with a payment's money: its delivery, and what that applies.
+const recording = (paymentId, action) => within(TAKEN, paymentId, action)
 function taken(service, parameters) {
-    const out = within(TAKEN, parameters.paymentId, () => ec.service.sync().name(service).parameters(parameters).call())
+    const out = recording(parameters.paymentId, () => ec.service.sync().name(service).parameters(parameters).call())
     if (ec.message.hasError()) throw errorsError()
     return out
 }
@@ -269,5 +270,5 @@ function check(invoiceId) {
     if (toDecimal(totals.invoiceTotal ?? 0).compare(0) < 0) throw new Error("Invoice total cannot be negative (less than zero)")
     paid(invoiceId, totals.unpaidTotal)
 }
-;({seller, issue, issuing, returning, status, payable, finalizes, approve, delivering, waits, leaves, taken, charged, requireSide,
+;({seller, issue, issuing, returning, status, payable, finalizes, approve, delivering, waits, leaves, recording, taken, charged, requireSide,
     requireCash, requireApplicable, requireChargeable, incoming, checked, paid, reopened, check})

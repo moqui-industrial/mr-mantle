@@ -23,6 +23,49 @@ function available(paymentId, gross) {
             gross = gross.subtract(row.amountApplied ?? 0)
     return gross.compare(0) < 0 ? zero : gross
 }
+const reload = paymentId => find(PAYMENT, {paymentId}).forUpdate(true).useCache(false).one()
+const takesOne = payment => !payment.paymentGatewayConfigId ||
+    one(CONFIG, {paymentGatewayConfigId: payment.paymentGatewayConfigId})?.supportsMultipleCaptures !== "Y"
+// Records the money of the captures that are done: posts each that has no posting yet, at its own amount, and delivers the
+// payment once its gateway takes no more of the authorization. Money taken is recorded whatever refuses its posting, which then
+// waits in the error journal.
+function record(paymentId) {
+    const receipts = books().captureRows(paymentId)
+    if (!receipts.length) return
+    const posted = new Set(books().legs(paymentId).filter(leg => leg.acctgTransId).map(leg => leg.paymentGatewayResponseId))
+    const posting = ec.resource.script("component://mr-mantle/service/mantle/ledger/GroupPosting.js")
+    ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceSettlement.js").recording(paymentId, () => {
+        for (const {paymentGatewayResponseId} of receipts)
+            if (!posted.has(paymentGatewayResponseId)) posting.postCapture(paymentId, paymentGatewayResponseId)
+        const payment = reload(paymentId)
+        const gross = captured(paymentId)
+        if (!["PmntAuthorized", "PmntPromised"].includes(payment.statusId) || !(takesOne(payment) || gross.eq(payment.amount))) return
+        payment.set("amount", gross).set("effectiveDate", payment.effectiveDate || ec.user.nowTimestamp).set("statusId", "PmntDelivered").update()
+    })
+}
+// What a lookup of a shared payment found of a capture whose answer was pending or lost. The gateway names the capture
+// (operationFound), or says the payment's money was taken when this is the only capture asked of it.
+function found(paymentId, {paymentGatewayResponseId, operationFound, gatewayStatusId}) {
+    const request = books().openCaptures(paymentId).find(row => row.paymentGatewayResponseId === paymentGatewayResponseId)
+    if (!request) return
+    const taken = ["PmntDelivered", "PmntConfirmed"].includes(gatewayStatusId) && !books().captureRows(paymentId).length
+    if (operationFound === false) request.set("resultUnknown", "Y").set("outcomeFound", "N")
+    else if (operationFound || taken) request.set("resultSuccess", "Y").set("outcomeFound", "Y")
+    else return
+    request.set("outcomeResolvedDate", request.outcomeResolvedDate || ec.user.nowTimestamp).update()
+    record(paymentId)
+}
+// Whether the gateway may hold only a part of the authorization, so its status says nothing of the payment's own
+const partly = payment => payment.isGroupPayment === "Y" && !["PmntDelivered", "PmntConfirmed"].includes(payment.statusId) &&
+    (books().captureRows(payment.paymentId).length > 0 || books().openCaptures(payment.paymentId).length > 0)
+// A capture whose posting waits in the error journal cannot be applied yet
+const unposted = paymentId => books().legs(paymentId).some(({paymentGatewayResponseId, acctgTransId}) => paymentGatewayResponseId &&
+    acctgTransId && one("mantle.ledger.transaction.AcctgTrans", {acctgTransId})?.isPosted !== "Y")
+// Whether the money a delivered shared payment has can be applied: each capture posted, now if it was not
+function applicable(paymentId) {
+    record(paymentId)
+    return !unposted(paymentId)
+}
 function send(payment, config, operation, amount, identity) {
     const {paymentId, paymentGatewayConfigId} = payment
     const capture = operation === "capture"
@@ -52,7 +95,7 @@ function send(payment, config, operation, amount, identity) {
     return row
 }
 function captureGroup({orderId, orderPartSeqId, paymentId, invoiceId, amount}) {
-    const payment = find(PAYMENT, {paymentId}).forUpdate(true).useCache(false).one()
+    let payment = reload(paymentId)
     const groups = ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js")
     const invoice = invoiceId && one("mantle.account.invoice.Invoice", {invoiceId})
     const order = one("mantle.order.OrderHeader", {orderId})
@@ -61,6 +104,7 @@ function captureGroup({orderId, orderPartSeqId, paymentId, invoiceId, amount}) {
         invoice.fromPartyId !== order.organizationPartyId || invoice.toPartyId !== payment.fromPartyId ||
         payment.amountUomId !== invoice.currencyUomId || wanted.compare(0) <= 0 ||
         !ec.l10n.roundCurrency(wanted, payment.amountUomId).eq(wanted)) unavailable()
+    record(paymentId)
     let gross = captured(paymentId)
     const result = held => ({held, capturedAmount: gross, availableAmount: available(paymentId, gross)})
     const hold = () => {
@@ -70,7 +114,16 @@ function captureGroup({orderId, orderPartSeqId, paymentId, invoiceId, amount}) {
         })
         return result(true)
     }
-    const free = available(paymentId, gross)
+    let free = available(paymentId, gross)
+    // a capture with no answer yet is looked up, not asked again: this shipment may need another amount than it did
+    if (free.compare(wanted) < 0 && books().openCaptures(paymentId).length) {
+        call(SVC + "get#SinglePaymentGatewayDetails", {paymentId})
+        if (books().openCaptures(paymentId).length) return hold()
+        gross = captured(paymentId)
+        free = available(paymentId, gross)
+    }
+    payment = reload(paymentId)
+    if (unposted(paymentId)) return hold()
     if (free.compare(wanted) >= 0) return result(false)
     if (!["PmntAuthorized", "PmntPromised"].includes(payment.statusId)) return hold()
     const config = payment.paymentGatewayConfigId && one(CONFIG, {paymentGatewayConfigId: payment.paymentGatewayConfigId})
@@ -101,13 +154,7 @@ function captureGroup({orderId, orderPartSeqId, paymentId, invoiceId, amount}) {
     if (receipt?.resultSuccess !== "Y") return hold()
     gross = captured(paymentId)
     if (gross.compare(payment.amount) > 0) unavailable()
-    ec.resource.script("component://mr-mantle/service/mantle/ledger/GroupPosting.js")
-        .postCapture(paymentId, receipt.paymentGatewayResponseId)
-    // the one capture is the payment: its gateway takes no more of the authorization
-    if (!multi || gross.eq(payment.amount)) {
-        const current = find(PAYMENT, {paymentId}).useCache(false).one()
-        current.set("amount", gross).set("effectiveDate", current.effectiveDate || ec.user.nowTimestamp).set("statusId", "PmntDelivered").update()
-    }
-    return result(false)
+    record(paymentId)
+    return result(unposted(paymentId))
 }
-;({captured, available, captureGroup})
+;({captured, available, captureGroup, applicable, found, partly})

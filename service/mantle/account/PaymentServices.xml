@@ -2658,15 +2658,27 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a test gateway takes no payment on a production instance (TestGateways.js, SEC-BOS-129) -->
             <set field="testGatewayRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/account/TestGateways.js').refusal(paymentGatewayConfig)"/>
             <if condition="testGatewayRefusal"><return error="true" message="${testGatewayRefusal}"/></if>
+            <!-- a shared payment's capture that is still pending is looked up by its key too: the payment's own status cannot tell
+                which of its captures was made -->
+            <set field="groupCapture" from="ec.resource.script('component://mr-mantle/service/mantle/account/GroupCapture.js')"/>
+            <set field="lookedUp" from="unknownResponse || (payment.isGroupPayment == 'Y' ?
+                    ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js').openCaptures(paymentId).pop() : null)"/>
             <service-call name="${paymentGatewayConfig.detailsServiceName}" out-map="detailOut"
                     in-map="{paymentId:payment.paymentId, paymentGatewayConfigId:paymentGatewayConfig.paymentGatewayConfigId,
-                        operationKey:unknownResponse?.operationKey, idempotencyKey:unknownResponse?.idempotencyKey,
-                        paymentOperationEnumId:unknownResponse?.paymentOperationEnumId}"/>
+                        operationKey:lookedUp?.operationKey, idempotencyKey:lookedUp?.idempotencyKey,
+                        paymentOperationEnumId:lookedUp?.paymentOperationEnumId}"/>
             <set field="paymentGatewayResponseId" from="detailOut.paymentGatewayResponseId"/>
             <!-- a lost answer is resolved only when the gateway tells whether it did the operation (operationFound); the
                 reference it found is the payment's, and a found authorization does what an approved answer does -->
             <set field="operationFound" from="detailOut.operationFound == null ? null : String(detailOut.operationFound) == 'true'"/>
             <set field="released" from="false"/>
+            <!-- a shared payment's capture found done is recorded at its own amount, before anything reads the payment's status -->
+            <if condition="payment.isGroupPayment == 'Y' &amp;&amp; ['PgoCapture', 'PgoAuthAndCapture'].includes(lookedUp?.paymentOperationEnumId)">
+                <script>groupCapture.found(paymentId, {paymentGatewayResponseId:lookedUp.paymentGatewayResponseId, operationFound,
+                    gatewayStatusId:detailOut.gatewayStatusId})</script>
+                <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
+            </if>
+            <set field="gatewayStatusId" from="groupCapture.partly(payment) ? null : detailOut.gatewayStatusId"/>
             <if condition="unknownResponse != null &amp;&amp; operationFound != null">
                 <service-call name="update#mantle.account.method.PaymentGatewayResponse"
                         in-map="{paymentGatewayResponseId:unknownResponse.paymentGatewayResponseId,
@@ -2681,12 +2693,12 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="released" from="true"/>
                 </if>
                 <if condition="operationFound &amp;&amp; ['PgoAuthorize', 'PgoAuthAndCapture'].includes(unknownResponse.paymentOperationEnumId)
-                        &amp;&amp; ['PmntAuthorized', 'PmntDelivered'].includes(detailOut.gatewayStatusId)
+                        &amp;&amp; ['PmntAuthorized', 'PmntDelivered'].includes(gatewayStatusId)
                         &amp;&amp; ['PmntPromised', 'PmntDeclined'].includes(payment.statusId)">
                     <service-call name="mantle.account.PaymentServices.record#PaymentAuthorized"
                             in-map="{paymentId:paymentId, paymentGatewayConfigId:paymentGatewayConfigId,
                                 approvalCode:detailOut.approvalCode, referenceNum:detailOut.referenceNum,
-                                captured:detailOut.gatewayStatusId == 'PmntDelivered',
+                                captured:gatewayStatusId == 'PmntDelivered',
                                 organizationPartyId:organizationPartyId, direction:direction}"/>
                     <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
                 </if>
@@ -2697,43 +2709,43 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <!-- a pending authorization (held for review, a hosted page) the gateway now reports approved or captured: what
                 an approved answer does (record#PaymentAuthorized: approval code, reference, security code cleared) -->
-            <if condition="['PmntAuthorized', 'PmntDelivered', 'PmntConfirmed'].includes(detailOut.gatewayStatusId)
+            <if condition="['PmntAuthorized', 'PmntDelivered', 'PmntConfirmed'].includes(gatewayStatusId)
                     &amp;&amp; ['PmntPromised', 'PmntDeclined'].includes(payment.statusId)
                     &amp;&amp; payment.paymentTypeEnumId != 'PtRefund' &amp;&amp; !payment.refundForPaymentId">
                 <service-call name="mantle.account.PaymentServices.record#PaymentAuthorized"
                         in-map="{paymentId:paymentId, paymentGatewayConfigId:paymentGatewayConfigId,
                             approvalCode:detailOut.approvalCode, referenceNum:detailOut.referenceNum,
-                            captured:detailOut.gatewayStatusId != 'PmntAuthorized',
+                            captured:gatewayStatusId != 'PmntAuthorized',
                             organizationPartyId:organizationPartyId, direction:direction}"/>
                 <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             </if>
 
             <!-- do status update if needed; money the gateway reports moved is recorded whatever its bill's state -->
             <set field="settlement" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')"/>
-            <if condition="detailOut.gatewayStatusId"><then>
-                <if condition="detailOut.gatewayStatusId != payment.statusId"><then>
+            <if condition="gatewayStatusId"><then>
+                <if condition="gatewayStatusId != payment.statusId"><then>
                     <!-- TODO: consider protection from invalid status transitions, more intelligently handle some scenarios and for others better error messages -->
-                    <if condition="detailOut.gatewayStatusId == 'PmntConfirmed' &amp;&amp; payment.statusId != 'PmntDelivered'">
+                    <if condition="gatewayStatusId == 'PmntConfirmed' &amp;&amp; payment.statusId != 'PmntDelivered'">
                         <!-- go through PmntDelivered first -->
                         <script>settlement.taken('update#mantle.account.payment.Payment', {paymentId, statusId:'PmntDelivered',
                             effectiveDate:(detailOut.effectiveDate || detailOut.settlementDate || payment.effectiveDate || ec.user.nowTimestamp),
                             organizationPartyId, direction})</script>
                     </if>
-                    <if condition="detailOut.gatewayStatusId == 'PmntDelivered'"><then>
+                    <if condition="gatewayStatusId == 'PmntDelivered'"><then>
                         <!-- for Delivered we need to make sure the effectiveDate is set -->
                         <script>settlement.taken('update#mantle.account.payment.Payment', {paymentId, statusId:'PmntDelivered',
                             effectiveDate:(detailOut.effectiveDate || payment.effectiveDate || ec.user.nowTimestamp),
                             organizationPartyId, direction})</script>
-                    </then><else-if condition="detailOut.gatewayStatusId == 'PmntConfirmed'">
+                    </then><else-if condition="gatewayStatusId == 'PmntConfirmed'">
                         <script>settlement.taken('update#mantle.account.payment.Payment', {paymentId, statusId:'PmntConfirmed',
                             settlementDate:(detailOut.settlementDate || payment.settlementDate), organizationPartyId, direction})</script>
                     </else-if><else>
                         <service-call name="update#mantle.account.payment.Payment"
-                                in-map="{paymentId:paymentId, statusId:detailOut.gatewayStatusId}"/>
+                                in-map="{paymentId:paymentId, statusId:gatewayStatusId}"/>
                     </else></if>
                     <!-- a pending gateway refund now delivered funds its original, as refund#SinglePayment would have -->
                     <if condition="payment.paymentTypeEnumId == 'PtRefund' &amp;&amp; payment.refundForPaymentId &amp;&amp;
-                            ['PmntDelivered', 'PmntConfirmed'].includes(detailOut.gatewayStatusId)">
+                            ['PmntDelivered', 'PmntConfirmed'].includes(gatewayStatusId)">
                         <script>settlement.taken('mantle.account.PaymentServices.apply#RefundPayment', {paymentId})</script>
                     </if>
                     <message>Status for Payment ${paymentId} updated from gateway transaction status</message>

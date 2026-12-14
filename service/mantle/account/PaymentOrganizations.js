@@ -170,14 +170,26 @@ function syncBooks(p, old) {
     syncLegs(p, planned)
     for (const row of existing) if (row.legRole && !planned.some(e => sameBook(e, row))) authorized(row, () => row.delete())
 }
-const captureRows = paymentId =>
+const captureRequests = paymentId =>
     Array.from(
-        find(RESPONSE, {paymentId, resultSuccess: "Y"})
+        find(RESPONSE, {paymentId})
             .condition("paymentOperationEnumId", "in", ["PgoCapture", "PgoAuthAndCapture"])
             .useCache(false)
             .orderBy("transactionDate,paymentGatewayResponseId")
             .list()
     )
+const captureRows = paymentId => captureRequests(paymentId).filter(row => row.resultSuccess === "Y")
+const refusals = ["resultDeclined", "resultError", "resultNsf", "resultBadExpire", "resultBadCardNumber"]
+// The captures asked for whose answer is pending or was lost, which a lookup decides (get#SinglePaymentGatewayDetails)
+const openCaptures = paymentId =>
+    captureRequests(paymentId).filter(
+        row => row.resultSuccess !== "Y" && row.outcomeFound !== "N" && !refusals.some(key => row[key] === "Y")
+    )
+// Its money is what the gateway took, never the payment's amount, so a shared payment is not delivered before the lookup
+function requireDecided(paymentId) {
+    if (openCaptures(paymentId).length)
+        denied("GROUP_CAPTURE_PENDING", "A capture of payment " + paymentId + " has no answer yet: look up its gateway details first")
+}
 // The movements a payment has now. Its books move once, or once for each capture of a shared payment, whose own amount no
 // later change of the payment rewrites. A shared payment its gateway has not captured has none yet.
 function movements(p, planned, current) {
@@ -189,6 +201,7 @@ function movements(p, planned, current) {
             planned.map(entry => ({...entry, paymentGatewayResponseId, amount, amountUomId}))
         )
     }
+    if (p.isGroupPayment === "Y" && live(p)) requireDecided(p.paymentId)
     if (p.isGroupPayment === "Y" && p.paymentGatewayConfigId && !live(p) && !current.length) return []
     return planned.map(entry => ({...entry, paymentGatewayResponseId: null}))
 }
@@ -359,6 +372,7 @@ function cancelFile(paymentLegId, paymentMethodFileId, outgoingStatusId, incomin
 ;({
     addSeller,
     captureRows,
+    openCaptures,
     received,
     collectedElsewhere,
     pendingFile,
