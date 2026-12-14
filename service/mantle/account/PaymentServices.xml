@@ -1235,12 +1235,13 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="cancel" noun="PaymentAndInvoices">
-        <description>Cancel the Payment and any Invoice(s) the Payment is applied to and if Payment.forInvoiceId is set that Invoice even if not applied.</description>
+        <description>Cancel the Payment and any Invoice(s) the Payment is applied to and if Payment.forInvoiceId is set that Invoice even if not applied. Refuses a shared payment still applied to another seller's invoice (GROUP_PAYMENT_APPLIED).</description>
         <in-parameters><parameter name="paymentId" required="true"/></in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             <if condition="!(['PmntProposed', 'PmntPromised', 'PmntAuthorized', 'PmntDelivered'].includes(payment.statusId))">
                 <return error="true" message="Payment ${paymentId} must be in Proposed or Promised status to be cancelled, or Authorized or Delivered status to be voided"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').checkRefund(payment)</script>
 
             <!-- get related invoices -->
             <set field="invoiceIdSet" from="[]"/>

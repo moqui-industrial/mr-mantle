@@ -2643,7 +2643,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="cancel" noun="InvoiceAndPayments">
-        <description>Cancel the Invoice and any Payment(s) applied to the Invoice and any Payments with matching forInvoiceId even if not applied.</description>
+        <description>Cancel the Invoice and any Payment(s) applied to the Invoice and any Payments with matching forInvoiceId even if not applied. A seller group's shared payment (isGroupPayment) is only unapplied from this invoice.</description>
         <in-parameters><parameter name="invoiceId" required="true"/></in-parameters>
         <actions>
             <!-- get related invoices -->
@@ -2662,6 +2662,8 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoiceCancelled'}"/>
             <iterate list="paymentIdSet" entry="paymentId">
                 <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
+                <!-- a seller group's shared payment stays; the cancel rule has unapplied it from this invoice -->
+                <if condition="payment.isGroupPayment == 'Y'"><continue/></if>
                 <set field="targetStatusId" from="['PmntProposed', 'PmntPromised'].includes(payment.statusId) ? 'PmntCancelled' : 'PmntVoid'"/>
                 <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:targetStatusId}"/>
             </iterate>

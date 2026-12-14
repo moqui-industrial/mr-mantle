@@ -187,3 +187,30 @@ feature("the collecting book and billing book value a new intercompany balance i
         lines.some(e => e.glAccountId === "127000000" && toDecimal(e.amount).eq(16))
     }
 })
+feature("cancelling one seller's invoice with its payments keeps the shared payment for the other seller", {
+    when() {
+        const h = helper(),
+            p = receipt()
+        const {paymentId, invoiceId} = p
+        h.call(service + "apply#OrderPaymentsToInvoice", p)
+        const refused = h.rejected(service + "cancel#PaymentAndInvoices", {paymentId})
+        const invoice = h.lib.one("mantle.account.invoice.Invoice", {invoiceId})
+        h.call("mantle.account.InvoiceServices.change#InvoiceState", {
+            invoiceId,
+            organizationPartyId: seller.org,
+            action: "cancelWithPayments",
+            lastUpdatedStamp: invoice.lastUpdatedStamp,
+            changeReason: "Billed in error"
+        })
+        const payment = h.lib.one("mantle.account.payment.Payment", {paymentId})
+        const apps = h.lib.rows(application, {paymentId, invoiceId})
+        const unapplied = h.call(service + "get#PaymentTotals", {paymentId}).unappliedTotal
+        return {refused, payment, apps, unapplied}
+    },
+    then({refused, payment, apps, unapplied}) {
+        refused.includes("GROUP_PAYMENT_APPLIED")
+        !["PmntVoid", "PmntCancelled"].includes(payment.statusId)
+        apps.length == 1 && toDecimal(apps[0].amountApplied ?? 0).isZero()
+        toDecimal(unapplied).eq(30)
+    }
+})

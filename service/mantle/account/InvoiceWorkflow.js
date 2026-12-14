@@ -297,11 +297,14 @@ function cancelWithPayments(scope, p) {
     if (isPosted(record.invoiceId) || paymentPosted) guard.requirePostedEdit("Cancelling a posted invoice with its payments")
     return "InvoiceCancelled"
 }
-// After the invoice is cancelled: each of its payments is cancelled, or voided once authorized or delivered.
+// After the invoice is cancelled: each of its payments is cancelled, or voided once authorized or delivered. A payment
+// shared by a seller group (isGroupPayment) stays: the cancel's own rule (cancel#Invoice) has unapplied it from this
+// invoice, and the other sellers' orders and applications still stand on it.
 function endPayments(invoiceId, reason) {
     for (const paymentId of invoicePaymentIds(invoiceId)) {
         const payment = one("mantle.account.payment.Payment", {paymentId})
         if (!payment || ["PmntCancelled", "PmntVoid", "PmntDeclined"].includes(payment.statusId)) continue
+        if (payment.isGroupPayment === "Y") continue
         call("update#mantle.account.payment.Payment", {
             paymentId,
             statusId: ["PmntProposed", "PmntPromised"].includes(payment.statusId) ? "PmntCancelled" : "PmntVoid",
@@ -468,6 +471,8 @@ function cancelPaymentWithInvoices(p) {
         denied("GATEWAY_PAYMENT_MANAGED", "Existing provider instructions require the gateway workflow")
     if (ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js").hasMatch(record.paymentId))
         denied("PAYMENT_RECONCILED", "A reconciled payment needs a reconciliation correction first")
+    // a shared payment applied to another seller's invoice is undone there first, as for a refund
+    ec.resource.script("component://mr-mantle/service/mantle/account/GroupPayment.js").checkRefund(record)
     const invoiceIds = new Set(record.forInvoiceId ? [record.forInvoiceId] : [])
     for (const row of rows("mantle.account.payment.PaymentApplication", {paymentId: record.paymentId}))
         if (row.invoiceId) invoiceIds.add(row.invoiceId)
