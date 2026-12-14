@@ -474,15 +474,20 @@ const sections = {
                 .limit(100)
                 .list()
         )
-        // Match each audit row to an actual setting on this store. IDs can coincide with other stores' IDs.
-        const settings = new Map(rows(S + "ProductStoreSetting", {productStoreId: store.productStoreId})
-            .map(row => [row.productStoreSettingId, row.settingTypeEnumId]))
-        if (settings.size) {
-            found.push(...Array.from(find("moqui.entity.EntityAuditLog", {changedEntityName: S + "ProductStoreSetting"})
-                .condition("pkPrimaryValue", "in", Array.from(settings.keys())).orderBy("-changedDate").limit(100).list()))
-            found.sort((a, b) => ms(b.changedDate) - ms(a.changedDate))
-            found.splice(100)
+        // The store's settings and shipping rates have their own IDs: each audit row is matched to a row of this store, as an
+        // ID can be another entity's too.
+        const named = {
+            [S + "ProductStoreSetting"]: new Map(rows(S + "ProductStoreSetting", {productStoreId: store.productStoreId})
+                .map(row => [row.productStoreSettingId, enumText(row.settingTypeEnumId)])),
+            [S + "ProductStoreShippingRate"]: new Map(rows(S + "ProductStoreShippingRate", {productStoreId: store.productStoreId})
+                .map(row => [row.shippingRateId, "Shipping rate " + (row.description || row.shippingRateId)]))
         }
+        for (const [changedEntityName, names] of Object.entries(named))
+            if (names.size)
+                found.push(...Array.from(find("moqui.entity.EntityAuditLog", {changedEntityName})
+                    .condition("pkPrimaryValue", "in", Array.from(names.keys())).orderBy("-changedDate").limit(100).list()))
+        found.sort((a, b) => ms(b.changedDate) - ms(a.changedDate))
+        found.splice(100)
         const userIds = Array.from(new Set(found.map(row => row.changedByUserId).filter(Boolean)))
         const users = userIds.length
             ? Object.fromEntries(
@@ -495,9 +500,9 @@ const sections = {
         return found.map(row => ({
             auditHistorySeqId: row.auditHistorySeqId,
             changedDateText: dateText(row.changedDate),
-            // a setting's change is named by its type (P6)
+            // a setting's change is named by its type (P6), a rate's by its description
             fieldText:
-                (row.changedEntityName === S + "ProductStoreSetting" ? enumText(settings.get(row.pkPrimaryValue)) + ": " : "") +
+                (named[row.changedEntityName] ? named[row.changedEntityName].get(row.pkPrimaryValue) + ": " : "") +
                 (historyLabels[row.changedFieldName] || row.changedFieldName),
             oldValueText: row.oldValueText || "",
             newValueText: row.newValueText || "",

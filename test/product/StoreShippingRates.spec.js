@@ -399,6 +399,7 @@ feature("a change of a rate in effect ends it and starts its successor; an ended
             ended: code(ended),
             after,
             rows: list(S + "ProductStoreShippingRate", {productStoreId: store}),
+            history: run(users.manager, A + "get#Store", {productStoreId: store, include: ["history"]}).history,
             audit: list("moqui.entity.EntityAuditLog", {
                 changedEntityName: S + "ProductStoreShippingRate",
                 pkPrimaryValue: first.shippingRateId,
@@ -414,7 +415,14 @@ feature("a change of a rate in effect ends it and starts its successor; an ended
         r.after.total == 0
         r.rows.length == 2
         r.rows.every(row => row.thruDate != null)
-        r.rows.find(row => row.shippingRateId == r.changed.shippingRateId).changeReason == "Closing local delivery"
-        r.audit.length >= 1
+        // each keeps the reason it started for; why it ended is the audit log's and the store's History
+        r.rows.find(row => row.shippingRateId == r.first.shippingRateId).changeReason == null
+        r.rows.find(row => row.shippingRateId == r.changed.shippingRateId).changeReason == "Carrier price rise"
+        r.audit.some(row => row.changeReason == "Carrier price rise")
+        r.history.some(
+            row =>
+                row.fieldText == "Shipping rate " + r.changed.shippingRateId + ": Ended" &&
+                row.changeReason == "Closing local delivery"
+        )
     }
 })

@@ -187,9 +187,21 @@ feature(
                 changeReason: "Carriers ask for a phone"
             })
             const after = manager("get#CheckoutSettings").policy
-            return {before, refused, saved, later: code(later), after, history: history()}
+            // an empty field ends its setting, which keeps the reason it started for
+            const cleared = manager("store#CheckoutPolicy", {destinations: "", changeReason: "Ship anywhere again"})
+            const ended = Array.from(
+                ec.entity
+                    .find("mantle.product.store.ProductStoreSetting")
+                    .condition({productStoreId: ids.store, settingTypeEnumId: "PsstCheckoutDestinations"})
+                    .disableAuthz()
+                    .list()
+            )[0]
+            const shown = history()
+            // set again for the features after this one
+            manager("store#CheckoutPolicy", {destinations: "USA, CAN", changeReason: "Accounts only for launch"})
+            return {before, refused, saved, later: code(later), after, history: shown, cleared, ended}
         },
-        then({before, refused, saved, later, after, history}) {
+        then({before, refused, saved, later, after, history, cleared, ended}) {
             before.accountMode == "either"
             before.accountModeDefault == true
             before.termsRequired == "true"
@@ -207,6 +219,9 @@ feature(
             after.destinations == "USA,CAN"
             after.contactPhone == "optional"
             after.contactPhoneNext == "required"
+            cleared.changed == ["destinations"]
+            ended.thruDate != null && ended.changeReason == "Accounts only for launch"
+            history.some(row => row.fieldText.endsWith(": Ended") && row.changeReason == "Ship anywhere again")
             // a new setting's audit rows carry its reason as its changeReason field (a create's audit row takes no reason, F63)
             history.some(
                 row =>

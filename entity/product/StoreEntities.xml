@@ -421,8 +421,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="settingValue" type="text-medium" enable-audit-log="true"/>
-        <field name="changeReason" type="text-medium" enable-audit-log="true"><description>Why the setting was started or
-            ended (the checkout policy names its reason, impl-commerce P6; the store's History shows it).</description></field>
+        <field name="changeReason" type="text-long" enable-audit-log="true"><description>Why the setting was started (the
+            checkout policy names its reason, impl-commerce P6). Why it ended is the audit log's, with thruDate; the store's
+            History shows both.</description></field>
         <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" title="CreatedBy" related="moqui.security.UserAccount">
             <key-map field-name="createdByUserId" related="userId"/></relationship>
@@ -700,7 +701,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="description" type="text-medium"/>
         <field name="previousRateId" type="id"><description>The rule this one replaced from its start.</description></field>
-        <field name="changeReason" type="text-medium" enable-audit-log="true"/>
+        <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="store"/>
         <relationship type="one" related="moqui.basic.Geo" short-alias="geo"/>

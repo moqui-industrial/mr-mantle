@@ -83,9 +83,11 @@ function save(entity, key, values, p) {
     for (const row of all)
         if (ms(row.fromDate) > fromDate && ms(row.fromDate) < until(row) && (!setting || until(data) > ms(row.fromDate)))
             denied("DATED_OVERLAP", "A row of it starts later; end or change that one first")
+    // the one it replaces keeps its own reason; why it ended is the audit log's
+    const why = values.changeReason ? {thruDate_changeReason: values.changeReason} : {}
     for (const row of all)
         if (ms(row.fromDate) < fromDate && fromDate < until(row))
-            call("update#" + entity, {[id]: row[id], thruDate: fromDate})
+            call("update#" + entity, {[id]: row[id], thruDate: fromDate, ...why})
     const made = call("create#" + entity, {...key, ...data})
     return {[id]: made[id], fromDate, thruDate: data.thruDate, ended: false}
 }
