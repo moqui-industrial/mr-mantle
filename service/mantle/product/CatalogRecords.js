@@ -231,7 +231,8 @@ const kinds = {
     },
     feature: {
         entity: P + "feature.ProductFeatureAppl",
-        names: "productFeatureId,fromDate,thruDate,applTypeEnumId,amount,recurringAmount,sequenceNum"
+        names: "productFeatureApplId,productFeatureId,fromDate,thruDate,applTypeEnumId,amount,recurringAmount,sequenceNum",
+        id: "productFeatureApplId"
     },
     dimension: {
         entity: P + "ProductUomDimension",
@@ -240,7 +241,8 @@ const kinds = {
     },
     party: {
         entity: P + "ProductParty",
-        names: "partyId,roleTypeId,fromDate,thruDate,otherPartyItemId,otherPartyItemName,comments,sequenceNum"
+        names: "productPartyId,partyId,roleTypeId,fromDate,thruDate,otherPartyItemId,otherPartyItemName,comments,sequenceNum",
+        id: "productPartyId"
     },
     association: {
         entity: P + "ProductAssoc",
@@ -271,81 +273,110 @@ function maintenanceTemplate(data) {
     if (!checked?.applicable)
         throw new Error("Work template " + templateId + " cannot be used: " + (checked?.message || "not a maintenance procedure"))
 }
-// Catalog preview, save and expiry resolve the same scoped membership. Only the write takes
-// the product lock. A correction can omit unchanged dates, and the audit follows the period ID.
-function categoryRow(p, product, write) {
-    const members = ec.resource.script("component://mr-mantle/service/mantle/product/CategoryMembers.js")
+// Preview and save resolve the same scoped assignment. A correction can omit unchanged dates.
+// Lock before choosing the period for a write and always audit the selected ID.
+function assignmentRow(p, product, write) {
+    const periods = ec.resource.script("component://mr-mantle/service/mantle/product/ProductPeriods.js")
     if (write) {
         find("moqui.basic.EnumerationType", {enumTypeId: "ProductFeatureType"}).forUpdate(true).one()
-        members.lock(p.productId)
+        product = periods.lock(p.productId)
     }
-    const spec = kinds.category
+    const spec = kinds[p.kind]
+    const feature = p.kind === "feature"
+    const target = feature ? "productFeatureId" : "productCategoryId"
     const beforeRows = list(spec.entity, {productId: p.productId}).map(map)
-    const byId = p.productCategoryMemberId && beforeRows.find(r => r.productCategoryMemberId === p.productCategoryMemberId)
-    const productCategoryId = p.productCategoryId || byId?.productCategoryId
-    record(productCategoryId, "read", P + "category.ProductCategory")
-    const old = members.selected(
-        {productId: p.productId, productCategoryId, productCategoryMemberId: p.productCategoryMemberId, fromDate: p.fromDate},
-        beforeRows
-    )
-    const data = Object.assign(fields(p, spec.names), {productCategoryId, productId: p.productId})
-    if (old) data.productCategoryMemberId = old.productCategoryMemberId
+    const byId = p[spec.id] && beforeRows.find(r => r[spec.id] === p[spec.id])
+    const targetId = p[target] || byId?.[target]
+    record(targetId, "read", P + (feature ? "feature.ProductFeature" : "category.ProductCategory"))
+    const rows = beforeRows.filter(r => r[target] === targetId)
+    if (p.operation === "update" && !String(p[spec.id] || "").trim())
+        throw new Error("RECORD_UNAVAILABLE: Select an assignment to edit")
+    const selected = periods.selectPeriod(rows, spec.id, p[spec.id], p.fromDate)
+    // Applying again at a cancelled start creates a new period and keeps the withdrawal.
+    const old = selected && (p[spec.id] || ms(selected.fromDate) !== ms(selected.thruDate)) ? selected : null
+    const data = {...fields(p, spec.names), [target]: targetId, productId: p.productId}
+    if (old) data[spec.id] = old[spec.id]
     data.fromDate = p.fromDate ?? old?.fromDate ?? ec.user.nowTimestamp
     if (old && !("thruDate" in data)) data.thruDate = old.thruDate
+    if (feature) {
+        data.applTypeEnumId = data.applTypeEnumId || old?.applTypeEnumId || "PfatStandard"
+        if (one("moqui.basic.Enumeration", {enumId: data.applTypeEnumId})?.enumTypeId !== "ProductFeatureApplType")
+            throw new Error("Choose a feature application type")
+        if (
+            (old?.applTypeEnumId === "PfatDistinguishing" || data.applTypeEnumId === "PfatDistinguishing") &&
+            product.statusId !== "PrdDraft"
+        )
+            throw new Error("Distinguishing feature identity is fixed on a used or active variant")
+    }
     if (p.operation === "expire") {
         const now = ec.user.nowTimestamp
         if (!old || (ms(old.thruDate) ?? Infinity) <= Math.max(ms(old.fromDate), ms(now)))
-            throw new Error("Choose a current or scheduled membership on this product")
+            throw new Error("Choose a current or scheduled assignment on this product")
         data.fromDate = old.fromDate
         data.thruDate = ms(old.fromDate) > ms(now) ? old.fromDate : now
-    } else if (p.operation) throw new Error("Unknown category membership operation")
+    } else if (p.operation && p.operation !== "update") throw new Error("Unknown assignment operation")
     else if (ms(data.thruDate) != null && ms(data.thruDate) <= ms(data.fromDate))
         throw new Error("End must follow start; use End now on an existing row")
-    members.validate(data, beforeRows)
+    periods.validate(spec.id, data, rows)
     if (!write) return {parameters: data, beforeRows, recordEntityName: spec.entity, product: map(product)}
     const saved = call((old ? "update#" : "create#") + spec.entity, data)
-    const productCategoryMemberId = data.productCategoryMemberId || saved.productCategoryMemberId
+    const keys = {[spec.id]: data[spec.id] || saved[spec.id]}
     ec.resource
         .script("component://mr-mantle/service/mantle/product/MethodPolicy.js")
         .recordAudit(
             spec.entity,
-            {productCategoryMemberId},
+            keys,
             spec.names.split(","),
             old || {},
-            {...old, ...data, productCategoryMemberId},
+            {...old, ...data, ...keys},
             p.changeReason || "Catalog assignment"
         )
-    return {productId: p.productId, productCategoryMemberId, fromDate: data.fromDate}
+    return {productId: p.productId, ...keys, fromDate: data.fromDate}
+}
+function partyRow(p) {
+    const spec = kinds.party
+    const data = {...fields(p, spec.names), productId: p.productId}
+    const key = {productId: p.productId, partyId: p.partyId, roleTypeId: p.roleTypeId}
+    if (!key.partyId || !key.roleTypeId) throw new Error("Choose a party and role")
+    const party = one("mantle.party.Party", {partyId: data.partyId}),
+        a = access()
+    if (
+        !party ||
+        (party.privateOwnerUserId && party.privateOwnerUserId !== ec.user.userId) ||
+        (!a.capabilities.systemAdmin &&
+            !a.ownerPartyIds.includes(party.ownerPartyId) &&
+            !a.organizationPartyIds.includes(party.partyId))
+    )
+        throw new Error("Party is not available")
+    if (!["Customer", "Manufacturer", "Distributor"].includes(data.roleTypeId)) throw new Error("Choose a catalog party role")
+    const periods = ec.resource.script("component://mr-mantle/service/mantle/product/ProductPeriods.js")
+    const selected = periods.selected(spec.entity, key, spec.id, p.productPartyId, p.fromDate)
+    // Adding a role at a withdrawn start creates a fresh period. Retain the cancelled row.
+    const old = selected && (p.productPartyId || ms(selected.fromDate) !== ms(selected.thruDate)) ? selected : null
+    const now = ec.user.nowTimestamp
+    if (p.operation === "expire") {
+        if (!old || (ms(old.thruDate) ?? Infinity) <= Math.max(ms(now), ms(old.fromDate)))
+            throw new Error("Choose a current or scheduled party assignment")
+        const thruDate = ms(old.fromDate) > ms(now) ? old.fromDate : now
+        call("update#" + spec.entity, {productPartyId: old.productPartyId, thruDate})
+        return {productId: p.productId, productPartyId: old.productPartyId, fromDate: old.fromDate}
+    }
+    if (p.operation) throw new Error("Unknown party assignment operation")
+    data.fromDate = p.fromDate ?? old?.fromDate ?? now
+    if (old) {
+        data.productPartyId = old.productPartyId
+        if (!Object.hasOwn(data, "thruDate")) data.thruDate = old.thruDate
+    }
+    if (ms(data.thruDate) != null && ms(data.thruDate) <= ms(data.fromDate))
+        throw new Error("End must follow start")
+    const saved = call((old ? "update#" : "create#") + spec.entity, data)
+    return {productId: p.productId, productPartyId: old?.productPartyId || saved.productPartyId, fromDate: data.fromDate}
 }
 function storeRow(p) {
     const product = record(p.productId, "catalogEdit")
     if (p.operation === "delete") return deleteRow(p, product)
-    if (p.kind === "category") return categoryRow(p, product, true)
-    if (p.kind === "feature" && !p.operation) {
-        find("moqui.basic.EnumerationType", {enumTypeId: "ProductFeatureType"}).forUpdate(true).one()
-        find(P + "Product", {productId: p.productId})
-            .forUpdate(true)
-            .one()
-        const prepared = prepareRow(p),
-            result = call("store#" + prepared.recordEntityName, prepared.parameters),
-            target = "productFeatureId",
-            before =
-                prepared.beforeRows.find(
-                    r => r[target] === prepared.parameters[target] && ms(r.fromDate) === ms(prepared.parameters.fromDate)
-                ) || {},
-            keys = {productId: p.productId, [target]: prepared.parameters[target], fromDate: prepared.parameters.fromDate}
-        ec.resource
-            .script("component://mr-mantle/service/mantle/product/MethodPolicy.js")
-            .recordAudit(
-                prepared.recordEntityName,
-                keys,
-                kinds[p.kind].names.split(","),
-                before,
-                Object.assign({}, before, prepared.parameters),
-                p.changeReason || "Catalog assignment"
-            )
-        return result
-    }
+    if (p.kind === "party") return partyRow(p)
+    if (p.kind === "category" || p.kind === "feature") return assignmentRow(p, product, true)
     if (p.kind === "identifier" || p.kind === "otherIdentifier")
         return call(
             "mantle.product.ProductServices.store#ProductIdentifier",
@@ -372,38 +403,12 @@ function storeRow(p) {
         const old = one(spec.entity, {[spec.id]: data[spec.id]})
         if (!old || old.productId !== p.productId) throw new Error("Row is not on this product")
     }
-    if (p.kind === "feature") {
-        find("moqui.basic.EnumerationType", {enumTypeId: "ProductFeatureType"}).forUpdate(true).one()
-        const lockedProduct = find(P + "Product", {productId: p.productId})
-            .forUpdate(true)
-            .one()
-        record(data.productFeatureId, "read", P + "feature.ProductFeature")
-        const old = one(spec.entity, {productId: p.productId, productFeatureId: data.productFeatureId, fromDate: data.fromDate})
-        if (
-            (old?.applTypeEnumId === "PfatDistinguishing" || data.applTypeEnumId === "PfatDistinguishing") &&
-            (lockedProduct.statusId || "PrdActive") !== "PrdDraft"
-        )
-            throw new Error("Distinguishing feature identity is fixed on a used or active variant")
-    }
     if (p.kind === "association") {
         // a substitute, or a spare part an equipment model uses in its maintenance (PatSparePart, impl-maintenance P2)
         if (!rowAssocTypes.includes(data.productAssocTypeEnumId))
             throw new Error("Use the dedicated kit, variant, BOM or packaging editor for this association")
         record(data.toProductId)
         if (data.toProductId === p.productId) throw new Error("A product cannot substitute for itself")
-    }
-    if (p.kind === "party") {
-        const party = one("mantle.party.Party", {partyId: data.partyId}),
-            a = access()
-        if (
-            !party ||
-            (party.privateOwnerUserId && party.privateOwnerUserId !== ec.user.userId) ||
-            (!a.capabilities.systemAdmin &&
-                !a.ownerPartyIds.includes(party.ownerPartyId) &&
-                !a.organizationPartyIds.includes(party.partyId))
-        )
-            throw new Error("Party is not available")
-        if (!["Customer", "Manufacturer", "Distributor"].includes(data.roleTypeId)) throw new Error("Choose a catalog party role")
     }
     if (p.kind === "dimension") {
         const unit = one("moqui.basic.Uom", {uomId: data.uomId}),
@@ -445,114 +450,7 @@ function prepareRow(p) {
     if (!["category", "feature"].includes(p.kind) || p.operation)
         throw new Error("Only category and feature assignments are previewed here")
     const product = record(p.productId, "catalogEdit")
-    if (p.kind === "category") return categoryRow(p, product, false)
-    if (p.kind === "identifier" || p.kind === "otherIdentifier")
-        return call(
-            "mantle.product.ProductServices.store#ProductIdentifier",
-            Object.assign(fields(p, "productId,productIdTypeEnumId,idValue,productOtherIdentId,productStoreId,marketSegmentId"), {
-                other: p.kind === "otherIdentifier"
-            }),
-            true
-        )
-    if (p.kind === "kit") {
-        record(p.toProductId)
-        return call(
-            "mantle.product.ProductServices.store#KitComponent",
-            fields(p, "productId,toProductId,fromDate,thruDate,quantity,sequenceNum"),
-            true
-        )
-    }
-    const spec = Object.prototype.hasOwnProperty.call(kinds, p.kind) ? kinds[p.kind] : null
-    if (!spec) throw new Error("Unknown catalog row kind")
-    const data = Object.assign(fields(p, spec.names), {productId: p.productId})
-    if ("fromDate" in p || spec.names.includes("fromDate")) data.fromDate = p.fromDate || ec.user.nowTimestamp
-    if (ms(data.thruDate) != null && ms(data.thruDate) <= ms(data.fromDate))
-        throw new Error("End must follow start; use End now on an existing row")
-    if (spec.id && data[spec.id]) {
-        const old = one(spec.entity, {[spec.id]: data[spec.id]})
-        if (!old || old.productId !== p.productId) throw new Error("Row is not on this product")
-    }
-    if (p.kind === "feature") {
-        find("moqui.basic.EnumerationType", {enumTypeId: "ProductFeatureType"}).one()
-        const lockedProduct = find(P + "Product", {productId: p.productId}).one()
-        record(data.productFeatureId, "read", P + "feature.ProductFeature")
-        const old = one(spec.entity, {productId: p.productId, productFeatureId: data.productFeatureId, fromDate: data.fromDate})
-        if (
-            (old?.applTypeEnumId === "PfatDistinguishing" || data.applTypeEnumId === "PfatDistinguishing") &&
-            (lockedProduct.statusId || "PrdActive") !== "PrdDraft"
-        )
-            throw new Error("Distinguishing feature identity is fixed on a used or active variant")
-    }
-    if (p.kind === "association") {
-        // a substitute, or a spare part an equipment model uses in its maintenance (PatSparePart, impl-maintenance P2)
-        if (!rowAssocTypes.includes(data.productAssocTypeEnumId))
-            throw new Error("Use the dedicated kit, variant, BOM or packaging editor for this association")
-        record(data.toProductId)
-        if (data.toProductId === p.productId) throw new Error("A product cannot substitute for itself")
-    }
-    if (p.kind === "party") {
-        const party = one("mantle.party.Party", {partyId: data.partyId}),
-            a = access()
-        if (
-            !party ||
-            (party.privateOwnerUserId && party.privateOwnerUserId !== ec.user.userId) ||
-            (!a.capabilities.systemAdmin &&
-                !a.ownerPartyIds.includes(party.ownerPartyId) &&
-                !a.organizationPartyIds.includes(party.partyId))
-        )
-            throw new Error("Party is not available")
-        if (!["Customer", "Manufacturer", "Distributor"].includes(data.roleTypeId)) throw new Error("Choose a catalog party role")
-    }
-    if (p.kind === "dimension") {
-        const unit = one("moqui.basic.Uom", {uomId: data.uomId}),
-            type = one("moqui.basic.UomDimensionType", {uomDimensionTypeId: data.uomDimensionTypeId})
-        const standard = type?.defaultUomId ? one("moqui.basic.Uom", {uomId: type.defaultUomId}) : null
-        if (
-            !unit ||
-            !type ||
-            unit.uomTypeEnumId === "UT_CURRENCY_MEASURE" ||
-            ((type.uomTypeEnumId || standard?.uomTypeEnumId) &&
-                unit.uomTypeEnumId !== (type.uomTypeEnumId || standard?.uomTypeEnumId)) ||
-            toDecimal(data.value || 0).compare(0) < 0
-        )
-            throw new Error("Dimension value and unit do not match its type")
-    }
-    if (["meter", "maintenance"].includes(p.kind)) {
-        if (product.assetTypeEnumId !== "AstTpEquipment") throw new Error("Equipment templates require an equipment product")
-        if (p.kind === "maintenance" && toDecimal(data.intervalQuantity || 0).compare(0) <= 0)
-            throw new Error("Maintenance interval must be positive")
-        if (p.kind === "maintenance") maintenanceTemplate(data)
-        if (
-            data.intervalProductMeterId &&
-            one(P + "maintenance.ProductMeter", {productMeterId: data.intervalProductMeterId})?.productId !== p.productId
-        )
-            throw new Error("Maintenance meter is not on this product")
-    }
-    if (p.operation === "expire") {
-        const keys = Object.keys(ec.entity.makeValue(spec.entity).getPrimaryKeys())
-        const old = one(spec.entity, fields(data, keys.join(",")))
-        if (!old || old.productId !== p.productId || !spec.names.includes("thruDate"))
-            throw new Error("Dated row is not on this product")
-        const end = ec.user.nowTimestamp
-        if (ms(old.fromDate) >= ms(end)) throw new Error("Future row must be rescheduled rather than end-dated before its start")
-        return call("update#" + spec.entity, Object.assign(fields(data, keys.join(",")), {thruDate: end}), true)
-    }
-    if (p.kind === "feature") {
-        data.applTypeEnumId = data.applTypeEnumId || "PfatStandard"
-        if (one("moqui.basic.Enumeration", {enumId: data.applTypeEnumId})?.enumTypeId !== "ProductFeatureApplType")
-            throw new Error("Choose a feature application type")
-    }
-    const target = "productFeatureId",
-        beforeRows = list(spec.entity, {productId: p.productId}).map(map)
-    for (const row of beforeRows)
-        if (
-            row[target] === data[target] &&
-            ms(row.fromDate) !== ms(data.fromDate) &&
-            Math.max(ms(row.fromDate) ?? -Infinity, ms(data.fromDate) ?? -Infinity) <
-                Math.min(ms(row.thruDate) ?? Infinity, ms(data.thruDate) ?? Infinity)
-        )
-            throw new Error("Assignment overlaps a dated row; use its key or end it first")
-    return {parameters: data, beforeRows, recordEntityName: spec.entity, product: map(product)}
+    return assignmentRow(p, product, false)
 }
 
 function ensureRow(p) {
@@ -572,7 +470,7 @@ function ensureRow(p) {
     if (current.length) {
         if (p.kind === "feature" && p.applTypeEnumId && current[0].applTypeEnumId !== p.applTypeEnumId)
             throw new Error("Existing feature assignment has another application type")
-        return {productId: p.productId, fromDate: current[0].fromDate, productCategoryMemberId: current[0].productCategoryMemberId}
+        return {productId: p.productId, fromDate: current[0].fromDate, [spec.id]: current[0][spec.id]}
     }
     return storeRow(p)
 }

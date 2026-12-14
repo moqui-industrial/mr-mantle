@@ -229,7 +229,7 @@
             restoreAccessServiceName="mantle.product.TenantSubscriptionServices.restore#TenantAccess"
             destroyTime="90" destroyTimeUomId="TF_day"
             destroyServiceName="mantle.product.TenantSubscriptionServices.destroy#Tenant"/>
-    <mantle.product.subscription.ProductSubscriptionResource productId="DEMO_TNT" subscriptionResourceId="TENANT"
+    <mantle.product.subscription.ProductSubscriptionResource productId="DEMO_TNT" productSubscriptionResourceId="DEMO_TNT_ACCESS" subscriptionResourceId="TENANT"
             fromDate="1265184000000" availableTime="1" availableTimeUomId="TF_mon"/>
     -->
 
@@ -242,13 +242,13 @@
                 minQuantity="1" price="24.99" priceUomId="USD"/>
         <categories productCategoryMemberId="DEMO_PCM_021" productCategoryId="PopcAllProducts" fromDate="1265184000000"/>
         <categories productCategoryMemberId="DEMO_PCM_022" productCategoryId="DEMO_ONE" fromDate="1265184000000" sequenceNum="1"/>
-        <features productFeatureId="ColorBlack" sequenceNum="1" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
-        <features productFeatureId="ColorBlue" sequenceNum="2" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
-        <features productFeatureId="ColorRed" sequenceNum="3" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
-        <features productFeatureId="SizeSmall" sequenceNum="1" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
-        <features productFeatureId="SizeMedium" sequenceNum="2" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
-        <features productFeatureId="SizeLarge" sequenceNum="3" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
-        <features productFeatureId="SizeXL" sequenceNum="4" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
+        <features productFeatureApplId="DemoPfaColorBlack" productFeatureId="ColorBlack" sequenceNum="1" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
+        <features productFeatureApplId="DemoPfaColorBlue" productFeatureId="ColorBlue" sequenceNum="2" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
+        <features productFeatureApplId="DemoPfaColorRed" productFeatureId="ColorRed" sequenceNum="3" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
+        <features productFeatureApplId="DemoPfaSizeSmall" productFeatureId="SizeSmall" sequenceNum="1" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
+        <features productFeatureApplId="DemoPfaSizeMedium" productFeatureId="SizeMedium" sequenceNum="2" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
+        <features productFeatureApplId="DemoPfaSizeLarge" productFeatureId="SizeLarge" sequenceNum="3" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
+        <features productFeatureApplId="DemoPfaSizeXL" productFeatureId="SizeXL" sequenceNum="4" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
     </mantle.product.Product>
     <!-- call a service to generate variants -->
     <mantle.product.ProductServices.createVariantProducts productId="DEMO_VAR" productTypeEnumId="PtAsset"

@@ -4,6 +4,34 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Store assignments
+
+Use `import-snapshot --set java-store-links` with empty link tables after loading their parent
+records. Assign one ID per complete old key, including the original start. Store facilities use
+`productStoreFacilityId`, store roles `productStorePartyId`, group memberships
+`productStoreGroupMemberId` and group roles `productStoreGroupPartyId`. Keep distinct roles separate.
+Resolve overlapping periods for the same assignment before switching over.
+
+Pass that ID to correct or end a specific row. A new start without an ID schedules a successor.
+A cancelled future assignment remains as an empty interval. To restore an earlier end shortened by a
+successor, correct that earlier period by ID after cancellation. A staff member without any current
+store limitation has access across their authorized organizations, so verify staff scope at cutover.
+
+## Product parties and subscription terms
+
+Give each product, party, role and original start a `productPartyId`. For each product, subscription
+resource and original start assign a `productSubscriptionResourceId`. Load the products, parties, roles,
+resources and time units before importing Java rows into empty link tables with
+`import-snapshot --set java-store-links`. Keep the item codes, priorities, purchase windows and usage
+limits. Resolve overlaps within each role or resource. A period may start when its predecessor ends.
+
+Use the period IDs to change or end assignments. The REST item path is now
+`products/{productId}/subscriptionResources/{productSubscriptionResourceId}`. Writes require the same
+Commerce permissions and store scope as Paid access. A scheduled term can be corrected in place.
+Changing a current term begins a successor immediately. Approval and settlement select the term
+effective when the order was placed, falling back to the current time for orders without a placement
+date. A subscription's own start remains independent.
+
 ## Category parent periods
 
 Give each child, parent and original start a `productCategoryRollupId`. After loading the categories use
@@ -27,6 +55,17 @@ cutover. Adjacent memberships are valid. Use the ID to correct a start without c
 Update stored REST links to `/products/{productId}/categories/{productCategoryMemberId}`. The list
 accepts the former category and date fields as filters. The old category and start path is removed.
 DELETE ends the selected period or cancels a future one at its start. Historical periods are retained.
+
+## Product feature applications
+
+For each product, feature and original start assign a distinct `productFeatureApplId`. Load products
+and features before running `import-snapshot --set java-store-links`. Preserve application types,
+amounts, optional products and dates. Resolve overlaps on the same product and feature before cutover.
+Adjacent periods can have different amounts. Price traces reference the period supplying the amount.
+
+Use the period ID to correct dates or end an application. A former product, feature and start must
+match exactly one period to edit it. Catalog CSV imports accept optional `productFeatureApplId` and
+`productCategoryMemberId` columns for corrections. A cloned product receives new application IDs.
 
 ## Feature group links
 

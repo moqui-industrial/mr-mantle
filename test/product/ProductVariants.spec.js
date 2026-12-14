@@ -132,9 +132,10 @@ feature("changes to selectable features invalidate the preview and cannot silent
         source("V4_STALE")
         const before = call(PS + "preview#VariantProducts", {productId: "V4_STALE"})
         call("update#" + F + "ProductFeatureAppl", {
-            productId: "V4_STALE",
-            productFeatureId: "V4_BLUE",
-            fromDate: new Date(time - 1000).toISOString(),
+            productFeatureApplId: ec.entity
+                .find(F + "ProductFeatureAppl")
+                .condition({productId: "V4_STALE", productFeatureId: "V4_BLUE"})
+                .list()[0].productFeatureApplId,
             thruDate: new Date(time).toISOString()
         })
         const out = invoke(PS + "create#VariantProducts", {

@@ -40,6 +40,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="categoryFromDate" entity-alias="PCM" field="fromDate"/>
         <alias name="categoryThruDate" entity-alias="PCM" field="thruDate"/>
         <alias name="categorySequenceNum" entity-alias="PCM" field="sequenceNum"/>
+        <alias name="productFeatureApplId" entity-alias="PFA"/>
         <alias name="productFeatureId" entity-alias="PFA"/>
         <alias name="applTypeEnumId" entity-alias="PFA"/>
         <alias name="featureFromDate" entity-alias="PFA" field="fromDate"/>
@@ -87,6 +88,9 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="PFA" entity-name="mantle.product.feature.ProductFeatureAppl" join-from-alias="PASS">
             <key-map field-name="toProductId" related="productId"/></member-entity>
         <alias-all entity-alias="PASS"/>
+        <alias entity-alias="PFA" name="productFeatureApplId"/>
+        <alias entity-alias="PFA" name="featureFromDate" field="fromDate"/>
+        <alias entity-alias="PFA" name="featureThruDate" field="thruDate"/>
         <alias entity-alias="PFA" name="productFeatureId"/>
         <alias entity-alias="PFA" name="applTypeEnumId"/>
     </view-entity>

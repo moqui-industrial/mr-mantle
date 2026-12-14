@@ -215,11 +215,13 @@ function rowDates(row) {
         fromDateText: dateText(row.fromDate),
         thruDateText: dateText(row.thruDate),
         current: (from ?? -Infinity) <= now && (thru ?? Infinity) > now,
-        future: from != null && from > now,
-        ended: thru != null && thru <= now
+        future: from != null && from > now && from !== thru,
+        ended: thru != null && (thru <= now || from === thru)
     }
 }
 const stateOf = dates => (dates.current ? "Current" : dates.future ? "Starts later" : "Ended")
+
+const storePeriods = () => ec.resource.script("component://mr-mantle/service/mantle/product/StorePeriods.js")
 
 // A dated child row saved from a date (effective dating, impl-commerce §2): ending, the row in effect at that time ends
 // there; otherwise the open row of the same key ends at the new row's start, a row starting on the same instant is changed in
@@ -346,6 +348,7 @@ const sections = {
                     facilityId: row.facilityId,
                     facilityName: facilities[row.facilityId] || row.facilityId,
                     sequenceNum: row.sequenceNum,
+                    productStoreFacilityId: row.productStoreFacilityId,
                     fromDate: ms(row.fromDate),
                     stateText: stateOf(dates)
                 },
@@ -368,6 +371,7 @@ const sections = {
                         partyName: partyLabel(names, row.partyId),
                         roleTypeId: row.roleTypeId,
                         roleText: staffRoles[row.roleTypeId],
+                        productStorePartyId: row.productStorePartyId,
                         fromDate: ms(row.fromDate),
                         stateText: stateOf(dates)
                     },
@@ -707,10 +711,10 @@ function storeStoreFacility(p) {
     facilityOf(store.organizationPartyId, p.facilityId)
     const sequenceNum = p.sequenceNum == null || p.sequenceNum === "" ? null : Number(String(p.sequenceNum))
     if (sequenceNum != null && !Number.isInteger(sequenceNum)) denied("VALUE_INVALID", "The priority is a whole number")
-    const saved = saveDated(
+    const saved = storePeriods().save(
         S + "ProductStoreFacility",
         {productStoreId: store.productStoreId, facilityId: p.facilityId},
-        {sequenceNum},
+        Object.hasOwn(p, "sequenceNum") ? {sequenceNum} : {},
         p
     )
     return Object.assign({productStoreId: store.productStoreId}, saved)
@@ -725,7 +729,7 @@ function storeStoreParty(p) {
     if (!Object.hasOwn(staffRoles, roleTypeId)) denied("ROLE_NOT_STAFF", "Only a staff role is set here")
     if (!(p.end === true || p.end === "true" || p.end === "Y") && !worksFor(p.partyId, store.organizationPartyId))
         denied("PARTY_UNAVAILABLE", "Party " + (p.partyId || "") + " does not work for the store's organization")
-    const saved = saveDated(
+    const saved = storePeriods().save(
         S + "ProductStoreParty",
         {productStoreId: store.productStoreId, partyId: p.partyId, roleTypeId},
         {},
@@ -1042,6 +1046,7 @@ function groupDetail(s, group, owner, names) {
                 {
                     productStoreId: row.productStoreId,
                     storeName: stores[row.productStoreId],
+                    productStoreGroupMemberId: row.productStoreGroupMemberId,
                     fromDate: ms(row.fromDate),
                     stateText: stateOf(dates)
                 },
@@ -1062,6 +1067,7 @@ function groupDetail(s, group, owner, names) {
                     partyName: partyLabel(partyNamesFound, row.partyId),
                     roleTypeId: row.roleTypeId,
                     roleText: staffRoles[row.roleTypeId] || row.roleTypeId,
+                    productStoreGroupPartyId: row.productStoreGroupPartyId,
                     fromDate: ms(row.fromDate),
                     stateText: stateOf(dates)
                 },
@@ -1132,7 +1138,10 @@ function storeStoreGroup(p) {
         })
         return {productStoreGroupId: created.productStoreGroupId, created: true}
     }
+    storePeriods().lock({productStoreGroupId: p.productStoreGroupId})
     const {group, owner} = groupOf(s, p.productStoreGroupId)
+    if ((p.productStoreGroupMemberId && !p.memberStoreId) || (p.productStoreGroupPartyId && !p.partyId) ||
+        (p.memberStoreId && p.partyId)) denied("RECORD_UNAVAILABLE", "Choose one group assignment")
     if (s.storeLimit) {
         const outside = rows(S + "ProductStoreGroupMember", {productStoreGroupId: group.productStoreGroupId}).filter(
             row => active(row) && !s.storeLimit.includes(row.productStoreId)
@@ -1145,10 +1154,10 @@ function storeStoreGroup(p) {
         if (store.organizationPartyId !== owner)
             denied("STORE_OTHER_ORGANIZATION", "A group holds stores of its own organization only")
         const sequenceNum = p.sequenceNum == null || p.sequenceNum === "" ? null : Number(String(p.sequenceNum))
-        const saved = saveDated(
+        const saved = storePeriods().save(
             S + "ProductStoreGroupMember",
             Object.assign({}, key, {productStoreId: store.productStoreId}),
-            {sequenceNum},
+            Object.hasOwn(p, "sequenceNum") ? {sequenceNum} : {},
             p
         )
         return Object.assign({productStoreGroupId: group.productStoreGroupId, created: false}, saved)
@@ -1158,7 +1167,7 @@ function storeStoreGroup(p) {
         if (!Object.hasOwn(staffRoles, roleTypeId)) denied("ROLE_NOT_STAFF", "Only a staff role is set here")
         if (!(p.end === true || p.end === "true" || p.end === "Y") && !worksFor(p.partyId, owner))
             denied("PARTY_UNAVAILABLE", "Party " + p.partyId + " does not work for the group's organization")
-        const saved = saveDated(S + "ProductStoreGroupParty", Object.assign({}, key, {partyId: p.partyId, roleTypeId}), {}, p)
+        const saved = storePeriods().save(S + "ProductStoreGroupParty", Object.assign({}, key, {partyId: p.partyId, roleTypeId}), {}, p)
         return Object.assign({productStoreGroupId: group.productStoreGroupId, created: false}, saved)
     }
     stale(p, group)
@@ -1181,7 +1190,7 @@ function storeStoreGroup(p) {
 // options, order checks, content bindings, group memberships, host mounts, its integration remote and credentials.
 function clonePlan(base, organizationPartyId, p) {
     const now = nowMs()
-    const inEffect = row => (ms(row.thruDate) ?? Infinity) >= now
+    const inEffect = row => (ms(row.thruDate) ?? Infinity) > Math.max(now, ms(row.fromDate) ?? -Infinity)
     const want = field => p[field] !== false && p[field] !== "false" && p[field] !== "N"
     const sectionsFound = []
     const references = []

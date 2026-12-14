@@ -586,7 +586,8 @@ function activate(p) {
                 ? renewing
                 : contractOfLine(checkout, item)
     }
-    const terms = rows(SUB + "ProductSubscriptionResource", {productId: item.productId}).filter(row => lib.active(row))
+    const placed = one(ORDER, {orderId: item.orderId})?.placedDate ?? ec.user.nowTimestamp
+    const terms = rows(SUB + "ProductSubscriptionResource", {productId: item.productId}).filter(row => lib.active(row, placed))
     if (!terms.length) throw new Error("Product " + item.productId + " grants no paid access")
     const subscriptionIds = []
     for (const term of terms) {
@@ -603,7 +604,7 @@ function activate(p) {
                       orderItemSeqId: item.orderItemSeqId,
                       productId: item.productId,
                       subscriptionResourceId: term.subscriptionResourceId,
-                      psrFromDate: term.fromDate,
+                      productSubscriptionResourceId: term.productSubscriptionResourceId,
                       resourceInstanceId: contract.contractId
                   }).subscriptionId
         )

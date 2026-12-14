@@ -34,8 +34,8 @@
     <service verb="store" noun="CatalogRow" allow-remote="false">
         <description>A product's row (CatalogRecords.js storeRow) by kind: category, feature, dimension, party, association
             (substitutes, spare parts and the merchandising relations; the structural types have editors of their own), kit,
-            identifier, otherIdentifier, meter or maintenance, with catalog edit authority over the product's owner. Operation
-            expire ends a dated row now; operation delete removes an identification, other identification, unit dimension,
+            identifier, otherIdentifier, meter or maintenance, with catalog edit authority over the product's owner.
+            For category and feature assignments, operation update requires the period ID. Operation expire ends a dated row now; operation delete removes an identification, other identification, unit dimension,
             meter or maintenance default of the product (ROW_UNAVAILABLE otherwise), the reason (changeReason) in the audit
             log, a meter or maintenance default only of equipment and only while nothing uses it (ROW_USED).</description>
         <in-parameters><parameter name="changeReason"/>
@@ -52,7 +52,9 @@
             <parameter name="operation" type="String" />
         </in-parameters>
         <out-parameters>
+            <parameter name="productPartyId"/>
             <parameter name="productCategoryMemberId"/>
+            <parameter name="productFeatureApplId"/>
             <parameter name="productId" type="String" />
             <parameter name="productUomDimensionId" type="String" />
             <parameter name="productOtherIdentId" type="String" />
@@ -254,6 +256,7 @@
         </in-parameters>
         <out-parameters>
             <parameter name="productCategoryMemberId"/>
+            <parameter name="productFeatureApplId"/>
             <parameter name="productId"/>
             <parameter name="fromDate" type="Timestamp"/>
         </out-parameters>

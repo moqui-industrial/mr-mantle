@@ -318,7 +318,11 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="copyFeatures">
                 <entity-find entity-name="mantle.product.feature.ProductFeatureAppl" list="pfaList" cache="false">
                     <date-filter/><econdition field-name="productId" from="baseProductId"/></entity-find>
-                <iterate list="pfaList" entry="pfa"><set field="pfa.productId" from="productId"/><entity-create value-field="pfa"/></iterate>
+                <iterate list="pfaList" entry="pfa">
+                    <set field="pfa.productId" from="productId"/>
+                    <entity-sequenced-id-primary value-field="pfa"/>
+                    <entity-create value-field="pfa"/>
+                </iterate>
             </if>
             <if condition="copyDimensions">
                 <entity-find entity-name="mantle.product.ProductDimension" list="pdimList" cache="false">
@@ -413,18 +417,28 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="sequenceNum" type="Long"/>
             <parameter name="amount" type="BigDecimal"/>
         </in-parameters>
+        <out-parameters><parameter name="productFeatureApplIdList" type="List"/></out-parameters>
         <actions>
+            <set field="productFeatureApplIdList" from="[]"/>
+            <set field="periods" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductPeriods.js')"/>
+            <script>periods.lock(productId)</script>
             <iterate list="productFeatureIdList" entry="productFeatureId">
                 <entity-find entity-name="mantle.product.feature.ProductFeatureAppl" list="existingAppls">
-                    <date-filter/><econdition field-name="productId"/>
+                    <date-filter valid-date="fromDate"/><econdition field-name="productId"/>
                     <econdition field-name="productFeatureId"/>
-                    <econdition field-name="applTypeEnumId"/>
                 </entity-find>
-                <if condition="(existingAppls?.length > 0)"><then>
+                <if condition="existingAppls.length"><then>
+                    <if condition="existingAppls.length != 1 || existingAppls[0].applTypeEnumId != applTypeEnumId">
+                        <return error="true" message="Another feature application is already in effect"/>
+                    </if>
                     <entity-find-one entity-name="mantle.product.feature.ProductFeature" value-field="productFeature"/>
                     <message type="warning">Feature ${ec.resource.expand('ProductFeatureNameTemplate','',productFeature)} already applied</message>
+                    <script>productFeatureApplIdList.push(existingAppls[0].productFeatureApplId)</script>
                 </then><else>
-                    <service-call name="create#mantle.product.feature.ProductFeatureAppl" in-map="context"/>
+                    <service-call name="create#mantle.product.feature.ProductFeatureAppl" out-map="made"
+                            in-map="{productId, productFeatureId, applTypeEnumId, sequenceNum, amount, fromDate,
+                                thruDate:periods.nextFeatureStart(productId, productFeatureId, fromDate)}"/>
+                    <script>productFeatureApplIdList.push(made.productFeatureApplId)</script>
                 </else></if>
             </iterate>
         </actions>
@@ -619,6 +633,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="firstProductFeatureId" from="productFeatureIdList[0]"/>
             <script>productFeatureIdList.shift()</script>
             <entity-find entity-name="ProductAssocAndToFeatureAppl" list="paatafaList">
+                <date-filter from-field-name="featureFromDate" thru-field-name="featureThruDate"/>
                 <date-filter/><econdition field-name="productId" from="baseProductId"/>
                 <econdition field-name="productAssocTypeEnumId" value="PatVariant"/>
                 <econdition field-name="applTypeEnumId" operator="in" value="PfatDistinguishing,PfatStandard"/>
@@ -926,13 +941,16 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="addedCount" from="0"/>
             <set field="alreadyCount" from="0"/>
+            <set field="periods" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductPeriods.js')"/>
             <iterate list="productIdList" entry="productId">
                 <set field="productId" from="productId.trim()"/>
+                <script>periods.lock(productId)</script>
                 <entity-find entity-name="mantle.product.feature.ProductFeatureAppl" list="existingPfaList">
                     <date-filter/><econdition field-name="productId"/><econdition field-name="productFeatureId"/></entity-find>
                 <if condition="!existingPfaList?.length"><then>
                     <service-call name="create#mantle.product.feature.ProductFeatureAppl"
-                            in-map="{productId:productId, productFeatureId:productFeatureId, applTypeEnumId:applTypeEnumId, fromDate:ec.user.nowTimestamp}"/>
+                            in-map="{productId, productFeatureId, applTypeEnumId, fromDate:ec.user.nowTimestamp,
+                                thruDate:periods.nextFeatureStart(productId, productFeatureId, ec.user.nowTimestamp)}"/>
                     <script>addedCount++</script>
                 </then><else>
                     <script>alreadyCount++</script>
@@ -954,16 +972,16 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="removedCount" from="0"/>
             <set field="alreadyCount" from="0"/>
+            <set field="periods" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductPeriods.js')"/>
             <iterate list="productIdList" entry="productId">
                 <set field="productId" from="productId.trim()"/>
+                <script>periods.lock(productId)</script>
                 <entity-find entity-name="mantle.product.feature.ProductFeatureAppl" list="existingPfaList">
                     <date-filter/><econdition field-name="productId"/><econdition field-name="productFeatureId"/></entity-find>
                 <if condition="(existingPfaList?.length > 0)"><then>
-                    <iterate list="existingPfaList" entry="existingPfa">
-                        <service-call name="update#mantle.product.feature.ProductFeatureAppl"
-                                in-map="{productId:productId, productFeatureId:productFeatureId,
-                                    fromDate:existingPfa.fromDate, thruDate:ec.user.nowTimestamp}"/>
-                    </iterate>
+                    <if condition="existingPfaList.length != 1"><return error="true" message="Choose one application to end"/></if>
+                    <service-call name="update#mantle.product.feature.ProductFeatureAppl"
+                            in-map="{productFeatureApplId:existingPfaList[0].productFeatureApplId, thruDate:ec.user.nowTimestamp}"/>
                     <script>removedCount++</script>
                 </then><else>
                     <script>alreadyCount++</script>

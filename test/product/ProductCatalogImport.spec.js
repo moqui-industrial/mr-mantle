@@ -437,12 +437,33 @@ feature("category and feature assignment rows for one product remain independent
                     productCategoryId: "IMP_CATEGORY_A",
                     fromDate: "2030-01-01T00:00:00Z"
                 })
-            return {categories, features, overlap}
+            const id = features.importRows[0].resultRecordId
+            const changes = call(S + "stage#CatalogImport", {
+                kindId: "features",
+                organizationPartyId: "IMP_ORG",
+                sourceText:
+                    "productFeatureApplId,productId,productFeatureId,applTypeEnumId,fromDate\n" +
+                    id + ",IMP_BASE,IMP_FEATURE_A,PfatStandard,2001-01-01\n"
+            })
+            const preview = call(S + "validate#CatalogImport", {
+                operationKey: changes.operationKey,
+                mappingRevision: changes.mappingRevision
+            })
+            const result = call(S + "apply#CatalogImport", {
+                operationKey: changes.operationKey,
+                inputFingerprint: preview.inputFingerprint
+            })
+            const changed = ec.entity.find("mantle.product.feature.ProductFeatureAppl").condition({productFeatureApplId: id}).one()
+            return {categories, features, overlap, result, changed}
         })
     },
-    then({categories, features, overlap}) {
+    then({categories, features, overlap, result, changed}) {
         categories.appliedCount == 2
         features.appliedCount == 2
+        result.appliedCount == 1
+        changed.productFeatureId === "IMP_FEATURE_A"
+        changed.productFeatureApplId === result.importRows[0].resultRecordId
+        Number(changed.fromDate) < Date.parse("2001-01-03")
         overlap.error.includes("overlaps")
     }
 })

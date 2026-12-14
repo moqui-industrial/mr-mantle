@@ -223,11 +223,12 @@
         </actions>
     </service>
     <service verb="store" noun="ProductSubscriptionResource" allow-remote="false">
-        <description>PaidAccess's one editor of what a product grants (X16): a subscription resource bound to the product (from newFromDate, now by default), a row's terms changed (the row in effect, by its fromDate, ended now and its successor started, so a change applies to later purchases; a row not yet started changed in place) or ended (ended). Only a resource whose handler services are installed (RESOURCE_UNAVAILABLE; the handlers are its component's, never edited here); one current row a resource (RESOURCE_BOUND); ending one with live subscriptions refused naming the count (SUBSCRIPTIONS_LIVE). COMMERCE_SUBSCRIPTION_MANAGE and the product sold in the user's stores only: one also in a store outside their scope is PRODUCT_SHARED (P12 review R2).</description>
+        <description>PaidAccess's one editor of what a product grants (X16): a subscription resource bound to the product (from newFromDate, now by default), a row's terms changed (the row in effect, by its productSubscriptionResourceId, ended now and its successor started, so a change applies to later purchases; a row not yet started changed in place) or ended (ended). Only a resource whose handler services are installed (RESOURCE_UNAVAILABLE; the handlers are its component's, never edited here); one current row a resource (RESOURCE_BOUND); ending one with live subscriptions refused naming the count (SUBSCRIPTIONS_LIVE). COMMERCE_SUBSCRIPTION_MANAGE and the product sold in the user's stores only: one also in a store outside their scope is PRODUCT_SHARED (P12 review R2).</description>
         <in-parameters>
             <parameter name="productId" required="true"/>
             <parameter name="subscriptionResourceId" required="true"/>
-            <parameter name="fromDate"><description>The row to change or end: its fromDate (epoch milliseconds, as get#ProductPaidAccess gives it).</description></parameter>
+            <parameter name="productSubscriptionResourceId"/>
+            <parameter name="fromDate"><description>Legacy period selector in epoch milliseconds, only with an unambiguous match.</description></parameter>
             <parameter name="newFromDate" type="Timestamp"/>
             <parameter name="change"/>
             <parameter name="ended"/>
@@ -242,6 +243,7 @@
             <parameter name="useRoleTypeId"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="productSubscriptionResourceId"/>
             <parameter name="productId"/>
             <parameter name="subscriptionResourceId"/>
             <parameter name="fromDate" type="Long"/>

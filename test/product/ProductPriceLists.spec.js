@@ -493,12 +493,20 @@ feature("nested list currency is converted once and selected virtual extras appl
             description: "Paid option",
             ownerPartyId: "ORG_ZIZI_SERVICES"
         })
-        create(P + "feature.ProductFeatureAppl", {
+        const first = create(P + "feature.ProductFeatureAppl", {
             productId: "P5B_VIRTUAL",
             productFeatureId: "P5B_EXTRA",
             applTypeEnumId: "PfatSelectable",
             fromDate: start,
+            thruDate: future,
             amount: 3
+        })
+        const next = create(P + "feature.ProductFeatureAppl", {
+            productId: "P5B_VIRTUAL",
+            productFeatureId: "P5B_EXTRA",
+            applTypeEnumId: "PfatSelectable",
+            fromDate: future,
+            amount: 5
         })
         create(P + "feature.ProductFeatureAppl", {
             productId: "P5B_VARIANT",
@@ -509,13 +517,21 @@ feature("nested list currency is converted once and selected virtual extras appl
         const id = list("Variant policy")
         rule(id, {productId: "P5B_VARIANT", percentChange: 0, amountChange: 0})
         publish(id)
-        return {nested: resolve("P5B_NESTED", {priceListId: outer}), variant: resolve("P5B_VARIANT", {priceListId: id})}
+        return {
+            nested: resolve("P5B_NESTED", {priceListId: outer}),
+            variant: resolve("P5B_VARIANT", {priceListId: id}),
+            later: resolve("P5B_VARIANT", {priceListId: id, validDate: future}),
+            first,
+            next
+        }
     },
-    then({nested, variant}) {
+    then({nested, variant, later, first, next}) {
         nested.price == 10
         nested.priceTrace.some(r => r.kind === "currency-conversion" && r.sourceId === "P5B_EUR_RATE" && r.validDate != null)
         variant.price == 13
-        variant.priceTrace.filter(r => r.kind === "feature-extra").length == 2
+        variant.priceTrace.filter(r => r.kind === "feature-extra" && r.sourceId === first.productFeatureApplId).length == 2
+        later.price == 15
+        later.priceTrace.some(r => r.kind === "feature-extra" && r.sourceId === next.productFeatureApplId)
         variant.priceTrace.filter(r => r.kind === "rule-base").length == 1
     }
 })

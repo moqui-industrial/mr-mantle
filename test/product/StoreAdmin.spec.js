@@ -421,6 +421,11 @@ feature(
                     roleTypeId: "CustomerBillTo",
                     fromDate: 0
                 })
+                const cancelled = Date.now() + 3600000
+                make(S + "ProductStoreParty", {
+                    productStoreId: ids.store, partyId: users.reader, roleTypeId: "StoreStaff",
+                    fromDate: cancelled, thruDate: cancelled
+                })
                 make(S + "ProductStoreProduct", {productStoreId: ids.store, productId: "DEMO_1_1"})
                 make(S + "ProductStoreFacility", {productStoreId: ids.store, facilityId: prefix + "_WH_B", fromDate: 0})
             })
@@ -594,6 +599,9 @@ feature(
         then(r) {
             r.group.created == true
             r.member.error == ""
+            r.member.productStoreGroupMemberId && r.read.group.members.some(row =>
+                row.productStoreGroupMemberId == r.member.productStoreGroupMemberId)
+            r.party.productStoreGroupPartyId && r.read.group.parties[0].productStoreGroupPartyId == r.party.productStoreGroupPartyId
             r.second.error == ""
             code(r.foreign) == "RECORD_UNAVAILABLE"
             r.party.error == ""
@@ -610,3 +618,76 @@ feature(
         }
     }
 )
+
+feature("a store facility correction, cancellation and reentry target only the selected assignment", {
+    when() {
+        const productStoreId = ids.second, facilityId = prefix + "_WH_A"
+        const at = Date.now()
+        const save = p => run(users.manager, A + "store#StoreFacility", {productStoreId, facilityId, ...p})
+        const first = save({fromDate: at - 5000, sequenceNum: 1})
+        const next = save({fromDate: at + 600000, sequenceNum: 2})
+        const productStoreFacilityId = first.productStoreFacilityId
+        const corrected = save({productStoreFacilityId, fromDate: at - 6000})
+        const wrong = save({productStoreId: ids.store, productStoreFacilityId, end: true})
+        const overlap = save({productStoreFacilityId, thruDate: at + 600001})
+        const cancel = save({productStoreFacilityId: next.productStoreFacilityId, end: true})
+        const back = save({fromDate: at + 600000, sequenceNum: 4})
+        const stale = save({productStoreFacilityId: next.productStoreFacilityId, end: true})
+        const rows = list(S + "ProductStoreFacility", {productStoreId, facilityId})
+        return {first, next, back, cancel, stale, wrong, overlap, corrected, at, rows,
+            old: rows.find(row => row.productStoreFacilityId == productStoreFacilityId)}
+    },
+    then(r) {
+        r.rows.length == 3
+        r.first.productStoreFacilityId && r.corrected.productStoreFacilityId == r.first.productStoreFacilityId
+        r.next.productStoreFacilityId != r.back.productStoreFacilityId && r.back.productStoreFacilityId
+        Number(r.old.fromDate) == r.at - 6000 && Number(r.old.thruDate) == r.at + 600000
+        r.old.sequenceNum == 1
+        code(r.wrong) == "RECORD_UNAVAILABLE"
+        code(r.overlap) == "DATED_OVERLAP"
+        r.cancel.ended && code(r.stale) == "RECORD_UNAVAILABLE"
+    }
+})
+
+feature("a withdrawn priority change lets the manager restore the earlier end explicitly", {
+    when() {
+        const start = Date.now() + 30 * 86400000
+        const thruDate = start + 86400000
+        const p = {productStoreId: ids.second, facilityId: prefix + "_WH_A"}
+        const save = params => run(users.manager, A + "store#StoreFacility", {...p, ...params})
+        const first = save({fromDate: start - 1000, thruDate, sequenceNum: 1})
+        const next = save({fromDate: start, sequenceNum: 2})
+        const key = {productStoreFacilityId: first.productStoreFacilityId}
+        const before = list(S + "ProductStoreFacility", key)[0]
+        const withdrawn = save({productStoreFacilityId: next.productStoreFacilityId, end: true})
+        const restored = save({...key, thruDate})
+        return {before, start, withdrawn, restored, after: list(S + "ProductStoreFacility", key)[0], thruDate}
+    },
+    then(r) {
+        Number(r.before.thruDate) == r.start && r.withdrawn.ended
+        r.restored.error == ""
+        Number(r.after.thruDate) == r.thruDate && r.after.sequenceNum == 1
+    }
+})
+
+feature("store staff scope changes at the start and exclusive end without a write", {
+    when() {
+        const start = Date.now() + 3600000, end = start + 60000
+        const member = run(users.manager, A + "store#StoreParty", {
+            productStoreId: ids.store, partyId: users.reader, fromDate: start, thruDate: end
+        })
+        try {
+            const scope = [start - 1, start, end - 1, end, end + 1].map(at => {
+                ec.user.setEffectiveTime(at)
+                return code(run(users.reader, A + "get#Store", {productStoreId: ids.second}))
+            })
+            return {member, scope}
+        } finally {
+            ec.user.setEffectiveTime(null)
+        }
+    },
+    then(r) {
+        r.member.productStorePartyId != null
+        r.scope == ["", "RECORD_UNAVAILABLE", "RECORD_UNAVAILABLE", "", ""]
+    }
+})

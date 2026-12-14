@@ -253,21 +253,25 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ProductStoreFacility" package="mantle.product.store">
-        <field name="productStoreId" type="id" is-pk="true"/>
-        <field name="facilityId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="productStoreFacilityId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.store.ProductStoreFacility')"/>
+        <field name="productStoreId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="facilityId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer"/>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="store"/>
         <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
+        <index name="PSFAC_PERIOD"><index-field name="productStoreId"/><index-field name="facilityId"/><index-field name="fromDate"/></index>
+        <index name="PSFAC_REVERSE"><index-field name="facilityId"/><index-field name="productStoreId"/></index>
     </entity>
 
     <entity entity-name="ProductStoreParty" package="mantle.product.store">
-        <field name="productStoreId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="roleTypeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="productStorePartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.store.ProductStoreParty')"/>
+        <field name="productStoreId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer"/>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="store"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
@@ -278,6 +282,8 @@ along with this software (see the LICENSE.md file). If not, see
                 The row narrows a user's stores and grants no permission. -->
             <mantle.party.RoleType roleTypeId="StoreStaff" description="Store staff"/>
         </seed-data>
+        <index name="PSPRTY_PERIOD"><index-field name="productStoreId"/><index-field name="partyId"/><index-field name="roleTypeId"/><index-field name="fromDate"/></index>
+        <index name="PSPRTY_REVERSE"><index-field name="partyId"/><index-field name="productStoreId"/></index>
     </entity>
 
     <entity entity-name="ProductStorePaymentGateway" package="mantle.product.store">
@@ -621,24 +627,30 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ProductStoreGroupMember" package="mantle.product.store">
-        <field name="productStoreGroupId" type="id" is-pk="true"/>
-        <field name="productStoreId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="productStoreGroupMemberId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.store.ProductStoreGroupMember')"/>
+        <field name="productStoreGroupId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="productStoreId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer"/>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="store"/>
         <relationship type="one" related="mantle.product.store.ProductStoreGroup" short-alias="group"/>
+        <index name="PSGM_PERIOD"><index-field name="productStoreGroupId"/><index-field name="productStoreId"/><index-field name="fromDate"/></index>
+        <index name="PSGM_REVERSE"><index-field name="productStoreId"/><index-field name="productStoreGroupId"/></index>
     </entity>
 
     <entity entity-name="ProductStoreGroupParty" package="mantle.product.store">
-        <field name="productStoreGroupId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="roleTypeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="productStoreGroupPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.store.ProductStoreGroupParty')"/>
+        <field name="productStoreGroupId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.product.store.ProductStoreGroup"/>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.party.RoleType"/>
+        <index name="PSGP_PERIOD"><index-field name="productStoreGroupId"/><index-field name="partyId"/><index-field name="roleTypeId"/><index-field name="fromDate"/></index>
+        <index name="PSGP_REVERSE"><index-field name="partyId"/><index-field name="productStoreGroupId"/></index>
     </entity>
 
 <!-- A store's checkout records (impl-commerce P6, COM-CHECKOUT; design-commerce §8 CheckoutSettings): the local shipping rates

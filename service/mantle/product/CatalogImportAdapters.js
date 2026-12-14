@@ -124,7 +124,8 @@ function validate(p) {
         const id = p.kindId === "categories" ? "productCategoryId" : "productFeatureId",
             entity =
                 p.kindId === "categories" ? "mantle.product.category.ProductCategory" : "mantle.product.feature.ProductFeature",
-            old = prepared.beforeRows.find(r => r[id] === data[id] && policy().ms(r.fromDate) === policy().ms(data.fromDate))
+            periodId = p.kindId === "categories" ? "productCategoryMemberId" : "productFeatureApplId",
+            old = prepared.beforeRows.find(r => r[periodId] === prepared.parameters[periodId])
         requireMode(old)
         before = old || null
         normalizedParameters = Object.assign({}, prepared.parameters, {kind: data.kind})

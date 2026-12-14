@@ -277,7 +277,9 @@ function normalize(g, data) {
         }
         values[name] = v
     }
-    for (const c of g.cfg.columns) if (c.name === "fromDate" && !values.fromDate) values.fromDate = g.request.defaultFromDate
+    // A period correction keeps its start when the file does not specify a replacement date.
+    if (!values.fromDate && !values.productFeatureApplId && !values.productCategoryMemberId && g.cfg.columns.some(c => c.name === "fromDate"))
+        values.fromDate = g.request.defaultFromDate
     return Object.assign({}, values, g.cfg.fixedParameters)
 }
 function preview(g, data) {
@@ -311,7 +313,8 @@ function validate(p) {
             const keys = String(g.cfg.keyFields || "")
                     .split(",")
                     .filter(Boolean),
-                key = JSON.stringify(keys.map(k => checked.normalizedParameters[k] ?? null))
+                periodId = checked.normalizedParameters.productFeatureApplId || checked.normalizedParameters.productCategoryMemberId,
+                key = periodId || JSON.stringify(keys.map(k => checked.normalizedParameters[k] ?? null))
             if (keys.length && checked.normalizedParameters[keys[0]] && seen.has(key))
                 throw new Error("Repeated update key in this file (also row " + seen.get(key) + ")")
             if (keys.length) seen.set(key, data.rowNumber)
@@ -409,14 +412,18 @@ function applyItem(p) {
     if (g.cfg.afterStoreService)
         call(g.cfg.afterStoreService, Object.assign({}, params, out, {rowParameters: params, storeResult: out}))
     const productId = out.productId || params.productId,
-        resultRecordId = out.productPriceId || productId || out.resultRecordId
+        resultRecordId = out.productPriceId || out.productFeatureApplId || out.productCategoryMemberId || productId || out.resultRecordId
+    let resultEntityName = "mantle.product.Product"
+    if (out.productPriceId) resultEntityName = "mantle.product.ProductPrice"
+    else if (out.productFeatureApplId) resultEntityName = "mantle.product.feature.ProductFeatureAppl"
+    else if (out.productCategoryMemberId) resultEntityName = "mantle.product.category.ProductCategoryMember"
     call("update#" + I, {
         operationKey: p.operationKey,
         itemSeqId: p.itemSeqId,
         result: "applied",
         resultProductId: productId,
         resultRecordId,
-        resultEntityName: out.productPriceId ? "mantle.product.ProductPrice" : "mantle.product.Product",
+        resultEntityName,
         errorMessage: null,
         completedDate: ec.user.nowTimestamp
     })

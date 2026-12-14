@@ -662,12 +662,13 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="moqui.basic.Uom" short-alias="uom"/>
     </entity>
 
-    <entity entity-name="ProductParty" package="mantle.product">
-        <field name="productId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="roleTypeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+    <entity entity-name="ProductParty" package="mantle.product" cache="never">
+        <field name="productPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.ProductParty')"/>
+        <field name="productId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer"/>
         <field name="comments" type="text-medium"/>
         <field name="otherPartyItemName" type="text-medium"/>
@@ -675,6 +676,9 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.RoleType" short-alias="role"/>
+        <index name="PRD_PARTY_PERIOD">
+            <index-field name="productId"/><index-field name="partyId"/><index-field name="roleTypeId"/><index-field name="fromDate"/>
+        </index>
     </entity>
 
     <entity entity-name="ProductPrice" package="mantle.product">

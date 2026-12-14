@@ -200,18 +200,28 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="copyFacilities">
                 <entity-find entity-name="mantle.product.store.ProductStoreFacility" list="psfList" cache="false">
                     <econdition field-name="productStoreId" from="baseProductStoreId"/>
-                    <econdition field-name="thruDate" operator="greater-equals" from="ec.user.nowTimestamp" or-null="true"/>
+                    <econdition field-name="thruDate" operator="greater" from="ec.user.nowTimestamp" or-null="true"/>
                 </entity-find>
-                <iterate list="psfList" entry="psf"><set field="psf.productStoreId" from="productStoreId"/>
-                    <entity-create value-field="psf"/></iterate>
+                <iterate list="psfList" entry="psf">
+                    <if condition="psf.thruDate == null || Number(psf.fromDate) &lt; Number(psf.thruDate)">
+                        <set field="psf.productStoreId" from="productStoreId"/>
+                        <entity-sequenced-id-primary value-field="psf"/>
+                        <entity-create value-field="psf"/>
+                    </if>
+                </iterate>
             </if>
             <if condition="copyParties">
                 <entity-find entity-name="mantle.product.store.ProductStoreParty" list="pspList" cache="false">
                     <econdition field-name="productStoreId" from="baseProductStoreId"/>
-                    <econdition field-name="thruDate" operator="greater-equals" from="ec.user.nowTimestamp" or-null="true"/>
+                    <econdition field-name="thruDate" operator="greater" from="ec.user.nowTimestamp" or-null="true"/>
                 </entity-find>
-                <iterate list="pspList" entry="psp"><set field="psp.productStoreId" from="productStoreId"/>
-                    <entity-create value-field="psp"/></iterate>
+                <iterate list="pspList" entry="psp">
+                    <if condition="psp.thruDate == null || Number(psp.fromDate) &lt; Number(psp.thruDate)">
+                        <set field="psp.productStoreId" from="productStoreId"/>
+                        <entity-sequenced-id-primary value-field="psp"/>
+                        <entity-create value-field="psp"/>
+                    </if>
+                </iterate>
             </if>
             <if condition="copyProducts">
                 <entity-find entity-name="mantle.product.store.ProductStoreProduct" list="pspList" cache="false">

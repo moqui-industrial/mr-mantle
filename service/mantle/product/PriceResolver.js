@@ -389,8 +389,8 @@ function extras(c, selected) {
             price = price.add(change)
             step(c, {
                 kind: "feature-extra",
-                sourceEntity: P + "feature.ProductFeatureAppl",
-                sourceId: appl.productFeatureId,
+                sourceEntity: P + "feature." + (source.productFeatureApplId ? "ProductFeatureAppl" : "ProductFeatureGroupAppl"),
+                sourceId: source.productFeatureApplId || source.productFeatureGroupApplId,
                 eligible: true,
                 beforeAmount: before,
                 operand: change,
