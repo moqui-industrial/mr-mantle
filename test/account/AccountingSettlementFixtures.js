@@ -26,8 +26,7 @@ function invoice(f, amount = "100", direction = "receivable", extra = {}) {
                 statusId: receivable ? "InvoiceInProcess" : "InvoiceIncoming",
                 invoiceDate: f.timestamp,
                 accountingDate: f.day,
-                currencyUomId: "USD",
-                draftedByUserId: ec.user.userId
+                currencyUomId: "USD"
             },
             extra
         )
@@ -40,10 +39,11 @@ function invoice(f, amount = "100", direction = "receivable", extra = {}) {
         overrideGlAccountId: receivable ? "412000000" : "550000000",
         description: "Settlement source"
     })
-    call("update#mantle.account.invoice.Invoice", {
-        invoiceId: made.invoiceId,
-        statusId: receivable ? "InvoiceFinalized" : "InvoiceApproved"
-    })
+    const key = {invoiceId: made.invoiceId, organizationPartyId: f.org, direction}
+    const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+    books.set({...key, draftedByUserId: ec.user.userId})
+    if (receivable) call("update#mantle.account.invoice.Invoice", {invoiceId: made.invoiceId, statusId: "InvoiceFinalized"})
+    else books.set({...key, statusId: "InvoiceApproved"})
     return made.invoiceId
 }
 function payment(f, amount = "60", direction = "receivable", extra = {}) {
@@ -175,9 +175,7 @@ function clearImportedApplication(paymentApplicationId, invoiceIdToRestore = nul
         application.set("amountApplied", toDecimal(0))
         application.update()
         if (args.invoiceIdToRestore) {
-            const invoice = lib.one(lib.invoiceEntity, {invoiceId: args.invoiceIdToRestore})
-            invoice.set("statusId", "InvoiceFinalized")
-            invoice.update()
+            ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceSettlement.js").reopened(args.invoiceIdToRestore)
         }
         return {paymentApplicationId: args.paymentApplicationId}
     }

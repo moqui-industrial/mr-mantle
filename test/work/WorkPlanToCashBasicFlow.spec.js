@@ -543,10 +543,9 @@ feature("create Worker Time and Expense Invoice and record Payment", {
                 { invoiceId: expInvResult.invoiceId, workerPartyId: workerResult.partyId,
                     ratePurposeEnumId: 'RaprVendor', workEffortId: 'TEST', thruDate: new Date(effectiveTime + 1) })
         // "submit" the expense/time invoice
-        call("update#mantle.account.invoice.Invoice", {
+        ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({
             invoiceId: expInvResult.invoiceId,
-            lastUpdatedStamp: ec.entity.fastFindOne("mantle.account.invoice.Invoice", false, false, expInvResult.invoiceId).lastUpdatedStamp,
-            statusId: 'InvoiceReceived'
+            direction: "payable", statusId: 'InvoiceReceived'
         })
 
         // pay the invoice (345.67 + 123.45 + (13.5 * 40) = 1009.12)
@@ -558,7 +557,7 @@ feature("create Worker Time and Expense Invoice and record Payment", {
         // NOTE: this has sequenced IDs so is sensitive to run order!
         const dataCheckErrors = check("create Worker Time and Expense Invoice and record Payment", `<entity-facade-xml>
             <mantle.account.invoice.Invoice invoiceId="${expInvResult.invoiceId}" invoiceTypeEnumId="InvoiceSales" fromPartyId="${workerResult.partyId}"
-                toPartyId="${vendorResult.partyId}" statusId="InvoicePmtSent" invoiceDate="${startYear + '-11-08'}" currencyUomId="USD"/>
+                toPartyId="${vendorResult.partyId}" statusId="InvoiceFinalized" invoiceDate="${startYear + '-11-08'}" currencyUomId="USD"><organizations organizationPartyId="${vendorResult.partyId}" direction="payable" statusId="InvoicePmtSent"/></mantle.account.invoice.Invoice>
             <mantle.account.invoice.InvoiceItem invoiceId="${expInvResult.invoiceId}" invoiceItemSeqId="01" itemTypeEnumId="ItemExpTravAir"
                 quantity="1" amount="345.67" description="United SFO-LAX"/>
             <mantle.account.invoice.InvoiceItem invoiceId="${expInvResult.invoiceId}" invoiceItemSeqId="02" itemTypeEnumId="ItemExpTravLodging"
@@ -615,8 +614,8 @@ feature("create Worker Time and Expense Invoice and record Payment", {
                 appliedDate="${startYear + '-11-10 12:00:00'}"/>
         </entity-facade-xml>`)
         audit("mantle.account.invoice.Invoice", expInvResult.invoiceId, "statusId", "InvoiceIncoming")
-        audit("mantle.account.invoice.Invoice", expInvResult.invoiceId, "statusId", "InvoiceReceived", "InvoiceIncoming")
-        audit("mantle.account.invoice.Invoice", expInvResult.invoiceId, "statusId", "InvoiceApproved", "InvoiceReceived")
+        audit("mantle.account.invoice.InvoiceOrganization", expInvResult.invoiceId, "statusId", "InvoiceReceived", "InvoiceIncoming")
+        audit("mantle.account.invoice.InvoiceOrganization", expInvResult.invoiceId, "statusId", "InvoiceApproved", "InvoiceReceived")
         audit("mantle.ledger.transaction.AcctgTrans", "55900", "isPosted", "N")
         audit("mantle.ledger.transaction.AcctgTrans", "55900", "isPosted", "Y", "N")
         audit("mantle.account.payment.Payment", expPmtResult.paymentId, "statusId", "PmntPromised")
@@ -684,9 +683,9 @@ feature("create Client Time and Expense Invoice and Finalize", {
             <mantle.ledger.transaction.AcctgTransEntry acctgTransId="55902" acctgTransEntrySeqId="06" debitCreditFlag="D"
                 amount="1,039.12" glAccountTypeEnumId="GatAccountsReceivable" glAccountId="121000000" reconcileStatusId="AterNot" isSummary="N"/>
         </entity-facade-xml>`)
-        audit("mantle.account.invoice.Invoice", expInvResult.invoiceId, "statusId", "InvoicePmtSent", "InvoiceApproved")
+        audit("mantle.account.invoice.InvoiceOrganization", expInvResult.invoiceId, "statusId", "InvoicePmtSent", "InvoiceApproved")
         audit("mantle.account.invoice.Invoice", clientInvResult.invoiceId, "statusId", "InvoiceInProcess")
-        audit("mantle.account.invoice.Invoice", expInvResult.invoiceId, "statusId", "InvoiceBilledThrough", "InvoicePmtSent")
+        audit("mantle.account.invoice.InvoiceOrganization", expInvResult.invoiceId, "statusId", "InvoiceBilledThrough", "InvoicePmtSent")
         audit("mantle.ledger.transaction.AcctgTrans", "55902", "isPosted", "N")
         audit("mantle.ledger.transaction.AcctgTrans", "55902", "isPosted", "Y", "N")
         return { dataCheckErrors }
@@ -704,7 +703,7 @@ feature("record Payment for Client Time and Expense Invoice", {
 
         // NOTE: this has sequenced IDs so is sensitive to run order!
         const dataCheckErrors = check("record Payment for Client Time and Expense Invoice", `<entity-facade-xml>
-            <mantle.account.invoice.Invoice invoiceId="${clientInvResult.invoiceId}" statusId="InvoicePmtRecvd"/>
+            <mantle.account.invoice.Invoice invoiceId="${clientInvResult.invoiceId}" statusId="InvoiceFinalized"><organizations organizationPartyId="${vendorResult.partyId}" direction="receivable" statusId="InvoicePmtRecvd"/></mantle.account.invoice.Invoice>
             <mantle.account.payment.Payment paymentId="${clientPmtResult.paymentId}" paymentTypeEnumId="PtInvoicePayment"
                 fromPartyId="${clientResult.partyId}" toPartyId="${vendorResult.partyId}" paymentInstrumentEnumId="PiCompanyCheck"
                 statusId="PmntDelivered" paymentRefNum="54321" amount="1,039.12" amountUomId="USD" effectiveDate="${startYear + '-11-12 12:00:00'}"/>

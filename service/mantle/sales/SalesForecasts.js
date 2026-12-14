@@ -489,7 +489,7 @@ function invoiceMeasures(userScope, key, subjects, at) {
     const out = {amount: zero(), count: 0, unassigned: zero(), unassignedCount: 0}
     const internal = Array.from(new Set(rows("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).map(row => row.partyId)))
     const invoices = limitedList(
-        find("mantle.account.invoice.Invoice")
+        find("mantle.account.invoice.InvoiceAndOrganization", {direction: "receivable", organizationPartyId: key.organizationPartyId})
             .condition("fromPartyId", key.organizationPartyId)
             .condition("invoiceTypeEnumId", "InvoiceSales")
             .condition("statusId", "in", invoiceStatuses)

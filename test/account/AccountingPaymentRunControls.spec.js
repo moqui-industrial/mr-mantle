@@ -147,7 +147,7 @@ feature("an ACH run whose bank file fails stays approved, holds its bills from o
         login(users.treasury)
         const resumed = runs("execute#Run", {paymentRunId, operationKey})
         login("john.doe")
-        return {stuck, held, otherItem, resumed, bill: one("mantle.account.invoice.Invoice", {invoiceId: billB}), paymentRunId}
+        return {stuck, held, otherItem, resumed, bill: one("mantle.account.invoice.InvoiceAndOrganization", {direction: "payable", invoiceId: billB}), paymentRunId}
     },
     then({stuck, held, otherItem, resumed, bill}) {
         stuck.complete == false
@@ -330,7 +330,7 @@ feature("a due schedule is rewritten when an approved bill is changed and approv
     when() {
         const billE = bill(supplierA, "1000", {settlementTermId: "Net30Disc2Pct10"})
         const first = rows("mantle.account.invoice.InvoiceDueSchedule", {invoiceId: billE})
-        helper().call("update#mantle.account.invoice.Invoice", {invoiceId: billE, statusId: "InvoiceReceived"})
+        ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({invoiceId: billE, direction: "payable", statusId: "InvoiceReceived"})
         const cleared = rows("mantle.account.invoice.InvoiceDueSchedule", {invoiceId: billE})
         const item = rows("mantle.account.invoice.InvoiceItem", {invoiceId: billE})[0]
         helper().call("update#mantle.account.invoice.InvoiceItem", {
@@ -338,7 +338,7 @@ feature("a due schedule is rewritten when an approved bill is changed and approv
             invoiceItemSeqId: item.invoiceItemSeqId,
             amount: "800"
         })
-        helper().call("update#mantle.account.invoice.Invoice", {invoiceId: billE, statusId: "InvoiceApproved"})
+        ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({invoiceId: billE, direction: "payable", statusId: "InvoiceApproved"})
         const second = rows("mantle.account.invoice.InvoiceDueSchedule", {invoiceId: billE})
         // read by a user far ahead of the server's zone: the dates are the bill's book day and its days
         helper().call("update#moqui.security.UserAccount", {userId: users.far, timeZone: "Pacific/Kiritimati"})
@@ -346,7 +346,7 @@ feature("a due schedule is rewritten when an approved bill is changed and approv
         const far = helper().call("mantle.account.InvoiceServices.get#InvoiceDueSchedule", {invoiceId: billE})
         login("john.doe")
         const bookDay = helper().lib.policy.calendarDateText(
-            one("mantle.account.invoice.Invoice", {invoiceId: billE}).accountingDate
+            one("mantle.account.invoice.InvoiceAndOrganization", {direction: "payable", invoiceId: billE}).accountingDate
         )
         const terms = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentTerms.js")
         return {first, cleared, second, far, expected: terms.addDays(bookDay, 10)}
@@ -388,7 +388,7 @@ feature("a payable discount within its terms is issued without approval; AP's wr
         const preview = review([{invoiceId: billF, itemTypeEnumId: "ItemPromptDiscount", amount: "10", reason: "Early"}])
         const applied = h.confirm(preview)
         login("john.doe")
-        const credit = one("mantle.account.invoice.Invoice", {invoiceId: applied.adjustmentInvoiceIds[0]})
+        const credit = one("mantle.account.invoice.InvoiceAndOrganization", {direction: "payable", invoiceId: applied.adjustmentInvoiceIds[0]})
         const issued = ["InvoiceFinalized", "InvoicePmtRecvd", "InvoicePmtSent"].includes(credit.statusId)
         return {writeOff, applied, credit, issued}
     },

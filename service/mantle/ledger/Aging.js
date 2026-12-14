@@ -8,9 +8,8 @@ const zones = ec.resource.script("component://mr-mantle/service/mantle/party/Tim
 const invoiceLib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const terms = () => ec.resource.script("component://mr-mantle/service/mantle/account/PaymentTerms.js")
 const {find, denied} = policy
-const I = "mantle.account.invoice.Invoice"
-const RECEIVABLE_STATUSES = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked", "InvoicePmtRecvd", "InvoiceWriteOff"]
-const PAYABLE_STATUSES = ["InvoiceApproved", "InvoicePmtSent", "InvoiceBilledThrough"]
+const I = "mantle.account.invoice.InvoiceAndOrganization"
+const balances = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
 const INVOICE_LIMIT = 5000
 const BATCH = 500
 // today in an organization's zone
@@ -115,13 +114,9 @@ function aging(p) {
         null,
         zones.organizationZone(organizationPartyId)
     )
-    const statuses = payable ? PAYABLE_STATUSES : RECEIVABLE_STATUSES
-    const orgField = payable ? "toPartyId" : "fromPartyId",
-        partyField = payable ? "fromPartyId" : "toPartyId"
     const scoped = query => {
-        let q = query.condition(orgField, organizationPartyId).condition("statusId", "in", statuses)
-        q = q.condition("invoiceDate", "less-equals", asOfEnd)
-        if (p.partyId) q = q.condition(partyField, p.partyId)
+        let q = balances.scope(query, organizationPartyId, payable, p.partyId)
+            .condition("invoiceDate", "less-equals", asOfEnd)
         if (p.currencyUomId) q = q.condition("currencyUomId", p.currencyUomId)
         return q
     }
@@ -163,14 +158,14 @@ function aging(p) {
         const opens = openPortions(batch, asOfEnd)
         const open = batch.filter(row => opens[row.invoiceId])
         if (!open.length) continue
-        Object.assign(names, policy.lib.partyNames(open.map(row => row[partyField])))
+        Object.assign(names, policy.lib.partyNames(open.map(row => balances.counterparty(row, payable))))
         // People P27 (AC-23): a payroll-origin invoice is a reader of payroll's; anyone else sees them as one "Payroll" row a
         // currency, so the totals still reconcile, and never its person or its detail
         const origin = ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js")
         const payroll = origin.canRead() ? new Set() : new Set(origin.payrollInvoiceIds(open.map(row => row.invoiceId)))
         for (const invoice of open) {
             const masked = payroll.has(invoice.invoiceId)
-            const partyId = masked ? "_PAYROLL_" : invoice[partyField]
+            const partyId = masked ? "_PAYROLL_" : balances.counterparty(invoice, payable)
             if (masked) names[partyId] = "Payroll"
             if (!names[partyId]) continue
             const value = opens[invoice.invoiceId]
@@ -178,7 +173,7 @@ function aging(p) {
             const amounts = empty()
             for (const portion of value.portions) {
                 const index = bucketOf(portion.dueDay, asOf, periodDays)
-                amounts[index] = amounts[index].add(portion.amount)
+                amounts[index] = amounts[index].add(balances.signed(invoice, portion.amount))
             }
             invoiceCount++
             const key = partyId + "|" + currency
@@ -196,8 +191,8 @@ function aging(p) {
                         dayOf(invoice.accountingDate, organizationPartyId) || dayOf(invoice.invoiceDate, organizationPartyId) || "",
                     dueDateText: dayOf(invoice.dueDate, organizationPartyId) || "",
                     currencyUomId: currency,
-                    invoiceTotal: value.invoiceTotal,
-                    openAmount: value.unpaidTotal,
+                    invoiceTotal: balances.signed(invoice, value.invoiceTotal),
+                    openAmount: balances.signed(invoice, value.unpaidTotal),
                     bucket: index < 0 ? 0 : index,
                     daysPastDue: Math.max(0, dayNumber(asOf) - dayNumber(dayOf(invoice.dueDate, organizationPartyId) || asOf))
                 })

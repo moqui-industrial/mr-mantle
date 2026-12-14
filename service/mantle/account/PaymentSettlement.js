@@ -601,10 +601,14 @@ function createAdjustment(row, plan, request) {
     if (!row.promptDiscount) {
         // made by an approver of invoices, the write-off is approved by them; made under the tolerance, by no one, so the
         // tolerance counts it (SEC-BOS-127)
+        const organizations = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+        const key = {invoiceId: made.invoiceId, organizationPartyId: request.organizationPartyId, direction: request.direction}
         if (lib.has("INVOICE_APPROVE"))
-            call("update#" + I, {invoiceId: made.invoiceId, approvedByUserId: ec.user.userId || null, approvedDate: ec.user.nowTimestamp})
-        for (const statusId of receivable ? ["InvoiceFinalized"] : ["InvoiceReceived", "InvoiceApproved"])
-            call("update#" + I, {invoiceId: made.invoiceId, statusId, statusId_changeReason: row.reason})
+            organizations.set({...key, approvedByUserId: ec.user.userId || null, approvedDate: ec.user.nowTimestamp})
+        if (receivable)
+            call("update#" + I, {invoiceId: made.invoiceId, statusId: "InvoiceFinalized", statusId_changeReason: row.reason})
+        else for (const statusId of ["InvoiceReceived", "InvoiceApproved"])
+            organizations.set({...key, statusId, statusId_changeReason: row.reason})
     }
     const invoiceIds = verifyPosting(rows(T, {invoiceId: made.invoiceId}), plan.lines, request.organizationPartyId)
     const application = writeApplication(

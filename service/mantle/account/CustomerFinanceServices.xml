@@ -75,7 +75,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="employmentCount">
                 <return error="true" message="EMPLOYEE_EXCLUDED: An employee's finance details are kept in People"/></if>
-            <entity-find-count entity-name="mantle.account.invoice.Invoice" count-field="invoiceCount" disable-authz="true">
+            <entity-find-count entity-name="mantle.account.invoice.InvoiceAndOrganization" count-field="invoiceCount" disable-authz="true">
                 <!-- an employee's pay run invoices (net pay from them, an overpayment to recover: an employment's) make no
                     customer or supplier; a pay run's third-party payee (a benefit provider, an agency) stays a supplier -->
                 <econditions combine="or">
@@ -85,16 +85,11 @@ along with this software (see the LICENSE.md file). If not, see
                         <econdition field-name="payrollOrigin" operator="not-equals" value="Y" or-null="true"/>
                     </econditions>
                 </econditions>
+                <econdition field-name="organizationPartyId"/>
+                <econdition field-name="direction" from="supplierSide ? 'payable' : 'receivable'"/>
                 <econditions combine="or">
-                    <econditions>
-                        <econdition field-name="fromPartyId" from="supplierSide ? customerPartyId : organizationPartyId"/>
-                        <econdition field-name="toPartyId" from="supplierSide ? organizationPartyId : customerPartyId"/>
-                    </econditions>
-                    <econditions>
-                        <econdition field-name="fromPartyId" from="supplierSide ? organizationPartyId : customerPartyId"/>
-                        <econdition field-name="toPartyId" from="supplierSide ? customerPartyId : organizationPartyId"/>
-                        <econdition field-name="invoiceTypeEnumId" value="InvoiceCreditMemo"/>
-                    </econditions>
+                    <econdition field-name="fromPartyId" from="customerPartyId"/>
+                    <econdition field-name="toPartyId" from="customerPartyId"/>
                 </econditions>
             </entity-find-count>
             <entity-find-count entity-name="mantle.order.OrderPart" count-field="orderCount" disable-authz="true">
@@ -243,10 +238,10 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- by currency: the open balance and its aging by due date, the amount billed this year, the last payment -->
-            <entity-find entity-name="mantle.account.invoice.Invoice" list="invoiceCurrencyList" distinct="true"
+            <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="invoiceCurrencyList" distinct="true"
                     disable-authz="true">
                 <econdition field-name="payrollOrigin" operator="not-equals" value="Y" or-null="true" ignore="payrollReader"/>
-                <econdition field-name="fromPartyId" from="organizationPartyId"/>
+                <econdition field-name="organizationPartyId"/><econdition field-name="direction" value="receivable"/>
                 <econdition field-name="toPartyId" from="customerPartyId"/>
                 <econdition field-name="statusId" operator="not-in"
                         value="InvoiceInProcess,InvoiceIncoming,InvoiceReceived,InvoiceCancelled"/>
@@ -274,9 +269,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="receivable" from="Array.from(statementInfo.receivableInfoList ?? [])
                     .find((row) => row.fromPartyId == organizationPartyId) ?? {}"/>
                 <set field="dueAging" from="Array.from(receivable.agingSummaryList ?? [])[0] ?? {}"/>
-                <entity-find entity-name="mantle.account.invoice.Invoice" list="billedList" disable-authz="true">
+                <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="billedList" disable-authz="true">
                     <econdition field-name="payrollOrigin" operator="not-equals" value="Y" or-null="true" ignore="payrollReader"/>
-                    <econdition field-name="fromPartyId" from="organizationPartyId"/>
+                    <econdition field-name="organizationPartyId"/><econdition field-name="direction" value="receivable"/>
                     <econdition field-name="toPartyId" from="customerPartyId"/>
                     <econdition field-name="currencyUomId"/>
                     <econdition field-name="invoiceDate" operator="greater-equals" from="yearStart"/>

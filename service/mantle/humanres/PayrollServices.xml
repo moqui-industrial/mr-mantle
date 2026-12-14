@@ -112,8 +112,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- create Invoice -->
                 <service-call name="create#mantle.account.invoice.Invoice" out-map="invoiceOut" out-map-add-to-existing="false"
                         in-map="{invoiceTypeEnumId:'InvoiceTax', fromPartyId:taxAuthority.taxAuthPartyId,
-                            toPartyId:timePeriod.partyId, statusId:'InvoiceReceived', invoiceDate:payDate,
+                            toPartyId:timePeriod.partyId, statusId:'InvoiceIncoming', invoiceDate:payDate,
                             currencyUomId:currencyUomId, timePeriodId:timePeriodId}"/>
+                <service-call name="mantle.account.InvoiceServices.update#InvoiceOrganization" in-map="{invoiceId:invoiceOut.invoiceId, direction:'payable', statusId:'InvoiceReceived'}"/>
                 <set field="taxInvoiceId" from="invoiceOut.invoiceId"/>
 
                 <!-- combine adjustmentList by payrollAdjustmentId and other by itemTypeEnumId+description -->
@@ -170,8 +171,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- create the invoice -->
                 <service-call name="create#mantle.account.invoice.Invoice" out-map="invoiceOut" out-map-add-to-existing="false"
                         in-map="{invoiceTypeEnumId:(isGarnish ? 'InvoiceGarnishment' : 'InvoicePayrollOther'), fromPartyId:payeePartyId,
-                            toPartyId:timePeriod.partyId, statusId:'InvoiceReceived', invoiceDate:payDate, dueDate:dueDate,
+                            toPartyId:timePeriod.partyId, statusId:'InvoiceIncoming', invoiceDate:payDate, dueDate:dueDate,
                             currencyUomId:currencyUomId, timePeriodId:timePeriodId}"/>
+                <service-call name="mantle.account.InvoiceServices.update#InvoiceOrganization" in-map="{invoiceId:invoiceOut.invoiceId, direction:'payable', statusId:'InvoiceReceived'}"/>
                 <set field="payeeInvoiceId" from="invoiceOut.invoiceId"/>
                 <service-call name="mantle.party.PartyServices.get#PartySettingValue" in-map="{partySettingTypeId:'PayrollEmployeePartyIdType', partyId:timePeriod.partyId}" out-map="idSetting"/>
                 <set field="partyIdTypeEnumId" from="idSetting.settingValue || 'PtidSsn'"/>
@@ -208,7 +210,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <return message="Period ${ec.resource.expand('TimePeriodNameTemplate','',timePeriod)} is not closed"/></if>
 
             <!-- make sure no invoices are Approved (or later status) -->
-            <entity-find-count entity-name="mantle.account.invoice.Invoice" count-field="approvedCount">
+            <entity-find-count entity-name="mantle.account.invoice.InvoiceAndOrganization" count-field="approvedCount">
+                <econdition field-name="direction" value="payable"/>
                 <econdition field-name="timePeriodId"/>
                 <econdition field-name="statusId" operator="in" value="InvoiceApproved,InvoicePmtSent,InvoiceBilledThrough"/>
             </entity-find-count>
@@ -264,6 +267,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="invoiceId" from="invoice.invoiceId"/></entity-delete-by-condition>
                 <entity-delete-by-condition entity-name="mantle.account.invoice.InvoiceItem">
                     <econdition field-name="invoiceId" from="invoice.invoiceId"/></entity-delete-by-condition>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js')
+                    .removeCancelled(invoice.invoiceId)</script>
                 <entity-delete-by-condition entity-name="mantle.account.invoice.Invoice">
                     <econdition field-name="invoiceId" from="invoice.invoiceId"/></entity-delete-by-condition>
 
@@ -281,14 +286,15 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="approve" noun="PeriodInvoices">
         <in-parameters><parameter name="timePeriodId" required="true"/></in-parameters>
         <actions>
-            <entity-find entity-name="mantle.account.invoice.Invoice" list="invoiceList">
+            <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="invoiceList">
+                <econdition field-name="direction" value="payable"/>
                 <econdition field-name="timePeriodId"/>
                 <econdition field-name="invoiceTypeEnumId" value="InvoicePayroll"/>
                 <econdition field-name="statusId" value="InvoiceReceived"/>
             </entity-find>
             <iterate list="invoiceList" entry="invoice">
-                <service-call name="update#mantle.account.invoice.Invoice"
-                        in-map="{invoiceId:invoice.invoiceId, statusId:'InvoiceApproved'}"/>
+                <service-call name="mantle.account.InvoiceServices.update#InvoiceOrganization"
+                        in-map="{invoiceId:invoice.invoiceId, direction:'payable', statusId:'InvoiceApproved'}"/>
             </iterate>
         </actions>
     </service>
@@ -316,7 +322,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="(paymentMethodList?.length > 0)"><set field="paymentMethodId" from="paymentMethodList[0].paymentMethodId"/></if>
             </if>
 
-            <entity-find entity-name="mantle.account.invoice.Invoice" list="invoiceList" for-update="true">
+            <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="invoiceList" for-update="true">
+                <econdition field-name="direction" value="payable"/>
                 <econdition field-name="timePeriodId"/>
                 <econdition field-name="invoiceTypeEnumId" value="InvoicePayroll"/>
                 <econdition field-name="statusId" value="InvoiceApproved"/>
@@ -495,8 +502,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!invoiceId">
                 <service-call name="create#mantle.account.invoice.Invoice" out-map="context"
                               in-map="{invoiceTypeEnumId:'InvoicePayroll', fromPartyId:employment.fromPartyId, toPartyId:employment.toPartyId,
-                        statusId:'InvoiceReceived', invoiceDate:payDate, currencyUomId:currencyUomId,
+                        statusId:'InvoiceIncoming', invoiceDate:payDate, currencyUomId:currencyUomId,
                         partyRelationshipId:partyRelationshipId, timePeriodId:timePeriodId}"/>
+                <service-call name="mantle.account.InvoiceServices.update#InvoiceOrganization" in-map="{invoiceId:invoiceId, direction:'payable', statusId:'InvoiceReceived'}"/>
             </if>
 
             <!-- create InvoiceItem for payAmount -->

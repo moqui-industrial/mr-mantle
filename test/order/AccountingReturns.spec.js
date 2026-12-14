@@ -371,7 +371,7 @@ feature("a refund goes back to the original payment and stays within what was pa
         login(users.treasury)
         const refunded = svc(R + "settle#Return", settleRequest(ids.returnA, [{returnItemSeqId: seqB}]))
         const refund = one("mantle.account.payment.Payment", {paymentId: refunded.refundPaymentId})
-        const memo = one("mantle.account.invoice.Invoice", {invoiceId: refunded.creditInvoiceIds[0]})
+        const memo = one("mantle.account.invoice.InvoiceAndOrganization", {direction: "receivable", invoiceId: refunded.creditInvoiceIds[0]})
         const header = one("mantle.order.return.ReturnHeader", {returnId: ids.returnA})
         return {capped, noTreasury, refunded, refund, memo, header}
     },
@@ -409,7 +409,7 @@ feature("a credit without receipt needs a reason and an approver", {
             settleRequest(ids.returnB, lines, {receiptless: true, reason: "Lost by the carrier"})
         )
         const billing = billings(ids.returnB)[0]
-        const memo = one("mantle.account.invoice.Invoice", {invoiceId: billing.invoiceId})
+        const memo = one("mantle.account.invoice.InvoiceAndOrganization", {direction: "receivable", invoiceId: billing.invoiceId})
         const item = one("mantle.order.return.ReturnItem", {returnId: ids.returnB, returnItemSeqId: seq})
         const header = one("mantle.order.return.ReturnHeader", {returnId: ids.returnB})
         login("john.doe")
@@ -468,7 +468,7 @@ feature("a supplier return creates the payable credit for the billed quantity", 
         })
         svc("mantle.shipment.ShipmentServices.deliver#Shipment", {shipmentId: shipment.shipmentId})
         const billing = rows("mantle.order.OrderItemBilling", {orderId: order.orderId, orderItemSeqId: line.orderItemSeqId})[0]
-        svc("update#mantle.account.invoice.Invoice", {invoiceId: billing.invoiceId, statusId: "InvoiceApproved"})
+        ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({invoiceId: billing.invoiceId, direction: "payable", statusId: "InvoiceApproved"})
         const returnId = svc(R + "create#ReturnFromOrder", {orderId: order.orderId, orderPartSeqId: "01"}).returnId
         ids.supplierReturn = returnId
         svc(R + "add#OrderItemToReturn", {
@@ -488,7 +488,7 @@ feature("a supplier return creates the payable credit for the billed quantity", 
         const arUser = refused(R + "preview#ReturnSettlement", {returnId})
         login(users.ap)
         const settled = svc(R + "settle#Return", settleRequest(returnId, []))
-        const credit = one("mantle.account.invoice.Invoice", {invoiceId: settled.creditInvoiceIds[0]})
+        const credit = one("mantle.account.invoice.InvoiceAndOrganization", {direction: "payable", invoiceId: settled.creditInvoiceIds[0]})
         const link = billings(returnId)[0]
         const header = one("mantle.order.return.ReturnHeader", {returnId})
         return {beforeShipped, arUser, settled, credit, link, billing, header}
@@ -798,7 +798,7 @@ feature("a supplier return of a line with a discount credits the line, not a neg
         })
         svc("mantle.shipment.ShipmentServices.deliver#Shipment", {shipmentId: shipment.shipmentId})
         const billing = rows("mantle.order.OrderItemBilling", {orderId: order.orderId, orderItemSeqId: line.orderItemSeqId})[0]
-        svc("update#mantle.account.invoice.Invoice", {invoiceId: billing.invoiceId, statusId: "InvoiceApproved"})
+        ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({invoiceId: billing.invoiceId, direction: "payable", statusId: "InvoiceApproved"})
         const returnId = svc(R + "create#ReturnFromOrder", {orderId: order.orderId, orderPartSeqId: "01"}).returnId
         svc(R + "add#OrderItemToReturn", {
             returnId,
@@ -965,7 +965,7 @@ feature("with invoice approval required the credit memo is approved by its settl
         login(users.ar)
         const ar = preview(ids.returnC, [])
         const settled = settleAs(users.issuer, ids.returnC, [])
-        const memo = one("mantle.account.invoice.Invoice", {invoiceId: settled.creditInvoiceIds[0]})
+        const memo = one("mantle.account.invoice.InvoiceAndOrganization", {direction: "receivable", invoiceId: settled.creditInvoiceIds[0]})
         const original = rows("mantle.order.OrderItemBilling", {orderId: ids.saleC.orderId})[0].invoiceId
         login("john.doe")
         preference({invoiceApprovalRequired: "N", allowAccountingSelfApproval: "N"})

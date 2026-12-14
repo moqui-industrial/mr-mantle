@@ -270,35 +270,10 @@ const searchFields = {
 function invoiceDirectionCondition(kind, ids) {
     const cf = ec.entity.conditionFactory
     const partyIds = ids.length ? ids : ["_DENIED_"]
-    const receivable = kind === "invoices"
-    return cf.makeCondition(
-        [
-            cf.makeCondition(
-                [
-                    cf.makeCondition("financeDirection", "equals", receivable ? "receivable" : "payable"),
-                    cf.makeCondition("financeOrganizationPartyId", "in", partyIds)
-                ],
-                "and"
-            ),
-            cf.makeCondition(
-                [
-                    cf.makeCondition("financeDirection", "is-null", null),
-                    cf.makeCondition("creditForInvoiceId", "is-not-null", null),
-                    cf.makeCondition(receivable ? "sourceFromPartyId" : "sourceToPartyId", "in", partyIds)
-                ],
-                "and"
-            ),
-            cf.makeCondition(
-                [
-                    cf.makeCondition("financeDirection", "is-null", null),
-                    cf.makeCondition("creditForInvoiceId", "is-null", null),
-                    cf.makeCondition(receivable ? "fromPartyId" : "toPartyId", "in", partyIds)
-                ],
-                "and"
-            )
-        ],
-        "or"
-    )
+    return cf.makeCondition([
+        cf.makeCondition("direction", "equals", kind === "invoices" ? "receivable" : "payable"),
+        cf.makeCondition("organizationPartyId", "in", partyIds)
+    ], "and")
 }
 function query(p) {
     const kind = kinds[p.kind]

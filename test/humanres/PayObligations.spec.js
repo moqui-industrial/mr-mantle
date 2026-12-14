@@ -195,10 +195,9 @@ function bill(invoiceId, partyId, amount, itemTypeEnumId) {
         currencyUomId: "USD"
     })
     call("mantle.account.InvoiceServices.create#InvoiceItem", {invoiceId, itemTypeEnumId, quantity: "1", amount})
-    call("update#mantle.account.invoice.Invoice", {
+    ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({
         invoiceId,
-        lastUpdatedStamp: one("mantle.account.invoice.Invoice", {invoiceId}).lastUpdatedStamp,
-        statusId: "InvoiceReceived"
+        direction: "payable", statusId: "InvoiceReceived"
     })
 }
 const obligations = payrollRunId => rows(OBLIGATION, {payrollRunId})
@@ -339,10 +338,9 @@ spec({
         // Emp's advance of 40, paid out by a delivered payment on its bill
         state.advance = prefix + "_ADVANCE"
         bill(prefix + "_ADVBILL", state.EMP, "40", "ItemAdvancePay")
-        call("update#mantle.account.invoice.Invoice", {
+        ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({
             invoiceId: prefix + "_ADVBILL",
-            lastUpdatedStamp: one("mantle.account.invoice.Invoice", {invoiceId: prefix + "_ADVBILL"}).lastUpdatedStamp,
-            statusId: "InvoiceApproved"
+            direction: "payable", statusId: "InvoiceApproved"
         })
         call("create#mantle.humanres.expense.EmployeeAdvance", {
             employeeAdvanceId: state.advance,
@@ -476,7 +474,7 @@ feature("finalizing releases nothing until every employee and the payee's amount
         const rolledBack = one("mantle.humanres.payroll.PayrollRun", {payrollRunId: state.regular}).statusId
         const pending = run(state.payroll, R + "finalize#Run", {payrollRunId: state.regular})
         const net = obligationOf(state.regular, "PokNetPay", state.EMP)
-        const netStatus = one(INVOICE, {invoiceId: net.invoiceId}).statusId
+        const netStatus = one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: net.invoiceId, direction: "payable"}).statusId
         const approveEarly = code(
             run(state.finance, "mantle.account.InvoiceServices.approve#Payable", {
                 invoiceId: net.invoiceId,
@@ -543,7 +541,7 @@ feature("finalizing releases nothing until every employee and the payee's amount
         settlementPending.pendingText.includes("payee")
         done.statusId == "PrnFinalized"
         done.complete
-        one(INVOICE, {invoiceId: net.invoiceId}).statusId == "InvoiceReceived"
+        one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: net.invoiceId, direction: "payable"}).statusId == "InvoiceReceived"
         again.repeated
         again.obligationCount == done.obligationCount
         hr == "PERMISSION_DENIED"

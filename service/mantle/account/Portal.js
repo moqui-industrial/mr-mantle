@@ -222,7 +222,7 @@ function findInvoices(p) {
         .filter((partyId, index, all) => all.indexOf(partyId) === index)
     if (!parties.length) return {invoiceList: []}
     const list = Array.from(
-        find(I)
+        find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId, direction: "receivable"})
             .condition("fromPartyId", organizationPartyId)
             .condition("toPartyId", "in", parties)
             .condition("statusId", "in", issued)
@@ -470,7 +470,7 @@ function orderView(orderId, checked) {
     }
 }
 function submissionView(row) {
-    const invoice = row.invoiceId && one(I, {invoiceId: row.invoiceId})
+    const invoice = row.invoiceId && one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: row.invoiceId, organizationPartyId: row.organizationPartyId, direction: "payable"})
     const state = !invoice
         ? "Received"
         : invoice.statusId === "InvoiceCancelled"
@@ -523,7 +523,7 @@ function openBillCount(scope, orderId) {
     const invoiceIds = rows(SUB, {...scope, orderId}).map(row => row.invoiceId)
     const billed = invoiceIds.filter(Boolean)
     const waiting = billed.length
-        ? Number(find(I, {}).condition("invoiceId", "in", billed).condition("statusId", "in", openBillStatuses).count())
+        ? Number(find("mantle.account.invoice.InvoiceAndOrganization", {direction: "payable", organizationPartyId: scope.organizationPartyId}).condition("invoiceId", "in", billed).condition("statusId", "in", openBillStatuses).count())
         : 0
     return invoiceIds.length - billed.length + waiting
 }

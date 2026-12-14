@@ -889,15 +889,16 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="!returnInvoiceId">
                         <service-call name="mantle.account.InvoiceServices.create#Invoice" out-map="returnInvoiceOut" out-map-add-to-existing="false"
                                 in-map="{fromPartyId:returnHeader.customerPartyId, toPartyId:returnHeader.vendorPartyId,
-                                    invoiceTypeEnumId:'InvoiceReturn', invoiceDate:responseDate, currencyUomId:returnHeader.currencyUomId}"/>
+                                    invoiceTypeEnumId:'InvoiceReturn', invoiceDate:responseDate, currencyUomId:returnHeader.currencyUomId,
+                                    financeOrganizationPartyId:settlement ? returnHeader.vendorPartyId : null,
+                                    financeDirection:settlement ? 'receivable' : null}"/>
                         <set field="returnInvoiceId" from="returnInvoiceOut.invoiceId"/>
                         <if condition="settlement">
                             <!-- a settlement's credit memo is the organization's receivable credit, finalized as AR
                                 finalizes one (approving an incoming invoice is the payables approver's) -->
                             <service-call name="update#mantle.account.invoice.Invoice"
                                     in-map="{invoiceId:returnInvoiceId, statusId:'InvoiceInProcess',
-                                        financeOrganizationPartyId:returnHeader.vendorPartyId, financeDirection:'receivable',
-                                        draftedByUserId:ec.user.userId, description:'Return ' + returnId}"/>
+                                        description:'Return ' + returnId}"/>
                         </if>
                     </if>
                     <!-- create return credit memo InvoiceItem -->
@@ -1231,8 +1232,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- if returnInvoiceId set statusId to InvoiceApproved, trigger payment applications based on forInvoiceId -->
             <!-- a settlement's credit memo is finalized by settle#Return through change#InvoiceState -->
             <if condition="returnInvoiceId &amp;&amp; !settlement">
-                <service-call name="update#mantle.account.invoice.Invoice"
-                        in-map="{invoiceId:returnInvoiceId, statusId:'InvoiceApproved'}"/>
+                <service-call name="mantle.account.InvoiceServices.update#InvoiceOrganization"
+                        in-map="{invoiceId:returnInvoiceId, direction:'payable', statusId:'InvoiceApproved'}"/>
             </if>
             <set field="creditPaymentId" from="faPaymentOut?.paymentId"/>
             <set field="refundPaymentId" from="refundPmntOut?.paymentId"/>

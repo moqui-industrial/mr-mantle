@@ -70,8 +70,11 @@ spec({
                 invoiceTypeEnumId: "InvoiceSales",
                 fromPartyId: orgB,
                 toPartyId: orgA,
-                statusId: "InvoiceReceived",
+                statusId: "InvoiceIncoming",
                 currencyUomId: "USD"
+            })
+            ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").restore({
+                invoiceId: prefix + "_INV", direction: "payable", statusId: "InvoiceReceived"
             })
             make("mantle.account.invoice.InvoiceItem", {
                 invoiceId: prefix + "_INV",

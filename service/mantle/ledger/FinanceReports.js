@@ -266,17 +266,16 @@ function report(op, p) {
 // amount differs from theirs, unposted and unbalanced transactions, receivable or payable postings without an invoice,
 // and applications of the period to invoices dated after it; with the aging's open total against the ledger balance at
 // the period's end. The organization's own records only, and a period of the organization.
-const RECEIVABLE_STATUSES = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked", "InvoicePmtRecvd", "InvoiceWriteOff"]
-const PAYABLE_STATUSES = ["InvoiceApproved", "InvoicePmtSent", "InvoiceBilledThrough"]
+const balances = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
 // An invoice's open amount in the base currency: its own in the base currency; one in another currency at the rate it
 // posted at (its total and what was applied each at that rate, as its posting and its applications' postings hold them);
 // null when it kept no rate to the base currency.
 function openInBase(invoice, applied, currency) {
     const total = toDecimal(invoice.invoiceTotal ?? 0)
-    if (!currency || !invoice.currencyUomId || invoice.currencyUomId === currency) return total.subtract(applied)
+    if (!currency || !invoice.currencyUomId || invoice.currencyUomId === currency) return balances.signed(invoice, total.subtract(applied))
     if (!invoice.exchangeRate || invoice.exchangeRateToUomId !== currency) return null
     const rate = toDecimal(invoice.exchangeRate)
-    return lib.lib.money(total.multiply(rate), currency).subtract(lib.lib.money(applied.multiply(rate), currency))
+    return balances.signed(invoice, lib.lib.money(total.multiply(rate), currency).subtract(lib.lib.money(applied.multiply(rate), currency)))
 }
 function invoiceReconciliation(p) {
     const s = lib.organization(p, "reportRead")
@@ -353,12 +352,12 @@ function invoiceReconciliation(p) {
     const appliedThroughEnd = (field, ids) => {
         const out = {}
         if (!ids.length) return out
-        for (const row of lib
-            .find("mantle.account.payment.PaymentApplication")
-            .condition(field, "in", ids)
-            .condition("appliedDate", "less", afterStamp)
-            .list())
-            out[row[field]] = (out[row[field]] || toDecimal(0)).add(toDecimal(row.amountApplied ?? 0))
+        for (const key of field === "invoiceId" ? ["invoiceId", "toInvoiceId"] : [field])
+            for (const row of lib.find("mantle.account.payment.PaymentApplication")
+                .condition(key, "in", ids)
+                .condition("appliedDate", "less", afterStamp)
+                .list())
+                out[row[key]] = (out[row[key]] || toDecimal(0)).add(toDecimal(row.amountApplied ?? 0))
         return out
     }
     // documents of the period, at most listLimit of each kind: a longer list is reported incomplete, never as no
@@ -373,9 +372,7 @@ function invoiceReconciliation(p) {
     const invoices = bounded(
         "invoiceVsGl",
         Array.from(
-            lib
-                .find("mantle.account.invoice.Invoice", {[payable ? "toPartyId" : "fromPartyId"]: org})
-                .condition("statusId", "in", payable ? PAYABLE_STATUSES : RECEIVABLE_STATUSES)
+            balances.scope(lib.find("mantle.account.invoice.InvoiceAndOrganization"), org, payable)
                 .condition(invoiceInPeriod)
                 .orderBy("invoiceDate,invoiceId")
                 .limit(limit + 1)
@@ -506,7 +503,7 @@ function invoiceReconciliation(p) {
             noInvoice[id]
         )
     for (const row of lib
-        .find("mantle.account.payment.PaymentApplicationAndInvoice", {[payable ? "toPartyId" : "fromPartyId"]: org})
+        .find("mantle.account.payment.PaymentApplicationAndInvoice", {organizationPartyId: org, direction: payable ? "payable" : "receivable"})
         .condition("appliedDate", "greater-equals", fromStamp)
         .condition("appliedDate", "less", afterStamp)
         .condition("invoiceDate", "greater-equals", afterStamp)
@@ -523,28 +520,22 @@ function invoiceReconciliation(p) {
         rowPayments.set(reportRows[reportRows.length - 1], row.paymentId)
     }
     // the aging's open total against the ledger at the period's end, summed in the queries
-    const side = payable ? "toPartyId" : "fromPartyId"
-    const statuses = payable ? PAYABLE_STATUSES : RECEIVABLE_STATUSES
-    const issued = lib
-        .find("mantle.account.invoice.InvoiceTotalSum", {[side]: org, currencyUomId: currency})
-        .condition("statusId", "in", statuses)
-        .condition("invoiceDate", "less", afterStamp)
-        .selectField("invoiceTotalSum")
-        .one()
-    const applied = lib
-        .find("mantle.account.payment.InvoiceAppliedSum", {[side]: org, currencyUomId: currency})
-        .condition("statusId", "in", statuses)
-        .condition("invoiceDate", "less", afterStamp)
-        .condition("appliedDate", "less", afterStamp)
-        .selectField("amountAppliedSum")
-        .one()
-    let agingOpen = toDecimal(issued?.invoiceTotalSum ?? 0).subtract(toDecimal(applied?.amountAppliedSum ?? 0))
+    const signedSum = (view, field) => {
+        let query = balances.scope(lib.find(view), org, payable)
+            .condition("currencyUomId", currency)
+            .condition("invoiceDate", "less", afterStamp)
+            .selectField("invoiceTypeEnumId")
+            .selectField(field)
+        if (field === "amountAppliedSum") query = query.condition("appliedDate", "less", afterStamp)
+        return Array.from(query.list()).reduce((total, row) => total.add(balances.signed(row, row[field])), toDecimal(0))
+    }
+    let agingOpen = signedSum("mantle.account.invoice.InvoiceTotalSum", "invoiceTotalSum")
+        .subtract(signedSum("mantle.account.payment.InvoiceAppliedSum", "amountAppliedSum"))
+        .subtract(signedSum("mantle.account.payment.PaymentApplicationToInvoice", "amountAppliedSum"))
     // invoices in other currencies at the rates they posted at, as the ledger holds them; at most 5,000, else unavailable
     const foreign = Array.from(
-        lib
-            .find("mantle.account.invoice.Invoice", {[side]: org})
+        balances.scope(lib.find("mantle.account.invoice.InvoiceAndOrganization"), org, payable)
             .condition("currencyUomId", "not-equals", currency)
-            .condition("statusId", "in", statuses)
             .condition("invoiceDate", "less", afterStamp)
             .orderBy("invoiceId")
             .limit(5001)

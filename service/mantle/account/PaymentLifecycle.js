@@ -850,9 +850,10 @@ function applicationDocuments(scope, applications, lock) {
     }
     if (lock)
         for (const document of documents)
-            document.record = find(document.entity, {[document.kind === "invoice" ? "invoiceId" : "paymentId"]: document.id})
-                .forUpdate(true)
-                .one()
+            // Use the same side projection for the locked and reviewed versions.
+            document.record = document.kind === "invoice"
+                ? lib.invoice({organizationPartyId: scope.organizationPartyId, invoiceId: document.id}, null, true).record
+                : find(document.entity, {paymentId: document.id}).forUpdate(true).one()
     return documents
 }
 function allDocumentApplications(documents, lock = false) {

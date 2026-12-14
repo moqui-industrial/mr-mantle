@@ -52,12 +52,12 @@ function fixture() {
     </mantle.order.OrderHeader>
 
     <mantle.account.invoice.Invoice invoiceId="SF_INV_1" invoiceTypeEnumId="InvoiceSales" fromPartyId="ORG_ZIZI_RETAIL" toPartyId="SF_CUST_A"
-            statusId="InvoicePmtRecvd" invoiceDate="${d8}" currencyUomId="USD" invoiceTotal="20.00" appliedPaymentsTotal="20.00" unpaidTotal="0">
-        <mantle.account.invoice.InvoiceItem invoiceItemSeqId="01" itemTypeEnumId="ItemProduct" productId="DEMO_1_1" quantity="2" amount="10.00"/>
+            statusId="InvoiceFinalized" invoiceDate="${d8}" currencyUomId="USD" invoiceTotal="20.00" appliedPaymentsTotal="20.00" unpaidTotal="0">
+        <mantle.account.invoice.InvoiceItem invoiceFromPartyId="ORG_ZIZI_RETAIL" invoiceToPartyId="SF_CUST_A" invoiceItemSeqId="01" itemTypeEnumId="ItemProduct" productId="DEMO_1_1" quantity="2" amount="10.00"/>
     </mantle.account.invoice.Invoice>
     <mantle.account.invoice.Invoice invoiceId="SF_INV_2" invoiceTypeEnumId="InvoiceSales" fromPartyId="ORG_ZIZI_RETAIL" toPartyId="SF_CUST_B"
             statusId="InvoiceFinalized" invoiceDate="${d15}" currencyUomId="USD" invoiceTotal="15.00" appliedPaymentsTotal="0" unpaidTotal="15.00">
-        <mantle.account.invoice.InvoiceItem invoiceItemSeqId="01" itemTypeEnumId="ItemProduct" productId="DEMO_2_1" quantity="3" amount="5.00"/>
+        <mantle.account.invoice.InvoiceItem invoiceFromPartyId="ORG_ZIZI_RETAIL" invoiceToPartyId="SF_CUST_B" invoiceItemSeqId="01" itemTypeEnumId="ItemProduct" productId="DEMO_2_1" quantity="3" amount="5.00"/>
     </mantle.account.invoice.Invoice>
     <mantle.account.payment.Payment paymentId="SF_PAY_1" paymentTypeEnumId="PtInvoicePayment" fromPartyId="SF_CUST_A" toPartyId="ORG_ZIZI_RETAIL"
             statusId="PmntDelivered" effectiveDate="${d9}" amount="20.00" amountUomId="USD"/>
@@ -134,6 +134,8 @@ feature("the sales fixture loads and its feed is indexed", {
     when() {
         const searchAvailable = ec.search.isAvailable()
         ec.entity.makeDataLoader().xmlText(fixture()).load()
+        ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+            .restore({invoiceId: "SF_INV_1", direction: "receivable", statusId: "InvoicePmtRecvd"})
         return { searchAvailable, settled: settle() }
     },
     then({ searchAvailable, settled }) {

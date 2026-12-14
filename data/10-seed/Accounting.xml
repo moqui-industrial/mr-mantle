@@ -138,6 +138,7 @@
             description="Labor clearing (wage expense absorbed by projects)"/>
 
     <dataDocuments dataDocumentId="MantlePayment" indexName="mantle" documentName="Payment" primaryEntityName="mantle.account.payment.Payment" documentTitle="${paymentId}">
+        <fields fieldSeqId="05" fieldPath="overrideOrgPartyId"/>
         <fields fieldSeqId="01" fieldPath="paymentId" fieldNameAlias="paymentId" searchRole="code" searchWeight="A"/>
         <fields fieldSeqId="02" fieldPath="paymentId" fieldNameAlias="displayName" searchRole="title" searchWeight="A"/>
         <fields fieldSeqId="03" fieldPath="fromPartyId" fieldNameAlias="fromPartyId"/>

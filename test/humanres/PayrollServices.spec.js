@@ -113,7 +113,7 @@ feature("process TimePeriodPay closes the period and makes an invoice per employ
         invoiceIdByRel = processOut.invoiceIdByPartyRelationshipId
         const period = ec.entity.find("mantle.party.time.TimePeriod").condition("timePeriodId", timePeriodId).one()
         const history = ec.entity.find("mantle.humanres.employment.EmploymentPayHistory").condition("timePeriodId", timePeriodId).list()
-        const salaryInvoice = ec.entity.find("mantle.account.invoice.Invoice").condition("invoiceId", invoiceIdByRel[salaryRelId]).one()
+        const salaryInvoice = ec.entity.find("mantle.account.invoice.InvoiceAndOrganization").condition("direction", "payable").condition("invoiceId", invoiceIdByRel[salaryRelId]).one()
         return { period, history, salaryInvoice }
     },
     then({ period, history, salaryInvoice }) {
@@ -136,7 +136,7 @@ feature("process TimePeriodPay on a closed period reports an error", {
 feature("approve PeriodInvoices and create PeriodPayments", {
     when() {
         call("mantle.humanres.PayrollServices.approve#PeriodInvoices", { timePeriodId })
-        const approved = ec.entity.find("mantle.account.invoice.Invoice").condition("timePeriodId", timePeriodId)
+        const approved = ec.entity.find("mantle.account.invoice.InvoiceAndOrganization").condition("direction", "payable").condition("timePeriodId", timePeriodId)
                 .condition("invoiceTypeEnumId", "InvoicePayroll").condition("statusId", "InvoiceApproved").list()
         call("mantle.humanres.PayrollServices.create#PeriodPayments", { timePeriodId, effectiveDate: effectiveTime })
         const payments = ec.entity.find("mantle.account.payment.Payment").condition("timePeriodId", timePeriodId).list()

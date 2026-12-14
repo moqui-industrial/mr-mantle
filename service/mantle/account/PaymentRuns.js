@@ -173,7 +173,7 @@ function select(p) {
         dueThrough = dayText(run.dueThroughDate),
         ach = run.paymentInstrumentEnumId === "PiAch"
     const bills = Array.from(
-        find(I, {toPartyId: org, statusId: "InvoiceApproved", currencyUomId: run.currencyUomId})
+        find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: org, direction: "payable", statusId: "InvoiceApproved", currencyUomId: run.currencyUomId})
             .condition("invoiceTypeEnumId", "not-equals", "InvoiceCreditMemo")
             .condition("unpaidTotal", "greater", 0)
             .orderBy("dueDate,invoiceId")
@@ -576,7 +576,9 @@ function paySupplier(p) {
     const elsewhere = otherRunHolds(run.paymentRunId, Object.keys(bills), true)
     const reserved = payrollReserved(Object.keys(bills))
     for (const item of list) {
-        const bill = bills[item.invoiceId]
+        const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+        const side = books.side(item.invoiceId, run.organizationPartyId, "payable")
+        const bill = side && bills[item.invoiceId] && books.project(bills[item.invoiceId], side)
         lib.requireNotHeld(item.invoiceId)
         if (elsewhere[item.invoiceId])
             denied("RUN_ITEM_IN_OTHER_RUN", "Bill " + item.invoiceId + ": " + elsewhere[item.invoiceId])
@@ -893,7 +895,7 @@ function getRun(p) {
     const bills = Object.fromEntries(
         list.length
             ? Array.from(
-                  find(I)
+                  find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: run.organizationPartyId, direction: "payable"})
                       .condition(
                           "invoiceId",
                           "in",

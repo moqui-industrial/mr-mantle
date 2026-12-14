@@ -3199,7 +3199,7 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                     if (!row.currencyUomId) row.currencyUomId = project.costUomId || currencyOfOrg(parties.vendor) || 'USD'
                     // the project's invoices: the latest client invoice, its drafts, and its expenses not billed through
-                    for (const inv of ec.entity.find('mantle.work.effort.WorkEffortInvoiceDetail').condition('workEffortId', projectId)
+                    for (const inv of ec.entity.find('mantle.account.invoice.WorkEffortInvoiceBook').condition('workEffortId', projectId).condition('organizationPartyId', parties.vendor)
                             .condition('statusId', 'not-equals', 'InvoiceCancelled').orderBy('-invoiceDate').list()) {
                         if (parties.client && inv.toPartyId === parties.client) {
                             if (!row.lastInvoiceId) { row.lastInvoiceId = inv.invoiceId; row.lastInvoiceDate = inv.invoiceDate == null ? null : Number(String(inv.invoiceDate)) }
@@ -4312,7 +4312,7 @@ along with this software (see the LICENSE.md file). If not, see
                     return party ? (party.organizationName || [party.firstName, party.lastName].filter((part) => part).join(' ') || partyId) : ''
                 }
                 const ids = Array.from(invoiceIds)
-                for (let i = 0; i < ids.length; i += 500) for (const inv of ec.entity.find('mantle.account.invoice.Invoice').condition('invoiceId', 'in', ids.slice(i, i + 500)).list()) {
+                for (let i = 0; i < ids.length; i += 500) for (const inv of ec.entity.find('mantle.account.invoice.InvoiceAndOrganization').condition('organizationPartyId', vendorPartyId).condition('invoiceId', 'in', ids.slice(i, i + 500)).list()) {
                     const total = D(inv.invoiceTotal)
                     const unpaid = D(inv.unpaidTotal ?? inv.invoiceTotal)
                     const row = {invoiceId: inv.invoiceId, statusId: inv.statusId, statusText: statusText(inv.statusId), fromPartyId: inv.fromPartyId, fromName: nameOf(inv.fromPartyId),

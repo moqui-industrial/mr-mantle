@@ -109,7 +109,7 @@ function draft(f, amount = "100", currencyUomId = "USD") {
         amount,
         description: "Approved consulting"
     })
-    return lib.one(lib.invoiceEntity, {invoiceId: made.invoiceId})
+    return lib.one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: made.invoiceId, organizationPartyId: f.org, direction: "receivable"})
 }
 function rejected(name, p) {
     try {

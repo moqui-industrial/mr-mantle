@@ -324,9 +324,12 @@ feature(
                 invoiceTypeEnumId: "InvoiceSales",
                 fromPartyId: supplier,
                 toPartyId: org,
-                statusId: "InvoiceApproved",
+                statusId: "InvoiceIncoming",
                 currencyUomId: "EUR",
                 invoiceDate: hoursAgo(2)
+            })
+            ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").restore({
+                invoiceId: prefix + "_BILL", direction: "payable", statusId: "InvoiceApproved"
             })
             write("mantle.account.invoice.InvoiceItem", {
                 invoiceId: prefix + "_BILL",

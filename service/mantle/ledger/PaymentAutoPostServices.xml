@@ -574,6 +574,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- get from/toPartyAcctgPreference from invoice if invoice to invoice appl -->
                 <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoicePartyAcctgPreferences"
                         in-map="{invoice:invoice}" out-map="context"/>
+                <if condition="fromBookId"><set field="fromPartyId" from="fromBookId"/></if>
+                <if condition="toBookId"><set field="toPartyId" from="toBookId"/></if>
             </else></if>
 
             <!-- if no preferences for from or to, we shouldn't post anything -->

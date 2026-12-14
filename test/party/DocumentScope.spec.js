@@ -83,6 +83,7 @@ function found(username, activeOrganizationPartyId = null, read = null) {
         if (read) return read(ids)
         return {
             requirements: ids("mantle.request.requirement.Requirement", "requirementId"),
+            invoiceLines: ids("mantle.account.invoice.InvoiceItem", "invoiceId"),
             invoices: ids("mantle.account.invoice.Invoice", "invoiceId"),
             payments: ids("mantle.account.payment.Payment", "paymentId"),
             budgets: ids("mantle.other.budget.Budget", "budgetId"),
@@ -138,6 +139,8 @@ spec({
                 make("mantle.order.return.ReturnItem", {returnId: id, returnItemSeqId: "01"})
                 const parties = {fromPartyId: users.none, toPartyId: users.one, overrideOrgPartyId: partyId}
                 make("mantle.account.invoice.Invoice", {invoiceId: id, ...parties, statusId: "InvoiceInProcess"})
+                make("mantle.account.invoice.InvoiceItem", {invoiceId: id, invoiceItemSeqId: "01", amount: 100, quantity: 1,
+                    invoiceOverrideOrgPartyId: partyId === orgA ? orgB : orgA})
                 make("mantle.account.payment.Payment", {paymentId: id, ...parties, statusId: "PmntProposed", amount: 100})
             }
             // A new role must not give a former customer access to earlier returns.
@@ -235,5 +238,41 @@ feature("stock documents and their views stay in the posting organization after 
     },
     then({mismatches}) {
         JSON.stringify(mismatches) == "[]"
+    }
+})
+
+feature("a shared invoice exposes the line to either book and the approval only to the buyer", {
+    when() {
+        const invoiceId = "BILL_" + prefix
+        const invoice = "mantle.account.invoice.Invoice"
+        system(() => {
+            make(invoice, {invoiceId, fromPartyId: orgA, toPartyId: orgB, statusId: "InvoiceInProcess"})
+            make(invoice + "Item", {invoiceId, invoiceItemSeqId: "01", quantity: 1, amount: 100})
+            ec.entity.find(invoice).condition("invoiceId", invoiceId).one().set("statusId", "InvoiceSent").update()
+            ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+                .restore({invoiceId, organizationPartyId: orgB, direction: "payable", statusId: "InvoiceApproved", approvedByUserId: users.other})
+        })
+        const failures = []
+        for (const [who, active, allowance] of [["one", null, [orgA]], ["other", null, [orgB]], ["both", null, [orgA, orgB]],
+            ["none", null, []], ["admin", orgA, [orgA]], ["admin", orgB, [orgB]]]) {
+            found(users[who], active, () => {
+                const byId = suffix => ec.entity.find(invoice + suffix).condition("invoiceId", invoiceId)
+                if (byId("").count() !== Number(!!allowance.length) || byId("Item").count() !== Number(!!allowance.length))
+                    failures.push([who, "shared"])
+                for (const suffix of ["Organization", "AndOrganization", "Finance"]) {
+                    const rows = Array.from(byId(suffix).orderBy("organizationPartyId").list())
+                    if (rows.map(row => row.organizationPartyId).join() !== allowance.join()) failures.push([who, suffix, "visibility"])
+                    for (const row of rows) {
+                        const buyer = row.organizationPartyId === orgB
+                        if ((row.approvedByUserId || null) !== (buyer ? users.other : null) ||
+                            row.statusId !== (buyer ? "InvoiceApproved" : "InvoiceSent")) failures.push([who, suffix, "state"])
+                    }
+                }
+            })
+        }
+        return {failures}
+    },
+    then({failures}) {
+        JSON.stringify(failures) == "[]"
     }
 })

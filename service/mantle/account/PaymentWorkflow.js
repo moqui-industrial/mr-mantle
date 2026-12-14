@@ -73,6 +73,9 @@ function privateQuery(query) {
         )
     return query
 }
+const invoiceStatuses = (direction, kind) => direction === "receivable"
+    ? ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked", "InvoicePmtRecvd"]
+    : ["InvoiceApproved", "InvoicePmtSent", ...(kind === "credit" ? ["InvoiceFinalized"] : [])]
 function query(scope, kind, filters = {}) {
     const invoice = ["invoice", "credit"].includes(kind),
         cf = ec.entity.conditionFactory
@@ -117,7 +120,7 @@ function query(scope, kind, filters = {}) {
             "statusId",
             "in",
             invoice
-                ? ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked", "InvoiceApproved", "InvoicePmtRecvd", "InvoicePmtSent"]
+                ? invoiceStatuses(scope.direction, kind)
                 : ["PmntDelivered", "PmntConfirmed"]
         )
         q = q.condition("balanceRemaining", "greater", 0)
@@ -222,7 +225,7 @@ function project(scope, kind, records, asOfDate = null) {
         if (
             !(
                 invoice
-                    ? ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked", "InvoiceApproved", "InvoicePmtRecvd", "InvoicePmtSent"]
+                    ? invoiceStatuses(scope.direction, kind)
                     : ["PmntDelivered", "PmntConfirmed"]
             ).includes(record.statusId)
         )

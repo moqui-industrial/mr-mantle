@@ -1,0 +1,108 @@
+// One issued document can have two books. A buyer's decision never changes the issue or its seller's side.
+const I = "mantle.account.invoice.Invoice"
+const O = I + "Organization"
+const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+const row = (entity, fields) => ec.entity.find(entity).condition(fields).disableAuthz().one()
+const seller = "BOOKS_AR"
+const buyer = "BOOKS_AP"
+const person = "BOOKS_EXT"
+function rejected(service, fields) {
+    try {
+        call(service, fields)
+        return ""
+    } catch (error) {
+        ec.message.clearErrors()
+        return String(error.message)
+    }
+}
+spec({
+    setupSpec() {
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        for (const partyId of [seller, buyer, person]) {
+            call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization"})
+            if (partyId !== person) call("create#mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+        }
+    },
+    setup() {
+        ec.artifactExecution.disableAuthz()
+    }
+})
+
+feature("the buyer's private approval survives shared delivery and is absent from the seller's view", {
+    when() {
+        const {invoiceId} = call("create#" + I, {
+            fromPartyId: seller,
+            toPartyId: buyer,
+            statusId: "InvoiceFinalized",
+            invoiceTypeEnumId: "InvoiceSales"
+        })
+        const key = {invoiceId, organizationPartyId: buyer, direction: "payable"}
+        const direct = rejected("update#" + O, {...key, approvedByUserId: "forged"})
+        const wrong = rejected("update#" + I, {
+            invoiceId,
+            lastUpdatedStamp: row(I, {invoiceId}).lastUpdatedStamp,
+            statusId: "InvoiceApproved"
+        })
+        books.restore({...key, statusId: "InvoiceApproved", approvedByUserId: "approver"})
+        call("update#" + I, {invoiceId, lastUpdatedStamp: row(I, {invoiceId}).lastUpdatedStamp, statusId: "InvoiceSent"})
+        const broad = books.forInvoice(invoiceId)
+        const view = I + "AndOrganization"
+        return {
+            direct,
+            wrong,
+            header: row(I, {invoiceId}),
+            count: broad.length,
+            ap: row(view, key),
+            ar: row(view, {invoiceId, organizationPartyId: seller, direction: "receivable"})
+        }
+    },
+    then(r) {
+        r.count == 2 && r.header.statusId == "InvoiceSent"
+        r.direct.includes("INVOICE_WORKFLOW_REQUIRED") && r.wrong.includes("STATE_TRANSITION_INVALID")
+        r.ap.statusId == "InvoiceApproved" && r.ap.approvedByUserId == "approver"
+        r.ap.sharedStatusId == "InvoiceSent" && r.ar.statusId == "InvoiceSent" && r.ar.approvedByUserId == null
+    }
+})
+feature("an incoming bill is finalized on receipt without a seller book or a posting", {
+    when() {
+        const {invoiceId} = call("create#" + I, {
+            fromPartyId: person,
+            toPartyId: buyer,
+            statusId: "InvoiceIncoming",
+            invoiceTypeEnumId: "InvoiceSales"
+        })
+        const out = books.set({invoiceId, direction: "payable", statusId: "InvoiceReceived"})
+        return {
+            out,
+            header: row(I, {invoiceId}),
+            book: books.requireSide(invoiceId, buyer, "payable"),
+            count: books.forInvoice(invoiceId).length,
+            postings: ec.entity.find("mantle.ledger.transaction.AcctgTrans").condition("invoiceId", invoiceId).count()
+        }
+    },
+    then(r) {
+        r.count == 1 && r.header.statusId == "InvoiceFinalized" && r.book.statusId == "InvoiceReceived"
+        r.postings == 0 && r.out.statusChanged
+    }
+})
+
+feature("reopening a supplier credit that settled as issued does not grant approval", {
+    when() {
+        const {invoiceId} = call("create#" + I, {
+            fromPartyId: buyer,
+            toPartyId: person,
+            statusId: "InvoiceFinalized",
+            invoiceTypeEnumId: "InvoiceCreditMemo"
+        })
+        const key = {invoiceId, organizationPartyId: buyer, direction: "payable"}
+        books.set({...key, statusId: "InvoicePmtSent", paidDate: ec.user.nowTimestamp})
+        const settled = books.requireSide(invoiceId, buyer, "payable").statusId
+        books.unpay(invoiceId)
+        return {settled, account: books.requireSide(invoiceId, buyer, "payable")}
+    },
+    then(r) {
+        r.settled == "InvoicePmtSent"
+        r.account.statusId == "InvoiceFinalized" && r.account.approvedByUserId == null && r.account.paidDate == null
+    }
+})

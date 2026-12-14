@@ -118,7 +118,8 @@ feature("record a payment, auto apply it, and read payment info", {
         const appliedTo = call("mantle.account.InvoiceServices.autoApplyTo#Invoice", { invoiceId })
         paymentId = call("mantle.account.PaymentServices.create#InvoicePayment", { invoiceId, amount: 153, paymentInstrumentEnumId: "PiCompanyCheck",
                 paymentStatusId: "PmntDelivered", effectiveDate: effectiveTime - 1800000 }).paymentId
-        const afterInvoice = invoice(invoiceId)
+        const afterInvoice = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+                .requireSide(invoiceId, orgId, "receivable")
         const display = call("mantle.account.PaymentServices.get#PaymentDisplayInfo", { paymentId })
         const description = call("mantle.account.PaymentServices.get#PaymentDescription", { paymentId })
         const checks = call("mantle.account.PaymentServices.get#PaymentCheckInfo", { paymentIdList: [paymentId] })

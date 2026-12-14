@@ -44,7 +44,7 @@ function exposure(organizationPartyId, customerPartyId, currencyUomId, overdue =
         toDecimal(extra(find(entity, conditions)).selectField(field).one()?.[field] ?? 0)
     const unpaid = sum(
         "mantle.account.invoice.CollectionOverdueSummary",
-        {fromPartyId: organizationPartyId, toPartyId: customerPartyId, currencyUomId},
+        {organizationPartyId, direction: "receivable", toPartyId: customerPartyId, currencyUomId},
         "overdueTotal",
         query => query.condition("statusId", "in", OPEN_INVOICE_STATUSES).condition("unpaidTotal", "greater", toDecimal(0))
     )
@@ -91,7 +91,7 @@ function exposure(organizationPartyId, customerPartyId, currencyUomId, overdue =
     }
     if (!overdue) return out
     const invoices = Array.from(
-        find(I, {fromPartyId: organizationPartyId, toPartyId: customerPartyId, currencyUomId})
+        find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId, direction: "receivable", toPartyId: customerPartyId, currencyUomId})
             .condition("statusId", "in", OPEN_INVOICE_STATUSES)
             .condition("unpaidTotal", "greater", toDecimal(0))
             .orderBy("invoiceDate")

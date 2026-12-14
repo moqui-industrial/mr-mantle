@@ -244,7 +244,7 @@ function invoicesOf(shop, order, via) {
     if (!ids.length) return []
     const billing = via === "self" && publicApps().mount(shop.siteId, "billing")
     return Array.from(
-        find("mantle.account.invoice.Invoice")
+        find("mantle.account.invoice.InvoiceAndOrganization", {direction: "receivable", organizationPartyId: shop.store.organizationPartyId})
             .condition("invoiceId", "in", ids)
             .condition("statusId", "in", ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked", "InvoicePmtRecvd"])
             .orderBy("invoiceDate")

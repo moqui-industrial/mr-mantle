@@ -54,7 +54,7 @@ feature("unapplying one of two receipts restores only its own original applicati
             again,
             first: h.detail(f, first),
             second: h.detail(f, second),
-            invoice: h.lib.one(h.lib.invoiceEntity, {invoiceId}),
+            invoice: h.lib.one("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: f.org, invoiceId}),
             cash: h.lib.one("mantle.ledger.transaction.AcctgTrans", {acctgTransId: beforeCash.acctgTransId})
         }
     },
@@ -85,8 +85,8 @@ feature("a selected ordinary application reverses exactly while another applicat
         return {
             result,
             view: h.detail(f, paymentId),
-            a: h.lib.one(h.lib.invoiceEntity, {invoiceId: a}),
-            b: h.lib.one(h.lib.invoiceEntity, {invoiceId: b})
+            a: h.lib.one("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: f.org, invoiceId: a}),
+            b: h.lib.one("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: f.org, invoiceId: b})
         }
     },
     then({result, view, a, b}) {
@@ -115,8 +115,8 @@ feature("void zeroes every application before exact application and cash reversa
             row: h.lib.one("mantle.account.payment.Payment", {paymentId}),
             applications: h.lib.rows("mantle.account.payment.PaymentApplication", {paymentId}),
             transactions: h.lib.rows("mantle.ledger.transaction.AcctgTrans", {paymentId}),
-            a: h.lib.one(h.lib.invoiceEntity, {invoiceId: a}),
-            b: h.lib.one(h.lib.invoiceEntity, {invoiceId: b})
+            a: h.lib.one("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: f.org, invoiceId: a}),
+            b: h.lib.one("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: f.org, invoiceId: b})
         }
     },
     then({result, again, row, applications, transactions, a, b}) {
@@ -189,7 +189,7 @@ feature("direct cash unapplication reposts the cash unapplied on its original da
             result,
             replacement,
             after: h.detail(f, direct.paymentId),
-            invoice: h.lib.one(h.lib.invoiceEntity, {invoiceId})
+            invoice: h.lib.one("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: f.org, invoiceId})
         }
     },
     then({before, result, replacement, after, invoice}) {
@@ -274,7 +274,7 @@ feature("AP bill unapplication restores the approved status while preserving its
             paymentId = h.delivered(f, {cashDirection: "outgoing", amount: "25"})
         h.apply(f, paymentId, invoiceId, "25", "payable")
         const result = unapply(h, h.unapplyRequest(f, paymentId), "corr-payable-unapply")
-        return {result, invoice: h.lib.one(h.lib.invoiceEntity, {invoiceId}), view: h.detail(f, paymentId)}
+        return {result, invoice: h.lib.one("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: f.org, invoiceId}), view: h.detail(f, paymentId)}
     },
     then({result, invoice, view}) {
         invoice.statusId == "InvoiceApproved"

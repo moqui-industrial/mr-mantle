@@ -16,23 +16,7 @@ function payableQuery(p) {
     const cf = ec.entity.conditionFactory
     const all = conditions => cf.makeCondition(conditions, "and")
     const any = conditions => cf.makeCondition(conditions, "or")
-    const conditions = [
-        any([
-            all([
-                cf.makeCondition("toPartyId", "equals", organizationPartyId),
-                cf.makeCondition("creditForInvoiceId", "is-null", null),
-                cf.makeCondition("financeDirection", "is-null", null)
-            ]),
-            all([
-                cf.makeCondition("sourceToPartyId", "equals", organizationPartyId),
-                cf.makeCondition("financeDirection", "is-null", null)
-            ]),
-            all([
-                cf.makeCondition("financeOrganizationPartyId", "equals", organizationPartyId),
-                cf.makeCondition("financeDirection", "equals", "payable")
-            ])
-        ])
-    ]
+    const conditions = [lib.policy.invoiceDirectionCondition("bills", [organizationPartyId])]
     const add = (field, op, value) => conditions.push(cf.makeCondition(field, op, value))
     if (!lib.access.systemAdmin())
         for (const field of ["fromPrivateOwnerUserId", "toPrivateOwnerUserId"])
@@ -164,9 +148,8 @@ function receiptBill(organizationPartyId, supplierPartyId, shipmentId) {
     const ids = [...new Set([...billed("mantle.shipment.ShipmentItemSource"), ...billed("mantle.product.receipt.AssetReceipt")])]
     if (!ids.length) return null
     return Array.from(
-        find(I)
+        find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId, direction: "payable"})
             .condition("invoiceId", "in", ids)
-            .condition("toPartyId", organizationPartyId)
             .condition("statusId", "not-equals", "InvoiceCancelled")
             .orderBy("invoiceId")
             .list()
@@ -174,7 +157,7 @@ function receiptBill(organizationPartyId, supplierPartyId, shipmentId) {
 }
 // A supplier's reference already on another bill of the organization refuses, naming that bill.
 function requireNewReference(organizationPartyId, supplierPartyId, reference, exceptInvoiceId = null) {
-    let query = find(I, {toPartyId: organizationPartyId, fromPartyId: supplierPartyId, referenceNumber: reference}).condition(
+    let query = find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId, direction: "payable", fromPartyId: supplierPartyId, referenceNumber: reference}).condition(
         "statusId",
         "not-equals",
         "InvoiceCancelled"
@@ -497,7 +480,7 @@ function holds(p) {
 function supplierSummary(p) {
     // People P27 review (AC-23): a payroll-origin bill (a person's net pay) for a reader of payroll alone
     const origin = ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js").invoiceCondition()
-    let billFind = find(I, {toPartyId: p.organizationPartyId, fromPartyId: p.supplierPartyId})
+    let billFind = find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: p.organizationPartyId, direction: "payable", fromPartyId: p.supplierPartyId})
     if (origin) billFind = billFind.condition(origin)
     const bills = Array.from(
         billFind.condition("statusId", "not-in", ["InvoiceCancelled"]).condition("unpaidTotal", "greater", 0).limit(501).list()

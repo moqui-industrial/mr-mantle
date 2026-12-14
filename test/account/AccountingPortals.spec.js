@@ -266,7 +266,7 @@ feature("when the gateway approves, the result is paid and the payment is applie
         const retry = portal("get#Invoice", {siteId: site, token: declinedToken})
         login("john.doe")
         ec.artifactExecution.disableAuthz()
-        return {started, result, afterPaid, again, declined, retry, paid: one("mantle.account.invoice.Invoice", {invoiceId: paidId})}
+        return {started, result, afterPaid, again, declined, retry, paid: one("mantle.account.invoice.InvoiceAndOrganization", {direction: "receivable", invoiceId: paidId})}
     },
     then({started, result, afterPaid, again, declined, retry, paid}) {
         started.attempt.state == "pending"

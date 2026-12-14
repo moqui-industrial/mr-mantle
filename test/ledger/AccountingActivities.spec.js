@@ -214,21 +214,15 @@ feature("expense Invoice", {
             call("mantle.account.InvoiceServices.create#InvoiceItem", { invoiceId, itemTypeEnumId, description, quantity: 1, amount })
         }
 
-        call("update#mantle.account.invoice.Invoice", {
-            invoiceId,
-            lastUpdatedStamp: ec.entity.fastFindOne("mantle.account.invoice.Invoice", false, false, invoiceId).lastUpdatedStamp,
-            statusId: "InvoiceReceived"
-        })
-        call("update#mantle.account.invoice.Invoice", {
-            invoiceId,
-            lastUpdatedStamp: ec.entity.fastFindOne("mantle.account.invoice.Invoice", false, false, invoiceId).lastUpdatedStamp,
-            statusId: "InvoiceApproved"
-        })
+        for (const statusId of ["InvoiceReceived", "InvoiceApproved"])
+            ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({invoiceId, direction: "payable", statusId})
 
         const dataCheckErrors = checkData(`<entity-facade-xml>
             <mantle.account.invoice.Invoice invoiceId="${invoiceId}" invoiceTypeEnumId="InvoiceSales" toPartyId="ORG_ZIZI_RETAIL"
-                    fromPartyId="ZiddlemanInc" acctgTransResultEnumId="AtrSuccess" invoiceDate="${effectiveTime}"
-                    currencyUomId="USD" statusId="InvoiceApproved">
+                    fromPartyId="ZiddlemanInc" invoiceDate="${effectiveTime}"
+                    currencyUomId="USD" statusId="InvoiceFinalized">
+                <mantle.account.invoice.InvoiceOrganization organizationPartyId="ORG_ZIZI_RETAIL" direction="payable"
+                        statusId="InvoiceApproved" acctgTransResultEnumId="AtrSuccess"/>
                 <mantle.account.invoice.InvoiceItem amount="123.45" quantity="1" description="Land Line Service"
                         invoiceItemSeqId="01" itemTypeEnumId="ItemExpCommTelephone"/>
                 <mantle.account.invoice.InvoiceItem amount="234.56" quantity="1" description="Cell Service"

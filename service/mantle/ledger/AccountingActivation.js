@@ -446,8 +446,7 @@ function readiness(p) {
                 const cf = ec.entity.conditionFactory
                 const sides = cf.makeCondition([cf.makeCondition("fromPartyId", "equals", org), cf.makeCondition("toPartyId", "equals", org)], "or")
                 const used = new Set()
-                for (const row of find(INVOICE)
-                    .condition(sides)
+                for (const row of find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: org})
                     .condition("statusId", "in", open)
                     .condition("currencyUomId", "not-equals", base)
                     .selectField("currencyUomId")

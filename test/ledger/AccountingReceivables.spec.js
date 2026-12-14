@@ -159,7 +159,7 @@ feature("another currency with no rate is refused at finalize; every invoice get
             toPartyId: legacyFixture.customer,
             currencyUomId: "USD"
         })
-        const primitive = helper().lib.one(helper().lib.invoiceEntity, {invoiceId: legacyPrimitive.invoiceId})
+        const primitive = helper().lib.one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: legacyPrimitive.invoiceId})
         const legacy = native("change#InvoiceState", {
             invoiceId: legacyInvoice.invoiceId,
             action: "finalize",
@@ -450,7 +450,7 @@ feature("self approval is refused by default and explicitly recorded when organi
             allowAccountingSelfApproval: "Y"
         })
         native("change#InvoiceState", parameters)
-        const saved = helper().lib.one(helper().lib.invoiceEntity, {invoiceId: invoice.invoiceId})
+        const saved = helper().lib.one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: invoice.invoiceId})
         helper().call("update#mantle.ledger.config.PartyAcctgPreference", {
             organizationPartyId: f.org,
             allowAccountingSelfApproval: "N"
@@ -491,7 +491,7 @@ feature("the user who changed a draft's lines is refused its approval; another a
             changer,
             changerCapabilities,
             other,
-            saved: helper().lib.one(helper().lib.invoiceEntity, {invoiceId: invoice.invoiceId})
+            saved: helper().lib.one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: invoice.invoiceId})
         }
     },
     then({changer, changerCapabilities, other, saved}) {
@@ -509,7 +509,7 @@ feature("negative customer drafts become positive credits using outgoing revenue
         login(f.users.ar)
         const negative = helper().draft(f, "-10")
         native("reverse#DraftInvoice", {invoiceId: negative.invoiceId, lastUpdatedStamp: negative.lastUpdatedStamp})
-        const normalized = helper().lib.one(helper().lib.invoiceEntity, {invoiceId: negative.invoiceId})
+        const normalized = helper().lib.one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: negative.invoiceId})
         const status = native("change#InvoiceState", {
             invoiceId: negative.invoiceId,
             action: "finalize",
@@ -681,7 +681,7 @@ feature("appending approved time preserves the original draft author", {
             invoiceId: target.invoiceId,
             operationKey: "native-approved-append"
         })
-        const stored = helper().lib.one(helper().lib.invoiceEntity, {invoiceId: target.invoiceId})
+        const stored = helper().lib.one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: target.invoiceId})
         return {result, stored, creator: target.draftedByUserId}
     },
     then({result, stored, creator}) {

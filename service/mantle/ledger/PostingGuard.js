@@ -79,18 +79,10 @@ function fiscal(org, date, lock = false, visited = [], calendarDay = null) {
 function scopes(tx, lines) {
     const scopes = new Set(["all"])
     if (tx.invoiceId) {
-        const invoice = one("mantle.account.invoice.Invoice", {
-            invoiceId: tx.invoiceId
-        })
-        if (invoice?.financeOrganizationPartyId === tx.organizationPartyId && invoice.financeDirection) {
-            scopes.add(invoice.financeDirection === "receivable" ? "sales" : "purchases")
-        } else {
-            const source = invoice?.creditForInvoiceId
-                ? one("mantle.account.invoice.Invoice", {invoiceId: invoice.creditForInvoiceId})
-                : invoice
-            if (source?.fromPartyId === tx.organizationPartyId) scopes.add("sales")
-            if (source?.toPartyId === tx.organizationPartyId) scopes.add("purchases")
-        }
+        const sides = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").forInvoice(tx.invoiceId)
+        for (const side of sides)
+            if (side.organizationPartyId === tx.organizationPartyId)
+                scopes.add(side.direction === "receivable" ? "sales" : "purchases")
     }
     if (
         ["AttTaxDue", "AttTaxInvoice"].includes(tx.acctgTransTypeEnumId) ||

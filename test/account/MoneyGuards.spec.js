@@ -12,6 +12,7 @@
 // Run: ./moq test mr-mantle --spec MoneyGuards
 const settle = () => ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
 const I = "mantle.account.InvoiceServices."
+const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
 const row = invoiceId => settle().lib.one(settle().lib.invoiceEntity, {invoiceId})
 const paymentRow = paymentId => settle().lib.one("mantle.account.payment.Payment", {paymentId})
 let f, buyer, clerk, ledger, reader, buyClerk, buyApprover, buyReader, buySelf, outsider
@@ -128,6 +129,10 @@ function intercompanyInvoice(toPartyId, extra = {}) {
             extra
         )
     )
+    if (extra.draftedByUserId) {
+        books.restore({invoiceId: made.invoiceId, direction: "receivable", ...extra})
+        books.restore({invoiceId: made.invoiceId, direction: "payable", draftedByUserId: extra.draftedByUserId})
+    }
     settle().call("mantle.account.InvoiceServices.create#InvoiceItem", {
         invoiceId: made.invoiceId,
         quantity: "1",
@@ -143,7 +148,7 @@ feature(
     "an intercompany bill is approved by the buying organization from its seller's Finalized, keeping the seller's approval",
     {
         when() {
-            // the seller's approval on the one row, and a buyer's approver who drafted it (self-approval)
+            // the seller's approval on the receivable, and a buyer's approver who drafted it (self-approval)
             const invoiceId = intercompanyInvoice(buyer.org, {approvedByUserId: f.users.approve, draftedByUserId: buySelf})
             const approve = key => ({
                 invoiceId,
@@ -172,7 +177,9 @@ feature(
             // the buyer's side reads its own approval, the seller's side the seller's
             const buyerView = settle().call(I + "get#InvoiceFinanceDetail", {invoiceId, organizationPartyId: buyer.org}).invoice
             login("john.doe")
-            const sellerView = settle().call(I + "get#InvoiceFinanceDetail", {invoiceId, organizationPartyId: f.org}).invoice
+            const sellerDetail = settle().call(I + "get#InvoiceFinanceDetail", {invoiceId, organizationPartyId: f.org})
+            const sellerView = sellerDetail.invoice
+            const auditRows = sellerDetail.auditRows
             // where the buying organization allows self-approval, its drafter approves and it is recorded as self-approved
             const own = intercompanyInvoice(buyer.org, {draftedByUserId: buySelf})
             const allowSelf = flag =>
@@ -203,7 +210,8 @@ feature(
             })
             login("john.doe")
             const audit = settle().lib.rows("moqui.entity.EntityAuditLog", {
-                changedEntityName: "mantle.account.invoice.Invoice",
+                changedEntityName: "mantle.account.invoice.InvoiceOrganization",
+                pkSecondaryValue: buyer.org,
                 changedFieldName: "statusId",
                 pkPrimaryValue: invoiceId,
                 newValueText: "InvoiceApproved"
@@ -219,10 +227,11 @@ feature(
                 notPosted,
                 invoice: row(invoiceId),
                 audit,
+                auditRows,
                 buyerView,
                 sellerView,
                 selfApproved,
-                ownRow: row(own)
+                ownRow: books.requireSide(own, buyer.org, "payable")
             }
         },
         then({
@@ -236,6 +245,7 @@ feature(
             notPosted,
             invoice,
             audit,
+            auditRows,
             buyerView,
             sellerView,
             selfApproved,
@@ -247,13 +257,15 @@ feature(
             noApprove.includes("PERMISSION_DENIED")
             noReceive.includes("STATE_TRANSITION_INVALID")
             selfApproval.includes("SELF_APPROVAL_DENIED")
-            approved.statusId == "InvoiceApproved" && invoice.statusId == "InvoiceApproved"
-            invoice.approvedByUserId == f.users.approve && invoice.isSelfApproved == null
-            invoice.payableApprovedByUserId == buyApprover && invoice.payableIsSelfApproved == "N"
+            approved.statusId == "InvoiceApproved" && invoice.statusId == "InvoiceFinalized"
+            sellerView.statusId == "InvoiceFinalized" && sellerView.isSelfApproved == null
+            buyerView.statusId == "InvoiceApproved" && buyerView.isSelfApproved == "N"
             approved.isSelfApproved == "N"
             buyerView.approvedByUserId == buyApprover && sellerView.approvedByUserId == f.users.approve
-            selfApproved.isSelfApproved == "Y" && ownRow.payableIsSelfApproved == "Y" && ownRow.payableApprovedByUserId == buySelf
+            selfApproved.isSelfApproved == "Y" && ownRow.isSelfApproved == "Y" && ownRow.approvedByUserId == buySelf
             audit.some(log => log.changedByUserId == buyApprover)
+            auditRows.some(log => log.newValueText == "InvoiceFinalized" && log.pkSecondaryValue == f.org)
+            !auditRows.some(log => log.pkSecondaryValue == buyer.org)
             notPosted.includes("INTERCOMPANY_NOT_POSTED")
         }
     }
@@ -297,9 +309,9 @@ feature("the legacy invoice edits check the side's permission and organization, 
             invoiceId: draft.invoiceId,
             description: "Extra"
         })
-        // an issued, posted invoice put back in a draft status outside Mantle's rules: its lines are not edited
+        // an issued, posted invoice cannot be put back into draft through a private status or have its price changed
         const posted = settle().invoice(f, "70")
-        settle().call("update#mantle.account.invoice.Invoice", {invoiceId: posted, statusId: "InvoiceReceived"})
+        const forged = settle().rejected("update#mantle.account.invoice.Invoice", {invoiceId: posted, statusId: "InvoiceReceived"})
         const postedItem = settle().lib.rows("mantle.account.invoice.InvoiceItem", {invoiceId: posted})[0]
         login(f.users.ar)
         const postedLine = settle().rejected(I + "update#InvoiceItem", {
@@ -335,6 +347,7 @@ feature("the legacy invoice edits check the side's permission and organization, 
             nonHolder,
             otherOrg,
             holder,
+            forged,
             postedLine,
             postedAdd,
             closedOtherOrg,
@@ -356,6 +369,7 @@ feature("the legacy invoice edits check the side's permission and organization, 
         nonHolder,
         otherOrg,
         holder,
+        forged,
         postedLine,
         postedAdd,
         closedOtherOrg,
@@ -375,6 +389,7 @@ feature("the legacy invoice edits check the side's permission and organization, 
         addNonHolder.includes("PERMISSION_DENIED") && addOtherOrg.includes("ORGANIZATION_DENIED") && added == ""
         removeNonHolder.includes("PERMISSION_DENIED") && removeOtherOrg.includes("ORGANIZATION_DENIED") && removed == ""
         lineLeft.length == 0
+        forged.includes("STATE_TRANSITION_INVALID")
         postedAdd.includes("INVOICE_POSTED")
         closedOtherOrg.includes("ORGANIZATION_DENIED") && closedHolder == ""
         creditOtherOrg.includes("ORGANIZATION_DENIED") && creditNonHolder.includes("PERMISSION_DENIED")
@@ -449,5 +464,34 @@ feature("a settlement dated in a closed period is refused", {
     },
     then({refused}) {
         refused.includes("PERIOD_CLOSED")
+    }
+})
+
+// SEC-BOS-127: an issued supplier credit without an approver counts against the same bill's write-off tolerance.
+feature("a supplier credit consumes the buyer's write-off tolerance", {
+    when() {
+        const h = settle()
+        const original = h.invoice(f, "10", "payable")
+        const preference = {organizationPartyId: f.org, writeOffToleranceAmount: "4"}
+        h.call("update#mantle.ledger.config.PartyAcctgPreference", preference)
+        try {
+            h.call("create#mantle.account.invoice.Invoice", {
+                invoiceTypeEnumId: "InvoiceCreditMemo",
+                creditForInvoiceId: original,
+                fromPartyId: f.org,
+                toPartyId: f.customer,
+                statusId: "InvoiceFinalized",
+                invoiceTotal: "3",
+                currencyUomId: "USD"
+            })
+            const within = h.lib.writeOffTolerated(f.org, "1", "USD", original)
+            const above = h.lib.writeOffTolerated(f.org, "2", "USD", original)
+            return {within, above}
+        } finally {
+            h.call("update#mantle.ledger.config.PartyAcctgPreference", {...preference, writeOffToleranceAmount: null})
+        }
+    },
+    then({within, above}) {
+        within == true && above == false
     }
 })

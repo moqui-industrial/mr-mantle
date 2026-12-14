@@ -471,14 +471,13 @@ feature("process Purchase Invoice", {
 feature("approve Purchase Invoice", {
     when() {
         // approve Invoice from Vendor (will trigger GL posting)
-        call("update#mantle.account.invoice.Invoice", {
+        ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({
             invoiceId: "55400",
-            lastUpdatedStamp: ec.entity.fastFindOne("mantle.account.invoice.Invoice", false, false, "55400").lastUpdatedStamp,
-            statusId: "InvoiceApproved"
+            direction: "payable", statusId: "InvoiceApproved"
         })
 
         const dataCheckErrors = check(`<entity-facade-xml>
-            <mantle.account.invoice.Invoice invoiceId="55400" statusId="InvoiceApproved"/>
+            <mantle.account.invoice.Invoice invoiceId="55400" statusId="InvoiceFinalized"><organizations organizationPartyId="ORG_ZIZI_RETAIL" direction="payable" statusId="InvoiceApproved"/></mantle.account.invoice.Invoice>
         </entity-facade-xml>`)
         return { dataCheckErrors }
     },
@@ -591,8 +590,8 @@ feature("send Purchase Invoice Payment", {
                 effectiveDate="${effectiveTime}" amount="24000" appliedTotal="23830" unappliedTotal="170"/>
             <!-- Invoice to Payment Sent status -->
             <mantle.account.invoice.Invoice invoiceId="55400" invoiceTypeEnumId="InvoiceSales"
-                fromPartyId="ZiddlemanInc" toPartyId="ORG_ZIZI_RETAIL" statusId="InvoicePmtSent" invoiceDate="${effectiveTime}"
-                currencyUomId="USD" invoiceTotal="23830" appliedPaymentsTotal="23830" unpaidTotal="0"/>
+                fromPartyId="ZiddlemanInc" toPartyId="ORG_ZIZI_RETAIL" statusId="InvoiceFinalized" invoiceDate="${effectiveTime}"
+                currencyUomId="USD" invoiceTotal="23830" appliedPaymentsTotal="23830" unpaidTotal="0"><organizations organizationPartyId="ORG_ZIZI_RETAIL" direction="payable" statusId="InvoicePmtSent"/></mantle.account.invoice.Invoice>
         </entity-facade-xml>`)
         return { dataCheckErrors }
     },
@@ -837,7 +836,8 @@ feature("sell Depreciated Asset Loss", {
 
             <mantle.account.invoice.Invoice invoiceId="55401" invoiceTypeEnumId="InvoiceSales"
                     toPartyId="CustJqp" fromPartyId="ORG_ZIZI_RETAIL" description="For Order 55401 part 01 and Shipment 55401"
-                    invoiceDate="${effectiveTime}" currencyUomId="USD" statusId="InvoicePmtRecvd">
+                    invoiceDate="${effectiveTime}" currencyUomId="USD" statusId="InvoiceFinalized">
+                <organizations organizationPartyId="ORG_ZIZI_RETAIL" direction="receivable" statusId="InvoicePmtRecvd"/>
                 <mantle.account.invoice.InvoiceItem invoiceItemSeqId="01" itemTypeEnumId="ItemAsset" amount="9000"
                         quantity="1" productId="EQUIP_1" description="Picker Bot 2000" itemDate="" assetId="${equip1AssetId}">
                     <mantle.shipment.ShipmentItemSource shipmentItemSourceId="55404" quantity="1" productId="EQUIP_1"
@@ -900,7 +900,8 @@ feature("sell Depreciated Asset Gain", {
 
             <mantle.account.invoice.Invoice invoiceId="55402" invoiceTypeEnumId="InvoiceSales"
                     toPartyId="CustJqp" fromPartyId="ORG_ZIZI_RETAIL" description="For Order 55402 part 01 and Shipment 55402"
-                    invoiceDate="${effectiveTime}" currencyUomId="USD" statusId="InvoicePmtRecvd">
+                    invoiceDate="${effectiveTime}" currencyUomId="USD" statusId="InvoiceFinalized">
+                <organizations organizationPartyId="ORG_ZIZI_RETAIL" direction="receivable" statusId="InvoicePmtRecvd"/>
                 <mantle.account.invoice.InvoiceItem invoiceItemSeqId="01" itemTypeEnumId="ItemAsset" amount="11000"
                         quantity="1" productId="EQUIP_1" description="Picker Bot 2000" itemDate="" assetId="${equip2AssetId}">
                     <mantle.shipment.ShipmentItemSource shipmentItemSourceId="55405" quantity="1" productId="EQUIP_1"

@@ -184,7 +184,7 @@ feature("open items: a bad row is named and the rest kept; importing again makes
         const denied = refused("import#OpenItems", {organizationPartyId: org, csvText})
         items = Object.fromEntries(first.rowResults.filter(row => row.invoiceId).map(row => [row.documentNumber, row.invoiceId]))
         const invoice = one("mantle.account.invoice.Invoice", {invoiceId: items["OLD-INV-1"]})
-        const bill = one("mantle.account.invoice.Invoice", {invoiceId: items["OLD-BILL-1"]})
+        const bill = one("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: org, invoiceId: items["OLD-BILL-1"]})
         const posting = helper()
             .lib.find("mantle.ledger.transaction.AcctgTrans", {invoiceId: items["OLD-INV-1"], organizationPartyId: org})
             .one()

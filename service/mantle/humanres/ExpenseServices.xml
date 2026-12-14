@@ -195,16 +195,16 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             const L = (text) => ec.l10n.localize(text)
             if (!['submit', 'cancel'].includes(action)) { ec.message.addError(L('ACTION_INVALID: Submit or cancel')); return }
-            const invoice = ec.entity.find('mantle.account.invoice.Invoice').condition('invoiceId', invoiceId).disableAuthz().one()
+            const invoice = ec.entity.find('mantle.account.invoice.InvoiceAndOrganization').condition('invoiceId', invoiceId).condition('direction', 'payable').disableAuthz().one()
             const me = ec.user.userAccount?.partyId || null
             const isClaim = !!invoice && ec.entity.find('mantle.humanres.expense.ExpenseClaim').condition('invoiceId', invoiceId).disableAuthz().count() > 0
             if (isClaim) {
                 if (action === 'submit') ec.service.sync().name('mantle.humanres.ExpenseServices.submit#Claim').parameters({invoiceId}).call()
                 else ec.service.sync().name('mantle.humanres.ExpenseServices.decide#Claim').parameters({invoiceId, decision: 'cancel'}).call()
-                statusId = ec.entity.find('mantle.account.invoice.Invoice').condition('invoiceId', invoiceId).disableAuthz().one()?.statusId
+                statusId = ec.entity.find('mantle.account.invoice.InvoiceAndOrganization').condition('invoiceId', invoiceId).condition('direction', 'payable').disableAuthz().one()?.statusId
                 return
             }
-            if (!invoice || !me || invoice.fromPartyId !== me) {
+            if (!invoice || !me || invoice.fromPartyId !== me || invoice.organizationPartyId !== invoice.toPartyId) {
                 ec.message.addError(ec.resource.expand(L('RECORD_UNAVAILABLE: Invoice ${invoiceId} is not available'), '', {invoiceId})); return }
             if (invoice.statusId !== 'InvoiceIncoming') {
                 ec.message.addError(ec.resource.expand(L('INVOICE_LOCKED: Invoice ${invoiceId} is no longer a draft'), '', {invoiceId})); return }
@@ -223,8 +223,15 @@ along with this software (see the LICENSE.md file). If not, see
                     ['all', 'purchases'], true, day)
             if (locks.findings.length) { ec.message.addError(locks.findings[0].code + ': ' + L('Invoice date is protected by an accounting lock')); return }
             statusId = action === 'submit' ? 'InvoiceReceived' : 'InvoiceCancelled'
-            ec.service.sync().name('update#mantle.account.invoice.Invoice').parameters({invoiceId, statusId,
-                statusId_changeReason: action === 'submit' ? 'Expense invoice submitted' : 'Expense invoice cancelled'}).disableAuthz().call()
+            if (action === 'submit') {
+                ec.service.sync().name('mantle.account.InvoiceServices.update#InvoiceOrganization').parameters({
+                    invoiceId, statusId, direction: 'payable', organizationPartyId: invoice.organizationPartyId,
+                    statusId_changeReason: 'Expense invoice submitted'}).disableAuthz().call()
+            } else {
+                ec.service.sync().name('update#mantle.account.invoice.Invoice').parameters({
+                    invoiceId, statusId, lastUpdatedStamp: invoice.lastUpdatedStamp,
+                    statusId_changeReason: 'Expense invoice cancelled'}).disableAuthz().call()
+            }
         ]]></script></actions>
     </service>
 

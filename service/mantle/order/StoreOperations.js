@@ -230,11 +230,17 @@ const invoiceIdsOf = orderId => unique(rows("mantle.order.OrderItemBilling", {or
 // the order's payment state, computed (design §6: never a guessed order status): held when a Payment hold is open; paid
 // when its invoices are all paid or its captured payments cover the total; authorized when captured and authorized
 // payments cover it; promised; no charge; else unpaid
+function storeInvoices(order) {
+    const organizationPartyId = one(STORE, {productStoreId: order.productStoreId})?.organizationPartyId
+    if (!organizationPartyId) return []
+    return rowsIn("mantle.account.invoice.InvoiceAndOrganization", "invoiceId", invoiceIdsOf(order.orderId))
+        .filter(row => row.direction === "receivable" && row.organizationPartyId === organizationPartyId)
+}
 function paymentState(order, holds) {
     if (holds.some(hold => hold.holdTypeEnumId === "OhtPayment")) return {key: "held", text: "Payment hold"}
     // a cancelled or rejected order is owed nothing, so it is never unpaid
     if (["OrderCancelled", "OrderRejected"].includes(order.statusId)) return {key: "notDue", text: "Not due"}
-    const invoices = rowsIn("mantle.account.invoice.Invoice", "invoiceId", invoiceIdsOf(order.orderId)).filter(
+    const invoices = storeInvoices(order).filter(
         row => row.statusId !== "InvoiceCancelled"
     )
     if (invoices.length && invoices.every(row => row.statusId === "InvoicePmtRecvd")) return {key: "paid", text: "Paid"}
@@ -459,7 +465,7 @@ function getStoreOrder(p) {
             dateText: dateText(shipment.shipAfterDate || shipment.entryDate)
         }
     })
-    const invoices = rowsIn("mantle.account.invoice.Invoice", "invoiceId", invoiceIdsOf(orderId)).map(invoice => ({
+    const invoices = storeInvoices(order).map(invoice => ({
         invoiceId: invoice.invoiceId,
         statusText: statusText(invoice.statusId),
         totalText: moneyText(invoice.invoiceTotal ?? 0, invoice.currencyUomId || currencyUomId),

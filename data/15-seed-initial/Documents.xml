@@ -288,6 +288,7 @@
     </dataDocuments>
     <dataDocuments dataDocumentId="MantleInvoice" indexName="mantle" documentName="Invoice"
             primaryEntityName="mantle.account.invoice.Invoice" documentTitle="${invoiceId}">
+        <fields fieldSeqId="23" fieldPath="overrideOrgPartyId"/>
         <fields fieldSeqId="01" fieldPath="invoiceId" searchRole="code" searchWeight="A"/>
         <fields fieldSeqId="02" fieldPath="description"/>
         <fields fieldSeqId="03" fieldPath="(description || referenceNumber || ('Invoice ' + invoiceId))" fieldNameAlias="displayName"

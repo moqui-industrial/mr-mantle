@@ -50,8 +50,7 @@ function draftInvoice(org, customer, month) {
         statusId: "InvoiceInProcess",
         invoiceDate: month.noon,
         accountingDate: month.mid,
-        currencyUomId: "USD",
-        draftedByUserId: ec.user.userId
+        currencyUomId: "USD"
     })
     call("mantle.account.InvoiceServices.create#InvoiceItem", {
         invoiceId: made.invoiceId,

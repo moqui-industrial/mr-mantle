@@ -130,7 +130,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="fromPartyId" from="payment.toPartyId"/>
                 <econdition field-name="toPartyId" from="payment.fromPartyId"/>
                 <econdition field-name="statusId" operator="in"
-                        value="InvoiceInProcess,InvoiceFinalized,InvoiceSent,InvoiceAcked,InvoiceReceived,InvoiceApproved"/>
+                        value="InvoiceInProcess,InvoiceFinalized,InvoiceSent,InvoiceAcked"/>
                 <econdition field-name="unpaidTotal" operator="greater" from="0.0"/>
                 <order-by field-name="invoiceDate,invoiceId"/>
             </entity-find>
@@ -141,7 +141,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="maxApplicableAmount" from="unappliedTotal"/>
                 <if condition="toDecimal(maxApplicableAmount).compare(invTot.unpaidTotal ?? 0) &gt; 0"><set field="maxApplicableAmount" from="invTot.unpaidTotal"/></if>
                 <script>unpaidInvoiceInfoList.push(Object.assign({}, invTot, {invoice:unpaidInvoice, maxApplicableAmount:maxApplicableAmount,
-                        allowApply:(!toDecimal(maxApplicableAmount).isZero() &amp;&amp; ['InvoiceFinalized','InvoiceSent','InvoiceAcked','InvoiceApproved'].includes(unpaidInvoice.statusId))}))</script>
+                        allowApply:(!toDecimal(maxApplicableAmount).isZero() &amp;&amp; ['InvoiceFinalized','InvoiceSent','InvoiceAcked','InvoiceApproved'].includes(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js').status(unpaidInvoice.invoiceId)))}))</script>
             </iterate>
 
             <!-- get payments with reverse from/to parties that might be applied to this payment -->
@@ -842,16 +842,14 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
 
-            <set field="validStatusIds" from="['InvoiceInProcess', 'InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked', 'InvoiceWriteOff', 'InvoiceReceived', 'InvoiceApproved']"/>
-            <if condition="!validStatusIds.includes(invoice.statusId)">
-                <entity-find-related-one value-field="invoice" relationship-name="Invoice#moqui.basic.StatusItem" to-value-field="statusEnum"/>
-                <return error="true" message="Invoice is in ${statusEnum.description} status, payment not allowed."/>
+            <set field="effectiveStatus" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js').status(invoiceId)"/>
+            <if condition="!['InvoiceInProcess','InvoiceFinalized','InvoiceSent','InvoiceAcked','InvoiceWriteOff','InvoiceReceived','InvoiceApproved'].includes(effectiveStatus)">
+                <return error="true" message="Invoice status does not allow payment."/>
             </if>
-
-            <if condition="invoice.statusId == 'InvoiceInProcess'">
+            <if condition="effectiveStatus == 'InvoiceInProcess'">
                 <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoiceFinalized'}"/></if>
-            <if condition="invoice.statusId == 'InvoiceReceived'">
-                <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoiceApproved'}"/></if>
+            <if condition="effectiveStatus == 'InvoiceReceived'">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').set({invoiceId, direction:'payable', statusId:'InvoiceApproved'})</script></if>
         </actions>
     </service>
     <service verb="update" noun="Payment">
@@ -931,7 +929,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!(['PmntDelivered', 'PmntConfirmed'].includes(payment.statusId))">
                 <return type="warning" message="Not applying payment ${paymentId} in status ${payment.statusId} to invoice ${invoiceId}, payment must be Delivered or Confirmed to be applied"/>
             </if>
-            <if condition="!(['InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked', 'InvoicePmtRecvd', 'InvoiceApproved', 'InvoicePmtSent'].includes(invoice.statusId))">
+            <if condition="!(['InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked', 'InvoicePmtRecvd', 'InvoiceApproved', 'InvoicePmtSent'].includes(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js').status(invoice.invoiceId)))">
                 <log level="warn" message="Not applying payment ${paymentId} to invoice ${invoiceId} in status ${invoice.statusId}"/>
                 <return message="Not applying payment ${paymentId} to invoice ${invoiceId} in status ${invoice.status?.description}, invoice must be Finalized, Sent, Acknowledged, or Payment Received for Receivable OR Approved or Payment Sent for Payable"/>
             </if>
@@ -953,19 +951,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- Payment Applied, now update Invoice status -->
             <service-call name="mantle.account.InvoiceServices.get#InvoiceTotal" in-map="{invoiceId:invoiceId}" out-map="context"/>
-            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
-            <if condition="toDecimal(unpaidTotal).isZero()"><then>
-                <if condition="['InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked'].includes(invoice.statusId)"><then>
-                    <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoicePmtRecvd'}"/>
-                </then><else-if condition="invoice.statusId == 'InvoiceApproved'">
-                    <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoicePmtSent'}"/>
-                </else-if></if>
-            </then><else>
-                <log message="After apply payment ${paymentId} to invoice ${invoiceId} not setting to Payment Sent/Received because unpaidTotal is ${unpaidTotal}"/>
-            </else></if>
-            <if condition="paidDate &amp;&amp; toDecimal(unpaidTotal).isZero()">
-                <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, paidDate:paidDate}"/>
-            </if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js').paid(invoiceId, unpaidTotal, paidDate)</script>
         </actions>
     </service>
     <service verb="apply" noun="PaymentForInvoice">
@@ -992,7 +978,7 @@ along with this software (see the LICENSE.md file). If not, see
                     (payment.unappliedTotal == null || toDecimal(payment.unappliedTotal).compare(0) &gt; 0)">
                 <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="forInvoice">
                     <field-map field-name="invoiceId" from="payment.forInvoiceId"/></entity-find-one>
-                <if condition="['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived'].includes(forInvoice?.statusId)">
+                <if condition="['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived'].includes(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js').status(forInvoice?.invoiceId))">
                     <log message="Payment ${paymentId} waits for invoice ${payment.forInvoiceId} in status ${forInvoice.statusId}, applied when it is issued"/>
                     <return/>
                 </if>
@@ -1209,11 +1195,11 @@ along with this software (see the LICENSE.md file). If not, see
 
             <check-errors/>
 
-            <if condition="!(['InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked', 'InvoicePmtRecvd', 'InvoiceApproved', 'InvoicePmtSent', 'InvoiceWriteOff'].includes(invoice.statusId))">
+            <if condition="!(['InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked', 'InvoicePmtRecvd', 'InvoiceApproved', 'InvoicePmtSent', 'InvoiceWriteOff'].includes(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js').status(invoice.invoiceId)))">
                 <log level="warn" message="Not applying invoice ${invoiceId} in status ${invoice.statusId} to invoice ${toInvoiceId}"/>
                 <return message="Not applying invoice ${invoiceId} in status ${invoice.statusId} to invoice ${toInvoiceId}, from invoice must be Finalized, Sent, Acknowledged, or Payment Received for Receivable OR Approved or Payment Sent for Payable"/>
             </if>
-            <if condition="!(['InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked', 'InvoicePmtRecvd', 'InvoiceApproved', 'InvoicePmtSent', 'InvoiceWriteOff'].includes(toInvoice.statusId))">
+            <if condition="!(['InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked', 'InvoicePmtRecvd', 'InvoiceApproved', 'InvoicePmtSent', 'InvoiceWriteOff'].includes(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js').status(toInvoice.invoiceId)))">
                 <log level="warn" message="Not applying invoice ${invoiceId} to invoice ${toInvoiceId} in status ${toInvoice.statusId}"/>
                 <return message="Not applying invoice ${invoiceId} to invoice ${toInvoiceId} in status ${toInvoice.statusId}, to invoice must be Finalized, Sent, Acknowledged, or Payment Received for Receivable OR Approved or Payment Sent for Payable"/>
             </if>
@@ -1236,37 +1222,11 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- Payment Applied, now update from Invoice status -->
             <service-call name="mantle.account.InvoiceServices.get#InvoiceTotal" in-map="{invoiceId:invoiceId}" out-map="afterOut"/>
-            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
-            <if condition="toDecimal(afterOut.unpaidTotal).isZero()"><then>
-                <if condition="['InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked'].includes(invoice.statusId)"><then>
-                    <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoicePmtRecvd'}"/>
-                </then><else-if condition="invoice.statusId == 'InvoiceApproved'">
-                    <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoicePmtSent'}"/>
-                </else-if></if>
-            </then><else>
-                <log message="After apply invoice ${invoiceId} to invoice ${toInvoiceId} not setting to Payment Sent/Received because from invoice unpaidTotal is ${afterOut.unpaidTotal}"/>
-            </else></if>
-            <if condition="paidDate &amp;&amp; toDecimal(afterOut.unpaidTotal).isZero()">
-                <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, paidDate:paidDate}"/>
-            </if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js').paid(invoiceId, afterOut.unpaidTotal, paidDate)</script>
 
             <!-- Payment Applied, now update to Invoice status -->
             <service-call name="mantle.account.InvoiceServices.get#InvoiceTotal" in-map="{invoiceId:toInvoiceId}" out-map="toAfterOut"/>
-            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="toInvoice">
-                <field-map field-name="invoiceId" from="toInvoiceId"/></entity-find-one>
-            <if condition="toDecimal(toAfterOut.unpaidTotal).isZero()"><then>
-                <if condition="['InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked'].includes(toInvoice.statusId)"><then>
-                    <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:toInvoiceId, statusId:'InvoicePmtRecvd'}"/>
-                </then><else-if condition="toInvoice.statusId == 'InvoiceApproved'">
-                    <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:toInvoiceId, statusId:'InvoicePmtSent'}"/>
-                </else-if></if>
-            </then><else>
-                <log message="After apply invoice ${invoiceId} to invoice ${toInvoiceId} not setting to Payment Sent/Received because to invoice unpaidTotal is ${toAfterOut.unpaidTotal}"/>
-            </else></if>
-            <if condition="paidDate &amp;&amp; toDecimal(toAfterOut.unpaidTotal).isZero()">
-                <service-call name="update#mantle.account.invoice.Invoice"
-                        in-map="{invoiceId:toInvoiceId, paidDate:paidDate}"/>
-            </if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js').paid(toInvoiceId, toAfterOut.unpaidTotal, paidDate)</script>
         </actions>
     </service>
 
@@ -1366,34 +1326,11 @@ along with this software (see the LICENSE.md file). If not, see
                         in-map="{paymentApplicationId:paymentApplicationId, amountApplied:0.0,
                             amountOriginallyApplied:paymentApplication.amountApplied}"/>
 
-                <if condition="paymentApplication.invoiceId">
-                    <!-- if Invoice is in InvoicePmtSent or InvoicePmtRecvd, set status back to unpaid -->
-                    <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice">
-                        <field-map field-name="invoiceId" from="paymentApplication.invoiceId"/></entity-find-one>
-                    <if condition="invoice.statusId == 'InvoicePmtRecvd'"><then>
-                        <set field="invoice.statusId" value="InvoiceFinalized"/>
-                        <!-- NOTE: update entity directly instead of calling update# auto service so that other payments won't be unapplied -->
-                        <entity-update value-field="invoice"/>
-                    </then><else-if condition="invoice.statusId == 'InvoicePmtSent'">
-                        <set field="invoice.statusId" value="InvoiceApproved"/>
-                        <!-- NOTE: update entity directly instead of calling update# auto service so that other payments won't be unapplied -->
-                        <entity-update value-field="invoice"/>
-                    </else-if></if>
-                </if>
-                <if condition="paymentApplication.toInvoiceId">
-                    <!-- if Invoice is in InvoicePmtSent or InvoicePmtRecvd, set status back to unpaid -->
-                    <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="toInvoice">
-                        <field-map field-name="invoiceId" from="paymentApplication.toInvoiceId"/></entity-find-one>
-                    <if condition="toInvoice.statusId == 'InvoicePmtRecvd'"><then>
-                        <set field="toInvoice.statusId" value="InvoiceFinalized"/>
-                        <!-- NOTE: update entity directly instead of calling update# auto service so that other payments won't be unapplied -->
-                        <entity-update value-field="toInvoice"/>
-                    </then><else-if condition="toInvoice.statusId == 'InvoicePmtSent'">
-                        <set field="toInvoice.statusId" value="InvoiceApproved"/>
-                        <!-- NOTE: update entity directly instead of calling update# auto service so that other payments won't be unapplied -->
-                        <entity-update value-field="toInvoice"/>
-                    </else-if></if>
-                </if>
+                <script>
+                    const invoices = ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
+                    invoices.reopened(paymentApplication.invoiceId)
+                    invoices.reopened(paymentApplication.toInvoiceId)
+                </script>
             </if>
         </actions>
     </service>

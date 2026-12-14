@@ -431,7 +431,7 @@ function paidVendor(id, registered, amount, ssn) {
         quantity: 1,
         amount
     })
-    helper().call("update#mantle.account.invoice.Invoice", {invoiceId, statusId: "InvoiceReceived"})
+    ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({invoiceId, direction: "payable", statusId: "InvoiceReceived"})
     // without statusId, as its REST callers do: the payment is delivered (F301)
     const paymentId = helper().call("mantle.account.PaymentServices.create#InvoicePayment", {
         invoiceId,

@@ -4,6 +4,30 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Invoice books
+
+Keep one invoice and one set of items and applications. Load the original commercial
+parties, issue dates, totals and shared status on the header. Create an
+`InvoiceOrganization` for each participating book, keyed by invoice, organization
+and direction (`receivable` or `payable`). Use the original direction on credits.
+Resolve any conflicting override or ledger information before allowing access.
+
+The header of a received bill is finalized. Copy the buyer's receipt, approval, outgoing
+payment and bill-through states only to its payable row. Copy the seller's receipt of
+payment or write-off only to its receivable row. A later buyer approval leaves the
+seller's sent or acknowledged status intact. Keep approval stamps, contributors and
+posting results with the book they came from. Never infer approval from an issue or a
+payment. Verify the existing postings by organization and invoice without reissuing.
+
+For direct reads, copy the header's `fromPartyId`, `toPartyId` and `overrideOrgPartyId`
+to `invoiceFromPartyId`, `invoiceToPartyId` and `invoiceOverrideOrgPartyId` on
+items, parties and attachments. Reconcile customized initial grants against
+`OrganizationFilters.xml`, reload `15-seed-initial/Documents.xml` and rebuild invoice
+and payment search documents. Keep header filters and private book filters together.
+Use `InvoiceAndOrganization` for a book's status and `sharedStatusId` for delivery.
+Apply the direction and organization predicates before aggregating totals. For
+a Java snapshot see the framework's `plans/data-model-review/import/README.md`.
+
 ## Document organizations and filters
 
 Before restarting writers, fill the new scope fields and reconcile missing and conflicting

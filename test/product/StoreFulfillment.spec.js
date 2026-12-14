@@ -298,7 +298,7 @@ feature("a guest's digital line is captured, invoiced, receipted and granted onc
             )
         const link = decodeURIComponent(linkOf(notice) || "")
         const rows = list(S + "StoreItemFulfillment", {orderId: bought.orderId})
-        const invoice = one("mantle.account.invoice.Invoice", {invoiceId: rows[0]?.invoiceId})
+        const invoice = one("mantle.account.invoice.InvoiceAndOrganization", {direction: "receivable", invoiceId: rows[0]?.invoiceId})
         const downloads = op(D + "get#Downloads", {orderToken: link})
         const grantId = downloads.result?.downloads[0]?.downloadGrantId
         const otherGrant = list(S + "StoreDownloadGrant", {orderId: other.orderId})[0]

@@ -1070,7 +1070,8 @@ function payrollBankWriter(userScope, employment) {
     if (employers.some(organizationPartyId => !userScope.organizationPartyIds.includes(organizationPartyId)))
         denied("EMPLOYED_ELSEWHERE", "The person works for another employer, whose payroll keeps their bank account")
     if (openAt({fromDate: employment.fromMs, thruDate: employment.thruMs}, now)) return
-    const owed = find("mantle.account.invoice.Invoice", {
+    const owed = find("mantle.account.invoice.InvoiceAndOrganization", {
+        direction: "payable",
         partyRelationshipId: employment.partyRelationshipId,
         invoiceTypeEnumId: "InvoicePayroll",
         fromPartyId: employment.partyId

@@ -75,7 +75,7 @@ function user(kind, permissions, partyId) {
     return id
 }
 const claimRow = invoiceId => ec.entity.find("mantle.humanres.expense.ExpenseClaim").condition({invoiceId}).disableAuthz().one()
-const invoiceRow = invoiceId => ec.entity.find("mantle.account.invoice.Invoice").condition({invoiceId}).disableAuthz().one()
+const invoiceRow = invoiceId => ec.entity.find("mantle.account.invoice.InvoiceAndOrganization").condition({invoiceId}).disableAuthz().one()
 const newClaim = (username, partyId, extra = {}) =>
     run(username, NEW_CLAIM, Object.assign({expenseClaim: true, fromPartyId: partyId, purpose: "Customer visit"}, extra))
 const line = (username, invoiceId, amount, extra = {}) =>
@@ -518,11 +518,9 @@ feature(
                 row => row.employeeAdvanceId == forPayment.employeeAdvanceId
             )
             // the payroll-reserved claim approved for payment as P27's route would: no payment run takes it
-            ec.entity
-                .find("mantle.account.invoice.Invoice")
-                .condition({invoiceId: state.payrollClaim})
-                .disableAuthz()
-                .updateAll({statusId: "InvoiceApproved"})
+            ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").restore({
+                invoiceId: state.payrollClaim, direction: "payable", statusId: "InvoiceApproved"
+            })
             const today = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js").todayOf(orgA)
             const made = run(state.finance, "mantle.account.PaymentRunServices.create#Run", {
                 organizationPartyId: orgA,
@@ -671,7 +669,7 @@ feature(
             code(notFinance) == "PERMISSION_DENIED"
             applied.amountApplied.compare(40) == 0 && applied.outstanding.compare(0) == 0
             // the employer's credit on the claim: issued and posted, from the employer to Ana, linked to the claim, all of it applied
-            credit.statusId == "InvoicePmtRecvd" && credit.acctgTransResultEnumId == "AtrSuccess"
+            credit.direction == "payable" && credit.statusId == "InvoicePmtSent" && credit.acctgTransResultEnumId == "AtrSuccess"
             credit.fromPartyId == orgA && credit.toPartyId == state.ana
             credit.creditForInvoiceId == state.claim
             advanceAccount.bill.includes("151400000:D:40.00") && advanceAccount.credit.includes("151400000:C:40.00")

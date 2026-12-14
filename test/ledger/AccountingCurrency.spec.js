@@ -385,8 +385,7 @@ function document(from, to, amount, currencyUomId, statusId, glAccountId) {
         toPartyId: to,
         statusId: statusId == "InvoiceApproved" ? "InvoiceIncoming" : "InvoiceInProcess",
         invoiceDate: ec.user.nowTimestamp,
-        currencyUomId,
-        draftedByUserId: ec.user.userId
+        currencyUomId
     })
     call("mantle.account.InvoiceServices.create#InvoiceItem", {
         invoiceId: made.invoiceId,
@@ -396,7 +395,9 @@ function document(from, to, amount, currencyUomId, statusId, glAccountId) {
         overrideGlAccountId: glAccountId,
         description: "Currency spec"
     })
-    call("update#mantle.account.invoice.Invoice", {invoiceId: made.invoiceId, statusId})
+    if (statusId === "InvoiceApproved")
+        ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({invoiceId: made.invoiceId, direction: "payable", statusId})
+    else call("update#mantle.account.invoice.Invoice", {invoiceId: made.invoiceId, statusId})
     return made.invoiceId
 }
 feature("inventory costed in another currency posts every movement at its receipt's rate, so the account clears (F417)", {

@@ -232,11 +232,13 @@ function invoice(invoiceId, fromPartyId, statusId, total) {
         invoiceTypeEnumId: "InvoiceSales",
         fromPartyId,
         toPartyId: orgA,
-        statusId,
+        statusId: "InvoiceIncoming",
         currencyUomId: "USD",
         invoiceDate: "2026-03-20 10:00:00",
         invoiceTotal: total
     })
+    if (statusId !== "InvoiceIncoming")
+        ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").restore({invoiceId, direction: "payable", statusId})
 }
 
 spec({

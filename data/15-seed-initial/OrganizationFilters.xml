@@ -68,6 +68,14 @@
             filterMap="({returnVendorPartyId: (filterOrgIds || []), returnCustomerPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_ReturnContent" entityName="mantle.order.return.ReturnContent" joinOr="Y"
             filterMap="({returnVendorPartyId: (filterOrgIds || []), returnCustomerPartyId: (filterOrgIds || [])})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_InvoiceItem" entityName="mantle.account.invoice.InvoiceItem" joinOr="Y"
+            filterMap="({invoiceFromPartyId: (filterOrgIds || []), invoiceToPartyId: (filterOrgIds || []), invoiceOverrideOrgPartyId: (filterOrgIds || [])})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_InvoiceContent" entityName="mantle.account.invoice.InvoiceContent" joinOr="Y"
+            filterMap="({invoiceFromPartyId: (filterOrgIds || []), invoiceToPartyId: (filterOrgIds || []), invoiceOverrideOrgPartyId: (filterOrgIds || [])})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_InvoiceParty" entityName="mantle.account.invoice.InvoiceParty" joinOr="Y"
+            filterMap="({invoiceFromPartyId: (filterOrgIds || []), invoiceToPartyId: (filterOrgIds || []), invoiceOverrideOrgPartyId: (filterOrgIds || [])})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_InvoiceOrg" entityName="mantle.account.invoice.InvoiceOrganization"
+            filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_1" entityName="mantle.account.invoice.Invoice" joinOr="Y"
             filterMap="({fromPartyId: (filterOrgIds || []), toPartyId: (filterOrgIds || []), overrideOrgPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_2" entityName="mantle.account.payment.Payment" joinOr="Y"
@@ -194,6 +202,14 @@
             filterMap="({returnVendorPartyId: activeOrgId, returnCustomerPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_ReturnContent" entityName="mantle.order.return.ReturnContent" joinOr="Y"
             filterMap="({returnVendorPartyId: activeOrgId, returnCustomerPartyId: activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_InvoiceItem" entityName="mantle.account.invoice.InvoiceItem" joinOr="Y"
+            filterMap="({invoiceFromPartyId: activeOrgId, invoiceToPartyId: activeOrgId, invoiceOverrideOrgPartyId: activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_InvoiceContent" entityName="mantle.account.invoice.InvoiceContent" joinOr="Y"
+            filterMap="({invoiceFromPartyId: activeOrgId, invoiceToPartyId: activeOrgId, invoiceOverrideOrgPartyId: activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_InvoiceParty" entityName="mantle.account.invoice.InvoiceParty" joinOr="Y"
+            filterMap="({invoiceFromPartyId: activeOrgId, invoiceToPartyId: activeOrgId, invoiceOverrideOrgPartyId: activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_InvoiceOrg" entityName="mantle.account.invoice.InvoiceOrganization"
+            filterMap="({organizationPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_1" entityName="mantle.account.invoice.Invoice" joinOr="Y"
             filterMap="({fromPartyId: activeOrgId, toPartyId: activeOrgId, overrideOrgPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_2" entityName="mantle.account.payment.Payment" joinOr="Y"

@@ -38,6 +38,7 @@ const CLAIM_ITEM = "mantle.humanres.expense.ExpenseClaimItem"
 const ADVANCE = "mantle.humanres.expense.EmployeeAdvance"
 const ADVANCE_APPLICATION = "mantle.humanres.expense.EmployeeAdvanceApplication"
 const INVOICE = "mantle.account.invoice.Invoice"
+const BILL = "mantle.account.invoice.InvoiceAndOrganization"
 const LINE = "mantle.account.invoice.InvoiceItem"
 const CONTENT = "mantle.account.invoice.InvoiceContent"
 const PAYMENT = "mantle.account.payment.Payment"
@@ -336,7 +337,7 @@ function storeClaim(p) {
     const {claim} = changeableClaim(userScope, p.invoiceId)
     if (text(p.revision) && text(p.revision) !== String(ms(claim.lastUpdatedStamp) ?? 0))
         denied("REVISION_CHANGED", "The claim changed since you read it; open it again")
-    const invoice = one(INVOICE, {invoiceId: claim.invoiceId})
+    const invoice = one(BILL, {invoiceId: claim.invoiceId, organizationPartyId: claim.organizationPartyId, direction: "payable"})
     const changesOf = {}
     if (p.purpose !== undefined && p.purpose !== null) changesOf.purpose = text(p.purpose) || null
     if (p.workEffortId !== undefined && p.workEffortId !== null && text(p.workEffortId) !== text(claim.workEffortId)) {
@@ -434,7 +435,7 @@ function requireDay(itemDate) {
 function storeClaimItem(p) {
     const userScope = expenseScope()
     const {claim} = changeableClaim(userScope, p.invoiceId)
-    const invoice = one(INVOICE, {invoiceId: claim.invoiceId})
+    const invoice = one(BILL, {invoiceId: claim.invoiceId, organizationPartyId: claim.organizationPartyId, direction: "payable"})
     const currencyUomId = invoice.currencyUomId || null
     let seqId = text(p.invoiceItemSeqId) || null
     const existing = seqId ? one(LINE, {invoiceId: claim.invoiceId, invoiceItemSeqId: seqId}) : null
@@ -573,9 +574,9 @@ function submitClaim(p) {
     if (lines.some(line => decimalOf(line.amount).compare(0) <= 0 || decimalOf(line.quantity ?? 1).compare(0) <= 0))
         denied("AMOUNT_INVALID", "Every line needs an amount")
     const receiptsMissing = lines.filter(line => !extensions[line.invoiceItemSeqId]?.receiptContentId).length
-    const invoice = one(INVOICE, {invoiceId: claim.invoiceId})
+    const invoice = one(BILL, {invoiceId: claim.invoiceId, organizationPartyId: claim.organizationPartyId, direction: "payable"})
     if (invoice.statusId === "InvoiceIncoming")
-        call("update#" + INVOICE, {invoiceId: claim.invoiceId, statusId: "InvoiceReceived"})
+        call("mantle.account.InvoiceServices.update#InvoiceOrganization", {invoiceId: claim.invoiceId, organizationPartyId: claim.organizationPartyId, direction: "payable", statusId: "InvoiceReceived"})
     else if (invoice.statusId !== "InvoiceReceived") denied("CLAIM_LOCKED", "This claim's invoice is no longer a draft")
     call("update#" + CLAIM, {
         invoiceId: claim.invoiceId,
@@ -668,7 +669,7 @@ function decideClaim(p) {
     return Object.assign(claimAnswer(one(CLAIM, {invoiceId: claim.invoiceId})), {repeated: false})
 }
 function cancelInvoice(invoiceId, reason) {
-    const invoice = one(INVOICE, {invoiceId})
+    const invoice = one(BILL, {invoiceId, direction: "payable"})
     if (invoice && ["InvoiceIncoming", "InvoiceReceived"].includes(invoice.statusId))
         call("update#" + INVOICE, {invoiceId, statusId: "InvoiceCancelled", statusId_changeReason: reason})
 }
@@ -781,7 +782,7 @@ function findClaims(p) {
     const invoices = Object.fromEntries(
         paged.rows.length
             ? Array.from(
-                  find(INVOICE)
+                  find(BILL, {direction: "payable"})
                       .condition(
                           "invoiceId",
                           "in",
@@ -795,7 +796,8 @@ function findClaims(p) {
     const organizations = people.organizationNames(unique(paged.rows.map(row => row.organizationPartyId)))
     const projects = projectNames(unique(paged.rows.map(row => row.workEffortId).filter(Boolean)))
     const claims = paged.rows.map(claim =>
-        claimLine(claim, invoices[claim.invoiceId], names, organizations, projects, deciding.has(claim.invoiceId))
+        claimLine(claim, invoices[claim.invoiceId]?.organizationPartyId === claim.organizationPartyId
+            ? invoices[claim.invoiceId] : null, names, organizations, projects, deciding.has(claim.invoiceId))
     )
     return Object.assign({}, paged, {claims, rows: undefined})
 }
@@ -806,7 +808,7 @@ function findClaims(p) {
 function getClaim(p) {
     const userScope = expenseScope()
     const {claim, kinds, summary} = readableClaim(userScope, p.invoiceId)
-    const invoice = one(INVOICE, {invoiceId: claim.invoiceId})
+    const invoice = one(BILL, {invoiceId: claim.invoiceId, organizationPartyId: claim.organizationPartyId, direction: "payable"})
     const currencyUomId = invoice?.currencyUomId || null
     const names = people.personNames([claim.partyId])
     const organizations = people.organizationNames([claim.organizationPartyId, claim.departmentPartyId].filter(Boolean))
@@ -1060,7 +1062,7 @@ function reserveClaimSettlement(p) {
         if (!caps.payrollEdit) denied("PERMISSION_DENIED", "A payroll editor reserves a claim for payroll")
     } else invoiceLib().organization(known.organizationPartyId, "INVOICE_APPROVE")
     const claim = lockClaim(known.invoiceId)
-    const invoice = one(INVOICE, {invoiceId: claim.invoiceId})
+    const invoice = one(BILL, {invoiceId: claim.invoiceId, organizationPartyId: claim.organizationPartyId, direction: "payable"})
     if (truthy(p.release)) {
         if (claim.reservedRouteEnumId !== routeEnumId)
             denied("CLAIM_RESERVED", "This claim is not reserved for " + routeTexts[routeEnumId].toLowerCase())
@@ -1106,7 +1108,7 @@ const reservationAnswer = (claim, repeated) => ({
 const deliveredStatuses = ["PmntDelivered", "PmntConfirmed"]
 function advanceMoney(advance) {
     const currencyUomId = advance.currencyUomId || null
-    const bill = advance.invoiceId ? one(INVOICE, {invoiceId: advance.invoiceId}) : null
+    const bill = advance.invoiceId ? one(BILL, {invoiceId: advance.invoiceId, organizationPartyId: advance.organizationPartyId, direction: "payable"}) : null
     const paid = bill ? rows(APPLICATION, {invoiceId: bill.invoiceId}).filter(row => row.paymentId) : []
     const statuses = Object.fromEntries(
         paid.length
@@ -1231,7 +1233,7 @@ function applicableClaims(partyId, organizationPartyId) {
     ).map(row => row.invoiceId)
     if (!claimIds.length) return []
     return Array.from(
-        find(INVOICE)
+        find(BILL, {organizationPartyId, direction: "payable"})
             .condition("invoiceId", "in", claimIds)
             .condition("statusId", "InvoiceApproved")
             .condition("unpaidTotal", "greater", 0)
@@ -1416,7 +1418,7 @@ function findAdvances(p) {
             query
                 .condition("statusEnumId", "EasApproved")
                 .orderBy(["-requestedDate", "employeeAdvanceId"])
-                .selectField(["employeeAdvanceId", "invoiceId", "currencyUomId"])
+                .selectField(["employeeAdvanceId", "invoiceId", "currencyUomId", "organizationPartyId"])
                 .limit(listCap + 1)
                 .list()
         )
@@ -1456,11 +1458,11 @@ function advanceStagesOf(advances) {
         const part = advances.slice(start, start + chunk)
         const advanceIds = part.map(row => row.employeeAdvanceId)
         const billIds = unique(part.map(row => row.invoiceId).filter(Boolean))
+        const employers = new Map(part.map(row => [row.invoiceId, row.organizationPartyId]))
         const billStatus = Object.fromEntries(
-            idsIn(INVOICE, "invoiceId", billIds, q => q.selectField(["invoiceId", "statusId"])).map(row => [
-                row.invoiceId,
-                row.statusId
-            ])
+            idsIn(BILL, "invoiceId", billIds, q =>
+                q.condition("direction", "payable").selectField(["invoiceId", "organizationPartyId", "statusId"])
+            ).filter(row => employers.get(row.invoiceId) === row.organizationPartyId).map(row => [row.invoiceId, row.statusId])
         )
         // as advanceMoney: a bill not read counts no payment
         const paid = idsIn(APPLICATION, "invoiceId", billIds, q => q.condition("paymentId", "is-not-null", null)).filter(
@@ -1538,10 +1540,10 @@ function advanceBill(advance) {
     const dueDate = advance.requiredDate
         ? ec.l10n.parseTimestamp(lib.calendarDateText(advance.requiredDate) + " 00:00:00", "yyyy-MM-dd HH:mm:ss")
         : null
-    call(
-        "update#" + INVOICE,
-        Object.assign({invoiceId: created.invoiceId, statusId: "InvoiceReceived"}, dueDate ? {dueDate} : {})
-    )
+    if (dueDate) call("update#" + INVOICE, {invoiceId: created.invoiceId, dueDate})
+    call("mantle.account.InvoiceServices.update#InvoiceOrganization", {
+        invoiceId: created.invoiceId, organizationPartyId: advance.organizationPartyId, direction: "payable", statusId: "InvoiceReceived"
+    })
     call("update#" + ADVANCE, {employeeAdvanceId: advance.employeeAdvanceId, invoiceId: created.invoiceId})
     return created.invoiceId
 }
@@ -1559,7 +1561,7 @@ function applyAdvance(p) {
     const claim = text(p.invoiceId) ? one(CLAIM, {invoiceId: text(p.invoiceId)}) : null
     if (!claim || claim.partyId !== advance.partyId || claim.organizationPartyId !== advance.organizationPartyId)
         denied("CLAIM_INVALID", "Choose a claim of the same employee and employer")
-    const invoice = find(INVOICE, {invoiceId: claim.invoiceId}).forUpdate(true).one()
+    const invoice = find(BILL, {invoiceId: claim.invoiceId, organizationPartyId: claim.organizationPartyId, direction: "payable"}).forUpdate(true).one()
     if (!["InvoiceApproved", "InvoicePmtSent"].includes(invoice.statusId))
         denied("CLAIM_NOT_FINANCE_APPROVED", "Apply an advance to a claim approved for payment")
     if (invoice.currencyUomId && advance.currencyUomId && invoice.currencyUomId !== advance.currencyUomId)
@@ -1594,8 +1596,10 @@ function applyAdvance(p) {
         invoiceId: credit.invoiceId,
         creditForInvoiceId: claim.invoiceId,
         description,
-        financeOrganizationPartyId: advance.organizationPartyId,
-        financeDirection: "payable",
+        statusId: "InvoiceInProcess"
+    })
+    call("update#" + INVOICE, {
+        invoiceId: credit.invoiceId,
         statusId: "InvoiceFinalized",
         statusId_changeReason: description
     })

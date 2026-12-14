@@ -533,7 +533,8 @@ feature("an approver who repriced an imported bill is refused its approval, nami
         login("john.doe")
         user("repricer", ["PAYABLE_EDIT", "PAYABLE_VIEW", "ACCOUNTING_VIEW", "INVOICE_APPROVE"])
         const imported = bill("REPRICE-1", "40")
-        const importer = one("mantle.account.invoice.Invoice", {invoiceId: imported.invoiceId}).draftChangedByUserIds
+        const importer = one("mantle.account.invoice.InvoiceOrganization",
+            {invoiceId: imported.invoiceId, organizationPartyId: org, direction: "payable"}).draftChangedByUserIds
         const line = rows("mantle.account.invoice.InvoiceItem", {invoiceId: imported.invoiceId})[0]
         login(users.repricer)
         native("store#InvoiceDraftItem", {invoiceId: imported.invoiceId, invoiceItemSeqId: line.invoiceItemSeqId,

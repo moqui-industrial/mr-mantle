@@ -893,8 +893,8 @@ function release(run) {
         if (!row.invoiceId || row.obligationKindEnumId === "PokClaim") continue
         const invoice = one(INVOICE, {invoiceId: row.invoiceId})
         if (invoice?.statusId === "InvoiceIncoming")
-            call("update#" + INVOICE, {
-                invoiceId: row.invoiceId,
+            call("mantle.account.InvoiceServices.update#InvoiceOrganization", {
+                invoiceId: row.invoiceId, direction: "payable",
                 statusId: "InvoiceReceived",
                 statusId_changeReason: "Pay run " + run.payrollRunId + " finalized"
             })
@@ -921,7 +921,7 @@ function getSettlement(p) {
     const run = runIn(userScope, p.payrollRunId)
     const obligations = rows(OBLIGATION, {payrollRunId: run.payrollRunId})
     const invoiceIds = obligations.map(row => row.invoiceId).filter(Boolean)
-    const invoices = Object.fromEntries(rowsIn(INVOICE, "invoiceId", invoiceIds).map(row => [row.invoiceId, row]))
+    const invoices = Object.fromEntries(rowsIn("mantle.account.invoice.InvoiceAndOrganization", "invoiceId", invoiceIds).filter(row => row.organizationPartyId === run.organizationPartyId).map(row => [row.invoiceId, row]))
     const applications = rowsIn(APPLICATION, "invoiceId", invoiceIds).filter(row => row.paymentId)
     const payments = Object.fromEntries(
         rowsIn(
@@ -1065,7 +1065,7 @@ function getObligation(p) {
     const row = invoiceId ? one(OBLIGATION, {invoiceId}) : null
     if (!row || !userScope.organizationPartyIds.includes(row.organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Invoice " + invoiceId + " is no pay obligation you read")
-    const invoice = one(INVOICE, {invoiceId})
+    const invoice = one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId, organizationPartyId: row.organizationPartyId})
     const currencyUomId = invoice?.currencyUomId || row.currencyUomId
     const status = invoice ? one("moqui.basic.StatusItem", {statusId: invoice.statusId}) : null
     const posted = invoice

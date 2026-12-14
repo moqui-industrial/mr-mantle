@@ -248,7 +248,7 @@ function analysis(p) {
     }
 
     // the organization's issued sales invoices of the span, by book day
-    let invoiceQuery = find("mantle.account.invoice.Invoice", {fromPartyId: org, invoiceTypeEnumId: "InvoiceSales"})
+    let invoiceQuery = find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: org, direction: "receivable", fromPartyId: org, invoiceTypeEnumId: "InvoiceSales"})
         .condition("statusId", "in", ISSUED)
         .condition(invoiceDays(p))
     if (p.currencyUomId) invoiceQuery = invoiceQuery.condition("currencyUomId", p.currencyUomId)

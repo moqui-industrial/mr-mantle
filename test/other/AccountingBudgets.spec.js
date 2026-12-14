@@ -559,7 +559,7 @@ feature("an over-budget bill under Stop is refused; only an overrider's reason p
             blocked,
             recipients: recipients.map(row => row.userId),
             unread,
-            bill: one("mantle.account.invoice.Invoice", {invoiceId: overBillId}),
+            bill: one("mantle.account.invoice.InvoiceAndOrganization", {direction: "payable", invoiceId: overBillId}),
             actual: rows("mantle.other.budget.BudgetCommitment", {sourceId: overBillId, statusId: "BcActual"})
         }
     },
@@ -693,7 +693,7 @@ feature("a bill whose approval is undone reverses its actuals; approved again it
         const afterFirst = {actual: actualSum(billId), order: openOf(reserved.budgetCommitmentId)}
         // Resume Changes: the approval undone, its posting reverted
         login("john.doe")
-        svc("update#mantle.account.invoice.Invoice", {invoiceId: billId, statusId: "InvoiceReceived"})
+        ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({invoiceId: billId, direction: "payable", statusId: "InvoiceReceived"})
         const resumed = {actual: actualSum(billId), order: openOf(reserved.budgetCommitmentId)}
         login(users.approver)
         const second = approveBill(billId)

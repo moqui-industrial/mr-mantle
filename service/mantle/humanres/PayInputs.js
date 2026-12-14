@@ -60,7 +60,7 @@ const LEAVE_SEGMENT = "mantle.humanres.leave.LeaveRequestSegment"
 const LEAVE_POLICY = "mantle.humanres.leave.LeavePolicy"
 const CLAIM = "mantle.humanres.expense.ExpenseClaim"
 const ADVANCE = "mantle.humanres.expense.EmployeeAdvance"
-const INVOICE = "mantle.account.invoice.Invoice"
+const INVOICE = "mantle.account.invoice.InvoiceAndOrganization"
 const APPROVAL = "mantle.humanres.approval.PeopleApproval"
 const KIND = "PakPayAdjustment"
 
@@ -443,7 +443,7 @@ function claimEvidence(member, group) {
     const out = {ready: [], conflicts: []}
     for (const claim of claims) {
         if (claim.statusEnumId !== "EcsApproved") continue
-        const invoice = one(INVOICE, {invoiceId: claim.invoiceId})
+        const invoice = one(INVOICE, {invoiceId: claim.invoiceId, organizationPartyId: claim.organizationPartyId, direction: "payable"})
         const taken = !!find(SOURCE)
             .condition({sourceEntityName: CLAIM, sourceId: claim.invoiceId})
             .condition("activeSourceKey", "is-not-null", null)
