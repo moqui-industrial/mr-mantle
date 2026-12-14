@@ -1083,7 +1083,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.PartyClassification" short-alias="classification"/>
-        <index name="PCA_PARTY_PERIOD" unique="true">
+        <!-- not unique: two merged duplicates can have had the class from the same day, and a cancelled period keeps its start.
+            The guard refuses an overlap (Classifications.js) -->
+        <index name="PCA_PARTY_PERIOD">
             <index-field name="partyId"/><index-field name="partyClassificationId"/><index-field name="fromDate"/>
         </index>
         <index name="PCA_CLASS_PERIOD">

@@ -190,6 +190,25 @@ feature("an applied classification can be renamed but cannot move its history to
         r.classificationTypeEnumId === "PcltIndustry"
     }
 })
+feature("a merge keeps both duplicates' past of one class that began the same day", {
+    when() {
+        const [fromPartyId, toPartyId] = ["PCA_TEST_SAME_A", "PCA_TEST_SAME_B"]
+        const ids = [fromPartyId, toPartyId].map(partyId => {
+            call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyPerson"})
+            return call("create#" + entity, {
+                partyId,
+                partyClassificationId: customer,
+                fromDate: now - 1000,
+                thruDate: now - 500
+            }).partyClassificationApplId
+        })
+        call("mantle.party.DuplicateServices.merge#Parties", {fromPartyId, toPartyId})
+        return {rows: ids.map(row)}
+    },
+    then(r) {
+        r.rows.every(found => found.partyId === "PCA_TEST_SAME_B" && Number(found.thruDate) === now - 500)
+    }
+})
 feature("assignment racing a merge either follows the party or rejects its merged source", {
     when() {
         const fromPartyId = "PCA_TEST_G"
