@@ -52,6 +52,7 @@ const RUN = "mantle.request.requirement.PlanningRun",
     SUGGESTION = "mantle.request.requirement.PlanningSuggestion",
     SUPPLY = "mantle.request.requirement.RequirementSupply",
     SCHEDULE = "mantle.request.requirement.PlanSchedule",
+    SCHEDULE_FACILITY = "mantle.request.requirement.PlanScheduleFacility",
     REQUIREMENT = "mantle.request.requirement.Requirement",
     REQUIREMENT_PARTY = "mantle.request.requirement.RequirementParty",
     FACILITY = "mantle.facility.Facility",
@@ -107,17 +108,78 @@ function requireAny(permissions) {
     if (!ec.user.userId) denied("PERMISSION_DENIED", "A signed-in user is required")
     if (!permissions.some(access.has)) denied("PERMISSION_DENIED", permissions.join(" or ") + " is required")
 }
-// The organization and facility set of a request, in the user's organizations: the organization given, else the first
-// facility's owner, else the active organization, else the user's first; the facilities given (each the organization's),
-// else the schedule's, else the organization's top facilities that are warehouses or plants.
+// The organization's top facilities that are warehouses or plants.
+function topFacilities(organizationPartyId) {
+    return rows(FACILITY, {ownerPartyId: organizationPartyId})
+        .filter(row => ["FcTpWarehouse", "FcTpPlant"].includes(row.facilityTypeEnumId))
+        .filter(row => {
+            const parent = row.parentFacilityId ? one(FACILITY, {facilityId: row.parentFacilityId}) : null
+            return !parent || parent.ownerPartyId !== organizationPartyId
+        })
+}
+// The facilities given with those under them, as a plan nets them together.
+function coveredBy(facilityIds) {
+    return new Set(
+        facilityIds.flatMap(facilityId => {
+            const facility = one(FACILITY, {facilityId})
+            return facility ? facilityTree(facility) : [facilityId]
+        })
+    )
+}
+const inOrder = (a, b) => String(a).localeCompare(String(b))
+// What is left for a schedule that names no facility: the top warehouses and plants with nothing in another schedule.
+function restOf(organizationPartyId, others) {
+    return topFacilities(organizationPartyId)
+        .filter(facility => !facilityTree(facility).some(id => others.some(other => other.covered.has(id))))
+        .map(facility => facility.facilityId)
+        .sort(inOrder)
+}
+// The organization's plan schedules, each with the facilities it names, those it plans (the rest when it names none) and
+// all it covers.
+function schedulesOf(organizationPartyId) {
+    const schedules = rows(SCHEDULE, {organizationPartyId})
+        .sort((a, b) => inOrder(a.planScheduleId, b.planScheduleId))
+        .map(row => {
+            const named = rows(SCHEDULE_FACILITY, {planScheduleId: row.planScheduleId})
+                .map(each => each.facilityId)
+                .sort(inOrder)
+            return {row, named, facilityIds: named, covered: coveredBy(named)}
+        })
+    const open = schedules.find(schedule => !schedule.named.length)
+    if (open) {
+        open.facilityIds = restOf(
+            organizationPartyId,
+            schedules.filter(schedule => schedule !== open)
+        )
+        open.covered = coveredBy(open.facilityIds)
+    }
+    return schedules
+}
+// The one schedule that covers every facility given, or null: what a run of them takes its horizon and options from.
+function scheduleFor(organizationPartyId, facilityIds) {
+    if (!facilityIds.length) return null
+    return schedulesOf(organizationPartyId).find(schedule => facilityIds.every(id => schedule.covered.has(id))) || null
+}
+// A plan schedule of one of the user's organizations.
+function requireSchedule(planScheduleId) {
+    const row = one(SCHEDULE, {planScheduleId})
+    if (!row || !facilityScope.owns(facilityScope.scope(), row.organizationPartyId))
+        denied("RECORD_UNAVAILABLE", "Plan schedule " + planScheduleId + " is not available")
+    return row
+}
+// The organization and facility set of a request, in the user's organizations: the organization given, else the schedule's,
+// else the first facility's owner, else the active organization, else the user's first; the facilities given (each the
+// organization's), else those of the schedule given or of the organization's only one, else its top warehouses and plants.
 function scopeOf(p) {
     const userScope = facilityScope.scope()
+    const given = str(p.planScheduleId) ? requireSchedule(str(p.planScheduleId)) : null
     const facilityIds = listOf(p.facilityIds)
         .concat(listOf(p.facilityId))
         .filter((id, index, all) => all.indexOf(id) === index)
     const first = facilityIds.length ? one(FACILITY, {facilityId: facilityIds[0]}) : null
     const organizationPartyId =
         str(p.organizationPartyId) ||
+        given?.organizationPartyId ||
         first?.ownerPartyId ||
         userScope.activeOrganizationPartyId ||
         userScope.memberPartyIds[0] ||
@@ -128,16 +190,18 @@ function scopeOf(p) {
         !facilityScope.owns(userScope, organizationPartyId)
     )
         denied("RECORD_UNAVAILABLE", "Organization " + (organizationPartyId || "") + " is not available")
+    if (given && given.organizationPartyId !== organizationPartyId)
+        denied("RECORD_UNAVAILABLE", "Plan schedule " + given.planScheduleId + " is not available")
     let ids = facilityIds
-    if (!ids.length) ids = listOf(one(SCHEDULE, {organizationPartyId})?.facilityIds)
-    if (!ids.length)
-        ids = rows(FACILITY, {ownerPartyId: organizationPartyId})
-            .filter(row => ["FcTpWarehouse", "FcTpPlant"].includes(row.facilityTypeEnumId))
-            .filter(row => {
-                const parent = row.parentFacilityId ? one(FACILITY, {facilityId: row.parentFacilityId}) : null
-                return !parent || parent.ownerPartyId !== organizationPartyId
-            })
-            .map(row => row.facilityId)
+    if (!ids.length) {
+        const schedules = schedulesOf(organizationPartyId)
+        const schedule = given
+            ? schedules.find(each => each.row.planScheduleId === given.planScheduleId)
+            : schedules.length === 1
+              ? schedules[0]
+              : null
+        ids = schedule ? schedule.facilityIds : topFacilities(organizationPartyId).map(row => row.facilityId)
+    }
     const facilities = ids.map(facilityId => {
         const facility = one(FACILITY, {facilityId})
         if (!facility || facility.ownerPartyId !== organizationPartyId || !facilityScope.owns(userScope, facility.ownerPartyId))
@@ -662,13 +726,16 @@ function runPlan(p) {
     find("mantle.party.Party", {partyId: organizationPartyId}).forNoKeyUpdate(true).one()
     const now = ec.user.nowTimestamp
     const planDate = p.planDate || now
-    const schedule = one(SCHEDULE, {organizationPartyId})
+    const schedule = scheduleFor(
+        organizationPartyId,
+        scope.facilities.map(row => row.facilityId)
+    )
     const policy = productionPolicy().effective(
         organizationPartyId,
         scope.facilities.length === 1 ? scope.facilities[0].facilityId : null,
         planDate
     ).policy
-    const horizonDays = Number(p.horizonDays ?? schedule?.horizonDays ?? policy.planningHorizonDays ?? 90)
+    const horizonDays = Number(p.horizonDays ?? schedule?.row.horizonDays ?? policy.planningHorizonDays ?? 90)
     if (!Number.isFinite(horizonDays) || horizonDays < 1 || horizonDays > 730)
         denied("PLAN_INVALID", "The horizon is from 1 to 730 days")
     const ctx = {
@@ -677,7 +744,7 @@ function runPlan(p) {
         horizonMs: daysFrom(ms(planDate), horizonDays, zones.organizationZone(organizationPartyId)),
         timeFenceDays: Number(policy.timeFenceDays || 0),
         policy,
-        netHeld: schedule?.netHeldQuantity === "Y",
+        netHeld: schedule?.row.netHeldQuantity === "Y",
         structures: new Map(),
         levels: new Map(),
         cycles: new Set(),
@@ -803,9 +870,10 @@ function runPlan(p) {
         exceptionCount,
         findingsJson: ctx.findings.length ? JSON.stringify(ctx.findings) : null
     })
-    if (schedule)
+    // the last run of a schedule is one of its own facility set
+    if (schedule && schedule.facilityIds.join(",") === scope.setKey)
         call("update#" + SCHEDULE, {
-            organizationPartyId,
+            planScheduleId: schedule.row.planScheduleId,
             lastRunDate: now,
             lastPlanningRunId: planningRunId,
             lastRunMessage: null
@@ -1265,13 +1333,18 @@ function runOf(p) {
         )[0] || null
     )
 }
-function scheduleRow(organizationPartyId) {
-    const row = one(SCHEDULE, {organizationPartyId})
-    if (!row) return {organizationPartyId, exists: false, active: "N", netHeldQuantity: "N", facilityIds: [], intervalHours: 24}
+function scheduleRow(organizationPartyId, schedule, names = nameCache()) {
+    if (!schedule)
+        return {organizationPartyId, exists: false, active: "N", netHeldQuantity: "N", facilityIds: [], intervalHours: 24}
+    const row = schedule.row
     return {
+        planScheduleId: row.planScheduleId,
         organizationPartyId,
         exists: true,
-        facilityIds: listOf(row.facilityIds),
+        facilityIds: schedule.facilityIds,
+        facilityNames: schedule.facilityIds.map(names.facility).join(", "),
+        // names no facility: it plans what the organization's other schedules do not
+        plansRest: !schedule.named.length,
         intervalHours: row.intervalHours,
         nextRunDate: row.nextRunDate,
         nextRunText: dateText(row.nextRunDate),
@@ -1285,7 +1358,8 @@ function scheduleRow(organizationPartyId) {
     }
 }
 // get#SupplyPlan: the run (the given or current one) with its freshness, its suggestions filtered by method, product or
-// state, the held lines pending release, a product's demand and supply, and the schedule.
+// state, the held lines pending release, a product's demand and supply, the schedule that covers the facilities and all the
+// organization's schedules.
 function getPlan(p) {
     requireAny(readPermissions)
     const run = runOf(p)
@@ -1295,6 +1369,8 @@ function getPlan(p) {
     const facilityIds = run
         ? rows(RUN_FACILITY, {planningRunId: run.planningRunId}).map(row => row.facilityId)
         : scope.facilities.map(row => row.facilityId)
+    const schedules = schedulesOf(organizationPartyId)
+    const schedule = schedules.find(each => facilityIds.length && facilityIds.every(id => each.covered.has(id)))
     const answer = {
         organizationPartyId,
         organizationName: names.party(organizationPartyId),
@@ -1304,7 +1380,8 @@ function getPlan(p) {
         suggestions: [],
         pendingRelease: [],
         demandSupply: [],
-        schedule: scheduleRow(organizationPartyId),
+        schedule: scheduleRow(organizationPartyId, schedule, names),
+        schedules: schedules.map(each => scheduleRow(organizationPartyId, each, names)),
         canRun: access.has("SUPPLY_PLAN_RUN"),
         canSchedule: access.has("SUPPLY_PLAN_RUN"),
         canConvertMake: access.has(convertPermissions.PsmMake),
@@ -1385,12 +1462,41 @@ function getPlan(p) {
 }
 
 // ===== store#PlanSchedule =====
+// A new schedule, or a change of the one named by planScheduleId, with the facilities given (none: the rest). A change that
+// gives no facilities keeps its own; an empty list makes it the one of the rest.
 function storeSchedule(p) {
     requireAny(["SUPPLY_PLAN_RUN"])
     const scope = scopeOf(p)
     const organizationPartyId = scope.organizationPartyId
+    // one change of an organization's schedules at a time, so two never take the same facility
     find("mantle.party.Party", {partyId: organizationPartyId}).forNoKeyUpdate(true).one()
-    const intervalHours = Number(p.intervalHours ?? 24)
+    const all = schedulesOf(organizationPartyId)
+    const before = str(p.planScheduleId) ? all.find(each => each.row.planScheduleId === str(p.planScheduleId)) : null
+    const existing = before?.row || null
+    const others = all.filter(each => each !== before)
+    const given = p.facilityIds != null || !blank(p.facilityId)
+    const named = given
+        ? Array.from(new Set(listOf(p.facilityIds).concat(listOf(p.facilityId)))).sort(inOrder)
+        : before?.named || []
+    if (named.length) {
+        for (const facilityId of coveredBy(named)) {
+            const taken = others.find(each => each.named.length && each.covered.has(facilityId))
+            if (taken)
+                denied(
+                    "FACILITY_SCHEDULED",
+                    facilityName(one(FACILITY, {facilityId})) +
+                        " is in the plan schedule of " +
+                        taken.named.map(id => facilityName(one(FACILITY, {facilityId: id}))).join(", ") +
+                        "; change that one"
+                )
+        }
+    } else {
+        if (others.some(each => !each.named.length))
+            denied("FACILITY_SCHEDULED", "Another schedule plans every facility no schedule names; choose this one's facilities")
+        if (!restOf(organizationPartyId, others).length)
+            denied("FACILITY_REQUIRED", "Other schedules plan every warehouse and plant; choose the facilities to plan")
+    }
+    const intervalHours = Number(p.intervalHours ?? existing?.intervalHours ?? 24)
     if (!Number.isInteger(intervalHours) || intervalHours < 1 || intervalHours > 24 * 31)
         denied("SCHEDULE_INVALID", "Run the plan every 1 to 744 hours")
     const horizonDays = blank(p.horizonDays) ? null : Number(p.horizonDays)
@@ -1398,22 +1504,35 @@ function storeSchedule(p) {
         denied("SCHEDULE_INVALID", "The horizon is from 1 to 730 days")
     const indicator = (value, fallback) =>
         value == null || value === "" ? fallback : value === true || value === "Y" ? "Y" : "N"
-    const existing = one(SCHEDULE, {organizationPartyId})
     const fields = {
-        organizationPartyId,
-        facilityIds: scope.setKey,
         intervalHours,
         nextRunDate: p.nextRunDate || existing?.nextRunDate || ec.user.nowTimestamp,
         horizonDays,
         active: indicator(p.active, existing?.active || "N"),
         netHeldQuantity: indicator(p.netHeldQuantity, existing?.netHeldQuantity || "N"),
-        changedByUserId: ec.user.userId,
+        runAsUserId: ec.user.userId,
         changeReason: str(p.changeReason)
     }
-    call((existing ? "update#" : "create#") + SCHEDULE, fields)
-    return {schedule: scheduleRow(organizationPartyId)}
+    const planScheduleId = existing?.planScheduleId || call("create#" + SCHEDULE, {...fields, organizationPartyId}).planScheduleId
+    if (existing) call("update#" + SCHEDULE, {...fields, planScheduleId})
+    for (const facilityId of before?.named || [])
+        if (!named.includes(facilityId)) call("delete#" + SCHEDULE_FACILITY, {planScheduleId, facilityId})
+    for (const facilityId of named)
+        if (!before?.named.includes(facilityId)) call("create#" + SCHEDULE_FACILITY, {planScheduleId, facilityId})
+    const stored = schedulesOf(organizationPartyId).find(each => each.row.planScheduleId === planScheduleId)
+    return {planScheduleId, schedule: scheduleRow(organizationPartyId, stored)}
 }
-// The scheduled run (the run_ScheduledSupplyPlans job): each active schedule that is due runs as the user who last kept it, with
+// delete#PlanSchedule: the schedule goes and its facilities are free for another; the runs it made stay.
+function deleteSchedule(p) {
+    requireAny(["SUPPLY_PLAN_RUN"])
+    const {planScheduleId, organizationPartyId} = requireSchedule(str(p.planScheduleId))
+    find("mantle.party.Party", {partyId: organizationPartyId}).forNoKeyUpdate(true).one()
+    for (const {facilityId} of rows(SCHEDULE_FACILITY, {planScheduleId}))
+        call("delete#" + SCHEDULE_FACILITY, {planScheduleId, facilityId})
+    call("delete#" + SCHEDULE, {planScheduleId})
+    return {organizationPartyId}
+}
+// The scheduled run (the run_ScheduledSupplyPlans job): each active schedule that is due runs as the user who last saved it, with
 // that user's permissions and organizations; one that fails is logged and named on its schedule and the others go on.
 function runScheduled() {
     const now = ec.user.nowTimestamp
@@ -1423,9 +1542,7 @@ function runScheduled() {
     for (const schedule of due) {
         let message = null
         try {
-            const account = schedule.changedByUserId
-                ? one("moqui.security.UserAccount", {userId: schedule.changedByUserId})
-                : null
+            const account = schedule.runAsUserId ? one("moqui.security.UserAccount", {userId: schedule.runAsUserId}) : null
             // the login gate refuses a disabled or terminated account; its error is kept off this job's messages, so the
             // schedule is named and the others go on
             ec.message.pushErrors()
@@ -1436,22 +1553,31 @@ function runScheduled() {
                 ec.message.clearErrors()
                 ec.message.popErrors()
             }
-            if (!loggedIn) throw new Error("SCHEDULE_USER_UNAVAILABLE: the user who kept the schedule cannot sign in")
+            if (!loggedIn) throw new Error("SCHEDULE_USER_UNAVAILABLE: the user who saved the schedule cannot sign in")
             const out = probe("mantle.product.SupplyPlanningServices.run#SupplyPlan", {
-                organizationPartyId: schedule.organizationPartyId,
-                facilityIds: listOf(schedule.facilityIds),
+                planScheduleId: schedule.planScheduleId,
                 scheduled: true
             })
-            results.push({organizationPartyId: schedule.organizationPartyId, planningRunId: out.planningRunId})
+            results.push({
+                planScheduleId: schedule.planScheduleId,
+                organizationPartyId: schedule.organizationPartyId,
+                planningRunId: out.planningRunId
+            })
         } catch (error) {
             message = String(error.message || error).replace(/^(Error: )+/, "")
-            ec.logger.error("Scheduled supply plan of " + schedule.organizationPartyId + " failed: " + message)
-            results.push({organizationPartyId: schedule.organizationPartyId, error: message})
+            ec.logger.error(
+                "Scheduled supply plan " + schedule.planScheduleId + " of " + schedule.organizationPartyId + " failed: " + message
+            )
+            results.push({
+                planScheduleId: schedule.planScheduleId,
+                organizationPartyId: schedule.organizationPartyId,
+                error: message
+            })
         }
         const disabled = ec.artifactExecution.disableAuthz()
         try {
             call("update#" + SCHEDULE, {
-                organizationPartyId: schedule.organizationPartyId,
+                planScheduleId: schedule.planScheduleId,
                 nextRunDate: new Date(ms(now) + Number(schedule.intervalHours || 24) * 3600000),
                 lastRunMessage: message
             })
@@ -2000,7 +2126,7 @@ function singleOrderOf(requirementId) {
     return items.length === 1 ? {sourceOrderId: items[0].orderId, orderItemSeqId: items[0].orderItemSeqId} : {}
 }
 
-const operations = {runPlan, getPlan, storeSchedule, runScheduled, convert, convertOne}
+const operations = {runPlan, getPlan, storeSchedule, deleteSchedule, runScheduled, convert, convertOne}
 ;({
     readPermissions,
     convertPermissions,

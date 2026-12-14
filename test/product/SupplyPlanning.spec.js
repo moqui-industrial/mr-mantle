@@ -499,7 +499,8 @@ feature("the schedule's option nets held quantity whose inspection is due within
         })
         plan("spl_planner")
         const netted = read("spl_planner")
-        run("spl_planner", S + "store#PlanSchedule", {organizationPartyId: org, facilityIds: [warehouse], netHeldQuantity: "N"})
+        state.planScheduleId = stored.planScheduleId
+        run("spl_planner", S + "store#PlanSchedule", {planScheduleId: stored.planScheduleId, netHeldQuantity: "N"})
         plan("spl_planner")
         const plain = read("spl_planner")
         return {reader, stored, netted, plain}
@@ -541,8 +542,7 @@ feature("a second facility's surplus is a transfer suggestion, shown and not con
 feature("an active schedule that is due runs as the user who kept it, and its next run moves on by its interval", {
     when() {
         const stored = run("spl_planner", S + "store#PlanSchedule", {
-            organizationPartyId: org,
-            facilityIds: [warehouse],
+            planScheduleId: state.planScheduleId,
             intervalHours: 12,
             active: "Y",
             nextRunDate: new Date(Date.now() - 60000)
@@ -553,7 +553,7 @@ feature("an active schedule that is due runs as the user who kept it, and its ne
         const mine = (ran.results || []).find(row => row.organizationPartyId === org) || {}
         const planningRun = one("mantle.request.requirement.PlanningRun", {planningRunId: mine.planningRunId || "_NA_"})
         const schedule = one("mantle.request.requirement.PlanSchedule", {organizationPartyId: org})
-        run("spl_planner", S + "store#PlanSchedule", {organizationPartyId: org, facilityIds: [warehouse], active: "N"})
+        run("spl_planner", S + "store#PlanSchedule", {planScheduleId: state.planScheduleId, active: "N"})
         return {stored, ran, mine, planningRun, schedule}
     },
     then({stored, ran, mine, planningRun, schedule}) {
@@ -683,8 +683,7 @@ feature("a schedule whose user can no longer sign in is named on it, the other s
             nextRunDate: new Date(Date.now() - 60000)
         })
         const mine = run("spl_planner", S + "store#PlanSchedule", {
-            organizationPartyId: org,
-            facilityIds: [warehouse],
+            planScheduleId: state.planScheduleId,
             intervalHours: 12,
             active: "Y",
             nextRunDate: new Date(Date.now() - 60000)
@@ -696,8 +695,8 @@ feature("a schedule whose user can no longer sign in is named on it, the other s
         call("update#moqui.security.UserAccount", {userId: "SPL_OUTSIDER", disabled: "N"})
         const results = ran.results || []
         const otherSchedule = one("mantle.request.requirement.PlanSchedule", {organizationPartyId: other})
-        run("spl_planner", S + "store#PlanSchedule", {organizationPartyId: org, facilityIds: [warehouse], active: "N"})
-        call("update#mantle.request.requirement.PlanSchedule", {organizationPartyId: other, active: "N"})
+        run("spl_planner", S + "store#PlanSchedule", {planScheduleId: state.planScheduleId, active: "N"})
+        call("update#mantle.request.requirement.PlanSchedule", {planScheduleId: outsider.planScheduleId, active: "N"})
         // the sub-assembly's BOM cannot be read without METHOD_VIEW: the run goes on, naming it (F-P14a-2)
         const noMethod = plan("spl_nomethod", {productIds: ["SPL_SUB"]})
         const noMethodSub = byProduct(read("spl_planner"), "SPL_SUB")
@@ -713,5 +712,49 @@ feature("a schedule whose user can no longer sign in is named on it, the other s
         !!results.find(row => row.organizationPartyId == org).planningRunId
         otherSchedule.lastRunMessage.includes("SCHEDULE_USER_UNAVAILABLE")
         msOf(otherSchedule.nextRunDate) > Date.now() + 5 * 3600000
+    }
+})
+
+feature("two schedules of an organization never plan the same facility; one that names none plans the rest", {
+    when() {
+        const store = (parameters, username = "spl_planner") =>
+            run(username, S + "store#PlanSchedule", Object.assign({organizationPartyId: org}, parameters))
+        const facilities = out => Array.from(out.schedule?.facilityIds || []).join(",")
+        const taken = store({facilityIds: [warehouse]})
+        // a line under a planned warehouse is planned with it
+        const under = store({facilityIds: [line]})
+        const rest = store({netHeldQuantity: "Y", horizonDays: 45})
+        const secondRest = store({})
+        const ownRest = store({planScheduleId: state.planScheduleId, facilityIds: []})
+        // a plan of a facility takes the options of the schedule that covers it, and one of both takes none
+        plan("spl_planner", {facilityIds: [second]})
+        const ofRest = read("spl_planner", {facilityIds: [second]})
+        plan("spl_planner", {facilityIds: [warehouse, second]})
+        const ofBoth = read("spl_planner", {facilityIds: [warehouse, second]})
+        // named by another schedule, the facility leaves the rest
+        const named = store({facilityIds: [second], netHeldQuantity: "N"})
+        const restAfter = read("spl_planner", {facilityIds: [second]}).schedules.find(row => row.plansRest)
+        const moved = store({planScheduleId: named.planScheduleId, facilityIds: [warehouse, second]})
+        const foreign = run("spl_outsider", S + "delete#PlanSchedule", {planScheduleId: named.planScheduleId})
+        const deleted = run("spl_planner", S + "delete#PlanSchedule", {planScheduleId: named.planScheduleId})
+        const runs = one("mantle.request.requirement.PlanSchedule", {planScheduleId: rest.planScheduleId})
+        run("spl_planner", S + "delete#PlanSchedule", {planScheduleId: rest.planScheduleId})
+        const left = rows("mantle.request.requirement.PlanScheduleFacility", {planScheduleId: named.planScheduleId})
+        return {taken, under, rest, restIds: facilities(rest), secondRest, ownRest, ofRest, ofBoth, named, restAfter, moved,
+            foreign, deleted, left, runs}
+    },
+    then({taken, under, rest, restIds, secondRest, ownRest, ofRest, ofBoth, named, restAfter, moved, foreign, deleted, left, runs}) {
+        taken.error.includes("FACILITY_SCHEDULED") && under.error.includes("FACILITY_SCHEDULED")
+        rest.error == "" && rest.schedule.plansRest == true && restIds.split(",").includes(second)
+        !restIds.split(",").includes(warehouse)
+        secondRest.error.includes("FACILITY_SCHEDULED") && ownRest.error.includes("FACILITY_SCHEDULED")
+        ofRest.schedule.planScheduleId == rest.planScheduleId && ofRest.run.netHeldQuantity == "Y" && ofRest.run.horizonDays == 45
+        ofBoth.schedule.exists == false && ofBoth.run.netHeldQuantity == "N" && ofBoth.schedules.length == 2
+        named.error == "" && named.schedule.netHeldQuantity == "N"
+        !Array.from(restAfter.facilityIds).includes(second)
+        moved.error.includes("FACILITY_SCHEDULED")
+        foreign.error.includes("RECORD_UNAVAILABLE") && deleted.error == "" && left == []
+        // only a run of the schedule's own set is its last run
+        runs.lastPlanningRunId == (restIds == second ? ofRest.run.planningRunId : null)
     }
 })

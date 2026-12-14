@@ -612,12 +612,12 @@ feature("held stock of a bought product is netted within its supplier's lead tim
             dueDate: new Date(Date.now() + 3 * dayMs)
         })
         const notNetted = suggestionOf(plan([prefix + "_HELD"]), prefix + "_HELD")
-        call("create#mantle.request.requirement.PlanSchedule", {
+        const {planScheduleId} = call("create#mantle.request.requirement.PlanSchedule", {
             organizationPartyId: org,
-            facilityIds: warehouse,
             active: "N",
             netHeldQuantity: "Y"
         })
+        call("create#mantle.request.requirement.PlanScheduleFacility", {planScheduleId, facilityId: warehouse})
         const netted = suggestionOf(plan([prefix + "_HELD"]), prefix + "_HELD")
         return {notNetted, netted}
     },

@@ -311,12 +311,15 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="PlanSchedule" package="mantle.request.requirement" cache="never">
-        <description>The organization's one plan schedule (D20; it replaces Purchasing's proposed ReorderSchedule): the
-            facilities it plans, how often (every intervalHours) and when next, the horizon, whether it is active, and the
-            organization's option to net held quantity whose inspection is due within the lead time (off by default).
-            Written by store#PlanSchedule; the run_ScheduledSupplyPlans job runs the active schedules that are due.</description>
-        <field name="organizationPartyId" type="id" is-pk="true"/>
-        <field name="facilityIds" type="text-medium" enable-audit-log="true"><description>Comma separated</description></field>
+        <description>When an organization's supply is planned for some of its facilities (D20; it replaces Purchasing's
+            proposed ReorderSchedule): its facilities (PlanScheduleFacility), how often (every intervalHours) and when next,
+            the horizon, whether it is active, and the option to net held quantity whose inspection is due within the lead
+            time (off by default). An organization may have several, and no facility is in two of them, counting those under
+            a facility named. A schedule that names none, at most one of an organization, plans the rest: the top warehouses
+            and plants that share nothing with another schedule. Written by store#PlanSchedule; the run_ScheduledSupplyPlans
+            job runs the active schedules that are due. It is changed in place, its fields audit-logged.</description>
+        <field name="planScheduleId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" not-null="true" create-only="true" enable-audit-log="true"/>
         <field name="intervalHours" type="number-integer" enable-audit-log="true"/>
         <field name="nextRunDate" type="date-time" enable-audit-log="true"/>
         <field name="horizonDays" type="number-integer" enable-audit-log="true"><description>Empty: the production
@@ -326,9 +329,25 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="lastRunDate" type="date-time"/>
         <field name="lastPlanningRunId" type="id"/>
         <field name="lastRunMessage" type="text-long"/>
-        <field name="changedByUserId" type="id" enable-audit-log="true"/>
+        <field name="runAsUserId" type="id" enable-audit-log="true"><description>The user who last saved the schedule: its
+            runs have that user's permissions and organizations</description></field>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="RunAs" related="moqui.security.UserAccount">
+            <key-map field-name="runAsUserId" related="userId"/></relationship>
+        <relationship type="many" related="mantle.request.requirement.PlanScheduleFacility" short-alias="facilities">
+            <key-map field-name="planScheduleId"/></relationship>
+        <index name="PLANSCHED_ORG"><index-field name="organizationPartyId"/></index>
+    </entity>
+
+    <entity entity-name="PlanScheduleFacility" package="mantle.request.requirement" cache="never">
+        <description>A facility a plan schedule names: a warehouse or plant planned together with the facilities under it, as
+            PlanningRunFacility.</description>
+        <field name="planScheduleId" type="id" is-pk="true"/>
+        <field name="facilityId" type="id" is-pk="true" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.request.requirement.PlanSchedule"/>
+        <relationship type="one" related="mantle.facility.Facility"/>
+        <index name="PLANSCHED_FAC"><index-field name="facilityId"/></index>
     </entity>
 </entities>

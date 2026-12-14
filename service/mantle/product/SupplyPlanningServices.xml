@@ -20,12 +20,14 @@ along with this software (see the LICENSE.md file). If not, see
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="define" noun="PlanScope" type="interface">
-        <description>The organization and facility set a plan is for: the organization given, else the first facility's
-            owner, else the user's active organization; the facilities given (each a warehouse or plant of the
-            organization, netted with the facilities under it), else the plan schedule's, else the organization's top
-            warehouses and plants.</description>
+        <description>The organization and facility set a plan is for: the organization given, else the plan schedule's, else
+            the first facility's owner, else the user's active organization; the facilities given (each a warehouse or plant
+            of the organization, netted with the facilities under it), else those of the plan schedule given
+            (planScheduleId) or of the organization's only one, else the organization's top warehouses and
+            plants.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
+            <parameter name="planScheduleId"/>
             <parameter name="facilityIds" type="List"/>
             <parameter name="facilityId"/>
         </in-parameters>
@@ -46,7 +48,7 @@ along with this software (see the LICENSE.md file). If not, see
             reorder quantity (RdmFixedQuantity) once the projection falls below the minimum; a snoozed rule's shortage is
             still suggested, with the warning SNOOZED. The lines of a draft purchase order a conversion made are supply. Held
             stock is a
-            pending-release line with its inspection's due date, netted only by the schedule's organization option for what
+            pending-release line with its inspection's due date, netted only by the option of the schedule that covers the facilities, for what
             is due within the lead time. Each suggestion stands on a Requirement of the organization (RequirementParty
             OrgInternal) in the stock unit. Requires SUPPLY_PLAN_RUN (PERMISSION_DENIED); refuses an organization or facility
             outside the user's (RECORD_UNAVAILABLE) and a horizon outside 1 to 730 days (PLAN_INVALID).</description>
@@ -54,8 +56,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="productIds" type="List"><description>Plan these products (and their components) only; every
                 product with demand when empty.</description></parameter>
-            <parameter name="horizonDays" type="Integer"><description>The schedule's, else the production policy's planning
-                horizon when empty.</description></parameter>
+            <parameter name="horizonDays" type="Integer"><description>When empty, that of the schedule that covers the
+                facilities, else the production policy's planning horizon.</description></parameter>
             <parameter name="planDate" type="Timestamp"><description>Now when empty.</description></parameter>
             <parameter name="scheduled" type="Boolean"/>
         </in-parameters>
@@ -79,8 +81,8 @@ along with this software (see the LICENSE.md file). If not, see
             set (none before the first), with its freshness (stale when superseded or older than the production policy's
             freshness limit); its suggestions (filtered by method, product or exceptions) with their requirement, covered and
             remaining quantity, supply links, dates, source and exception, and whether the user may convert each; the held
-            lines pending release; the selected suggestion's demand and supply as of the run; and the organization's plan
-            schedule. Requires SUPPLY_PLAN_RUN, SUPPLY_PLAN_VIEW, PRODUCTION_PLAN, PRODUCTION_VIEW or PURCHASE_ORDER_EDIT (a
+            lines pending release; the selected suggestion's demand and supply as of the run; the plan schedule that covers
+            the facilities (exists false when none does) and all the organization's schedules. Requires SUPPLY_PLAN_RUN, SUPPLY_PLAN_VIEW, PRODUCTION_PLAN, PRODUCTION_VIEW or PURCHASE_ORDER_EDIT (a
             buyer); refuses an organization, facility or run
             outside the user's (RECORD_UNAVAILABLE).</description>
         <implements service="mantle.product.SupplyPlanningServices.define#PlanScope"/>
@@ -103,6 +105,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="pendingRelease" type="List"/>
             <parameter name="demandSupply" type="List"/>
             <parameter name="schedule" type="Map"/>
+            <parameter name="schedules" type="List"/>
             <parameter name="canRun" type="Boolean"/>
             <parameter name="canSchedule" type="Boolean"/>
             <parameter name="canConvertMake" type="Boolean"/>
@@ -124,6 +127,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="pendingRelease" from="out.pendingRelease"/>
             <set field="demandSupply" from="out.demandSupply"/>
             <set field="schedule" from="out.schedule"/>
+            <set field="schedules" from="out.schedules"/>
             <set field="canRun" from="out.canRun"/>
             <set field="canSchedule" from="out.canSchedule"/>
             <set field="canConvertMake" from="out.canConvertMake"/>
@@ -133,13 +137,17 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="store" noun="PlanSchedule" allow-remote="false">
-        <description>Keep the organization's one plan schedule (D20): the facility set it plans, every how many hours, the
-            next run, the horizon (the production policy's when empty), whether it is active, and the organization's option
-            to net held quantity whose inspection is due within the lead time (off by default), each change audit-logged
-            with who made it. The run_ScheduledSupplyPlans job runs an active schedule when due, as the user who last kept it.
-            Requires SUPPLY_PLAN_RUN (PERMISSION_DENIED); refuses an organization or facility outside the user's
-            (RECORD_UNAVAILABLE) and an interval outside 1 to 744 hours or a horizon outside 1 to 730 days
-            (SCHEDULE_INVALID).</description>
+        <description>A plan schedule of an organization (D20): a new one, or with planScheduleId a change of one: the
+            facilities it plans, every how many hours, the next run, the horizon (the production policy's when empty),
+            whether it is active, and the option to net held quantity whose inspection is due within the lead time (off by
+            default), each change audit-logged with who made it. An organization may have several. No facility is in two of
+            them, counting those under a facility named (FACILITY_SCHEDULED, naming the other). A schedule with no
+            facilities plans the rest, the top warehouses and plants that share nothing with another schedule: one at most
+            (FACILITY_SCHEDULED), and refused when there is no rest (FACILITY_REQUIRED). A change that gives no facilities
+            keeps its own; an empty list makes it the one of the rest. The run_ScheduledSupplyPlans job runs an active
+            schedule when due, as the user who last saved it. Requires SUPPLY_PLAN_RUN (PERMISSION_DENIED); refuses an
+            organization, facility or schedule outside the user's (RECORD_UNAVAILABLE) and an interval outside 1 to 744
+            hours or a horizon outside 1 to 730 days (SCHEDULE_INVALID).</description>
         <implements service="mantle.product.SupplyPlanningServices.define#PlanScope"/>
         <in-parameters>
             <parameter name="intervalHours" type="Integer"/>
@@ -150,17 +158,35 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="changeReason"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="planScheduleId"/>
             <parameter name="schedule" type="Map"/>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/product/SupplyPlanning.js')
                     .execute('storeSchedule', context)"/>
+            <set field="planScheduleId" from="out.planScheduleId"/>
             <set field="schedule" from="out.schedule"/>
+        </actions>
+    </service>
+    <service verb="delete" noun="PlanSchedule" allow-remote="false">
+        <description>Remove a plan schedule, so its facilities are free for another; the runs it made stay. Requires
+            SUPPLY_PLAN_RUN (PERMISSION_DENIED); refuses a schedule outside the user's organizations
+            (RECORD_UNAVAILABLE).</description>
+        <in-parameters>
+            <parameter name="planScheduleId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="organizationPartyId"/>
+        </out-parameters>
+        <actions>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/product/SupplyPlanning.js')
+                    .execute('deleteSchedule', context)"/>
+            <set field="organizationPartyId" from="out.organizationPartyId"/>
         </actions>
     </service>
     <service verb="run" noun="ScheduledSupplyPlans" allow-remote="false">
         <description>The run_ScheduledSupplyPlans job: each active plan schedule that is due runs run#SupplyPlan as the user who
-            last kept it (with that user's permissions), in its own transaction, and moves its next run on by its interval;
+            last saved it (with that user's permissions), in its own transaction, and moves its next run on by its interval;
             one that fails is logged and its message kept on the schedule, and the others go on.</description>
         <out-parameters>
             <parameter name="results" type="List"/>
