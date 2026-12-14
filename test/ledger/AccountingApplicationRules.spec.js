@@ -119,7 +119,7 @@ feature("an evening application in the Americas is not before its same-day invoi
         helper().lib.policy.calendarDateText(invoice.accountingDate) == "2026-10-30"
         helper().lib.policy.postingDay(cash) == "2026-10-30"
         toDecimal(application.amountApplied).eq(7)
-        helper().lib.policy.bookDay(application.accountingDate, application.appliedDate) == "2026-10-30"
+        helper().lib.policy.bookDay(application.accountingDate, application.appliedDate, f.org) == "2026-10-30"
         posting.isPosted == "Y"
         invoice.statusId == "InvoicePmtRecvd"
     }

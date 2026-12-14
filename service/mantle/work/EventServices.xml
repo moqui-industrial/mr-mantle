@@ -52,7 +52,9 @@ along with this software (see the LICENSE.md file). If not, see
             calendar it is in), partyStatusId and availabilityEnumId (the user's, else the first asked party's
             WorkEffortParty), bookingStatusId (of an asked facility or asset), recurring, recurringEventId (the series),
             instanceStart (the start of the instance it is, for a recurring event), startMillis and endMillis, freeBusyOnly,
-            location, ownerPartyId and ownerName (the organizer; none of the three for a free/busy event).
+            location, ownerPartyId and ownerName (the organizer; none of the three for a free/busy event), homeZone (the zone the
+            event's times are local to: its recurrence's, its room's, its calendar's, else its organizer's for a viewer in one of
+            the organizer's internal organizations, else the organizer's organization's; none for a free/busy event).
 
             unavailableList (impl-maintenance P15): for an asked facility or asset, its outages and planned blocks in force over the
             range (a facility's own and those above it), each {facilityId or assetId, fromDate, thruDate, kind (actual or planned),
@@ -374,6 +376,27 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 return seen.get(id)
             }
+            // An event's home zone (TimeZones.js), where its times are local: its recurrence's, else its room's (the event's own
+            // facility, else the first it books), else its calendar's, else its organizer's own zone for a viewer who works in one
+            // of the organizer's internal organizations, else the zone of the organizer's organization (TimeZones.eventHomeZone);
+            // null when none. Each is read once a call.
+            const zones = ec.resource.script('component://mr-mantle/service/mantle/party/TimeZones.js')
+            const eventIds = Array.from(new Set(instances.map((i) => i.seriesWorkEffortId || i.workEffortId).concat(instances.map((i) => i.workEffortId))))
+            const recurrenceZones = new Map(), roomsOf = new Map()
+            if (eventIds.length) {
+                for (const row of ec.entity.find('mantle.work.effort.WorkEffortRecurrence').condition(cf.makeCondition('workEffortId', 'in', eventIds))
+                        .selectField('workEffortId,timeZone').disableAuthz().list()) if (row.timeZone) recurrenceZones.set(row.workEffortId, row.timeZone)
+                for (const row of ec.entity.find('mantle.work.effort.WorkEffortFacility').condition(cf.makeCondition('workEffortId', 'in', eventIds))
+                        .condition('statusId', 'in', ['WefRequested', 'WefAssigned']).orderBy('facilityId').disableAuthz().list())
+                    if (!roomsOf.has(row.workEffortId)) roomsOf.set(row.workEffortId, row.facilityId)
+            }
+            const homeZoneOf = (instance, workEffort, calendarId) => {
+                const series = instance.seriesWorkEffortId || instance.workEffortId
+                return zones.eventHomeZone({recurrenceZone: recurrenceZones.get(series) || recurrenceZones.get(instance.workEffortId),
+                    facilityId: workEffort.facilityId || roomsOf.get(instance.workEffortId) || roomsOf.get(series),
+                    calendarZone: calendarId ? calendarRows.get(calendarId)?.timeZone : null, ownerPartyId: workEffort.ownerPartyId,
+                    viewerPartyId: userPartyId})
+            }
             for (const instance of instances) {
                 const workEffort = instance.workEffort
                 const member = members.get(instance.workEffortId) || members.get(instance.seriesWorkEffortId) || memberOf(instance.workEffortId)
@@ -399,7 +422,8 @@ along with this software (see the LICENSE.md file). If not, see
                         : formatOf(instance.recurrenceStart)),
                     startMillis: instance.start, endMillis: instance.end ?? null, freeBusyOnly: freeBusyOnly,
                     location: freeBusyOnly ? null : (workEffort.location ?? null), ownerPartyId: freeBusyOnly ? null : (workEffort.ownerPartyId ?? null),
-                    ownerName: freeBusyOnly || !workEffort.ownerPartyId ? null : (ownerNames.get(workEffort.ownerPartyId) ?? null)})
+                    ownerName: freeBusyOnly || !workEffort.ownerPartyId ? null : (ownerNames.get(workEffort.ownerPartyId) ?? null),
+                    homeZone: freeBusyOnly ? null : homeZoneOf(instance, workEffort, calendarId)})
             }
             eventList.sort((a, b) => a.startMillis - b.startMillis || String(a.title).localeCompare(String(b.title)))
         ]]></script></actions>

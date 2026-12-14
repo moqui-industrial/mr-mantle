@@ -13,6 +13,7 @@
 // financial reader (priceReaders); a production reader sees the quantities, dates and states, never the price (§2).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {find, one, rows, call, denied, access, dateText, ms} = lib
 
 const SUBCONTRACT = "mantle.work.production.ProductionSubcontract",
@@ -135,8 +136,17 @@ function leadDaysOf(value) {
     if (days.compare(0) < 0 || days.compare(365) > 0) denied("LEAD_TIME_INVALID", "The lead time is from 0 to 365 days")
     return days
 }
-const startOf = (requiredByDate, leadTimeDays) =>
-    requiredByDate && leadTimeDays != null ? new Date(ms(requiredByDate) - dec(leadTimeDays).toNumber() * 86400000) : null
+// The start of a requirement: its lead time in days before it is required, on the calendar of the facility's zone
+// (TimeZones.plusPeriod; a fraction is exact time).
+const startOf = (requiredByDate, leadTimeDays, facilityId) =>
+    requiredByDate && leadTimeDays != null
+        ? zones.plusPeriod(
+              String(ms(requiredByDate)),
+              -dec(leadTimeDays).toNumber(),
+              "TF_day",
+              zones.facilityZone(facilityId || null)
+          )
+        : null
 // The supplier of a requirement: its Supplier RequirementParty, replaced by an end and a new row when it changes.
 function setRequirementSupplier(requirementId, supplierPartyId) {
     const current = rows(REQUIREMENT_PARTY, {requirementId, roleTypeId: "Supplier"}).filter(row => lib.active(row))
@@ -194,7 +204,7 @@ function request(p) {
         quantity,
         quantityUomId,
         requiredByDate,
-        requirementStartDate: startOf(requiredByDate, leadTimeDays) || requiredByDate,
+        requirementStartDate: startOf(requiredByDate, leadTimeDays, run.facilityId) || requiredByDate,
         description:
             "Outside processing of " +
             (operation.workEffortName || operation.workEffortId) +
@@ -320,7 +330,9 @@ function store(p) {
             quantity,
             quantityUomId,
             requiredByDate,
-            requirementStartDate: startOf(requiredByDate, leadTimeDays) || requiredByDate
+            requirementStartDate:
+                startOf(requiredByDate, leadTimeDays, one(REQUIREMENT, {requirementId: subcontract.requirementId})?.facilityId) ||
+                requiredByDate
         })
         setRequirementSupplier(subcontract.requirementId, supplierPartyId)
         for (const link of rows(SUPPLY, {requirementId: subcontract.requirementId, supplyTypeEnumId: demandSupplyType}))

@@ -73,9 +73,7 @@ function requireDraft(scope) {
 // for (PostingGuard's checks, which the posting itself runs again). A missing period is created by Mantle when it posts.
 function period(scope, record = scope.record) {
     if (record.invoiceDate == null) denied("INVOICE_DATE_REQUIRED", "Choose an invoice date")
-    const day = record.accountingDate
-        ? lib.policy.calendarDateText(record.accountingDate)
-        : ec.l10n.format(record.invoiceDate, "yyyy-MM-dd")
+    const day = lib.policy.bookDay(record.accountingDate, record.invoiceDate, scope.organizationPartyId)
     const fiscal = guard.fiscal(scope.organizationPartyId, record.invoiceDate, true, [], day)
     const closed = fiscal.findings.filter(row => row.code !== "PERIOD_MISSING")
     if (closed.length) denied(closed[0].code, closed.map(row => row.message).join("; "))
@@ -128,7 +126,7 @@ function scope(p) {
           })
         : record
     const result = {
-        invoice: Object.assign(lib.invoiceDisplay(shown), {
+        invoice: Object.assign(lib.invoiceDisplay(shown, found.organizationPartyId), {
             fromName: names[record.fromPartyId] || "",
             toName: names[record.toPartyId] || "",
             statusDescription: status?.description || record.statusId

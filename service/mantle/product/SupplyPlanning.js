@@ -44,6 +44,7 @@
 // organization's approved purchase requests not yet ordered (and of a submitted one a conversion made) are supply.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {find, one, rows, ms, denied, call, probe, dateText, access} = lib
 
 const RUN = "mantle.request.requirement.PlanningRun",
@@ -60,7 +61,9 @@ const RUN = "mantle.request.requirement.PlanningRun",
     WEP = "mantle.work.effort.WorkEffortProduct",
     BOM = "mantle.product.bom.ProductBom",
     DECISION = "mantle.work.method.MethodReleaseDecision"
-const dayMs = 86400000
+// An instant (millis) moved by days (a fraction is exact time after the whole days) on the calendar of a zone, so a lead
+// time or a fence keeps its wall time across a DST change (TimeZones.plusPeriod).
+const daysFrom = (millis, days, zone) => ms(zones.plusPeriod(String(millis), Number(days), "TF_day", zone))
 // the order part statuses of firm demand and supply (quotes, carts and wish lists are not)
 const firmOrderStatuses = ["OrderPlaced", "OrderHold", "OrderProcessing", "OrderApproved", "OrderSent"]
 const closedRunStatuses = ["WeComplete", "WeClosed", "WeCancelled"]
@@ -671,7 +674,7 @@ function runPlan(p) {
     const ctx = {
         organizationPartyId,
         planDate,
-        horizonMs: ms(planDate) + horizonDays * dayMs,
+        horizonMs: daysFrom(ms(planDate), horizonDays, zones.organizationZone(organizationPartyId)),
         timeFenceDays: Number(policy.timeFenceDays || 0),
         policy,
         netHeld: schedule?.netHeldQuantity === "Y",
@@ -833,7 +836,10 @@ function plan(ctx, nodes) {
                 for (const line of node.runs.get(productId) || []) lines.push(line)
                 for (const line of node.minimum.get(productId) || []) lines.push(Object.assign({netted: true}, line))
                 for (const line of dependent.get(node.facilityId + "|" + productId) || []) lines.push(line)
-                const heldWithin = ctx.planDate && lead ? ms(ctx.planDate) + dec(lead.lead).toNumber() * dayMs : ms(ctx.planDate)
+                const heldWithin =
+                    ctx.planDate && lead
+                        ? daysFrom(ms(ctx.planDate), dec(lead.lead).toNumber(), zones.facilityZone(node.facilityId))
+                        : ms(ctx.planDate)
                 for (const line of stockLines(ctx, node, productId)) {
                     if (line.kind === "held") line.netted = ctx.netHeld && line.date != null && ms(line.date) <= heldWithin
                     else line.netted = !line.notNetted
@@ -953,7 +959,7 @@ function suggestionOf(ctx, row, productId, level, structure, given) {
     }
     if (structure.bom) {
         const lead = leadDaysOf(ctx, structure, quantity)
-        const releaseMs = requiredMs - lead.lead.add(lead.prepare).toNumber() * dayMs
+        const releaseMs = daysFrom(requiredMs, -lead.lead.add(lead.prepare).toNumber(), zones.facilityZone(row.node.facilityId))
         Object.assign(suggestion, {
             methodEnumId: "PsmMake",
             productBomId: structure.bom.productBomId,
@@ -976,7 +982,8 @@ function suggestionOf(ctx, row, productId, level, structure, given) {
     }
     const releaseMs = suggestion.releaseMs
     if (releaseMs < ms(ctx.planDate)) suggestion.warnings.push("LATE_RELEASE")
-    else if (releaseMs < ms(ctx.planDate) + ctx.timeFenceDays * dayMs) suggestion.warnings.push("INSIDE_TIME_FENCE")
+    else if (releaseMs < daysFrom(ms(ctx.planDate), ctx.timeFenceDays, zones.facilityZone(row.node.facilityId)))
+        suggestion.warnings.push("INSIDE_TIME_FENCE")
     return suggestion
 }
 // The suggestion's records: its requirement (the last run's for the same facility and product when it is still only

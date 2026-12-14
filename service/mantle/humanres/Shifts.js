@@ -22,6 +22,7 @@
 // own, their colleagues', reports' and HR's employers'). Missing and unauthorized records are refused alike (RECORD_UNAVAILABLE).
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {find, one, denied, call} = lib
 const schedules = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Schedules.js")
 const leave = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Leave.js")
@@ -924,7 +925,7 @@ function getShiftProjection(p) {
         allDay: false,
         start: ms(row.startDate),
         end: ms(row.endDate),
-        timeZone: row.timeZone || ec.user.timeZone || null,
+        timeZone: row.timeZone || (row.facilityId ? zones.facilityZone(row.facilityId) : zones.organizationZone(row.organizationPartyId)),
         lastModified: stampOf(row) || null
     }))
     return {admitted, eventList}

@@ -2,6 +2,7 @@
 // checks its own permissions first), service calls and probes, values for screens and fingerprints, refusals with
 // reason codes, privacy-respecting party names, paging, and operation keys. Nothing here authorizes.
 const access = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const find = (entity, conditions = {}) => ec.entity.find(entity).condition(conditions).disableAuthz()
 const one = (entity, conditions) => find(entity, conditions).one()
 const rows = (entity, conditions) => Array.from(find(entity, conditions).list())
@@ -137,12 +138,44 @@ function calendarDateText(value) {
         String(date.getUTCDate()).padStart(2, "0")
     ].join("-")
 }
-// The book day of a record: its calendar day when it has one, else the day of its timestamp in the user's zone, the rule
-// create#Invoice and the apply services date a document and an application by.
-function bookDay(day, stamp) {
+// The book day of a record: its calendar day when it has one, else the day of its timestamp in its organization's zone
+// (TimeZones.js; the instance's default when no organization is given, never the user's, so every user counts the same
+// day), the rule create#Invoice and the apply services date a document and an application by.
+function bookDay(day, stamp, organizationPartyId) {
     if (day != null && day !== "") return calendarDateText(day)
     if (stamp == null || stamp === "") return ""
-    return ec.l10n.format(new Date(ms(stamp)), "yyyy-MM-dd")
+    return zones.dayIn(ms(stamp), zones.organizationZone(organizationPartyId))
+}
+// The start of a book day (yyyy-MM-dd) in an organization's zone, for postings dated by a timestamp alone.
+function dayStartOf(day, organizationPartyId) {
+    return zones.dayStart(calendarDateText(day), zones.organizationZone(organizationPartyId))
+}
+// Today in an organization's zone (bookDay of now).
+function todayOf(organizationPartyId) {
+    return bookDay(null, ec.user.nowTimestamp, organizationPartyId)
+}
+// Whether a party is an internal organization (OrgInternal), remembered for the run (an aging reads thousands of invoices).
+const internalParties = new Map()
+function isInternalParty(partyId) {
+    if (!partyId) return false
+    if (!internalParties.has(partyId))
+        internalParties.set(partyId, !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"}))
+    return internalParties.get(partyId)
+}
+// The internal organization whose books a finance record is in: its organizationPartyId, else the internal organization
+// (OrgInternal) among its from and to parties (an invoice's or a payment's), the from party first; for a record with
+// neither (a payment application), its payment's, else its invoice's; null when none is.
+function internalOrganizationOf(record) {
+    if (!record) return null
+    if (record.organizationPartyId) return record.organizationPartyId
+    for (const partyId of [record.fromPartyId, record.toPartyId]) if (isInternalParty(partyId)) return partyId
+    if (record.fromPartyId || record.toPartyId) return null
+    if (record.paymentId) {
+        const found = internalOrganizationOf(one("mantle.account.payment.Payment", {paymentId: record.paymentId}))
+        if (found) return found
+    }
+    if (record.invoiceId) return internalOrganizationOf(one("mantle.account.invoice.Invoice", {invoiceId: record.invoiceId}))
+    return null
 }
 // A row for a screen: a plain map with <field>Text for each date and stamp, since JSON drops their types. Not for
 // fingerprints, which use map.
@@ -284,6 +317,9 @@ function previous(op) {
     dateText,
     calendarDateText,
     bookDay,
+    dayStartOf,
+    todayOf,
+    internalOrganizationOf,
     display,
     partyNames,
     page,

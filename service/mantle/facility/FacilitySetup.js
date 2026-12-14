@@ -5,6 +5,7 @@
 // stored or open there, and each thing that is is named. Disabled artifact authorization widens nothing here.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {find, one, denied, call, ms} = lib
 
 const facilityEntity = "mantle.facility.Facility"
@@ -103,7 +104,7 @@ function storeFacility(p) {
     }
     if (!blank(p.capacityUomId) && !one("moqui.basic.Uom", {uomId: p.capacityUomId}))
         denied("VALUE_INVALID", "Choose a valid capacity unit")
-    if (!blank(p.timeZone) && !Array.from(ec.l10n.getAvailableTimeZones() || []).includes(String(p.timeZone)))
+    if (!blank(p.timeZone) && !zones.isZone(p.timeZone))
         denied("VALUE_INVALID", "Choose a valid time zone")
     const values = Object.assign({}, p, {ownerPartyId, facilityName})
     for (const name of ["facilityId", "facilityTypeEnumId", "description", "bookable", "capacity", "capacityUomId", "timeZone"])
@@ -121,6 +122,8 @@ function storeFacility(p) {
             call("update#" + facilityEntity, {facilityId: existing.facilityId, ownerPartyId})
         }
         call("mantle.facility.FacilityServices.update#Facility", values)
+        // its zone, its parent or its owner may have changed, and with them the zone of the facilities inside it
+        zones.forget()
         return {facilityId: existing.facilityId, created: false}
     }
     const out = call("mantle.facility.FacilityServices.create#Facility", values)

@@ -10,7 +10,8 @@ const call = (name, p) =>
             : "mantle.ledger." + name,
         p,
     )
-// A month-end evening in Chicago that is already the next month in UTC: the books use the user's day.
+// A month-end evening in Chicago that is already the next month in UTC: the books use the organization's day, and the
+// organization keeps them in Chicago (OrganizationTimeZone).
 const evening = Date.UTC(2026, 10, 1, 1, 30) // October 31, 20:30 in Chicago; November 1, 01:30 in UTC
 let today, thru, savedTimeZone
 spec({
@@ -31,6 +32,11 @@ spec({
         call("create#mantle.party.PartyRole", {
             partyId: org,
             roleTypeId: "OrgInternal",
+        })
+        call("create#mantle.party.PartySetting", {
+            partyId: org,
+            partySettingTypeId: "OrganizationTimeZone",
+            settingValue: "America/Chicago",
         })
         call("LedgerServices.init#PartyAccountingConfiguration", {
             sourcePartyId: "DefaultSettings",

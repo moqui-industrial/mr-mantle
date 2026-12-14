@@ -165,7 +165,7 @@ function draftRequest(p, scope) {
         comments = String(p.comments || "")
     if (referenceNumber.length > 60) denied("PAYMENT_REFERENCE_TOO_LONG", "The payment reference is limited to 60 characters")
     if (comments.length > 4000) denied("PAYMENT_COMMENTS_TOO_LONG", "The payment comments are limited to 4000 characters")
-    const date = settlement.dateInput(p.effectiveDate, p._accountingDay),
+    const date = settlement.dateInput(p.effectiveDate, p._accountingDay, scope.organizationPartyId),
         amount = lib.amount(p.amount, p.currencyUomId),
         instrument = one("moqui.basic.Enumeration", {enumId: p.paymentInstrumentEnumId, enumTypeId: "PaymentInstrument"})
     if (!instrument || ["PiWriteOff", "PiDiscount"].includes(instrument.enumId))
@@ -207,12 +207,13 @@ function draftFields(request, methods) {
         comments: request.comments || null
     }
 }
-function draftResult(record) {
+// the accounting day in the payment's organization's zone
+function draftResult(record, organizationPartyId = policy.internalOrganizationOf(record)) {
     return {
         paymentId: record.paymentId,
         statusId: record.statusId,
         sourceVersion: paymentVersion(record),
-        accountingDateText: record.effectiveDate ? ec.l10n.format(record.effectiveDate, "yyyy-MM-dd") : null,
+        accountingDateText: record.effectiveDate ? policy.bookDay(null, record.effectiveDate, organizationPartyId) : null,
         alreadyApplied: false,
         validationRequired: record.statusId === "PmntProposed"
     }
@@ -244,7 +245,7 @@ function createDraft(p) {
         fields = draftFields(request, methods)
     const made = call("create#" + P, Object.assign(fields, {statusId: "PmntProposed"})),
         record = one(P, {paymentId: made.paymentId})
-    const result = draftResult(record)
+    const result = draftResult(record, scope.organizationPartyId)
     const createdEvent = event(
         Object.assign(scope, {record}),
         "create",
@@ -275,7 +276,7 @@ function storeDraft(p) {
     const methods = methodEvidence(initial, request, request.effectiveDate, true),
         before = initial.record.statusId
     updatePayment(p.paymentId, draftFields(request, methods))
-    const result = draftResult(one(P, {paymentId: p.paymentId}))
+    const result = draftResult(one(P, {paymentId: p.paymentId}), initial.organizationPartyId)
     const editEvent = event(
         initial,
         "edit",
@@ -508,7 +509,7 @@ function stateNormalized(p, lock = false) {
         date =
             action === "cancel" && !r.effectiveDate
                 ? {day: null, timestamp: null}
-                : settlement.dateInput(r.effectiveDate, p._paymentDay || null)
+                : settlement.dateInput(r.effectiveDate, p._paymentDay || null, scope.organizationPartyId)
     const referenceNumber = String(p.referenceNumber || "").trim(),
         reason = String(p.reason || "").trim()
     if (!["validate", "deliver", "confirm", "cancel"].includes(action))
@@ -560,7 +561,7 @@ function stateNormalized(p, lock = false) {
     if (action === "confirm") {
         if (transactions.length !== 1 || transactions[0].isPosted !== "Y")
             denied("PAYMENT_NOT_POSTED", "Delivered cash posting must be complete before confirming")
-        settlementDate = settlement.dateInput(p.settlementDate, p._settlementDay || null)
+        settlementDate = settlement.dateInput(p.settlementDate, p._settlementDay || null, scope.organizationPartyId)
         if (settlementDate.day < date.day || transactions.some(tx => settlementDate.day < policy.postingDay(tx)))
             denied("SETTLEMENT_BEFORE_PAYMENT", "Settlement cannot precede the payment or its actual cash posting")
         policyEvidence = settlement.validatePolicy(
@@ -781,7 +782,7 @@ function changeState(p) {
             .issue(n.scope, n.request, op.operationKey)
     }
     const eventResult = event(n.scope, action, before, op, n.request)
-    const result = Object.assign(draftResult(one(P, {paymentId})), {
+    const result = Object.assign(draftResult(one(P, {paymentId}), n.scope.organizationPartyId), {
         action,
         settlementDateText: n.request._settlementDay,
         applicationResults: [],
@@ -996,7 +997,7 @@ function unapplyNormalized(p, lock = false, voidPayment = false) {
             paymentId: r.paymentId,
             amount: String(r.amount),
             currencyUomId: r.amountUomId,
-            accountingDateText: p._paymentDay || ec.l10n.format(r.effectiveDate, "yyyy-MM-dd"),
+            accountingDateText: p._paymentDay || policy.bookDay(null, r.effectiveDate, scope.organizationPartyId),
             partyId: scope.partyId,
             partyName: names[scope.partyId],
             organizationName: names[scope.organizationPartyId],
@@ -1047,7 +1048,9 @@ function unapplyNormalized(p, lock = false, voidPayment = false) {
                     {
                         amountOriginallyApplied: String(row.amountApplied),
                         afterAmountApplied: "0",
-                        originalDateText: row.appliedDate ? ec.l10n.format(row.appliedDate, "yyyy-MM-dd") : null
+                        originalDateText: row.appliedDate
+                            ? policy.bookDay(null, row.appliedDate, scope.organizationPartyId)
+                            : null
                     }
                 )
             ),
@@ -1137,7 +1140,7 @@ function executeCorrection(n, op) {
             replacementAcctgTransIds: replacementIds
         },
         ev = event(n.scope, n.request.action, before, op, n.request)
-    return Object.assign(draftResult(one(P, {paymentId})), {
+    return Object.assign(draftResult(one(P, {paymentId}), n.scope.organizationPartyId), {
         action: n.request.action,
         applicationResults: n.applications.map(row => ({
             paymentApplicationId: row.paymentApplicationId,
@@ -1240,7 +1243,9 @@ function validationNotice(p, approve) {
                 sourceValidationEventId: sourceEvent.paymentLifecycleEventId
             }
         )
-        result = Object.assign(draftResult(scope.record), {paymentLifecycleEventId: ev.paymentLifecycleEventId})
+        result = Object.assign(draftResult(scope.record, scope.organizationPartyId), {
+            paymentLifecycleEventId: ev.paymentLifecycleEventId
+        })
     }
     return projectResult(
         Object.assign(result, {

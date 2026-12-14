@@ -421,9 +421,10 @@ function checkReceiptFile(file) {
     if ((type && !receiptTypes.test(type)) || type === "image/svg+xml" || !receiptName(file.fileName || file.name))
         denied("RECEIPT_INVALID", "A receipt is a photo, a PDF or a text file")
 }
-// A line's day is today or earlier, by the calendar of the user's zone, in which a typed date is read
+// A line's day is today or earlier, by the calendar of the user's zone, in which a typed date is read (the expense is the
+// person's own day, not the books')
 function requireDay(itemDate) {
-    if (lib.bookDay(null, itemDate) > lib.bookDay(null, ec.user.nowTimestamp))
+    if (ec.l10n.format(itemDate, "yyyy-MM-dd") > ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd"))
         denied("DATE_FUTURE", "An expense is of today or an earlier day")
 }
 // A line of a draft (or returned) claim added, changed or removed (remove), by the claimant or HR: the expense type (an

@@ -3,6 +3,7 @@
 // payments through Mantle's NACHA and Positive Pay services. Holds, balances, bank details and the approved selection
 // are read again under lock when a supplier is paid.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {find, one, rows, call, probe, denied, has} = lib
 const terms = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentTerms.js")
 const I = lib.invoiceEntity,
@@ -28,8 +29,9 @@ const payrollOrigin = () => ec.resource.script("component://mr-mantle/service/ma
 // ---- Scope and values
 
 const dayText = value => (value == null || value === "" ? null : lib.policy.calendarDateText(value))
-const startOf = day => ec.l10n.parseTimestamp(day + " 00:00:00", "yyyy-MM-dd HH:mm:ss")
-const today = () => ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd")
+// a day's start and today in the organization's zone
+const startOf = (day, organizationPartyId) => lib.policy.dayStartOf(day, organizationPartyId)
+const today = organizationPartyId => lib.policy.todayOf(organizationPartyId)
 function readable() {
     if (!["PAYABLE_VIEW", "PAYMENT_VIEW", "ACCOUNTING_VIEW", "ACCOUNTING_ADMIN"].some(has) && !lib.access.systemAdmin())
         denied("PERMISSION_DENIED", "Payables or payment view authority is required")
@@ -129,7 +131,7 @@ function create(p) {
     const dueThroughDate = dayText(p.dueThroughDate),
         payDate = dayText(p.payDate)
     if (!dueThroughDate || !payDate) denied("RUN_DATES_REQUIRED", "Give the due-through date and the pay date")
-    if (payDate < today()) denied("PAY_DATE_PAST", "The pay date is today or later")
+    if (payDate < today(organizationPartyId)) denied("PAY_DATE_PAST", "The pay date is today or later")
     const baseCurrency = lib.policy.preference(organizationPartyId).baseCurrencyUomId
     if (p.currencyUomId && p.currencyUomId !== baseCurrency)
         denied("CURRENCY_MISMATCH", "A payment run pays in the organization's base currency")
@@ -203,10 +205,10 @@ function select(p) {
         const owner = parties[row.fromPartyId]?.privateOwnerUserId
         return row.fromPartyId !== org && (!owner || owner === ec.user.userId)
     })
-    const payTime = startOf(payDay)
-    const dueSchedules = terms.schedules(visible, payTime)
+    const payTime = startOf(payDay, org)
+    const dueSchedules = terms.schedules(visible, payTime, org)
     const due = visible.filter(row => {
-        const dueDay = terms.stampDay(row.dueDate)
+        const dueDay = terms.stampDay(row.dueDate, org)
         return !dueDay || dueDay <= dueThrough || dueSchedules[row.invoiceId].discountAvailable.compare(0) > 0
     })
     const ids = due.map(row => row.invoiceId)
@@ -265,7 +267,7 @@ function select(p) {
             invoiceId: bill.invoiceId,
             supplierPartyId: bill.fromPartyId,
             toPaymentMethodId: ach && bank ? bank.paymentMethodId : null,
-            dueDate: terms.stampDay(bill.dueDate),
+            dueDate: terms.stampDay(bill.dueDate, org),
             discountDate: discount.compare(0) > 0 ? schedule.discountDate : null,
             unpaidAmount: unpaid,
             discountAmount: discount,
@@ -459,7 +461,7 @@ function execute(p) {
     if (lib.previous(op)) return Object.assign(result(run), {alreadyExecuted: true, complete: true})
     if (run.executeOperationKey && run.executeOperationKey !== operationKey)
         denied("RUN_EXECUTED", "The payment run is being or was executed")
-    const late = dayText(run.payDate) < today()
+    const late = dayText(run.payDate) < today(run.organizationPartyId)
     if (late && !run.executeOperationKey)
         denied("PAY_DATE_PAST", "The pay date has passed; refresh the selection with a new pay date")
     probe(services + "claim#RunExecution", {
@@ -556,7 +558,7 @@ function paySupplier(p) {
     const list = selectedItems(run.paymentRunId).filter(row => row.supplierPartyId === p.supplierPartyId && !row.paymentId)
     if (!list.length) return {}
     const ach = run.paymentInstrumentEnumId === "PiAch",
-        payTime = startOf(dayText(run.payDate))
+        payTime = startOf(dayText(run.payDate), run.organizationPartyId)
     bankMethod(run.organizationPartyId, run.paymentMethodId, ach)
     const bills = Object.fromEntries(
         Array.from(
@@ -639,7 +641,7 @@ function paySupplier(p) {
 // Apply a delivered run payment to its bills: each bill's discount first, as a prompt-payment credit on the discount
 // account, then the payment.
 function applyItems(run, paymentId) {
-    const payTime = startOf(dayText(run.payDate))
+    const payTime = startOf(dayText(run.payDate), run.organizationPartyId)
     for (const item of items(run.paymentRunId, {paymentId}).filter(row => row.resultEnumId !== "PrrPaid")) {
         let discountInvoiceId = item.discountInvoiceId || null
         if (!discountInvoiceId && toDecimal(item.discountAmount || 0).compare(0) > 0)
@@ -747,14 +749,19 @@ function writeFile(p) {
     const ach = run.paymentInstrumentEnumId === "PiAch"
     if (!run.paymentMethodFileId && paymentIdList.length) {
         const bank = one("mantle.account.method.BankAccount", {paymentMethodId: run.paymentMethodId})
-        const thruDate = ec.l10n.parseTimestamp(dayText(run.payDate) + " 23:59:59.999", "yyyy-MM-dd HH:mm:ss.SSS")
+        const thruDate = ec.l10n.parseTimestamp(
+            dayText(run.payDate) + " 23:59:59.999",
+            "yyyy-MM-dd HH:mm:ss.SSS",
+            null,
+            zones.organizationZone(run.organizationPartyId)
+        )
         let made = null
         if (ach)
             made = call("mantle.ext.account.NachaServices.generate#NachaFile", {
                 paymentMethodId: run.paymentMethodId,
                 paymentIdList,
                 thruDate,
-                effectiveEntryDate: dayText(run.payDate) > today() ? dayText(run.payDate) : null
+                effectiveEntryDate: dayText(run.payDate) > today(run.organizationPartyId) ? dayText(run.payDate) : null
             })
         else if (bank?.posPayFormatEnumId)
             made = call("mantle.ext.account.PositivePayServices.generate#PositivePayFile", {

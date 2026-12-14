@@ -74,7 +74,8 @@ const negate = value => zero().subtract(dec(value))
 const ms = entityLib.ms
 const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : null)
 const statusText = statusId => (statusId ? one("moqui.basic.StatusItem", {statusId})?.description || statusId : null)
-const today = () => entityLib.bookDay(null, ec.user.nowTimestamp)
+// today in an organization's zone
+const today = organizationPartyId => entityLib.todayOf(organizationPartyId)
 const production = () => ec.resource.script("component://mr-mantle/service/mantle/work/Production.js")
 const payables = () => ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js")
 
@@ -492,8 +493,8 @@ function calculate(p, lock = false) {
         ? entityLib.calendarDateText(p.accountingDate)
         : mode === "close" && run.productionCostAccountingDate
           ? entityLib.calendarDateText(run.productionCostAccountingDate)
-          : today()
-    if (day > today()) finding("DATE_FUTURE", "The cost close cannot be dated in the future")
+          : today(org)
+    if (day > today(org)) finding("DATE_FUTURE", "The cost close cannot be dated in the future")
     const guard = ec.resource.script("component://mr-mantle/service/mantle/ledger/PostingGuard.js")
     const fiscal = guard.fiscal(org, ec.user.nowTimestamp, lock, [], day)
     for (const row of fiscal.findings.filter(row => ["PERIOD_CLOSED", "PERIOD_MISSING"].includes(row.code)))
@@ -820,7 +821,7 @@ function post(p) {
         })
         line.productionCostEventId = recorded.productionCostEventId
     }
-    const stamp = out.day === today() ? ec.user.nowTimestamp : out.stamp
+    const stamp = out.day === today(org) ? ec.user.nowTimestamp : out.stamp
     let acctgTransId = null
     if (out.ledgerRows.length) {
         acctgTransId = call("mantle.ledger.LedgerServices.create#AcctgTrans", {

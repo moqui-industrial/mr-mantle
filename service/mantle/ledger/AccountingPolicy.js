@@ -5,14 +5,16 @@ const domain = ec.resource.script("component://mr-mantle/service/mantle/product/
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, map, call, probe, ms, active, pick, hash, dateText, calendarDateText, display, denied, check} = lib
 const payrollOrigin = () => ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js")
-// A posting's book day: its accounting day, else the day of its transaction date in the user's zone, the rule of a
+// A posting's book day: its accounting day, else the day of its transaction date in its organization's zone, the rule of a
 // document's and an application's book day.
 function postingDay(transaction) {
-    const day = lib.bookDay(transaction.accountingDate, transaction.transactionDate)
+    const day = lib.bookDay(transaction.accountingDate, transaction.transactionDate, transaction.organizationPartyId)
     if (!day) denied("POSTING_DATE_INVALID", "A ledger posting needs its original accounting day or timestamp")
     return day
 }
-// New postings carry a fixed business day; older postings retain their existing timestamp range semantics.
+// New postings carry a fixed business day; older postings retain their existing timestamp range semantics. A bound given
+// only as a time is a day the user picked: its day in the user's zone (a record's own time is a book day in its
+// organization's zone, bookDay).
 function accountingDateCondition({fromDate, thruDate, fromDay, thruDay, inclusive = false}) {
     if (!fromDate && !thruDate && !fromDay && !thruDay) return null
     if (!fromDay && fromDate) fromDay = ec.l10n.format(fromDate, "yyyy-MM-dd")
@@ -386,6 +388,9 @@ function record(p, need = "read", lock = false) {
     dateText,
     calendarDateText,
     bookDay: lib.bookDay,
+    dayStartOf: lib.dayStartOf,
+    todayOf: lib.todayOf,
+    internalOrganizationOf: lib.internalOrganizationOf,
     postingDay,
     accountingDateCondition,
     call,

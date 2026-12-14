@@ -171,24 +171,17 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- determine thruDate (fromDate + psr.availableTime given psr.availableTimeUomId) -->
             <script>
-            const thruOffset = toDecimal(orderItem.quantity || 1).multiply(psr.availableTime || 1).toNumber()
-            // Calendar.add on the from date, in UTC: month and year steps clamp the day as java.time does
+            const thruOffset = Math.trunc(toDecimal(orderItem.quantity || 1).multiply(psr.availableTime || 1).toNumber())
+            // the from date and the time: exact below a day, on the calendar from a day up (a month keeps the day of the month,
+            // the last of a shorter one) in the zone of the product's owner organization (TimeZones.plusPeriod)
+            const zones = ec.resource.script('component://mr-mantle/service/mantle/party/TimeZones.js')
             const fromMillis = Number.isNaN(Number(fromDate)) ? new Date(fromDate).getTime() : Number(fromDate)
-            const fromDt = new Date(fromMillis)
-            const addMonths = (n) => {
-                const first = new Date(Date.UTC(fromDt.getUTCFullYear(), fromDt.getUTCMonth() + n, 1))
-                const lastDay = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate()
-                return Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), Math.min(fromDt.getUTCDate(), lastDay),
-                        fromDt.getUTCHours(), fromDt.getUTCMinutes(), fromDt.getUTCSeconds(), fromDt.getUTCMilliseconds())
-            }
-            const unitMillis = {TF_ms:1, TF_s:1000, TF_min:60000, TF_hr:3600000, TF_day:86400000, TF_wk:604800000}
             const availableUomId = psr.availableTimeUomId || 'TF_mon'
-            let thruMillis
-            if (availableUomId === 'TF_mon') thruMillis = addMonths(Math.trunc(thruOffset))
-            else if (availableUomId === 'TF_yr') thruMillis = addMonths(12 * Math.trunc(thruOffset))
-            else if (unitMillis[availableUomId] != null) thruMillis = fromMillis + Math.trunc(thruOffset) * unitMillis[availableUomId]
-            else throw new Error('No equivalent calendar field found for UOM ID ' + availableUomId)
-            thruDate = String(thruMillis)
+            if (!['TF_ms', 'TF_s', 'TF_min', 'TF_hr', 'TF_day', 'TF_wk', 'TF_mon', 'TF_yr'].includes(availableUomId))
+                throw new Error('No equivalent calendar field found for UOM ID ' + availableUomId)
+            const timing = ec.resource.script('component://mr-mantle/service/mantle/product/SubscriptionTiming.js')
+            thruDate = String(ec.user.timestampMillis(zones.plusPeriod(String(fromMillis), thruOffset, availableUomId,
+                    timing.productZone(productId))))
             </script>
 
             <log level="info" message="Creating Subscription for customer [${customerPartyId}], resource [${subscriptionResourceId}], order item [${ec.resource.expand('OrderItemNameTemplate','')}], fromDate: ${fromDate}, thruDate: ${thruDate}"/>
@@ -232,8 +225,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <script><![CDATA[
             const cf = ec.entity.conditionFactory
-            const unitMillis = {TF_ms:1, TF_s:1000, TF_min:60000, TF_hr:3600000, TF_day:86400000, TF_wk:604800000,
-                TF_mon:2629746000, TF_yr:31556952000}
+            const timing = ec.resource.script('component://mr-mantle/service/mantle/product/SubscriptionTiming.js')
             const nowMillis = ec.user.timestampMillis(ec.user.nowTimestamp)
             const resources = new Map()
             const resourceOf = (id) => {
@@ -241,8 +233,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .condition('subscriptionResourceId', id).disableAuthz().one())
                 return resources.get(id)
             }
-            const after = (sub, time, uomId) => ec.user.timestampMillis(sub.thruDate) +
-                Number(time || 0) * (unitMillis[uomId || 'TF_day'] ?? 86400000)
+            const after = (sub, time, uomId) => timing.after(sub, time, uomId)
             const due = (sub) => {
                 const r = resourceOf(sub.subscriptionResourceId)
                 if (!sub.accessRevokedDate) return nowMillis >= after(sub, r?.revokeAccessTime, r?.revokeAccessTimeUomId)
@@ -287,10 +278,8 @@ along with this software (see the LICENSE.md file). If not, see
             if (sub && sub.thruDate) {
                 const resource = ec.entity.find('mantle.product.subscription.SubscriptionResource')
                     .condition('subscriptionResourceId', sub.subscriptionResourceId).disableAuthz().one()
-                const unitMillis = {TF_ms:1, TF_s:1000, TF_min:60000, TF_hr:3600000, TF_day:86400000, TF_wk:604800000,
-                    TF_mon:2629746000, TF_yr:31556952000}
-                const after = (time, uomId) => ec.user.timestampMillis(sub.thruDate) +
-                    Number(time || 0) * (unitMillis[uomId || 'TF_day'] ?? 86400000)
+                const timing = ec.resource.script('component://mr-mantle/service/mantle/product/SubscriptionTiming.js')
+                const after = (time, uomId) => timing.after(sub, time, uomId)
                 const nowMillis = ec.user.timestampMillis(ec.user.nowTimestamp)
                 // A later subscription continues the access when it starts by this one's end and has not ended (an open
                 // thru date counts); one after a gap does not, so access is revoked through the gap.

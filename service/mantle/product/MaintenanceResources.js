@@ -23,6 +23,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {find, one, denied, call, ms} = lib
 
 const ASSET = "mantle.product.asset.Asset"
@@ -128,18 +129,10 @@ function subtreeIds(facilityId, allowed) {
 function scopedFacilities(userScope) {
     return userScope.organizationPartyIds == null ? null : new Set(facilityIdsOf(Array.from(userScope.organizationPartyIds)))
 }
-// A facility's time zone: its own, else its nearest ancestor's; null when none in its ancestry has one.
+// A facility's time zone: its own, else its nearest ancestor's; null when none in its ancestry has one (TimeZones.js
+// facilityChainZone: maintenance assumes no zone, F16).
 function facilityTimeZone(facilityId) {
-    const seen = new Set()
-    let id = facilityId
-    for (let depth = 0; id && !seen.has(id) && depth < facilityDepth; depth++) {
-        seen.add(id)
-        const facility = one(FACILITY, {facilityId: id})
-        if (!facility) return null
-        if (facility.timeZone) return {timeZone: facility.timeZone, inherited: id !== facilityId, fromFacilityId: id}
-        id = facility.parentFacilityId
-    }
-    return null
+    return zones.facilityChainZone(facilityId)
 }
 // The equipment of a scope, as a find: not stock and, unless every organization, owned by one of the organizations or held at
 // one of their facilities when its owner is no internal organization (a customer's equipment in their custody).
@@ -229,7 +222,7 @@ function findEquipment(p) {
         if (p.warranty === "expiring")
             query = query
                 .condition("warrantyThruDate", "greater-equals", today())
-                .condition("warrantyThruDate", "less-equals", ec.l10n.format(new Date(ms(ec.user.nowTimestamp) + warrantyNoticeDays * dayMs), "yyyy-MM-dd"))
+                .condition("warrantyThruDate", "less-equals", ec.l10n.addPeriod(today(), warrantyNoticeDays, "TF_day"))
         else if (p.warranty === "expired") query = query.condition("warrantyThruDate", "less", today())
         return query.orderBy("assetName").orderBy("assetId")
     }
@@ -273,7 +266,8 @@ function equipmentRows(userScope, assets, facilities) {
           )
         : {}
     const day = today()
-    const notice = ec.l10n.format(new Date(ms(ec.user.nowTimestamp) + warrantyNoticeDays * dayMs), "yyyy-MM-dd")
+    // the last day of the notice window: today and the notice days on the calendar
+    const notice = ec.l10n.addPeriod(day, warrantyNoticeDays, "TF_day")
     return assets.map(asset => {
         const holders = custody.filter(row => row.assetId === asset.assetId)
         const holder = holders.find(row => row.roleTypeId === "Custodian") || holders[0] || null

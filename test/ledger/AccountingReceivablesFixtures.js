@@ -8,6 +8,9 @@ function fixtures(prefix) {
     call("create#mantle.party.Party", {partyId: org, partyTypeEnumId: "PtyOrganization"})
     call("create#mantle.party.Organization", {partyId: org, organizationName: prefix + " finance organization"})
     call("create#mantle.party.PartyRole", {partyId: org, roleTypeId: "OrgInternal"})
+    // the organization keeps its books in Chicago, where the fixtures' users are: its book days (EntityLib.bookDay) are
+    // counted there whoever enters a record
+    call("create#mantle.party.PartySetting", {partyId: org, partySettingTypeId: "OrganizationTimeZone", settingValue: "America/Chicago"})
     call("mantle.ledger.LedgerServices.init#PartyAccountingConfiguration", {
         organizationPartyId: org,
         sourcePartyId: "DefaultSettings",

@@ -960,7 +960,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="reversalDate">
                 <set field="reverseAcctgTrans.transactionDate" from="reversalDate"/>
                 <if condition="acctgTrans.accountingDate &amp;&amp; Number(reversalDate) !== Number(acctgTrans.transactionDate)">
-                    <set field="reverseAcctgTrans.accountingDate" from="ec.l10n.format(reversalDate, 'yyyy-MM-dd')"/>
+                    <!-- the reversal's day in the organization's zone -->
+                    <set field="reverseAcctgTrans.accountingDate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                            .bookDay(null, reversalDate, acctgTrans.organizationPartyId)"/>
                 </if>
             </if>
             <set field="reverseAcctgTrans.postedDate" from="null"/>
@@ -1073,10 +1075,10 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <!-- NOTE: this one is not recursive, should really have TimePeriod associated with root parent org so just one will match -->
-            <!-- the book day: the accounting day, else the day of the timestamp in the user's zone, as get#TimePeriodInfo
-                bounds a period -->
+            <!-- the book day: the accounting day, else the day of the timestamp in the organization's zone, as
+                get#TimePeriodInfo bounds a period -->
             <set field="filterSqlDate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js')
-                    .bookDay(accountingDate, filterDate) || null"/>
+                    .bookDay(accountingDate, filterDate, organizationPartyId) || null"/>
             <set field="requestedTypeId" from="timePeriodTypeId"/>
             <script><![CDATA[
                 // The periods of a day are incomplete with none, or, for all types on a day, with no year, or with no month
@@ -1179,7 +1181,7 @@ along with this software (see the LICENSE.md file). If not, see
         </description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
-            <parameter name="basisDate" type="Date" default="ec.l10n.format(ec.user.nowTimestamp, 'yyyy-MM-dd')"/>
+            <parameter name="basisDate" type="Date" default="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').todayOf(organizationPartyId)"/>
         </in-parameters>
         <actions>
             <script>configuredFiscalHandled = ec.resource.script('component://mr-mantle/service/mantle/ledger/FiscalPeriods.js').ensure({organizationPartyId,basisDate})</script>
@@ -1841,8 +1843,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <set field="nowTimestamp" from="ec.user.nowTimestamp"/>
-            <!-- today in the user's zone -->
-            <set field="nowDate" from="ec.l10n.format(nowTimestamp, 'yyyy-MM-dd')"/>
+            <!-- today in the organization's zone (the instance's default for every organization) -->
+            <set field="nowDate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').bookDay(null, nowTimestamp, organizationPartyId)"/>
             <set field="startTime" from="Date.now()"/>
             <set field="gaoUpdated" from="0"/>
             <set field="gaotpUpdated" from="0"/>

@@ -7,13 +7,17 @@ const invoiceEntity = "mantle.account.invoice.Invoice"
 const {find, one, rows, call, probe, ms, map, display, hash, denied, partyNames, page, operationEntity, complete, previous} =
     entityLib
 const has = access.has
-function invoiceDisplay(record) {
+// An invoice without a book day shows its date's day in its organization's zone (the one given, else its internal one).
+function invoiceDisplay(record, organizationPartyId = null) {
     const out = display(record)
     if (record.accountingDate) {
         out.accountingDateText = policy.calendarDateText(record.accountingDate)
         out.invoiceDateText = out.accountingDateText
         out.invoiceDateValue = out.accountingDateText
-    } else out.invoiceDateValue = record.invoiceDate ? ec.l10n.format(record.invoiceDate, "yyyy-MM-dd") : null
+    } else
+        out.invoiceDateValue = record.invoiceDate
+            ? entityLib.bookDay(null, record.invoiceDate, organizationPartyId || entityLib.internalOrganizationOf(record))
+            : null
     return out
 }
 // Calendar labels for invoices the caller already authorized. Keep their book days and a single issued portion's

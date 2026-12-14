@@ -216,8 +216,10 @@ along with this software (see the LICENSE.md file). If not, see
                 noneReason = null
                 if (createdCount <= 0) {
                     createdCount = 0
-                    const day = basisDate ? ec.l10n.format(basisDate, 'yyyy-MM-dd') : ec.l10n.format(ec.user.nowTimestamp, 'yyyy-MM-dd')
-                    const text = (value) => ec.l10n.format(value, 'yyyy-MM-dd')
+                    // calendar days (Date fields), and today in the organization's zone
+                    const entityLib = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                    const day = basisDate ? entityLib.calendarDateText(basisDate) : entityLib.todayOf(scope.organizationPartyId)
+                    const text = (value) => entityLib.calendarDateText(value)
                     const covering = Array.from(periodFind().list()).filter((row) => text(row.fromDate) <= day && text(row.thruDate) >= day)
                     const earliest = periodFind().orderBy('fromDate').limit(1).list()[0] ?? null
                     if (covering.some((row) => row.isClosed == 'Y')) noneReason = `The fiscal year of ${day} is closed`

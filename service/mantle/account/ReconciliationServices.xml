@@ -717,6 +717,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="maskedRows" from="ec.resource.script(masks).execute('maskedMethods', {paymentMethodList:methodList})
                     .methodRows"/>
             <set field="bankRows" from="[]"/>
+            <!-- a bank's balance day in the zone of its organization -->
+            <set field="entityLib" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')"/>
             <iterate list="methodList" entry="method">
                 <entity-find-count entity-name="mantle.account.method.PaymentMethodTrans" count-field="openCount"
                         disable-authz="true">
@@ -737,7 +739,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </entity-find-one>
                 <script>bankRows.push(Object.assign({}, maskedRows.find(row =&gt; row.paymentMethodId === method.paymentMethodId),
                     {ledgerBalance: method.ledgerBalance, availableBalance: method.availableBalance,
-                    balanceDateText: method.balanceDate ? ec.l10n.format(method.balanceDate, 'yyyy-MM-dd') : '',
+                    balanceDateText: method.balanceDate ? entityLib.bookDay(null, method.balanceDate, method.ownerPartyId) : '',
                     glAccountId: method.glAccountId,
                     glAccountText: cashAccount ? [cashAccount.accountCode, cashAccount.accountName].filter(Boolean)
                         .join(' · ') : '',
@@ -781,13 +783,15 @@ along with this software (see the LICENSE.md file). If not, see
                 <order-by field-name="-depositDate,-paymentDepositId"/>
             </entity-find>
             <set field="depositRows" from="[]"/>
+            <!-- a deposit's day in the organization's zone -->
+            <set field="entityLib" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')"/>
             <iterate list="depositList" entry="deposit">
                 <entity-find entity-name="mantle.account.method.PaymentMethodTrans" list="depositLines" disable-authz="true"
                         limit="1">
                     <econdition field-name="paymentDepositId" from="deposit.paymentDepositId"/>
                 </entity-find>
-                <script>depositRows.push(Object.assign(deposit.getMap(), {depositDateText: ec.l10n.format(deposit.depositDate,
-                    'yyyy-MM-dd'), bankLineFitId: depositLines[0]?.fitId || null}))</script>
+                <script>depositRows.push(Object.assign(deposit.getMap(), {depositDateText: entityLib.bookDay(null,
+                    deposit.depositDate, access.organizationPartyId), bankLineFitId: depositLines[0]?.fitId || null}))</script>
             </iterate>
             <set field="canReconcile" from="access.canReconcile"/>
             <set field="canDeposit" from="access.canDeposit"/>
