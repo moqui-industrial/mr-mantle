@@ -418,3 +418,45 @@ feature("each seller sees only its order and the same customer number and shared
         JSON.stringify(failures) == "[]"
     }
 })
+
+feature("a seller holding a book of another organization's shared payment lists that book but not the header", {
+    when() {
+        const paymentId = prefix + "_GROUP"
+        system(() => {
+            const service = "mantle.order.OrderServices."
+            const lead = call(service + "create#Order", {vendorPartyId: orgA, customerPartyId: users.none})
+            const sibling = call(service + "create#OrderPart", {orderId: lead.orderId, vendorPartyId: orgB,
+                customerPartyId: users.none})
+            for (const [{orderId, orderPartSeqId}, unitAmount] of [[lead, 10], [sibling, 20]])
+                make("mantle.order.OrderItem", {orderId, orderPartSeqId, orderItemSeqId: "01", itemTypeEnumId: "ItemProduct",
+                    quantity: 1, unitAmount})
+            make("mantle.account.payment.Payment", {paymentId, orderId: lead.orderId, amount: 30, amountUomId: "USD",
+                statusId: "PmntPromised", isGroupPayment: "Y", fromPartyId: users.none, toPartyId: orgA,
+                paymentTypeEnumId: "PtInvoicePayment"})
+            const books = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js")
+            ec.transaction.runUseOrBegin(null, "Add a seller book", () => books.addSeller(paymentId, orgB))
+        })
+        const read = ids => ({
+            headers: ids("mantle.account.payment.Payment", "paymentId").filter(id => id === paymentId),
+            books: Array.from(
+                ec.entity.find("mantle.account.payment.PaymentAndOrganization").condition("paymentId", paymentId)
+                    .orderBy("organizationPartyId").list()
+            ).map(row => row.organizationPartyId)
+        })
+        const seen = {}
+        for (const role of ["one", "other", "both", "none"]) seen[role] = found(users[role], null, read)
+        const seller = system(() => user("seller", [orgB], ["RECEIVABLE_VIEW"], prefix + "_USER_GRANT"))
+        const detail = found(seller, null, () => {
+            const workflow = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentWorkflow.js")
+            return workflow.paymentScope({paymentId, organizationPartyId: orgB}).record.organizationPartyId
+        })
+        return {seen, detail}
+    },
+    then({seen, detail}) {
+        detail == orgB
+        seen.one.headers.length == 1 && seen.one.books.join() == orgA
+        seen.other.headers.length == 0 && seen.other.books.join() == orgB
+        seen.both.books.join() == [orgA, orgB].join()
+        seen.none.headers.length == 0 && seen.none.books.length == 0
+    }
+})
