@@ -174,7 +174,7 @@ function relationshipsTo(partyId, organizationPartyId, at) {
     )
 }
 function currentMemberships(userId, at) {
-    return rows(MEMBER, {userId}).filter(row => (ms(row.thruDate) ?? Infinity) > at)
+    return rows(MEMBER, {userId}).filter(row => (ms(row.thruDate) ?? Infinity) > Math.max(at, ms(row.fromDate) ?? at))
 }
 // The request as the caller may make it: the identity (refused alike when out of scope), its kind, organization and date, what it
 // would change and why it is refused, if it is.
@@ -243,6 +243,7 @@ function plan(p) {
                 ? {accounts: {[account.userId]: {disabled: "Y", disabledDateTime: null}}}
                 : {
                       memberships: result.memberships.map(row => ({
+                          userGroupMemberId: row.userGroupMemberId,
                           userGroupId: row.userGroupId,
                           userId: row.userId,
                           fromDate: ms(row.fromDate),
@@ -273,7 +274,7 @@ function previewLifecycle(p) {
     const activeSessionCount = Number(sessions.activeCount ?? Array.from(sessions.sessionList || []).length)
     const memberships = planned.memberships.map(row => {
         const group = one("moqui.security.UserGroup", {userGroupId: row.userGroupId})
-        return {userGroupId: row.userGroupId, description: group?.description || row.userGroupId, fromDate: ms(row.fromDate)}
+        return {userGroupMemberId: row.userGroupMemberId, userGroupId: row.userGroupId, description: group?.description || row.userGroupId, fromDate: ms(row.fromDate)}
     })
     const consequences = []
     const when = planned.future ? " on " + timeText(planned.effective) : " now"
@@ -419,7 +420,7 @@ const identitySteps = {
         }
         return ended.length + " relationship(s)"
     },
-    endMemberships(operation, reasonText) {
+    endMemberships(operation, reasonText, membershipEnds) {
         const at = ms(operation.effectiveDate) ?? nowMs()
         const ended = currentMemberships(operation.userId, at)
         if (reasonText) ec.context.putAll({thruDate_changeReason: reasonText})
@@ -428,9 +429,7 @@ const identitySteps = {
             const value = ec.entity.makeValue(MEMBER)
             value.setFields(
                 {
-                    userGroupId: row.userGroupId,
-                    userId: row.userId,
-                    fromDate: row.fromDate,
+                    userGroupMemberId: row.userGroupMemberId,
                     thruDate: iso(Math.max(at, ms(row.fromDate) ?? at))
                 },
                 true,
@@ -438,6 +437,15 @@ const identitySteps = {
                 null
             )
             value.update()
+            // Only a scheduled separation can be withdrawn. A period shortened to zero cannot later be distinguished
+            // from a cancellation by date alone. Keep its original end even when another membership follows it.
+            if (at > nowMs() && operation.sourceReference?.startsWith("EmploymentChange:"))
+                membershipEnds.push({
+                    userGroupMemberId: row.userGroupMemberId,
+                    userGroupId: row.userGroupId,
+                    fromDate: ms(row.fromDate),
+                    thruDate: ms(row.thruDate)
+                })
         }
         return ended.length + " membership(s)"
     },
@@ -484,14 +492,20 @@ const identitySteps = {
     }
 }
 // Run one of the account's steps: its outcome, never an exception (a failure is logged by name and the others go on)
-function runIdentityStep(operation, stepKind, reasonText) {
+function runIdentityStep(operation, stepKind, reasonText, previousEnds = null) {
+    const membershipEnds = []
+    let outcome
     try {
-        return {statusId: "UlstDone", reason: identitySteps[stepKind](operation, reasonText) || null}
+        outcome = {statusId: "UlstDone", reason: identitySteps[stepKind](operation, reasonText, membershipEnds) || null}
     } catch (error) {
         ec.logger.error("Lifecycle " + operation.operationId + " step " + stepKind + " failed: " + error.message)
         ec.message.clearErrors()
-        return {statusId: "UlstFailed", reasonCode: "STEP_FAILED", reason: String(error.message).slice(0, 1000)}
+        outcome = {statusId: "UlstFailed", reasonCode: "STEP_FAILED", reason: String(error.message).slice(0, 1000)}
     }
+    // A failed step may already have shortened some periods. Preserve those across retries.
+    if (membershipEnds.length)
+        outcome.membershipEndsJson = JSON.stringify([...JSON.parse(previousEnds || "[]"), ...membershipEnds])
+    return outcome
 }
 // A participant's pause, run now as the caller
 function runPause(operation, step, reasonText) {
@@ -763,6 +777,7 @@ function pathRefusal(operation, stepKind) {
             : stepKind === "endMemberships"
               ? {
                     memberships: currentMemberships(operation.userId, nowMs()).map(row => ({
+                        userGroupMemberId: row.userGroupMemberId,
                         userGroupId: row.userGroupId,
                         userId: row.userId,
                         fromDate: ms(row.fromDate),
@@ -810,7 +825,7 @@ function retryLifecycleStep(p) {
             const reauth = recentAuthRefusal()
             if (reauth) return reauth
         }
-        outcome = runIdentityStep(operation, step.stepKind, reasonText)
+        outcome = runIdentityStep(operation, step.stepKind, reasonText, step.membershipEndsJson)
     } else if (step.stepKind === "pause") {
         outcome = runPause(operation, step, reasonText)
     } else {
@@ -1383,15 +1398,23 @@ function withdrawAccessEnd(employmentChangeId, reasonText) {
         recordWrite(() => {
             for (const step of rows(STEP, {operationId: operation.operationId})) {
                 let undone = ""
-                if (step.statusId === "UlstDone" && step.stepKind === "endMemberships" && operation.userId) {
+                if (step.stepKind === "endMemberships" && step.membershipEndsJson && operation.userId) {
                     const privileged = new Set(Array.from(UserSecurityChecks.privilegedGroups()))
                     let count = 0
-                    for (const row of rows(MEMBER, {userId: operation.userId}).filter(
-                        row => endedAtDate(row) && row.userGroupId !== "ADMIN" && !privileged.has(row.userGroupId)
-                    )) {
+                    for (const saved of JSON.parse(step.membershipEndsJson)) {
+                        const row = find(MEMBER, {userGroupMemberId: saved.userGroupMemberId}).forUpdate(true).one()
+                        if (
+                            !row ||
+                            row.userId !== operation.userId ||
+                            row.userGroupId !== saved.userGroupId ||
+                            row.userGroupId === "ADMIN" ||
+                            privileged.has(row.userGroupId) ||
+                            ms(row.fromDate) !== saved.fromDate ||
+                            !endedAtDate(row)
+                        ) continue
                         const value = ec.entity.makeValue(MEMBER)
                         value.setFields(
-                            {userGroupId: row.userGroupId, userId: row.userId, fromDate: row.fromDate, thruDate: null},
+                            {userGroupMemberId: row.userGroupMemberId, thruDate: iso(saved.thruDate)},
                             true,
                             null,
                             null

@@ -109,9 +109,9 @@
         mantle.work.TaskServices.get#TaskAccess; IronStone's project managers). RECORD_NOTE_ADMIN: another user's note on a record
         changed and another user's comment deleted (mantle.request.RequestServices.check#RequestComment, Marble's note boxes). -->
     <moqui.security.UserPermission userPermissionId="PROJECT_VIEW_ALL" description="Project View All (every project of the user's organizations, whatever its visibility)"/>
-    <moqui.security.UserGroupPermission userGroupId="ADMIN" userPermissionId="PROJECT_VIEW_ALL" fromDate="0"/>
+    <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_0161" userGroupId="ADMIN" userPermissionId="PROJECT_VIEW_ALL" fromDate="0"/>
     <moqui.security.UserPermission userPermissionId="PROJECT_MANAGE" description="Project Manage (the projects the user sees: their work, parties and billing)"/>
-    <moqui.security.UserGroupPermission userGroupId="ADMIN" userPermissionId="PROJECT_MANAGE" fromDate="0"/>
+    <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_0160" userGroupId="ADMIN" userPermissionId="PROJECT_MANAGE" fromDate="0"/>
     <moqui.security.UserPermission userPermissionId="RECORD_NOTE_ADMIN" description="Record Note Admin (another user's notes and comments on a record)"/>
-    <moqui.security.UserGroupPermission userGroupId="ADMIN" userPermissionId="RECORD_NOTE_ADMIN" fromDate="0"/>
+    <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_0173" userGroupId="ADMIN" userPermissionId="RECORD_NOTE_ADMIN" fromDate="0"/>
 </entity-facade-xml>

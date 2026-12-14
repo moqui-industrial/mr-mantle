@@ -304,6 +304,7 @@ function memberships(userId) {
             const group = one("moqui.security.UserGroup", {userGroupId: row.userGroupId})
             const bundle = one("moqui.security.CapabilityBundle", {userGroupId: row.userGroupId})
             return {
+                userGroupMemberId: row.userGroupMemberId,
                 userGroupId: row.userGroupId,
                 description: group?.description || row.userGroupId,
                 appName: bundle?.appName || "",

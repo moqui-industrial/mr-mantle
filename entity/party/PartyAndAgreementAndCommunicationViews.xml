@@ -61,6 +61,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="changedFieldName" entity-alias="AUDLOG"/>
         <alias name="pkPrimaryValue" entity-alias="AUDLOG"/>
         <alias name="pkSecondaryValue" entity-alias="AUDLOG"/>
+        <alias name="pkRestCombinedValue" entity-alias="AUDLOG"/>
         <alias name="changedDate" entity-alias="AUDLOG"/>
         <alias name="changedByUserId" entity-alias="AUDLOG"/>
         <alias name="changedInVisitId" entity-alias="AUDLOG"/>

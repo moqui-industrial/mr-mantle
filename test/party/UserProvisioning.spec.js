@@ -342,3 +342,38 @@ feature(
         }
     }
 )
+
+feature("withdrawing a scheduled separation restores only the memberships it shortened, with their original ends", {
+    when() {
+        const who = person("Stays", [state.orgA], "uprov.stays")
+        const key = {userId: who.userId, userGroupId: prefix + "_STAFF"}
+        const memberEntity = "moqui.security.UserGroupMember"
+        const now = ec.user.timestampMillis(ec.user.nowTimestamp)
+        const effectiveDate = now + day
+        const meanwhile = now + 2 * day
+        const next = now + 3 * day
+        const cancelled = now + 5 * day
+        const create = (fromDate, thruDate) => call("create#" + memberEntity, {...key, fromDate, thruDate})
+        create(now, meanwhile)
+        create(next, null)
+        create(cancelled, cancelled)
+        const periods = () =>
+            rows(memberEntity, key)
+                .sort((a, b) => ec.user.timestampMillis(a.fromDate) - ec.user.timestampMillis(b.fromDate))
+                .map(row => row.thruDate == null ? null : ec.user.timestampMillis(row.thruDate))
+        const employmentChangeId = change(who.partyId, state.orgA, "EckSeparation", state.operator.userId, {effectiveDate})
+        const result = as(state.operator.username, S + "request#AccessEnd", {employmentChangeId})
+        const ended = periods()
+        const lifecycle = ec.resource.script("component://mr-mantle/service/mantle/party/Lifecycle.js")
+        const undo = ec.transaction.runUseOrBegin(null, "Error withdrawing the separation", () =>
+            lifecycle.withdrawAccessEnd(employmentChangeId, "Staying")
+        )
+        return {result, undo, ended, restored: periods(), effectiveDate, meanwhile, next, cancelled}
+    },
+    then({result, undo, ended, restored, effectiveDate, meanwhile, next, cancelled}) {
+        result.error === "" && result.applied === true
+        ended.join() === [effectiveDate, next, cancelled].join()
+        undo.withdrawn === 1
+        restored.join() === [meanwhile, null, cancelled].join()
+    }
+})

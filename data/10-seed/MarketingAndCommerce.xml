@@ -125,7 +125,7 @@
     <!-- MARKETING_OWNER_CHANGE (as SALES_OWNER_CHANGE, impl-sales P6): moves another user's campaign manager and contributor rows, the
         permission of the lifecycle participant marketing.campaigns (mr-boss grants it to Admin's identity operators) -->
     <moqui.security.UserPermission userPermissionId="MARKETING_OWNER_CHANGE" description="Marketing Owner Change (another user's campaign roles)"/>
-    <moqui.security.UserGroupPermission userGroupId="ADMIN" userPermissionId="MARKETING_OWNER_CHANGE" fromDate="0"/>
+    <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_0103" userGroupId="ADMIN" userPermissionId="MARKETING_OWNER_CHANGE" fromDate="0"/>
     <!-- The lifecycle services, called by Admin's registry as the operator: every user may call them, and each checks
         MARKETING_OWNER_CHANGE itself (as Sales' MantleSalesWorkspaceServices) -->
     <moqui.security.ArtifactGroup artifactGroupId="MantleMarketingLifecycleServices" description="Marketing's lifecycle services"/>
@@ -249,7 +249,7 @@
         to the offer and whose display account (the request's user) belongs to the offer's organization; anywhere else it opens nothing.
         Meant for a display group alone (as People's PEOPLE_KIOSK_PUNCH): the app's setup gives it to its door tablet group. -->
     <moqui.security.UserPermission userPermissionId="MARKETING_CHECKIN" description="Marketing Check-in (an event's door tablet checks in entry codes)"/>
-    <moqui.security.UserGroupPermission userGroupId="ADMIN" userPermissionId="MARKETING_CHECKIN" fromDate="0"/>
+    <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_0097" userGroupId="ADMIN" userPermissionId="MARKETING_CHECKIN" fromDate="0"/>
     <!-- ===== end of Marketing P18 ===== -->
 
     <!-- ===== Marketing P20: reports (impl-marketing P20; design-marketing §11, CX-OPS-REPORTS) ===== -->

@@ -78,17 +78,24 @@ function syncGroup(userGroupId, description, groupTypeEnumId, memberPartyIds) {
               )
             : []
     )
-    const live = Array.from(
-        find("moqui.security.UserGroupMember", {userGroupId}).conditionDate("fromDate", "thruDate", now()).list()
-    )
+    const entity = "moqui.security.UserGroupMember"
+    const at = now()
+    const live = Array.from(find(entity, {userGroupId}).conditionDate("fromDate", "thruDate", at).list())
     for (const row of live)
         if (!wanted.has(row.userId)) {
-            row.set("thruDate", now())
+            row.set("thruDate", at)
             row.update()
         }
     const has = new Set(live.map(row => row.userId))
-    for (const userId of wanted)
-        if (!has.has(userId)) call("create#moqui.security.UserGroupMember", {userGroupId, userId, fromDate: now()})
+    const missing = Array.from(wanted).filter(id => !has.has(id))
+    if (missing.length) {
+        const identity = ec.resource.script("component://framework/service/org/moqui/admin/Identity.js")
+        const future = Array.from(find(entity, {userGroupId}).condition("fromDate", "greater", at).list())
+        for (const userId of missing) {
+            const period = identity.grantWindow(future.filter(row => row.userId === userId), Number(ms(at)))
+            if (period) call("create#" + entity, {userGroupId, userId, ...period})
+        }
+    }
     return Array.from(wanted)
 }
 const membersOf = teamPartyId =>

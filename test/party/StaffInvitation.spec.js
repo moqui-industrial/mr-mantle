@@ -362,13 +362,8 @@ feature("another organization's staff and a site identity need ADMIN_IDENTITY_GL
             "sinv.global." + run
         )
         // the inviter's ADMIN_IDENTITY_GLOBAL ends before the site identity accepts
-        const ended = ec.entity.makeValue("moqui.security.UserGroupMember")
-        ended.setFields(
-            {userGroupId: "SINV_GLOBAL", userId: users.Global, fromDate: effectiveTime - dayMillis, thruDate: Date.now() - 1000},
-            true,
-            null,
-            null
-        )
+        const ended = rows("moqui.security.UserGroupMember", {userGroupId: "SINV_GLOBAL", userId: users.Global})[0]
+        ended.set("thruDate", new Date(Date.now() - 1000))
         ended.update()
         const accepted = as("sinv.site." + run, () => result(S + "accept#Invitation", {token: tokens.siteGlobal}))
         return {plain: plain.sent, site: site.sent, accepted}
@@ -404,6 +399,10 @@ feature("an existing account is linked after it signs in, not duplicated; a prop
                 newPasswordVerify: "x1!Sinvpass"
             })
         }))
+        // The invitation grants immediate access. A scheduled return must retain its own identity and start.
+        const next = effectiveTime + dayMillis
+        const group = {userGroupId: "SINV_BUNDLE", userId: users.Existing}
+        const future = call("create#moqui.security.UserGroupMember", {...group, fromDate: next})
         const linked = as("sinv.existing." + run, () => result(S + "accept#Invitation", {token: tokens.existing}))
         invite("tampered", {firstName: "Tom", lastName: "Tampered", bundleGroupIdList: ["SINV_BUNDLE"]})
         {
@@ -419,9 +418,13 @@ feature("an existing account is linked after it signs in, not duplicated; a prop
                 newPasswordVerify: "x1!Sinvpass"
             })
         )
-        return {anonymous, linked, tampered}
+        const periods = rows("moqui.security.UserGroupMember", group)
+        return {anonymous, linked, tampered, next, future, periods}
     },
-    then({anonymous, linked, tampered}) {
+    then({anonymous, linked, tampered, next, future, periods}) {
+        periods.length == 2
+        periods.some(p => p.userGroupMemberId == future.userGroupMemberId && ec.user.timestampMillis(p.fromDate) == next && !p.thruDate)
+        periods.some(p => p.userGroupMemberId != future.userGroupMemberId && ec.user.timestampMillis(p.thruDate) == next)
         anonymous.summary.accountMode == "signIn"
         anonymous.accept.reasonCode == "ACCOUNT_EXISTS"
         linked.applied == true && linked.accountCreated == false && linked.userId == users.Existing

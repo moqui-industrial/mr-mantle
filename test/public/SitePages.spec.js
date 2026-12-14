@@ -386,11 +386,12 @@ feature(
             const activated = live({pageRole: "returns"})
             // a second schedule by a publisher who then loses COMMERCE_PUBLISH
             const lost = publish(users.publisher, state.pageId, {versionName: state.versionTwo, fromDate: later})
+            const {userGroupPermissionId} = one("moqui.security.UserGroupPermission", {
+                userGroupId: users.publisher, userPermissionId: "COMMERCE_PUBLISH", thruDate: null
+            })
             system(() =>
                 call("update#moqui.security.UserGroupPermission", {
-                    userGroupId: users.publisher,
-                    userPermissionId: "COMMERCE_PUBLISH",
-                    fromDate: 0,
+                    userGroupPermissionId,
                     thruDate: Date.now() - 1000
                 })
             )
@@ -403,9 +404,7 @@ feature(
             })
             system(() =>
                 call("update#moqui.security.UserGroupPermission", {
-                    userGroupId: users.publisher,
-                    userPermissionId: "COMMERCE_PUBLISH",
-                    fromDate: 0,
+                    userGroupPermissionId,
                     thruDate: null
                 })
             )

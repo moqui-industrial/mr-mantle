@@ -1387,11 +1387,12 @@ feature("a custom role with shared permissions estimates costs without any appli
                     userPermissionId: permission,
                     fromDate: "2000-01-01T00:00:00Z"
                 })
-            call("delete#moqui.security.UserGroupMember", {
+            const member = one("moqui.security.UserGroupMember", {
                 userId: "CST_WRITER",
                 userGroupId: "NATIVE_COST_ESTIMATE",
                 fromDate: "2000-01-01T00:00:00Z"
             })
+            call("delete#moqui.security.UserGroupMember", {userGroupMemberId: member.userGroupMemberId})
             call("create#moqui.security.UserGroupMember", {
                 userId: "CST_WRITER",
                 userGroupId: "CST_PERMISSION_ONLY",

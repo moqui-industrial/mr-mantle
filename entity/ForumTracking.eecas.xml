@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
-  <eeca id="ForumTrackingGroupChange" entity="moqui.security.UserGroupMember" on-create="true" on-update="true" on-delete="true" run-on-error="false">
+  <eeca id="ForumTrackingGroupChange" entity="moqui.security.UserGroupMember" get-original-value="true" on-create="true" on-update="true" on-delete="true" run-on-error="false">
     <actions>
-      <service-call name="mantle.forum.TrackingServices.refresh#Mode" in-map="{userId:userId}"/>
+      <service-call name="mantle.forum.TrackingServices.refresh#Mode" in-map="{userId:originalValue == null ? userId : originalValue.userId}"/>
     </actions>
   </eeca>
   <eeca id="ForumTrackingAccountChange" entity="moqui.security.UserAccount" on-update="true" get-original-value="true" run-on-error="false">

@@ -346,7 +346,9 @@ feature("retained posting lines are hidden once the owner loses ledger view, and
         login(user)
         const preview = h.review(f, [{sourceKey: h.key("payment", p), targetKey: h.key("invoice", a), amount: "3"}])
         login("john.doe")
-        h.call("delete#moqui.security.UserGroupPermission", {userGroupId: user, userPermissionId: "ACCOUNTING_VIEW", fromDate: 0})
+        const grant = ec.entity.find("moqui.security.UserGroupPermission")
+            .condition({userGroupId: user, userPermissionId: "ACCOUNTING_VIEW", thruDate: null}).disableAuthz().one()
+        h.call("delete#moqui.security.UserGroupPermission", {userGroupPermissionId: grant.userGroupPermissionId})
         h.call("update#mantle.account.payment.PaymentReview", {
             previewId: preview.previewId,
             expiresDate: Number(ec.user.nowTimestamp) - 1

@@ -420,8 +420,8 @@ feature("participation refusals; hours that start later are out of hours; the te
     when() {
         const groupId = "SVT_" + state.team
         const members = () =>
-            rows("moqui.security.UserGroupMember", {userGroupId: groupId})
-                .filter(row => !row.thruDate)
+            Array.from(find("moqui.security.UserGroupMember", {userGroupId: groupId})
+                .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp).list())
                 .map(row => row.userId)
                 .sort()
         const before = members()
@@ -473,7 +473,12 @@ feature("participation refusals; hours that start later are out of hours; the te
             maxActiveCases: 3,
             substitutePartyId: state.agent1
         })
+        const next = chicago("2027-01-01", "09:00")
+        const future = call("create#moqui.security.UserGroupMember", {userGroupId: groupId, userId: state.agent3, fromDate: next})
         join(state.team, state.agent3)
+        const added = rows("moqui.security.UserGroupMember", {userGroupId: groupId, userId: state.agent3})
+            .find(row => row.userGroupMemberId != future.userGroupMemberId)
+        const bounded = ec.user.timestampMillis(added.thruDate)
         const joined = members()
         run(state.admin, S + "save#ServiceTeamMember", {teamPartyId: state.team, partyId: state.agent3, end: true})
         return {
@@ -483,6 +488,9 @@ feature("participation refusals; hours that start later are out of hours; the te
             max,
             later: later.candidates?.find(row => row.partyId == state.agent2)?.reason,
             joined,
+            next,
+            bounded,
+            future: one("moqui.security.UserGroupMember", {userGroupMemberId: future.userGroupMemberId}),
             left: members(),
             // the organization's group: its teams' members and its service administrator, on no team (F131)
             organization: rows("moqui.security.UserGroupMember", {userGroupId: "SVO_" + org})
@@ -501,6 +509,8 @@ feature("participation refusals; hours that start later are out of hours; the te
         code(r.calendar) == "CALENDAR_UNAVAILABLE"
         r.max.participationId != null
         r.later == "OUTSIDE_HOURS"
+        r.bounded == r.next
+        ec.user.timestampMillis(r.future.fromDate) == r.next && !r.future.thruDate
         r.joined.includes(state.agent3)
         !r.left.includes(state.agent3)
         r.organization.includes(state.admin)

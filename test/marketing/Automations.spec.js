@@ -650,9 +650,9 @@ feature(
             system(() => {
                 for (const userPermissionId of ["SALES_VIEW", "SALES_TEAM_VIEW"])
                     run("update#moqui.security.UserGroupPermission", {
-                        userGroupId: users.salesDispatcher,
-                        userPermissionId,
-                        fromDate: 0,
+                        userGroupPermissionId: row("moqui.security.UserGroupPermission", {
+                            userGroupId: users.salesDispatcher, userPermissionId, thruDate: null
+                        }).userGroupPermissionId,
                         thruDate: ago(0.001)
                     })
             })

@@ -30,6 +30,7 @@
 // as relating that person directly does (impl-admin P4 R2, F-P5-8): checked as the inviter when it is sent or resent, and
 // for the inviter from the records, against the account that redeems it, at acceptance.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const grantIdentity = ec.resource.script("component://framework/service/org/moqui/admin/Identity.js")
 const identityLib = ec.resource.script("component://mr-mantle/service/mantle/party/Identity.js")
 const {find, one, rows, denied} = lib
 const access = lib.access
@@ -921,12 +922,11 @@ function acceptInvitation(p) {
     const added = []
     try {
         for (const groupId of ids) {
-            const current = rows(MEMBER, {userGroupId: groupId, userId: account.userId}).some(
-                member => (ms(member.thruDate) ?? Infinity) > now
-            )
-            if (current) continue
+            const principal = {userGroupId: groupId, userId: account.userId}
+            const period = grantIdentity.grantWindow(rows(MEMBER, principal), now)
+            if (!period) continue
             const value = ec.entity.makeValue(MEMBER)
-            value.setFields({userGroupId: groupId, userId: account.userId, fromDate: iso(now)}, true, null, null)
+            value.setFields({...principal, fromDate: iso(now), thruDate: iso(period.thruDate)}, true, null, null)
             if (grantsSealed(groupId)) {
                 // the inviter holds its sealed permissions (inviterRefusal, just above): their grant, not the invitee's
                 ec.artifactExecution.disableAuthz()

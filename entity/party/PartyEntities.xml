@@ -427,6 +427,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="lastAttemptDate" type="date-time"/>
         <field name="lastAttemptByUserId" type="id"/>
         <field name="completedDate" type="date-time"/>
+        <field name="membershipEndsJson" type="text-very-long"><description>For a scheduled separation, the IDs and original
+            dates of the memberships this step shortened. Withdrawal can restore only those periods.</description></field>
         <relationship type="one" related="mantle.party.UserLifecycleOperation"/>
         <relationship type="one" related="moqui.basic.StatusItem"/>
         <relationship type="one" title="NewOwner" related="moqui.security.UserAccount">
