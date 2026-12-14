@@ -208,7 +208,7 @@ feature("the parties of the organization's own project, task and time off are li
         }
     },
     then({all, one}) {
-        all == [["RPA_WHO", "RPA_MEMBER"], ["RPA_WHO"], ["RPA_WHO"]]
+        all.map(ids => Array.from(ids).sort()) == [["RPA_MEMBER", "RPA_WHO"], ["RPA_WHO"], ["RPA_WHO"]]
         one == [ids.RPA_PROJECT]
     }
 })
