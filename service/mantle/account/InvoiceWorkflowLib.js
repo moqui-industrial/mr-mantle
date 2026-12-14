@@ -234,10 +234,11 @@ function fingerprint(record) {
             .sort((a, b) => String(a.invoiceItemSeqId).localeCompare(String(b.invoiceItemSeqId)))
     })
 }
-// An operation key for an invoice operation, with the organization locked first.
-function operation(p, type, organizationPartyId, request, lock = true) {
+// An operation key for an invoice operation, with the organization locked first. With reserve false a new operation is
+// not claimed here: the caller claims it with its result (EntityLib.complete).
+function operation(p, type, organizationPartyId, request, lock = true, reserve = true) {
     if (lock && p.operationKey) organization(organizationPartyId, null, true)
-    return entityLib.operation(p, type, organizationPartyId, request)
+    return entityLib.operation(p, type, organizationPartyId, request, reserve)
 }
 // One invoice line's amount, rounded to its currency.
 function lineTotal(line, currencyUomId) {

@@ -246,3 +246,28 @@ feature("a matched deal is skipped under the skip strategy and changed only unde
         r.keyedRows.length == 1
     }
 })
+
+// a row refused after its claim (here the date its pattern check passes and the write cannot store) answers with a reason
+// code and leaves nothing behind, neither the deal nor the claim: the same operation key applies the corrected row
+feature("a row refused after its claim answers with its reason and keeps no claim", {
+    when() {
+        const values = {externalSource: "crm", externalKey: "D-BAD", opportunityName: "Impossible close", estimatedCloseDate: "2026-02-31"}
+        const refused = as(users.manager, "apply#OpportunityImportRow", row(values, {operationKey: "tr.spec-row-bad"}))
+        const leftBehind = keyed("crm / D-BAD").length
+        const corrected = as(
+            users.manager,
+            "apply#OpportunityImportRow",
+            row(Object.assign({}, values, {estimatedCloseDate: "2026-02-28"}), {operationKey: "tr.spec-row-bad"})
+        )
+        return {refused, leftBehind, corrected, made: keyed("crm / D-BAD").length}
+    },
+    then(r) {
+        r.refused.refused == ""
+        r.refused.applied == false
+        r.refused.reasonCode != null && r.refused.reasonCode != "FAILED"
+        r.leftBehind == 0
+        r.corrected.refused == ""
+        r.corrected.applied == true
+        r.made == 1
+    }
+})

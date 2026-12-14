@@ -303,7 +303,6 @@ function write(name, parameters) {
 const revisionOf = salesOpportunityId => write("get#Opportunity", {salesOpportunityId}).opportunity?.revision
 function applyRow(p) {
     ec.message.pushErrors()
-    let claimed = false
     try {
         const {organizationPartyId} = importer(p.scopeKey)
         const values = rowValues(p, organizationPartyId)
@@ -317,83 +316,83 @@ function applyRow(p) {
         if (errors.length) return {applied: false, reasonCode: "ROW_INVALID", reason: errors.join("; ")}
         if (existing && strategy === "skip")
             return {applied: false, reasonCode: "SKIPPED", reason: "Deal " + existing.salesOpportunityId + " is already here"}
-        lib.beginPosting(op)
-        claimed = true
-        const sourceKey = sourceKeyOf(values)
-        let salesOpportunityId
-        let resultText
-        if (!existing) {
-            salesOpportunityId = write(
-                "create#Opportunity",
-                Object.assign(
-                    {organizationPartyId, typeEnumId, opportunityStageId: stage?.opportunityStageId || null},
-                    Object.fromEntries(
-                        [
-                            "opportunityName",
-                            "description",
-                            "nextStep",
-                            "accountPartyId",
-                            "contactPartyId",
-                            "salesPipelineId",
-                            "ownerPartyId",
-                            "teamPartyId",
-                            "estimatedAmount",
-                            "currencyUomId",
-                            "estimatedProbability",
-                            "estimatedCloseDate",
-                            "dataSourceId"
-                        ].map(field => [field, values[field] || null])
+        // The claim and the row's writes in a transaction of their own: a refusal after the claim (a stale revision, a
+        // permission) rolls both back, and the row still answers with its reason code.
+        return ec.transaction.runRequireNew(null, "Error applying the opportunity import row", () => {
+            lib.beginPosting(op)
+            const sourceKey = sourceKeyOf(values)
+            let salesOpportunityId
+            let resultText
+            if (!existing) {
+                salesOpportunityId = write(
+                    "create#Opportunity",
+                    Object.assign(
+                        {organizationPartyId, typeEnumId, opportunityStageId: stage?.opportunityStageId || null},
+                        Object.fromEntries(
+                            [
+                                "opportunityName",
+                                "description",
+                                "nextStep",
+                                "accountPartyId",
+                                "contactPartyId",
+                                "salesPipelineId",
+                                "ownerPartyId",
+                                "teamPartyId",
+                                "estimatedAmount",
+                                "currencyUomId",
+                                "estimatedProbability",
+                                "estimatedCloseDate",
+                                "dataSourceId"
+                            ].map(field => [field, values[field] || null])
+                        )
                     )
-                )
-            ).salesOpportunityId
-            resultText = (typeEnumId === types.lead ? "New lead: " : "New opportunity: ") + values.opportunityName
-        } else {
-            salesOpportunityId = existing.salesOpportunityId
-            // a lead matched by an opportunity's row is qualified first (its account given or its own), under a key of the row's
-            if (typeEnumId === types.opportunity && existing.typeEnumId === types.lead)
-                write("qualify#Lead", {
-                    salesOpportunityId,
-                    expectedRevision: revisionOf(salesOpportunityId),
-                    accountPartyId: values.accountPartyId || null,
-                    contactPartyId: values.contactPartyId || null,
-                    salesPipelineId: values.salesPipelineId || null,
-                    opportunityStageId: stage?.opportunityStageId || null,
-                    operationKey: "soq-" + operationKey.substring(4, 40)
-                })
-            const changes = {}
-            for (const field of factFields) if (values[field]) changes[field] = values[field]
-            if (Object.keys(changes).length)
-                write(
-                    "update#Opportunity",
-                    Object.assign({salesOpportunityId, expectedRevision: revisionOf(salesOpportunityId)}, changes)
-                )
-            const current = one(OPPORTUNITY, {salesOpportunityId})
-            if (stage && stage.opportunityStageId !== current.opportunityStageId)
-                write("move#Opportunity", {
-                    salesOpportunityId,
-                    expectedRevision: revisionOf(salesOpportunityId),
-                    salesPipelineId: values.salesPipelineId || current.salesPipelineId || null,
-                    opportunityStageId: stage.opportunityStageId,
-                    note: "Import"
-                })
-            if (values.ownerPartyId)
-                write("store#OpportunityParty", {
-                    salesOpportunityId,
-                    expectedRevision: revisionOf(salesOpportunityId),
-                    roleTypeId: "SalesRepresentative",
-                    partyId: values.ownerPartyId
-                })
-            resultText = "Updated: " + (current.opportunityName || salesOpportunityId)
-        }
-        // the row's key, kept with the deal (one a key; plan refuses a deal kept under another)
-        if (sourceKey && one(OPPORTUNITY, {salesOpportunityId}).importSourceKey !== sourceKey)
-            lib.call("update#" + OPPORTUNITY, {salesOpportunityId, importSourceKey: sourceKey})
-        lib.complete(op, OPPORTUNITY, salesOpportunityId, {salesOpportunityId, resultText})
-        return {applied: true, resultRef: salesOpportunityId, resultText}
+                ).salesOpportunityId
+                resultText = (typeEnumId === types.lead ? "New lead: " : "New opportunity: ") + values.opportunityName
+            } else {
+                salesOpportunityId = existing.salesOpportunityId
+                // a lead matched by an opportunity's row is qualified first (its account given or its own), under a key of the row's
+                if (typeEnumId === types.opportunity && existing.typeEnumId === types.lead)
+                    write("qualify#Lead", {
+                        salesOpportunityId,
+                        expectedRevision: revisionOf(salesOpportunityId),
+                        accountPartyId: values.accountPartyId || null,
+                        contactPartyId: values.contactPartyId || null,
+                        salesPipelineId: values.salesPipelineId || null,
+                        opportunityStageId: stage?.opportunityStageId || null,
+                        operationKey: "soq-" + operationKey.substring(4, 40)
+                    })
+                const changes = {}
+                for (const field of factFields) if (values[field]) changes[field] = values[field]
+                if (Object.keys(changes).length)
+                    write(
+                        "update#Opportunity",
+                        Object.assign({salesOpportunityId, expectedRevision: revisionOf(salesOpportunityId)}, changes)
+                    )
+                const current = one(OPPORTUNITY, {salesOpportunityId})
+                if (stage && stage.opportunityStageId !== current.opportunityStageId)
+                    write("move#Opportunity", {
+                        salesOpportunityId,
+                        expectedRevision: revisionOf(salesOpportunityId),
+                        salesPipelineId: values.salesPipelineId || current.salesPipelineId || null,
+                        opportunityStageId: stage.opportunityStageId,
+                        note: "Import"
+                    })
+                if (values.ownerPartyId)
+                    write("store#OpportunityParty", {
+                        salesOpportunityId,
+                        expectedRevision: revisionOf(salesOpportunityId),
+                        roleTypeId: "SalesRepresentative",
+                        partyId: values.ownerPartyId
+                    })
+                resultText = "Updated: " + (current.opportunityName || salesOpportunityId)
+            }
+            // the row's key, kept with the deal (one a key; plan refuses a deal kept under another)
+            if (sourceKey && one(OPPORTUNITY, {salesOpportunityId}).importSourceKey !== sourceKey)
+                lib.call("update#" + OPPORTUNITY, {salesOpportunityId, importSourceKey: sourceKey})
+            lib.complete(op, OPPORTUNITY, salesOpportunityId, {salesOpportunityId, resultText})
+            return {applied: true, resultRef: salesOpportunityId, resultText}
+        })
     } catch (error) {
-        // Validation is a normal refusal. Once a claim was taken, throw so the row's transaction
-        // rolls back both the claim and any partial writes. The batch records this row's failure.
-        if (claimed) throw error
         return {applied: false, reasonCode: codeOf(error) || "DEAL_REFUSED", reason: refusal(error.message || error)}
     } finally {
         ec.message.clearErrors()

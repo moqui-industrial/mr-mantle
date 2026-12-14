@@ -1402,6 +1402,8 @@ function withdrawAccessEnd(employmentChangeId, reasonText) {
                     const privileged = new Set(Array.from(UserSecurityChecks.privilegedGroups()))
                     let count = 0
                     for (const saved of JSON.parse(step.membershipEndsJson)) {
+                        // The pair's lock before the row, in the order every grant write takes them.
+                        ec.entity.lockGrantPeriods(MEMBER, saved.userGroupId, operation.userId)
                         const row = find(MEMBER, {userGroupMemberId: saved.userGroupMemberId}).forUpdate(true).one()
                         if (
                             !row ||
@@ -1412,9 +1414,20 @@ function withdrawAccessEnd(employmentChangeId, reasonText) {
                             ms(row.fromDate) !== saved.fromDate ||
                             !endedAtDate(row)
                         ) continue
+                        // The original end, or the start of a membership added since that follows this one, whichever
+                        // is first: periods of one group never overlap. An empty period (cancelled) follows nothing.
+                        const ended = ms(row.thruDate)
+                        const following = rows(MEMBER, {userGroupId: row.userGroupId, userId: row.userId})
+                            .filter(other => other.userGroupMemberId !== row.userGroupMemberId)
+                            .filter(other => ms(other.fromDate) !== ms(other.thruDate) && ms(other.fromDate) >= ended)
+                            .map(other => ms(other.fromDate))
+                        const restored = Math.min(saved.thruDate ?? Infinity, ...following)
                         const value = ec.entity.makeValue(MEMBER)
                         value.setFields(
-                            {userGroupMemberId: row.userGroupMemberId, thruDate: iso(saved.thruDate)},
+                            {
+                                userGroupMemberId: row.userGroupMemberId,
+                                thruDate: Number.isFinite(restored) ? iso(restored) : null
+                            },
                             true,
                             null,
                             null

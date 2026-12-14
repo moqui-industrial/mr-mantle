@@ -853,6 +853,8 @@ function batch(p) {
             sourceVersions: p.sourceVersions || null,
             attachmentSelectionsByInvoice: selections
         },
+        false,
+        // claimed with its result at the end, in a transaction of its own: the batch holds none while it runs
         false
     )
     if (operation.old) return lib.previous(operation)
@@ -914,7 +916,9 @@ function batch(p) {
         failureCount: results.filter(row => !row.success).length,
         alreadyApplied: false
     }
-    lib.complete(operation, null, null, result)
+    // The batch holds no transaction while its invoices are done, each in its own; the claim of its key and its
+    // result are written together in a short one at the end.
+    ec.transaction.runRequireNew(null, "Error recording the invoice batch", () => lib.complete(operation, null, null, result))
     return result
 }
 

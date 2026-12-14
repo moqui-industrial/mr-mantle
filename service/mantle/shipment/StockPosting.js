@@ -65,9 +65,12 @@ function operation(p, operationType, request, reserve) {
     op.old = stored(op)
     return op.old || reserve ? lib.beginPosting(op) : op
 }
-// The stored row of the operation, refusing one made for another user, operation type or request.
-function stored(op) {
-    const old = one(lib.operationEntity, {operationKey: op.operationKey})
+// The stored row of the operation, refusing one made for another user, operation type or request. fresh: read past every
+// cache, as after a wait on a lock another submit of the operation held.
+function stored(op, fresh = false) {
+    const old = fresh
+        ? find(lib.operationEntity, {operationKey: op.operationKey}).useCache(false).forUpdate(true).one()
+        : one(lib.operationEntity, {operationKey: op.operationKey})
     if (old && (old.requestHash !== op.requestHash || old.operationType !== op.operationType || old.userId !== ec.user.userId))
         denied("OPERATION_KEY_CONFLICT", "Operation " + op.clientKey + " was already used for another request")
     return old
@@ -77,22 +80,27 @@ function requirePermission(permission) {
     const any = Array.isArray(permission) ? permission : [permission]
     if (!any.some(access.has)) denied("PERMISSION_DENIED", any.join(" or ") + " is required")
 }
-// The permission, then the operation: {op, previous}, previous the first answer when this is a retry.
-function begin(p, operationType, permission, requestFields, reserve = true) {
+// The permission, then the operation: {op, previous}, previous the first answer when this is a retry. A new operation is
+// not claimed here but after the records are locked (settled) or with its result (complete): a concurrent submit of the
+// same operation then waits on those locks and answers the first one's result, where a claim taken here would make it
+// wait on the claim and fail on its key.
+function begin(p, operationType, permission, requestFields) {
     requirePermission(permission)
-    const op = operation(p, operationType, requestOf(p, requestFields), reserve)
+    const op = operation(p, operationType, requestOf(p, requestFields), false)
     return {op, previous: lib.previous(op)}
 }
 // These workflows commit the result in a separate transaction. ProductMoves claims and keeps its plan
 // before the first move. For labels each durable ShippingGatewayRequest claims a dispatch before the
 // remote call. Only a definitive answer claims and completes the operation, in finishRequests.
 function preflight(p, operationType, permission, requestFields) {
-    return begin(p, operationType, permission, requestFields, false)
+    return begin(p, operationType, permission, requestFields)
 }
 // After the records are locked, the operation once more: a concurrent submit of the same operation, which waited on the
-// lock, finds the first one's row now and answers it (alreadyApplied) rather than failing on what that one changed.
+// lock, finds the first one's row now and answers it (alreadyApplied) rather than failing on what that one changed. A new
+// operation is claimed here, under the locks.
 function settled(op) {
-    op.old = stored(op)
+    op.old = stored(op, true)
+    lib.beginPosting(op)
     return lib.previous(op)
 }
 
