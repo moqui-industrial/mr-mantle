@@ -94,7 +94,8 @@ along with this software (see the LICENSE.md file). If not, see
                 if (seen.has(row.partyId)) continue
                 seen.add(row.partyId)
                 const parts = [row.partyId, row.davUid || '', row.isFavorite || ''].concat((stamps.get(row.partyId) || []).sort())
-                objectList.push({partyId: row.partyId, name: row.davName || `${row.partyId}.vcf`, uid: row.davUid || null,
+                if (row.contactBookPartyId) parts.push(row.contactBookPartyId)
+                objectList.push({contactBookPartyId: row.contactBookPartyId, partyId: row.partyId, name: row.davName || `${row.partyId}.vcf`, uid: row.davUid || null,
                     fromDate: row.fromDate, isPersonal: row.privateOwnerUserId === userId, etag: hash(parts.join('|'))})
             }
             ctag = hash((projected ? `${collectionId}|` : '') + objectList.map((object) => `${object.name}:${object.etag}`).sort().join('|'))
@@ -295,8 +296,12 @@ along with this software (see the LICENSE.md file). If not, see
                 created = true
             } else {
                 partyId = existing.partyId
-                const party = ec.entity.find('mantle.party.Party').condition('partyId', partyId).one()
+                const party = ec.entity.find('mantle.party.Party').condition('partyId', partyId).forUpdate(true).one()
                 if (party == null || party.privateOwnerUserId !== userId) { status = 403; return }
+                // Recheck the membership after waiting on a simultaneous remove, merge or return.
+                if (!ec.entity.find('mantle.party.contact.ContactBookParty').condition('contactBookPartyId', existing.contactBookPartyId)
+                        .condition('contactBookId', collectionId).condition('partyId', partyId)
+                        .conditionDate('fromDate', 'thruDate', ec.user.nowTimestamp).one()) { status = 412; return }
                 const text = (value) => value == null ? null : (String(value).trim() || null)
                 if (party.partyTypeEnumId === 'PtyOrganization') {
                     const org = ec.entity.find('mantle.party.Organization').condition('partyId', partyId).one()
@@ -475,8 +480,10 @@ along with this software (see the LICENSE.md file). If not, see
                     .find((candidate) => candidate.name === objectName)
             if (object == null) { status = 404; return }
             if (ifMatch && bare(ifMatch) !== '*' && bare(ifMatch) !== object.etag) { status = 412; return }
-            ec.service.sync().name('mantle.party.ContactBookServices.remove#ContactBookParties').parameters({contactBookId: collectionId, partyId: object.partyId}).call()
+            const removed = ec.service.sync().name('mantle.party.ContactBookServices.remove#ContactBookParties').parameters({
+                contactBookId: collectionId, partyId: object.partyId, contactBookPartyId: object.contactBookPartyId}).call()
             if (ec.message.hasError()) return
+            if (!removed?.removedCount) { status = 412; return }
             const userBooks = Array.from(ec.entity.find('mantle.party.contact.ContactBook').condition('ownerUserId', ec.user.userId).selectField('contactBookId').list())
                     .map((row) => row.contactBookId)
             const inAnother = userBooks.length && ec.entity.find('mantle.party.contact.ContactBookParty').condition('partyId', object.partyId)
@@ -698,28 +705,32 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="push" noun="ContactDeletes" authenticate="anonymous-all" allow-remote="false">
-        <description>The delete service of the MantleContactDav feed: a deleted book member (delete#Contact) wakes the sync devices of
-            its book, the first part of the document's id (contactBookId::partyId::fromDate). A member still there is no delete and
-            sends nothing: a defence kept for rows queued before the framework's fix, when the feed named a pending record by
-            its fromDate as text and the document by its epoch millis and so called this for each delivered member too. A deleted share names no book or user any more (its id is
-            contactBookShareId alone), so nothing is sent here: the entity ECA ContactBookShareDeleteSync
-            (entity/ContactSync.eecas.xml) takes the share's user and group as the delete found them and wakes their phones after the
-            commit.</description>
+        <description>The delete rule supplies the book and party as they were on the deleted membership.
+            The feed itself sends only the period ID, so it does not wake devices twice. For pending documents
+            queued before the key change, resolve the old book, party and start tuple and ignore surviving rows.
+            ContactBookShareDeleteSync handles removed shares.</description>
         <in-parameters>
             <parameter name="dataFeedId"/>
             <parameter name="feedStamp" type="Timestamp"/>
             <parameter name="dataDocumentId"/>
             <parameter name="documentId"/>
             <parameter name="originAgentId"/>
+            <parameter name="contactBookId"/>
+            <parameter name="partyId"/>
         </in-parameters>
         <actions><script><![CDATA[
             if (dataDocumentId !== 'MantleContactCard' || !documentId) return
-            const [contactBookId, partyId, fromText] = String(documentId).split('::')
-            if (!contactBookId || !partyId) return
-            const fromDate = fromText && /^\d+$/.test(fromText) ? new Date(Number(fromText)) : (fromText ? new Date(fromText) : null)
-            if (fromDate != null && !isNaN(fromDate.getTime()) && ec.entity.find('mantle.party.contact.ContactBookParty').condition('contactBookId', contactBookId)
-                    .condition('partyId', partyId).condition('fromDate', fromDate).disableAuthz().count() > 0) return
-            ec.service.sync().name('mantle.party.ContactDavServices.notify#ContactSyncDevices').parameters({contactBookIdList: [contactBookId]}).call()
+            let bookId = contactBookId
+            if (!bookId || !partyId) {
+                const [book, party, fromText] = String(documentId).split('::')
+                if (!book || !party || !fromText) return
+                const fromDate = /^\d+$/.test(fromText) ? new Date(Number(fromText)) : new Date(fromText)
+                if (isNaN(fromDate.getTime()) || ec.entity.find('mantle.party.contact.ContactBookParty')
+                        .condition('contactBookId', book).condition('partyId', party).condition('fromDate', fromDate)
+                        .disableAuthz().count() > 0) return
+                bookId = book
+            }
+            ec.service.sync().name('mantle.party.ContactDavServices.notify#ContactSyncDevices').parameters({contactBookIdList: [bookId]}).call()
         ]]></script></actions>
     </service>
 

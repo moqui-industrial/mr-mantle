@@ -10,7 +10,7 @@
         costs only the feed's lookup (a Party-rooted document would fire on every party and contact mechanism write); its fields
         are what a card is made of: the membership, the person's and organization's names, the comments, the contact mechanisms
         with their numbers and addresses, and the face images. A membership ended is an update (thruDate), so its document still
-        assembles; one deleted (delete#Contact) reaches push#ContactDeletes. MantleContactBookShare is a share, whose user or
+        assembles; the delete rule passes the original book and party to push#ContactDeletes. MantleContactBookShare is a share, whose user or
         group has a book more or fewer. -->
     <dataDocuments dataDocumentId="MantleContactCard" documentName="Contact Card" primaryEntityName="mantle.party.contact.ContactBookParty"
             documentTitle="${contactBookId}:${partyId}">
@@ -21,6 +21,7 @@
         <fields fieldSeqId="05" fieldPath="davUid"/>
         <fields fieldSeqId="06" fieldPath="davName"/>
         <fields fieldSeqId="07" fieldPath="isFavorite"/>
+        <fields fieldSeqId="08" fieldPath="contactBookPartyId"/>
 
         <fields fieldSeqId="10" fieldPath="party:comments"/>
         <fields fieldSeqId="11" fieldPath="party:disabled"/>

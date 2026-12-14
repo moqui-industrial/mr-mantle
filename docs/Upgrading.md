@@ -4,6 +4,22 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Contact book memberships and CardDAV
+
+Each `mantle.party.contact.ContactBookParty` period has a sequenced `contactBookPartyId`. There is no Java
+source table. Recreate disposable pre-release databases and reload the seed-initial `MantleContactCard`
+document. If preserving a pre-release export, keep one ID per original book, party and exact start, its end,
+favorite, `davName` and `davUid`. Drain the old feed first. The sync projection is rebuilt from the members
+at each request. The next sync refreshes each card because its tag includes the new ID.
+
+- `add#ContactBookParties` returns the selected IDs in `contactBookPartyIdList`. A retry while current
+  returns the same ID. A removal and return even in one millisecond create distinct memberships.
+- `remove#ContactBookParties` checks access to the supplied book and accepts a membership ID, a former
+  key or the parties whose current memberships should end. Ambiguous former keys require an ID.
+- Merging parties moves both histories in place. In a shared current membership the kept party's card
+  wins, either favorite survives and the other period ends at the merge. Resolve conflicting schedules
+  before merging, including a kept membership that ends earlier than the one it would replace.
+
 ## Party location periods
 
 `mantle.party.PartyGeoPoint` has a sequenced `partyGeoPointId`. Recreate disposable pre-release databases.

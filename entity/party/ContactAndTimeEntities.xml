@@ -94,12 +94,15 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ContactBookParty" package="mantle.party.contact" cache="never">
-        <description>A party in a contact book, from fromDate until thruDate (removing it sets thruDate); isFavorite stars it
-            in that book.</description>
-        <field name="contactBookId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <description>Each period of membership has its own ID and CardDAV identity. A removal and a new
+            membership can occur at the same instant, so the former key is a non-unique lookup.</description>
+        <field name="contactBookPartyId" type="id" is-pk="true"
+                default="ec.entity.sequencedIdPrimary('mantle.party.contact.ContactBookParty')"/>
+        <field name="contactBookId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" audit-identity="true" enable-audit-log="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp"
+                audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="isFavorite" type="text-indicator"/>
         <field name="davName" type="text-medium"><description>The resource name a CardDAV client stored the card under
             (mantle.party.ContactDavServices), when it is not partyId.vcf</description></field>
@@ -107,6 +110,9 @@ along with this software (see the LICENSE.md file). If not, see
             for this book keeps</description></field>
         <relationship type="one" related="mantle.party.contact.ContactBook" short-alias="contactBook"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
+        <index name="CNTBK_PTY_PERIOD">
+            <index-field name="contactBookId"/><index-field name="partyId"/><index-field name="fromDate"/>
+        </index>
         <index name="CNTBK_PTY_PARTY"><index-field name="partyId"/></index>
     </entity>
 

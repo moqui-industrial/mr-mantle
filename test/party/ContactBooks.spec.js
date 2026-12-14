@@ -5,7 +5,7 @@
 const effectiveTime = Date.now()
 const dayMillis = 86400000
 const minute = 60000
-// each step at its own minute, so date-keyed rows (book members, contact mechanisms) do not collide
+// each step at its own minute, to check history across contact and membership changes
 const at = (minutes) => ec.user.setEffectiveTime(effectiveTime + minutes * minute)
 const PARTY = "mantle.party.Party"
 let averyUserId, blakeUserId, caseyUserId, averyPartyId
@@ -353,6 +353,24 @@ feature("a change to a book's contact pushes contactsChanged to the sync devices
                 call("delete#mantle.party.contact.ContactBookShare", { contactBookShareId })
                 ec.factory.waitWorkerPoolEmpty(50)
             })
+            // A deleted period's document ID alone names no book. The delete rule sends the original details
+            // after commit. A new member at the same instant gets its own document and notification.
+            const partyId = call("create#mantle.party.Party", {partyTypeEnumId: "PtyPerson"}).partyId
+            const period = {contactBookId: defaultBookId, partyId, fromDate: ec.user.nowTimestamp}
+            const create = () => call("create#mantle.party.contact.ContactBookParty", period).contactBookPartyId
+            const first = create()
+            pushed(() => {})
+            out.deleted = pushed(() => {
+                call("delete#mantle.party.contact.ContactBookParty", {contactBookPartyId: first})
+                ec.factory.waitWorkerPoolEmpty(50)
+            })
+            let again
+            out.readded = pushed(() => { again = create() })
+            out.distinct = first !== again
+            out.oldKey = pushed(() => call("mantle.party.ContactDavServices.push#ContactDeletes", {
+                dataDocumentId: "MantleContactCard", documentId: [defaultBookId, partyId, Number(period.fromDate)].join("::") }))
+            call("delete#mantle.party.contact.ContactBookParty", {contactBookPartyId: again})
+            ec.factory.waitWorkerPoolEmpty(50)
             return out
         } finally {
             ec.entity.find("moqui.security.UserAppPassword").condition(cf.makeCondition("appPasswordId", "like", "CBK_SPEC_%")).deleteAll()
@@ -360,13 +378,17 @@ feature("a change to a book's contact pushes contactsChanged to the sync devices
             ec.entity.find("moqui.security.UserLoginKey").condition(cf.makeCondition("loginKey", "like", "CBK_SPEC_KEY_%")).deleteAll()
         }
     },
-    then({ personal, shared, unshared }) {
+    then({ personal, shared, unshared, deleted, readded, distinct, oldKey }) {
         // Avery's own book: Avery's phone
         personal == { "avery-phone": 1 }
         // the shared book: Avery's (a manage share) and Casey's (a group's share) phones; Blake's key has ended
         shared == { "avery-phone": 1, "casey-phone": 1 }
         // Casey's own share of it deleted: Casey's phone alone
         unshared == { "casey-phone": 1 }
+        deleted == { "avery-phone": 1 }
+        readded == { "avery-phone": 1 }
+        distinct == true
+        oldKey == {}
     },
 })
 
@@ -1012,7 +1034,8 @@ feature("merge#Parties moves the work, request, message, list, book and link row
         call("create#mantle.marketing.contact.ContactListParty", { contactListId: "CBK_LIST", partyId: fromId, fromDate: now })
         // both in the team book (the from party a favorite), only the from party in its group
         call("create#mantle.party.contact.ContactBookParty", { contactBookId: teamBookId, partyId: toId, fromDate: now })
-        call("create#mantle.party.contact.ContactBookParty", { contactBookId: teamBookId, partyId: fromId, fromDate: now, isFavorite: "Y" })
+        const movedMember = call("create#mantle.party.contact.ContactBookParty", { contactBookId: teamBookId, partyId: fromId,
+            fromDate: now, isFavorite: "Y", davUid: "former-card" }).contactBookPartyId
         const groupId = call("create#mantle.party.contact.ContactBookGroup", { contactBookId: teamBookId, groupName: "Merge group" }).contactBookGroupId
         call("create#mantle.party.contact.ContactBookGroupParty", { contactBookGroupId: groupId, partyId: fromId, fromDate: now })
         // the generic links and a follower of the from party's record
@@ -1038,7 +1061,8 @@ feature("merge#Parties moves the work, request, message, list, book and link row
                     .condition("partyId", toId).list()).map((row) => row.statusId ?? null),
             list: countOf("mantle.marketing.contact.ContactListParty", { contactListId: "CBK_LIST", partyId: toId }),
             book: Array.from(ec.entity.find("mantle.party.contact.ContactBookParty").condition("contactBookId", teamBookId)
-                    .condition("partyId", toId).list()).map((row) => row.isFavorite ?? null),
+                    .condition("partyId", toId).conditionDate("fromDate", "thruDate", ec.user.nowTimestamp).list()).map((row) => row.isFavorite ?? null),
+            former: ec.entity.find("mantle.party.contact.ContactBookParty").condition("contactBookPartyId", movedMember).one(),
             group: countOf("mantle.party.contact.ContactBookGroupParty", { contactBookGroupId: groupId, partyId: toId }),
             commRecord: countOf("mantle.party.communication.CommunicationEventRecord", { recordEntityName: PARTY, recordId: toId }),
             workRecord: countOf("mantle.work.effort.WorkEffortRecord", { recordEntityName: PARTY, recordId: toId }),
@@ -1055,6 +1079,8 @@ feature("merge#Parties moves the work, request, message, list, book and link row
         moved.message == [null]
         moved.list == 1
         moved.book == ["Y"]
+        moved.former.thruDate != null
+        moved.former.davUid == "former-card"
         moved.group == 1
         moved.commRecord == 1
         moved.workRecord == 1

@@ -82,6 +82,7 @@ function rules(to, from, admitted, options = {}) {
     }
     ec.resource.script("component://mr-mantle/service/mantle/party/Classifications.js").checkMerge(to.partyId, from.partyId)
     ec.resource.script("component://mr-mantle/service/mantle/party/PartyPoints.js").checkMerge(to, from)
+    ec.resource.script("component://mr-mantle/service/mantle/party/BookMemberships.js").merge(to.partyId, from.partyId)
     // Marketing P19 (impl-marketing F82; design-marketing §10): an active enrollment, a live registration of an occurrence not ended
     // and a recipient still waiting in a send refuse the merge, naming the record (MarketingPartyMerge.js)
     marketingMerge().refusals(from.partyId, to.partyId, {

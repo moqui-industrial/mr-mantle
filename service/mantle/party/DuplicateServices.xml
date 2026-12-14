@@ -1116,27 +1116,9 @@ along with this software (see the LICENSE.md file). If not, see
                 if (marketingMoved.consentsKept) ec.message.addMessage(`Kept ${marketingMoved.consentsKept} consent withdrawals of Party ${fromPartyId} for Party ${toPartyId}`)
                 if (marketingMoved.segmentMembers + marketingMoved.records) ec.message.addMessage(`Moved ${marketingMoved.segmentMembers + marketingMoved.records} Marketing records from Party ${fromPartyId} to ${toPartyId}`)
 
-                // ContactBookParty: in a book the to Party is already in, its current row stays (a favorite if either was)
-                // and the from Party's current row is removed; every other row moves
-                const bookPartyEntity = "mantle.party.contact.ContactBookParty"
-                const rowKey = (value) => JSON.stringify(value.getPrimaryKeys())
-                const currentRows = (id) => Array.from(ec.entity.find(bookPartyEntity).condition("partyId", id)
-                        .condition(cf.makeConditionDate("fromDate", "thruDate", null)).list())
-                const toCurrentByBook = new Map(currentRows(toPartyId).map((row) => [row.contactBookId, row]))
-                const fromCurrentKeys = new Set(currentRows(fromPartyId).map(rowKey))
-                bookCount = 0
-                for (const row of ec.entity.find(bookPartyEntity).condition("partyId", fromPartyId).list()) {
-                    const toRow = fromCurrentKeys.has(rowKey(row)) ? toCurrentByBook.get(row.contactBookId) : null
-                    if (toRow != null) {
-                        if (row.isFavorite === "Y" && toRow.isFavorite !== "Y") { toRow.set("isFavorite", "Y"); toRow.update() }
-                    } else {
-                        const newVal = row.cloneValue()
-                        newVal.set("partyId", toPartyId)
-                        if (ec.entity.find(bookPartyEntity).condition(newVal.getPrimaryKeys()).one() == null) newVal.create()
-                    }
-                    row.delete()
-                    bookCount++
-                }
+                // Keep both membership histories, closing a redundant current membership in place.
+                bookCount = ec.resource.script('component://mr-mantle/service/mantle/party/BookMemberships.js')
+                        .merge(toPartyId, fromPartyId, true)
                 bookCount += moveKeyed("mantle.party.contact.ContactBookGroupParty", "partyId")
                 if (bookCount) ec.message.addMessage(`Moved ${bookCount} Contact Book and group memberships from Party ${fromPartyId} to ${toPartyId}`)
 
