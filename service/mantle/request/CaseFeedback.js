@@ -257,7 +257,7 @@ function saveInvitationPolicy(p) {
         call("update#" + POLICY, {
             feedbackPolicyId: current.feedbackPolicyId,
             thruDate: now(),
-            changeReason: text(p.changeReason)
+            thruDate_changeReason: text(p.changeReason)
         })
         return {feedbackPolicyId: current.feedbackPolicyId, ended: true}
     }

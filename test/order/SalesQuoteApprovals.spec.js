@@ -257,6 +257,13 @@ feature(
                 quoteValidityDays: "21",
                 changeReason: "Three weeks"
             }).refused
+            as(users.admin, "store#SalesPolicy", {
+                organizationPartyId: orgA,
+                revision: read.policy.revision,
+                intakeRetentionDays: "90",
+                changeReason: "Keep intakes longer"
+            })
+            const kept = as(users.admin, "get#SalesPolicy", {organizationPartyId: orgA})
             const repRefused = as(users.rep, "store#SalesPolicy", {
                 organizationPartyId: orgA,
                 quoteValidityDays: "7",
@@ -286,9 +293,9 @@ feature(
             const part = one("mantle.order.OrderPart", {orderId: quote.orderId, orderPartSeqId: "01"})
             const ms = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").ms
             const days = (ms(part.validThruDate) - ms(part.validFromDate)) / 86400000
-            return {preview, before, first, read, stale, unnamed, repRefused, rule, badRule, repRule, days}
+            return {preview, before, first, read, stale, unnamed, kept, repRefused, rule, badRule, repRule, days}
         },
-        then({preview, before, first, read, stale, unnamed, repRefused, rule, badRule, repRule, days}) {
+        then({preview, before, first, read, stale, unnamed, kept, repRefused, rule, badRule, repRule, days}) {
             preview.published == false
             Array.from(preview.changes).some(change => change.field == "quoteValidityDays" && change.afterText == "14")
             before == null
@@ -298,6 +305,9 @@ feature(
             read.commercialRevisionOnly == true
             stale.includes("REVISION_CHANGED")
             unnamed.includes("REVISION_REQUIRED")
+            // the earlier defaults keep why they started, not why they ended
+            kept.policy.changeReason == "Keep intakes longer" && kept.earlier[0].changeReason == "Two weeks"
+            kept.policy.changedByName == kept.earlier[0].changedByName && kept.policy.changedByName != ""
             repRefused.includes("PERMISSION_DENIED")
             rule.refused == ""
             badRule.includes("THRESHOLD_REQUIRED")

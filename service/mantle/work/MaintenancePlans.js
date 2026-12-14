@@ -925,8 +925,8 @@ function termRow(term, schedule) {
                     (calendarUnits[r.intervalUomId]?.[r.intervalQuantity === 1 ? 0 : 1] || r.intervalUomId || ""),
         procedureName: nameOf(WORK, "workEffortId", r.templateWorkEffortId, "workEffortName"),
         changeReason: term.changeReason || "",
-        changedByName: term.changedByUserId
-            ? one("moqui.security.UserAccount", {userId: term.changedByUserId})?.userFullName || term.changedByUserId
+        changedByName: term.createdByUserId
+            ? one("moqui.security.UserAccount", {userId: term.createdByUserId})?.userFullName || term.createdByUserId
             : ""
     }
 }
@@ -1124,7 +1124,6 @@ function storeSchedule(p) {
                 Object.assign(
                     {
                         maintenanceScheduleTermId: current.maintenanceScheduleTermId,
-                        changedByUserId: ec.user.userId,
                         changeReason: text(p.changeReason)
                     },
                     wanted
@@ -1154,7 +1153,7 @@ function storeSchedule(p) {
             call(
                 "create#" + TERM,
                 Object.assign(
-                    {maintenanceScheduleId: id, fromDate: from, changedByUserId: ec.user.userId, changeReason: reason},
+                    {maintenanceScheduleId: id, fromDate: from, changeReason: reason},
                     wanted
                 )
             )
@@ -1225,7 +1224,7 @@ function createSchedule(userScope, p) {
     call(
         "create#" + TERM,
         Object.assign(
-            {maintenanceScheduleId: created.maintenanceScheduleId, fromDate: now, changedByUserId: ec.user.userId},
+            {maintenanceScheduleId: created.maintenanceScheduleId, fromDate: now},
             term
         )
     )

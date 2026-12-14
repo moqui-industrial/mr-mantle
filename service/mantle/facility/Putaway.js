@@ -722,8 +722,7 @@ function store(p) {
         const end = Math.max(now, ms(before.fromDate))
         call("update#" + RULE, {
             putawayRuleId: before.putawayRuleId,
-            thruDate: iso(before.thruDate != null ? Math.min(end, ms(before.thruDate)) : end),
-            changeReason: why
+            thruDate: iso(before.thruDate != null ? Math.min(end, ms(before.thruDate)) : end)
         })
         return {putawayRuleId: before.putawayRuleId, rule: view(one(RULE, {putawayRuleId: before.putawayRuleId}), now)}
     }
@@ -741,7 +740,7 @@ function store(p) {
     if (before?.thruDate != null && at >= ms(before.thruDate))
         denied("RULE_INVALID", "Rule " + before.putawayRuleId + " ends before that date; add a new rule instead")
     const data = validate(valuesOf(p, before), facility)
-    if (before) call("update#" + RULE, {putawayRuleId: before.putawayRuleId, thruDate: iso(at), changeReason: why})
+    if (before) call("update#" + RULE, {putawayRuleId: before.putawayRuleId, thruDate: iso(at)})
     const created = call(
         "create#" + RULE,
         Object.assign({}, data, {

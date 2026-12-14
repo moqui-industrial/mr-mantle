@@ -982,8 +982,9 @@ function getSegment(p) {
         fromText: lib.dateText(row.fromDate),
         thruText: lib.dateText(row.thruDate),
         text: describeFilter(parseFilter(row.filterJson, null)),
-        changedBy: row.changedByUserId
-            ? one("moqui.security.UserAccount", {userId: row.changedByUserId})?.userFullName || row.changedByUserId
+        changeReason: row.changeReason || "",
+        changedBy: row.createdByUserId
+            ? one("moqui.security.UserAccount", {userId: row.createdByUserId})?.userFullName || row.createdByUserId
             : ""
     }))
     const memberRows = Array.from(find(MEMBER, {marketSegmentId: id}).orderBy("-fromDate,-marketSegmentPartyId").limit(200).list())
@@ -1130,7 +1131,7 @@ function duplicateSegment(p) {
             fromDate: now,
             thruDate: filterRow.thruDate,
             filterJson: filterRow.filterJson,
-            changedByUserId: ec.user.userId || null
+            changeReason: "Copied from " + segmentLabel(segment)
         })
     for (const row of rows(MEMBER, {marketSegmentId: segment.marketSegmentId}).filter(row => lib.active(row)))
         call("create#" + MEMBER, {
@@ -1238,13 +1239,17 @@ function storeSegmentFilter(p) {
         next = parseFilter({match: text(p.match) === "any" ? "any" : "all", conditions: tree.conditions}, ctx)
     } else denied("FILTER_INVALID", "Unknown filter change " + action)
     const now = ec.user.nowTimestamp
-    if (current) call("update#" + FILTER, {marketSegmentFilterId: current.marketSegmentFilterId, thruDate: now})
+    if (current) call("update#" + FILTER, {
+            marketSegmentFilterId: current.marketSegmentFilterId,
+            thruDate: now,
+            thruDate_changeReason: text(p.changeReason) || null
+        })
     const created = next && call("create#" + FILTER, {
             marketSegmentId: segment.marketSegmentId,
             fromDate: now,
             thruDate: current?.thruDate || null,
             filterJson: JSON.stringify(next),
-            changedByUserId: ec.user.userId || null
+            changeReason: text(p.changeReason) || null
         })
     revise(segment)
     return {marketSegmentId: segment.marketSegmentId, marketSegmentFilterId: created?.marketSegmentFilterId || null,

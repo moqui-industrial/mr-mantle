@@ -359,7 +359,7 @@ function storeDated(p, type) {
     const data = Object.assign({}, before ? pick(map(before), family.fields) : {}, pick(p, family.fields))
     validators[type](data, g, before ? pick(map(before), family.fields) : {})
     audit(["fromDate", "thruDate", ...family.fields, "changeReason"], why)
-    edit.save({...data, changeReason: why, createdByUserId: ec.user.userId})
+    edit.save({...data, changeReason: why})
     return resolve({
         organizationPartyId: g.organizationPartyId,
         facilityId: g.facilityId,

@@ -893,7 +893,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="uniquenessScope" type="text-short" enable-audit-log="true"/>
         <field name="generationRule" type="text-short" enable-audit-log="true"/>
         <field name="prefix" type="text-short" enable-audit-log="true"/>
-        <field name="changeReason" type="text-medium" enable-audit-log="true"/>
+        <field name="changeReason" type="text-long" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" related="mantle.party.Party"><key-map field-name="organizationPartyId" related="partyId"/></relationship>
     </entity>
 

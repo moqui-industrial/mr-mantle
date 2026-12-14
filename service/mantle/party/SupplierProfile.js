@@ -154,8 +154,7 @@ function store(p, decided = false) {
         "create#" + PROFILE,
         Object.assign({organizationPartyId, supplierPartyId, fromDate}, values, {
             thruDate: later ? iso(ms(later.fromDate)) : null,
-            changeReason: why,
-            changedByUserId: ec.user.userId
+            changeReason: why
         })
     )
     return {supplierProfileId: created.supplierProfileId, changed: true}

@@ -121,14 +121,13 @@ function store(p) {
     if (before && (p.endNow === true || p.endNow === "true" || p.endNow === "Y")) {
         call("update#" + SCHEDULE, {
             countScheduleId: before.countScheduleId,
-            thruDate: iso(Math.max(now, ms(before.fromDate))),
-            changeReason: why
+            thruDate: iso(Math.max(now, ms(before.fromDate)))
         })
         return get({countScheduleId: before.countScheduleId})
     }
     if (before && at <= ms(before.fromDate)) denied("POLICY_INVALID", "A change starts after the row it replaces")
     const data = validate(valuesOf(p, before), organizationPartyId)
-    if (before) call("update#" + SCHEDULE, {countScheduleId: before.countScheduleId, thruDate: iso(at), changeReason: why})
+    if (before) call("update#" + SCHEDULE, {countScheduleId: before.countScheduleId, thruDate: iso(at)})
     const created = call(
         "create#" + SCHEDULE,
         Object.assign({}, data, {

@@ -179,7 +179,7 @@ function policyView(row) {
     view.teamName = row.defaultTeamPartyId ? partyName(row.defaultTeamPartyId) : ""
     view.facilityName = row.defaultFacilityId ? facilityName(row.defaultFacilityId) : ""
     view.changeReason = row.changeReason || ""
-    view.changedByName = userName(row.changedByUserId)
+    view.changedByName = userName(row.createdByUserId)
     view.thresholds = thresholdsOf(row.salesPolicyId).map(found =>
         Object.assign(found, {thresholdText: moneyText(found.thresholdAmount, found.currencyUomId)})
     )
@@ -262,8 +262,6 @@ function storePolicy(p) {
         call("update#" + POLICY, {
             salesPolicyId: current.salesPolicyId,
             thruDate: new Date(fromMillis),
-            changeReason: reason,
-            changedByUserId: ec.user.userId,
             thruDate_changeReason: reason
         })
     const created = call(
@@ -272,8 +270,7 @@ function storePolicy(p) {
             organizationPartyId,
             fromDate: new Date(fromMillis),
             thruDate: later ? later.fromDate : current?.thruDate || null,
-            changeReason: reason,
-            changedByUserId: ec.user.userId
+            changeReason: reason
         })
     )
     for (const found of thresholds)

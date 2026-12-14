@@ -34,9 +34,7 @@ function edit(p, entity, id, key, label) {
             before: selected,
             fromDate: at,
             save(fields) {
-                const updates = {...fields, [id]: selected[id], fromDate: at}
-                delete updates.createdByUserId
-                call("update#" + entity, updates)
+                call("update#" + entity, {...fields, [id]: selected[id], fromDate: at})
                 return selected[id]
             }
         }

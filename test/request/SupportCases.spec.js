@@ -359,6 +359,59 @@ feature("the service settings: a team and its members, queues, the defaults and 
     }
 })
 
+feature("a new service policy names its author and reason and keeps what its form does not ask; a queue's end is told by the audit log", {
+    when() {
+        const POLICY = "mantle.request.support.ServicePolicy",
+            QUEUE = "mantle.request.support.ServiceQueue"
+        const first = current(POLICY, {organizationPartyId: org})[0]
+        call("update#" + POLICY, {
+            servicePolicyId: first.servicePolicyId,
+            returnExceptionSelfApproval: "Y",
+            orderChangeApprovalDays: 3,
+            fallbackOwnerPartyId: employee
+        })
+        const saved = run(state.admin, S + "save#ServiceDefaults", {
+            organizationPartyId: org,
+            defaultCategoryId: state.queue,
+            changeReason: "Same window, a reason"
+        })
+        const queue = run(state.admin, S + "save#ServiceQueue", {
+            organizationPartyId: org,
+            description: "Support Spec Short",
+            changeReason: "Opened"
+        })
+        const ended = run(state.admin, S + "save#ServiceQueue", {
+            requestCategoryId: queue.requestCategoryId,
+            end: true,
+            changeReason: "Closed"
+        })
+        return {
+            saved,
+            ended,
+            policy: one(POLICY, {servicePolicyId: saved.servicePolicyId}),
+            before: one(POLICY, {servicePolicyId: first.servicePolicyId}),
+            queue: one(QUEUE, {serviceQueueId: queue.serviceQueueId}),
+            end: one("moqui.entity.EntityAuditLog", {
+                changedEntityName: QUEUE,
+                changedFieldName: "thruDate",
+                pkPrimaryValue: queue.serviceQueueId
+            })
+        }
+    },
+    then(r) {
+        r.saved.error == ""
+        r.policy.createdByUserId == state.admin
+        r.policy.changeReason == "Same window, a reason"
+        r.policy.returnExceptionSelfApproval == "Y"
+        r.policy.orderChangeApprovalDays == 3
+        r.policy.fallbackOwnerPartyId == employee
+        r.before.thruDate != null && r.before.changeReason == null
+        r.ended.error == ""
+        r.queue.changeReason == "Opened" && r.queue.createdByUserId == state.admin
+        r.end.changeReason == "Closed" && r.end.changedByUserId == state.admin
+    }
+})
+
 feature("the case rule after the commit: a customer's submitted request moves into the type's queue with its organization", {
     when() {
         const requestId = request(state.agent, {customerPartyId: customer})

@@ -279,7 +279,6 @@ function storeTeamDefaults(p) {
         facilityId,
         defaultAssigneePartyId,
         projectWorkEffortId,
-        changedByUserId: ec.user.userId,
         changeReason: given("comments") ? text(p.comments) : null
     })
     // the intake tag: the team's setting, set or cleared when given

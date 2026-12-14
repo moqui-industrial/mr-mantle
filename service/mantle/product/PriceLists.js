@@ -508,8 +508,7 @@ function storeSettings(p) {
     if (old && (!old.thruDate || ms(old.thruDate) > ms(date)))
         call("update#" + S, {
             productPricingSettingId: old.productPricingSettingId,
-            thruDate: iso(date),
-            changeReason: p.changeReason
+            thruDate: iso(date)
         })
     const thruDate = old?.thruDate && ms(old.thruDate) > ms(date) ? old.thruDate : null
     call("create#" + S, Object.assign(pick(data, settingFields), {organizationPartyId: org, fromDate: iso(date), thruDate}))

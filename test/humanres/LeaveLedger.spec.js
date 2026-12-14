@@ -143,7 +143,8 @@ feature(
                     leaveTypeEnumId: "PltAnnual",
                     unitEnumId: "LuDays",
                     accrualFrequencyEnumId: "LafMonthly",
-                    fromDate: "2025-01-01"
+                    fromDate: "2025-01-01",
+                    changeReason: "The handbook of 2025"
                 })
             out.reader = code(newPolicy(state.reader, "Reader leave"))
             out.hrB = code(newPolicy(state.hrB, "B's leave"))
@@ -428,6 +429,12 @@ feature(
                     Object.assign({leavePolicyId: state.policy, expectedRevision: revisionOf(state.policy)}, values)
                 )
             out.limit = terms({negativeLimit: "2", changeReason: "Spec"}).error
+            const changed = ec.entity
+                .find("mantle.humanres.leave.LeavePolicy")
+                .condition("leavePolicyId", state.policy)
+                .disableAuthz()
+                .one()
+            out.author = [changed.createdByUserId, changed.changeReason].join(":")
             out.unit = code(terms({unitEnumId: "LuHours"}))
             out.frequency = code(terms({accrualFrequencyEnumId: "LafQuarterly"}))
             out.typeChange = code(terms({leaveTypeEnumId: "PltSick"}))
@@ -444,6 +451,8 @@ feature(
             out.past === "DATE_PAST"
             out.today === ""
             out.limit === ""
+            // terms are changed in place: the policy keeps its start's author and reason, the audit log has the change's
+            out.author === state.hr + ":The handbook of 2025"
             out.unit === "UNIT_IN_USE"
             out.frequency === "FREQUENCY_IN_USE"
             out.typeChange === "TYPE_CHANGE"

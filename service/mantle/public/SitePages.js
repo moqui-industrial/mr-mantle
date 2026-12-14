@@ -343,7 +343,17 @@ function organizationSpaceOf(organizationPartyId, create) {
             addCreator: false
         })
     )
-    asSystem(() => call("create#" + ORG_SPACE, {organizationPartyId, fromDate: nowMs(), wikiSpaceId}))
+    // written as the system, so its author is named here
+    const createdByUserId = ec.user.userId
+    asSystem(() =>
+        call("create#" + ORG_SPACE, {
+            organizationPartyId,
+            fromDate: nowMs(),
+            wikiSpaceId,
+            createdByUserId,
+            changeReason: "The organization's first landing page"
+        })
+    )
     return one(SPACE, {wikiSpaceId})
 }
 // The page space of a page's site and mount: the store's for a Shop page, the organization's for a Marketing one.

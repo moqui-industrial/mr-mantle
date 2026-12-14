@@ -767,11 +767,12 @@ function saveQueue(p) {
         )
         if (policy?.defaultCategoryId === requestCategoryId || usedByType)
             denied("QUEUE_IN_USE", "New cases still go to this queue; choose another default first")
-        for (const row of currentRows(QUEUE, {requestCategoryId})) {
-            row.set("thruDate", p.fromDate || now())
-            row.set("changeReason", text(p.changeReason))
-            row.update()
-        }
+        for (const row of currentRows(QUEUE, {requestCategoryId}))
+            call("update#" + QUEUE, {
+                serviceQueueId: row.serviceQueueId,
+                thruDate: p.fromDate || now(),
+                thruDate_changeReason: text(p.changeReason)
+            })
         return {requestCategoryId, serviceQueueId: null}
     }
     const visibilityEnumId = p.visibilityEnumId || "SqvOrganization"
@@ -836,7 +837,8 @@ function saveType(p) {
             // P11: the type's template (the warranty claim's), kept from the row it replaces (as save#ServiceQueue keeps a
             // queue's, F127)
             templateFormId:
-                currentRow(TYPE, {organizationPartyId, requestTypeEnumId: p.requestTypeEnumId})?.templateFormId || null
+                currentRow(TYPE, {organizationPartyId, requestTypeEnumId: p.requestTypeEnumId})?.templateFormId || null,
+            changeReason: text(p.changeReason)
         },
         p
     )
@@ -920,6 +922,7 @@ function saveDefaults(p) {
     if (p.caseWorkflowId) requireWorkflow(p.caseWorkflowId)
     const days = blank(p.reopenWindowDays) ? 14 : Number(p.reopenWindowDays)
     if (!(days >= 0 && days <= 365)) denied("DAYS_INVALID", "The reopen window is 0 to 365 days")
+    const replaced = currentRow(POLICY, {organizationPartyId}, p.fromDate || now())
     const servicePolicyId = startRow(
         POLICY,
         "servicePolicyId",
@@ -932,7 +935,13 @@ function saveDefaults(p) {
             autoCloseDays: blank(p.autoCloseDays) ? null : Number(p.autoCloseDays),
             resolutionRequired: yn(p.resolutionRequired, "Y"),
             customerImmediateCancel: yn(p.customerImmediateCancel),
-            fallbackOwnerPartyId: p.fallbackOwnerPartyId || null
+            // not on the form: kept from the row it replaces
+            fallbackOwnerPartyId:
+                p.fallbackOwnerPartyId == null ? replaced?.fallbackOwnerPartyId || null : text(p.fallbackOwnerPartyId),
+            returnExceptionSelfApproval: replaced?.returnExceptionSelfApproval || null,
+            orderChangeSelfApproval: replaced?.orderChangeSelfApproval || null,
+            orderChangeApprovalDays: replaced?.orderChangeApprovalDays ?? null,
+            changeReason: text(p.changeReason)
         },
         p
     )

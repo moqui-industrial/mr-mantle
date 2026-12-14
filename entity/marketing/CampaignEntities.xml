@@ -215,8 +215,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="frequencyCapDays" type="number-integer" enable-audit-log="true"/>
         <field name="recipientRetentionDays" type="number-integer" enable-audit-log="true"/>
         <field name="statisticsRetentionDays" type="number-integer" enable-audit-log="true"/>
-        <field name="explanation" type="text-long"/>
-        <field name="createdByUserId" type="id"/>
+        <field name="changeReason" type="text-long" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" title="Organization" related="mantle.party.Party"><key-map field-name="organizationPartyId"/></relationship>
         <relationship type="one" title="Currency" related="moqui.basic.Uom"><key-map field-name="currencyUomId"/></relationship>
     </entity>

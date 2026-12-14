@@ -364,7 +364,7 @@ function storePolicy(p) {
     }
     const thruDate = withdraw && ms(existing?.thruDate) === ms(plannedLater[0].fromDate)
         ? null : existing?.thruDate || null
-    const fields = Object.assign(values, {changedByUserId: ec.user.userId, changeReason: text(p.comments)})
+    const fields = Object.assign(values, {changeReason: text(p.comments)})
     const maintenancePolicyId = same ? existing.maintenancePolicyId : call("create#" + POLICY, {
         organizationPartyId, fromDate: at, thruDate, ...fields
     }).maintenancePolicyId

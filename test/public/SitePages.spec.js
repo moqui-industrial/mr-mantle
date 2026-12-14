@@ -788,7 +788,8 @@ feature(
             r.created.error == ""
             r.binding.appMountId == "marketing"
             r.orgSpace.wikiSpaceId == r.space.wikiSpaceId
-            !!r.orgSpace.marketingPageSpaceId
+            !!r.orgSpace.marketingPageSpaceId && r.orgSpace.createdByUserId == state.mktAuthor
+            !!r.orgSpace.changeReason
             r.space.restrictUpdate == "Y"
             code(r.template) == "TEMPLATE_UNKNOWN"
             code(r.otherMount) == "RECORD_UNAVAILABLE"

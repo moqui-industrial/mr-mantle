@@ -51,7 +51,7 @@ const policyRow = row =>
               frequencyCapDays: row.frequencyCapDays,
               recipientRetentionDays: row.recipientRetentionDays,
               statisticsRetentionDays: row.statisticsRetentionDays,
-              explanation: row.explanation || "",
+              changeReason: row.changeReason || "",
               testAddresses: row.testAddresses || "",
               trackingDomains: row.trackingDomains || "",
               visitorKeys: row.visitorKeys === "Y" ? "Y" : "N",
@@ -78,7 +78,7 @@ function settingsOf(p) {
         if (!Number.isInteger(number) || number < 0) denied("NUMBER_INVALID", field + " is a whole number of at least zero")
         values[field] = number
     }
-    values.explanation = text(p.explanation) || null
+    values.changeReason = text(p.changeReason) || null
     // P8: the test allowlist, a line an address, at most testAddressLimit, each one address
     const addresses = Array.from(
         new Set(
@@ -184,7 +184,7 @@ function store(p) {
     if (current) call("update#" + POLICY, {marketingPolicyId: current.marketingPolicyId, thruDate: now})
     const marketingPolicyId = call(
         "create#" + POLICY,
-        Object.assign({organizationPartyId, fromDate: now, createdByUserId: ec.user.userId}, values)
+        Object.assign({organizationPartyId, fromDate: now}, values)
     ).marketingPolicyId
     return {marketingPolicyId}
 }

@@ -264,7 +264,7 @@ function storePolicy(p) {
             denied("POLICY_INVALID", "Choose a due-date basis")
     }
     logReason(["fromDate", "thruDate", "periodDays", "minimumSample", "dueDateBasisEnumId", "changeReason"], why)
-    const supplierScorecardPolicyId = edit.save({...data, changeReason: why, createdByUserId: ec.user.userId})
+    const supplierScorecardPolicyId = edit.save({...data, changeReason: why})
     return {supplierScorecardPolicyId, organizationPartyId, policyFromDate: iso(edit.fromDate)}
 }
 
@@ -295,7 +295,7 @@ function storeCriterion(p) {
             metric.label + (metric.lowerBetter ? ": the target is below the floor" : ": the target is above the floor")
         )
     logReason(["fromDate", "thruDate", "weight", "targetValue", "floorValue", "changeReason"], why)
-    const supplierScorecardCriterionId = edit.save({weight, targetValue: target, floorValue: floor, changeReason: why, createdByUserId: ec.user.userId})
+    const supplierScorecardCriterionId = edit.save({weight, targetValue: target, floorValue: floor, changeReason: why})
     return {supplierScorecardCriterionId, organizationPartyId}
 }
 
@@ -322,8 +322,7 @@ function storeAction(p) {
     if (existing && (p.end === "Y" || p.end === true)) {
         call("update#" + ACTION, {
             scorecardActionId: existing.scorecardActionId,
-            thruDate: iso(Math.max(at, ms(existing.fromDate))),
-            changeReason: why
+            thruDate: iso(Math.max(at, ms(existing.fromDate)))
         })
         return getPolicy({organizationPartyId})
     }
@@ -343,8 +342,7 @@ function storeAction(p) {
     if (existing)
         call("update#" + ACTION, {
             scorecardActionId: existing.scorecardActionId,
-            thruDate: iso(Math.max(at, ms(existing.fromDate))),
-            changeReason: why
+            thruDate: iso(Math.max(at, ms(existing.fromDate)))
         })
     const created = call("create#" + ACTION, {
         organizationPartyId,
@@ -354,8 +352,7 @@ function storeAction(p) {
         riskSeverityEnumId,
         effectEnumId,
         description: value("description"),
-        changeReason: why,
-        changedByUserId: ec.user.userId
+        changeReason: why
     })
     return Object.assign(getPolicy({organizationPartyId}), {scorecardActionId: created.scorecardActionId})
 }

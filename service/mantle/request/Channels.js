@@ -158,9 +158,11 @@ function saveRoute(p) {
     const fromDate = p.fromDate || now()
     if (truthy(p.end)) {
         if (!existing) denied("ROUTE_UNAVAILABLE", "Choose the route to end")
-        existing.set("thruDate", fromDate)
-        existing.set("changeReason", text(p.changeReason))
-        existing.update()
+        call("update#" + ROUTE, {
+            serviceRouteId: existing.serviceRouteId,
+            thruDate: fromDate,
+            thruDate_changeReason: text(p.changeReason)
+        })
         return {serviceRouteId: existing.serviceRouteId}
     }
     const channelEnumId = text(p.channelEnumId) || existing?.channelEnumId

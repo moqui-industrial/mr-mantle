@@ -35,7 +35,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="policyName" type="text-medium" enable-audit-log="update"/>
         <field name="organizationPartyId" type="id"><description>The employer</description></field>
         <field name="leaveTypeEnumId" type="id"><description>PeopleLeaveType (an HR vocabulary, People's Lookups)</description></field>
-        <field name="unitEnumId" type="id"><description>LeaveUnit: days or hours</description></field>
+        <field name="unitEnumId" type="id" enable-audit-log="update"><description>LeaveUnit: days or hours</description></field>
         <field name="isPaid" type="text-indicator" enable-audit-log="update"/>
         <field name="allocationRequired" type="text-indicator" enable-audit-log="update"/>
         <field name="negativeLimit" type="number-decimal" enable-audit-log="update"><description>How far a balance may go below
@@ -45,7 +45,9 @@ along with this software (see the LICENSE.md file). If not, see
             nothing</description></field>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
-        <field name="description" type="text-medium"/>
+        <field name="changeReason" type="text-long" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
+        <field name="description" type="text-medium" enable-audit-log="update"/>
         <relationship type="one-nofk" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="PeopleLeaveType" related="moqui.basic.Enumeration" short-alias="leaveType">

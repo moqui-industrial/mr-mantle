@@ -495,7 +495,8 @@ function storePolicy(p) {
             evidenceRequired: indicator(p.evidenceRequired),
             accrualFrequencyEnumId: checkFrequency(text(p.accrualFrequencyEnumId)),
             fromDate: stamp(effective(p.fromDate)),
-            description: text(p.description) || null
+            description: text(p.description) || null,
+            changeReason: reason
         })
         return {leavePolicyId: created.leavePolicyId, revision: policyRevision(created.leavePolicyId)}
     }
@@ -519,7 +520,7 @@ function storePolicy(p) {
         checkUnit(text(p.unitEnumId))
         if (find(ENTRY).condition("leavePolicyId", id).count() > 0)
             denied("UNIT_IN_USE", "Entries were posted in " + row.unitEnumId + "; start another policy for another unit")
-        changes.unitEnumId = text(p.unitEnumId)
+        audited("unitEnumId", text(p.unitEnumId))
     }
     for (const field of ["isPaid", "allocationRequired", "evidenceRequired"])
         if (given(p[field]) && indicator(p[field]) !== (row[field] || "N")) audited(field, indicator(p[field]))

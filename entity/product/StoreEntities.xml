@@ -701,6 +701,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="description" type="text-medium"/>
         <field name="previousRateId" type="id"><description>The rule this one replaced from its start.</description></field>
         <field name="changeReason" type="text-medium" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="store"/>
         <relationship type="one" related="moqui.basic.Geo" short-alias="geo"/>
         <relationship type="one" title="Carrier" related="mantle.party.Party" short-alias="carrier">

@@ -245,7 +245,7 @@ function store(p) {
     ec.context.putAll(
         Object.fromEntries(["fromDate", "thruDate", ...fieldNames, "changeReason"].map(name => [name + "_changeReason", why]))
     )
-    edit.save({...data, changeReason: why, createdByUserId: ec.user.userId, changedByUserId: ec.user.userId})
+    edit.save({...data, changeReason: why})
     return resolve({organizationPartyId: scope.organizationPartyId, asOfDate: edit.fromDate})
 }
 

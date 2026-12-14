@@ -94,8 +94,7 @@ function storePolicy(p) {
     if (previous && (!previous.thruDate || ms(previous.thruDate) > ms(date)))
         call("update#" + P, {
             productIdentifierPolicyId: previous.productIdentifierPolicyId,
-            thruDate: iso(date),
-            changeReason: why
+            thruDate: iso(date)
         })
     const out = call(
         "create#" + P,

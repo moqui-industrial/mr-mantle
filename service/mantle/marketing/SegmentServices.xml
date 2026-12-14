@@ -171,6 +171,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="value" type="Object"/>
             <parameter name="index" type="Integer"/>
             <parameter name="match"/>
+            <parameter name="changeReason"><description>Why the filter changes</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="marketSegmentFilterId"/>

@@ -478,6 +478,7 @@ feature(
                 currencyUomId: "EUR",
                 testAddresses: "tester@mkc.example.test",
                 trackingDomains: "Partner.Example.test",
+                changeReason: "Billing in euros",
                 expectedPolicyId: first.marketingPolicyId
             })
             const policy = as(users.configurer, C + "get#MarketingPolicy", {organizationPartyId: orgA})
@@ -537,6 +538,7 @@ feature(
             first.refusal == "" && stale.refusal.includes("STALE_REVISION")
             noCurrency.refusal.includes("CURRENCY_INVALID")
             preview.refusal == "" && preview.findings.some(found => found.kind == "selfApproval")
+            policy.policy.changeReason == "Billing in euros" && policy.history[1].changeReason == ""
             second.refusal == "" && policy.policy.currencyUomId == "EUR" && policy.history.length == 2
             policy.policy.testAddresses == "tester@mkc.example.test" && policy.policy.trackingDomains == "partner.example.test"
             policy.history.filter(found => found.thruDateText).length == 1
