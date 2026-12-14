@@ -196,6 +196,9 @@ spec({
                 roleTypeId: "BookingApprover",
                 fromDate: since
             })
+        call("create#mantle.product.asset.AssetPartyAssignment", {
+            assetId: projector, partyId: state.FIRST_PARTY, roleTypeId: "BookingApprover", fromDate: since
+        })
         // the plain room is not managed; it is closed on the third day of the week ahead
         call("create#mantle.work.effort.ResourceUnavailability", {
             unavailabilityKindEnumId: "RukPlanned",
@@ -499,6 +502,33 @@ feature("an inventory asset with no policy is booked as before; a work center's 
         offline.error == ""
         offline.result.resultCode == "OFFLINE_RECORDED"
         lineBooked.error.includes("Decision line is not available then (planned offline (production))")
+    }
+})
+
+feature("equipment cancellation and approval bind to the exact booking even when the event and its time stay the same", {
+    when() {
+        const workEffortId = event(state.bob, "Bob projector", at(3, 1), at(4, 1))
+        const resource = {workEffortId, assetId: projector}
+        const book = () => as(state.bob, E + "book#Resource", resource)
+        const first = book()
+        const old = {...resource, workEffortAssetAssignId: first.workEffortAssetAssignId}
+        const cancelled = as(state.bob, E + "cancel#ResourceBooking", old)
+        const next = book()
+        const stale = as(state.bob, E + "cancel#ResourceBooking", old)
+        const refused = as(state.first, R + "decide#ResourceBooking", {...old, decision: "approve"})
+        const list = as(state.first, R + "find#ResourceBookingRequests", {assetId: projector})
+        const row = list.requestList.find(item => item.workEffortId === workEffortId)
+        const approved = as(state.first, R + "decide#ResourceBookings", {bookingList: [row.key], decision: "approve"})
+        return {first, cancelled, next, stale, refused, row, approved, current: book()}
+    },
+    then({first, cancelled, next, stale, refused, row, approved, current}) {
+        !!first.workEffortAssetAssignId && cancelled.cancelledCount == 1
+        next.statusId == "WeaaRequested" && next.workEffortAssetAssignId !== first.workEffortAssetAssignId
+        stale.error.includes("booking changed")
+        code(refused) == "STATE_CHANGED"
+        row.workEffortAssetAssignId === next.workEffortAssetAssignId
+        approved.error == ""
+        current.statusId == "WeaaAssigned" && current.workEffortAssetAssignId === next.workEffortAssetAssignId
     }
 })
 

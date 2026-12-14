@@ -718,7 +718,7 @@ feature("the draft header, equipment and people are stored with the revision; a 
                 thruDate: "2030-01-03T08:00:00Z"
             })
         const clash = otherEquipment()
-        const ended = equipment("PO5_ROBOT", {end: true})
+        const ended = equipment("PO5_ROBOT", {end: true, workEffortAssetAssignId: resources.equipmentRows.find(row => row.assetId == "PO5_ROBOT").workEffortAssetAssignId})
         const afterEnd = otherEquipment()
         act("po5_planner", workEffortId, "release")
         const releasedStore = run("po5_planner", P + "store#ProductionOrder", {
@@ -776,9 +776,18 @@ feature("the operations of a released run show their readiness and predecessors;
         act("po5_planner", workEffortId, "release")
         const released = run("po5_reader", P + "get#ProductionOperations", {workEffortId})
         const picks = run("po5_reader", P + "get#ProductionPickList", {workEffortId})
-        return {planned, released, picks}
+        const second = one("mantle.work.method.RoutingOperationStandard", {
+            routingWorkEffortId: state.routeId,
+            routingOperationWorkEffortId: state.operationIds[1]
+        })
+        const links = rows("mantle.work.method.RoutingOperationPredecessor", {
+            routingOperationStandardId: second.routingOperationStandardId
+        })
+        return {planned, released, picks, links}
     },
-    then({planned, released, picks}) {
+    then({planned, released, picks, links}) {
+        links.length == 1
+        links[0].predecessorWorkEffortId == state.operationIds[0]
         planned.error == ""
         planned.draft == true
         planned.operationRows.length == 2

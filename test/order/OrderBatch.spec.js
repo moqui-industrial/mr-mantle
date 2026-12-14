@@ -119,7 +119,7 @@ const statusOf = orderId =>
     ec.entity.find("mantle.order.OrderPart").condition({orderId, orderPartSeqId: "01"}).disableAuthz().one().statusId
 const itemOf = orderId => ec.entity.find("mantle.order.OrderItem").condition({orderId, orderItemSeqId: "01"}).disableAuthz().one()
 const resultOf = (out, orderId) => Array.from(out.results || []).find(row => row.orderId === orderId) || {}
-let holder, reader
+let holder, reader, salesOnly, purchasingOnly
 
 spec({
     setupSpec() {
@@ -151,6 +151,8 @@ spec({
         })
         holder = user(prefix + "_HOLDER", ["ORDER_APPROVE", "SALES_ORDER_EDIT", "PURCHASE_ORDER_EDIT"])
         reader = user(prefix + "_READER", ["ORDER_APPROVE"])
+        salesOnly = user(prefix + "_SALES", ["SALES_ORDER_EDIT"])
+        purchasingOnly = user(prefix + "_PURCH", ["PURCHASE_ORDER_EDIT"])
         order(ORDERS.placed, "OrderPlaced")
         order(ORDERS.done, "OrderCompleted")
         order(ORDERS.other, "OrderPlaced", {vendor: otherOrg})
@@ -441,5 +443,25 @@ feature("a person's edit is manual whatever source it posts, and needs its reaso
         noReason.error.includes("PRICE_REASON_REQUIRED")
         posted.error == "" && item.priceSource == "manual" && item.priceOverrideUserId == prefix + "_HOLDER"
         item.priceOverrideReason == "spec posted source"
+    }
+})
+
+feature("an intercompany edit needs the permission of the organization the caller represents", {
+    when() {
+        const orderId = prefix + "_INTER"
+        call("create#mantle.order.OrderHeader", {orderId, statusId: "OrderOpen", currencyUomId: "USD"})
+        call("create#mantle.order.OrderPart", {
+            orderId, orderPartSeqId: "01", statusId: "OrderOpen", vendorPartyId: otherOrg, customerPartyId: org
+        })
+        const part = ec.entity.find("mantle.order.OrderPart").condition({orderId, orderPartSeqId: "01"}).one()
+        const close = name => as(name, "mantle.order.OrderServices.apply#OrderBatchItem", {orderId, operation: "close"})
+        const wrong = close(salesOnly)
+        const right = close(purchasingOnly)
+        return {part, wrong, right}
+    },
+    then({part, wrong, right}) {
+        part.organizationPartyId == otherOrg && part.buyerOrganizationPartyId == org
+        wrong.error.includes("PERMISSION_DENIED")
+        right.error == "" && right.statusId == "OrderCancelled"
     }
 })

@@ -28,7 +28,11 @@ spec({
             for (const invoiceId of made.invoices) {
                 const invoice = one("mantle.account.invoice.Invoice", {invoiceId})
                 if (invoice && invoice.statusId !== "InvoiceCancelled")
-                    call("update#mantle.account.invoice.Invoice", {invoiceId, statusId: "InvoiceCancelled"})
+                    call("update#mantle.account.invoice.Invoice", {
+                        invoiceId,
+                        lastUpdatedStamp: invoice.lastUpdatedStamp,
+                        statusId: "InvoiceCancelled"
+                    })
             }
             for (const workEffortId of made.projects) {
                 const project = one("mantle.work.effort.WorkEffort", {workEffortId})
@@ -181,7 +185,11 @@ feature("#grouping grouping links manual-rate sources exactly once and releases 
         const rebuilt = call(INVOICE + ".create#TimeEntryInvoiceItems", Object.assign({}, fields, {invoiceId: created.invoiceId}))
         const relinked = links()
         const unratedAfterRebuild = unrated()
-        call("update#mantle.account.invoice.Invoice", {invoiceId: created.invoiceId, statusId: "InvoiceCancelled"})
+        call("update#mantle.account.invoice.Invoice", {
+            invoiceId: created.invoiceId,
+            lastUpdatedStamp: one("mantle.account.invoice.Invoice", {invoiceId: created.invoiceId}).lastUpdatedStamp,
+            statusId: "InvoiceCancelled"
+        })
         const cancelled = links()
         return {
             created,

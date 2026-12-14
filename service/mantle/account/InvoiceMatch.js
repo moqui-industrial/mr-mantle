@@ -50,9 +50,12 @@ function bill(p, write = false) {
 }
 // The same scope for the re-evaluation job, which has no user: the bill's own parties.
 function jobBill(invoiceId, organizationPartyId) {
-    const record = find(I, {invoiceId}).forUpdate(true).one()
-    if (!record) denied("INVOICE_UNAVAILABLE", "Invoice is not available")
-    if (record.toPartyId !== organizationPartyId)
+    const header = find(I, {invoiceId}).forUpdate(true).one()
+    if (!header) denied("INVOICE_UNAVAILABLE", "Invoice is not available")
+    const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+    const side = books.side(invoiceId, organizationPartyId, "payable")
+    const record = side && books.project(header, side)
+    if (!record)
         denied("MATCH_SCOPE_INVALID", "Bill " + invoiceId + " is not a bill of organization " + organizationPartyId)
     return {
         record,
@@ -1264,7 +1267,7 @@ function legacyBills(organizationPartyId, p) {
     const out = []
     let after = p.afterInvoiceId || null
     for (let read = 0; out.length < wanted && read < 5000; ) {
-        let query = find(I, {toPartyId: organizationPartyId})
+        let query = find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId, direction: "payable"})
             .condition("fromPartyId", "not-equals", organizationPartyId)
             .condition("statusId", "not-equals", "InvoiceCancelled")
             .condition("invoiceTypeEnumId", "not-equals", "InvoiceCreditMemo")

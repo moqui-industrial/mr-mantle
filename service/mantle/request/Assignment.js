@@ -14,6 +14,7 @@
 // behaviour. A team's user group (SVT_<team>, the audience of its saved replies) follows its members, and its organization's
 // (SVO_<organization>, the audience of its service-wide replies) the members of all its teams and its service managers and
 // administrators (F131).
+const recordTags = ec.resource.script("component://mr-mantle/service/mantle/record/RecordTags.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const time = ec.resource.script("component://mr-mantle/service/mantle/work/BusinessTime.js")
 const {find, one, rows, call, denied, access, ms} = lib
@@ -35,7 +36,7 @@ const operatorsOf = {
     AcfTag: ["AcoHas", "AcoHasNot"],
     AcfCustomer: ["AcoIs", "AcoIsNot"]
 }
-const enumTypeOf = {AcfType: "RequestType", AcfBand: "CasePriorityBand", AcfChannel: "SalesChannel", AcfTag: "RequestTag"}
+const enumTypeOf = {AcfType: "RequestType", AcfBand: "CasePriorityBand", AcfChannel: "SalesChannel"}
 
 // SupportCases.js, read once for this evaluation of the module (a script is evaluated afresh on each load)
 let casesModule = null
@@ -78,17 +79,24 @@ function syncGroup(userGroupId, description, groupTypeEnumId, memberPartyIds) {
               )
             : []
     )
-    const live = Array.from(
-        find("moqui.security.UserGroupMember", {userGroupId}).conditionDate("fromDate", "thruDate", now()).list()
-    )
+    const entity = "moqui.security.UserGroupMember"
+    const at = now()
+    const live = Array.from(find(entity, {userGroupId}).conditionDate("fromDate", "thruDate", at).list())
     for (const row of live)
         if (!wanted.has(row.userId)) {
-            row.set("thruDate", now())
+            row.set("thruDate", at)
             row.update()
         }
     const has = new Set(live.map(row => row.userId))
-    for (const userId of wanted)
-        if (!has.has(userId)) call("create#moqui.security.UserGroupMember", {userGroupId, userId, fromDate: now()})
+    const missing = Array.from(wanted).filter(id => !has.has(id))
+    if (missing.length) {
+        const identity = ec.resource.script("component://framework/service/org/moqui/admin/Identity.js")
+        const future = Array.from(find(entity, {userGroupId}).condition("fromDate", "greater", at).list())
+        for (const userId of missing) {
+            const period = identity.grantWindow(future.filter(row => row.userId === userId), Number(ms(at)))
+            if (period) call("create#" + entity, {userGroupId, userId, ...period})
+        }
+    }
     return Array.from(wanted)
 }
 const membersOf = teamPartyId =>
@@ -168,7 +176,7 @@ function inHours(ctx, schedule, atMs) {
 }
 const openCaseCount = partyId =>
     find("mantle.request.support.CaseRequestParty", {partyId, roleTypeId: "Assignee"})
-        .condition("thruDate", null)
+        .conditionDate("fromDate", "thruDate", null)
         .condition("statusId", "in", openStatuses)
         .count()
 
@@ -195,16 +203,20 @@ function factsOf(requestId) {
     const parties = cases().currentRows("mantle.request.RequestParty", {requestId})
     return {
         requestId,
-        organizationPartyId: parties.find(row => row.roleTypeId === "OrgInternal")?.partyId || null,
+        organizationPartyId: request.organizationPartyId,
         requestCategoryId: request?.requestCategoryId || null,
         requestTypeEnumId: request?.requestTypeEnumId || null,
         priority: request?.priority ?? null,
         salesChannelEnumId: request?.salesChannelEnumId || null,
         customerPartyId: parties.find(row => row.roleTypeId === "Customer")?.partyId || null,
         assigneePartyId: parties.find(row => row.roleTypeId === "Assignee")?.partyId || null,
-        tagEnumIds: cases()
-            .currentRows("mantle.request.RequestTag", {requestId})
-            .map(row => row.tagEnumId)
+        recordTagDefinitionIds: cases()
+            .currentRows(recordTags.TAG, {
+                recordEntityName: REQUEST,
+                recordId: requestId,
+                organizationPartyId: request.organizationPartyId
+            })
+            .map(row => row.recordTagDefinitionId)
     }
 }
 // Whether one condition holds for the facts, with its text.
@@ -233,7 +245,8 @@ function holds(condition, facts) {
             return is === "AcoIs" ? priority === Number(value) : priority !== Number(value)
         }
         case "AcfTag": {
-            const has = (facts.tagEnumIds || []).includes(value)
+            if (!recordTags.definition(facts.organizationPartyId, value)) return false
+            const has = (facts.recordTagDefinitionIds || []).includes(value)
             return is === "AcoHas" ? has : !has
         }
         default:
@@ -241,13 +254,15 @@ function holds(condition, facts) {
     }
     return is === "AcoIs" ? actual === value : actual !== value
 }
-function conditionText(condition) {
+function conditionText(condition, organizationPartyId) {
     const value =
         condition.fieldEnumId === "AcfCustomer"
             ? partyName(condition.conditionValue)
-            : enumTypeOf[condition.fieldEnumId]
-              ? enumText(condition.conditionValue)
-              : condition.conditionValue
+            : condition.fieldEnumId === "AcfTag"
+              ? recordTags.definition(organizationPartyId, condition.conditionValue)?.description
+              : enumTypeOf[condition.fieldEnumId]
+                ? enumText(condition.conditionValue)
+                : condition.conditionValue
     return enumText(condition.fieldEnumId) + " " + enumText(condition.operatorEnumId) + " " + (value || "")
 }
 
@@ -336,7 +351,7 @@ function evaluate(facts, options = {}) {
                 fieldEnumId: row.fieldEnumId,
                 operatorEnumId: row.operatorEnumId,
                 conditionValue: row.conditionValue,
-                text: conditionText(row),
+                text: conditionText(row, rule.organizationPartyId),
                 holds: holds(row, facts)
             })
         )
@@ -534,8 +549,15 @@ function preview(p) {
             priority: blank(p.priority) ? 5 : Number(p.priority),
             salesChannelEnumId: p.salesChannelEnumId || null,
             customerPartyId: p.customerPartyId || null,
-            tagEnumIds: listOf(p.tagEnumIds)
+            recordTagDefinitionIds: listOf(p.recordTagDefinitionIds)
         }
+        if (
+            facts.recordTagDefinitionIds.length &&
+            !facts.recordTagDefinitionIds.every(id =>
+                recordTags.choices(organizationPartyId).some(tag => tag.recordTagDefinitionId === id)
+            )
+        )
+            denied("TAG_UNKNOWN", "Choose a tag of this organization")
     }
     let rule = null
     if (p.assignmentRuleId) {
@@ -571,6 +593,8 @@ function checkCondition(condition, organizationPartyId) {
     if (!value) invalid()
     if (enumTypeOf[fieldEnumId]) {
         if (one("moqui.basic.Enumeration", {enumId: value})?.enumTypeId !== enumTypeOf[fieldEnumId]) invalid()
+    } else if (fieldEnumId === "AcfTag") {
+        if (!recordTags.forWrite(organizationPartyId, value)) invalid()
     } else if (fieldEnumId === "AcfPriority") {
         if (!/^[1-9]$/.test(value)) invalid()
     } else if (fieldEnumId === "AcfCustomer") {

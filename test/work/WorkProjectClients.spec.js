@@ -55,8 +55,8 @@ function sees(map) {
     }
     return out
 }
-const message = (fromPartyId, toPartyId, type, subject, link) => {
-    const id = call("create#mantle.party.communication.CommunicationEvent", { communicationEventTypeId: type, statusId: "CeSent", fromPartyId,
+const message = (fromPartyId, toPartyId, type, subject, link, audienceEnumId = "RecExternal") => {
+    const id = call("create#mantle.party.communication.CommunicationEvent", { communicationEventTypeId: type, statusId: "CeSent", audienceEnumId, fromPartyId,
         toPartyId, entryDate: ec.user.nowTimestamp, subject, body: subject, contentType: "text/plain" }).communicationEventId
     if (link[0] === WORK) call("create#mantle.work.effort.WorkEffortCommEvent", { workEffortId: link[1], communicationEventId: id })
     else call("create#mantle.request.RequestCommEvent", { requestId: link[1], communicationEventId: id })
@@ -130,13 +130,14 @@ feature("two client organizations with their contacts, three client projects (on
         events.toCole = message("EX_JOHN_DOE", parties.Cole, "Message", "To Cole", [REQUEST, "CLR1"])
         events.ccCleo = message("EX_JOHN_DOE", parties.Amy, "Message", "Cc Cleo", [WORK, "CLP1-1"])
         call("create#mantle.party.communication.CommunicationEventParty", { communicationEventId: events.ccCleo, partyId: parties.Cleo, roleTypeId: "MessageCc" })
-        events.internal = message("EX_JOHN_DOE", parties.Amy, "Message", "Team only", [WORK, "CLP1-1"])
+        // Even addressed to Cleo, an internal message is never a client-visible record.
+        events.internal = message("EX_JOHN_DOE", parties.Cleo, "Message", "Team only", [WORK, "CLP1-1"], "RecInternal")
         events.toDex = message("EX_JOHN_DOE", parties.Dex, "Message", "To Dex", [WORK, "CLP2-1"])
         events.coleElsewhere = message("EX_JOHN_DOE", parties.Cole, "Message", "Cole on another client's item", [WORK, "CLP2-1"])
         for (const [name, visible] of [["update", "Y"], ["teamUpdate", "N"]]) {
-            events[name] = message("EX_JOHN_DOE", null, "StatusUpdate", `Status ${visible}`, [WORK, "CLP1"])
+            events[name] = message("EX_JOHN_DOE", null, "StatusUpdate", `Status ${visible}`, [WORK, "CLP1"], visible === "Y" ? "RecExternal" : "RecInternal")
             call("create#mantle.work.effort.WorkEffortUpdate", { workEffortId: "CLP1", communicationEventId: events[name], updateDate: ec.user.nowTimestamp,
-                healthEnumId: "WehOnTrack", clientVisible: visible })
+                healthEnumId: "WehOnTrack", audienceEnumId: visible === "Y" ? "RecExternal" : "RecInternal" })
         }
         // a repository linked to CLP1 (its record only: the rights are decided by the project's roles and settings)
         call("create#moqui.resource.GitRepository", { repositoryId: "CL_REPO", description: "Client access repository", repositoryKind: "db" })
@@ -324,11 +325,11 @@ feature("a status update posted for the client is emailed to its contacts on a p
         const since = emailIds("MANTLE_PROJECT_UPDATE")
         const contacts = call(`${PROJECT}.get#ProjectClientContacts`, { workEffortId: "CLP1", senderPartyId: "EX_JOHN_DOE" })
         call(`${PROJECT}.post#ProjectUpdate`, { workEffortId: "CLP1", healthEnumId: "WehAtRisk", percentComplete: 40, subject: "ZQX for the client",
-            body: "The sign-in waits for your test accounts.", clientVisible: "Y" })
+            body: "The sign-in waits for your test accounts.", audienceEnumId: "RecExternal" })
         const shared = emailsTo("MANTLE_PROJECT_UPDATE", since)
         const since2 = emailIds("MANTLE_PROJECT_UPDATE")
-        call(`${PROJECT}.post#ProjectUpdate`, { workEffortId: "CLP1", healthEnumId: "WehOnTrack", subject: "Team only update", body: "Margins are thin.", clientVisible: "N" })
-        call(`${PROJECT}.post#ProjectUpdate`, { workEffortId: "CLP3", healthEnumId: "WehOnTrack", subject: "No sign-in update", body: "Nothing to see.", clientVisible: "Y" })
+        call(`${PROJECT}.post#ProjectUpdate`, { workEffortId: "CLP1", healthEnumId: "WehOnTrack", subject: "Team only update", body: "Margins are thin.", audienceEnumId: "RecInternal" })
+        call(`${PROJECT}.post#ProjectUpdate`, { workEffortId: "CLP3", healthEnumId: "WehOnTrack", subject: "No sign-in update", body: "Nothing to see.", audienceEnumId: "RecExternal" })
         const others = emailsTo("MANTLE_PROJECT_UPDATE", since2)
         return { contacts, shared, others }
     },

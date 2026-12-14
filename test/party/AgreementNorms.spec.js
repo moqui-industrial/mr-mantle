@@ -81,13 +81,13 @@ spec({
             assocText: "Article 5 shall apply from 1 January 2030", fromDate: "2030-01-01 00:00:00"})
         make("mantle.party.agreement.Agreement", {agreementId: "AGN_TR", agreementTypeEnumId: "AgrStandard",
             documentTypeEnumId: "AdtTechReport", description: "Technical report on spec security", locale: "en", prescriptive: "N"})
-        make("mantle.party.agreement.AgreementContent", {agreementContentId: "AGN_C1", agreementId: "AGN_REG_EN",
-            contentTypeEnumId: "AcntSource", contentLocation: "dbresource://norms/AGN_REG_EN.pdf",
+        make("mantle.party.agreement.AgreementSource", {agreementSourceId: "AGN_C1", agreementId: "AGN_REG_EN",
+            sourceTypeEnumId: "AcntSource", sourceLocation: "dbresource://norms/AGN_REG_EN.pdf",
             contentHash: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"})
         make("moqui.basic.Enumeration", {enumId: "AGN_ROLE_IN", enumTypeId: "DevicePurpose", description: "Input of a function"})
         make("mantle.product.Product", {productId: "AGN_SF1", productTypeEnumId: "PtFunction", productName: "Guard interlock", purposeEnumId: "DepProtectionControl"})
         make("mantle.product.Product", {productId: "AGN_SW1", productTypeEnumId: "PtAsset", productName: "Interlock switch"})
-        make("mantle.product.ProductAssoc", {productId: "AGN_SF1", toProductId: "AGN_SW1", productAssocTypeEnumId: "PatFunctionMember",
+        make("mantle.product.ProductAssoc", {productAssocId: "AGN_SF1_SW1", productId: "AGN_SF1", toProductId: "AGN_SW1", productAssocTypeEnumId: "PatFunctionMember",
             fromDate: "2026-01-01 00:00:00", purposeEnumId: "AGN_ROLE_IN"})
         make("mantle.request.requirement.Requirement", {requirementId: "AGN_RQ1", productId: "AGN_SF1", agreementId: "AGN_REG_EN",
             agreementItemSeqId: "ART2.p1", description: "Assess the risks of the guard interlock"})
@@ -200,7 +200,7 @@ feature("a defined term, an efficacy date, a technical report and the source wit
         const tr = ec.entity.find("mantle.party.agreement.Agreement").condition("agreementId", "AGN_TR").one()
         tr.prescriptive == "N"
         tr.documentType.parentEnumId == "AgrStandard"
-        const src = ec.entity.find("mantle.party.agreement.AgreementContent").condition({agreementId: "AGN_REG_EN", contentTypeEnumId: "AcntSource"}).one()
+        const src = ec.entity.find("mantle.party.agreement.AgreementSource").condition({agreementId: "AGN_REG_EN", sourceTypeEnumId: "AcntSource"}).one()
         src.contentHash.length == 64
     }
 })

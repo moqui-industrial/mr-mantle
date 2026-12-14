@@ -209,29 +209,36 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-    <entity entity-name="AgreementContent" package="mantle.party.agreement">
-        <field name="agreementContentId" type="id" is-pk="true"/>
-        <field name="agreementId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="contentTypeEnumId" type="id"/>
-        <field name="description" type="text-long"/>
-        <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <field name="contentHash" type="text-medium"><description>SHA-256 of the content, hex: the exact file the items of
-            the agreement were read from</description></field>
-        <relationship type="one" related="mantle.party.agreement.Agreement"/>
-        <relationship type="one" title="AgreementContentType" related="moqui.basic.Enumeration" short-alias="type">
-            <key-map field-name="contentTypeEnumId"/></relationship>
+    <extend-entity entity-name="RecordContent" package="mantle.record">
         <seed-data>
             <moqui.basic.EnumerationType description="Agreement Content Type" enumTypeId="AgreementContentType"/>
             <moqui.basic.Enumeration description="Agreement Document" enumId="AcntDocument" enumTypeId="AgreementContentType"/>
             <moqui.basic.Enumeration description="Supporting Document" enumId="AcntSupporting" enumTypeId="AgreementContentType"/>
             <moqui.basic.Enumeration description="Price Sheet" enumId="AcntPriceSheet" enumTypeId="AgreementContentType"/>
-            <!-- the sources of a norm and their readings: the items of the agreement are read from a source, and checked
-                 against a second, independent reading of it -->
-            <moqui.basic.Enumeration description="Source Document" enumId="AcntSource" enumTypeId="AgreementContentType"/>
-            <moqui.basic.Enumeration description="Source Structured Text" enumId="AcntSourceStructured" enumTypeId="AgreementContentType"/>
-            <moqui.basic.Enumeration description="Source Reading" enumId="AcntSourceReading" enumTypeId="AgreementContentType"/>
+        </seed-data>
+    </extend-entity>
+
+    <entity entity-name="AgreementSource" package="mantle.party.agreement">
+        <description>A file the items of the agreement were read from (the PDF of a standard, the structured text of a law),
+            or an independent reading of it they are checked against. The file stays where its owner keeps it: the record
+            has its location and its digest, not its bytes. A document attached to the agreement is a RecordContent.</description>
+        <field name="agreementSourceId" type="id" is-pk="true"/>
+        <field name="agreementId" type="id"/>
+        <field name="sourceTypeEnumId" type="id"/>
+        <field name="sourceLocation" type="text-medium"><description>Relative to the folder of the sources of the
+            instance, or a resource location</description></field>
+        <field name="contentHash" type="text-medium"><description>SHA-256 of the file, lowercase hex: the exact file the
+            items of the agreement were read from</description></field>
+        <field name="description" type="text-long"/>
+        <relationship type="one" related="mantle.party.agreement.Agreement" short-alias="agreement"/>
+        <relationship type="one" title="AgreementSourceType" related="moqui.basic.Enumeration" short-alias="type">
+            <key-map field-name="sourceTypeEnumId"/></relationship>
+        <index name="AGREEMENT_SRC_AGR"><index-field name="agreementId"/></index>
+        <seed-data>
+            <moqui.basic.EnumerationType description="Agreement Source Type" enumTypeId="AgreementSourceType"/>
+            <moqui.basic.Enumeration description="Source Document" enumId="AcntSource" enumTypeId="AgreementSourceType"/>
+            <moqui.basic.Enumeration description="Source Structured Text" enumId="AcntSourceStructured" enumTypeId="AgreementSourceType"/>
+            <moqui.basic.Enumeration description="Source Reading" enumId="AcntSourceReading" enumTypeId="AgreementSourceType"/>
         </seed-data>
     </entity>
 

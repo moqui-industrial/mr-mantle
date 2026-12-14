@@ -15,7 +15,11 @@ along with this software (see the LICENSE.md file). If not, see
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
 
     <service verb="get" noun="PaymentDisplayInfo">
-        <in-parameters><parameter name="paymentId" required="true"/></in-parameters>
+        <in-parameters>
+            <parameter name="paymentId" required="true"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="direction"/>
+        </in-parameters>
         <out-parameters>
             <parameter name="payment" type="Map"/>
             <parameter name="isFromPartyOrgInternal" type="Boolean"><description>If true payment is outgoing</description></parameter>
@@ -54,8 +58,11 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="refundPaymentList" type="List"><parameter name="refundPayment" type="Map"/></parameter>
         </out-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
-            <if condition="payment == null"><return error="true" message="Payment ${paymentId} not found"/></if>
+            <set field="scope" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentWorkflow.js')
+                .paymentScope({paymentId:paymentId,organizationPartyId:organizationPartyId,direction:direction})"/>
+            <set field="paymentWorkflow" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentWorkflow.js')"/>
+            <set field="payment" from="paymentWorkflow.mask(scope.record,scope.organizationPartyId)"/>
+            <set field="organizationPartyId" from="scope.organizationPartyId"/>
 
             <!-- see if from/to parties are internal orgs -->
             <entity-find entity-name="mantle.party.PartyRole" list="fromOrgInternalList">
@@ -78,7 +85,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- get payment description and totals -->
-            <service-call name="mantle.account.PaymentServices.get#PaymentDescription" in-map="context" out-map="context"/>
+            <service-call name="mantle.account.PaymentServices.get#PaymentDescription" in-map="{paymentId:paymentId}" out-map="context"/>
             <service-call name="mantle.account.PaymentServices.get#PaymentTotals" in-map="context" out-map="context"/>
 
             <entity-find entity-name="moqui.entity.EntityAuditLog" list="statusHistoryList">
@@ -99,9 +106,8 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- if associated with an order (ie a promised/etc payment for an order) get invoices associated with the order -->
             <if condition="payment.orderId">
-                <entity-find entity-name="mantle.order.OrderItemBilling" list="orderItemBillingList">
-                    <econdition field-name="orderId" from="payment.orderId"/>
-                    <order-by field-name="invoiceId,invoiceItemSeqId"/></entity-find>
+                <set field="orderItemBillingList" from="ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js')
+                    .billings(payment)"/>
             </if>
 
             <!-- get all invoices applied and through order billing -->
@@ -119,6 +125,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- get accounting transactions associated with payment -->
             <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="acctgTransList">
+                <econdition field-name="organizationPartyId"/>
                 <econdition field-name="paymentId"/></entity-find>
             <set field="acctgTransIdSet" from="[]"/>
             <iterate list="acctgTransList" entry="acctgTrans">
@@ -126,7 +133,8 @@ along with this software (see the LICENSE.md file). If not, see
             <script>acctgTransIdSet.sort()</script>
 
             <!-- get invoices with reverse from/to parties that this payment might be applied to -->
-            <entity-find entity-name="mantle.account.invoice.Invoice" list="unpaidInvoiceList">
+            <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="unpaidInvoiceList">
+                <econdition field-name="organizationPartyId"/>
                 <econdition field-name="fromPartyId" from="payment.toPartyId"/>
                 <econdition field-name="toPartyId" from="payment.fromPartyId"/>
                 <econdition field-name="statusId" operator="in"
@@ -159,13 +167,15 @@ along with this software (see the LICENSE.md file). If not, see
                         out-map="pmtTotal" out-map-add-to-existing="false"/>
                 <set field="maxApplicableAmount" from="unappliedTotal"/>
                 <if condition="toDecimal(maxApplicableAmount).compare(pmtTotal.unappliedTotal ?? 0) &gt; 0"><set field="maxApplicableAmount" from="pmtTotal.unappliedTotal"/></if>
-                <script>unappliedPaymentInfoList.push(Object.assign({}, pmtTotal, {payment:unappliedPayment, maxApplicableAmount:maxApplicableAmount,
+                <script>unappliedPaymentInfoList.push(Object.assign({}, pmtTotal, {payment:paymentWorkflow.mask(unappliedPayment,organizationPartyId), maxApplicableAmount:maxApplicableAmount,
                     allowApply:(!toDecimal(maxApplicableAmount).isZero() &amp;&amp; ['PmntDelivered','PmntConfirmed'].includes(unappliedPayment.statusId))}))</script>
             </iterate>
 
             <entity-find entity-name="mantle.account.payment.Payment" list="refundPaymentList">
                 <econdition field-name="refundForPaymentId" from="paymentId"/>
             </entity-find>
+            <set field="refundPaymentList" from="Array.from(refundPaymentList,row =&gt; paymentWorkflow.mask(row,organizationPartyId))"/>
+            <set field="dupPaymentList" from="Array.from(dupPaymentList || [],row =&gt; paymentWorkflow.mask(row,organizationPartyId))"/>
         </actions>
     </service>
     <service verb="get" noun="PaymentDescription">
@@ -175,7 +185,10 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="payment == null"><entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/></if>
             <set field="typeEnum" from="payment['PaymentInstrument#moqui.basic.Enumeration']"/>
             <set field="paymentMethod" from="payment['mantle.account.method.PaymentMethod']"/>
-            <set field="paymentDescription" from="paymentMethod?.description ? paymentMethod.description : (typeEnum?.description || '')"/>
+            <!-- A shared description must not identify an internal treasury method. -->
+            <set field="privateMethod" from="paymentMethod?.ownerPartyId &amp;&amp; ec.entity.find('mantle.party.PartyRole')
+                .condition({partyId:paymentMethod.ownerPartyId, roleTypeId:'OrgInternal'}).disableAuthz().one()"/>
+            <set field="paymentDescription" from="!privateMethod &amp;&amp; paymentMethod?.description ? paymentMethod.description : (typeEnum?.description || '')"/>
         </actions>
     </service>
     <service verb="get" noun="PaymentTotals">
@@ -187,7 +200,8 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
-            <set field="paymentTotal" from="toDecimal(payment.amount != null ? payment.amount : 0)"/>
+            <set field="paymentTotal" from="payment?.isGroupPayment === 'Y' ?
+                ec.resource.script('component://mr-mantle/service/mantle/ledger/GroupPosting.js').captured(payment) : toDecimal(payment.amount ?? 0)"/>
 
             <!-- PaymentApplication by paymentId (expect either invoiceId to toPaymentId to be populated) -->
             <!-- PaymentApplication by toPaymentId (expect paymentId to be populated) -->
@@ -292,6 +306,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="PaymentCheckInfo">
         <in-parameters>
             <parameter name="paymentIdList" type="List" required="true"><parameter name="paymentId"/></parameter>
+            <parameter name="organizationPartyId"/>
             <parameter name="templateSettingSuffix"><description>If set get templateLocation, like TemplatePaymentCheck or TemplatePaymentDetail</description></parameter>
         </in-parameters>
         <out-parameters>
@@ -329,6 +344,14 @@ along with this software (see the LICENSE.md file). If not, see
             <iterate list="paymentList" entry="payment">
                 <set field="paymentId" from="payment.paymentId"/>
 
+                <set field="paymentWorkflow" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentWorkflow.js')"/>
+                <set field="checkScope" from="paymentWorkflow.paymentScope({paymentId:paymentId,organizationPartyId:organizationPartyId})"/>
+                <set field="canSign" from="paymentWorkflow.treasury(checkScope) &amp;&amp; checkScope.organizationPartyId == payment.fromPartyId"/>
+                <set field="paymentSignaturePrimaryLocation" from="null"/>
+                <set field="paymentSignatureSecondaryLocation" from="null"/>
+                <set field="financialAccount" from="null"/>
+                <set field="financialAccountTrans" from="null"/>
+                <set field="orderItemBillingList" from="null"/>
                 <set field="descOut" from="null"/>
                 <service-call name="mantle.account.PaymentServices.get#PaymentDescription" out-map="descOut"
                         in-map="{paymentId:paymentId, payment:payment}"/>
@@ -350,28 +373,32 @@ along with this software (see the LICENSE.md file). If not, see
                         in-map="Object.assign({}, toBillingOut, {partyId:payment.toPartyId})" out-map-add-to-existing="false"/>
 
                 <!-- find signatures for PaymentMethod, if applicable -->
-                <if condition="payment.paymentMethodId">
-                    <entity-find entity-name="mantle.account.method.PaymentMethodContent" list="primarySignatureList">
-                        <econdition field-name="paymentMethodId" from="payment.paymentMethodId"/>
+                <if condition="canSign &amp;&amp; payment.paymentMethodId &amp;&amp; payment.paymentMethodId == checkScope.record.legPaymentMethodId">
+                    <entity-find entity-name="mantle.record.RecordContent" list="primarySignatureList">
+                        <econdition field-name="recordEntityName" value="mantle.account.method.PaymentMethod"/>
+                        <econdition field-name="recordId" from="payment.paymentMethodId"/>
+                        <econdition field-name="importedEvidenceStatus" operator="is-null"/><date-filter/>
                         <econdition field-name="contentTypeEnumId" value="PmctSignaturePrimary"/>
                     </entity-find>
                     <set field="paymentSignaturePrimaryLocation" from="primarySignatureList.length ? primarySignatureList[0].contentLocation : null"/>
-                    <entity-find entity-name="mantle.account.method.PaymentMethodContent" list="secondarySignatureList">
-                        <econdition field-name="paymentMethodId" from="payment.paymentMethodId"/>
+                    <entity-find entity-name="mantle.record.RecordContent" list="secondarySignatureList">
+                        <econdition field-name="recordEntityName" value="mantle.account.method.PaymentMethod"/>
+                        <econdition field-name="recordId" from="payment.paymentMethodId"/>
+                        <econdition field-name="importedEvidenceStatus" operator="is-null"/><date-filter/>
                         <econdition field-name="contentTypeEnumId" value="PmctSignatureSecondary"/>
                     </entity-find>
                     <set field="paymentSignatureSecondaryLocation" from="secondarySignatureList.length ? secondarySignatureList[0].contentLocation : null"/>
                 </if>
 
                 <!-- find signatures for Party if no PaymentMethod signatures found -->
-                <if condition="!paymentSignaturePrimaryLocation">
+                <if condition="canSign &amp;&amp; !paymentSignaturePrimaryLocation">
                     <entity-find entity-name="mantle.party.PartyContent" list="primarySignatureList">
                         <econdition field-name="partyId" from="payment.fromPartyId"/>
                         <econdition field-name="partyContentTypeEnumId" value="PcntPaymentSignaturePrimary"/>
                     </entity-find>
                     <set field="paymentSignaturePrimaryLocation" from="primarySignatureList.length ? primarySignatureList[0].contentLocation : null"/>
                 </if>
-                <if condition="!paymentSignatureSecondaryLocation">
+                <if condition="canSign &amp;&amp; !paymentSignatureSecondaryLocation">
                     <entity-find entity-name="mantle.party.PartyContent" list="secondarySignatureList">
                         <econdition field-name="partyId" from="payment.fromPartyId"/>
                         <econdition field-name="partyContentTypeEnumId" value="PcntPaymentSignatureSecondary"/>
@@ -398,12 +425,11 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
 
                 <if condition="payment.orderId">
-                    <entity-find entity-name="mantle.order.OrderItemBilling" list="orderItemBillingList">
-                        <econdition field-name="orderId" from="payment.orderId"/>
-                        <order-by field-name="invoiceId,invoiceItemSeqId"/></entity-find>
+                    <set field="orderItemBillingList" from="ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js')
+                        .billings(payment)"/>
                 </if>
 
-                <set field="paymentInfo" from="{payment:payment, paymentId:paymentId,
+                <set field="paymentInfo" from="{payment:paymentWorkflow.mask(payment,checkScope.organizationPartyId), paymentId:paymentId,
                         fromPartyDetail:fromPartyDetail, toPartyDetail:toPartyDetail, toBillingContactInfo:toBillingContactInfo,
                         paymentSignaturePrimaryLocation:paymentSignaturePrimaryLocation,
                         paymentSignatureSecondaryLocation:paymentSignatureSecondaryLocation,
@@ -436,8 +462,11 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="Payment" transaction="cache">
         <in-parameters>
             <auto-parameters entity-name="mantle.account.payment.Payment" include="nonpk">
-                <exclude field-name="acctgTransResultEnumId"/><exclude field-name="reconcileStatusId"/>
-                <exclude field-name="paymentMethodFileId"/></auto-parameters>
+            </auto-parameters>
+            <parameter name="organizationPartyId"/>
+            <parameter name="direction"/>
+            <parameter name="overrideGlAccountId"/>
+            <parameter name="overrideTypeGlAccountId"/>
             <parameter name="paymentTypeEnumId" default-value="PtInvoicePayment"/>
             <parameter name="statusId" default-value="PmntPromised"/>
             <parameter name="fromPartyId" required="true"/>
@@ -454,11 +483,13 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="createOperation" from="operationKey ? ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                     .operation(context, 'PaymentCreate', null, {fromPartyId:fromPartyId, toPartyId:toPartyId, amount:String(amount)}) : null"/>
-            <if condition="createOperation?.old"><set field="paymentId" from="createOperation.old.resultId"/>
+            <if condition="createOperation?.old"><set field="paymentId" from="createOperation.old.resultRecordId"/>
                 <set field="alreadyApplied" from="true"/><return/></if>
             <service-call name="mantle.account.PaymentServices.set#PaymentAutoInfo" in-map="context" out-map="context"/>
             <set field="initialStatusId" from="statusId == 'PmntProposed' ? statusId : 'PmntPromised'"/>
             <service-call name="create#mantle.account.payment.Payment" in-map="Object.assign({}, context, {statusId:initialStatusId})" out-map="context"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js')
+                .overrides(paymentId,organizationPartyId,direction,overrideGlAccountId,overrideTypeGlAccountId)</script>
             <!-- if target status is PmntConfirmed go to PmntDelivered first for GL posting, etc -->
             <if condition="statusId == 'PmntConfirmed'">
                 <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:'PmntDelivered'}"/></if>
@@ -539,13 +570,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="orderPartSeqId &amp;&amp; (amount == null || toDecimal(amount).isZero())">
                     <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart"/>
 
-                    <entity-find entity-name="mantle.account.payment.Payment" list="partPaymentList">
-                        <econdition field-name="orderId"/>
-                        <econdition field-name="orderPartSeqId"/>
-                        <econdition field-name="statusId" operator="not-in" value="PmntCancelled,PmntVoid,PmntDeclined"/>
-                        <econdition field-name="paymentId" operator="not-equals" ignore-if-empty="true"/>
-                    </entity-find>
-                    <set field="partOtherPaymentTotal" from="Array.from(partPaymentList).reduce((total, pmt) =&gt; total.add(pmt.amount ?? 0), toDecimal(0))"/>
+                    <set field="partPaymentList" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderGroups.js')
+                        .payments(orderId, orderPartSeqId)"/>
+                    <set field="partOtherPaymentTotal" from="Array.from(partPaymentList)
+                        .filter(p =&gt; p.paymentId !== paymentId &amp;&amp; !['PmntCancelled','PmntVoid','PmntDeclined'].includes(p.statusId))
+                        .reduce((total,p) =&gt; total.add(p.orderAmount ?? 0), toDecimal(0))"/>
 
                     <set field="amount" from="toDecimal(orderPart?.partTotal ?? 0).subtract(partOtherPaymentTotal)"/>
                     <if condition="amount.compare(0) &lt; 0"><set field="amount" from="toDecimal(0)"/></if>
@@ -584,8 +613,6 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <auto-parameters entity-name="mantle.account.payment.Payment" include="nonpk">
-                <exclude field-name="overrideGlAccountId"/><exclude field-name="acctgTransResultEnumId"/>
-                <exclude field-name="reconcileStatusId"/><exclude field-name="paymentMethodFileId"/>
                 <!-- declared below, after paymentStatusId, which its default reads -->
                 <exclude field-name="statusId"/></auto-parameters>
             <parameter name="paymentTypeEnumId"/>
@@ -598,6 +625,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="comments"/>
             <parameter name="visitId" default="ec.user.visitId"/>
             <parameter name="paymentOverrideGlAccountId"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="direction"/>
             <!-- no longer supported, payment applied automatically based on status change for Payments that are for an Invoice: <parameter name="applicationOverrideGlAccountId"/> -->
         </in-parameters>
         <out-parameters>
@@ -637,8 +666,10 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="initialStatusId" from="statusId == 'PmntProposed' ? statusId : 'PmntPromised'"/>
             <service-call name="create#mantle.account.payment.Payment" out-map="context"
                     in-map="Object.assign({}, context, {fromPartyId:invoice.toPartyId, toPartyId:invoice.fromPartyId, forInvoiceId:invoiceId,
-                        statusId:initialStatusId, overrideGlAccountId:paymentOverrideGlAccountId})"/>
+                        statusId:initialStatusId})"/>
 
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js')
+                .overrides(paymentId,organizationPartyId,direction,paymentOverrideGlAccountId,null)</script>
             <!-- if target status is PmntConfirmed go to PmntDelivered first for GL posting, etc -->
             <if condition="statusId == 'PmntConfirmed'">
                 <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:'PmntDelivered'}"/></if>
@@ -660,8 +691,6 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="paymentId" required="true"><description>The ID of the original Payment</description></parameter>
             <auto-parameters entity-name="mantle.account.payment.Payment" include="nonpk">
                 <exclude field-name="fromPartyId"/><exclude field-name="toPartyId"/><exclude field-name="forInvoiceId"/>
-                <exclude field-name="acctgTransResultEnumId"/><exclude field-name="reconcileStatusId"/>
-                <exclude field-name="paymentMethodFileId"/>
             </auto-parameters>
 
             <parameter name="amount" type="BigDecimal"><description>Defaults to the unapplied amount of the original Payment, cannot be greater than unapplied amount</description></parameter>
@@ -683,6 +712,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <field-map field-name="paymentId" from="refundForPaymentId"/></entity-find-one>
             <if condition="!(['PmntDelivered', 'PmntConfirmed'].includes(refundForPayment.statusId))">
                 <return message="Payment must be in Delivered or Confirmed status"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').checkRefund(refundForPayment)</script>
             <if condition="refundForPayment.paymentTypeEnumId == 'PtInternalTransfer'">
                 <return error="true" message="REFUND_UNAVAILABLE: Payment ${refundForPaymentId} is an internal transfer between the organization's own accounts, which is not refunded"/></if>
 
@@ -842,24 +872,25 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
 
-            <set field="validStatusIds" from="['InvoiceInProcess', 'InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked', 'InvoiceWriteOff', 'InvoiceReceived', 'InvoiceApproved']"/>
-            <if condition="!validStatusIds.includes(invoice.statusId)">
-                <entity-find-related-one value-field="invoice" relationship-name="Invoice#moqui.basic.StatusItem" to-value-field="statusEnum"/>
-                <return error="true" message="Invoice is in ${statusEnum.description} status, payment not allowed."/>
+            <set field="effectiveStatus" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js').status(invoiceId)"/>
+            <if condition="!['InvoiceInProcess','InvoiceFinalized','InvoiceSent','InvoiceAcked','InvoiceWriteOff','InvoiceReceived','InvoiceApproved'].includes(effectiveStatus)">
+                <return error="true" message="Invoice status does not allow payment."/>
             </if>
-
-            <if condition="invoice.statusId == 'InvoiceInProcess'">
+            <if condition="effectiveStatus == 'InvoiceInProcess'">
                 <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoiceFinalized'}"/></if>
-            <if condition="invoice.statusId == 'InvoiceReceived'">
-                <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoiceApproved'}"/></if>
+            <if condition="effectiveStatus == 'InvoiceReceived'">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').set({invoiceId, direction:'payable', statusId:'InvoiceApproved'})</script></if>
         </actions>
     </service>
     <service verb="update" noun="Payment">
         <in-parameters>
             <parameter name="paymentId" required="true"/>
             <auto-parameters entity-name="mantle.account.payment.Payment" include="nonpk">
-                <exclude field-name="acctgTransResultEnumId"/><exclude field-name="reconcileStatusId"/>
-                <exclude field-name="paymentMethodFileId"/></auto-parameters>
+            </auto-parameters>
+            <parameter name="organizationPartyId"/>
+            <parameter name="direction"/>
+            <parameter name="overrideGlAccountId"/>
+            <parameter name="overrideTypeGlAccountId"/>
         </in-parameters>
         <out-parameters>
             <parameter name="oldStatusId"/>
@@ -867,6 +898,8 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js')
+                .overrides(paymentId,organizationPartyId,direction,overrideGlAccountId,overrideTypeGlAccountId)</script>
             <entity-set value-field="payment" set-if-empty="true"/>
 
             <service-call name="mantle.account.PaymentServices.set#PaymentAutoInfo" in-map="payment.getMap()" out-map="context"/>
@@ -925,13 +958,14 @@ along with this software (see the LICENSE.md file). If not, see
                 <return type="danger" message="Cannot apply payment ${paymentId} to invoice ${invoiceId}, payment has a different currency (${payment.amountUomId}) than invoice (${invoice.currencyUomId})"/></if>
             <if condition="payment.fromPartyId != invoice.toPartyId">
                 <return type="danger" message="Cannot apply payment ${payment.paymentId} to invoice ${invoiceId}, payment is from a different party (${payment.fromPartyId}) than invoice is to (${invoice.toPartyId})"/></if>
-            <if condition="payment.toPartyId != invoice.fromPartyId">
+            <if condition="payment.isGroupPayment !== 'Y' &amp;&amp; payment.toPartyId != invoice.fromPartyId">
                 <return type="danger" message="Cannot apply payment ${payment.paymentId} to invoice ${invoiceId}, payment is to a different party (${payment.toPartyId}) than invoice is from (${invoice.fromPartyId})"/></if>
 
-            <if condition="!(['PmntDelivered', 'PmntConfirmed'].includes(payment.statusId))">
+            <if condition="!(['PmntDelivered', 'PmntConfirmed'].includes(payment.statusId)) &amp;&amp;
+                    !(payment.isGroupPayment === 'Y' &amp;&amp; payment.statusId === 'PmntAuthorized' &amp;&amp; toDecimal(unappliedTotal).compare(0) &gt; 0)">
                 <return type="warning" message="Not applying payment ${paymentId} in status ${payment.statusId} to invoice ${invoiceId}, payment must be Delivered or Confirmed to be applied"/>
             </if>
-            <if condition="!(['InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked', 'InvoicePmtRecvd', 'InvoiceApproved', 'InvoicePmtSent'].includes(invoice.statusId))">
+            <if condition="!(['InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked', 'InvoicePmtRecvd', 'InvoiceApproved', 'InvoicePmtSent'].includes(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js').status(invoice.invoiceId)))">
                 <log level="warn" message="Not applying payment ${paymentId} to invoice ${invoiceId} in status ${invoice.statusId}"/>
                 <return message="Not applying payment ${paymentId} to invoice ${invoiceId} in status ${invoice.status?.description}, invoice must be Finalized, Sent, Acknowledged, or Payment Received for Receivable OR Approved or Payment Sent for Payable"/>
             </if>
@@ -946,26 +980,17 @@ along with this software (see the LICENSE.md file). If not, see
                     (payment.effectiveDate || invoice.invoiceDate || ec.user.nowTimestamp))"/>
             <script>ec.resource.script(settlement).execute('checkApplication', {paymentId:paymentId, invoiceId:invoiceId,
                 amount:amountApplied, appliedDate:appliedDate, accountingDate:accountingDate})</script>
+            <set field="seller" from="ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js')
+                .application(payment, invoice, amountApplied, overrideGlAccountId)"/>
             <service-call name="create#mantle.account.payment.PaymentApplication" out-map="context"
-                    in-map="{paymentId:paymentId, invoiceId:invoiceId, billingAccountId:billingAccountId,
+                    in-map="{paymentId:paymentId, invoiceId:invoiceId, sellerOrderId:seller.sellerOrderId,
+                        sellerOrganizationPartyId:seller.sellerOrganizationPartyId, billingAccountId:billingAccountId,
                         overrideGlAccountId:overrideGlAccountId, amountApplied:amountApplied,
                         appliedDate:appliedDate, accountingDate:accountingDate}"/>
 
             <!-- Payment Applied, now update Invoice status -->
             <service-call name="mantle.account.InvoiceServices.get#InvoiceTotal" in-map="{invoiceId:invoiceId}" out-map="context"/>
-            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
-            <if condition="toDecimal(unpaidTotal).isZero()"><then>
-                <if condition="['InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked'].includes(invoice.statusId)"><then>
-                    <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoicePmtRecvd'}"/>
-                </then><else-if condition="invoice.statusId == 'InvoiceApproved'">
-                    <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoicePmtSent'}"/>
-                </else-if></if>
-            </then><else>
-                <log message="After apply payment ${paymentId} to invoice ${invoiceId} not setting to Payment Sent/Received because unpaidTotal is ${unpaidTotal}"/>
-            </else></if>
-            <if condition="paidDate &amp;&amp; toDecimal(unpaidTotal).isZero()">
-                <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, paidDate:paidDate}"/>
-            </if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js').paid(invoiceId, unpaidTotal, paidDate)</script>
         </actions>
     </service>
     <service verb="apply" noun="PaymentForInvoice">
@@ -992,7 +1017,7 @@ along with this software (see the LICENSE.md file). If not, see
                     (payment.unappliedTotal == null || toDecimal(payment.unappliedTotal).compare(0) &gt; 0)">
                 <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="forInvoice">
                     <field-map field-name="invoiceId" from="payment.forInvoiceId"/></entity-find-one>
-                <if condition="['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived'].includes(forInvoice?.statusId)">
+                <if condition="['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived'].includes(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js').status(forInvoice?.invoiceId))">
                     <log message="Payment ${paymentId} waits for invoice ${payment.forInvoiceId} in status ${forInvoice.statusId}, applied when it is issued"/>
                     <return/>
                 </if>
@@ -1024,7 +1049,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <message type="warning">Cannot apply payment ${payment.paymentId} to invoice ${invoiceId}, payment is from a different party (${payment.fromPartyId}) than invoice is to (${invoice.toPartyId})</message>
                         <continue/>
                     </if>
-                    <if condition="payment.toPartyId != invoice.fromPartyId">
+                    <if condition="payment.isGroupPayment !== 'Y' &amp;&amp; payment.toPartyId != invoice.fromPartyId">
                         <message type="warning">Cannot apply payment ${payment.paymentId} to invoice ${invoiceId}, payment is to a different party (${payment.toPartyId}) than invoice is from (${invoice.fromPartyId})</message>
                         <continue/>
                     </if>
@@ -1044,43 +1069,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="paymentApplicationIdByPaymentId" type="Map"/></out-parameters>
         <actions>
-            <set field="paymentApplicationIdByPaymentId" from="{}"/>
-            <service-call name="mantle.account.InvoiceServices.get#InvoiceTotal" out-map="invTotal"
-                    in-map="{invoiceId:invoiceId}"/>
-            
-            <!-- now trying by oldest payment first and using single query because mixed header/part payments not common, was: try payments by part first, then payments for entire order -->
-            <entity-find entity-name="mantle.account.payment.Payment" list="paymentList">
-                <econdition field-name="orderId"/>
-                <econdition field-name="orderPartSeqId" or-null="true"/>
-                <econdition field-name="paymentTypeEnumId" value="PtInvoicePayment"/>
-                <order-by field-name="paymentId"/>
-            </entity-find>
-
-            <set field="remainingAmount" from="invTotal.unpaidTotal"/>
-            <iterate list="paymentList" entry="payment">
-                <if condition="toDecimal(remainingAmount).isZero()"><break/></if>
-                <service-call name="mantle.account.PaymentServices.get#PaymentTotals" out-map="context"
-                        in-map="{paymentId:payment.paymentId}"/>
-                <if condition="toDecimal(unappliedTotal).compare(0) &gt; 0">
-                    <set field="amountToApply" from="toDecimal(unappliedTotal).compare(remainingAmount) &gt; 0 ? remainingAmount : unappliedTotal"/>
-
-                    <!-- capture Payment if promised or authorized -->
-                    <if condition="['PmntPromised', 'PmntAuthorized'].includes(payment.statusId)">
-                        <!-- TODO: currently captures full payment amount, could capture only amountToApply but leaves Payment
-                            considered fully captured when it is not yet; may consider splitting the Payment to create another
-                            promised payment for order with remaining balance if this becomes an issue -->
-                        <service-call name="mantle.account.PaymentServices.capture#SinglePayment" out-map="captOut"
-                                in-map="{paymentId:payment.paymentId, amount:payment.amount}"/>
-                    </if>
-
-                    <if condition="['PmntDelivered', 'PmntConfirmed'].includes(payment.statusId)">
-                        <service-call name="mantle.account.PaymentServices.apply#InvoicePayment" out-map="applyOut"
-                                in-map="{paymentId:payment.paymentId, invoiceId:invoiceId, amount:amountToApply}"/>
-                        <script>paymentApplicationIdByPaymentId[payment.paymentId] = applyOut.paymentApplicationId</script>
-                        <set field="remainingAmount" from="toDecimal(remainingAmount).subtract(applyOut.amountApplied ?? 0)"/>
-                    </if>
-                </if>
-            </iterate>
+            <set field="paymentApplicationIdByPaymentId" from="ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js')
+                .applyOrder(orderId, orderPartSeqId, invoiceId)"/>
         </actions>
     </service>
 
@@ -1209,11 +1199,11 @@ along with this software (see the LICENSE.md file). If not, see
 
             <check-errors/>
 
-            <if condition="!(['InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked', 'InvoicePmtRecvd', 'InvoiceApproved', 'InvoicePmtSent', 'InvoiceWriteOff'].includes(invoice.statusId))">
+            <if condition="!(['InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked', 'InvoicePmtRecvd', 'InvoiceApproved', 'InvoicePmtSent', 'InvoiceWriteOff'].includes(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js').status(invoice.invoiceId)))">
                 <log level="warn" message="Not applying invoice ${invoiceId} in status ${invoice.statusId} to invoice ${toInvoiceId}"/>
                 <return message="Not applying invoice ${invoiceId} in status ${invoice.statusId} to invoice ${toInvoiceId}, from invoice must be Finalized, Sent, Acknowledged, or Payment Received for Receivable OR Approved or Payment Sent for Payable"/>
             </if>
-            <if condition="!(['InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked', 'InvoicePmtRecvd', 'InvoiceApproved', 'InvoicePmtSent', 'InvoiceWriteOff'].includes(toInvoice.statusId))">
+            <if condition="!(['InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked', 'InvoicePmtRecvd', 'InvoiceApproved', 'InvoicePmtSent', 'InvoiceWriteOff'].includes(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js').status(toInvoice.invoiceId)))">
                 <log level="warn" message="Not applying invoice ${invoiceId} to invoice ${toInvoiceId} in status ${toInvoice.statusId}"/>
                 <return message="Not applying invoice ${invoiceId} to invoice ${toInvoiceId} in status ${toInvoice.statusId}, to invoice must be Finalized, Sent, Acknowledged, or Payment Received for Receivable OR Approved or Payment Sent for Payable"/>
             </if>
@@ -1236,47 +1226,22 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- Payment Applied, now update from Invoice status -->
             <service-call name="mantle.account.InvoiceServices.get#InvoiceTotal" in-map="{invoiceId:invoiceId}" out-map="afterOut"/>
-            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
-            <if condition="toDecimal(afterOut.unpaidTotal).isZero()"><then>
-                <if condition="['InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked'].includes(invoice.statusId)"><then>
-                    <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoicePmtRecvd'}"/>
-                </then><else-if condition="invoice.statusId == 'InvoiceApproved'">
-                    <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoicePmtSent'}"/>
-                </else-if></if>
-            </then><else>
-                <log message="After apply invoice ${invoiceId} to invoice ${toInvoiceId} not setting to Payment Sent/Received because from invoice unpaidTotal is ${afterOut.unpaidTotal}"/>
-            </else></if>
-            <if condition="paidDate &amp;&amp; toDecimal(afterOut.unpaidTotal).isZero()">
-                <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, paidDate:paidDate}"/>
-            </if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js').paid(invoiceId, afterOut.unpaidTotal, paidDate)</script>
 
             <!-- Payment Applied, now update to Invoice status -->
             <service-call name="mantle.account.InvoiceServices.get#InvoiceTotal" in-map="{invoiceId:toInvoiceId}" out-map="toAfterOut"/>
-            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="toInvoice">
-                <field-map field-name="invoiceId" from="toInvoiceId"/></entity-find-one>
-            <if condition="toDecimal(toAfterOut.unpaidTotal).isZero()"><then>
-                <if condition="['InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked'].includes(toInvoice.statusId)"><then>
-                    <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:toInvoiceId, statusId:'InvoicePmtRecvd'}"/>
-                </then><else-if condition="toInvoice.statusId == 'InvoiceApproved'">
-                    <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:toInvoiceId, statusId:'InvoicePmtSent'}"/>
-                </else-if></if>
-            </then><else>
-                <log message="After apply invoice ${invoiceId} to invoice ${toInvoiceId} not setting to Payment Sent/Received because to invoice unpaidTotal is ${toAfterOut.unpaidTotal}"/>
-            </else></if>
-            <if condition="paidDate &amp;&amp; toDecimal(toAfterOut.unpaidTotal).isZero()">
-                <service-call name="update#mantle.account.invoice.Invoice"
-                        in-map="{invoiceId:toInvoiceId, paidDate:paidDate}"/>
-            </if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js').paid(toInvoiceId, toAfterOut.unpaidTotal, paidDate)</script>
         </actions>
     </service>
 
     <service verb="cancel" noun="PaymentAndInvoices">
-        <description>Cancel the Payment and any Invoice(s) the Payment is applied to and if Payment.forInvoiceId is set that Invoice even if not applied.</description>
+        <description>Cancel the Payment and any Invoice(s) the Payment is applied to and if Payment.forInvoiceId is set that Invoice even if not applied. Refuses a shared payment still applied to another seller's invoice (GROUP_PAYMENT_APPLIED).</description>
         <in-parameters><parameter name="paymentId" required="true"/></in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             <if condition="!(['PmntProposed', 'PmntPromised', 'PmntAuthorized', 'PmntDelivered'].includes(payment.statusId))">
                 <return error="true" message="Payment ${paymentId} must be in Proposed or Promised status to be cancelled, or Authorized or Delivered status to be voided"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').checkRefund(payment)</script>
 
             <!-- get related invoices -->
             <set field="invoiceIdSet" from="[]"/>
@@ -1366,34 +1331,11 @@ along with this software (see the LICENSE.md file). If not, see
                         in-map="{paymentApplicationId:paymentApplicationId, amountApplied:0.0,
                             amountOriginallyApplied:paymentApplication.amountApplied}"/>
 
-                <if condition="paymentApplication.invoiceId">
-                    <!-- if Invoice is in InvoicePmtSent or InvoicePmtRecvd, set status back to unpaid -->
-                    <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice">
-                        <field-map field-name="invoiceId" from="paymentApplication.invoiceId"/></entity-find-one>
-                    <if condition="invoice.statusId == 'InvoicePmtRecvd'"><then>
-                        <set field="invoice.statusId" value="InvoiceFinalized"/>
-                        <!-- NOTE: update entity directly instead of calling update# auto service so that other payments won't be unapplied -->
-                        <entity-update value-field="invoice"/>
-                    </then><else-if condition="invoice.statusId == 'InvoicePmtSent'">
-                        <set field="invoice.statusId" value="InvoiceApproved"/>
-                        <!-- NOTE: update entity directly instead of calling update# auto service so that other payments won't be unapplied -->
-                        <entity-update value-field="invoice"/>
-                    </else-if></if>
-                </if>
-                <if condition="paymentApplication.toInvoiceId">
-                    <!-- if Invoice is in InvoicePmtSent or InvoicePmtRecvd, set status back to unpaid -->
-                    <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="toInvoice">
-                        <field-map field-name="invoiceId" from="paymentApplication.toInvoiceId"/></entity-find-one>
-                    <if condition="toInvoice.statusId == 'InvoicePmtRecvd'"><then>
-                        <set field="toInvoice.statusId" value="InvoiceFinalized"/>
-                        <!-- NOTE: update entity directly instead of calling update# auto service so that other payments won't be unapplied -->
-                        <entity-update value-field="toInvoice"/>
-                    </then><else-if condition="toInvoice.statusId == 'InvoicePmtSent'">
-                        <set field="toInvoice.statusId" value="InvoiceApproved"/>
-                        <!-- NOTE: update entity directly instead of calling update# auto service so that other payments won't be unapplied -->
-                        <entity-update value-field="toInvoice"/>
-                    </else-if></if>
-                </if>
+                <script>
+                    const invoices = ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
+                    invoices.reopened(paymentApplication.invoiceId)
+                    invoices.reopened(paymentApplication.toInvoiceId)
+                </script>
             </if>
         </actions>
     </service>
@@ -1437,6 +1379,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="paymentId" required="true"/>
             <parameter name="paymentGatewayConfigId" required="true"/>
+            <parameter name="amount" type="BigDecimal"><description>The uncaptured amount for a renewed group authorization.</description></parameter>
             <parameter name="cardSecurityCode"/>
             <parameter name="returnUrl"><description>For a hosted gateway: where its page sends the payer back, an address
                 Mantle builds (never one from a request). Such a gateway answers pending, with its page in the response's
@@ -1668,14 +1611,20 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="authFailed" from="false"/>
             <set field="totalAuthorized" from="toDecimal(0)"/>
-            <entity-find entity-name="mantle.account.payment.Payment" list="paymentList">
-                <econdition field-name="orderId"/></entity-find>
-            <iterate list="paymentList" entry="payment">
+            <set field="paymentList" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderGroups.js')
+                .payments(orderId, null, {lock:true})"/>
+            <iterate list="paymentList" entry="offer">
+                <set field="payment" from="offer"/>
                 <if condition="['PmntCancelled', 'PmntVoid'].includes(payment.statusId)"><continue/></if>
                 <if condition="['PmntAuthorized', 'PmntDelivered', 'PmntConfirmed'].includes(payment.statusId)">
-                    <set field="totalAuthorized" from="totalAuthorized.add(payment.amount ?? 0)"/>
+                    <set field="totalAuthorized" from="totalAuthorized.add(offer.orderAmount ?? 0)"/>
                     <continue/>
                 </if>
+                <!-- Only the lead can start the authorization. Other sellers can use its share. -->
+                <if condition="offer.isGroupPayment === 'Y' &amp;&amp; offer.orderId !== orderId"><continue/></if>
+                <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment">
+                    <field-map field-name="paymentId" from="offer.paymentId"/>
+                </entity-find-one>
                 <!-- a promised payment whose payment attempt (PortalPaymentAttempt: a Shop checkout's hosted page) is
                     unresolved is the provider's to decide: its lookup or callback finishes it, never a second authorization
                     here (mr-pass impl-shop P5, impl-commerce F32); a payment with no attempt is authorized as before -->
@@ -1721,7 +1670,7 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <if condition="authOut.paymentGatewayResponse">
                     <if condition="authOut.paymentGatewayResponse.resultSuccess == 'Y'"><then>
-                        <set field="totalAuthorized" from="totalAuthorized.add(authOut.paymentGatewayResponse.amount ?? 0)"/>
+                        <set field="totalAuthorized" from="totalAuthorized.add(offer.isGroupPayment === 'Y' ? offer.orderAmount : (authOut.paymentGatewayResponse.amount ?? 0))"/>
                     </then><else>
                         <set field="authFailed" from="true"/>
                         <service-call name="mantle.account.PaymentServices.get#PaymentDescription"
@@ -2018,8 +1967,12 @@ along with this software (see the LICENSE.md file). If not, see
                 operation of the payment has an unknown outcome</description></parameter>
         </out-parameters>
         <actions>
-            <if condition="payment == null"><entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/></if>
+            <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
             <if condition="payment == null"><return message="Payment ${paymentId} not found"/></if>
+            <!-- A shared authorization may only be consumed by the invoice allocation path. -->
+            <if condition="payment.isGroupPayment == 'Y'">
+                <return error="true" message="GROUP_CAPTURE_REQUIRED: Capture the payment through the seller invoice"/>
+            </if>
             <if condition="amount == null"><set field="amount" from="payment.amount"/></if>
             <!-- a retry with the same operation key answers the first gateway response; an unknown outcome stops a new one -->
             <service-call name="mantle.account.PaymentServices.begin#PaymentGatewayOperation" out-map="beginOut"
@@ -2336,6 +2289,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="paymentGatewayResponseId" from="beginOut.paymentGatewayResponse.paymentGatewayResponseId"/>
                 <set field="refundPaymentId" from="beginOut.paymentGatewayResponse.refundPaymentId"/>
                 <return/>
+            </if>
+            <if condition="payment.isGroupPayment == 'Y'">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').checkRefund(payment)</script>
             </if>
             <if condition="beginOut.blocked">
                 <set field="reasonCode" from="beginOut.reasonCode"/>
@@ -2727,51 +2683,37 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="contentLocation"/>
-            <parameter name="paymentContent"/>
+            <parameter name="paymentContent" type="Map"/>
         </out-parameters>
-        <actions>
-            <iterate list="contentTypeEnumIdList" entry="contentTypeEnumId">
-                <entity-find entity-name="mantle.account.payment.PaymentContent" list="paymentContentList">
-                    <econdition field-name="paymentId"/><econdition field-name="contentTypeEnumId"/>
-                    <order-by field-name="-contentDate"/></entity-find>
-                <if condition="(paymentContentList?.length > 0)">
-                    <set field="paymentContent" from="paymentContentList[0]"/>
-                    <break/>
-                </if>
-            </iterate>
-            <set field="contentLocation" from="paymentContent ? paymentContent.contentLocation : null"/>
-        </actions>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/PaymentFiles.js')
+            .execute('payment','get',context))</script></actions>
     </service>
 
     <service verb="create" noun="PaymentContent">
         <in-parameters>
-            <auto-parameters entity-name="mantle.account.payment.PaymentContent" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
+            <parameter name="contentTypeEnumId"/>
+            <parameter name="description"/>
+            <parameter name="contentDate" type="Timestamp"/>
+            <parameter name="userId"/>
             <parameter name="paymentId" required="true"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <out-parameters><parameter name="paymentContentId"/></out-parameters>
-        <actions>
-            <service-call name="create#mantle.account.payment.PaymentContent" in-map="context" out-map="context"/>
-            <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <service-call name="mantle.account.PaymentServices.save#PaymentContentFile" in-map="context"/></if>
-        </actions>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/PaymentFiles.js')
+            .execute('payment','create',context))</script></actions>
     </service>
     <service verb="update" noun="PaymentContent">
         <in-parameters>
             <parameter name="paymentContentId" required="true"/>
-            <auto-parameters entity-name="mantle.account.payment.PaymentContent" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
+            <parameter name="contentTypeEnumId"/>
+            <parameter name="description"/>
+            <parameter name="contentDate" type="Timestamp"/>
+            <parameter name="userId"/>
+            <parameter name="paymentId"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
-        <actions>
-            <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <entity-find-one entity-name="mantle.account.payment.PaymentContent" value-field="paymentContent"/>
-                <service-call name="mantle.account.PaymentServices.save#PaymentContentFile" out-map="context"
-                        in-map="Object.assign({}, context, {paymentId:paymentContent.paymentId, saveContentLocation:false})"/>
-            </if>
-            <service-call name="update#mantle.account.payment.PaymentContent" in-map="context"/>
-        </actions>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/PaymentFiles.js')
+            .execute('payment','update',context))</script></actions>
     </service>
     <service verb="save" noun="PaymentContentFile">
         <in-parameters>
@@ -2781,33 +2723,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="saveContentLocation" type="Boolean" default="true"/>
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/></out-parameters>
-        <actions>
-            <!-- a payment's files are kept as they are once the payment is posted; new files may still be added -->
-            <entity-find-one entity-name="mantle.account.payment.PaymentContent" value-field="existingContent"/>
-            <if condition="existingContent?.contentLocation">
-                <entity-find-count entity-name="mantle.ledger.transaction.AcctgTrans" count-field="postedCount">
-                    <econdition field-name="paymentId"/>
-                    <econdition field-name="isPosted" value="Y"/>
-                </entity-find-count>
-                <if condition="postedCount &gt; 0">
-                    <return error="true" message="Payment ${paymentId} is posted, its file ${paymentContentId} cannot be replaced"/>
-                </if>
-            </if>
-            <set field="filename" from="contentFile.getName()"/>
-            <!-- the content type, and so text or not, comes from the file name's extension -->
-            <if condition="ec.resource.getLocationReference('dbresource://' + filename).isText()"><then>
-                <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-root') || 'dbresource://mantle/content'"/>
-            </then><else>
-                <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-large-root') || 'dbresource://mantle/content'"/>
-            </else></if>
-            <set field="contentLocation" value="${contentRoot}/payment/${paymentId}/content_${paymentContentId}/${filename}"/>
-
-            <set field="docRr" from="ec.resource.getLocationReference(contentLocation)"/>
-            <script>docRr.putUpload(contentFile)</script>
-
-            <if condition="saveContentLocation"><service-call name="update#mantle.account.payment.PaymentContent"
-                    in-map="{paymentContentId:paymentContentId, contentLocation:contentLocation}"/></if>
-        </actions>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/PaymentFiles.js')
+            .execute('payment','save',context))</script></actions>
     </service>
 
     <!-- ============================================= -->
@@ -2896,7 +2813,7 @@ along with this software (see the LICENSE.md file). If not, see
                     paymentId:reviewRow.paymentId, inputFingerprint:reviewRow.inputFingerprint, statusId:reviewRow.statusId,
                     status:status?.statusCode, operationKey:reviewRow.operationKey, expiresDate:reviewRow.expiresDate,
                     canConfirm:reviewRow.statusId == 'PrvReview' &amp;&amp;
-                        Number(reviewRow.expiresDate) &gt; Number(ec.user.nowTimestamp)}"/>
+                        ec.resource.script('component://framework/service/org/moqui/OperationReceipt.js').current(reviewRow.expiresDate)}"/>
             <set field="request" from="reviewRow.requestJson ? JSON.parse(reviewRow.requestJson) : {}"/>
             <set field="payload" from="reviewRow.payloadJson ? JSON.parse(reviewRow.payloadJson) : {}"/>
             <set field="result" from="reviewRow.resultJson ? JSON.parse(reviewRow.resultJson) : null"/>
@@ -2935,6 +2852,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="replay" from="false"/>
             <if condition="review.statusId == 'PrvComplete'">
                 <if condition="review.operationKey == operationKey &amp;&amp; inputFingerprint == review.inputFingerprint">
+                    <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentSettlement.js')
+                            .receipt('replay', review, operationKey, result)"/>
                     <set field="replay" from="true"/>
                     <return/>
                 </if>
@@ -2957,6 +2876,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="keyCount &gt; 0">
                 <return error="true" message="OPERATION_KEY_CONFLICT: The operation key was used for another request"/>
             </if>
+            <script>ec.resource.script("component://mr-mantle/service/mantle/account/PaymentSettlement.js")
+                .receipt("claim", review, operationKey)</script>
         </actions>
     </service>
     <service verb="complete" noun="PaymentReview" allow-remote="false">
@@ -2968,6 +2889,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="result" type="Map" required="true"/>
         </in-parameters>
         <actions>
+            <entity-find-one entity-name="mantle.account.payment.PaymentReview" value-field="review"
+                    for-update="true" disable-authz="true"/>
+            <if condition="!review || review.userId != ec.user.userId || review.statusId != 'PrvReview'">
+                <return error="true" message="PAYMENT_PREVIEW_UNAVAILABLE: The review is unavailable"/>
+            </if>
+            <script>ec.resource.script("component://mr-mantle/service/mantle/account/PaymentSettlement.js")
+                .receipt("complete", review, operationKey, result)</script>
             <service-call name="update#mantle.account.payment.PaymentReview" disable-authz="true"
                     in-map="{previewId:previewId, statusId:'PrvComplete', operationKey:operationKey,
                         resultJson:JSON.stringify(result)}"/>
@@ -3825,7 +3753,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <field-map field-name="partyId" from="access.partyId"/>
             </entity-find-one>
             <set field="incoming" from="access.cashDirection == 'incoming'"/>
-            <set field="methodId" from="incoming ? payment.toPaymentMethodId : payment.paymentMethodId"/>
+            <set field="methodId" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js')
+                .leg(paymentId,access.organizationPartyId,incoming ? 'incoming' : 'outgoing')?.paymentMethodId"/>
             <set field="methodLabel" from="null"/>
             <if condition="methodId">
                 <entity-find entity-name="mantle.account.method.PaymentMethod" list="methodList" disable-authz="true">
@@ -3841,6 +3770,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="outputType == 'check'">
                 <entity-find entity-name="mantle.account.method.BankAccountCheck" list="checkList" disable-authz="true">
                     <econdition field-name="paymentId"/>
+                    <econdition field-name="paymentMethodId" from="methodId"/>
                 </entity-find>
                 <set field="bankCheck" from="checkList.length ? checkList[0] : null"/>
                 <if condition="bankCheck == null">
@@ -3868,12 +3798,14 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- an internal transfer names both of the organization's methods and its fee, as its review did (ACC-UI-010) -->
             <if condition="payment.paymentTypeEnumId == 'PtInternalTransfer'">
                 <entity-find entity-name="mantle.account.method.PaymentMethod" list="transferMethodList" disable-authz="true">
+                    <econdition field-name="ownerPartyId" from="access.organizationPartyId"/>
                     <econdition field-name="paymentMethodId" operator="in"
                             from="[payment.paymentMethodId, payment.toPaymentMethodId].filter(Boolean)"/>
                 </entity-find>
                 <set field="transferMethodRows" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentWorkflow.js')
                         .execute('maskedMethods', {paymentMethodList:transferMethodList}).methodRows"/>
                 <entity-find entity-name="mantle.account.payment.Payment" list="feeList" disable-authz="true">
+                    <econdition field-name="fromPartyId" from="access.organizationPartyId"/>
                     <econdition field-name="feeForPaymentId" from="paymentId"/>
                     <econdition field-name="statusId" operator="not-in" from="['PmntCancelled', 'PmntVoid']"/>
                 </entity-find>
@@ -3900,8 +3832,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="issue" noun="PaymentDocuments" allow-remote="false">
         <description>Issue the documents of a delivered payment as its content, each a PDF of the PaymentDocument template
             under the content-large-root setting (mantle@content-large-root): the receipt (PctReceipt) and detail (PctPaymentDocument), and the check
-            (PctCheckImage) of a payment with a check number; an internal transfer gets its detail only. Once the payment
-            is posted save#PaymentContentFile keeps these files as issued. Refuses a payment that is not
+            (PctCheckImage) of a payment with a check number; an internal transfer gets its detail only. The exact bytes are retained at issue. Refuses a payment that is not
             delivered.</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
@@ -3923,7 +3854,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="outputTypeList" from="payment.paymentTypeEnumId == 'PtInternalTransfer' ? ['detail']
                     : (checkCount &gt; 0 ? ['receipt', 'detail', 'check'] : ['receipt', 'detail'])"/>
             <set field="contentTypes" from="{receipt:'PctReceipt', detail:'PctPaymentDocument', check:'PctCheckImage'}"/>
-            <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-large-root') || 'dbresource://mantle/content'"/>
+            <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
             <set field="documentTemplate" value="component://mr-mantle/template/account/PaymentDocument.html.fancy"/>
             <set field="outputRows" from="[]"/>
             <iterate list="outputTypeList" entry="outputType">
@@ -3932,14 +3863,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="documentHtml" from="ec.resource.template(documentTemplate, {document:info.document})"/>
                 <set field="pdfBytes" from="ec.resource.xslFoTransform(documentHtml, null, null, 'application/pdf')"/>
                 <set field="fileName" value="Payment-${paymentId}-${outputType}.pdf"/>
-                <service-call name="create#mantle.account.payment.PaymentContent" out-map="contentOut"
-                        in-map="{paymentId:paymentId, contentTypeEnumId:contentTypes[outputType], description:fileName}"/>
-                <set field="contentLocation"
-                        value="${contentRoot}/payment/${paymentId}/content_${contentOut.paymentContentId}/${fileName}"/>
-                <script>ec.resource.getLocationReference(contentLocation).putBytes(pdfBytes)</script>
-                <service-call name="update#mantle.account.payment.PaymentContent"
-                        in-map="{paymentContentId:contentOut.paymentContentId, contentLocation:contentLocation}"/>
-                <script>outputRows.push({outputId:contentOut.paymentContentId, paymentContentId:contentOut.paymentContentId,
+                <set field="outputId" from="files.retain('mantle.account.payment.Payment',paymentId,
+                    {contentTypeEnumId:contentTypes[outputType],description:fileName,fileName,
+                    recordRevision:String(payment.lastUpdatedStamp)},pdfBytes,'payment-'+outputType)"/>
+                <script>outputRows.push({outputId:outputId, paymentContentId:outputId,
                         paymentId:paymentId, outputType:outputType, fileName:fileName, canOpen:true})</script>
             </iterate>
         </actions>
@@ -3964,21 +3891,21 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="fileName"/>
             <parameter name="contentType"/>
             <parameter name="documentHtml"/>
+            <parameter name="contentBytes" type="Object"/>
             <parameter name="summary" type="Map"/>
         </out-parameters>
         <actions>
             <set field="contentTypes" from="{receipt:'PctReceipt', detail:'PctPaymentDocument', check:'PctCheckImage'}"/>
             <set field="outputTypes" from="{PctReceipt:'receipt', PctPaymentDocument:'detail', PctCheckImage:'check'}"/>
+            <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
             <set field="content" from="null"/>
             <if condition="outputId">
-                <entity-find-one entity-name="mantle.account.payment.PaymentContent" value-field="content" disable-authz="true">
-                    <field-map field-name="paymentContentId" from="outputId"/>
-                </entity-find-one>
-                <set field="otherPayment" from="paymentId &amp;&amp; content?.paymentId != paymentId"/>
+                <set field="content" from="files.lookup('mantle.account.payment.Payment', outputId)"/>
+                <set field="otherPayment" from="paymentId &amp;&amp; content?.recordId != paymentId"/>
                 <if condition="content == null || !outputTypes[content.contentTypeEnumId] || otherPayment">
                     <return error="true" message="The issued payment document is unavailable"/>
                 </if>
-                <set field="paymentId" from="content.paymentId"/>
+                <set field="paymentId" from="content.recordId"/>
                 <set field="outputType" from="outputTypes[content.contentTypeEnumId]"/>
             </if>
             <if condition="!paymentId">
@@ -3992,20 +3919,17 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.account.PaymentServices.get#PaymentDocumentInfo" out-map="info"
                     in-map="{paymentId:paymentId, organizationPartyId:organizationPartyId, outputType:outputType}"/>
             <if condition="content == null">
-                <entity-find entity-name="mantle.account.payment.PaymentContent" list="contentList" limit="1"
-                        disable-authz="true">
-                    <econdition field-name="paymentId"/>
-                    <econdition field-name="contentTypeEnumId" from="contentTypes[outputType]"/>
-                    <order-by field-name="-contentDate"/>
-                </entity-find>
-                <set field="content" from="contentList.length ? contentList[0] : null"/>
+                <set field="content" from="files.find('mantle.account.payment.Payment', paymentId)
+                    .condition('contentTypeEnumId',contentTypes[outputType]).condition('isImmutable','Y')
+                    .orderBy('-contentDate,-recordContentId').limit(1).list()[0]"/>
             </if>
-            <if condition="content == null || !content.contentLocation">
+            <if condition="content == null || content.isImmutable != 'Y' || !content.contentLocation">
                 <return error="true" message="The ${outputType} of payment ${paymentId} has not been issued"/>
             </if>
-            <set field="outputId" from="content.paymentContentId"/>
+            <set field="outputId" from="content.recordContentId"/>
             <set field="fileName" from="content.contentLocation.substring(content.contentLocation.lastIndexOf('/') + 1)"/>
-            <set field="contentType" from="ec.resource.getLocationReference(content.contentLocation).getContentType()"/>
+            <set field="contentType" value="application/pdf"/>
+            <set field="contentBytes" from="files.bytes('mantle.account.payment.Payment',paymentId,outputId,'payment-'+outputType)"/>
             <set field="documentTemplate" value="component://mr-mantle/template/account/PaymentDocument.html.fancy"/>
             <set field="documentHtml" from="ec.resource.template(documentTemplate, {document:info.document})"/>
             <set field="summary" from="info.document"/>
@@ -5461,12 +5385,14 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="searchLike" from="'%' + String(text || '').trim().slice(0, 200) + '%'"/>
             <set field="selectedIdList" from="[...new Set(Array.from(selectedIdList || []).map(String))].slice(0, 200)"/>
             <set field="payrollReader" from="ec.user.hasPermission('PAYROLL_VIEW')"/>
-            <entity-find entity-name="mantle.account.payment.Payment" list="receiptList" disable-authz="true"
+            <entity-find entity-name="mantle.account.payment.PaymentAndOrganization" list="receiptList" disable-authz="true"
                     offset="pageIndex * pageSize" limit="pageSize">
                 <econdition field-name="payrollOrigin" operator="not-equals" value="Y" or-null="true" ignore="payrollReader"/>
                 <econdition field-name="toPartyId" from="access.organizationPartyId"/>
                 <econdition field-name="fromPartyId" operator="not-equals" from="access.organizationPartyId"/>
-                <econdition field-name="toPaymentMethodId" from="paymentMethodId"/>
+                <econdition field-name="organizationPartyId" from="access.organizationPartyId"/>
+                <econdition field-name="legRole" value="incoming"/>
+                <econdition field-name="legPaymentMethodId" from="paymentMethodId"/>
                 <econdition field-name="statusId" operator="in" from="['PmntDelivered', 'PmntConfirmed']"/>
                 <econdition field-name="amountUomId" from="method.currencyUomId" ignore-if-empty="true"/>
                 <econdition field-name="paymentDepositId" from="null"/>
@@ -5478,11 +5404,13 @@ along with this software (see the LICENSE.md file). If not, see
                 </econditions>
                 <order-by field-name="effectiveDate,paymentId"/>
             </entity-find>
-            <entity-find-count entity-name="mantle.account.payment.Payment" count-field="recordCount" disable-authz="true">
+            <entity-find-count entity-name="mantle.account.payment.PaymentAndOrganization" count-field="recordCount" disable-authz="true">
                 <econdition field-name="payrollOrigin" operator="not-equals" value="Y" or-null="true" ignore="payrollReader"/>
                 <econdition field-name="toPartyId" from="access.organizationPartyId"/>
                 <econdition field-name="fromPartyId" operator="not-equals" from="access.organizationPartyId"/>
-                <econdition field-name="toPaymentMethodId" from="paymentMethodId"/>
+                <econdition field-name="organizationPartyId" from="access.organizationPartyId"/>
+                <econdition field-name="legRole" value="incoming"/>
+                <econdition field-name="legPaymentMethodId" from="paymentMethodId"/>
                 <econdition field-name="statusId" operator="in" from="['PmntDelivered', 'PmntConfirmed']"/>
                 <econdition field-name="amountUomId" from="method.currencyUomId" ignore-if-empty="true"/>
                 <econdition field-name="paymentDepositId" from="null"/>
@@ -5505,8 +5433,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="create" noun="DepositSlip" allow-remote="false">
         <description>Group receipts into one deposit slip of a bank account (PaymentDeposit), so the bank's one line for
-            the deposit reconciles them all: each receipt points at the deposit (Payment.paymentDepositId, through
-            update#Payment), and the deposit holds their total. Every receipt is one find#DepositReceipts offers, read under
+            the deposit reconciles them all. Each receipt's incoming leg points at its deposit and the deposit holds their total. Every receipt is one find#DepositReceipts offers, read under
             lock: a receipt of another party, bank account or currency, not delivered, reconciled or on another deposit is
             refused, naming it, and nothing is grouped. A retry with the same operation key answers the first deposit; the
             key for another request is refused. Needs payment edit and payment view authority in the organization.</description>
@@ -5571,10 +5498,14 @@ along with this software (see the LICENSE.md file). If not, see
                     <return error="true" message="RECEIPT_INVALID: Payment ${receiptId} is not received"/></if>
                 <if condition="method.currencyUomId &amp;&amp; receipt.amountUomId != method.currencyUomId">
                     <return error="true" message="RECEIPT_INVALID: Payment ${receiptId} is in another currency"/></if>
-                <if condition="receipt.paymentDepositId">
+                <set field="receiptLeg" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js')
+                    .requireLeg(receiptId,access.organizationPartyId,'incoming')"/>
+                <if condition="receiptLeg.paymentMethodId != paymentMethodId">
+                    <return error="true" message="RECEIPT_INVALID: Choose a receipt on the selected account"/></if>
+                <if condition="receiptLeg.paymentDepositId">
                     <return error="true"
-                            message="RECEIPT_DEPOSITED: Payment ${receiptId} is on deposit ${receipt.paymentDepositId}"/></if>
-                <if condition="receipt.reconcileStatusId == 'PmtrRec'">
+                            message="RECEIPT_DEPOSITED: Payment ${receiptId} is on deposit ${receiptLeg.paymentDepositId}"/></if>
+                <if condition="receiptLeg.reconcileStatusId == 'PmtrRec'">
                     <return error="true" message="RECEIPT_RECONCILED: Payment ${receiptId} is reconciled"/></if>
                 <set field="totalAmount" from="totalAmount.add(toDecimal(receipt.amount ?? 0))"/>
             </iterate>
@@ -5587,8 +5518,8 @@ along with this software (see the LICENSE.md file). If not, see
                         requestHash:requestHash, createdByUserId:ec.user.userId, createdDate:ec.user.nowTimestamp}"/>
             <set field="paymentDepositId" from="created.paymentDepositId"/>
             <iterate list="paymentIdList" entry="receiptId">
-                <service-call name="mantle.account.PaymentServices.update#Payment" disable-authz="true"
-                        in-map="{paymentId:receiptId, paymentDepositId:paymentDepositId}"/>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js').setLeg({
+                    paymentId:receiptId,organizationPartyId:access.organizationPartyId,legRole:'incoming',paymentDepositId})</script>
             </iterate>
             <set field="alreadyCreated" from="false"/>
         </actions>

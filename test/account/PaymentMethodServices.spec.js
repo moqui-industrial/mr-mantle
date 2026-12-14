@@ -206,18 +206,22 @@ feature("delete expires a payment method, and checkDelete expires one marked as 
 
 feature("payment method files: complete and cancel", {
     when() {
-        const payId = call("mantle.account.PaymentServices.create#Payment", { fromPartyId: "ORG_ZIZI_RETAIL", toPartyId: ownerId, amount: 12, amountUomId: "USD", paymentMethodId: bankId, statusId: "PmntAuthorized",
+        const methodId = call("mantle.account.PaymentMethodServices.create#BankAccount", {
+            ownerPartyId: "ORG_ZIZI_RETAIL", bankName: "Payment File Bank", routingNumber: "021000021", accountNumber: "444555667"
+        }).paymentMethodId
+        const payId = call("mantle.account.PaymentServices.create#Payment", { fromPartyId: "ORG_ZIZI_RETAIL", toPartyId: ownerId, amount: 12, amountUomId: "USD", paymentMethodId: methodId, statusId: "PmntAuthorized",
                 paymentInstrumentEnumId: "PiAch", effectiveDate: effectiveTime }).paymentId
-        fileId = call("create#mantle.account.method.PaymentMethodFile", { paymentMethodId: bankId, fileTypeEnumId: "PmftNacha", fileDate: effectiveTime }).paymentMethodFileId
-        call("update#mantle.account.payment.Payment", { paymentId: payId, paymentMethodFileId: fileId })
+        fileId = call("create#mantle.account.method.PaymentMethodFile", { paymentMethodId: methodId, fileTypeEnumId: "PmftNacha", fileDate: effectiveTime }).paymentMethodFileId
         call("mantle.account.PaymentMethodServices.update#PaymentMethodFileComplete", { paymentMethodFileId: fileId, fileText: "FILE", paymentList: [{ paymentId: payId }] })
+        const filed = ec.entity.find("mantle.account.payment.PaymentLeg").condition("paymentId", payId).one()
         const completed = ec.entity.find("mantle.account.method.PaymentMethodFile").condition("paymentMethodFileId", fileId).one()
         const delivered = ec.entity.find("mantle.account.payment.Payment").condition("paymentId", payId).one()
         call("mantle.account.PaymentMethodServices.cancel#PaymentMethodFile", { paymentMethodFileId: fileId })
-        const afterCancel = ec.entity.find("mantle.account.payment.Payment").condition("paymentId", payId).one()
-        return { completed, delivered, afterCancel }
+        const afterCancel = ec.entity.find("mantle.account.payment.PaymentLeg").condition("paymentId", payId).one()
+        return { completed, delivered, filed, afterCancel }
     },
-    then({ completed, delivered, afterCancel }) {
+    then({ completed, delivered, filed, afterCancel }) {
+        filed.paymentMethodFileId == fileId
         completed.fileText == "FILE"
         delivered.statusId == "PmntDelivered"
         afterCancel.paymentMethodFileId == null
@@ -227,7 +231,7 @@ feature("payment method files: complete and cancel", {
 feature("expunge removes a payment method and its clones", {
     when() {
         // expunge leaves clearing records that refer to the payment method as a TODO, so remove the content made above
-        ec.entity.find("mantle.account.method.PaymentMethodContent").condition("paymentMethodId", card2Id).deleteAll()
+        ec.entity.find("mantle.record.RecordContent").condition("recordEntityName","mantle.account.method.PaymentMethod").condition("recordId", card2Id).deleteAll()
         call("mantle.account.PaymentMethodServices.expunge#PaymentMethod", { paymentMethodId: card2Id })
         return { first: pm(cardId), second: pm(card2Id) }
     },

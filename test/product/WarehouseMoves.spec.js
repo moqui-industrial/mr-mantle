@@ -166,7 +166,7 @@ spec({
             locationTypeEnumId: "FltReceiving",
             autoStatusId: "AstOnHold"
         })
-        for (const productId of ["WHM_PART", "WHM_HELD", "WHM_RESERVED", "WHM_BATCH", "WHM_BOX", "WHM_REPAIR", "WHM_OTHER_P"])
+        for (const productId of ["WHM_PART", "WHM_TWICE", "WHM_HELD", "WHM_RESERVED", "WHM_BATCH", "WHM_BOX", "WHM_REPAIR", "WHM_OTHER_P"])
             call("create#mantle.product.Product", {
                 productId,
                 productName: productId,
@@ -222,6 +222,42 @@ feature("a mover moves part of an asset to a bin, and a retry with the same oper
         // 4 by the first move and 1 by the other user's: the retry moved nothing
         sum(picked, "quantityOnHandTotal") == 5
         n(left.quantityOnHandTotal) == 5
+    }
+})
+
+// a scanner's double submit: both calls under one key at once move the stock once, and the second answers the first's
+// result (it waits on the asset's lock, then finds the first's operation), not an error on the operation key
+feature("two submits of one move at once move the stock once and both answer", {
+    when() {
+        ec.artifactExecution.disableAuthz()
+        const source = receive("WHM_TWICE", 10, "BULK1")
+        ec.artifactExecution.enableAuthz()
+        const results = parallel(
+            2,
+            (thread, args) => {
+                login("whm_mover")
+                ec.artifactExecution.disableAuthz()
+                try {
+                    const out = ec.service.sync().name(args.service).parameters(args.parameters).call() || {}
+                    return {error: ec.message.hasError() ? ec.message.getErrorsString() : "", result: out.result || {}}
+                } catch (error) {
+                    return {error: String(error.message || error), result: {}}
+                } finally {
+                    ec.message.clearErrors()
+                }
+            },
+            {
+                service: T + "move#Stock",
+                parameters: {operationKey: key(), assetId: source, quantity: 4, toLocationSeqId: "PICK1"}
+            },
+            {transaction: false, timeout: 30}
+        )
+        return {results, picked: rows("mantle.product.asset.Asset", {productId: "WHM_TWICE", locationSeqId: "PICK1"})}
+    },
+    then({results, picked}) {
+        results.every(out => out.error == "")
+        results.filter(out => out.result.alreadyApplied == true).length == 1
+        sum(picked, "quantityOnHandTotal") == 4
     }
 })
 

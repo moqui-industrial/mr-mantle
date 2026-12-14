@@ -152,26 +152,6 @@ function mail(emailMessageId, messageId) {
     })
 }
 const idsOf = found => Array.from(found.opportunityList || []).map(row => row.salesOpportunityId)
-// A lead as its intake made it days ago: its creation and stamp set back (a stamp given to an update is kept) and its party rows
-// started then, as a lead made then and not touched since.
-function age(salesOpportunityId, days) {
-    system(() => {
-        const at = new Date(Date.now() - days * 86400000)
-        const lead = ec.entity.find(OPPORTUNITY).condition("salesOpportunityId", salesOpportunityId).disableAuthz().one()
-        lead.set("createdDate", at)
-        lead.set("lastUpdatedStamp", at)
-        lead.update()
-        for (const row of rowsOf("mantle.sales.opportunity.SalesOpportunityParty", {salesOpportunityId})) {
-            call("delete#mantle.sales.opportunity.SalesOpportunityParty", row.getPrimaryKeys())
-            call("create#mantle.sales.opportunity.SalesOpportunityParty", {
-                salesOpportunityId,
-                partyId: row.partyId,
-                roleTypeId: row.roleTypeId,
-                fromDate: at
-            })
-        }
-    })
-}
 
 spec({
     setupSpec() {
@@ -501,9 +481,6 @@ feature("an unverified intake whose lead never qualified is purged after its day
         const qualified = intake("qualified")
         const verified = intake("verified", {verified: true})
         const worked = intake("worked")
-        // P6: the stale and worked leads made forty days ago; the rep works on the second one since
-        age(stale.salesOpportunityId, 40)
-        age(worked.salesOpportunityId, 40)
         const workedRevision = as(users.rep, "get#Opportunity", {salesOpportunityId: worked.salesOpportunityId}).opportunity
             ?.revision
         const edited = as(users.rep, "update#Opportunity", {
@@ -513,6 +490,11 @@ feature("an unverified intake whose lead never qualified is purged after its day
         })
         // received forty days ago
         system(() => {
+            // A follow-up edit an hour after intake. A stamp by itself would leave the row unchanged.
+            const lead = one(OPPORTUNITY, {salesOpportunityId: worked.salesOpportunityId})
+            lead.set("description", "The customer asked for a call on Monday")
+            lead.set("lastUpdatedStamp", new Date(ec.user.timestampMillis(lead.createdDate) + 3600000))
+            lead.update()
             for (const made of [stale, qualified, verified, worked])
                 call("update#" + INTAKE, {
                     salesLeadIntakeId: made.salesLeadIntakeId,
@@ -563,6 +545,7 @@ feature("an unverified intake whose lead never qualified is purged after its day
         r.edited.refused == ""
         r.workedIntake.purgedDate != null
         r.workedDeal.statusId == "SalesOppOpen"
+        ec.user.timestampMillis(r.workedDeal.lastUpdatedStamp) - ec.user.timestampMillis(r.workedDeal.createdDate) == 3600000
         r.workedDeal.opportunityName != null
         r.workedDeal.nextStep == "Call back on Monday"
         r.qualifiedDeal.statusId == "SalesOppOpen"

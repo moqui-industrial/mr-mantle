@@ -450,14 +450,14 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <!-- ===== P4: requests and intake (design §3 Requests, §1.4 Mail intake; MT-02, MT-10, MT-15), in MaintenanceIntake.js. A
-        reported problem is a Request of type RqtMaintenance: its organization an OrgInternal party, its one target (an Asset or a
+        reported problem is a Request of type RqtMaintenance: its organization recorded on it, its one target (an Asset or a
         Facility) a RequestRecord, its work order a RequestWorkEffort. A requester (MAINTENANCE_REQUEST, _REQUEST_VIEW_OWN) reports on
         and follows their own, holding no Maintenance read (impl-maintenance F78); a planner or supervisor triages their
         organizations'. ===== -->
     <service verb="report" noun="MaintenanceProblem" allow-remote="false">
         <description>A problem reported on equipment or a facility (MAINTENANCE_REQUEST, PERMISSION_DENIED): a submitted
-            RqtMaintenance request filed by the authenticated party (never a supplied reporter), the target's organization its
-            OrgInternal party, exactly one target (assetId or facilityId of the reporter's own organizations: TARGET_REQUIRED,
+            RqtMaintenance request filed by the authenticated party (never a supplied reporter), its organization taken
+            from the target, exactly one target (assetId or facilityId of the reporter's own organizations: TARGET_REQUIRED,
             ONE_TARGET, TARGET_INVALID for stock, RECORD_UNAVAILABLE outside them; organizationPartyId, when given, must be the
             target's, ORGANIZATION_DENIED) as its RequestRecord, the summary its name (SUMMARY_REQUIRED), the observed time (not
             later than now, DATE_FUTURE) and the description, a priority 1 to 9, and a photo or other file (contentFile) as

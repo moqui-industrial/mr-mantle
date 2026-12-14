@@ -300,6 +300,7 @@ function releaseSend(p) {
     const prepared = sends().preparedContent(row)
     const communicationEventId = call("create#mantle.party.communication.CommunicationEvent", {
         communicationEventTypeId: "Email",
+        audienceEnumId: "RecExternal",
         contactMechTypeEnumId: "CmtEmailAddress",
         statusId: "CeSent",
         fromPartyId: row.organizationPartyId,
@@ -1340,13 +1341,13 @@ function buildDelivery(p) {
         bodyText += "\n\n--\nYou receive this email because you subscribed to " + topicName + ". Unsubscribe: " + url + "\n"
     const attachments = []
     for (const file of lib.json(row.preparedAttachmentsJson, []) || []) {
-        const stream = ec.resource.getLocationStream(file.location)
-        if (!stream) return {suppress: "An attachment of the prepared send is gone"}
-        try {
-            attachments.push({fileName: file.fileName, contentType: file.contentType, contentBytes: stream.readAllBytes()})
-        } finally {
-            stream.close()
-        }
+        const files = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
+        const saved = files.one(SEND, row.campaignSendId, file.recordContentId)
+        if (!saved || saved.isImmutable !== "Y" || saved.contentHash !== file.contentHash ||
+                saved.recordRevision !== String(row.preparedRevision))
+            return {suppress: "An attachment of the prepared send cannot be verified"}
+        const contentBytes = files.bytes(SEND, row.campaignSendId, file.recordContentId, "prepared-attachment")
+        attachments.push({fileName: file.fileName, contentType: file.contentType, contentBytes})
     }
     return {
         bodyParameters: {},

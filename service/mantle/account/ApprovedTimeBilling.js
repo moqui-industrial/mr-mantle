@@ -70,8 +70,8 @@ function approved(p, ids) {
     const consumed = new Set(
         Array.from(
             call("mantle.humanres.PayrollInputServices.check#SourceUse", {
-                sourceEntityName: "mantle.work.time.TimeEntry",
-                sourceIdList: ready.map(row => row.timeEntryId)
+                recordEntityName: "mantle.work.time.TimeEntry",
+                recordIdList: ready.map(row => row.timeEntryId)
             }).consumedIdList || []
         )
     )
@@ -95,7 +95,7 @@ function approved(p, ids) {
 }
 function expenses(p, ids) {
     if (!ids.length || p.direction === "payable") return []
-    let query = find("mantle.work.effort.WorkEffortInvoiceDetail")
+    let query = find("mantle.account.invoice.WorkEffortInvoiceBook", {direction: "payable", organizationPartyId: p.organizationPartyId})
         .condition("workEffortId", "in", ids)
         .condition("statusId", "InvoicePmtSent")
         .condition("toPartyId", p.organizationPartyId)
@@ -317,7 +317,7 @@ function create(p) {
         denied("NOTHING_TO_BILL", "The project has no approved unbilled time or expenses")
     const currency = lib.policy.preference(p.organizationPartyId).baseCurrencyUomId
     for (const expense of eligibleExpenses) {
-        const current = find(lib.invoiceEntity, {invoiceId: expense.invoiceId}).forUpdate(true).one()
+        const current = find("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: expense.invoiceId, direction: "payable", organizationPartyId: p.organizationPartyId}).forUpdate(true).one()
         if (current?.statusId !== "InvoicePmtSent") denied("BILLING_SOURCE_CHANGED", "An expense is no longer eligible")
         if (expense.currencyUomId !== currency)
             denied("SOURCE_CURRENCY_MISMATCH", "The expense currency must match the billing currency")

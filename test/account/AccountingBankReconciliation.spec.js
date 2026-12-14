@@ -21,7 +21,7 @@ function line(bankId, fitId) {
         .one()
 }
 function payment(paymentId) {
-    return ec.entity.find("mantle.account.payment.Payment").condition("paymentId", paymentId).disableAuthz().one()
+    return ec.entity.find("mantle.account.payment.PaymentAndOrganization").condition({paymentId, organizationPartyId: f.org}).disableAuthz().one()
 }
 // A receipt from the customer into the bank account, delivered.
 function receipt(amount, extra = {}) {
@@ -456,7 +456,11 @@ feature("a payroll-origin receipt is offered for a deposit, and deposited, only 
     when() {
         const repaid = receipt("35")
         // an employee's repayment of an overpayment is marked as payroll's (PayrollOrigin.js)
-        call("update#mantle.account.payment.Payment", {paymentId: repaid, payrollOrigin: "Y"})
+        call("update#mantle.account.payment.Payment", {
+            paymentId: repaid,
+            lastUpdatedStamp: payment(repaid).lastUpdatedStamp,
+            payrollOrigin: "Y"
+        })
         const offeredIds = () =>
             Array.from(
                 native("mantle.account.PaymentServices.find#DepositReceipts", {paymentMethodId: f.bankId, pageSize: 100}).receiptRows || []
@@ -472,7 +476,11 @@ feature("a payroll-origin receipt is offered for a deposit, and deposited, only 
         })
         login("john.doe")
         const reader = offeredIds()
-        call("update#mantle.account.payment.Payment", {paymentId: repaid, payrollOrigin: "N", statusId: "PmntVoid"})
+        call("update#mantle.account.payment.Payment", {
+            paymentId: repaid,
+            lastUpdatedStamp: payment(repaid).lastUpdatedStamp,
+            payrollOrigin: "N", statusId: "PmntVoid"
+        })
         return {repaid, treasury, slip, reader}
     },
     then({repaid, treasury, slip, reader}) {
@@ -760,7 +768,11 @@ feature("Match automatically takes a payment by reference only at its amount and
     when() {
         const big = receipt("9871.01", {paymentRefNum: "SEC121-BIG"})
         const voided = receipt("9871.02", {paymentRefNum: "SEC121-VOID"})
-        call("update#mantle.account.payment.Payment", {paymentId: voided, statusId: "PmntVoid"})
+        call("update#mantle.account.payment.Payment", {
+            paymentId: voided,
+            lastUpdatedStamp: payment(voided).lastUpdatedStamp,
+            statusId: "PmntVoid"
+        })
         bankLine("SEC121-SMALL", "1.00", {refNumber: "SEC121-BIG"})
         bankLine("SEC121-VOIDED", "9871.02", {refNumber: "SEC121-VOID"})
         // another organization's posted entry and an unposted one of the owner, on the bank's ledger account

@@ -265,6 +265,7 @@ function setCategory(p) {
     buyingSupplier(p.supplierPartyId, organizationPartyId)
     if (!one("mantle.party.PartyRole", {partyId: p.supplierPartyId, roleTypeId: "Supplier"}))
         denied("SUPPLIER_UNAVAILABLE", "Choose an available supplier")
+    find("mantle.party.Party", {partyId: p.supplierPartyId}).forUpdate(true).one()
     const inEffect = rows("mantle.party.PartyClassificationAppl", {partyId: p.supplierPartyId}).filter(
         row =>
             current(row, ms(ec.user.nowTimestamp)) &&
@@ -280,7 +281,8 @@ function setCategory(p) {
     for (const row of inEffect)
         call("mantle.party.PartyServices.remove#PartyClassification", {
             partyId: p.supplierPartyId,
-            partyClassificationId: row.partyClassificationId
+            partyClassificationId: row.partyClassificationId,
+            partyClassificationApplId: row.partyClassificationApplId
         })
     return {changed: inEffect.length > 0}
 }

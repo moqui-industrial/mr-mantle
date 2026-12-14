@@ -48,7 +48,7 @@ feature("store a new order from an external source: parties, notes and items", {
         firstItemSeqId = list[0].orderItemSeqId
         const customer = Array.from(ec.entity.find("mantle.party.PartyIdentification").condition("idValue", "BULK-CUST-1").list())[0]
         const roles = Array.from(ec.entity.find("mantle.order.OrderPartParty").condition("orderId", orderId).list())
-        const notes = Array.from(ec.entity.find("mantle.order.OrderNote").condition("orderId", orderId).list())
+        const notes = ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js").list(orderId)
         return { out, list, customer, roles, notes, h: header(orderId) }
     },
     then({ out, list, customer, roles, notes, h }) {
@@ -85,7 +85,7 @@ feature("a same or older revision is refused; a newer one updates items, adds no
         ec.user.setEffectiveTime(effectiveTime + 60000)
         const out = call("mantle.order.OrderBulkServices.store#Order", revised)
         const list = items(orderId)
-        const notes = Array.from(ec.entity.find("mantle.order.OrderNote").condition("orderId", orderId).list())
+        const notes = ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js").list(orderId)
         return { same, out, list, notes, h: header(orderId) }
     },
     then({ same, out, list, notes }) {

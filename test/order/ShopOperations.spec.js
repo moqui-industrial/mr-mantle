@@ -137,7 +137,7 @@ function resetCartCreations() {
     const window = Math.floor(ec.user.timestampMillis(ec.user.nowTimestamp) / 600000)
     system(() =>
         ec.entity
-            .find("moqui.security.public.AccountAttempt")
+            .find("moqui.server.BucketCounter")
             .condition({bucketId: ec.user.singleUseCodeHash("cart-create:" + requester + ":" + window)})
             .deleteAll()
     )

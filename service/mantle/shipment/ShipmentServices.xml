@@ -712,6 +712,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart"/>
             <if condition="!(['OrderApproved', 'OrderSent'].includes(orderPart.statusId))">
                 <return error="true" message="Cannot add Order Part in status ${orderPart.statusId} to Shipment"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').checkPart(shipmentId, orderPart)</script>
             <!-- a recurring base is never shipped (impl-sales P16) -->
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="partOrderHeader">
                 <field-map field-name="orderId" from="orderPart.orderId"/></entity-find-one>

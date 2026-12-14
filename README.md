@@ -48,7 +48,7 @@ It has no screens of its own. To see it at work, run one of those applications.
   a company policy is an Agreement per language edition, with its kind (`AgreementDocumentType`), version, locale,
   jurisdiction, adoption, publication, entry-into-force and application dates, and its identifiers (ELI, CELEX,
   publisher reference, DOI: `AgreementIdentification`), whether it is prescriptive (not a technical report) and
-  official, and its sources (the PDF, the Formex XML) as AgreementContent with their SHA-256. Its partitions (part,
+  official, and its sources (the PDF, the Formex XML) as AgreementSource with their SHA-256. Its partitions (part,
   chapter, article, paragraph, point, sentence, annex, table row and cell, footnote) are AgreementItems in a tree, in
   printed order, with their page and region, each with its provision type in families (constitutive, regulative with
   the ISO verbal forms, procedural, sanction, on other provisions, informative), what the list it introduces is (all

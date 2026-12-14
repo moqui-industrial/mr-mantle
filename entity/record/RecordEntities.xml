@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
+    <entity entity-name="RecordFollower" package="mantle.record" cache="never">
+        <description>A user following a record (its full entity name and single primary key value), and which kinds of
+            activity on it notify the user: messages, notes, activities and changes. Unfollowing deletes the row.</description>
+        <field name="recordEntityName" type="text-medium" is-pk="true"/>
+        <field name="recordId" type="id" is-pk="true"/>
+        <field name="userId" type="id" is-pk="true"/>
+        <field name="notifyMessages" type="text-indicator" default="'Y'"/>
+        <field name="notifyNotes" type="text-indicator" default="'Y'"/>
+        <field name="notifyActivities" type="text-indicator" default="'Y'"/>
+        <field name="notifyChanges" type="text-indicator" default="'N'"/>
+        <field name="fromDate" type="date-time" default="ec.user.nowTimestamp"/>
+        <relationship type="one" related="moqui.security.UserAccount" short-alias="user"/>
+        <index name="RECORD_FOLLOWER_USER" unique="false"><index-field name="userId"/></index>
+    </entity>
+
+    <entity entity-name="ConfidentialRecordType" package="mantle.record" cache="true">
+        <description>A record type whose note and message notices (CommunicationServices notify#RecordMention, notify#RecordFollowers)
+            go to the users they are sent to alone (directOnly: a subscription to every message of ChatterMention or RecordFollow,
+            set in Tools, receives none), since they name the record and quote the note. Seeded by the owner's component beside
+            its entity (IronStone People's employment, application and qualification; the user's call of Nov 12, 2026, People
+            follow-up 1); a confidential case, which is a Request of its own kind, hands its notices to PeopleCaseUpdate instead.
+            disabled Y leaves it out.</description>
+        <field name="recordEntityName" type="text-medium" is-pk="true"><description>The full entity name</description></field>
+        <field name="ownerText" type="text-medium"><description>Whose record type it is, for a reader</description></field>
+        <field name="disabled" type="text-indicator"/>
+    </entity>
+
+    <entity entity-name="RecordLinkType" package="mantle.record" cache="true">
+        <description>A record type the record link services take (CommunicationServices get#RecordLinkInfo; SEC-BOS-87): the record
+            panels, cards, notes, messages, activities, record rooms and record folders of a record of any other entity are refused.
+            Registered by the component that hosts the record, as data: Mantle the types its joins and rules cover; an app the
+            records its screens show (mr-boss data/BossSetupRecordTypesData.xml). Beside get#RecordLinkInfo's own rules for its types and
+            the user's entity filters, a registration names how a record of it is seen, the first that is set: visibleService, a
+            service implementing mantle.party.CommunicationServices.check#RecordTypeVisible (recordEntityName, recordId; answers
+            recordVisible), called with authorization disabled, which applies the host app's own rule; parentEntityName (a fixed name) or parentEntityField (the field holding the full name) with
+            parentField, the record seen as the record its field names is (another registered type; with that field empty, by
+            organizationField when it is set too, else a system administrator's; a dynamic parent is always required);
+            siteField, the current user must be an active site member; organizationField, the
+            field holding the record's organization, which must be one of the user's (every one for a system administrator; a
+            record with none is a system administrator's). These apply with authorization on, as get#RecordLinkInfo's rules for
+            a user do. A registration with none of these is seen by a system administrator alone (and logged as an error when
+            loaded), unless it says why it needs none: codeRule Y, which holds only for a type get#RecordLinkInfo rules itself (Mantle's
+            own rows, the fixed list of RecordLinkTypes.js codeRuled; another row claiming it is logged and refused), or
+            publicRead Y, public content seen by any user under the entity filters alone (no row uses it now). disabled Y leaves it
+            out.</description>
+        <field name="recordEntityName" type="text-medium" is-pk="true"><description>The full entity name</description></field>
+        <field name="ownerText" type="text-medium"><description>Whose record type it is, for a reader</description></field>
+        <field name="visibleService" type="text-medium"/>
+        <field name="parentEntityName" type="text-medium"/>
+        <field name="parentEntityField" type="text-short"/>
+        <field name="parentField" type="text-short"/>
+        <field name="siteField" type="text-short"/>
+        <field name="contentEnumTypeId" type="id"/>
+        <field name="contentPath" type="text-medium"><description>Folder under the content root, for records using RecordContent.</description></field>
+        <field name="organizationField" type="text-short"/>
+        <field name="codeRule" type="text-indicator"><description>Y: get#RecordLinkInfo's own rules and the entity filters decide
+            (Mantle's registrations)</description></field>
+        <field name="publicRead" type="text-indicator"><description>Y: public content, seen by any user under the entity filters
+            alone</description></field>
+        <field name="disabled" type="text-indicator"/>
+        <seed-data>
+            <mantle.record.RecordLinkType recordEntityName="mantle.order.OrderHeader" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.request.Request" contentPath="request" contentEnumTypeId="RequestContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.effort.WorkEffort" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="moqui.resource.wiki.WikiPage" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.sales.opportunity.SalesOpportunity" contentPath="salesOpportunity" contentEnumTypeId="SalesOpportunityContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.party.Party" contentPath="party" contentEnumTypeId="PartyContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.facility.Facility" contentPath="facility" contentEnumTypeId="FacilityContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.ledger.transaction.AcctgTrans" contentPath="journal" contentEnumTypeId="AcctgTransContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.bom.ProductBom" contentPath="bom" contentEnumTypeId="ProductBomContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.party.agreement.Agreement" contentPath="agreement" contentEnumTypeId="AgreementContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.maintenance.AssetMaintenance" contentPath="asset/*/maintenance" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.party.communication.CommunicationEvent" contentPath="CommunicationEvent" contentEnumTypeId="CommunicationContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.account.invoice.Invoice" contentEnumTypeId="InvoiceContentType" contentPath="invoice" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.account.payment.Payment" contentPath="payment" contentEnumTypeId="PaymentContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.account.method.PaymentMethod" contentPath="paymentMethod" contentEnumTypeId="PaymentMethodContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.Product" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.category.ProductCategory" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.shipment.Shipment" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.asset.Asset" contentPath="asset" contentEnumTypeId="AssetContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.quality.QualityInspection" contentPath="inspection" contentEnumTypeId="QualityInspectionContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.order.return.ReturnHeader" contentPath="return" contentEnumTypeId="ReturnContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.employment.Employment" contentPath="employment" contentEnumTypeId="EmploymentContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.employment.EmploymentApplication" contentPath="employmentApplication" contentEnumTypeId="EmploymentApplicationContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.ability.PartyQualification" contentPath="qualification" contentEnumTypeId="QualificationContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.ability.PerformanceReview" contentPath="review" contentEnumTypeId="PerformanceReviewContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.payroll.Payslip" contentPath="payslip" contentEnumTypeId="PayslipContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.marketing.campaign.MarketingCampaign" contentPath="marketingCampaign" contentEnumTypeId="CampaignAssetType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.marketing.campaign.CampaignSend" contentPath="campaignSend" contentEnumTypeId="CampaignSendContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.registration.EventRegistration" contentPath="registration" contentEnumTypeId="RegistrationContentType" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="moqui.resource.GitMergeRequest" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="moqui.resource.GitRepository" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.time.Timesheet" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="moqui.security.UserAccount" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="moqui.security.UserGroup" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="moqui.entity.EntityAuditLog" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.record.RecordContent" ownerText="Mantle: the attached record"
+                    parentEntityField="recordEntityName" parentField="recordId"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.order.OrderContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.feature.ProductFeature" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.feature.ProductFeatureGroup" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.ProductIdentifierPolicy" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.ProductOtherIdentification" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.ProductCatalogOperation" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.ProductContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.category.ProductCategoryContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.ContentEditConflict" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.receipt.AssetReceipt" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.issuance.AssetIssuance" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.asset.AssetDetail" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.asset.AssetBookEvent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.asset.AssetRevaluationPreview" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.ledger.transaction.PostingOperation" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.cost.ProductStandardCost" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.cost.ProductStandardCostComponent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.cost.ProductCostCalculation" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.bom.ProductBomItem" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.method.MethodReleaseDecision" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.production.WorkCenter" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.production.WorkCenterRate" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.production.ProductionDowntime" ownerText="Mantle: a production stop, a maintenance request's link (ProductionDowntime.js)" organizationField="organizationPartyId"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.other.budget.Budget" contentPath="budget" contentEnumTypeId="BudgetContentType"
+                    ownerText="Mantle budget" organizationField="organizationPartyId"/>
+            <!-- These single-key types occur in stored record references. Registering them for migration
+                must not give callers a shared timeline, search result or file panel. -->
+            <mantle.record.RecordLinkType recordEntityName="mantle.account.invoice.DunningRun" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.account.invoice.InvoiceMatch" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.account.payment.PaymentApplication" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.account.payment.PaymentRun" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.attendance.AttendanceDay" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.expense.EmployeeAdvance" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.leave.LeaveRequest" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.payroll.PayrollRecovery" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.humanres.rate.RateAmount" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.ledger.transaction.AccountingCloseRun" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.ledger.transaction.AccountingPeriodRun" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.marketing.campaign.CampaignCost" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.order.StoreCheckout" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.order.purchase.PurchaseApprovalDecision" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.order.purchase.ServiceAcceptance" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.other.budget.BudgetCommitment" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.other.tax.TaxStatement" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.party.MessageDelivery" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.party.PartyRelationship" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.party.agreement.AgreementRelease" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.ProductPrice" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.ProductPriceRule" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.asset.PhysicalInventoryCount" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.category.ProductCategoryMember" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.feature.ProductFeatureAppl" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.subscription.StoreRenewalOccurrence" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.public.PublicThemeRelease" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.request.support.ArticleFeedback" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.request.support.CaseRelation" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.request.support.CaseSlaEpisode" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.request.support.OrderChangeDecision" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.request.support.WarrantyDecision" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.sales.quote.SalesQuoteIssue" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.sales.quote.SalesQuoteResponse" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.shipment.ShipmentItemSource" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.effort.ResourceUnavailability" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.effort.WorkEffortContent" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.production.InstructionAcknowledgment" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.production.MachineRuntimeEvent" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.production.ProductionChange" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.production.ProductionLoss" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.production.ProductionQuantityEvent" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.production.ProductionRunLine" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.production.ProductionScheduleChange" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.registration.EventRegistrationPolicy" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.work.time.TimeEntry" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="moqui.basic.email.EmailMessage" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="moqui.service.message.SystemMessageRemote" disabled="Y" ownerText="Mantle reference only"/>
+        </seed-data>
+    </entity>
+
+    <entity entity-name="RecordContent" package="mantle.record" cache="never">
+        <description>A working attachment to a registered record. The owning service protects a version separately when
+            an action relies on it. Removing or restoring a working copy never releases retained evidence.</description>
+        <field name="recordContentId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.record.RecordContent')"/>
+        <field name="recordEntityName" type="text-medium" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="recordId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="organizationPartyId" type="id"/>
+        <field name="scopeFromPartyId" type="id"/>
+        <field name="scopeToPartyId" type="id"/>
+        <field name="scopeOverrideOrgPartyId" type="id"/>
+        <field name="contentTypeEnumId" type="id"/>
+        <field name="contentLocation" type="text-long"/>
+        <field name="contentHash" type="text-medium" enable-audit-log="update"><description>SHA-256 of the raw file, lowercase hex.</description></field>
+        <field name="contentUseId" type="id"/>
+        <field name="importedEvidenceStatus" type="text-short" create-only="true"><description>Missing, unverified,
+            mismatch or verified in lowercase. Empty for files created here.</description></field>
+        <field name="observedDate" type="date-time" create-only="true"><description>When the import observed the bytes, distinct from issue.</description></field>
+        <field name="description" type="text-long"/>
+        <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
+        <field name="userId" type="id" default="ec.user.userId"/>
+        <field name="fromDate" type="date-time"/>
+        <field name="thruDate" type="date-time"/>
+        <field name="sequenceNum" type="number-integer"/>
+        <field name="isImmutable" type="text-indicator"/>
+        <field name="recordRevision" type="text-medium"/>
+        <field name="audienceEnumId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="RecordAudience" related="moqui.basic.Enumeration">
+            <key-map field-name="audienceEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="RecordContentType" related="moqui.basic.Enumeration">
+            <key-map field-name="contentTypeEnumId" related="enumId"/></relationship>
+        <relationship type="one" related="moqui.security.UserAccount"/>
+        <relationship type="one-nofk" related="mantle.record.RecordLinkType"/>
+        <relationship type="one-nofk" related="moqui.resource.ProtectedContentUse"/>
+        <index name="RECORD_CONTENT_RECORD"><index-field name="recordEntityName"/><index-field name="recordId"/></index>
+        <index name="RECORD_CONTENT_ORG"><index-field name="organizationPartyId"/></index>
+        <index name="RECORD_CONTENT_USE"><index-field name="contentUseId"/></index>
+        <seed-data>
+            <moqui.basic.EnumerationType description="Record audience" enumTypeId="RecordAudience"/>
+            <moqui.basic.Enumeration enumId="RecInternal" description="Internal" enumTypeId="RecordAudience"/>
+            <moqui.basic.Enumeration enumId="RecExternal" description="External" enumTypeId="RecordAudience"/>
+            <moqui.basic.Enumeration enumId="RecPublic" description="Public" enumTypeId="RecordAudience"/>
+        </seed-data>
+    </entity>
+</entities>

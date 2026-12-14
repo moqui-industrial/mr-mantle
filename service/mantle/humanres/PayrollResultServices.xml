@@ -77,7 +77,7 @@ along with this software (see the LICENSE.md file). If not, see
             totals; the year to date derived from final and issued slips (the employer's fiscal or the calendar year, this slip
             added); the correction chain (the original and its corrections, each standing or not) with the net effect; the inputs
             its run took with their sources; the stored statement; and what the caller may do (issue a final slip, correct). With
-            legacyKey (partyRelationshipId|payDate), a legacy pay record as recorded, never recalculated (a payroll reader's of its
+            legacyKey (employmentPayHistoryId), a legacy pay record as recorded, never recalculated (a payroll reader's of its
             employer, or its own person's). Refuses
             another's slip and a missing one alike (RECORD_UNAVAILABLE).</description>
         <in-parameters>
@@ -115,7 +115,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="get" noun="MyPayslip" allow-remote="false">
         <description>The caller's own issued payslip (PEOPLE_SELF_SERVICE; no party is taken): payslipId's, else the latest issued;
-            or, with legacyKey (partyRelationshipId|payDate), their own employment's legacy pay record as recorded, historical and
+            or, with legacyKey (employmentPayHistoryId), their own employment's legacy pay record as recorded, historical and
             never recalculated. Its header, the lines the payslip shows with their explanations, the totals, the year to date (issued
             pay), its issued corrections (and its original once issued) with the net effect, and the inputs its run took. Never
             another person's slip or record, a preview, a withdrawn slip or one not issued, whatever the caller's payroll rights or
@@ -213,17 +213,21 @@ along with this software (see the LICENSE.md file). If not, see
             through save#PayslipContentFile. Needs a payroll editor of the slip's employer (check#PayslipAccess: RECORD_UNAVAILABLE
             outside it, PERMISSION_DENIED otherwise).</description>
         <in-parameters>
-            <auto-parameters entity-name="mantle.humanres.payroll.PayslipContent" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
+            <parameter name="contentTypeEnumId"/><parameter name="description"/>
+            <parameter name="contentDate" type="Timestamp"/><parameter name="userId"/>
             <parameter name="payslipId" required="true"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <out-parameters><parameter name="payslipContentId"/></out-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayrollResults.js').execute('contentAccess', context)</script>
-            <service-call name="create#mantle.humanres.payroll.PayslipContent" in-map="context" out-map="context" disable-authz="true"/>
-            <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <service-call name="mantle.humanres.PayrollResultServices.save#PayslipContentFile" in-map="context" disable-authz="true"/></if>
+            <script>
+                payslipContentId = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+                    .create('mantle.humanres.payroll.Payslip', payslipId, {
+                    contentTypeEnumId, description, contentDate:contentDate || ec.user.nowTimestamp, userId:userId || ec.user.userId,
+                    contentFile:contentFile?.size > 0 ? contentFile : null
+                })
+            </script>
         </actions>
     </service>
     <service verb="save" noun="PayslipContentFile" allow-remote="false">
@@ -235,21 +239,11 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/></out-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.humanres.payroll.PayslipContent" value-field="contentRow" disable-authz="true"/>
-            <if condition="contentRow == null || contentRow.payslipId != payslipId">
-                <return error="true" message="RECORD_UNAVAILABLE: File ${payslipContentId} is not of payslip ${payslipId}"/></if>
-            <set field="filename" from="contentFile.getName()"/>
-            <set field="rootSetting" from="ResourceReference.isTextFilename(filename) ? 'mantle@content-root'
-                    : 'mantle@content-large-root'"/>
-            <set field="contentRoot" from="ec.factory.getConfValue(rootSetting) || 'dbresource://mantle/content'"/>
-            <set field="contentLocation" value="${contentRoot}/payslip/${payslipId}/content_${payslipContentId}/${filename}"/>
-            <set field="docRr" from="ec.resource.getLocationReference(contentLocation)"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayrollResults.js').execute('contentAccess', context)</script>
             <script>
-                const fileStream = contentFile.getInputStream()
-                try { docRr.putStream(fileStream) } finally { fileStream.close() }
+                contentLocation = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+                    .save('mantle.humanres.payroll.Payslip', payslipId, payslipContentId, contentFile)
             </script>
-            <service-call name="update#mantle.humanres.payroll.PayslipContent" disable-authz="true"
-                    in-map="{payslipContentId:payslipContentId, contentLocation:contentLocation}"/>
         </actions>
     </service>
 </services>

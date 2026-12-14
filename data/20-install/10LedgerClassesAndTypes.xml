@@ -153,6 +153,8 @@
     <moqui.basic.Enumeration description="Merchant Account Settlement" enumId="GatMerchantSettlement" parentEnumId="GatAccountsReceivable" enumTypeId="GlAccountType"/>
     <moqui.basic.Enumeration description="Allowance for Bad Receivables" enumId="GatAccRecBadRec" parentEnumId="GatAccountsReceivable" enumTypeId="GlAccountType"/>
 
+    <moqui.basic.Enumeration description="Due from other organizations" enumId="GatDueFromOrg" enumTypeId="GlAccountType"/>
+    <moqui.basic.Enumeration description="Due to other organizations" enumId="GatDueToOrg" enumTypeId="GlAccountType"/>
     <moqui.basic.Enumeration description="Accounts Payable" enumId="GatAccountsPayable" enumTypeId="GlAccountType"/>
     <moqui.basic.Enumeration description="Payable from Inventory Transferred In" enumId="GatPayInventoryTranIn" parentEnumId="GatAccountsPayable" enumTypeId="GlAccountType"/>
     <moqui.basic.Enumeration description="Accounts Payable - Unapplied Payments" enumId="GatAccPayableUnapplied" parentEnumId="GatAccountsPayable" enumTypeId="GlAccountType"/>

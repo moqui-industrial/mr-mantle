@@ -1207,15 +1207,14 @@ function checkRegistrationAccess(p) {
 function createRegistrationContent(p) {
     const userScope = manageScope()
     const {row} = registrationOf(userScope, p.registrationId)
-    const out = call("create#mantle.work.registration.EventRegistrationContent", {
-        registrationId: row.registrationId,
+    if (!p.contentFile) denied("FILE_REQUIRED", "Choose a registration file")
+    const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+    const registrationContentId = files.create("mantle.work.registration.EventRegistration", row.registrationId, {
         contentTypeEnumId: text(p.contentTypeEnumId) || "RctDocument",
-        contentLocation: p.contentLocation,
-        description: text(p.description),
-        contentDate: ec.user.nowTimestamp,
-        userId: ec.user.userId
+        contentFile: p.contentFile,
+        description: text(p.description)
     })
-    return {registrationContentId: out.registrationContentId}
+    return {registrationContentId}
 }
 
 // The reservation of the scope (by its offer's organization).

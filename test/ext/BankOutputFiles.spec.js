@@ -51,7 +51,7 @@ feature("generate a NACHA file", {
                 effectiveEntryDate: "2026-12-15" })
         const lines = nachaOut.fileText.split("\n").filter(l => l.length)
         const file = ec.entity.find("mantle.account.method.PaymentMethodFile").condition("paymentMethodFileId", nachaOut.paymentMethodFileId).one()
-        const payments = achPaymentIds.map(id => ec.entity.find("mantle.account.payment.Payment").condition("paymentId", id).one())
+        const payments = achPaymentIds.map(id => ec.entity.find("mantle.account.payment.PaymentLeg").condition("paymentId", id).one())
         return { lines, file, payments }
     },
     then({ lines, file, payments }) {
@@ -71,7 +71,7 @@ feature("generate a NACHA file", {
         lines[2].substring(29, 39) == "0000010025"
         lines[3].substring(29, 39) == "0000200000"
         file.fileTypeEnumId == "PmftNacha"
-        payments.every(p => p.paymentMethodFileId == nachaOut.paymentMethodFileId)
+        payments.length == 2 && payments.every(p => p.paymentMethodFileId == nachaOut.paymentMethodFileId)
     },
 })
 
@@ -220,7 +220,7 @@ feature("generate Positive Pay files #format", {
                     statusId: "PmntDelivered", effectiveDate: effectiveTime - 3600000 })
         }
         const out = call("mantle.ext.account.PositivePayServices.generate#PositivePayFile", { paymentMethodId: bankId })
-        const payments = ec.entity.find("mantle.account.payment.Payment").condition("paymentMethodId", bankId).list()
+        const payments = ec.entity.find("mantle.account.payment.PaymentLeg").condition("paymentMethodId", bankId).list()
         return { out, payments }
     },
     then({ out, payments }) {
@@ -228,7 +228,7 @@ feature("generate Positive Pay files #format", {
         out.fileText.length > 0
         out.fileText.includes("2001")
         out.fileText.includes("2002")
-        payments.every(p => p.paymentMethodFileId == out.paymentMethodFileId)
+        payments.length == 2 && payments.every(p => p.paymentMethodFileId == out.paymentMethodFileId)
     },
 })
 

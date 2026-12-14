@@ -113,37 +113,43 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="EmplPositionClassSkill" package="mantle.humanres.position" use="configuration">
         <description>A skill a job class requires (IronStone People design §5 JobClassDetail Requirements, §10, PE-14;
             impl-people P4, P18): the least level, whether a verified qualification of a type must prove it, whether it is
-            required or desired, and the dates it is required between. Each period is its own row, keyed by its start
-            (fromDate, the user's call of Nov 12, 2026), so the requirement's history is kept: a change starts a new row, a
+            required or desired, and the dates it is required between. Each period has its own id. A Java requirement
+            without a start applies from the beginning. The requirement's history is kept: a change starts a new row, a
             requirement removed ends its row (thruDate), never deleted, and a skill required again starts a new one
             (mantle.humanres.PositionServices.store#JobRequirement). Readers take the row in effect at their date
             (mantle.humanres.DevelopmentServices check#Qualifications and get#SkillsMatrix, PositionServices get#JobClass).</description>
-        <field name="emplPositionClassId" type="id" is-pk="true"/>
-        <field name="skillTypeEnumId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
+        <field name="emplPositionClassSkillId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.humanres.position.EmplPositionClassSkill')"/>
+        <field name="emplPositionClassId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="skillTypeEnumId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" audit-identity="true" enable-audit-log="true"/>
         <field name="minimumLevel" type="number-integer"><description>The least level, a SkillLevel value's number; empty
             for any level</description></field>
         <field name="qualificationTypeEnumId" type="id"><description>A qualification type a verified, valid qualification of
             which must prove the skill (a certificate or licence)</description></field>
         <field name="requiredFlag" type="text-indicator"><description>Y required (the default), N desired</description></field>
-        <field name="thruDate" type="date-time"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.humanres.position.EmplPositionClass"/>
         <relationship type="one" title="SkillType" related="moqui.basic.Enumeration" short-alias="skillTypeEnum">
             <key-map field-name="skillTypeEnumId"/></relationship>
         <relationship type="one" title="QualificationType" related="moqui.basic.Enumeration">
             <key-map field-name="qualificationTypeEnumId"/></relationship>
+        <index name="EMP_CLASS_SKILL_PERIOD"><index-field name="emplPositionClassId"/>
+            <index-field name="skillTypeEnumId"/><index-field name="fromDate"/></index>
     </entity>
 
     <entity entity-name="EmplPositionClassParty" package="mantle.humanres.position" use="nontransactional">
         <description>An alternative to EmplPosition and Employment to represent an employee in a position class for
             billing purposes, etc. Can be used in addition to EmplPosition or instead of.</description>
-        <field name="emplPositionClassId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="emplPositionClassPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.humanres.position.EmplPositionClassParty')"/>
+        <field name="emplPositionClassId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="comments" type="text-medium"/>
         <relationship type="one" related="mantle.humanres.position.EmplPositionClass"/>
         <relationship type="one" related="mantle.party.Party"/>
+        <index name="EMP_CLASS_PARTY_PERIOD"><index-field name="emplPositionClassId"/>
+            <index-field name="partyId"/><index-field name="fromDate"/></index>
     </entity>
 
     <entity entity-name="EmplPositionClassWorkType" package="mantle.humanres.position" use="configuration">
@@ -157,18 +163,22 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="EmplPositionParty" package="mantle.humanres.position" use="nontransactional">
-        <description>For manager, department/etc internal organization, etc; use Employment entity for employee</description>
-        <field name="emplPositionId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="roleTypeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <description>Roles on a position. The Employee holding projects the employment assignment, one holder at a time.</description>
+        <field name="emplPositionPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.humanres.position.EmplPositionParty')"/>
+        <field name="emplPositionId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="comments" type="text-medium"/>
         <relationship type="one" related="mantle.humanres.position.EmplPosition" short-alias="position"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.RoleType" short-alias="roleType"/>
+        <index name="EMP_POS_PARTY_PERIOD"><index-field name="emplPositionId"/>
+            <index-field name="roleTypeId"/><index-field name="partyId"/><index-field name="fromDate"/></index>
     </entity>
 
+    <!-- Retired under Data-Model-Review K1 and R2. Keep the Java table in the source snapshot.
     <entity entity-name="EmplPositionResponsibility" package="mantle.humanres.position" use="configuration">
         <field name="emplPositionId" type="id" is-pk="true"/>
         <field name="responsibilityEnumId" type="id" is-pk="true"/>
@@ -179,7 +189,6 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="EmploymentResponsibility" related="moqui.basic.Enumeration">
             <key-map field-name="responsibilityEnumId"/></relationship>
         <seed-data>
-            <!-- Employment Responsibility -->
             <moqui.basic.EnumerationType description="Employment Responsibility" enumTypeId="EmploymentResponsibility"/>
             <moqui.basic.Enumeration description="Finance Management" enumId="EmRspFinanceMgmt" enumTypeId="EmploymentResponsibility"/>
             <moqui.basic.Enumeration description="Inventory Management" enumId="EmRspInventoryMgmt" enumTypeId="EmploymentResponsibility"/>
@@ -189,7 +198,9 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Sales Management" enumId="EmRspSalesMgmt" enumTypeId="EmploymentResponsibility"/>
         </seed-data>
     </entity>
+    -->
 
+    <!-- Retired under Data-Model-Review K1 and R2. Keep the Java table in the source snapshot.
     <entity entity-name="EmplClassResponsibility" package="mantle.humanres.position" use="configuration">
         <field name="emplPositionClassId" type="id" is-pk="true"/>
         <field name="responsibilityEnumId" type="id" is-pk="true"/>
@@ -200,6 +211,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="EmploymentResponsibility" related="moqui.basic.Enumeration">
             <key-map field-name="responsibilityEnumId"/></relationship>
     </entity>
+    -->
 
     <!-- ========================================================= -->
     <!-- mantle.humanres.rate -->
@@ -216,9 +228,10 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="PayGradeSalary" package="mantle.humanres.rate" use="configuration">
-        <field name="payGradeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="payGradeSalaryId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.humanres.rate.PayGradeSalary')"/>
+        <field name="payGradeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="amount" type="currency-amount" ai-opt-out="true"/>
         <field name="minAmount" type="currency-amount" ai-opt-out="true"/>
         <field name="maxAmount" type="currency-amount" ai-opt-out="true"/>
@@ -228,6 +241,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Currency" related="moqui.basic.Uom">
             <key-map field-name="currencyUomId"/></relationship>
         <relationship type="one" related="mantle.party.time.TimePeriodType"/>
+        <index name="PAY_GRADE_BAND_DATE"><index-field name="payGradeId"/><index-field name="fromDate"/></index>
     </entity>
 
     <entity entity-name="RateAmount" package="mantle.humanres.rate" use="configuration">

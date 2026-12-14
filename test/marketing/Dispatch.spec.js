@@ -388,10 +388,7 @@ feature(
                 })
                 const dan = row("mantle.party.contact.PartyContactMech", {partyId: ids.Dan, contactMechId: ids.Dan + "_EM"})
                 run("update#mantle.party.contact.PartyContactMech", {
-                    partyId: ids.Dan,
-                    contactMechId: ids.Dan + "_EM",
-                    contactMechPurposeId: "EmailPrimary",
-                    fromDate: dan.fromDate,
+                    partyContactMechId: dan.partyContactMechId,
                     thruDate: ago(0.001)
                 })
                 make("mantle.party.contact.ContactMech", {
@@ -429,10 +426,7 @@ feature(
             system(() => {
                 const fay = row("mantle.party.contact.PartyContactMech", {partyId: ids.Fay, contactMechId: ids.Fay + "_EM"})
                 run("update#mantle.party.contact.PartyContactMech", {
-                    partyId: ids.Fay,
-                    contactMechId: ids.Fay + "_EM",
-                    contactMechPurposeId: "EmailPrimary",
-                    fromDate: fay.fromDate,
+                    partyContactMechId: fay.partyContactMechId,
                     thruDate: ago(0.0001)
                 })
             })

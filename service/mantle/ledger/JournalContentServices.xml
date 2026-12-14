@@ -37,9 +37,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <return error="true" message="Choose a journal attachment type"/>
                 </if>
             </if>
-            <service-call name="create#mantle.ledger.transaction.AcctgTransContent" out-map="context" disable-authz="true"
-                    in-map="{acctgTransId:acctgTrans.acctgTransId, contentTypeEnumId:contentTypeEnumId,
-                        contentDate:ec.user.nowTimestamp, description:description, userId:ec.user.userId}"/>
+            <set field="acctgTransContentId" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+                .create('mantle.ledger.transaction.AcctgTrans', acctgTrans.acctgTransId, {contentTypeEnumId,description})"/>
             <if condition="contentFile != null &amp;&amp; Number(contentFile.size) &gt; 0">
                 <service-call name="mantle.ledger.JournalContentServices.save#ContentFile" out-map="context"
                         in-map="{acctgTransContentId:acctgTransContentId, contentFile:contentFile}"/>
@@ -57,12 +56,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="contentLocation"/>
         </out-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.ledger.transaction.AcctgTransContent" value-field="content" disable-authz="true"/>
+            <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
+            <set field="content" from="files.lookup('mantle.ledger.transaction.AcctgTrans', acctgTransContentId)"/>
             <if condition="content == null">
                 <return error="true" message="Journal attachment is not available"/>
             </if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js')
-                .record({kind:'journals', recordId:content.acctgTransId}, 'glPost', false)</script>
+                .record({kind:'journals', recordId:content.recordId}, 'glPost', false)</script>
             <if condition="Number(contentFile.size) &lt;= 0">
                 <return error="true" message="Choose a nonempty attachment"/>
             </if>
@@ -70,21 +70,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!filename || filename === '.' || filename === '..' || filename.includes('\u0000')">
                 <return error="true" message="Invalid attachment filename"/>
             </if>
-            <!-- the content type, and so text or not, comes from the file name's extension, as save#PaymentContentFile -->
-            <if condition="ec.resource.getLocationReference('dbresource://' + filename).isText()">
-                <then>
-                    <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-root') || 'dbresource://mantle/content'"/>
-                </then>
-                <else>
-                    <set field="contentRoot"
-                            from="ec.factory.getConfValue('mantle@content-large-root') || 'dbresource://mantle/content'"/>
-                </else>
-            </if>
-            <set field="contentLocation"
-                    value="${contentRoot}/journal/${content.acctgTransId}/content_${acctgTransContentId}/${filename}"/>
-            <script>ec.resource.getLocationReference(contentLocation).putUpload(contentFile)</script>
-            <service-call name="update#mantle.ledger.transaction.AcctgTransContent" disable-authz="true"
-                    in-map="{acctgTransContentId:acctgTransContentId, contentLocation:contentLocation}"/>
+            <set field="contentLocation" from="files.save('mantle.ledger.transaction.AcctgTrans', content.recordId, acctgTransContentId, contentFile)"/>
         </actions>
     </service>
 </services>

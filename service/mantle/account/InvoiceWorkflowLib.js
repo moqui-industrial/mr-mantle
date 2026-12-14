@@ -3,6 +3,7 @@
 const policy = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
 const entityLib = policy.lib
 const access = entityLib.access
+const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
 const invoiceEntity = "mantle.account.invoice.Invoice"
 const {find, one, rows, call, probe, ms, map, display, hash, denied, partyNames, page, operationEntity, complete, previous} =
     entityLib
@@ -92,27 +93,31 @@ function invoice(p, permission = null, lock = false) {
     // People P27 (AC-23, the payroll-origin projection): an invoice a pay run's finalization made is missing to a user without
     // PAYROLL_VIEW, for every read and operation through here
     ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js").requireInvoice(record.invoiceId)
-    let organizationPartyId = p.organizationPartyId || record.financeOrganizationPartyId
-    if (!organizationPartyId) {
-        const internalFrom = one("mantle.party.PartyRole", {partyId: record.fromPartyId, roleTypeId: "OrgInternal"})
-        organizationPartyId = internalFrom ? record.fromPartyId : record.toPartyId
+    const candidates = books.forInvoice(record.invoiceId)
+    const direction = ["receivable","payable"].includes(p.direction) ? p.direction : null
+    const active = ec.user.getPreference("ACTIVE_ORGANIZATION") || ec.user.context.activeOrgId || null
+    const requested = p.organizationPartyId || (candidates.some(row => row.organizationPartyId===active) ? active : null)
+    const eligible = candidates.filter(row => (!requested || row.organizationPartyId === requested) &&
+        (!direction || row.direction === direction))
+    let selected = eligible[0]
+    if (!requested && eligible.length>1 && !access.systemAdmin() && !has("ACCOUNTING_ALL_ORGANIZATIONS")) {
+        const orgs = Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo",{partyId:ec.user.userAccount?.partyId}).userOrgIds || [])
+        selected = eligible.find(row=>orgs.includes(row.organizationPartyId))
     }
-    if (![record.fromPartyId, record.toPartyId].includes(organizationPartyId))
-        denied("ORGANIZATION_DENIED", "The invoice belongs to another organization")
+    if (!selected) denied("ORGANIZATION_DENIED", "The invoice belongs to another organization")
+    const organizationPartyId = selected.organizationPartyId
     organization(organizationPartyId, permission, lock)
     if (lock) {
-        record = find(invoiceEntity, {invoiceId: p.invoiceId}).forUpdate(true).one()
-        if (!record || ![record.fromPartyId, record.toPartyId].includes(organizationPartyId))
-            denied("ORGANIZATION_DENIED", "The invoice changed its organization")
+        record = find(invoiceEntity, {invoiceId: p.invoiceId}).useCache(false).forUpdate(true).one()
+        if (!record) denied("INVOICE_UNAVAILABLE", "Invoice is not available")
+        selected = books.requireSide(record.invoiceId,organizationPartyId,selected.direction)
+        ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js").requireInvoice(record.invoiceId)
     }
-    const linked = record.creditForInvoiceId && one(invoiceEntity, {invoiceId: record.creditForInvoiceId})
-    const receivable =
-        record.financeOrganizationPartyId === organizationPartyId && record.financeDirection
-            ? record.financeDirection === "receivable"
-            : linked
-              ? linked.fromPartyId === organizationPartyId
-              : record.fromPartyId === organizationPartyId
-    const partyId = record.fromPartyId === organizationPartyId ? record.toPartyId : record.fromPartyId
+    record = books.project(record,selected)
+    const receivable = selected.direction === "receivable"
+    const from = record.fromPartyId===organizationPartyId || (record.overrideOrgPartyId === organizationPartyId &&
+        (record.invoiceTypeEnumId==="InvoiceCreditMemo" ? !receivable : receivable))
+    const partyId = from ? record.toPartyId : record.fromPartyId
     const party = one("mantle.party.Party", {partyId})
     if (party?.privateOwnerUserId && party.privateOwnerUserId !== ec.user.userId && !access.systemAdmin())
         denied("INVOICE_UNAVAILABLE", "Invoice is not available")
@@ -234,10 +239,11 @@ function fingerprint(record) {
             .sort((a, b) => String(a.invoiceItemSeqId).localeCompare(String(b.invoiceItemSeqId)))
     })
 }
-// An operation key for an invoice operation, with the organization locked first.
-function operation(p, type, organizationPartyId, request, lock = true) {
+// An operation key for an invoice operation, with the organization locked first. With reserve false a new operation is
+// not claimed here: the caller claims it with its result (EntityLib.complete).
+function operation(p, type, organizationPartyId, request, lock = true, reserve = true) {
     if (lock && p.operationKey) organization(organizationPartyId, null, true)
-    return entityLib.operation(p, type, organizationPartyId, request)
+    return entityLib.operation(p, type, organizationPartyId, request, reserve)
 }
 // One invoice line's amount, rounded to its currency.
 function lineTotal(line, currencyUomId) {
@@ -344,10 +350,10 @@ function escapeHtml(value) {
 const promptDiscountKey = originalInvoiceId => "prompt-discount:" + originalInvoiceId
 // The linked credits of an original issued with no approver (approvedByUserId empty) that are neither a return's credit
 // (ReturnItemBilling) nor a prompt-payment discount: what the write-off tolerance has let through for it already.
-function toleratedCreditTotal(originalInvoiceId, exceptInvoiceId) {
+function toleratedCreditTotal(organizationPartyId, originalInvoiceId, exceptInvoiceId) {
     if (!originalInvoiceId) return toDecimal(0)
     const unissued = ["InvoiceInProcess", "InvoiceIncoming", "InvoiceReceived", "InvoiceCancelled"]
-    const credits = rows(invoiceEntity, {creditForInvoiceId: originalInvoiceId}).filter(
+    const credits = rows("mantle.account.invoice.InvoiceAndOrganization", {creditForInvoiceId: originalInvoiceId, organizationPartyId}).filter(
         row =>
             row.invoiceId !== exceptInvoiceId &&
             !unissued.includes(row.statusId) &&
@@ -369,7 +375,7 @@ function writeOffTolerated(organizationPartyId, amount, currencyUomId, originalI
     if (tolerance == null || toDecimal(tolerance).compare(0) <= 0) return false
     if (!currencyUomId || currencyUomId !== preference.baseCurrencyUomId) return false
     const total = toDecimal(amount ?? 0)
-        .add(toleratedCreditTotal(originalInvoiceId, exceptInvoiceId || null))
+        .add(toleratedCreditTotal(organizationPartyId, originalInvoiceId, exceptInvoiceId || null))
         .add(toDecimal(alreadyAmount ?? 0))
     return total.compare(toDecimal(tolerance)) <= 0
 }

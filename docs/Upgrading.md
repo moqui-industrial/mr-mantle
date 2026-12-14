@@ -4,6 +4,15 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Data model review changes (December 2026)
+
+The data model review's December changes (mr-moqui `plans/Data-Model-Review.md`, Steps 4 to 6) give dated associations
+a period ID, keep each organization's book of a shared invoice or payment, split orders by seller, and move record
+files and notes to `RecordContent` and communication events. They change keys and move facts between tables. A
+development, test or demo database made before them is cleaned and loaded again (decision R28); there are no
+in-place steps. A Java Moqui database is converted by the offline import sets, in the order and with the review
+reasons of [The Java import sets](https://github.com/moqui/mr-moqui/blob/master/docs/tools/Database.md#the-java-import-sets).
+
 ## ProductStoreProduct: dated store publication (Commerce P3, November 2026)
 
 `mantle.product.store.ProductStoreProduct` is now effective dated: `fromDate` joined its key (store, product,

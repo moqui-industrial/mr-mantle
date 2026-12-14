@@ -520,6 +520,58 @@ feature("a change of the content, sender, audience or schedule ends the approval
     }
 })
 
+feature("a send attaches its own and its campaign’s files and prepares protected copies bound to the revision", {
+    when() {
+        const {campaignSendId} = newSend({sendName: "With files"})
+        const command = (name, input) => as(users.author, D + name, {campaignSendId, expectedRevision: revisionOf(campaignSendId), ...input})
+        command("store#SendContent", {variables: [
+            {name: "firstName", label: "First name", fallback: "friend"},
+            {name: "offer", label: "Offer", fallback: "news"}
+        ]})
+        const uploaded = command("create#CampaignSendContent", {contentFile: uploadedFile("terms.txt", "Terms")})
+        const draft = row("mantle.record.RecordContent", {recordContentId: uploaded.campaignSendContentId})
+        const outside = command("store#SendAssets", {contentLocation: "dbresource://mantle/other.txt"})
+        const linked = command("store#SendAssets", {contentLocation: draft.contentLocation, assetLabel: "Offer terms"})
+        const campaignFile = as(users.author, C + "create#CampaignAsset", {
+            marketingCampaignId: ids.campaign, contentFile: uploadedFile("brochure.txt", "Brochure")
+        })
+        const brochure = row("mantle.record.RecordContent", {recordContentId: campaignFile.campaignAssetId})
+        const copyFromCampaign = command("store#SendAssets", {contentLocation: brochure.contentLocation})
+        const attachment = row("mantle.record.RecordContent", {recordContentId: copyFromCampaign.campaignSendContentId})
+        const prepared = command("prepare#Send", {})
+        const send = sendRow(campaignSendId)
+        const saved = JSON.parse(send.preparedAttachmentsJson).find(a => a.fileName === "Offer terms")
+        const copy = row("mantle.record.RecordContent", {recordContentId: saved.recordContentId})
+        const digest = system(() => {
+            ec.resource.getLocationReference(draft.contentLocation).putText("Replaced")
+            const files = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
+            let wrongPurpose = false
+            try {
+                files.bytes(SEND, campaignSendId, saved.recordContentId, "payment-evidence")
+            } catch (e) {
+                wrongPurpose = String(e).includes("RECORD_UNAVAILABLE")
+            }
+            if (!wrongPurpose) throw new Error("A prepared file was allowed for a different use")
+            return ec.resource.digestBytes(files.bytes(SEND, campaignSendId, saved.recordContentId, "prepared-attachment"))
+        })
+        return {draft, outside, linked, prepared, send, copy, digest, brochure, attachment}
+    },
+    then({draft, outside, linked, prepared, send, copy, digest, brochure, attachment}) {
+        outside.refusal.includes("ASSET_UNAVAILABLE")
+        linked.campaignSendContentId == draft.recordContentId
+        prepared.refusal == ""
+        attachment.recordId == draft.recordId
+        attachment.recordEntityName == SEND
+        attachment.contentLocation != brochure.contentLocation
+        attachment.contentHash == brochure.contentHash
+        JSON.parse(send.preparedAttachmentsJson).length == 2
+        copy.recordContentId != draft.recordContentId
+        copy.recordRevision == String(send.preparedRevision)
+        copy.isImmutable == "Y"
+        digest == draft.contentHash
+    }
+})
+
 feature("an empty eligible audience is prepared and cannot be approved", {
     when() {
         const made = newSend({sendName: "Nobody", contactListId: empty})

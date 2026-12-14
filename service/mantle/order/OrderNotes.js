@@ -5,13 +5,14 @@
 // add#StoreOrderNote, a party's and a request's notes, BOSS's log#Note), is written by anyone who works for the order's
 // organization and changed or removed by its author or a holder of RECORD_NOTE_ADMIN. A part's parties change the order, so
 // they also need the edit permission of its direction (OrderBatch.js requireEdit: SALES_ORDER_EDIT on a sales part,
-// PURCHASE_ORDER_EDIT on a purchase part, either on a part between two internal organizations).
+// PURCHASE_ORDER_EDIT on a purchase part, the permission of the user’s own side for two internal organizations).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const purchaseOrders = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrders.js")
 const orderBatch = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderBatch.js")
-const {one, rows, call, denied, ms} = lib
+const {one, rows, call, denied} = lib
 
-const NOTE = "mantle.order.OrderNote"
+const ORDER = "mantle.order.OrderHeader"
+const notes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
 const PART = "mantle.order.OrderPart"
 const PART_PARTY = "mantle.order.OrderPartParty"
 
@@ -30,48 +31,49 @@ function inScope(orderId, orderPartSeqId = null, edit = false) {
     if (edit) orderBatch().requireEdit(orderId, parts)
     return parts
 }
-// A note of the order, by its author or a holder of RECORD_NOTE_ADMIN; the same answer for a missing note and another's.
-function ownNote(p) {
-    const noteDate = ms(p.noteDate)
-    const note = noteDate == null ? null : rows(NOTE, {orderId: p.orderId}).find(row => ms(row.noteDate) === noteDate)
-    if (!note) denied("NOTE_UNAVAILABLE", "The note is not available")
-    if (note.userId !== ec.user.userId && !ec.user.hasPermission("RECORD_NOTE_ADMIN"))
-        denied("NOTE_UNAVAILABLE", "Only its author changes a note")
-    return note
+// Called after the order's own access check. Clones get independent event ids. A drop ship
+// copies only explicitly external notes to the supplier and never copies other correspondence.
+function list(orderId) {
+    return notes.visibleList(ORDER, orderId).map(row => ({orderId, ...notes.legacy(row)}))
 }
-const internalOf = value => (value == null ? null : value === true || value === "Y" || value === "true" ? "Y" : "N")
-
+function copy(fromOrderId, orderId, external = false) {
+    for (const row of notes.list(ORDER, fromOrderId, {external})) {
+        notes.create(ORDER, orderId, {
+            body: row.body,
+            subject: row.subject,
+            contentType: row.contentType,
+            entryDate: row.entryDate,
+            audienceEnumId: row.audienceEnumId || "RecInternal",
+            noteUserId: row.noteUserId || null,
+            fromPartyId: row.fromPartyId || null
+        })
+    }
+}
+function bodyOf(p) {
+    const body = text(p.noteText)
+    if (!body) denied("NOTE_REQUIRED", "Write the note")
+    return body
+}
 function createNote(p) {
     inScope(p.orderId)
-    const noteText = text(p.noteText)
-    if (!noteText) denied("NOTE_REQUIRED", "Write the note")
-    // the note's key is the order and the time: a second note in the same millisecond takes the next one
-    const taken = new Set(rows(NOTE, {orderId: p.orderId}).map(row => ms(row.noteDate)))
-    let time = ms(ec.user.nowTimestamp)
-    while (taken.has(time)) time++
-    call("create#" + NOTE, {
-        orderId: p.orderId,
-        noteDate: time,
-        noteText,
-        internalNote: internalOf(p.internalNote) || "N",
-        userId: ec.user.userId
+    const noteDate = ec.user.nowTimestamp
+    const communicationEventId = notes.create(ORDER, p.orderId, {
+        body: bodyOf(p),
+        audienceEnumId: p.internalNote === "N" ? "RecExternal" : "RecInternal",
+        entryDate: noteDate
     })
-    return {noteDate: time}
+    return {noteDate, communicationEventId}
 }
 function updateNote(p) {
     inScope(p.orderId)
-    const note = ownNote(p)
-    const noteText = text(p.noteText)
-    if (!noteText) denied("NOTE_REQUIRED", "Write the note")
-    const fields = {orderId: note.orderId, noteDate: note.noteDate, noteText}
-    if (internalOf(p.internalNote)) fields.internalNote = internalOf(p.internalNote)
-    call("update#" + NOTE, fields)
-    return {noteDate: note.noteDate}
+    const fields = {body: bodyOf(p)}
+    if (!blank(p.internalNote)) fields.audienceEnumId = p.internalNote === "N" ? "RecExternal" : "RecInternal"
+    notes.update(ORDER, p.orderId, p.communicationEventId, fields)
+    return {}
 }
 function deleteNote(p) {
     inScope(p.orderId)
-    const note = ownNote(p)
-    call("delete#" + NOTE, {orderId: note.orderId, noteDate: note.noteDate})
+    notes.remove(ORDER, p.orderId, p.communicationEventId)
     return {}
 }
 
@@ -100,6 +102,8 @@ function removePartParty(p) {
 
 const entry = {createNote, updateNote, deleteNote, addPartParty, removePartParty}
 ;({
+    list,
+    copy,
     execute: (op, parameters) => {
         if (!entry[op]) throw new Error("Unknown order note operation " + op)
         return entry[op](parameters)

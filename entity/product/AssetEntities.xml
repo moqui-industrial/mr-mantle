@@ -741,6 +741,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="AssetDetail" package="mantle.product.asset" create-only="true" cache="never">
         <field name="assetDetailId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" create-only="true" not-null="true" audit-identity="true"/>
         <field name="assetId" type="id"/>
         <!-- would be nice if effectiveDate was immutable but we allow update of issuedDate through service and this needs to be updated to match -->
         <field name="effectiveDate" type="date-time" create-only="false"/>
@@ -766,6 +767,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="varianceReasonEnumId" type="id"/>
         <field name="description" type="text-medium"/>
         <field name="acctgTransResultEnumId" type="id" create-only="false"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.product.asset.Asset" short-alias="asset"/>
         <relationship type="one-nofk" related="mantle.product.issuance.AssetReservation" short-alias="assetReservation"/><!-- no FK for when record is deleted -->
         <relationship type="one" title="Other" related="mantle.product.asset.Asset" short-alias="otherAsset">
@@ -785,6 +788,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="AcctgTransResult" related="moqui.basic.Enumeration" short-alias="acctgTransResultEnum">
             <key-map field-name="acctgTransResultEnumId"/></relationship>
 
+        <index name="AST_DET_ORG_DATE"><index-field name="organizationPartyId"/><index-field name="effectiveDate"/></index>
         <index name="AST_DET_EFF_DATE"><index-field name="effectiveDate"/></index>
         <seed-data>
             <!-- Inventory Variance Reason -->
@@ -800,30 +804,16 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-    <entity entity-name="AssetContent" package="mantle.product.asset" cache="never">
-        <description>A file of an asset: a certificate, manual, photo or other document of a stock unit or a piece of
-            equipment (crosscut CX-RECORD-HOSTS). Written through
-            mantle.product.AssetRecordServices.create#AssetContent.</description>
-        <field name="assetContentId" type="id" is-pk="true"/>
-        <field name="assetId" type="id"/>
-        <field name="contentTypeEnumId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="description" type="text-long"/>
-        <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.product.asset.Asset" short-alias="asset"/>
-        <relationship type="one" title="AssetContentType" related="moqui.basic.Enumeration">
-            <key-map field-name="contentTypeEnumId"/></relationship>
-        <relationship type="one" related="moqui.security.UserAccount"/>
+    <extend-entity entity-name="RecordContent" package="mantle.record">
         <seed-data>
             <moqui.basic.EnumerationType description="Asset Content Type" enumTypeId="AssetContentType"/>
-            <moqui.basic.Enumeration description="Document" enumId="AcntDocument" enumTypeId="AssetContentType" sequenceNum="1"/>
+            <moqui.basic.Enumeration description="Document" enumId="AcntAssetDocument" enumTypeId="AssetContentType" sequenceNum="1"/>
             <moqui.basic.Enumeration description="Certificate" enumId="AcntCertificate" enumTypeId="AssetContentType"
                     sequenceNum="2"/>
             <moqui.basic.Enumeration description="Manual" enumId="AcntManual" enumTypeId="AssetContentType" sequenceNum="3"/>
             <moqui.basic.Enumeration description="Photo" enumId="AcntPhoto" enumTypeId="AssetContentType" sequenceNum="4"/>
         </seed-data>
-    </entity>
+    </extend-entity>
 
     <entity entity-name="AssetDepreciation" package="mantle.product.asset" cache="never">
         <field name="assetId" type="id" is-pk="true"/>
@@ -869,11 +859,12 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="AssetPartyAssignment" package="mantle.product.asset" cache="never">
-        <field name="assetId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="roleTypeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="assetPartyAssignmentId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.asset.AssetPartyAssignment')"/>
+        <field name="assetId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="allocatedDate" type="date-time"/>
         <field name="statusId" type="id"/>
         <field name="comments" type="text-medium"/>
@@ -881,6 +872,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.RoleType"/>
         <relationship type="one" related="mantle.product.asset.Asset"/>
         <relationship type="one" related="moqui.basic.StatusItem"/>
+        <index name="ASSET_ASSIGNMENT_DATES"><index-field name="assetId"/><index-field name="partyId"/>
+            <index-field name="roleTypeId"/><index-field name="fromDate"/></index>
     </entity>
 
     <!-- unused and probably not useful 20170417:
@@ -935,28 +928,35 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="ASSET_POOL_PSEUDO" unique="true"><index-field name="pseudoId"/><index-field name="ownerPartyId"/></index>
     </entity>
 
-    <entity entity-name="AssetPoolParty" package="mantle.product.asset">
-        <field name="assetPoolId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
+    <entity entity-name="AssetPoolParty" package="mantle.product.asset" cache="never">
+        <field name="assetPoolPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.asset.AssetPoolParty')"/>
+        <field name="assetPoolId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="roleTypeId" type="id" enable-audit-log="true"/>
-        <field name="fromDate" type="date-time" enable-audit-log="true"><description>When set, the party qualifies from
+        <field name="fromDate" type="date-time" audit-identity="true" enable-audit-log="true"><description>When set, the party qualifies from
             then (get#AssetPools); empty is always</description></field>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.product.asset.AssetPool" short-alias="pool"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.RoleType" short-alias="roleType"/>
+        <index name="ASSET_POOL_PARTY_DATES"><index-field name="assetPoolId"/><index-field name="partyId"/>
+            <index-field name="fromDate"/></index>
     </entity>
 
-    <entity entity-name="AssetPoolStore" package="mantle.product.asset">
-        <field name="assetPoolId" type="id" is-pk="true"/>
-        <field name="productStoreId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" enable-audit-log="true"><description>When set, the store qualifies from
+    <entity entity-name="AssetPoolStore" package="mantle.product.asset" cache="never">
+        <field name="assetPoolStoreId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.asset.AssetPoolStore')"/>
+        <field name="assetPoolId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="productStoreId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" audit-identity="true" enable-audit-log="true"><description>When set, the store qualifies from
             then (get#AssetPools); empty is always</description></field>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.product.asset.AssetPool" short-alias="pool"/>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="productStore"/>
+        <index name="ASSET_POOL_STORE_DATES"><index-field name="assetPoolId"/><index-field name="productStoreId"/>
+            <index-field name="fromDate"/></index>
     </entity>
 
+    <!-- Retired under Data-Model-Review K1 and R2. Keep the Java table in the source snapshot.
     <entity entity-name="AssetStandardCost" package="mantle.product.asset" cache="never">
         <field name="assetId" type="id" is-pk="true"/>
         <field name="assetStandardCostTypeEnumId" type="id" is-pk="true"/>
@@ -970,6 +970,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="moqui.basic.Uom">
             <key-map field-name="amountUomId"/></relationship>
     </entity>
+    -->
 
     <entity entity-name="Container" package="mantle.product.asset" sequence-primary-prefix="C" cache="never">
         <!-- Sequence prefix of "C" is mostly to differentiate from Asset IDs; in inventory situations either may be scanned/entered -->
@@ -977,7 +978,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="serialNumber" type="id" default="containerId">
             <description>Serial number or license plate for the container.</description></field>
         <field name="containerTypeEnumId" type="id"/>
-        <field name="createdDate" type="date-time" default="ec.user.nowTimestamp"/>
+        <field name="createdDate" type="date-time"/>
         <field name="description" type="text-medium"/>
         <field name="externalId" type="id">
             <description>An identifier for the container in an external system (source, origin, etc).</description></field>
@@ -1023,14 +1024,18 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="PhysicalInventory" package="mantle.product.asset" cache="never">
         <field name="physicalInventoryId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" create-only="true" not-null="true" audit-identity="true"/>
         <field name="physicalInventoryDate" type="date-time"/>
         <field name="statusId" type="id" default="PIInPlanning" enable-audit-log="true"/>
-        <field name="facilityId" type="id"/>
+        <field name="facilityId" type="id" create-only="true"/>
         <field name="partyId" type="id"/>
         <field name="comments" type="text-long"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" title="PhysicalInventory" related="moqui.basic.StatusItem" short-alias="status" fk-name="physicalInventoryStatusId"/>
         <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
+        <index name="AST_PHYS_ORG_DATE"><index-field name="organizationPartyId"/><index-field name="physicalInventoryDate"/></index>
         <seed-data>
             <moqui.basic.StatusType description="Physical Inventory Status" statusTypeId="PhysicalInventory"/>
             <moqui.basic.StatusItem description="In Planning" sequenceNum="1" statusId="PIInPlanning" statusTypeId="PhysicalInventory"/>
@@ -1042,18 +1047,22 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="PhysicalInventoryCount" package="mantle.product.asset" cache="never">
         <field name="physicalInventoryCountId" type="id" is-pk="true"/>
-        <field name="physicalInventoryId" type="id"/>
-        <field name="facilityId" type="id"/>
+        <field name="organizationPartyId" type="id" create-only="true" not-null="true" audit-identity="true"/>
+        <field name="physicalInventoryId" type="id" create-only="true"/>
+        <field name="facilityId" type="id" create-only="true"/>
         <field name="locationSeqId" type="id"/>
         <field name="productId" type="id"/>
         <field name="lotId" type="id"/>
         <field name="countDate" type="date-time"/>
         <field name="quantityOnHand" type="number-decimal"/>
         <field name="comments" type="text-medium"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.product.asset.PhysicalInventory" short-alias="physicalInventory"/>
         <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
         <relationship type="one-nofk" related="mantle.facility.FacilityLocation" short-alias="facilityLocation"/>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
         <relationship type="one" related="mantle.product.asset.Lot" short-alias="lot"/>
+        <index name="AST_CNT_ORG_DATE"><index-field name="organizationPartyId"/><index-field name="countDate"/></index>
     </entity>
 </entities>

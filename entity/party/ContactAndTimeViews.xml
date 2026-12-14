@@ -48,6 +48,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="contactMechId"/></member-entity>
         <member-entity entity-alias="TN" entity-name="mantle.party.contact.TelecomNumber" join-from-alias="PCM" join-optional="true">
             <key-map field-name="contactMechId"/></member-entity>
+        <alias entity-alias="CBP" name="contactBookPartyId"/>
         <alias entity-alias="CBP" name="contactBookId"/>
         <alias entity-alias="CBP" name="partyId"/>
         <alias entity-alias="CBP" name="fromDate"/>
@@ -62,6 +63,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="PER" name="firstName"/>
         <alias entity-alias="PER" name="lastName"/>
         <alias entity-alias="PER" name="nickname"/>
+        <alias entity-alias="PCM" name="partyContactMechId"/>
         <alias entity-alias="PCM" name="pcmFromDate" field="fromDate"/>
         <alias entity-alias="PCM" name="pcmThruDate" field="thruDate"/>
         <alias entity-alias="CM" name="contactMechTypeEnumId"/>

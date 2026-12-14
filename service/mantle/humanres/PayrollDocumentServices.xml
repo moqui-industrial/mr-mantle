@@ -148,12 +148,13 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="hasAnyPay" from="taxablePayAmount.compare(0) &gt; 0 || socialTaxablePayAmount.compare(0) &gt; 0 || medicalTaxablePayAmount.compare(0) &gt; 0"/>
 
-            <entity-find entity-name="mantle.humanres.employment.EmploymentPayDetail" list="payDetailList">
-                <econdition field-name="partyRelationshipId"/>
-                <econdition field-name="payDate" operator="greater-equals" from="timePeriod.fromDate"/>
-                <econdition field-name="payDate" operator="less-equals" from="timePeriod.thruDate"/>
-                <econdition field-name="isEmployerPaid" operator="not-equals" value="Y" or-null="true"/>
-            </entity-find>
+            <set field="payDetailList" from="[]"/>
+            <if condition="payHistoryList.length">
+                <entity-find entity-name="mantle.humanres.employment.EmploymentPayDetail" list="payDetailList">
+                    <econdition field-name="employmentPayHistoryId" operator="in" from="Array.from(payHistoryList).map(row =&gt; row.employmentPayHistoryId)"/>
+                    <econdition field-name="isEmployerPaid" operator="not-equals" value="Y" or-null="true"/>
+                </entity-find>
+            </if>
             <set field="wageAndTaxInfoByTaxAuthorityId" from="{}"/>
             <iterate list="payDetailList" entry="payDetail">
                 <if condition="!payDetail.taxAuthorityId"><continue/></if>

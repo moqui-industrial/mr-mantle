@@ -121,7 +121,7 @@ along with this software (see the LICENSE.md file). If not, see
             isOwner = !!partyId && row.ownerPartyId === partyId
             isAssignee = roleList.includes('Assignee')
             isParty = roleList.length > 0
-            isWatcher = roleList.includes('Watcher') || ec.entity.find('mantle.party.communication.RecordFollower')
+            isWatcher = roleList.includes('Watcher') || ec.entity.find('mantle.record.RecordFollower')
                     .condition('recordEntityName', 'mantle.work.effort.WorkEffort').condition('recordId', workEffortId)
                     .condition('userId', ec.user.userId).count() > 0
             canUpdate = isOwner || isAssignee
@@ -135,7 +135,7 @@ along with this software (see the LICENSE.md file). If not, see
                     const orgsOf = (id) => id ? Array.from(ec.service.sync().name('mantle.party.PartyServices.get#PartyOrganizationInfo')
                             .parameters({partyId: id}).disableAuthz().call()?.filterOrgIds || []) : []
                     const owner = row.ownerPartyId ? ec.entity.find('mantle.party.Party').condition('partyId', row.ownerPartyId).disableAuthz().one() : null
-                    const taskOrgs = !owner ? [] : owner.partyTypeEnumId === 'PtyOrganization' ? [owner.partyId] : orgsOf(owner.partyId)
+                    const taskOrgs = row.organizationPartyId ? [row.organizationPartyId] : !owner ? [] : owner.partyTypeEnumId === 'PtyOrganization' ? [owner.partyId] : orgsOf(owner.partyId)
                     const userOrgs = orgsOf(partyId)
                     canUpdate = !taskOrgs.length || taskOrgs.some((id) => userOrgs.includes(id))
                 }
@@ -347,7 +347,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireCreate(context)"><return/></if>
             <set field="createOperation" from="operationKey ? ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                     .operation(context, 'TaskCreate', null, {rootWorkEffortId:rootWorkEffortId, parentWorkEffortId:parentWorkEffortId, workEffortName:workEffortName}) : null"/>
-            <if condition="createOperation?.old"><set field="workEffortId" from="createOperation.old.resultId"/>
+            <if condition="createOperation?.old"><set field="workEffortId" from="createOperation.old.resultRecordId"/>
                 <set field="alreadyApplied" from="true"/><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
@@ -569,7 +569,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script><![CDATA[
             const kinds = {WeatMilestone: 'WetMilestone', WeatRelease: 'WetRelease', WeatSprint: 'WetSprint', WeatComponent: 'WetComponent'}
             if (!kinds[assocTypeEnumId]) { ec.message.addError(ec.resource.expand('${assocTypeEnumId} is not a kind of plan item', '', {assocTypeEnumId})); return }
-            const task = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
+            const task = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).forNoKeyUpdate(true).one()
             if (task == null) { ec.message.addError(ec.resource.expand('Task ${workEffortId} not found', '', {workEffortId})); return }
             if (planWorkEffortId) {
                 const plan = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', planWorkEffortId).one()
@@ -586,10 +586,6 @@ along with this software (see the LICENSE.md file). If not, see
                 assoc.update()
             }
             if (!planWorkEffortId || found) return
-            // a membership ended in the same instant is taken up again rather than made twice
-            const same = ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('workEffortId', planWorkEffortId).condition('toWorkEffortId', workEffortId)
-                    .condition('workEffortAssocTypeEnumId', assocTypeEnumId).condition('fromDate', ec.user.nowTimestamp).one()
-            if (same != null) { same.set('thruDate', null); same.update(); return }
             ec.service.sync().name('create#mantle.work.effort.WorkEffortAssoc').parameters({workEffortId: planWorkEffortId,
                 toWorkEffortId: workEffortId, workEffortAssocTypeEnumId: assocTypeEnumId, fromDate: ec.user.nowTimestamp}).call()
         ]]></script></actions>
@@ -608,10 +604,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="set" noun="TaskSprint">
         <description>The task's sprint (set#TaskPlanItem WeatSprint); empty takes it back to the backlog. A sprint that is
-            complete, closed or cancelled takes no items. A change in a sprint in progress is a scope change: the audit log
-            gets a row for the membership (EntityAuditLog of mantle.work.effort.WorkEffortAssoc, pkPrimaryValue the sprint,
-            pkSecondaryValue the task, changedFieldName fromDate when added and thruDate when taken out) with the user who
-            made it, which ProjectReportServices.get#SprintScopeChanges reads.</description>
+            complete, closed or cancelled takes no items. Each membership has its own workEffortAssocId. The sprint report
+            reads the acting user and changeId of the corresponding fromDate or thruDate audit row.</description>
         <in-parameters><parameter name="workEffortId" required="true"/><parameter name="sprintWorkEffortId"/></in-parameters>
         <out-parameters><parameter name="oldSprintWorkEffortId"/><parameter name="changed" type="Boolean"/></out-parameters>
         <actions>
@@ -627,6 +621,7 @@ along with this software (see the LICENSE.md file). If not, see
                     ec.message.addError(ec.resource.expand('${name} is complete and takes no more items', '', {name: sprint.workEffortName || sprintWorkEffortId})); return
                 }
             }
+            ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).forNoKeyUpdate(true).one()
             const current = Array.from(ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('toWorkEffortId', workEffortId)
                     .condition('workEffortAssocTypeEnumId', 'WeatSprint').conditionDate('fromDate', 'thruDate', null).list()).map((assoc) => assoc.workEffortId)
             oldSprintWorkEffortId = current[0] || null
@@ -635,12 +630,6 @@ along with this software (see the LICENSE.md file). If not, see
                 planWorkEffortId: sprintWorkEffortId || null}).call()
             if (ec.message.hasError()) return
             changed = true
-            // the scope changes of the sprints in progress, with who made them
-            const audit = (sprintId, field) => ec.service.sync().name('create#moqui.entity.EntityAuditLog').parameters({changedEntityName: 'mantle.work.effort.WorkEffortAssoc',
-                changedFieldName: field, pkPrimaryValue: sprintId, pkSecondaryValue: workEffortId, pkRestCombinedValue: "workEffortAssocTypeEnumId:'WeatSprint'",
-                newValueText: String(ec.user.nowTimestamp), changedDate: ec.user.nowTimestamp, changedByUserId: ec.user.userId || null}).disableAuthz().call()
-            for (const oldId of current) if (oldId !== sprintWorkEffortId && find(oldId)?.statusId === 'WeInProgress') audit(oldId, 'thruDate')
-            if (sprint != null && sprint.statusId === 'WeInProgress' && !current.includes(sprintWorkEffortId)) audit(sprintWorkEffortId, 'fromDate')
         ]]></script></actions>
     </service>
     <service verb="set" noun="TaskBacklogRank">
@@ -784,6 +773,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="toWorkEffortId" required="true"/>
+            <parameter name="workEffortAssocId"/>
         </in-parameters>
         <out-parameters><parameter name="removed" type="Boolean"/></out-parameters>
         <actions>
@@ -799,6 +789,7 @@ along with this software (see the LICENSE.md file). If not, see
             removed = false
             for (const row of ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('workEffortId', workEffortId).condition('toWorkEffortId', toWorkEffortId)
                     .condition('workEffortAssocTypeEnumId', 'WeatDependsOn').conditionDate('fromDate', 'thruDate', null).list()) {
+                if (workEffortAssocId && row.workEffortAssocId !== workEffortAssocId) continue
                 row.set('thruDate', ec.user.nowTimestamp)
                 row.update()
                 removed = true
@@ -910,7 +901,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             // the dependents, moved forward by business days
             const project = item.rootWorkEffortId ? one(item.rootWorkEffortId) : null
-            const organizationPartyId = project?.ownerPartyId || null
+            const organizationPartyId = project?.organizationPartyId || null
             const future = (day, days) => {
                 if (days <= 0) return day
                 const out = ec.service.sync().name('mantle.work.EventServices.get#FutureBusinessDay').parameters({startDate: day, businessDays: days,
@@ -1336,10 +1327,9 @@ along with this software (see the LICENSE.md file). If not, see
             if (task == null || task.workEffortTypeEnumId !== 'WetTask') { ec.message.addError(ec.resource.expand('Task ${workEffortId} not found', '', {workEffortId})); return }
             // the series: the task, or the series it was made from
             seriesWorkEffortId = workEffortId
-            const link = Array.from(ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('toWorkEffortId', workEffortId)
-                    .condition('workEffortAssocTypeEnumId', 'WeatRecurrenceInstance').list())[0]
-            if (link && ec.entity.find('mantle.work.effort.WorkEffortRecurrence').condition('workEffortId', link.workEffortId).one() != null)
-                seriesWorkEffortId = link.workEffortId
+            const link = ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance').condition('workEffortId', workEffortId).one()
+            if (link && ec.entity.find('mantle.work.effort.WorkEffortRecurrence').condition('workEffortId', link.seriesWorkEffortId).one() != null)
+                seriesWorkEffortId = link.seriesWorkEffortId
             if (seriesWorkEffortId !== workEffortId) {
                 ec.service.sync().name('mantle.work.WorkEffortServices.check#WorkEffortOpen').parameters({workEffortId: seriesWorkEffortId}).call()
                 if (ec.message.hasError()) return
@@ -1370,7 +1360,7 @@ along with this software (see the LICENSE.md file). If not, see
             watchers, priority, labels, component, estimate and visibility; not its sprint, time, comments or files), In
             Planning, due on the next date of its series' rule, counted from the series' due date (the date after this item's
             due) or, with recurFromCompletion, from the day it was completed; a start keeps its distance before the due date.
-            The new item is linked from the series by WeatRecurrenceInstance with its due date. Nothing is made past the rule's
+            The new item is linked from the series by WorkEffortRecurrenceInstance with its due date. Nothing is made past the rule's
             end, for a task not in a series, or when the next one was made already. Run by the WorkEffort status rule
             (Work.secas.xml) on Complete and Cancelled.</description>
         <in-parameters><parameter name="workEffortId" required="true"/></in-parameters>
@@ -1388,10 +1378,9 @@ along with this software (see the LICENSE.md file). If not, see
             let seriesId = workEffortId
             let recurrence = ec.entity.find('mantle.work.effort.WorkEffortRecurrence').condition('workEffortId', workEffortId).one()
             if (recurrence == null) {
-                const link = Array.from(ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('toWorkEffortId', workEffortId)
-                        .condition('workEffortAssocTypeEnumId', 'WeatRecurrenceInstance').list())[0]
+                const link = ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance').condition('workEffortId', workEffortId).one()
                 if (!link) return
-                seriesId = link.workEffortId
+                seriesId = link.seriesWorkEffortId
                 recurrence = ec.entity.find('mantle.work.effort.WorkEffortRecurrence').condition('workEffortId', seriesId).one()
             }
             if (recurrence == null || !recurrence.rrule) return
@@ -1427,8 +1416,7 @@ along with this software (see the LICENSE.md file). If not, see
                     const countMatch = /(^|;)COUNT=(\d+)/i.exec(recurrence.rrule)
                     const rule = String(recurrence.rrule).split(';').filter((part) => !/^COUNT=/i.test(part)).join(';')
                     if (countMatch) {
-                        const made = ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('workEffortId', seriesId)
-                                .condition('workEffortAssocTypeEnumId', 'WeatRecurrenceInstance').count()
+                        const made = ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance').condition('seriesWorkEffortId', seriesId).count()
                         if (made + 1 >= Number(countMatch[2])) return
                     }
                     const starts = Array.from(tool.expand(rule, startMs, zone, [], [], startMs + 1, startMs + 2 * yearMs) || []).map(toMillis)
@@ -1443,10 +1431,8 @@ along with this software (see the LICENSE.md file). If not, see
             }
             if (next == null) return
             // made already (this item completed again after a reopen)
-            for (const link of ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('workEffortId', seriesId)
-                    .condition('workEffortAssocTypeEnumId', 'WeatRecurrenceInstance').list()) {
-                if (toMillis(link.fromDate) === next) return
-            }
+            if (ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance')
+                    .condition({seriesWorkEffortId: seriesId, recurrenceDate: new Date(next)}).count()) return
             const startMs = toMillis(task.estimatedStartDate)
             const dueMs = toMillis(task.estimatedCompletionDate)
             const fields = {workEffortName: task.workEffortName, description: task.description, rootWorkEffortId: task.rootWorkEffortId,
@@ -1458,8 +1444,8 @@ along with this software (see the LICENSE.md file). If not, see
             if (startMs != null) fields.estimatedStartDate = new Date(dueMs != null ? next - (dueMs - startMs) : next)
             newWorkEffortId = ec.service.sync().name('mantle.work.TaskServices.create#Task').parameters(fields).call()?.workEffortId || null
             if (!newWorkEffortId || ec.message.hasError()) return
-            ec.service.sync().name('create#mantle.work.effort.WorkEffortAssoc').parameters({workEffortId: seriesId, toWorkEffortId: newWorkEffortId,
-                workEffortAssocTypeEnumId: 'WeatRecurrenceInstance', fromDate: new Date(next)}).call()
+            ec.service.sync().name('create#mantle.work.effort.WorkEffortRecurrenceInstance').parameters({workEffortId: newWorkEffortId,
+                seriesWorkEffortId: seriesId, recurrenceDate: new Date(next)}).call()
             // its people (assignees, team, watchers, managers; not declined), labels and component
             for (const wep of ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', workEffortId)
                     .conditionDate('fromDate', 'thruDate', null).list()) {
@@ -1474,11 +1460,11 @@ along with this software (see the LICENSE.md file). If not, see
                     .condition('workEffortAssocTypeEnumId', 'WeatComponent').conditionDate('fromDate', 'thruDate', null).list())
                 ec.service.sync().name('create#mantle.work.effort.WorkEffortAssoc').parameters({workEffortId: assoc.workEffortId, toWorkEffortId: newWorkEffortId,
                     workEffortAssocTypeEnumId: 'WeatComponent', fromDate: ec.user.nowTimestamp}).call()
-            for (const follower of ec.entity.find('mantle.party.communication.RecordFollower').condition('recordEntityName', 'mantle.work.effort.WorkEffort')
+            for (const follower of ec.entity.find('mantle.record.RecordFollower').condition('recordEntityName', 'mantle.work.effort.WorkEffort')
                     .condition('recordId', workEffortId).list()) {
                 const fields = follower.getMap()
                 fields.recordId = newWorkEffortId
-                ec.service.sync().name('create#mantle.party.communication.RecordFollower').parameters(fields).call()
+                ec.service.sync().name('create#mantle.record.RecordFollower').parameters(fields).call()
             }
         ]]></script></actions>
     </service>

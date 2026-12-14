@@ -132,8 +132,8 @@
     <!-- Ziziwork Retail Warehouse Facility -->
     <mantle.facility.Facility facilityId="ZIRET_WH" facilityTypeEnumId="FcTpWarehouse" assetAllowIssueOverQoh="Y"
             ownerPartyId="ORG_ZIZI_RETAIL" facilityName="Ziziwork Retail Warehouse">
-        <contactMechs contactMechId="ORG_ZIZI_RTL_SA" contactMechPurposeId="PostalPrimary"/>
-        <contactMechs contactMechId="ORG_ZIZI_RTL_PT" contactMechPurposeId="PhonePrimary"/>
+        <contactMechs contactMechId="ORG_ZIZI_RTL_SA" contactMechPurposeId="PostalPrimary" facilityContactMechId="ZIRET_WH_PostalPrimary"/>
+        <contactMechs contactMechId="ORG_ZIZI_RTL_PT" contactMechPurposeId="PhonePrimary" facilityContactMechId="ZIRET_WH_PhonePrimary"/>
 
         <locations locationTypeEnumId="FltPick" locationSeqId="01010101" sequenceNum="1" areaId="01" aisleId="01" sectionId="01" levelId="01" positionId=""/>
         <locations locationTypeEnumId="FltPick" locationSeqId="01010201" sequenceNum="2" areaId="01" aisleId="01" sectionId="02" levelId="01" positionId=""/>
@@ -209,53 +209,53 @@
     <!-- Default Home Page and Root Browse Categories -->
     <mantle.product.category.ProductCategory productCategoryId="PopcHome" productCategoryTypeEnumId="PctCatalog"
             categoryName="Home Page Category"/>
-    <mantle.product.store.ProductStoreCategory productStoreId="POPC_DEFAULT" productCategoryId="PopcHome"
+    <mantle.product.store.ProductStoreCategory productStoreCategoryId="DEMO_STORE_ROLE_1" productStoreId="POPC_DEFAULT" productCategoryId="PopcHome"
             storeCategoryTypeEnumId="PsctHomePage" fromDate="1265184000000" thruDate=""/>
     <mantle.product.category.ProductCategory productCategoryId="PopcBrowseRoot"
             productCategoryTypeEnumId="PctCatalog" categoryName="Browse Root Category"/>
-    <mantle.product.store.ProductStoreCategory productStoreId="POPC_DEFAULT" productCategoryId="PopcBrowseRoot"
+    <mantle.product.store.ProductStoreCategory productStoreCategoryId="DEMO_STORE_ROLE_2" productStoreId="POPC_DEFAULT" productCategoryId="PopcBrowseRoot"
             storeCategoryTypeEnumId="PsctBrowseRoot" fromDate="1265184000000" thruDate=""/>
 
     <mantle.product.category.ProductCategory productCategoryId="PopcAllProducts"
             productCategoryTypeEnumId="PctCatalog" categoryName="POPC All Products Category"/>
-    <mantle.product.store.ProductStoreCategory productStoreId="POPC_DEFAULT" productCategoryId="PopcAllProducts"
+    <mantle.product.store.ProductStoreCategory productStoreCategoryId="DEMO_STORE_ROLE_3" productStoreId="POPC_DEFAULT" productCategoryId="PopcAllProducts"
             storeCategoryTypeEnumId="PsctSearch" fromDate="1265184000000" thruDate=""/>
-    <mantle.product.store.ProductStoreCategory productStoreId="POPC_DEFAULT" productCategoryId="PopcAllProducts"
+    <mantle.product.store.ProductStoreCategory productStoreCategoryId="DEMO_STORE_ROLE_4" productStoreId="POPC_DEFAULT" productCategoryId="PopcAllProducts"
             storeCategoryTypeEnumId="PsctViewAllow" fromDate="1265184000000" thruDate=""/>
-    <mantle.product.store.ProductStoreCategory productStoreId="POPC_DEFAULT" productCategoryId="PopcAllProducts"
+    <mantle.product.store.ProductStoreCategory productStoreCategoryId="DEMO_STORE_ROLE_5" productStoreId="POPC_DEFAULT" productCategoryId="PopcAllProducts"
             storeCategoryTypeEnumId="PsctPurchaseAllow" fromDate="1265184000000" thruDate=""/>
     <mantle.ledger.config.ProductCategoryGlAccount productCategoryId="PopcAllProducts"
             organizationPartyId="ORG_ZIZI_RETAIL" glAccountTypeEnumId="GatInventory" glAccountId="141300000"/>
 
     <mantle.product.category.ProductCategory productCategoryId="PopcDeals"
             productCategoryTypeEnumId="PctCatalog" categoryName="Deals"/>
-    <mantle.product.store.ProductStoreCategory productStoreId="POPC_DEFAULT" productCategoryId="PopcDeals"
+    <mantle.product.store.ProductStoreCategory productStoreCategoryId="DEMO_STORE_ROLE_6" productStoreId="POPC_DEFAULT" productCategoryId="PopcDeals"
             storeCategoryTypeEnumId="PsctPromotions" fromDate="1265184000000" thruDate=""/>
 
     <mantle.product.category.ProductCategory productCategoryId="PopcNew"
             productCategoryTypeEnumId="PctCatalog" categoryName="New"/>
-    <mantle.product.store.ProductStoreCategory productStoreId="POPC_DEFAULT" productCategoryId="PopcNew"
+    <mantle.product.store.ProductStoreCategory productStoreCategoryId="DEMO_STORE_ROLE_7" productStoreId="POPC_DEFAULT" productCategoryId="PopcNew"
             storeCategoryTypeEnumId="PsctNewProducts" fromDate="1265184000000" thruDate=""/>
 
     <mantle.product.category.ProductCategory productCategoryId="PopcFeatured"
             productCategoryTypeEnumId="PctCatalog" categoryName="Featured Best Sellers"/>
-    <mantle.product.store.ProductStoreCategory productStoreId="POPC_DEFAULT" productCategoryId="PopcFeatured"
+    <mantle.product.store.ProductStoreCategory productStoreCategoryId="DEMO_STORE_ROLE_8" productStoreId="POPC_DEFAULT" productCategoryId="PopcFeatured"
             storeCategoryTypeEnumId="PsctFeatured" fromDate="1265184000000" thruDate=""/>
 
     <!-- Demo Categories -->
     <mantle.product.category.ProductCategory productCategoryId="DEMO_ONE" productCategoryTypeEnumId="PctCatalog"
             categoryName="Demo Category One" description="" ownerPartyId="ORG_ZIZI_RETAIL"/>
-    <mantle.product.category.ProductCategoryRollup productCategoryId="DEMO_ONE"
+    <mantle.product.category.ProductCategoryRollup productCategoryRollupId="BROWSE_DEMO_ONE" productCategoryId="DEMO_ONE"
             parentProductCategoryId="PopcBrowseRoot" fromDate="1265184000000" sequenceNum="11"/>
 
     <mantle.product.category.ProductCategory productCategoryId="DEMO_TWO" productCategoryTypeEnumId="PctCatalog"
             categoryName="Demo Category Two" description="" ownerPartyId="ORG_ZIZI_RETAIL"/>
-    <mantle.product.category.ProductCategoryRollup productCategoryId="DEMO_TWO"
+    <mantle.product.category.ProductCategoryRollup productCategoryRollupId="BROWSE_DEMO_TWO" productCategoryId="DEMO_TWO"
             parentProductCategoryId="PopcBrowseRoot" fromDate="1265184000000" sequenceNum="12"/>
 
     <mantle.product.category.ProductCategory productCategoryId="DEMO_THREE" productCategoryTypeEnumId="PctCatalog"
             categoryName="Demo Category Three" description="" ownerPartyId="ORG_ZIZI_RETAIL"/>
-    <mantle.product.category.ProductCategoryRollup productCategoryId="DEMO_THREE"
+    <mantle.product.category.ProductCategoryRollup productCategoryRollupId="BROWSE_DEMO_THREE" productCategoryId="DEMO_THREE"
             parentProductCategoryId="PopcBrowseRoot" fromDate="1265184000000" sequenceNum="13"/>
 
     <!-- Demo Sub Assembly and Raw Materials Categories -->
@@ -281,7 +281,7 @@
     <!-- ========== Demo Asset Pools ========== -->
 
     <mantle.product.asset.AssetPool assetPoolId="ZIRET_JJD" description="ZIRET Pool for J&amp;J Distributing" ownerPartyId="ORG_ZIZI_RETAIL">
-        <poolParties partyId="JoeDist" roleTypeId="Customer"/></mantle.product.asset.AssetPool>
+        <poolParties assetPoolPartyId="ZIRET_JJD_DIST" partyId="JoeDist" roleTypeId="Customer"/></mantle.product.asset.AssetPool>
     <mantle.product.asset.AssetPool assetPoolId="ZIRET_POPC" description="ZIRET Pool for POPC Default Store" ownerPartyId="ORG_ZIZI_RETAIL">
-        <poolStores productStoreId="POPC_DEFAULT"/></mantle.product.asset.AssetPool>
+        <poolStores assetPoolStoreId="ZIRET_POPC_DEFAULT" productStoreId="POPC_DEFAULT"/></mantle.product.asset.AssetPool>
 </entity-facade-xml>

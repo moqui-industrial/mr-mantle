@@ -162,8 +162,8 @@ along with this software (see the LICENSE.md file). If not, see
             the transaction that posted it and any that reversed it.</description>
         <field name="periodRunId" type="id" is-pk="true"/>
         <field name="resultSeqId" type="id" is-pk="true"/>
-        <field name="sourceEntityName" type="text-medium"/>
-        <field name="sourceId" type="id"/>
+        <field name="recordEntityName" type="text-medium"/>
+        <field name="recordId" type="id"/>
         <field name="description" type="text-medium"/>
         <field name="amount" type="currency-amount"/>
         <field name="debitGlAccountId" type="id"/>
@@ -236,16 +236,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="description" type="text-medium" enable-audit-log="true"/>
     </entity>
 
-    <entity entity-name="AcctgTransContent" package="mantle.ledger.transaction" cache="never">
-        <field name="acctgTransContentId" type="id" is-pk="true"/>
-        <field name="acctgTransId" type="id" enable-audit-log="true"/>
-        <field name="contentTypeEnumId" type="id" enable-audit-log="true"/>
-        <field name="contentDate" type="date-time" enable-audit-log="true"/>
-        <field name="contentLocation" type="text-long" enable-audit-log="true"/>
-        <field name="description" type="text-medium" enable-audit-log="true"/>
-        <field name="userId" type="id" enable-audit-log="true"/>
-    </entity>
-
     <!-- ========================================================= -->
     <!-- mantle.ledger.transaction -->
     <!-- ========================================================= -->
@@ -275,6 +265,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="invoiceId" type="id"/>
         <field name="paymentId" type="id"/>
         <field name="paymentApplicationId" type="id"/>
+        <field name="paymentGatewayResponseId" type="id"/>
         <field name="toInvoiceId" type="id"/>
         <field name="toPaymentId" type="id"/>
         <field name="finAccountTransId" type="id"/>
@@ -309,6 +300,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.account.invoice.Invoice" short-alias="invoice"/>
         <relationship type="one" related="mantle.account.payment.Payment" short-alias="payment"/>
         <relationship type="one" related="mantle.account.payment.PaymentApplication" short-alias="paymentApplication"/>
+        <relationship type="one" related="mantle.account.method.PaymentGatewayResponse" short-alias="paymentGatewayResponse"/>
         <relationship type="one" title="To" related="mantle.account.invoice.Invoice" short-alias="toInvoice">
             <key-map field-name="toInvoiceId"/></relationship>
         <relationship type="one" title="To" related="mantle.account.payment.Payment" short-alias="toPayment">
@@ -325,6 +317,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="acctgTransId"/></relationship>
 
         <index name="ACCTG_TRANS_TX_DATE"><index-field name="transactionDate"/></index>
+        <index name="ACCTG_TRANS_CAPTURE"><index-field name="paymentGatewayResponseId"/></index>
         
         <seed-data>
             <!-- Accounting Transaction Type -->
@@ -511,8 +504,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="previewId" type="id" enable-audit-log="true"/>
         <field name="previewFingerprint" type="text-long" enable-audit-log="true"/>
         <field name="status" type="text-short" enable-audit-log="true"/>
-        <field name="resultEntityName" type="text-medium" enable-audit-log="true"/>
-        <field name="resultId" type="id" enable-audit-log="true"/>
+        <field name="resultRecordEntityName" type="text-medium" enable-audit-log="true"/>
+        <field name="resultRecordId" type="id" enable-audit-log="true"/>
         <field name="completedDate" type="date-time" enable-audit-log="true"/>
     </entity>
 </entities>

@@ -82,7 +82,11 @@ feature("invoice info, display info and print info", {
 
 feature("finalize the invoice, adjust it, then update it as closed", {
     when() {
-        call("update#mantle.account.invoice.Invoice", { invoiceId, statusId: "InvoiceFinalized" })
+        call("update#mantle.account.invoice.Invoice", {
+            invoiceId,
+            lastUpdatedStamp: invoice(invoiceId).lastUpdatedStamp,
+            statusId: "InvoiceFinalized"
+        })
         const notAdjustment = errorOf("mantle.account.InvoiceServices.update#InvoiceItemAdjustment", { invoiceId, invoiceItemSeqId: itemSeqId, description: "no" })
         call("mantle.account.InvoiceServices.adjust#Invoice", { invoiceId, description: "Discount", amount: -5 })
         const adjustSeqId = Array.from(ec.entity.find("mantle.account.invoice.InvoiceItem").condition("invoiceId", invoiceId).condition("isAdjustment", "Y").list())[0].invoiceItemSeqId
@@ -114,7 +118,8 @@ feature("record a payment, auto apply it, and read payment info", {
         const appliedTo = call("mantle.account.InvoiceServices.autoApplyTo#Invoice", { invoiceId })
         paymentId = call("mantle.account.PaymentServices.create#InvoicePayment", { invoiceId, amount: 153, paymentInstrumentEnumId: "PiCompanyCheck",
                 paymentStatusId: "PmntDelivered", effectiveDate: effectiveTime - 1800000 }).paymentId
-        const afterInvoice = invoice(invoiceId)
+        const afterInvoice = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+                .requireSide(invoiceId, orgId, "receivable")
         const display = call("mantle.account.PaymentServices.get#PaymentDisplayInfo", { paymentId })
         const description = call("mantle.account.PaymentServices.get#PaymentDescription", { paymentId })
         const checks = call("mantle.account.PaymentServices.get#PaymentCheckInfo", { paymentIdList: [paymentId] })
@@ -190,7 +195,11 @@ feature("void a payment, cancel a payment and its invoices, and cancel an invoic
         const invoice3Id = call("mantle.account.InvoiceServices.create#Invoice", { fromPartyId: orgId, toPartyId: customerId, invoiceTypeEnumId: "InvoiceSales",
                 invoiceDate: effectiveTime, currencyUomId: "USD" }).invoiceId
         call("mantle.account.InvoiceServices.create#InvoiceItem", { invoiceId: invoice3Id, itemTypeEnumId: "ItemProduct", quantity: 1, amount: 30, description: "Thing" })
-        call("update#mantle.account.invoice.Invoice", { invoiceId: invoice3Id, statusId: "InvoiceFinalized" })
+        call("update#mantle.account.invoice.Invoice", {
+            invoiceId: invoice3Id,
+            lastUpdatedStamp: invoice(invoice3Id).lastUpdatedStamp,
+            statusId: "InvoiceFinalized"
+        })
         const pay3 = call("mantle.account.PaymentServices.create#InvoicePayment", { invoiceId: invoice3Id, amount: 30, paymentInstrumentEnumId: "PiCompanyCheck",
                 paymentStatusId: "PmntDelivered", effectiveDate: effectiveTime }).paymentId
         call("mantle.account.InvoiceServices.cancel#InvoiceAndPayments", { invoiceId: invoice3Id })
@@ -224,7 +233,7 @@ feature("invoice content text", {
         // with a file: saved to the content location, then replaced by an update
         const fileContentId = call("mantle.account.InvoiceServices.create#InvoiceContent", { invoiceId, invoiceContentTypeEnumId: "IvctOther", contentFile: uploadedFile("terms.txt", "net 30") }).invoiceContentId
         call("mantle.account.InvoiceServices.update#InvoiceContent", { invoiceContentId: fileContentId, contentFile: uploadedFile("terms2.txt", "net 45") })
-        const savedContent = ec.entity.find("mantle.account.invoice.InvoiceContent").condition("invoiceContentId", fileContentId).one()
+        const savedContent = ec.entity.find("mantle.record.RecordContent").condition("recordContentId", fileContentId).one()
         if (!savedContent.contentLocation.includes("terms")) throw new Error("content location not saved: " + savedContent.contentLocation)
         const location = call("mantle.account.InvoiceServices.get#InvoiceContentLocation", { invoiceId, contentTypeEnumIdList: ["IvctOther"] })
         return { contentId, location }
@@ -238,7 +247,11 @@ feature("past due emails: nothing is sent without a billing address, an old unpa
         const oldInvoice = call("mantle.account.InvoiceServices.create#Invoice", { fromPartyId: orgId, toPartyId: customerId, invoiceTypeEnumId: "InvoiceSales",
                 invoiceDate: longAgo, dueDate: longAgo + 30 * 86400000, currencyUomId: "USD", description: "Old invoice" }).invoiceId
         call("mantle.account.InvoiceServices.create#InvoiceItem", { invoiceId: oldInvoice, itemTypeEnumId: "ItemProduct", quantity: 1, amount: 75, description: "Old item" })
-        call("update#mantle.account.invoice.Invoice", { invoiceId: oldInvoice, statusId: "InvoiceFinalized" })
+        call("update#mantle.account.invoice.Invoice", {
+            invoiceId: oldInvoice,
+            lastUpdatedStamp: invoice(oldInvoice).lastUpdatedStamp,
+            statusId: "InvoiceFinalized"
+        })
         const noAddress = call("mantle.account.InvoiceServices.send#CustomerPastDueEmail", { fromPartyId: orgId, toPartyId: customerId })
         call("mantle.party.ContactServices.store#PartyContactInfo", { partyId: customerId, emailAddress: "billing@example.com", emailContactMechPurposeId: "EmailBilling" })
         // no past due invoices for a party with none

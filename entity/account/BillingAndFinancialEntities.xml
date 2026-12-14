@@ -45,6 +45,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="postalContactMechId"/></relationship>
     </entity>
 
+    <!-- Retired under Data-Model-Review K1 and R2. Keep the Java table in the source snapshot.
     <entity entity-name="BillingAccountParty" package="mantle.account.billing">
         <field name="billingAccountId" type="id" is-pk="true"/>
         <field name="partyId" type="id" is-pk="true"/>
@@ -55,6 +56,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.party.RoleType"/>
     </entity>
+    -->
 
     <entity entity-name="BillingAccountTerm" package="mantle.account.billing">
         <field name="billingAccountTermId" type="id" is-pk="true"/>
@@ -186,8 +188,6 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="finAccountId"/></relationship>
         <relationship type="many" related="mantle.account.financial.FinancialAccountTrans" short-alias="transactions">
             <key-map field-name="finAccountId"/></relationship>
-        <relationship type="many" related="mantle.account.financial.FinancialAccountParty" short-alias="parties">
-            <key-map field-name="finAccountId"/></relationship>
 
         <seed-data>
             <!-- Financial Account Status -->
@@ -229,6 +229,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.account.payment.Payment" short-alias="payment"/>
     </entity>
 
+    <!-- Retired under Data-Model-Review K1 and R2. Keep the Java table in the source snapshot.
     <entity entity-name="FinancialAccountParty" package="mantle.account.financial">
         <field name="finAccountId" type="id" is-pk="true"/>
         <field name="partyId" type="id" is-pk="true"/>
@@ -239,6 +240,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.party.RoleType"/>
     </entity>
+    -->
 
     <entity entity-name="FinancialAccountTrans" package="mantle.account.financial" create-only="true" cache="never">
         <field name="finAccountTransId" type="id" is-pk="true"/>

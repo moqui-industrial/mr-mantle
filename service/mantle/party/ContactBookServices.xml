@@ -398,24 +398,26 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="contactBookId" required="true"/>
             <parameter name="partyIdList" type="List"><parameter name="partyId"/></parameter>
             <parameter name="partyId"/>
+            <parameter name="contactBookPartyId"><description>For edits to a selected membership only</description></parameter>
             <parameter name="contactBookGroupIdList" type="List"><parameter name="contactBookGroupId"/></parameter>
             <parameter name="isFavorite"><description>Y or N to set on each, when given</description></parameter>
         </in-parameters>
         <out-parameters>
+            <parameter name="contactBookPartyIdList" type="List"/>
             <parameter name="addedCount" type="Integer"/>
             <parameter name="alreadyCount" type="Integer"/>
             <parameter name="failedPartyIdList" type="List"/>
         </out-parameters>
         <actions><script><![CDATA[
+            contactBookPartyIdList = []
             addedCount = 0
             alreadyCount = 0
             failedPartyIdList = []
             const access = ec.service.sync().name('mantle.party.ContactBookServices.check#ContactBookAccess')
                     .parameters({contactBookId: contactBookId, permissionEnumId: 'CbpEdit'}).call()
             if (ec.message.hasError()) return
-            const cf = ec.entity.conditionFactory
+            const periods = ec.resource.script('component://mr-mantle/service/mantle/party/BookMemberships.js')
             const userId = ec.user.userId
-            const now = ec.user.nowTimestamp
             const textList = (value) => value == null ? [] : (typeof value === 'string' ? value.split(',') : Array.from(value))
                     .map((item) => String(item).trim()).filter((item) => item)
             const partyIds = Array.from(new Set(textList(partyIdList).concat(textList(partyId))))
@@ -430,32 +432,22 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.logger.warn(`Contact book ${contactBookId}: party ${id} not added: ${why}`)
                 ec.message.addMessage(`Party ${id} not added: ${why}`, 'warning')
             }
-            for (const id of partyIds) {
+            for (const id of partyIds.sort()) {
                 // the party as the user may see it: the entity filters, and a personal contact only for its owner
-                const party = ec.entity.find('mantle.party.Party').condition('partyId', id).one()
-                if (party == null || (party.privateOwnerUserId && party.privateOwnerUserId !== userId)) { skip(id, 'not found'); continue }
+                const party = ec.entity.find('mantle.party.Party').condition('partyId', id).forUpdate(true).one()
+                if (party == null || party.mergedToPartyId || (party.privateOwnerUserId && party.privateOwnerUserId !== userId)) { skip(id, 'not found'); continue }
                 if (party.privateOwnerUserId && !access.isPersonal) {
                     skip(id, 'it is a personal contact; link it to the directory before adding it to a shared book'); continue }
-                const current = ec.entity.find('mantle.party.contact.ContactBookParty').condition('contactBookId', contactBookId)
-                        .condition('partyId', id).condition(cf.makeConditionDate('fromDate', 'thruDate', null)).list()
-                if (current.length) {
-                    alreadyCount++
-                    if (isFavorite && current[0].isFavorite !== isFavorite) { current[0].set('isFavorite', isFavorite); current[0].update() }
-                } else {
-                    // a row removed at this same moment has this key: open it again
-                    const sameKey = ec.entity.find('mantle.party.contact.ContactBookParty').condition('contactBookId', contactBookId)
-                            .condition('partyId', id).condition('fromDate', now).one()
-                    if (sameKey != null) {
-                        sameKey.set('thruDate', null)
-                        if (isFavorite) sameKey.set('isFavorite', isFavorite)
-                        sameKey.update()
-                    } else {
-                        ec.service.sync().name('create#mantle.party.contact.ContactBookParty').parameters({contactBookId: contactBookId,
-                            partyId: id, fromDate: now, isFavorite: isFavorite || null}).call()
-                        if (ec.message.hasError()) return
-                    }
-                    addedCount++
-                }
+                const now = ec.user.nowTimestamp
+                if (contactBookPartyId && !ec.entity.find('mantle.party.contact.ContactBookParty')
+                        .condition('contactBookPartyId', contactBookPartyId).condition('contactBookId', contactBookId)
+                        .condition('partyId', id).conditionDate('fromDate', 'thruDate', now).count()) {
+                    skip(id, 'the selected membership is no longer current'); continue }
+                const result = periods.add(contactBookId, id, isFavorite, now)
+                if (ec.message.hasError()) return
+                contactBookPartyIdList.push(result.id)
+                if (result.added) addedCount++
+                else alreadyCount++
                 for (const groupId of groupIds) {
                     if (ec.entity.find('mantle.party.contact.ContactBookGroupParty').condition('contactBookGroupId', groupId)
                             .condition('partyId', id).one() != null) continue
@@ -468,11 +460,14 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="remove" noun="ContactBookParties">
         <description>Needs edit permission. Ends (thruDate now) the parties' current membership of the book and removes them
-            from its groups. A personal contact stays its owner's (find#Party with personalContacts=only finds it).</description>
+            from its groups. An explicit membership ID or former key selects only that period. A scheduled period
+            can be cancelled without removing the current member from its groups.</description>
         <in-parameters>
             <parameter name="contactBookId" required="true"/>
             <parameter name="partyIdList" type="List"><parameter name="partyId"/></parameter>
             <parameter name="partyId"/>
+            <parameter name="contactBookPartyId"/>
+            <parameter name="fromDate" type="Timestamp"/>
         </in-parameters>
         <out-parameters><parameter name="removedCount" type="Integer"/></out-parameters>
         <actions><script><![CDATA[
@@ -484,17 +479,14 @@ along with this software (see the LICENSE.md file). If not, see
             const textList = (value) => value == null ? [] : (typeof value === 'string' ? value.split(',') : Array.from(value))
                     .map((item) => String(item).trim()).filter((item) => item)
             const partyIds = Array.from(new Set(textList(partyIdList).concat(textList(partyId))))
-            if (!partyIds.length) return
+            const result = ec.resource.script('component://mr-mantle/service/mantle/party/BookMemberships.js')
+                    .remove(contactBookId, partyIds, contactBookPartyId, fromDate)
+            removedCount = result.count
+            if (!result.removed.length) return
             const groupIds = Array.from(ec.entity.find('mantle.party.contact.ContactBookGroup').condition('contactBookId', contactBookId)
                     .list()).map((group) => group.contactBookGroupId)
-            for (const row of ec.entity.find('mantle.party.contact.ContactBookParty').condition('contactBookId', contactBookId)
-                    .condition(cf.makeCondition('partyId', 'in', partyIds)).condition(cf.makeConditionDate('fromDate', 'thruDate', null)).list()) {
-                row.set('thruDate', ec.user.nowTimestamp)
-                row.update()
-                removedCount++
-            }
             if (groupIds.length) for (const row of ec.entity.find('mantle.party.contact.ContactBookGroupParty')
-                    .condition(cf.makeCondition('contactBookGroupId', 'in', groupIds)).condition(cf.makeCondition('partyId', 'in', partyIds)).list()) row.delete()
+                    .condition(cf.makeCondition('contactBookGroupId', 'in', groupIds)).condition(cf.makeCondition('partyId', 'in', result.removed)).list()) row.delete()
         ]]></script></actions>
     </service>
 
@@ -618,6 +610,8 @@ along with this software (see the LICENSE.md file). If not, see
                 contactBookId = ec.service.sync().name('mantle.party.ContactBookServices.ensure#UserDefaultContactBook').call()?.contactBookId
                 if (ec.message.hasError()) return
             }
+            // Do not re-add a member removed while an unstar was waiting for the party.
+            ec.entity.find('mantle.party.Party').condition('partyId', partyId).forUpdate(true).one()
             const favorite = isFavorite === 'Y' ? 'Y' : 'N'
             const current = ec.entity.find('mantle.party.contact.ContactBookParty').condition('contactBookId', contactBookId)
                     .condition('partyId', partyId).condition(ec.entity.conditionFactory.makeConditionDate('fromDate', 'thruDate', null)).list()
@@ -770,7 +764,7 @@ along with this software (see the LICENSE.md file). If not, see
                         - rank(['PhonePrimary', 'PhoneMobile'], b.contactMechPurposeId))[0]
                 const rel = (relationships.get(row.partyId) || []).find((candidate) => orgNames.has(candidate.toPartyId))
                 const isOrg = row.partyTypeEnumId === 'PtyOrganization'
-                contactList.push({partyId: row.partyId, pseudoId: row.pseudoId, partyTypeEnumId: row.partyTypeEnumId,
+                contactList.push({contactBookPartyId: row.contactBookPartyId, partyId: row.partyId, pseudoId: row.pseudoId, partyTypeEnumId: row.partyTypeEnumId,
                     name: ec.resource.expand('PartyNameOnlyTemplate', '', row).trim(), firstName: row.firstName ?? null,
                     middleName: row.middleName ?? null, lastName: row.lastName ?? null, nickname: row.nickname ?? null,
                     organizationName: isOrg ? (row.organizationName ?? null) : (rel ? orgNames.get(rel.toPartyId) : null),
@@ -1112,7 +1106,7 @@ along with this software (see the LICENSE.md file). If not, see
             party, a party with a user account or an internal organization (OrgInternal); that is user and organization
             setup, not a contact. A party no business row refers to is removed with its own rows: its person or organization,
             roles, relationships to others, contact mechanism links (the ContactMech rows stay, as other records may name them),
-            notes, contents, identifications, classifications, dimensions, settings, geo points, book and group memberships,
+            contents, identifications, classifications, dimensions, settings, geo points, book and group memberships,
             not-duplicate decisions and record followers. A party that other rows refer to (orders, invoices, payments,
             shipments, accounts, assets, agreements, work efforts, requests, messages and records filed on it, consents, lists,
             time, employment, relationships of other parties to it, parties merged into it: every foreign key to Party in the
@@ -1149,16 +1143,16 @@ along with this software (see the LICENSE.md file). If not, see
             // the rows that refer to the party and are not its own: each foreign key to Party in the data model, and the
             // generic record links. Keep this with the data model.
             const references = {
-                'mantle.account.billing.BillingAccount': ['billToPartyId'], 'mantle.account.billing.BillingAccountParty': ['partyId'],
+                'mantle.account.billing.BillingAccount': ['billToPartyId'],
                 'mantle.account.financial.FinancialAccount': ['organizationPartyId', 'ownerPartyId'],
-                'mantle.account.financial.FinancialAccountParty': ['partyId'], 'mantle.account.financial.FinancialAccountTrans': ['fromPartyId', 'toPartyId'],
+                'mantle.account.financial.FinancialAccountTrans': ['fromPartyId', 'toPartyId'],
                 'mantle.account.invoice.Invoice': ['fromPartyId', 'toPartyId', 'overrideOrgPartyId'], 'mantle.account.invoice.InvoiceItemDetail': ['partyId'],
                 'mantle.account.invoice.InvoiceItemAssoc': ['fromPartyId', 'toPartyId'], 'mantle.account.invoice.InvoiceParty': ['partyId'],
                 'mantle.account.method.PaymentMethod': ['ownerPartyId'], 'mantle.account.method.BankAccount': ['bankPartyId'],
                 'mantle.account.method.GiftCardFulfillment': ['partyId'], 'mantle.account.payment.Payment': ['fromPartyId', 'toPartyId', 'overrideOrgPartyId'],
                 'mantle.account.payment.PaymentFraudEvidence': ['partyId'],
                 'mantle.ledger.account.GlAccountOrganization': ['organizationPartyId'], 'mantle.ledger.account.GlAccountOrgTimePeriod': ['organizationPartyId'],
-                'mantle.ledger.account.GlAccountParty': ['partyId'], 'mantle.ledger.config.AssetTypeGlAccount': ['organizationPartyId'],
+                'mantle.ledger.config.AssetTypeGlAccount': ['organizationPartyId'],
                 'mantle.ledger.config.CreditCardTypeGlAccount': ['organizationPartyId'], 'mantle.ledger.config.FinancialAccountTypeGlAccount': ['organizationPartyId'],
                 'mantle.ledger.config.FinancialAccountReasonGlAccount': ['organizationPartyId'],
                 'mantle.ledger.config.GlAccountTypeDefault': ['organizationPartyId'],
@@ -1198,7 +1192,7 @@ along with this software (see the LICENSE.md file). If not, see
                 'mantle.product.asset.PhysicalInventory': ['partyId'], 'mantle.product.issuance.AssetIssuanceParty': ['partyId'],
                 'mantle.product.maintenance.AssetRegistration': ['govAgencyPartyId'], 'mantle.product.Product': ['ownerPartyId'],
                 'mantle.product.ProductParameterSet': ['customerPartyId'], 'mantle.product.ProductParty': ['partyId'],
-                'mantle.product.category.ProductCategory': ['ownerPartyId'], 'mantle.product.category.ProductCategoryParty': ['partyId'],
+                'mantle.product.category.ProductCategory': ['ownerPartyId'],
                 'mantle.product.feature.ProductFeature': ['ownerPartyId'], 'mantle.product.subscription.Subscription': ['subscriberPartyId'],
                 'mantle.product.store.ProductStore': ['organizationPartyId'], 'mantle.product.store.ProductStoreParty': ['partyId'],
                 'mantle.product.store.ProductStorePromoCodeParty': ['partyId'], 'mantle.product.store.ProductStoreShippingGateway': ['carrierPartyId'],
@@ -1209,7 +1203,7 @@ along with this software (see the LICENSE.md file). If not, see
                 'mantle.sales.opportunity.SalesOpportunityParty': ['partyId'], 'mantle.sales.forecast.SalesForecast': ['organizationPartyId', 'internalPartyId'],
                 'mantle.sales.need.PartyNeed': ['partyId'], 'mantle.shipment.Shipment': ['fromPartyId', 'toPartyId'], 'mantle.shipment.ShipmentParty': ['partyId'],
                 'mantle.shipment.ShipmentRouteSegment': ['carrierPartyId'], 'mantle.shipment.carrier.CarrierShipmentMethod': ['carrierPartyId'],
-                'mantle.shipment.carrier.CarrierShipmentBoxType': ['carrierPartyId'], 'mantle.shipment.carrier.PartyCarrierAccount': ['partyId', 'carrierPartyId'],
+                'mantle.shipment.carrier.CarrierShipmentBoxType': ['carrierPartyId'],
                 'mantle.shipment.carrier.ShippingGatewayCarrier': ['carrierPartyId'], 'mantle.shipment.carrier.ShippingGatewayMethod': ['carrierPartyId'],
                 'mantle.work.calendar.Calendar': ['ownerPartyId'], 'mantle.work.calendar.CalendarShare': ['partyId'],
                 'mantle.work.effort.WorkEffort': ['ownerPartyId'], 'mantle.work.effort.WorkEffortCategory': ['ownerPartyId'],
@@ -1252,12 +1246,12 @@ along with this software (see the LICENSE.md file). If not, see
             // nothing else refers to it: the party and its own rows go
             const byParty = ['mantle.party.contact.ContactBookGroupParty', 'mantle.party.contact.ContactBookParty', 'mantle.party.contact.PartyContactMech',
                 'mantle.party.PartyClassificationAppl', 'mantle.party.PartyContent', 'mantle.party.PartyDimension', 'mantle.party.PartyGeoPoint',
-                'mantle.party.PartyIdentification', 'mantle.party.PartyNote', 'mantle.party.PartyRole', 'mantle.party.PartySetting']
+                'mantle.party.PartyIdentification', 'mantle.party.PartyRole', 'mantle.party.PartySetting']
             for (const entityName of byParty) ec.entity.find(entityName).condition('partyId', partyId).deleteAll()
             ec.entity.find('mantle.party.PartyRelationship').condition('fromPartyId', partyId).deleteAll()
             ec.entity.find('mantle.party.PartyNotDuplicate').condition(cf.makeCondition([cf.makeCondition('partyId', 'equals', partyId),
                     cf.makeCondition('otherPartyId', 'equals', partyId)], 'or')).deleteAll()
-            ec.entity.find('mantle.party.communication.RecordFollower').condition('recordEntityName', 'mantle.party.Party').condition('recordId', partyId).deleteAll()
+            ec.entity.find('mantle.record.RecordFollower').condition('recordEntityName', 'mantle.party.Party').condition('recordId', partyId).deleteAll()
             ec.entity.find('mantle.party.Person').condition('partyId', partyId).deleteAll()
             ec.entity.find('mantle.party.Organization').condition('partyId', partyId).deleteAll()
             party.delete()

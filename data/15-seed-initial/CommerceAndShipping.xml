@@ -17,7 +17,7 @@
         gateway serves a carrier (mantle.shipment.carrier.CarrierSetupServices). Carrier setup is shared by every organization,
         so it is its own permission rather than a facility's. -->
     <moqui.security.UserPermission userPermissionId="SHIPPING_CARRIER_EDIT" description="Shipping Carrier Edit"/>
-    <moqui.security.UserGroupPermission userGroupId="ADMIN" userPermissionId="SHIPPING_CARRIER_EDIT" fromDate="0"/>
+    <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_0210" userGroupId="ADMIN" userPermissionId="SHIPPING_CARRIER_EDIT" fromDate="0"/>
     <!-- a test shipping gateway (ShippingGatewayConfig.testMode) buys labels only for an organization that says Y here
         (P13 review A2); off by default -->
     <mantle.party.PartySettingType partySettingTypeId="ShippingTestGatewayAllowed" defaultValue="N"
@@ -36,7 +36,7 @@
     <!-- PAYMENT_HOLD_RELEASE releases an order's Payment hold reason (OrderHoldType OhtPayment's enumCode): a capture that
         failed, or an amount or account mismatch found after placement (design-shop §8.2) -->
     <moqui.security.UserPermission userPermissionId="PAYMENT_HOLD_RELEASE" description="Payment Hold Release"/>
-    <moqui.security.UserGroupPermission userGroupId="ADMIN" userPermissionId="PAYMENT_HOLD_RELEASE" fromDate="0"/>
+    <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_0128" userGroupId="ADMIN" userPermissionId="PAYMENT_HOLD_RELEASE" fromDate="0"/>
 
     <moqui.service.job.ServiceJob jobName="reconcile_StoreCheckouts" description="Reconcile pending Shop checkout payments"
             serviceName="mantle.order.ShopCheckoutServices.reconcile#Checkouts" cronExpression="0 0/5 * * * ?"
@@ -52,7 +52,7 @@
     <moqui.basic.Enumeration enumId="MdsrcShopDownloads" description="Shop download-ready notice" sequenceNum="1"
             enumTypeId="MessageDeliverySource" enumCode="mantle.product.ShopFulfillmentServices.build#DownloadNotice"/>
     <moqui.security.UserPermission userPermissionId="MESSAGE_DELIVERY_REVIEW" description="Message Delivery Review"/>
-    <moqui.security.UserGroupPermission userGroupId="ADMIN" userPermissionId="MESSAGE_DELIVERY_REVIEW" fromDate="0"/>
+    <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_0107" userGroupId="ADMIN" userPermissionId="MESSAGE_DELIVERY_REVIEW" fromDate="0"/>
 
     <moqui.service.job.ServiceJob jobName="fulfill_StoreItems" description="Resume Shop digital fulfillment"
             serviceName="mantle.product.ShopFulfillmentServices.fulfill#StoreItems" cronExpression="0 0/5 * * * ?"
@@ -74,7 +74,7 @@
         permission to resolve a stuck placement (impl-commerce F108: retry it, or release or refund its payment), with its ADMIN
         grant (BOSS grants it to the Commerce administrator). -->
     <moqui.security.UserPermission userPermissionId="COMMERCE_PLACEMENT_RESOLVE" description="Commerce Placement Resolve"/>
-    <moqui.security.UserGroupPermission userGroupId="ADMIN" userPermissionId="COMMERCE_PLACEMENT_RESOLVE" fromDate="0"/>
+    <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_0039" userGroupId="ADMIN" userPermissionId="COMMERCE_PLACEMENT_RESOLVE" fromDate="0"/>
     <moqui.service.job.ServiceJob jobName="run_ShopOperations" description="Retire expired Shop carts; search recent hosted references"
             serviceName="mantle.order.ShopOperationsServices.run#ShopOperations" cronExpression="0 40 * * * ?"
             paused="N" errorHistoryOnly="Y" transactionTimeout="1800"/>

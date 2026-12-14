@@ -257,6 +257,9 @@ feature("an administrator keeps the scorecard basis, criteria and response rules
         buyerRefused.includes("PERMISSION_DENIED")
         noneRefused.includes("PERMISSION_DENIED")
         noReason.includes("POLICY_INVALID")
+        stored.supplierScorecardPolicyId == after.supplierScorecardPolicyId
+        after.supplierScorecardPolicyId != null
+        criterion.supplierScorecardCriterionId != null
         stored.policyFromDate != null
         after.policy.periodDays == 120
         after.policy.minimumSample == 5
@@ -335,6 +338,8 @@ feature(
             first.failedCount == 0
             scored.resultEnumId == "SsrScored"
             scored.eligibleCount == 6
+            scored.supplierScorecardPolicyId != null
+            response.supplierScorecardCriterionId != null
             scored.minimumSample == 5
             scored.dueDateBasisEnumId == "SddbAcknowledged"
             // receipts of lines 1 and 3 late: 40 of 60 on time
@@ -512,3 +517,39 @@ feature(
         }
     }
 )
+
+feature("a future scorecard insert invalidates an earlier schedule even when today's row has not changed", {
+    when() {
+        login(users.admin)
+        const read = () => svc(S + "get#ScorecardPolicy", {organizationPartyId: org})
+        const day = n => new Date(Date.now() + n * 86400000).toISOString()
+        const change = ({supplierScorecardPolicyId, expectedRevision, scheduleRevision}, n) => ({
+            organizationPartyId: org, supplierScorecardPolicyId, expectedRevision, scheduleRevision,
+            fromDate: day(n), minimumSample: n, changeReason: "Planned review"
+        })
+        const first = svc(S + "store#ScorecardPolicy", change(read(), 2))
+        const loaded = read()
+        const second = svc(S + "store#ScorecardPolicy", change(loaded, 4))
+        const stale = refused(S + "store#ScorecardPolicy", change(loaded, 6))
+        const updated = read()
+        const row = updated.history.find(r => r.supplierScorecardPolicyId === second.supplierScorecardPolicyId)
+        const corrected = svc(S + "store#ScorecardPolicy", {
+            ...change(updated, 5), correct: true, supplierScorecardPolicyId: row.supplierScorecardPolicyId,
+            expectedRevision: row.expectedRevision
+        })
+        const final = read()
+        login("john.doe")
+        return {first, second, loaded, updated, stale, corrected, final}
+    },
+    then({first, second, loaded, updated, stale, corrected, final}) {
+        first.supplierScorecardPolicyId != second.supplierScorecardPolicyId
+        loaded.expectedRevision == updated.expectedRevision
+        loaded.scheduleRevision != updated.scheduleRevision
+        stale.includes("POLICY_CHANGED")
+        corrected.supplierScorecardPolicyId == second.supplierScorecardPolicyId
+        final.history.length == 3
+        final.history[0].minimumSample == 5
+        Number(one("mantle.party.supplier.SupplierScorecardPolicy", {supplierScorecardPolicyId: first.supplierScorecardPolicyId}).thruDate) <
+            Number(one("mantle.party.supplier.SupplierScorecardPolicy", {supplierScorecardPolicyId: second.supplierScorecardPolicyId}).fromDate)
+    }
+})

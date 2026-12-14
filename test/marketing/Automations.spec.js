@@ -448,10 +448,7 @@ feature("a withdrawal stops an enrollment; a channel's withdrawal skips only tha
             })
             const jon = row("mantle.party.contact.PartyContactMech", {partyId: ids.Jon, contactMechId: ids.Jon + "_EM"})
             run("update#mantle.party.contact.PartyContactMech", {
-                partyId: ids.Jon,
-                contactMechId: ids.Jon + "_EM",
-                contactMechPurposeId: "EmailPrimary",
-                fromDate: jon.fromDate,
+                partyContactMechId: jon.partyContactMechId,
                 allowSolicitation: "N"
             })
         })
@@ -650,9 +647,9 @@ feature(
             system(() => {
                 for (const userPermissionId of ["SALES_VIEW", "SALES_TEAM_VIEW"])
                     run("update#moqui.security.UserGroupPermission", {
-                        userGroupId: users.salesDispatcher,
-                        userPermissionId,
-                        fromDate: 0,
+                        userGroupPermissionId: row("moqui.security.UserGroupPermission", {
+                            userGroupId: users.salesDispatcher, userPermissionId, thruDate: null
+                        }).userGroupPermissionId,
                         thruDate: ago(0.001)
                     })
             })

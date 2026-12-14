@@ -144,33 +144,17 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.StatusItem description="Rejected" sequenceNum="3" statusId="QlVerRejected" statusTypeId="PartyQualificationVerification"/>
             <moqui.basic.StatusItem description="Revoked" sequenceNum="4" statusId="QlVerRevoked" statusTypeId="PartyQualificationVerification"/>
             <!-- its note and message notices go to their named recipients alone (the user's call of Nov 12, 2026, People follow-up 1) -->
-            <mantle.party.communication.ConfidentialRecordType recordEntityName="mantle.humanres.ability.PartyQualification" ownerText="IronStone People: a qualification"/>
+            <mantle.record.ConfidentialRecordType recordEntityName="mantle.humanres.ability.PartyQualification" ownerText="IronStone People: a qualification"/>
         </seed-data>
     </entity>
 
-    <entity entity-name="PartyQualificationContent" package="mantle.humanres.ability" cache="never">
-        <description>A file of a qualification: a certificate, a scan of a document (IronStone People PE-01; impl-people P18).
-            The qualification is People's content host, so the file is never on the person's broadly visible Party record;
-            get#RecordLinkInfo and RecordFiles admit it only to the person and a People HR reader of an employer of theirs
-            (mantle.humanres.DevelopmentServices.check#QualificationAccess), and it has no Records-drive folder, so nothing shares
-            it. Written through mantle.humanres.DevelopmentServices.create#QualificationContent.</description>
-        <field name="partyQualificationContentId" type="id" is-pk="true"/>
-        <field name="partyQualificationId" type="id"/>
-        <field name="contentTypeEnumId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="description" type="text-long"/>
-        <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.humanres.ability.PartyQualification"/>
-        <relationship type="one" title="QualificationContentType" related="moqui.basic.Enumeration">
-            <key-map field-name="contentTypeEnumId"/></relationship>
-        <relationship type="one" related="moqui.security.UserAccount"/>
+    <extend-entity entity-name="RecordContent" package="mantle.record">
         <seed-data>
             <moqui.basic.EnumerationType description="Qualification Content Type" enumTypeId="QualificationContentType"/>
             <moqui.basic.Enumeration description="Certificate" enumId="QlcntCertificate" enumTypeId="QualificationContentType" sequenceNum="1"/>
             <moqui.basic.Enumeration description="Document" enumId="QlcntDocument" enumTypeId="QualificationContentType" sequenceNum="2"/>
         </seed-data>
-    </entity>
+    </extend-entity>
 
     <entity entity-name="PartyResume" package="mantle.humanres.ability" cache="never">
         <description>A line of a person's resume (IronStone People design §4 Employee360 SkillsAndReviews; impl-people P18;
@@ -493,7 +477,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="PrfRtConsExceed" sequenceNum="5" description="Consistently exceeds" enumTypeId="PerformanceReviewRating"/>
             <!-- the review is People's content host (its files and notes): their mention and follower notices go to their named
                 recipients alone (the user's call of Nov 12, 2026, People follow-up 1; impl-people P20 review) -->
-            <mantle.party.communication.ConfidentialRecordType recordEntityName="mantle.humanres.ability.PerformanceReview" ownerText="IronStone People: a performance review"/>
+            <mantle.record.ConfidentialRecordType recordEntityName="mantle.humanres.ability.PerformanceReview" ownerText="IronStone People: a performance review"/>
         </seed-data>
     </entity>
 
@@ -559,29 +543,13 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PRF_NOTE_REVIEW"><index-field name="performanceReviewId"/></index>
     </entity>
 
-    <entity entity-name="PerformanceReviewContent" package="mantle.humanres.ability" cache="never">
-        <description>A file of a review (IronStone People PE-01): evidence the review's people share. The review is People's content
-            host, so the file is never on the person's broadly visible Party record; get#RecordLinkInfo and RecordFiles admit it
-            only to the review's reviewer and development readers of its employer, and to the person once the review is released
-            (mantle.humanres.ReviewServices.check#ReviewAccess); no Records-drive folder maps it. Written through
-            mantle.humanres.ReviewServices.create#ReviewContent.</description>
-        <field name="performanceReviewContentId" type="id" is-pk="true"/>
-        <field name="performanceReviewId" type="id"/>
-        <field name="contentTypeEnumId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="description" type="text-long"/>
-        <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.humanres.ability.PerformanceReview"/>
-        <relationship type="one" title="PerformanceReviewContentType" related="moqui.basic.Enumeration">
-            <key-map field-name="contentTypeEnumId"/></relationship>
-        <relationship type="one" related="moqui.security.UserAccount"/>
+    <extend-entity entity-name="RecordContent" package="mantle.record">
         <seed-data>
             <moqui.basic.EnumerationType description="Performance Review Content Type" enumTypeId="PerformanceReviewContentType"/>
             <moqui.basic.Enumeration description="Evidence" enumId="PrcntEvidence" enumTypeId="PerformanceReviewContentType" sequenceNum="1"/>
             <moqui.basic.Enumeration description="Other" enumId="PrcntOther" enumTypeId="PerformanceReviewContentType" sequenceNum="2"/>
         </seed-data>
-    </entity>
+    </extend-entity>
 
     <entity entity-name="PersonGoal" package="mantle.humanres.ability" cache="never">
         <description>A goal's measure and owner, keyed by its WorkEffort (IronStone People design §11 Goals, PE-16): a WorkEffort of

@@ -83,11 +83,20 @@ feature("an organization's newsletter, a list that requires unsubscribe confirma
         newsId = call("create#mantle.marketing.contact.ContactList", { contactListTypeEnumId: "NEWSLETTER", contactListName: "Sendspec News",
             ownerPartyId: orgId, contactMechTypeEnumId: "CmtEmailAddress" }).contactListId
         updatesId = call("create#mantle.marketing.contact.ContactList", { contactListTypeEnumId: "ANNOUNCEMENT", contactListName: "Sendspec Updates",
+            verifyEmailFrom: "news@sendspec.example.com", verifyEmailSubject: "Built-in verification",
             ownerPartyId: orgId, contactMechTypeEnumId: "CmtEmailAddress" }).contactListId
-        call("create#mantle.marketing.contact.ContactListEmail", { contactListId: newsId, emailTypeEnumId: "CONT_EMAIL_TEMPLATE",
-            fromDate: ec.user.nowTimestamp, emailTemplateId: "SENDSPEC_NEWS" })
-        call("create#mantle.marketing.contact.ContactListEmail", { contactListId: updatesId, emailTypeEnumId: "CONT_UNSUB_VER",
-            fromDate: ec.user.nowTimestamp, emailTemplateId: "SENDSPEC_VERIFY" })
+        const policy = "create#mantle.marketing.contact.ContactListPolicy"
+        // Templates on either side of the send must remain unused. A verification template alone does not require confirmation.
+        const tomorrow = effectiveTime + 1440 * minute
+        call(policy, { contactListId: newsId, fromDate: effectiveTime, thruDate: ec.user.nowTimestamp,
+            outgoingEmailTemplateId: "SENDSPEC_VERIFY", unsubscribeConfirmationRequired: "Y" })
+        call(policy, { contactListId: newsId, fromDate: ec.user.nowTimestamp, thruDate: tomorrow,
+            outgoingEmailTemplateId: "SENDSPEC_NEWS", unsubscribeVerifyEmailTemplateId: "SENDSPEC_VERIFY" })
+        call(policy, { contactListId: newsId, fromDate: tomorrow, outgoingEmailTemplateId: "SENDSPEC_VERIFY" })
+        const overlap = errorOf(policy, { contactListId: newsId, fromDate: tomorrow - 1 })
+        call(policy, { contactListId: updatesId, unsubscribeConfirmationRequired: "Y",
+            fromDate: ec.user.nowTimestamp, thruDate: tomorrow, unsubscribeVerifyEmailTemplateId: "SENDSPEC_VERIFY" })
+        call(policy, { contactListId: updatesId, unsubscribeConfirmationRequired: "Y", fromDate: tomorrow })
         const join = (contactListId, first, statusId, preferred) => call("create#mantle.marketing.contact.ContactListParty", { contactListId,
             partyId: party[first], fromDate: ec.user.nowTimestamp, statusId, preferredContactMechId: preferred === undefined ? (email[first] || null) : preferred })
         join(newsId, "Ann", "CLPT_ACCEPTED")
@@ -103,9 +112,10 @@ feature("an organization's newsletter, a list that requires unsubscribe confirma
         // Ben withdrew marketing email on his address: allowSolicitation N, so the send leaves him out
         call(`${CONSENT}.store#PartyConsent`, { partyId: party.Ben, contactMechId: email.Ben, purposeEnumId: "PcpMarketingEmail",
             statusId: "PconWithdrawn", sourceEnumId: "PcsForm" })
-        return {}
+        return {overlap}
     },
-    then() {
+    then({overlap}) {
+        overlap.includes("DATED_OVERLAP")
         Object.keys(party).length == 7
         statusOf(newsId, "Fay") == "CLPT_IN_USE"
     },
@@ -366,4 +376,20 @@ feature("with no baseUrl and no web host name on the template the links start wi
         out.recipientList.every((recipient) => recipient.unsubscribeUrl.startsWith("https://mail.sendspec.example.com/u/"))
         messages[0].bodyText.includes("Unsubscribe: https://mail.sendspec.example.com/u/")
     },
+})
+
+feature("a policy requiring confirmation without an explicit template uses the built-in message", {
+    when() {
+        at(1440)
+        capture.clear()
+        const result = call(CONSENT + ".send#UnsubscribeVerifyEmail", { contactListId: updatesId, partyId: party.Ann,
+            verifyCode: "fallback", baseUrl: "https://news.sendspec.example.com" })
+        return { result, messages: capture.getMessages() }
+    },
+    then({ result, messages }) {
+        result.sent
+        messages.length == 1
+        messages[0].subject == "Built-in verification"
+        messages[0].body.includes("?verifyCode=fallback")
+    }
 })

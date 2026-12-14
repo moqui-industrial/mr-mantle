@@ -21,6 +21,7 @@
 //   over add#/remove#WorkEffortParty), each with an operation key and the expected revision.
 // - get#ProductionOperations: the run's operations with their readiness and its reason; get#ProductionPickList: the stock to
 //   pick for each material line.
+const standards = ec.resource.script("component://mr-mantle/service/mantle/work/RoutingStandards.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
@@ -33,7 +34,6 @@ const WORK = "mantle.work.effort.WorkEffort",
     TIME = "mantle.work.time.TimeEntry",
     PARTY = "mantle.work.effort.WorkEffortParty",
     ASSIGN = "mantle.work.effort.WorkEffortAssetAssign",
-    ASSOC = "mantle.work.effort.WorkEffortAssoc",
     ASSET = "mantle.product.asset.Asset",
     PRODUCT = "mantle.product.Product",
     FACILITY = "mantle.facility.Facility",
@@ -468,7 +468,7 @@ function notifySupervisors(topic, run, message) {
         return payables().execute("notify", {
             topic,
             permission: "PRODUCTION_SUPERVISE",
-            organizationPartyId: run.ownerPartyId,
+            organizationPartyId: run.organizationPartyId,
             recordEntityName: WORK,
             recordId: run.workEffortId,
             message: Object.assign(
@@ -512,7 +512,7 @@ function apply(run, action, p, key, gate) {
         // the shortage notice to the planners (impl-manufacturing P5b)
         ec.resource.script("component://mr-mantle/service/mantle/work/ProductionMaterials.js").notifyShortage(run, gate.shortages)
         clearStagedRequests(run)
-        notifySupervisors("ProductionRelease", run, {organizationPartyId: run.ownerPartyId, releasedByUserId: ec.user.userId})
+        notifySupervisors("ProductionRelease", run, {organizationPartyId: run.organizationPartyId, releasedByUserId: ec.user.userId})
         return Object.assign(answer, {
             resultCode: "RELEASED",
             statusId: "WeApproved",
@@ -561,7 +561,7 @@ function apply(run, action, p, key, gate) {
     } else if (action === "requestStaged") {
         clearStagedRequests(run)
         const sent = notifySupervisors("ProductionStagedRelease", run, {
-            organizationPartyId: run.ownerPartyId,
+            organizationPartyId: run.organizationPartyId,
             shortText: shortText(gate.shortages || []),
             requestedByUserId: ec.user.userId,
             reason: why
@@ -636,14 +636,13 @@ function kind(p) {
 function resourceRunOf(userScope, workEffortId, lock = false) {
     const run = blank(workEffortId) ? null : find(WORK, {workEffortId}).forUpdate(lock).one()
     if (run && run.purposeEnumId === "WepProductionRun" && !run.ownerPartyId && isLegacyRun(run)) {
-        const facility = run.facilityId ? one(FACILITY, {facilityId: run.facilityId}) : null
-        const organizationPartyId = facility ? facilityScope.facilityOrganization(facility) : null
+        const organizationPartyId = run.organizationPartyId
         if (!facilityScope.owns(userScope, organizationPartyId))
             denied("RECORD_UNAVAILABLE", "Production run " + workEffortId + " is not available")
         return {run, organizationPartyId}
     }
     const found = production().runOf(userScope, workEffortId, lock)
-    return {run: found, organizationPartyId: found.ownerPartyId}
+    return {run: found, organizationPartyId: found.organizationPartyId}
 }
 function transition(p) {
     const begun = posting.begin(
@@ -896,8 +895,8 @@ function findOrders(p) {
             return query
         }
     }
-    if (userScope.organizationPartyIds) query = query.condition("ownerPartyId", "in", userScope.organizationPartyIds)
-    if (!blank(p.organizationPartyId)) query = query.condition("ownerPartyId", p.organizationPartyId)
+    if (userScope.organizationPartyIds) query = query.condition("organizationPartyId", "in", userScope.organizationPartyIds)
+    if (!blank(p.organizationPartyId)) query = query.condition("organizationPartyId", p.organizationPartyId)
     // the facilities of the user's organizations; a plant takes the lines under it
     if (!blank(p.facilityId)) {
         const facilityIds = [p.facilityId, ...idsWhere(FACILITY, {parentFacilityId: p.facilityId}, "facilityId")]
@@ -1127,6 +1126,7 @@ function storeEquipment(p) {
     const begun = posting.begin(p, "ProductionEquipment", "PRODUCTION_PLAN", [
         "workEffortId",
         "expectedRevision",
+        "workEffortAssetAssignId",
         "assetId",
         "fromDate",
         "thruDate",
@@ -1149,21 +1149,23 @@ function storeEquipment(p) {
         denied("EQUIPMENT_INVALID", "Asset " + asset.assetId + " is stock, not equipment")
     const now = ec.user.nowTimestamp
     const current = rows(ASSIGN, {workEffortId: run.workEffortId, assetId: asset.assetId}).filter(
-        row => row.thruDate == null || lib.ms(row.thruDate) > lib.ms(now)
+        row => row.statusId !== "WeaaRequestDenied" && (row.thruDate == null ||
+            lib.ms(row.thruDate) > Math.max(lib.ms(row.fromDate), lib.ms(now)))
     )
-    let resultCode
+    let resultCode, workEffortAssetAssignId
     if (yes(p.end)) {
-        if (!current.length) denied("NOT_ASSIGNED", "Equipment " + asset.assetId + " is not assigned to this work order")
-        for (const row of current)
-            call("update#" + ASSIGN, {
-                workEffortId: row.workEffortId,
-                assetId: row.assetId,
-                fromDate: row.fromDate,
-                thruDate: lib.ms(row.fromDate) > lib.ms(now) ? row.fromDate : now
-            })
+        const row = p.workEffortAssetAssignId
+            ? current.find(item => item.workEffortAssetAssignId === p.workEffortAssetAssignId)
+            : current.length === 1 ? current[0] : null
+        if (!row) denied("NOT_ASSIGNED", "Choose the equipment assignment on this work order")
+        workEffortAssetAssignId = row.workEffortAssetAssignId
+        call("update#" + ASSIGN, {
+            workEffortAssetAssignId,
+            thruDate: lib.ms(row.fromDate) > lib.ms(now) ? row.fromDate : now
+        })
         resultCode = "ENDED"
     } else {
-        if (current.length) denied("ALREADY_ASSIGNED", "Equipment " + asset.assetId + " is assigned to this work order already")
+        if (p.workEffortAssetAssignId) denied("NOT_ASSIGNED", "Choose an assignment to end")
         if (blockedEquipment.includes(asset.statusId))
             denied("EQUIPMENT_BLOCKED", "Equipment " + asset.assetId + " is " + statusText(asset.statusId))
         if (openMaintenance(asset.assetId))
@@ -1172,8 +1174,11 @@ function storeEquipment(p) {
         const thruDate = p.thruDate || run.estimatedCompletionDate || null
         if (thruDate != null && lib.ms(thruDate) <= lib.ms(fromDate))
             denied("DATES_INVALID", "The assignment ends before it starts")
+        if (current.some(row => overlaps(fromDate, thruDate, row.fromDate, row.thruDate)))
+            denied("ALREADY_ASSIGNED", "Equipment " + asset.assetId + " is assigned to this work order over that time")
         // another open run holding the same equipment over the same time
         const clash = rows(ASSIGN, {assetId: asset.assetId}).find(row => {
+            if (row.statusId === "WeaaRequestDenied" || (row.thruDate != null && lib.ms(row.fromDate) >= lib.ms(row.thruDate))) return false
             if (row.workEffortId === run.workEffortId || !overlaps(fromDate, thruDate, row.fromDate, row.thruDate)) return false
             const other = one(WORK, {workEffortId: row.workEffortId})
             return other?.purposeEnumId === "WepProductionRun" && openStatuses.includes(other.statusId)
@@ -1183,7 +1188,7 @@ function storeEquipment(p) {
                 "EQUIPMENT_OVERLAP",
                 "Equipment " + asset.assetId + " is assigned to work order " + clash.workEffortId + " over that time"
             )
-        call("create#" + ASSIGN, {
+        const created = call("create#" + ASSIGN, {
             workEffortId: run.workEffortId,
             assetId: asset.assetId,
             fromDate,
@@ -1191,11 +1196,13 @@ function storeEquipment(p) {
             statusId: "WeaaAssigned",
             comments: str(p.comments)
         })
+        workEffortAssetAssignId = created.workEffortAssetAssignId
         resultCode = "ASSIGNED"
     }
     call("update#" + WORK, {workEffortId: run.workEffortId, productionRevision: revisionOf(run) + 1})
     return posting.complete(begun.op, organizationPartyId, WORK, run.workEffortId, {
         resultCode,
+        workEffortAssetAssignId,
         workEffortId: run.workEffortId,
         assetId: asset.assetId,
         revision: revisionOf(run) + 1
@@ -1231,7 +1238,7 @@ function storeParty(p) {
         p,
         "ProductionParty",
         ["PRODUCTION_PLAN", "PRODUCTION_SUPERVISE"],
-        ["workEffortId", "expectedRevision", "partyId", "roleTypeId", "remove"]
+        ["workEffortId", "expectedRevision", "workEffortPartyId", "partyId", "roleTypeId", "remove"]
     )
     if (begun.previous) return begun.previous
     const userScope = posting.scope()
@@ -1253,19 +1260,21 @@ function storeParty(p) {
         )
     if (!member) denied("PARTY_UNAVAILABLE", "Person " + (p.partyId || "") + " is not available for this work order")
     let warnings = []
+    let workEffortPartyId = p.workEffortPartyId
     if (yes(p.remove)) {
         call("mantle.work.WorkEffortServices.remove#WorkEffortParty", {
+            workEffortPartyId,
             workEffortId: run.workEffortId,
             partyId: person.partyId,
             roleTypeId
         })
     } else {
-        call("mantle.work.WorkEffortServices.add#WorkEffortParty", {
+        workEffortPartyId = call("mantle.work.WorkEffortServices.add#WorkEffortParty", {
             workEffortId: run.workEffortId,
             partyId: person.partyId,
             roleTypeId,
             statusId: "WeptAssigned"
-        })
+        }).workEffortPartyId
         if (roleTypeId === "Assignee")
             warnings = missingSkills(run, person.partyId).map(
                 skill => "Not qualified in " + skill + " (required by an operation)"
@@ -1274,6 +1283,7 @@ function storeParty(p) {
     call("update#" + WORK, {workEffortId: run.workEffortId, productionRevision: revisionOf(run) + 1})
     return posting.complete(begun.op, organizationPartyId, WORK, run.workEffortId, {
         resultCode: yes(p.remove) ? "REMOVED" : "ASSIGNED",
+        workEffortPartyId,
         workEffortId: run.workEffortId,
         partyId: person.partyId,
         roleTypeId,
@@ -1291,12 +1301,14 @@ function resources(p) {
         .map(row => {
             const asset = one(ASSET, {assetId: row.assetId})
             return {
+                workEffortAssetAssignId: row.workEffortAssetAssignId,
                 assetId: row.assetId,
                 assetName: asset?.assetName || row.assetId,
                 fromDate: row.fromDate,
                 fromText: when(row.fromDate),
                 thruText: when(row.thruDate),
-                current: row.thruDate == null || lib.ms(row.thruDate) > lib.ms(now),
+                current: row.statusId !== "WeaaRequestDenied" && (row.thruDate == null ||
+                    lib.ms(row.thruDate) > Math.max(lib.ms(row.fromDate), lib.ms(now))),
                 statusText: statusText(row.statusId),
                 comments: row.comments || null
             }
@@ -1307,36 +1319,31 @@ function resources(p) {
         .map(row => {
             const person = one("mantle.party.Person", {partyId: row.partyId})
             return {
+                workEffortPartyId: row.workEffortPartyId,
                 partyId: row.partyId,
                 partyName: person ? [person.firstName, person.lastName].filter(Boolean).join(" ") || row.partyId : row.partyId,
                 roleTypeId: row.roleTypeId,
                 roleText: partyRoles[row.roleTypeId],
                 fromText: when(row.fromDate),
                 thruText: when(row.thruDate),
-                current: row.thruDate == null || lib.ms(row.thruDate) > lib.ms(now)
+                current: lib.active(row)
             }
         })
     return {equipmentRows, peopleRows, revision: revisionOf(run), statusId: run.statusId}
 }
 
 // ===== get#ProductionOperations =====
-const idList = value =>
-    String(value || "")
-        .split(/[\s,]+/)
-        .filter(Boolean)
 function operations(p) {
     requireAny(["PRODUCTION_VIEW", "PRODUCTION_OPERATE"])
     const run = production().runOf(posting.scope(), p.workEffortId)
     const lines = production().linesOf(run.workEffortId)
     const methodDate = run.productionMethodDate || ec.user.nowTimestamp
-    // the routing operations' sequence, predecessors and work center as of the method date (WeatRoutingComp rows)
+    // the routing operations' sequence, predecessors and work center as of the method date
     const routingIds = production().routingsOf(run, lines)
     const comps = new Map()
     for (const routingId of routingIds)
-        for (const assoc of rows(ASSOC, {workEffortId: routingId, workEffortAssocTypeEnumId: "WeatRoutingComp"}).filter(row =>
-            lib.active(row, methodDate)
-        ))
-            comps.set(assoc.toWorkEffortId, assoc)
+        for (const standard of standards.forRouting(routingId, methodDate))
+            comps.set(standard.routingOperationWorkEffortId, standard)
     const centerNames = new Map()
     const centerName = facilityId => {
         if (!facilityId) return ""
@@ -1348,14 +1355,14 @@ function operations(p) {
     const base = draft
         ? Array.from(comps.values())
               .sort((a, b) => Number(a.sequenceNum || 0) - Number(b.sequenceNum || 0))
-              .map(assoc => {
-                  const op = one(WORK, {workEffortId: assoc.toWorkEffortId})
+              .map(standard => {
+                  const op = one(WORK, {workEffortId: standard.routingOperationWorkEffortId})
                   return {
                       workEffortId: null,
-                      routingOperationWorkEffortId: assoc.toWorkEffortId,
-                      workEffortName: op?.workEffortName || assoc.toWorkEffortId,
-                      sequenceNum: assoc.sequenceNum == null ? null : Number(assoc.sequenceNum),
-                      workCenterFacilityId: assoc.workCenterFacilityId || op?.methodWorkCenterId || null,
+                      routingOperationWorkEffortId: standard.routingOperationWorkEffortId,
+                      workEffortName: op?.workEffortName || standard.routingOperationWorkEffortId,
+                      sequenceNum: standard.sequenceNum == null ? null : Number(standard.sequenceNum),
+                      workCenterFacilityId: standard.workCenterFacilityId || op?.methodWorkCenterId || null,
                       statusId: null
                   }
               })
@@ -1376,7 +1383,7 @@ function operations(p) {
     const gateBlocks = draft ? {} : productionQuality().operationBlocks(run)
     const shortLines = lines.filter(line => dec(line.stagedShortQuantity).compare(0) > 0)
     const operationRows = base.map(row => {
-        const predecessorIds = idList(comps.get(row.routingOperationWorkEffortId)?.predecessorWorkEffortIds)
+        const predecessorIds = comps.get(row.routingOperationWorkEffortId)?.predecessorIds || []
         const predecessors = predecessorIds.map(id => byRouting.get(id)).filter(Boolean)
         // Ready means what Start allows (ProductionShopFloor.js startChecks): the operations before it started, not completed (an
         // operation may overlap the one before it; its completion waits for it)

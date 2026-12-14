@@ -272,7 +272,7 @@ feature("update#EventOccurrence: this occurrence, the same one again, this and f
         const again = as("Tara", () => call(`${EV}.update#EventOccurrence`, { workEffortId: we.weekly, instanceStart: "2027-06-14 15:00", scope: "this",
                 workEffortName: "Weekly sync (late)" }))
         we.override = thisOne.targetWorkEffortId
-        const link = ec.entity.find("mantle.work.effort.WorkEffortAssoc").condition("workEffortId", we.weekly).condition("toWorkEffortId", we.override).one()
+        const link = ec.entity.find("mantle.work.effort.WorkEffortRecurrenceInstance").condition("workEffortId", we.override).one()
         const afterThis = sixWeeks()
         setTime(9.02)
         const following = as("Tara", () => call(`${EV}.update#EventOccurrence`, { workEffortId: we.weekly, instanceStart: "2027-06-28 15:00", scope: "following",
@@ -301,7 +301,8 @@ feature("update#EventOccurrence: this occurrence, the same one again, this and f
         thisOne.bookingList.map((booking) => [booking.facilityId, booking.statusId]) == [["CC_ROOM", "WefAssigned"]]
         thisOne.conflictList == []
         again.targetWorkEffortId == thisOne.targetWorkEffortId
-        millis(link.fromDate) == at(7 * 24 + 15).getTime()
+        link.seriesWorkEffortId == we.weekly
+        millis(link.recurrenceDate) == at(7 * 24 + 15).getTime()
         overrideRow.workEffortName == "Weekly sync (late)"
         millis(overrideRow.estimatedStartDate) == at(7 * 24 + 16).getTime()
         overrideUmar.statusId == "WeptAssigned"
@@ -470,4 +471,34 @@ feature("a calendar subscription is fetched by the job or by a user who manages 
         job.fetchedCount == 0
         job.failedCount == 0
     },
+})
+
+feature("moving a series by a full week preserves adjacent overrides in either direction and a split keeps their identities", {
+    when() {
+        return as("Tara", () => {
+            const series = event("Slot changes", { estimatedStartDate: at(9), estimatedCompletionDate: at(10), assignToPartyId: party.Tara,
+                    calendarId: cal.team, rrule: "FREQ=WEEKLY;COUNT=6", recurrenceTimeZone: "America/Chicago" })
+            const change = (scope, instanceStart, start) => call(EV + ".update#EventOccurrence", { workEffortId: series, scope,
+                    instanceStart: instanceStart + " 09:00", start: start + " 09:00", end: start + " 10:00" }).targetWorkEffortId
+            const second = change("this", "2027-06-14", "2027-06-15")
+            const third = change("this", "2027-06-21", "2027-06-22")
+            const instance = (id) => ec.entity.find("mantle.work.effort.WorkEffortRecurrenceInstance").condition("workEffortId", id).one()
+            const weeks = () => [second, third].map((id) => (millis(instance(id).recurrenceDate) - at(9).getTime()) / (7 * day))
+            change("all", "2027-06-07", "2027-06-14")
+            const later = weeks()
+            change("all", "2027-06-14", "2027-06-07")
+            const earlier = weeks()
+            const split = change("following", "2027-06-21", "2027-06-28")
+            return { series, later, earlier, split, after: weeks(), secondSeries: instance(second).seriesWorkEffortId,
+                thirdSeries: instance(third).seriesWorkEffortId }
+        })
+    },
+    then({ series, later, earlier, split, after, secondSeries, thirdSeries }) {
+        later == [2, 3]
+        earlier == [1, 2]
+        after == [1, 3]
+        secondSeries == series
+        thirdSeries == split
+        split != series
+    }
 })

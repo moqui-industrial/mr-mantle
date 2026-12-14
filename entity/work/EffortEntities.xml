@@ -156,6 +156,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="WorkEffort" package="mantle.work.effort" short-alias="workEfforts" cache="never" sequence-bank-size="10">
+        <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="universalId" type="text-medium"/>
         <field name="sourceReferenceId" type="text-short"/>
@@ -257,6 +258,8 @@ along with this software (see the LICENSE.md file). If not, see
 
         <!-- TODO replace this with something generic like a cron string: <field name="recurrenceInfoId" type="id"/> -->
 
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="Parent" related="mantle.work.effort.WorkEffort" short-alias="parent">
             <key-map field-name="parentWorkEffortId" related="workEffortId"/></relationship>
         <relationship type="one" title="Root" related="mantle.work.effort.WorkEffort" short-alias="root">
@@ -304,8 +307,6 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="workEffortId"/></relationship>
         <relationship type="many" related="mantle.work.effort.WorkEffortFacility" short-alias="facilities">
             <key-map field-name="workEffortId"/></relationship>
-        <relationship type="many" related="mantle.work.effort.WorkEffortNote" short-alias="notes">
-            <key-map field-name="workEffortId"/></relationship>
         <relationship type="many" related="mantle.work.effort.WorkEffortParty" short-alias="parties">
             <key-map field-name="workEffortId"/></relationship>
         <relationship type="many" related="mantle.work.effort.WorkEffortProduct" short-alias="products">
@@ -319,6 +320,7 @@ along with this software (see the LICENSE.md file). If not, see
 
         <index name="WORK_EFF_ST_WET" unique="false"><index-field name="statusId"/><index-field name="workEffortTypeEnumId"/></index>
 
+        <index name="WORK_ORG_STATUS"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
         <seed-data>
             <!-- Work Effort Type -->
             <moqui.basic.EnumerationType description="Work Effort Type" enumTypeId="WorkEffortType"/>
@@ -506,7 +508,6 @@ along with this software (see the LICENSE.md file). If not, see
             </detail>
             <detail relationship="contents"><detail relationship="type"/></detail>
             <detail relationship="facilities"><detail relationship="facility"/><detail relationship="type"/></detail>
-            <detail relationship="notes"/>
             <detail relationship="parties">
                 <detail relationship="party" use-master="basic"/><detail relationship="role"/>
                 <detail relationship="status"/><detail relationship="availability"/>
@@ -529,16 +530,20 @@ along with this software (see the LICENSE.md file). If not, see
     </extend-entity>
 
     <entity entity-name="WorkEffortAssetAssign" package="mantle.work.effort" cache="never">
-        <field name="workEffortId" type="id" is-pk="true"/>
-        <field name="assetId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="workEffortAssetAssignId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.work.effort.WorkEffortAssetAssign')"/>
+        <field name="workEffortId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="assetId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="allocatedCost" type="currency-amount"/>
         <field name="comments" type="text-medium"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" related="mantle.product.asset.Asset" short-alias="asset"/>
         <relationship type="one" title="WorkEffortAssetAssign" related="moqui.basic.StatusItem" short-alias="status"/>
+        <index name="WE_ASSET_WORK"><index-field name="workEffortId"/><index-field name="assetId"/>
+            <index-field name="fromDate"/></index>
+        <index name="WE_ASSET_REVERSE"><index-field name="assetId"/><index-field name="fromDate"/></index>
         <seed-data>
             <!-- Work Effort Asset Assignment Status -->
             <moqui.basic.StatusType description="Work Effort Asset Assignment Status" statusTypeId="WorkEffortAssetAssign"/>
@@ -568,29 +573,24 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="WorkEffortAssoc" package="mantle.work.effort" cache="never">
-        <field name="workEffortId" type="id" is-pk="true"/>
-        <field name="toWorkEffortId" type="id" is-pk="true"/>
-        <field name="workEffortAssocTypeEnumId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="workEffortAssocId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.work.effort.WorkEffortAssoc')"/>
+        <field name="workEffortId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="toWorkEffortId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="workEffortAssocTypeEnumId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer"/>
         <field name="lagDays" type="number-decimal"><description>For WeatDependsOn (workEffortId depends on toWorkEffortId,
             finish to start): the working days between the end of toWorkEffortId and the start of workEffortId</description></field>
-        <field name="setupTime" type="number-decimal" enable-audit-log="true"/>
-        <field name="runTime" type="number-decimal" enable-audit-log="true"/>
-        <field name="machineSetupTime" type="number-decimal" enable-audit-log="true"/>
-        <field name="machineRunTime" type="number-decimal" enable-audit-log="true"/>
-        <field name="batchQuantity" type="number-decimal" enable-audit-log="true"/>
-        <field name="quantityUomId" type="id" enable-audit-log="true"/>
-        <field name="timeUomId" type="id" enable-audit-log="true"/>
-        <field name="workCenterFacilityId" type="id" enable-audit-log="true"/>
-        <field name="predecessorWorkEffortIds" type="text-long" enable-audit-log="true"/>
-        <field name="methodReleaseDecisionId" type="id" enable-audit-log="true"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" title="To" related="mantle.work.effort.WorkEffort" short-alias="toWorkEffort">
             <key-map field-name="toWorkEffortId"/></relationship>
         <relationship type="one" title="WorkEffortAssocType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="workEffortAssocTypeEnumId"/></relationship>
+        <index name="WE_ASSOC_FROM"><index-field name="workEffortId"/><index-field name="toWorkEffortId"/>
+            <index-field name="workEffortAssocTypeEnumId"/><index-field name="fromDate"/></index>
+        <index name="WE_ASSOC_TO"><index-field name="toWorkEffortId"/><index-field name="workEffortAssocTypeEnumId"/>
+            <index-field name="fromDate"/></index>
         <seed-data>
             <!-- Work Effort Association Type -->
             <moqui.basic.EnumerationType description="Work Effort Association Type" enumTypeId="WorkEffortAssocType"/>
@@ -603,7 +603,6 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Caused By" enumId="WeatCausedBy" parentEnumId="WeatRelatesTo" enumTypeId="WorkEffortAssocType"/>
             <moqui.basic.Enumeration description="Independent Of (Concurrent)" enumId="WeatIndependentOf" parentEnumId="WeatRelatesTo" enumTypeId="WorkEffortAssocType"/>
 
-            <moqui.basic.Enumeration description="Routing Component" enumId="WeatRoutingComp" enumTypeId="WorkEffortAssocType"/>
             <moqui.basic.Enumeration description="Milestone" enumId="WeatMilestone" enumTypeId="WorkEffortAssocType"/>
             <moqui.basic.Enumeration description="Release" enumId="WeatRelease" enumTypeId="WorkEffortAssocType"/>
             <moqui.basic.Enumeration description="Component" enumId="WeatComponent" enumTypeId="WorkEffortAssocType"/>
@@ -613,7 +612,6 @@ along with this software (see the LICENSE.md file). If not, see
                 the instance's own WorkEffort, which replaces the generated instance, and fromDate the start of the instance it
                 replaces (the iCalendar RECURRENCE-ID), so these rows are not date-filtered; a cancelled instance (WeCancelled)
                 takes it out of the series -->
-            <moqui.basic.Enumeration description="Recurrence Instance" enumId="WeatRecurrenceInstance" enumTypeId="WorkEffortAssocType"/>
         </seed-data>
     </entity>
 
@@ -670,11 +668,12 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="WorkEffortContactMech" package="mantle.work.effort" cache="never">
-        <field name="workEffortId" type="id" is-pk="true"/>
-        <field name="contactMechId" type="id" is-pk="true"/>
-        <field name="contactMechPurposeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="workEffortContactMechId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.work.effort.WorkEffortContactMech')"/>
+        <field name="workEffortId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="contactMechId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="contactMechPurposeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="extension" type="text-short"/>
         <field name="comments" type="text-medium"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
@@ -682,6 +681,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.contact.ContactMechPurpose" short-alias="purpose"/>
         <relationship type="one-nofk" related="mantle.party.contact.PostalAddress"/>
         <relationship type="one-nofk" related="mantle.party.contact.TelecomNumber"/>
+        <index name="WE_CONTACT_DATE"><index-field name="workEffortId"/><index-field name="contactMechId"/><index-field name="contactMechPurposeId"/><index-field name="fromDate"/></index>
     </entity>
 
     <entity entity-name="WorkEffortContent" package="mantle.work.effort" cache="never">
@@ -777,22 +777,13 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-    <entity entity-name="WorkEffortNote" package="mantle.work.effort" cache="never">
-        <field name="workEffortId" type="id" is-pk="true"/>
-        <field name="noteDate" type="date-time" is-pk="true" default="ec.user.nowTimestamp"/>
-        <field name="noteText" type="text-very-long" enable-audit-log="true"/>
-        <field name="internalNote" type="text-indicator"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort"/>
-        <relationship type="one" related="moqui.security.UserAccount"/>
-    </entity>
-
     <entity entity-name="WorkEffortParty" package="mantle.work.effort" cache="never">
-        <field name="workEffortId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="roleTypeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="workEffortPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.work.effort.WorkEffortParty')"/>
+        <field name="workEffortId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" audit-identity="true" enable-audit-log="true"/>
+        <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="availabilityEnumId" type="id"/>
         <field name="delegateReasonEnumId" type="id"/>
@@ -827,6 +818,9 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.humanres.position.EmplPosition" short-alias="position"/>
         <relationship type="many" related="moqui.security.UserAccount" short-alias="userAccounts">
             <key-map field-name="partyId"/></relationship>
+        <index name="WE_PARTY_PERIOD"><index-field name="workEffortId"/><index-field name="partyId"/>
+            <index-field name="roleTypeId"/><index-field name="fromDate"/></index>
+        <index name="WE_PARTY_MEMBER"><index-field name="partyId"/><index-field name="workEffortId"/></index>
         <seed-data>
             <!-- Work Effort Party Status -->
             <moqui.basic.StatusType description="Work Effort Party Status" statusTypeId="WorkEffortParty"/>
@@ -924,11 +918,12 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="WorkEffortProduct" package="mantle.work.effort" cache="never">
-        <field name="workEffortId" type="id" is-pk="true"/>
-        <field name="productId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
-        <field name="typeEnumId" type="id"/>
+        <field name="workEffortProductId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.work.effort.WorkEffortProduct')"/>
+        <field name="workEffortId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="productId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
+        <field name="typeEnumId" type="id" create-only="true" audit-identity="true"/>
         <field name="statusId" type="id"/>
         <field name="estimatedQuantity" type="number-decimal"/>
         <field name="estimatedCost" type="currency-amount"/>
@@ -941,6 +936,9 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="workEffortId"/><key-map field-name="productId"/></relationship>
         <relationship type="many" related="mantle.product.issuance.AssetIssuance" short-alias="issuances">
             <key-map field-name="workEffortId"/><key-map field-name="productId"/></relationship>
+        <index name="WE_PRODUCT_WORK"><index-field name="workEffortId"/><index-field name="productId"/>
+            <index-field name="typeEnumId"/><index-field name="fromDate"/></index>
+        <index name="WE_PRODUCT_REVERSE"><index-field name="productId"/><index-field name="fromDate"/></index>
         <seed-data>
             <!-- Work Effort Product Type -->
             <moqui.basic.EnumerationType description="Work Effort Product Type" enumTypeId="WorkEffortProductType"/>
@@ -978,7 +976,7 @@ along with this software (see the LICENSE.md file). If not, see
             its dates are the first instance (DTSTART and its duration). rrule is the RRULE value (FREQ=WEEKLY;BYDAY=MO,WE),
             exdates and rdates the EXDATE and RDATE values (comma separated DATE-TIME or DATE values, as in an ICS file), all
             read in timeZone (an IANA name; empty for the calendar's or the user's). An instance changed on its own is a
-            WorkEffort linked from the series by WorkEffortAssoc WeatRecurrenceInstance. The framework's ICalendar tool
+            WorkEffort linked from the series by WorkEffortRecurrenceInstance. The framework's ICalendar tool
             expands the rule; the older WorkEffort.recurStartCron, recurLimit and recurEndDate stay for jobs.</description>
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="rrule" type="text-long"/>
@@ -988,6 +986,19 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="recurFromCompletion" type="text-indicator"><description>Y for a recurring task whose next dates count
             from the day the last one was completed rather than from its due date</description></field>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+    </entity>
+
+    <entity entity-name="WorkEffortRecurrenceInstance" package="mantle.work.effort" cache="never">
+        <description>A changed event or a task generated by a recurrence rule. The occurrence keeps its own work effort
+            when the rule moves or splits.</description>
+        <field name="workEffortId" type="id" is-pk="true"/>
+        <field name="seriesWorkEffortId" type="id" not-null="true" enable-audit-log="true"/>
+        <field name="recurrenceDate" type="date-time" not-null="true" enable-audit-log="true">
+            <description>The start generated by the rule (RECURRENCE-ID), or the due date of a generated task.</description></field>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" title="Series" related="mantle.work.effort.WorkEffort" short-alias="series">
+            <key-map field-name="seriesWorkEffortId" related="workEffortId"/></relationship>
+        <index name="WE_RECURRENCE_SLOT" unique="true"><index-field name="seriesWorkEffortId"/><index-field name="recurrenceDate"/></index>
     </entity>
 
     <entity entity-name="WorkEffortReminder" package="mantle.work.effort" cache="never">
@@ -1173,7 +1184,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="updateDate" type="date-time"/>
         <field name="healthEnumId" type="id"/>
         <field name="percentComplete" type="number-integer"/>
-        <field name="clientVisible" type="text-indicator"><description>Y when posted for the project's client contacts</description></field>
+        <field name="audienceEnumId" type="id" default="'RecInternal'"><description>The same audience as the associated status event.</description></field>
+        <relationship type="one" title="Audience" related="moqui.basic.Enumeration" short-alias="audienceEnum">
+            <key-map field-name="audienceEnumId"/></relationship>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" related="mantle.party.communication.CommunicationEvent" short-alias="communicationEvent"/>
         <relationship type="one" title="WorkEffortHealth" related="moqui.basic.Enumeration" short-alias="health">
@@ -1294,13 +1307,15 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="WorkEffortGitRepository" package="mantle.work.effort" cache="never">
         <description>A git repository of a project. Commit messages, branch names and tag names in it that name a task
             of the project are linked to the task, and the project's members may use the repository.</description>
-        <field name="workEffortId" type="id" is-pk="true"/>
-        <field name="repositoryId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="workEffortGitRepositoryId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.work.effort.WorkEffortGitRepository')"/>
+        <field name="workEffortId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="repositoryId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort"/>
         <relationship type="one" related="moqui.resource.GitRepository"/>
         <index name="WORKEFF_GIT_REPO"><index-field name="repositoryId"/></index>
+        <index name="WE_GIT_REPO_DATE"><index-field name="workEffortId"/><index-field name="repositoryId"/><index-field name="fromDate"/></index>
     </entity>
 
     <entity entity-name="WorkEffortGitCommit" package="mantle.work.effort" cache="never">
@@ -1362,15 +1377,16 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="WorkEffortGitRef" package="mantle.work.effort" cache="never">
         <description>A branch or tag linked to a work effort: a task, or for a tag also a project or milestone. The
             thruDate is set when the ref is deleted.</description>
-        <field name="workEffortId" type="id" is-pk="true"/>
-        <field name="repositoryId" type="id" is-pk="true"/>
-        <field name="refName" type="text-medium" is-pk="true"><description>refs/heads/... or refs/tags/...</description></field>
+        <field name="workEffortGitRefId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.work.effort.WorkEffortGitRef')"/>
+        <field name="workEffortId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="repositoryId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="refName" type="text-medium" not-null="true" create-only="true" audit-identity="true"><description>refs/heads/... or refs/tags/...</description></field>
         <field name="refType" type="text-short"><description>branch or tag</description></field>
         <field name="objectId" type="text-medium"><description>The commit it named when linked</description></field>
         <field name="linkSourceEnumId" type="id"/>
         <field name="linkedByUserId" type="id"/>
-        <field name="linkedDate" type="date-time"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="linkedDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort"/>
         <relationship type="one" related="moqui.resource.GitRepository"/>
         <relationship type="one" title="WorkEffortGitLinkSource" related="moqui.basic.Enumeration" short-alias="linkSource">
@@ -1378,6 +1394,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="LinkedBy" related="moqui.security.UserAccount" short-alias="linkedByUser">
             <key-map field-name="linkedByUserId" related="userId"/></relationship>
         <index name="WORKEFF_GIT_REF"><index-field name="repositoryId"/><index-field name="refName"/></index>
+        <index name="WE_GIT_REF_DATE"><index-field name="workEffortId"/><index-field name="repositoryId"/><index-field name="refName"/><index-field name="linkedDate"/></index>
     </entity>
 
 <!-- A reusable WorkEffort process (IronStone Maintenance design §4.1 and §4.2, MT-03; built first, minimal, by impl-people P7 for
@@ -1397,7 +1414,7 @@ along with this software (see the LICENSE.md file). If not, see
             policy's own services change it. People's checklists do not guard: their tasks stay ordinary tasks. An execution's
             row carries the operation key its instantiation was made with, so a retry answers the first root.</description>
         <field name="workEffortId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="update"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
         <field name="processPolicyEnumId" type="id"><description>WorkProcessPolicy: the policy using the process</description></field>
         <field name="guardsExecution" type="text-indicator" default="'N'"><description>Y when the policy guards execution:
@@ -1461,8 +1478,9 @@ along with this software (see the LICENSE.md file). If not, see
             required, the role it is assigned by (instantiate#WorkProcess assigns the party its caller names for the role; a
             role no party is named for stays a requirement) and its due offset in days from the execution's start. A template
             step whose policy has ended is left out of new executions with its sub-steps.</description>
-        <field name="workEffortId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
+        <field name="workEffortStepPolicyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.work.effort.WorkEffortStepPolicy')"/>
+        <field name="workEffortId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
         <field name="isRequired" type="text-indicator" default="'Y'"/>
         <field name="roleTypeId" type="id"><description>The role the step is assigned by</description></field>
@@ -1479,7 +1497,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="evidenceRequired" type="text-indicator"/>
         <field name="commentRequired" type="text-indicator"/>
         <field name="waiverAllowed" type="text-indicator"/>
-        <field name="changeReason" type="text-medium"/>
+        <field name="changeReason" type="text-medium" enable-audit-log="update"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one-nofk" related="mantle.party.RoleType" short-alias="roleType"/>
         <relationship type="one" title="WorkStepResponseKind" related="moqui.basic.Enumeration" short-alias="responseKind">
@@ -1487,6 +1506,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.work.measurement.MeasurementType" short-alias="measurementType"/>
         <relationship type="one-nofk" title="Measurement" related="moqui.basic.Uom" short-alias="measurementUom">
             <key-map field-name="measurementUomId" related="uomId"/></relationship>
+        <index name="WE_STEP_DATE"><index-field name="workEffortId"/><index-field name="fromDate"/></index>
     </entity>
 
     <!-- impl-maintenance P7 (design-maintenance §4.3, StepResponse, ExecutionAmendment, §12 the completed checklist): the facts of

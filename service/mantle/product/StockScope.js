@@ -17,6 +17,11 @@ function scope() {
         financeRead: access.has("ACCOUNTING_VIEW")
     }
 }
+// Movement history belongs to the posting organization, independent of changes to the master.
+function history(userScope, query) {
+    const ids = userScope.organizationIds
+    return ids == null ? query : query.condition("organizationPartyId", "in", ids.length ? ids : ["_NA_"])
+}
 function ownerAllowed(userScope, partyId) {
     return facilityScope.owns({organizationPartyIds: userScope.organizationIds}, partyId)
 }
@@ -47,4 +52,4 @@ function requirePermission(permission) {
     if (!access.has(permission)) denied("PERMISSION_DENIED", permission + " is required")
 }
 
-;({scope, ownerAllowed, facilityAllowed, assetAllowed, facilityIds, requirePermission})
+;({scope, history, ownerAllowed, facilityAllowed, assetAllowed, facilityIds, requirePermission})

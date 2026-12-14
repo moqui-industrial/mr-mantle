@@ -19,8 +19,8 @@
 // policy's routing basis, its routing's standard hours as days; R-MFG-31). Held quantity (quarantined stock, with its
 // inspection's due date) is a pending-release line, left out of netting unless the organization's plan schedule nets what
 // is due within the lead time (§4). check#ProductUsable is called for each suggestion, so an obsolete product is an
-// exception, never a silent zero. Each suggestion stands on a Requirement of the organization (RequirementParty
-// OrgInternal), in the stock unit (Requirement.quantityUomId); a new run supersedes the last run's unconverted suggestions
+// exception, never a silent zero. Each suggestion stands on a Requirement of the organization
+// (Requirement.organizationPartyId), in the stock unit (Requirement.quantityUomId); a new run supersedes the last run's unconverted suggestions
 // and reuses their requirements.
 //
 // Conversion turns make suggestions into draft runs through mantle.work.ProductionServices.create#ProductionOrder (never a
@@ -1009,13 +1009,9 @@ function writeSuggestion(ctx, planningRunId, suggestion, reusable) {
         requirementId = kept.requirementId
         call("update#" + REQUIREMENT, Object.assign({requirementId}, fields))
     } else {
-        requirementId = call("create#" + REQUIREMENT, Object.assign({statusId: "RqmtStProposed"}, fields)).requirementId
-        call("create#" + REQUIREMENT_PARTY, {
-            requirementId,
-            partyId: ctx.organizationPartyId,
-            roleTypeId: "OrgInternal",
-            fromDate: ec.user.nowTimestamp
-        })
+        requirementId = call("create#" + REQUIREMENT, {
+            organizationPartyId: ctx.organizationPartyId, statusId: "RqmtStProposed", ...fields
+        }).requirementId
     }
     for (const line of suggestion.lines.filter(each => (each.netted || each.pegged) && each.orderId && !each.supply))
         if (
@@ -1695,13 +1691,9 @@ function runFacilityOf(suggestion, run) {
 // The open outside-processing requirements of an organization at the facilities given: RqTpProduct, proposed or approved,
 // with an operation demand link (request#SubcontractService's), at most a few hundred.
 function outsideRequirements(organizationPartyId, facilityIds) {
-    const ids = Array.from(
-        find(REQUIREMENT_PARTY, {partyId: organizationPartyId, roleTypeId: "OrgInternal"}).selectField("requirementId").list()
-    ).map(row => row.requirementId)
-    if (!ids.length || !facilityIds.length) return []
+    if (!facilityIds.length) return []
     const requirements = Array.from(
-        find(REQUIREMENT)
-            .condition("requirementId", "in", ids)
+        find(REQUIREMENT, {organizationPartyId})
             .condition("requirementTypeEnumId", "RqTpProduct")
             .condition("statusId", "in", outsideStatuses)
             .condition("facilityId", "in", facilityIds)
@@ -1773,7 +1765,7 @@ function writeOutsideSuggestion(planningRunId, requirement, facilityId) {
 // The runs it is in now.
 function planOutside(requirementId) {
     const requirement = one(REQUIREMENT, {requirementId})
-    const organizationPartyId = rows(REQUIREMENT_PARTY, {requirementId, roleTypeId: "OrgInternal"})[0]?.partyId
+    const organizationPartyId = requirement?.organizationPartyId
     if (!requirement || !organizationPartyId) return []
     const planned = []
     for (const run of Array.from(find(RUN, {organizationPartyId, isCurrent: "Y"}).list())) {

@@ -319,8 +319,8 @@ function fallback(c, type) {
             step(c, {
                 kind: "virtual-fallback",
                 eligible: true,
-                sourceEntity: P + "Product",
-                sourceId: association.productId,
+                sourceEntity: P + "ProductAssoc",
+                sourceId: association.productAssocId,
                 reason: "No price for the actual variant",
                 afterAmount: found.price
             })
@@ -389,8 +389,8 @@ function extras(c, selected) {
             price = price.add(change)
             step(c, {
                 kind: "feature-extra",
-                sourceEntity: P + "feature.ProductFeatureAppl",
-                sourceId: appl.productFeatureId,
+                sourceEntity: P + "feature." + (source.productFeatureApplId ? "ProductFeatureAppl" : "ProductFeatureGroupAppl"),
+                sourceId: source.productFeatureApplId || source.productFeatureGroupApplId,
                 eligible: true,
                 beforeAmount: before,
                 operand: change,
@@ -490,7 +490,7 @@ function listEligible(list, c) {
     )
         return false
     return policy()
-        .parties(list.priceListId, c.validDate)
+        .parties(list.priceListId)
         .every(
             r =>
                 r.partyId ===

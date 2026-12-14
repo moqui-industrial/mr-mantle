@@ -36,14 +36,8 @@ function withoutSender(partyId, fn) {
     const ended = rows("mantle.party.contact.PartyContactMech", {partyId}).filter(
         row => ["EmailPrimary", "EmailOrder"].includes(row.contactMechPurposeId) && !row.thruDate
     )
-    const keyOf = row => ({
-        partyId,
-        contactMechId: row.contactMechId,
-        contactMechPurposeId: row.contactMechPurposeId,
-        fromDate: row.fromDate
-    })
     const end = thruDate =>
-        ended.forEach(row => call("update#mantle.party.contact.PartyContactMech", Object.assign({thruDate}, keyOf(row))))
+        ended.forEach(({partyContactMechId}) => call("update#mantle.party.contact.PartyContactMech", {partyContactMechId, thruDate}))
     end(Number(ec.user.nowTimestamp) - 1000)
     try {
         return fn()
@@ -289,8 +283,9 @@ feature(
                 })
             )
             const noSenderMails = capture.count()
-            const noSenderPublished = rows("mantle.request.RequestContent", {
-                requestId: state.requestId,
+            const noSenderPublished = rows("mantle.record.RecordContent", {
+                recordEntityName: "mantle.request.Request",
+                recordId: state.requestId,
                 contentTypeEnumId: "RqCntRfqPublished"
             }).length
             const noSenderStatus = one("mantle.request.Request", {requestId: state.requestId}).statusId
@@ -306,8 +301,9 @@ feature(
                 operationKey: state.sendKey,
                 emailTemplateId: template
             })
-            const published = rows("mantle.request.RequestContent", {
-                requestId: state.requestId,
+            const published = rows("mantle.record.RecordContent", {
+                recordEntityName: "mantle.request.Request",
+                recordId: state.requestId,
                 contentTypeEnumId: "RqCntRfqPublished"
             })
             state.firstSendAt = Number(ec.user.nowTimestamp)
@@ -383,8 +379,9 @@ feature("A material change after the send moves the revision; the requested quot
         })
         const earlier = run(state.buyer, S + "get#QuoteRequestPrint", {requestId: state.requestId, asOfDate: state.firstSendAt})
         const now = run(state.buyer, S + "get#QuoteRequestPrint", {requestId: state.requestId})
-        const published = rows("mantle.request.RequestContent", {
-            requestId: state.requestId,
+        const published = rows("mantle.record.RecordContent", {
+            recordEntityName: "mantle.request.Request",
+            recordId: state.requestId,
             contentTypeEnumId: "RqCntRfqPublished"
         })
         return {before, described, changed, quoteLine, resent, mails: capture.count(), earlier, now, published}

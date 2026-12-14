@@ -78,16 +78,19 @@ function scoped(view, entities, p) {
     if (text(p.changedByUserId)) found.condition("changedByUserId", text(p.changedByUserId))
     else if (p.actorOnly === true) found.condition("changedByUserId", "not-equals", null)
     if (text(p.visitId)) found.condition("changedInVisitId", text(p.visitId))
-    if (text(p.recordKey))
-        found.condition(
-            factory.makeCondition(
-                [
-                    factory.makeCondition("pkPrimaryValue", "equals", text(p.recordKey)),
-                    factory.makeCondition("pkSecondaryValue", "equals", text(p.recordKey))
-                ],
-                "or"
-            )
-        )
+    if (text(p.recordKey)) {
+        const keys = [
+            factory.makeCondition("pkPrimaryValue", "equals", text(p.recordKey)),
+            factory.makeCondition("pkSecondaryValue", "equals", text(p.recordKey))
+        ]
+        // Grant-period projections also index the group for changes whose subject is gone.
+        if (entities.has("moqui.security.UserGroupMember"))
+            keys.push(factory.makeCondition([
+                factory.makeCondition("changedEntityName", "equals", "moqui.security.UserGroupMember"),
+                factory.makeCondition("pkRestCombinedValue", "equals", text(p.recordKey))
+            ]))
+        found.condition(factory.makeCondition(keys, "or"))
+    }
     if (p.fromDate != null && p.fromDate !== "") found.condition("changedDate", "greater-equals", new Date(Number(p.fromDate)))
     if (p.thruDate != null && p.thruDate !== "") found.condition("changedDate", "less", new Date(Number(p.thruDate)))
     // an account of two organizations in scope is one audit row: the row's own fields only, distinct

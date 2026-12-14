@@ -4,7 +4,7 @@
     <!-- Change an internal organization's own Constitution, for an organization the user works in
         (service/mantle/party/ConstitutionServices.xml); the global document needs the framework's ADMIN_CONSTITUTION_GLOBAL -->
     <moqui.security.UserPermission userPermissionId="ORG_CONSTITUTION_EDIT" description="Change an organization's Constitution"/>
-    <moqui.security.UserGroupPermission userGroupId="ADMIN" userPermissionId="ORG_CONSTITUTION_EDIT" fromDate="0"/>
+    <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_0127" userGroupId="ADMIN" userPermissionId="ORG_CONSTITUTION_EDIT" fromDate="0"/>
     <!-- Organization-scoped identity (service/mantle/party/IdentityServices.xml; mr-boss impl-admin P4): every signed-in user may
         call the services, each refusing without the framework's ADMIN_IDENTITY_VIEW or ADMIN_IDENTITY_MANAGE (ADMIN holds them)
         and outside the organizations the caller administers; inheritable, so their writes (a person, its organization
@@ -349,8 +349,8 @@
         ALL_USERS may call them. -->
     <moqui.security.UserPermission userPermissionId="CALENDAR_OWNER_CHANGE" description="Calendars: change the owner of another user's calendar"/>
     <moqui.security.UserPermission userPermissionId="CONTACT_BOOK_OWNER_CHANGE" description="Contacts: change the manager of another user's shared contact book"/>
-    <moqui.security.UserGroupPermission userGroupId="ADMIN" userPermissionId="CALENDAR_OWNER_CHANGE" fromDate="0"/>
-    <moqui.security.UserGroupPermission userGroupId="ADMIN" userPermissionId="CONTACT_BOOK_OWNER_CHANGE" fromDate="0"/>
+    <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_0032" userGroupId="ADMIN" userPermissionId="CALENDAR_OWNER_CHANGE" fromDate="0"/>
+    <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_0050" userGroupId="ADMIN" userPermissionId="CONTACT_BOOK_OWNER_CHANGE" fromDate="0"/>
     <moqui.security.ArtifactGroup artifactGroupId="MantleResourceOwnerServices" description="Mantle owned resource lookup and owner change"/>
     <moqui.security.ArtifactGroupMember artifactGroupId="MantleResourceOwnerServices" artifactTypeEnumId="AT_SERVICE" inheritAuthz="Y"
             nameIsPattern="Y" artifactName="mantle\.(work\.CalendarServices\.(find#OwnedCalendars|transfer#CalendarOwner)|party\.ContactBookServices\.(find#OwnedContactBooks|transfer#ContactBookOwner))"/>

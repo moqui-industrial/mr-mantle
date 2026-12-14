@@ -272,7 +272,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ===== P8: requests for quote (impl-sales P8; design-sales §5 QuoteRequests, QuoteRequestDetail, §6 the chargeable repair) ===== -->
     <service verb="find" noun="QuoteRequests" allow-remote="false" read-only="true">
         <description>The one scoped list of requests for quote (design §5 QuoteRequestList, Home's counter): Requests of type RqtQuote
-            whose organization (the OrgInternal party) is of the caller's scope, the caller's and their teams' (or the organization's
+            whose organization is of the caller's scope, the caller's and their teams' (or the organization's
             every one for SALES_TEAM_VIEW); filtered by organization, customer, owner (mine Y: the caller) or team, state (open, the
             default: Submitted, Reviewed and In progress; awaiting: not quoted yet; quoted; declined; completed; all), overdue (the
             response wanted by a past date) and text (id or name, ignoring case), paged in the query. Each row's customer (unnamed

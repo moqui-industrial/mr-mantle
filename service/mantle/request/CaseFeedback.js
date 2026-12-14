@@ -51,7 +51,7 @@ const PURPOSE = "DbfpCaseFeedback",
     SCOPE = "CaseFeedback",
     TOPIC = "CaseFeedbackFollowUp",
     TEMPLATE = "MANTLE_CASE_FEEDBACK_EMAIL"
-const CUSTOMER = "CfaCustomer"
+const CUSTOMER = "RecExternal"
 const dayMs = 86400000
 // the posts one requester may make in ten minutes (PASS's throttling of the Feedback page)
 const POST_LIMIT = 30
@@ -365,7 +365,7 @@ function createInvitation(p) {
     if (!request || !one(PROFILE, {requestId})) return {created: false, reason: "NOT_A_CASE"}
     if (request.statusId !== "ReqCompleted") return {created: false, reason: "NOT_RESOLVED"}
     const parties = cases.partiesOf(requestId)
-    const organizationPartyId = cases.roleParty(parties, "OrgInternal")
+    const organizationPartyId = request.organizationPartyId
     const policy = organizationPartyId ? policyAt(organizationPartyId) : null
     if (!policy) return {created: false, reason: "NO_POLICY"}
     const types = listOf(policy.requestTypeEnumIds),
@@ -402,8 +402,8 @@ function createInvitation(p) {
         partyId: customerPartyId,
         contactPartyId,
         emailAddress,
-        contextEntityName: episode ? EPISODE : REQUEST,
-        contextId: episode ? episode.caseSlaEpisodeId : requestId,
+        contextRecordEntityName: episode ? EPISODE : REQUEST,
+        contextRecordId: episode ? episode.caseSlaEpisodeId : requestId,
         recordEntityName: REQUEST,
         recordId: requestId,
         policyId: policy.feedbackPolicyId,

@@ -200,8 +200,14 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="ECL" entity-name="mantle.humanres.expense.ExpenseClaim"/>
         <member-entity entity-alias="INV" entity-name="mantle.account.invoice.Invoice" join-from-alias="ECL" join-optional="true">
             <key-map field-name="invoiceId"/></member-entity>
+        <member-entity entity-alias="BOOK" entity-name="mantle.account.invoice.InvoiceOrganization" join-from-alias="ECL">
+            <key-map field-name="invoiceId"/><key-map field-name="organizationPartyId"/>
+            <entity-condition><econditions><econdition field-name="direction" value="payable"/></econditions></entity-condition>
+        </member-entity>
         <alias-all entity-alias="ECL"/>
-        <alias entity-alias="INV" name="invoiceStatusId" field="statusId"/>
+        <alias entity-alias="BOOK" name="invoiceStatusId" field="statusId"/>
+        <alias entity-alias="BOOK" name="invoiceOrganizationPartyId" field="organizationPartyId"/>
+        <alias entity-alias="INV" name="overrideOrgPartyId"/>
         <alias entity-alias="INV" name="unpaidTotal"/>
         <!-- the invoice's parties, which an Invoice entity filter (MANTLE_USER_ORG) reads; without them it admits no row -->
         <alias entity-alias="INV" name="fromPartyId"/>

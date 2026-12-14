@@ -34,7 +34,7 @@ function fixture() {
     <mantle.party.Party partyId="SF_CUST_B" partyTypeEnumId="PtyOrganization" ownerPartyId="ORG_ZIZI_RETAIL">
         <mantle.party.Organization organizationName="Sfixture Wholesale"/>
         <mantle.party.PartyRole roleTypeId="Customer"/>
-        <mantle.party.PartyClassificationAppl partyClassificationId="CustWholesale" fromDate="${d30}"/>
+        <mantle.party.PartyClassificationAppl partyClassificationApplId="SF_PCA_B" partyClassificationId="CustWholesale" fromDate="${d30}"/>
     </mantle.party.Party>
 
     <mantle.order.OrderHeader orderId="SF_ORD_1" entryDate="${d8}" placedDate="${d8}" statusId="OrderCompleted" currencyUomId="USD" productStoreId="POPC_DEFAULT">
@@ -52,12 +52,12 @@ function fixture() {
     </mantle.order.OrderHeader>
 
     <mantle.account.invoice.Invoice invoiceId="SF_INV_1" invoiceTypeEnumId="InvoiceSales" fromPartyId="ORG_ZIZI_RETAIL" toPartyId="SF_CUST_A"
-            statusId="InvoicePmtRecvd" invoiceDate="${d8}" currencyUomId="USD" invoiceTotal="20.00" appliedPaymentsTotal="20.00" unpaidTotal="0">
-        <mantle.account.invoice.InvoiceItem invoiceItemSeqId="01" itemTypeEnumId="ItemProduct" productId="DEMO_1_1" quantity="2" amount="10.00"/>
+            statusId="InvoiceFinalized" invoiceDate="${d8}" currencyUomId="USD" invoiceTotal="20.00" appliedPaymentsTotal="20.00" unpaidTotal="0">
+        <mantle.account.invoice.InvoiceItem invoiceFromPartyId="ORG_ZIZI_RETAIL" invoiceToPartyId="SF_CUST_A" invoiceItemSeqId="01" itemTypeEnumId="ItemProduct" productId="DEMO_1_1" quantity="2" amount="10.00"/>
     </mantle.account.invoice.Invoice>
     <mantle.account.invoice.Invoice invoiceId="SF_INV_2" invoiceTypeEnumId="InvoiceSales" fromPartyId="ORG_ZIZI_RETAIL" toPartyId="SF_CUST_B"
             statusId="InvoiceFinalized" invoiceDate="${d15}" currencyUomId="USD" invoiceTotal="15.00" appliedPaymentsTotal="0" unpaidTotal="15.00">
-        <mantle.account.invoice.InvoiceItem invoiceItemSeqId="01" itemTypeEnumId="ItemProduct" productId="DEMO_2_1" quantity="3" amount="5.00"/>
+        <mantle.account.invoice.InvoiceItem invoiceFromPartyId="ORG_ZIZI_RETAIL" invoiceToPartyId="SF_CUST_B" invoiceItemSeqId="01" itemTypeEnumId="ItemProduct" productId="DEMO_2_1" quantity="3" amount="5.00"/>
     </mantle.account.invoice.Invoice>
     <mantle.account.payment.Payment paymentId="SF_PAY_1" paymentTypeEnumId="PtInvoicePayment" fromPartyId="SF_CUST_A" toPartyId="ORG_ZIZI_RETAIL"
             statusId="PmntDelivered" effectiveDate="${d9}" amount="20.00" amountUomId="USD"/>
@@ -92,6 +92,18 @@ function fixture() {
         <mantle.party.Person firstName="Shared" lastName="Sfscope"/></mantle.party.Party>
     <mantle.party.Party partyId="SF_SCOPE_OTHER" partyTypeEnumId="PtyPerson" ownerPartyId="SF_OTHER_ORG">
         <mantle.party.Person firstName="Other" lastName="Sfscope"/></mantle.party.Party>
+    <mantle.party.communication.CommunicationEvent communicationEventId="SF_PUBLIC_NOTE" isRecordNote="Y" audienceEnumId="RecPublic"
+            communicationEventTypeId="Comment" statusId="CeSent" body="Sfnoteopen"/>
+    <mantle.party.communication.CommunicationEvent communicationEventId="SF_STAFF_NOTE" isRecordNote="Y" audienceEnumId="RecInternal"
+            communicationEventTypeId="Comment" statusId="CeSent" body="Sfnotestaff"/>
+    <mantle.party.communication.CommunicationEvent communicationEventId="SF_OTHER_NOTE" isRecordNote="Y" audienceEnumId="RecInternal"
+            communicationEventTypeId="Comment" statusId="CeSent" body="Sfnotestaff"/>
+    <mantle.party.communication.CommunicationEvent communicationEventId="SF_NOT_NOTE" audienceEnumId="RecPublic"
+            communicationEventTypeId="Email" statusId="CeSent" body="Sfnoteunrelated"/>
+    <mantle.party.communication.CommunicationEventParty communicationEventId="SF_PUBLIC_NOTE" partyId="SF_SCOPE_OWN" roleTypeId="_NA_"/>
+    <mantle.party.communication.CommunicationEventParty communicationEventId="SF_STAFF_NOTE" partyId="SF_SCOPE_OWN" roleTypeId="_NA_"/>
+    <mantle.party.communication.CommunicationEventParty communicationEventId="SF_OTHER_NOTE" partyId="SF_SCOPE_OTHER" roleTypeId="_NA_"/>
+    <mantle.party.communication.CommunicationEventParty communicationEventId="SF_NOT_NOTE" partyId="SF_SCOPE_OWN" roleTypeId="_NA_"/>
     <moqui.security.EntityFilterSet entityFilterSetId="SF_APP_ORG" description="An app's own organization filter set" allowMissingAlias="Y">
         <filters entityFilterId="SF_APP_ORG_PTY" entityName="mantle.party.Party" filterMap="({ownerPartyId: ['_NA_'].concat(filterOrgIds || [])})"/>
     </moqui.security.EntityFilterSet>
@@ -134,6 +146,8 @@ feature("the sales fixture loads and its feed is indexed", {
     when() {
         const searchAvailable = ec.search.isAvailable()
         ec.entity.makeDataLoader().xmlText(fixture()).load()
+        ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+            .restore({invoiceId: "SF_INV_1", direction: "receivable", statusId: "InvoicePmtRecvd"})
         return { searchAvailable, settled: settle() }
     },
     then({ searchAvailable, settled }) {
@@ -226,6 +240,38 @@ feature("party search by any field finds both fixture customers", {
         ids.includes("SF_CUST_A")
         ids.includes("SF_CUST_B")
     },
+})
+
+feature("only linked public notes reach a party document, while staff search finds notes under the party's scope", {
+    when() {
+        const open = documentCount("mantle", "MantleParty", "Sfnoteopen")
+        const staff = documentCount("mantle", "MantleParty", "Sfnotestaff")
+        const messages = documentCount("mantle", "MantleCommunicationEvent", "Sfnotestaff")
+        const unrelated = documentCount("mantle", "MantleParty", "Sfnoteunrelated")
+        ec.user.internalLoginUser("sf.org.user")
+        ec.artifactExecution.enableAuthz()
+        try {
+            call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
+            const found = call("mantle.party.PartyServices.search#Party", {anyField: "Sfnotestaff"})
+            const universal = call("mantle.search.UniversalSearchServices.search#Universal", {q: "Sfnotestaff", entityType: "MantleParty"})
+            return {
+                open, staff, messages, unrelated,
+                parties: Array.from(found.documentList || [], row => row.partyId),
+                universal: Array.from(universal.results || [], row => row.id),
+                text: JSON.stringify([found.documentList, universal.results])
+            }
+        } finally {
+            ec.artifactExecution.disableAuthz()
+            ec.user.internalLoginUser("john.doe")
+        }
+    },
+    then(r) {
+        r.open == 1
+        r.staff == 0 && r.messages == 0 && r.unrelated == 0
+        r.parties == ["SF_SCOPE_OWN"]
+        r.universal == ["SF_SCOPE_OWN"]
+        !r.text.includes("Sfnotestaff")
+    }
 })
 
 // the party search's trusted organization filter is what the user's organization filters read, whatever their set is named
@@ -398,9 +444,8 @@ feature("the general search takes only its index's types, each under the user's 
 feature("the general search leaves out a maintenance request the user's Maintenance reach does not admit (SEC-DAT-98)", {
     when() {
         ec.entity.makeDataLoader().xmlText(`<entity-facade-xml>
-    <mantle.request.Request requestId="SF_MAINT_REQ" requestTypeEnumId="RqtMaintenance" statusId="ReqSubmitted"
+    <mantle.request.Request organizationPartyId="ORG_ZIZI_RETAIL" requestId="SF_MAINT_REQ" requestTypeEnumId="RqtMaintenance" statusId="ReqSubmitted"
             requestName="SFMAINTLEAK pump leak" requestDate="${day(2)}"/>
-    <mantle.request.RequestParty requestId="SF_MAINT_REQ" partyId="ORG_ZIZI_RETAIL" roleTypeId="OrgInternal" fromDate="${day(2)}"/>
 </entity-facade-xml>`).load()
         const found = () => (call("mantle.GeneralServices.search#MantleFiltered",
             { indexName: "mantle", documentType: "MantleRequest", queryString: "SFMAINTLEAK", pageSize: 20 }).documentList || [])
@@ -506,7 +551,7 @@ feature("an HR case is no hit of the universal or the general search, counted or
         ec.entity.makeDataLoader().xmlText(`<entity-facade-xml>
     <mantle.request.Request requestId="SF_HR_CASE" requestTypeEnumId="RqtHrCase" statusId="ReqSubmitted" requestName="SFHRCASEZED"
             requestDate="${day(2)}"/>
-    <mantle.request.RequestParty requestId="SF_HR_CASE" partyId="ORG_ZIZI_RETAIL" roleTypeId="OrgInternal" fromDate="${day(2)}"/>
+    <mantle.request.RequestParty requestPartyId="SF_HR_CASE_ORG" requestId="SF_HR_CASE" partyId="ORG_ZIZI_RETAIL" roleTypeId="OrgInternal" fromDate="${day(2)}"/>
 </entity-facade-xml>`).load()
         // its text is kept out of the index (PeopleCases.js documentData): an older index's document of it, as one stood
         const raw = () => num(call("org.moqui.search.SearchServices.search#DataDocuments",

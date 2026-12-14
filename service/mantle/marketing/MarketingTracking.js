@@ -758,14 +758,18 @@ function messageTracking(row, recipient, profile, body, bodyText) {
             .randomString(48)
             .replace(/[^A-Za-z0-9_-]/g, "")
             .slice(0, 40)
-        call("create#" + TOKEN, {
+        // The lifetime starts at issue, which can be later than the start of a batch transaction.
+        const issued = ec.user.nowTimestamp
+        const record = ec.entity.makeValue(TOKEN)
+        record.setAll({
             tokenHash: digest("mkt-trk:" + token),
             campaignRecipientId: recipient.campaignRecipientId,
             campaignSendId: recipient.campaignSendId,
             organizationPartyId,
-            createdDate: ec.user.nowTimestamp,
-            expireDate: new Date(nowMs() + limits.tokenDays * DAY)
+            expireDate: new Date(ms(issued) + limits.tokenDays * DAY)
         })
+        record.set("createdDate", issued)
+        record.create()
     }
     // a link's address only on a live host of its own site: a token never rides to a host the author typed
     const hostsOfSite = new Map()

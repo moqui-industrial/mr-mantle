@@ -78,7 +78,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="orderRevision" type="number-integer"/>
 
         <field name="currencyUomId" type="id"/>
-        <field name="billingAccountId" type="id"/>
+        <field name="billingAccountId" type="id" deprecated="true"/>
         <field name="productStoreId" type="id"/>
         <field name="salesChannelEnumId" type="id"/>
 
@@ -127,8 +127,6 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="many" related="mantle.order.OrderItem" short-alias="items">
             <key-map field-name="orderId"/></relationship>
         <relationship type="many" related="mantle.order.OrderContent" short-alias="contents">
-            <key-map field-name="orderId"/></relationship>
-        <relationship type="many" related="mantle.order.OrderNote" short-alias="notes">
             <key-map field-name="orderId"/></relationship>
         <relationship type="many" related="mantle.order.OrderCommunicationEvent" short-alias="communicationEvents">
             <key-map field-name="orderId"/></relationship>
@@ -288,7 +286,6 @@ along with this software (see the LICENSE.md file). If not, see
                 <detail relationship="payments" use-master="default"/>
             </detail>
             <detail relationship="contents"><detail relationship="type"/></detail>
-            <detail relationship="notes"/>
             <detail relationship="communicationEvents"/>
         </master>
     </entity>
@@ -362,7 +359,7 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- for future reference when configurable products are supported: <field name="productConfigSavedId" type="id"/> -->
         <field name="productFeatureId" type="id"/>
         <field name="otherPartyProductId" type="text-short"/>
-        <field name="productParameterSetId" type="id">
+        <field name="productParameterSetId" type="id" deprecated="true">
             <description>For a set of Product Parameters to personalize a Product and/or record details specific to a purchase of the Product.
                 If used represents a distinct Product instance (OrderItem, etc records should not be combined unless matches).</description>
         </field>
@@ -514,16 +511,6 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.party.Person" short-alias="person"/>
         <relationship type="one-nofk" related="mantle.party.Organization" short-alias="organization"/>
         <relationship type="one" related="mantle.party.RoleType" short-alias="roleType"/>
-    </entity>
-
-    <entity entity-name="OrderNote" package="mantle.order" cache="never">
-        <field name="orderId" type="id" is-pk="true"/>
-        <field name="noteDate" type="date-time" is-pk="true" default="ec.user.nowTimestamp"/>
-        <field name="noteText" type="text-long" enable-audit-log="update"/>
-        <field name="internalNote" type="text-indicator"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.order.OrderHeader"/>
-        <relationship type="one" related="moqui.security.UserAccount"/>
     </entity>
 
     <entity entity-name="OrderPart" package="mantle.order" short-alias="orderParts" cache="never">
@@ -755,10 +742,11 @@ along with this software (see the LICENSE.md file). If not, see
       moved it into). merge#Parties moves customerPartyId and guestPartyId with the party; nothing moves a cart on an email
       address.</description>
     <field name="cartAccessId" type="id" is-pk="true"/>
-    <field name="orderId" type="id"/>
+    <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
+    <field name="orderId" type="id" create-only="true"/>
     <field name="siteId" type="id"/>
     <field name="appMountId" type="id"/>
-    <field name="productStoreId" type="id"/>
+    <field name="productStoreId" type="id" create-only="true"/>
     <field name="currencyUomId" type="id"/>
     <field name="customerPartyId" type="id"><description>The verified customer: the signed-in account's party that made or
       attached the cart; empty for a guest's.</description></field>
@@ -777,6 +765,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="revokeReasonEnumId" type="id"/>
     <field name="mergedToCartAccessId" type="id"/>
     <field name="createdDate" type="date-time"/>
+    <relationship type="one" title="Organization" related="mantle.party.Party">
+        <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     <relationship type="one" related="mantle.order.OrderHeader"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
     <relationship type="one" related="mantle.product.store.ProductStore"/>
@@ -789,6 +779,7 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="StoreCartRevokeReason" related="moqui.basic.Enumeration">
       <key-map field-name="revokeReasonEnumId" related="enumId"/>
     </relationship>
+    <index name="ST_CART_ACCESS_ORG"><index-field name="organizationPartyId"/><index-field name="cartAccessId"/></index>
     <index name="STORE_CART_DIGEST" unique="true">
       <index-field name="capabilityDigest"/>
     </index>
@@ -826,11 +817,12 @@ along with this software (see the LICENSE.md file). If not, see
       the placement's intent and outcome, and the guest's order capability. One unresolved submission per frozen
       revision.</description>
     <field name="checkoutId" type="id" is-pk="true"/>
-    <field name="cartAccessId" type="id"/>
-    <field name="orderId" type="id"/>
+    <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
+    <field name="cartAccessId" type="id" create-only="true"/>
+    <field name="orderId" type="id" create-only="true"/>
     <field name="siteId" type="id"/>
     <field name="appMountId" type="id"/>
-    <field name="productStoreId" type="id"/>
+    <field name="productStoreId" type="id" create-only="true"/>
     <field name="currencyUomId" type="id"/>
     <field name="statusId" type="id"/>
     <field name="customerPartyId" type="id"><description>The order part's customer: the signed-in account's party, else
@@ -882,6 +874,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="expireDate" type="date-time"/>
     <field name="createdDate" type="date-time"/>
     <field name="completedDate" type="date-time"/>
+    <relationship type="one" title="Organization" related="mantle.party.Party">
+        <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     <relationship type="one" related="mantle.order.OrderHeader"/>
     <relationship type="one" related="mantle.order.StoreCartAccess"/>
     <relationship type="one" related="mantle.public.PublicSite"/>
@@ -890,6 +884,7 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="StoreCheckout" related="moqui.basic.StatusItem">
       <key-map field-name="statusId"/>
     </relationship>
+    <index name="ST_CHECKOUT_ORG"><index-field name="organizationPartyId"/><index-field name="checkoutId"/></index>
     <index name="STORE_CHECKOUT_CART">
       <index-field name="cartAccessId"/>
       <index-field name="statusId"/>

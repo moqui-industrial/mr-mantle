@@ -6,7 +6,7 @@ const lib = policy.lib
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {find, one, rows, denied} = lib
 const TRANS = "mantle.account.method.PaymentMethodTrans"
-const PAYMENT = "mantle.account.payment.Payment"
+const PAYMENT = "mantle.account.payment.PaymentAndOrganization"
 const DAY = 86400000
 const LOOK_BACK_DAYS = 30
 const LOOK_AHEAD_DAYS = 5
@@ -686,12 +686,13 @@ function candidates(line, method, options = {}) {
     const origin = ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js")
     const payrollHidden = origin.paymentCondition()
     const paymentQuery = () => {
-        let q = find(PAYMENT, incoming ? {toPaymentMethodId: method.paymentMethodId} : {paymentMethodId: method.paymentMethodId})
-            .condition(incoming ? "toPartyId" : "fromPartyId", method.ownerPartyId)
+        let q = find(PAYMENT, {legPaymentMethodId: method.paymentMethodId, legRole: incoming ? "incoming" : "outgoing"})
+            .condition("organizationPartyId", method.ownerPartyId)
             .condition("statusId", "in", ["PmntDelivered", "PmntConfirmed"])
             .condition("paymentDepositId", "is-null", null)
-            .condition("amount", absolute)
+            .condition("legAmount", absolute)
             .condition(notReconciled)
+        if (method.currencyUomId) q = q.condition("legAmountUomId", method.currencyUomId)
         if (options.partyId) q = q.condition(incoming ? "fromPartyId" : "toPartyId", options.partyId)
         // People P27 review (AC-23): a payroll payment (its payrollOrigin mark) is a candidate for a reader of payroll alone
         if (payrollHidden) q = q.condition(payrollHidden)
@@ -715,11 +716,12 @@ function candidates(line, method, options = {}) {
         const partyId = incoming ? payment.fromPartyId : payment.toPartyId
         return {
             value: "payment:" + payment.paymentId,
+            paymentLegId: payment.paymentLegId,
             kind: "payment",
             id: payment.paymentId,
             partyId,
             partyName: partyLabel(names, partyId),
-            amount: decimalText(payment.amount),
+            amount: decimalText(payment.legAmount),
             dateText: day(payment.effectiveDate),
             reference: payment.paymentRefNum || "",
             reason,

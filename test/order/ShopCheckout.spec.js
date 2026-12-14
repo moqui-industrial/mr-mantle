@@ -92,6 +92,15 @@ const submit = (token, revision, operationId, optIns) =>
         "submit#Checkout",
         Object.assign({token, expectedRevision: revision}, operationId ? {operationId} : {}, optIns ? {optIns} : {})
     )
+// Read a pending checkout before another gateway lookup is due, even on a slow worker.
+function withinLookupInterval(attempt, action) {
+    ec.user.setEffectiveTime(ec.user.timestampMillis(attempt.lastCheckDate))
+    try {
+        return action()
+    } finally {
+        ec.user.setEffectiveTime(null)
+    }
+}
 // the provider's return a while after the submit (the first look at the provider waits a moment after it)
 function returned(reference, key) {
     system(() => {
@@ -115,7 +124,7 @@ function resetCartCreations() {
     const wasDisabled = ec.artifactExecution.disableAuthz()
     try {
         ec.entity
-            .find("moqui.security.public.AccountAttempt")
+            .find("moqui.server.BucketCounter")
             .condition({bucketId: ec.user.singleUseCodeHash("cart-create:" + requester + ":" + window)})
             .deleteAll()
     } finally {
@@ -293,8 +302,10 @@ feature("a guest checks out a physical item through the hosted page; the return'
         const attempt = one("mantle.account.payment.PortalPaymentAttempt", {paymentId: row.paymentId})
         // the same submit sent again answers its first result; a second submit (another tab) answers the first attempt,
         // never a second payment
-        const replayed = submit(token, view.checkout.revision, "shco-submit-0001")
-        const again = submit(token, view.checkout.revision, "shco-submit-0002")
+        const {replayed, again} = withinLookupInterval(attempt, () => ({
+            replayed: submit(token, view.checkout.revision, "shco-submit-0001"),
+            again: submit(token, view.checkout.revision, "shco-submit-0002")
+        }))
         const reference = submitted.result?.checkout.reference
         const key = submitted.result?.returnKey
         // the provider's return: only the reference and key, which look the payment up (the test gateway's lookup approves)
@@ -405,6 +416,7 @@ feature("an amount mismatch holds the placed order; a signed-in buyer's kept car
         system(() => {
             call("update#mantle.account.payment.Payment", {
                 paymentId: row.paymentId,
+                lastUpdatedStamp: one("mantle.account.payment.Payment", {paymentId: row.paymentId}).lastUpdatedStamp,
                 statusId: "PmntAuthorized",
                 paymentRefNum: "SHCO-MISMATCH"
             })
@@ -701,12 +713,12 @@ feature("a requester's opt-in confirmation lookups are counted (SEC-PSS-93)", {
         const lookup = () => op(H + "get#EmailPreferences", {confirm: "SHCO_NONE." + "x".repeat(32)})
         const room = lookup()
         system(() => {
-            const row = ec.entity.find("moqui.security.public.AccountAttempt").condition({bucketId}).disableAuthz().one()
-            row.set("attemptCount", 100)
+            const row = ec.entity.find("moqui.server.BucketCounter").condition({bucketId}).disableAuthz().one()
+            row.set("countValue", 100)
             row.update()
         })
         const full = lookup()
-        system(() => ec.entity.find("moqui.security.public.AccountAttempt").condition({bucketId}).disableAuthz().deleteAll())
+        system(() => ec.entity.find("moqui.server.BucketCounter").condition({bucketId}).disableAuthz().deleteAll())
         return {room, full}
     },
     then({room, full}) {
@@ -871,17 +883,20 @@ feature("only the cart's holder is given the payment form; the reference and key
         const submitted = submit(token, view.checkout.revision)
         const reference = submitted.result.checkout.reference
         const key = submitted.result.returnKey
-        // a visitor with another shopper's reference and key (a link): the state, never the payment page
-        const byReference = checkout("get#CheckoutPaymentResult", {reference, key})
-        const formByReference = checkout("get#CheckoutPaymentForm", {reference, key})
-        const byCart = checkout("get#CheckoutPaymentResult", {reference, key, token})
-        const formByCart = checkout("get#CheckoutPaymentForm", {reference, key, token})
-        // a bounded number of forms for one attempt (the conf's limit, two here, the call above the first)
-        const bounded = withConf("mantle@shop-payment-forms", "2", () => [
-            checkout("get#CheckoutPaymentForm", {reference, key, token}),
-            checkout("get#CheckoutPaymentForm", {reference, key, token})
-        ])
-        return {submitted, byReference, formByReference, byCart, formByCart, bounded}
+        const attempt = one("mantle.account.payment.PortalPaymentAttempt", {paymentId: checkoutRow(token).paymentId})
+        return withinLookupInterval(attempt, () => {
+            // a visitor with another shopper's reference and key (a link): the state, never the payment page
+            const byReference = checkout("get#CheckoutPaymentResult", {reference, key})
+            const formByReference = checkout("get#CheckoutPaymentForm", {reference, key})
+            const byCart = checkout("get#CheckoutPaymentResult", {reference, key, token})
+            const formByCart = checkout("get#CheckoutPaymentForm", {reference, key, token})
+            // a bounded number of forms for one attempt (the conf's limit, two here, the call above the first)
+            const bounded = withConf("mantle@shop-payment-forms", "2", () => [
+                checkout("get#CheckoutPaymentForm", {reference, key, token}),
+                checkout("get#CheckoutPaymentForm", {reference, key, token})
+            ])
+            return {submitted, byReference, formByReference, byCart, formByCart, bounded}
+        })
     },
     then({submitted, byReference, formByReference, byCart, formByCart, bounded}) {
         submitted.result.checkout.state == "paymentPending"

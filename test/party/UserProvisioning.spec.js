@@ -342,3 +342,67 @@ feature(
         }
     }
 )
+
+feature("withdrawing a scheduled separation restores only the memberships it shortened, with their original ends", {
+    when() {
+        const who = person("Stays", [state.orgA], "uprov.stays")
+        const key = {userId: who.userId, userGroupId: prefix + "_STAFF"}
+        const memberEntity = "moqui.security.UserGroupMember"
+        const now = ec.user.timestampMillis(ec.user.nowTimestamp)
+        const effectiveDate = now + day
+        const meanwhile = now + 2 * day
+        const next = now + 3 * day
+        const cancelled = now + 5 * day
+        const create = (fromDate, thruDate) => call("create#" + memberEntity, {...key, fromDate, thruDate})
+        create(now, meanwhile)
+        create(next, null)
+        create(cancelled, cancelled)
+        const periods = () =>
+            rows(memberEntity, key)
+                .sort((a, b) => ec.user.timestampMillis(a.fromDate) - ec.user.timestampMillis(b.fromDate))
+                .map(row => row.thruDate == null ? null : ec.user.timestampMillis(row.thruDate))
+        const employmentChangeId = change(who.partyId, state.orgA, "EckSeparation", state.operator.userId, {effectiveDate})
+        const result = as(state.operator.username, S + "request#AccessEnd", {employmentChangeId})
+        const ended = periods()
+        const lifecycle = ec.resource.script("component://mr-mantle/service/mantle/party/Lifecycle.js")
+        const undo = ec.transaction.runUseOrBegin(null, "Error withdrawing the separation", () =>
+            lifecycle.withdrawAccessEnd(employmentChangeId, "Staying")
+        )
+        return {result, undo, ended, restored: periods(), effectiveDate, meanwhile, next, cancelled}
+    },
+    then({result, undo, ended, restored, effectiveDate, meanwhile, next, cancelled}) {
+        result.error === "" && result.applied === true
+        ended.join() === [effectiveDate, next, cancelled].join()
+        undo.withdrawn === 1
+        restored.join() === [meanwhile, null, cancelled].join()
+    }
+})
+
+feature("withdrawing a separation restores a membership up to a return added since, not over it", {
+    when() {
+        const who = person("Returns", [state.orgA], "uprov.returns")
+        const key = {userId: who.userId, userGroupId: prefix + "_STAFF"}
+        const memberEntity = "moqui.security.UserGroupMember"
+        const now = ec.user.timestampMillis(ec.user.nowTimestamp)
+        const effectiveDate = now + day
+        const returns = now + 4 * day
+        call("create#" + memberEntity, {...key, fromDate: now, thruDate: null})
+        const employmentChangeId = change(who.partyId, state.orgA, "EckSeparation", state.operator.userId, {effectiveDate})
+        const result = as(state.operator.username, S + "request#AccessEnd", {employmentChangeId})
+        // HR schedules the return before the separation is withdrawn
+        call("create#" + memberEntity, {...key, fromDate: returns, thruDate: null})
+        const lifecycle = ec.resource.script("component://mr-mantle/service/mantle/party/Lifecycle.js")
+        const undo = ec.transaction.runUseOrBegin(null, "Error withdrawing the separation", () =>
+            lifecycle.withdrawAccessEnd(employmentChangeId, "Staying")
+        )
+        const periods = rows(memberEntity, key)
+            .sort((a, b) => ec.user.timestampMillis(a.fromDate) - ec.user.timestampMillis(b.fromDate))
+            .map(row => row.thruDate == null ? null : ec.user.timestampMillis(row.thruDate))
+        return {result, undo, periods, returns}
+    },
+    then({result, undo, periods, returns}) {
+        result.error === "" && result.applied === true
+        undo.withdrawn === 1
+        periods.join() === [returns, null].join()
+    }
+})

@@ -112,8 +112,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- create Invoice -->
                 <service-call name="create#mantle.account.invoice.Invoice" out-map="invoiceOut" out-map-add-to-existing="false"
                         in-map="{invoiceTypeEnumId:'InvoiceTax', fromPartyId:taxAuthority.taxAuthPartyId,
-                            toPartyId:timePeriod.partyId, statusId:'InvoiceReceived', invoiceDate:payDate,
+                            toPartyId:timePeriod.partyId, statusId:'InvoiceIncoming', invoiceDate:payDate,
                             currencyUomId:currencyUomId, timePeriodId:timePeriodId}"/>
+                <service-call name="mantle.account.InvoiceServices.update#InvoiceOrganization" in-map="{invoiceId:invoiceOut.invoiceId, direction:'payable', statusId:'InvoiceReceived'}"/>
                 <set field="taxInvoiceId" from="invoiceOut.invoiceId"/>
 
                 <!-- combine adjustmentList by payrollAdjustmentId and other by itemTypeEnumId+description -->
@@ -170,8 +171,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- create the invoice -->
                 <service-call name="create#mantle.account.invoice.Invoice" out-map="invoiceOut" out-map-add-to-existing="false"
                         in-map="{invoiceTypeEnumId:(isGarnish ? 'InvoiceGarnishment' : 'InvoicePayrollOther'), fromPartyId:payeePartyId,
-                            toPartyId:timePeriod.partyId, statusId:'InvoiceReceived', invoiceDate:payDate, dueDate:dueDate,
+                            toPartyId:timePeriod.partyId, statusId:'InvoiceIncoming', invoiceDate:payDate, dueDate:dueDate,
                             currencyUomId:currencyUomId, timePeriodId:timePeriodId}"/>
+                <service-call name="mantle.account.InvoiceServices.update#InvoiceOrganization" in-map="{invoiceId:invoiceOut.invoiceId, direction:'payable', statusId:'InvoiceReceived'}"/>
                 <set field="payeeInvoiceId" from="invoiceOut.invoiceId"/>
                 <service-call name="mantle.party.PartyServices.get#PartySettingValue" in-map="{partySettingTypeId:'PayrollEmployeePartyIdType', partyId:timePeriod.partyId}" out-map="idSetting"/>
                 <set field="partyIdTypeEnumId" from="idSetting.settingValue || 'PtidSsn'"/>
@@ -208,7 +210,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <return message="Period ${ec.resource.expand('TimePeriodNameTemplate','',timePeriod)} is not closed"/></if>
 
             <!-- make sure no invoices are Approved (or later status) -->
-            <entity-find-count entity-name="mantle.account.invoice.Invoice" count-field="approvedCount">
+            <entity-find-count entity-name="mantle.account.invoice.InvoiceAndOrganization" count-field="approvedCount">
+                <econdition field-name="direction" value="payable"/>
                 <econdition field-name="timePeriodId"/>
                 <econdition field-name="statusId" operator="in" value="InvoiceApproved,InvoicePmtSent,InvoiceBilledThrough"/>
             </entity-find-count>
@@ -219,8 +222,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="timePeriodId"/></entity-find>
             <iterate list="payHistoryList" entry="payHistory">
                 <entity-delete-by-condition entity-name="mantle.humanres.employment.EmploymentPayDetail">
-                    <econdition field-name="partyRelationshipId" from="payHistory.partyRelationshipId"/>
-                    <econdition field-name="payDate" from="payHistory.payDate"/>
+                    <econdition field-name="employmentPayHistoryId" from="payHistory.employmentPayHistoryId"/>
                 </entity-delete-by-condition>
                 <entity-delete value-field="payHistory"/>
             </iterate>
@@ -265,6 +267,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="invoiceId" from="invoice.invoiceId"/></entity-delete-by-condition>
                 <entity-delete-by-condition entity-name="mantle.account.invoice.InvoiceItem">
                     <econdition field-name="invoiceId" from="invoice.invoiceId"/></entity-delete-by-condition>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js')
+                    .removeCancelled(invoice.invoiceId)</script>
                 <entity-delete-by-condition entity-name="mantle.account.invoice.Invoice">
                     <econdition field-name="invoiceId" from="invoice.invoiceId"/></entity-delete-by-condition>
 
@@ -282,14 +286,15 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="approve" noun="PeriodInvoices">
         <in-parameters><parameter name="timePeriodId" required="true"/></in-parameters>
         <actions>
-            <entity-find entity-name="mantle.account.invoice.Invoice" list="invoiceList">
+            <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="invoiceList">
+                <econdition field-name="direction" value="payable"/>
                 <econdition field-name="timePeriodId"/>
                 <econdition field-name="invoiceTypeEnumId" value="InvoicePayroll"/>
                 <econdition field-name="statusId" value="InvoiceReceived"/>
             </entity-find>
             <iterate list="invoiceList" entry="invoice">
-                <service-call name="update#mantle.account.invoice.Invoice"
-                        in-map="{invoiceId:invoice.invoiceId, statusId:'InvoiceApproved'}"/>
+                <service-call name="mantle.account.InvoiceServices.update#InvoiceOrganization"
+                        in-map="{invoiceId:invoice.invoiceId, direction:'payable', statusId:'InvoiceApproved'}"/>
             </iterate>
         </actions>
     </service>
@@ -317,7 +322,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="(paymentMethodList?.length > 0)"><set field="paymentMethodId" from="paymentMethodList[0].paymentMethodId"/></if>
             </if>
 
-            <entity-find entity-name="mantle.account.invoice.Invoice" list="invoiceList" for-update="true">
+            <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="invoiceList" for-update="true">
+                <econdition field-name="direction" value="payable"/>
                 <econdition field-name="timePeriodId"/>
                 <econdition field-name="invoiceTypeEnumId" value="InvoicePayroll"/>
                 <econdition field-name="statusId" value="InvoiceApproved"/>
@@ -419,6 +425,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="invoiceId"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="employmentPayHistoryId"/>
             <parameter name="invoiceId"/>
             <parameter name="payDate" type="Date"/>
             <parameter name="payAmount" type="BigDecimal"/>
@@ -429,7 +436,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="amountByPayrollAdjustmentId" type="Map"/>
         </out-parameters>
         <actions>
-            <!-- make sure there is no EmploymentPayHistory record for partyRelationshipId and timePeriodId -->
+            <!-- Serialize even the first payment for this employment. A pay date may span multiple periods. -->
+            <entity-find-one entity-name="mantle.party.PartyRelationship" value-field="payRelationship" for-update="true"/>
             <entity-find entity-name="mantle.humanres.employment.EmploymentPayHistory" list="existingPayHistoryList">
                 <econdition field-name="partyRelationshipId"/><econdition field-name="timePeriodId"/></entity-find>
             <if condition="(existingPayHistoryList?.length > 0)"><return message="Employment pay already processed for employment ${partyRelationshipId}, time period ${timePeriodId}"/></if>
@@ -494,8 +502,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!invoiceId">
                 <service-call name="create#mantle.account.invoice.Invoice" out-map="context"
                               in-map="{invoiceTypeEnumId:'InvoicePayroll', fromPartyId:employment.fromPartyId, toPartyId:employment.toPartyId,
-                        statusId:'InvoiceReceived', invoiceDate:payDate, currencyUomId:currencyUomId,
+                        statusId:'InvoiceIncoming', invoiceDate:payDate, currencyUomId:currencyUomId,
                         partyRelationshipId:partyRelationshipId, timePeriodId:timePeriodId}"/>
+                <service-call name="mantle.account.InvoiceServices.update#InvoiceOrganization" in-map="{invoiceId:invoiceId, direction:'payable', statusId:'InvoiceReceived'}"/>
             </if>
 
             <!-- create InvoiceItem for payAmount -->
@@ -526,7 +535,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="For employment [${partyRelationshipId}] invoice total [${totalOut.invoiceTotal}] did not match net pay [${netPayAmount}]"/></if>
 
             <!-- create EmploymentPayHistory and EmploymentPayDetail records -->
-            <service-call name="create#mantle.humanres.employment.EmploymentPayHistory"
+            <service-call name="create#mantle.humanres.employment.EmploymentPayHistory" out-map="context"
                     in-map="{partyRelationshipId:partyRelationshipId, payDate:payDate, timePeriodId:timePeriodId,
                         invoiceId:invoiceId, internalPayroll:'Y', payAmount:payAmount, taxablePayAmount:taxablePayAmount,
                         socialTaxablePayAmount:socialTaxablePayAmount, medicalTaxablePayAmount:medicalTaxablePayAmount,
@@ -536,7 +545,7 @@ along with this software (see the LICENSE.md file). If not, see
             <iterate list="adjustmentList" entry="adjustment">
                 <!-- add records for all adjustments, including employer paid (this is the only detail record we have of employer paid) -->
                 <service-call name="create#mantle.humanres.employment.EmploymentPayDetail"
-                        in-map="{partyRelationshipId:partyRelationshipId, payDate:payDate,
+                        in-map="{employmentPayHistoryId:employmentPayHistoryId,
                             payrollAdjustmentId:adjustment.payrollAdjustmentId, adjCalcServiceId:adjustment.adjCalcServiceId,
                             itemTypeEnumId:adjustment.itemTypeEnumId, quantity:adjustment.quantity, amount:adjustment.amount,
                             isEmployerPaid:adjustment.isEmployerPaid, taxAuthorityId:adjustment.taxAuthorityId,
@@ -611,7 +620,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- NOTE: if salary changes mid-period, pro-rate the rate by applicable time? currently uses salary on period thruDate -->
                 <entity-find entity-name="mantle.humanres.employment.EmploymentSalary" list="employmentSalaryList">
                     <econdition field-name="fromDate" operator="less-equals" from="thruTimestamp"/>
-                    <econdition field-name="thruDate" operator="greater-equals" from="fromTimestamp" or-null="true"/>
+                    <econdition field-name="thruDate" operator="greater" from="fromTimestamp" or-null="true"/>
+                    <econdition field-name="thruDate" operator="greater" to-field-name="fromDate" or-null="true"/>
                     <econdition field-name="partyRelationshipId"/>
                     <econdition field-name="timePeriodTypeId" from="timePeriod.timePeriodTypeId"/>
                     <order-by field-name="-fromDate"/><!-- if more than one get most recent -->
@@ -877,7 +887,9 @@ along with this software (see the LICENSE.md file). If not, see
                             medicalTaxablePayAmount:medicalTaxablePayAmount, taxableYtdIncome:taxableYtdIncome,
                             socialTaxableYtdIncome:socialTaxableYtdIncome, medicalTaxableYtdIncome:medicalTaxableYtdIncome,
                             priorAdjustmentList:adjustmentList}, calcAdjParameters)
-                    for (const adjParameter of adjCalcService.parameters) parmMap[adjParameter.parameterName] = adjParameter.parameterValue
+                    const periods = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeoplePeriods.js")
+                    for (const adjParameter of periods.parameters(adjCalcService.adjCalcServiceId, payTimestamp))
+                        parmMap[adjParameter.parameterName] = adjParameter.parameterValue
 
                     const serviceRegister = adjCalcService.serviceRegister
                     const result = ec.service.sync().name(serviceRegister.serviceName).parameters(parmMap).disableAuthz().call()
@@ -899,12 +911,12 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- find applicable garnish minimum wage -->
             <entity-find entity-name="mantle.humanres.employment.PayrollGarnishMinWage" list="garnishMinWageList">
-                <date-filter/><econdition field-name="stateOrCountryGeoId" from="homePostalAddress?.stateProvinceGeoId"/>
+                <date-filter valid-date="payTimestamp"/><econdition field-name="stateOrCountryGeoId" from="homePostalAddress?.stateProvinceGeoId"/>
                 <econdition field-name="timePeriodTypeId" from="timePeriod.timePeriodTypeId"/>
             </entity-find>
             <if condition="!garnishMinWageList?.length">
                 <entity-find entity-name="mantle.humanres.employment.PayrollGarnishMinWage" list="garnishMinWageList">
-                    <date-filter/><econdition field-name="stateOrCountryGeoId" from="homePostalAddress?.countryGeoId"/>
+                    <date-filter valid-date="payTimestamp"/><econdition field-name="stateOrCountryGeoId" from="homePostalAddress?.countryGeoId"/>
                     <econdition field-name="timePeriodTypeId" from="timePeriod.timePeriodTypeId"/>
                 </entity-find>
             </if>

@@ -3,6 +3,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const guard = ec.resource.script("component://mr-mantle/service/mantle/ledger/PostingGuard.js")
 const {find, one, rows, call, denied, has} = lib
+const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
 const I = lib.invoiceEntity
 const T = "mantle.ledger.transaction.AcctgTrans"
 const draftStatuses = ["InvoiceInProcess", "InvoiceIncoming", "InvoiceReceived"]
@@ -16,27 +17,13 @@ const stateActions = {
     InvoiceSent: "sent"
 }
 
-// An intercompany bill: the payable side of an invoice between two internal organizations (the organization is its
-// customer), once its seller has issued it (Finalized or Sent). Its postings for both organizations are made when the seller
-// issues it, so the buyer approves it straight from there (the InvoicePayable flow's Approve) and the approval posts nothing
-// more; it is never received, which would put an issued, posted invoice back in a draft status and clear the seller's due
-// schedule. The one Invoice row keeps the seller's approval fields (approvedByUserId, approvedDate, isSelfApproved); the
-// buyer's approval has its own (payableApprovedByUserId, payableApprovedDate, payableIsSelfApproved), which a read of the
-// payable side shows as its approval (scope).
-const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
-// The payable side of an invoice between two internal organizations, whatever its status: its approval is the
-// payable approval fields.
-function payableSide(found) {
-    const record = found.record
-    return !found.receivable && record.toPartyId === found.organizationPartyId && isInternal(record.fromPartyId)
-}
+// The seller's issue can post both books. Its buyer approves the same issue without re-posting it.
 function intercompanyBill(found) {
     const record = found.record
     return (
         !found.receivable &&
-        record.toPartyId === found.organizationPartyId &&
-        isInternal(record.fromPartyId) &&
-        ["InvoiceFinalized", "InvoiceSent"].includes(record.statusId)
+        !!books.side(record.invoiceId, null, "receivable") &&
+        ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked"].includes(record.statusId)
     )
 }
 // A posting of the invoice that stands (posted, neither a reversal nor reversed), of one organization or any.
@@ -117,16 +104,8 @@ function scope(p) {
     }
     const names = lib.partyNames([record.fromPartyId, record.toPartyId])
     const status = one("moqui.basic.StatusItem", {statusId: record.statusId})
-    // the payable side of an intercompany invoice shows its own approval, not its seller's
-    const shown = payableSide(found)
-        ? Object.assign(lib.map(record), {
-              approvedByUserId: record.payableApprovedByUserId || null,
-              approvedDate: record.payableApprovedDate || null,
-              isSelfApproved: record.payableIsSelfApproved || null
-          })
-        : record
     const result = {
-        invoice: Object.assign(lib.invoiceDisplay(shown, found.organizationPartyId), {
+        invoice: Object.assign(lib.invoiceDisplay(record, found.organizationPartyId), {
             fromName: names[record.fromPartyId] || "",
             toName: names[record.toPartyId] || "",
             statusDescription: status?.description || record.statusId
@@ -145,7 +124,7 @@ function scope(p) {
 function capabilities(found, totals) {
     const record = found.record
     const canEdit = has(found.permission)
-    const draft = draftStatuses.includes(record.statusId)
+    const draft = draftStatuses.includes(record.statusId) && (found.receivable || record.statusId !== "InvoiceInProcess")
     const intercompany = intercompanyBill(found)
     const preference = draft || intercompany ? lib.policy.preference(found.organizationPartyId) : null
     const approvalRequired =
@@ -155,7 +134,7 @@ function capabilities(found, totals) {
     const canFinalize = canEdit && draft && !approvalRequired
     const approveRefusal = draft || intercompany ? approvalRefusal(record, preference) : null
     const posted = isPosted(record.invoiceId)
-    const issued = !draft && record.statusId !== "InvoiceCancelled"
+    const issued = !draftStatuses.includes(record.statusId) && record.statusId !== "InvoiceCancelled"
     const canChangeExistingState =
         canEdit && totals.appliedPayments.isZero() && !posted && changeableStatuses.includes(record.statusId)
     return {
@@ -220,11 +199,12 @@ const changersOf = value =>
 function recordChange(p) {
     const userId = ec.user.userId
     if (!userId) return {}
-    const record = one(I, {invoiceId: p.invoiceId})
-    if (!record) return {}
-    const changers = changersOf(record.draftChangedByUserIds)
-    if (!changers.includes(userId))
-        call("update#" + I, {invoiceId: record.invoiceId, draftChangedByUserIds: changers.concat([userId]).join(",")})
+    for (const record of books.forInvoice(p.invoiceId)) {
+        const changers = changersOf(record.draftChangedByUserIds)
+        if (!changers.includes(userId)) changers.push(userId)
+        books.set({invoiceId:record.invoiceId,organizationPartyId:record.organizationPartyId,direction:record.direction,
+            draftChangedByUserIds:changers.join(","), approvedSourceVersion:null})
+    }
     return {}
 }
 function changedByCurrentUser(record) {
@@ -249,8 +229,10 @@ function approve(scope, preference) {
     const selfApproved = changedByCurrentUser(record)
     const refusal = selfApprovalRefusal(record, preference)
     if (refusal) denied("SELF_APPROVAL_DENIED", refusal)
-    call("update#" + I, {
+    books.set({
         invoiceId: record.invoiceId,
+        organizationPartyId: scope.organizationPartyId,
+        direction:record.direction,
         approvedByUserId: ec.user.userId,
         approvedDate: ec.user.nowTimestamp,
         approvedSourceVersion: lib.fingerprint(record),
@@ -315,11 +297,14 @@ function cancelWithPayments(scope, p) {
     if (isPosted(record.invoiceId) || paymentPosted) guard.requirePostedEdit("Cancelling a posted invoice with its payments")
     return "InvoiceCancelled"
 }
-// After the invoice is cancelled: each of its payments is cancelled, or voided once authorized or delivered.
+// After the invoice is cancelled: each of its payments is cancelled, or voided once authorized or delivered. A payment
+// shared by a seller group (isGroupPayment) stays: the cancel's own rule (cancel#Invoice) has unapplied it from this
+// invoice, and the other sellers' orders and applications still stand on it.
 function endPayments(invoiceId, reason) {
     for (const paymentId of invoicePaymentIds(invoiceId)) {
         const payment = one("mantle.account.payment.Payment", {paymentId})
         if (!payment || ["PmntCancelled", "PmntVoid", "PmntDeclined"].includes(payment.statusId)) continue
+        if (payment.isGroupPayment === "Y") continue
         call("update#mantle.account.payment.Payment", {
             paymentId,
             statusId: ["PmntProposed", "PmntPromised"].includes(payment.statusId) ? "PmntCancelled" : "PmntVoid",
@@ -350,15 +335,11 @@ function issue(scope, p, preference, action) {
         lib.requirePermission("INVOICE_APPROVE")
         const refusal = selfApprovalRefusal(record, preference)
         if (refusal) denied("SELF_APPROVAL_DENIED", refusal)
-        call("update#" + I, {
-            invoiceId: record.invoiceId,
-            payableApprovedByUserId: ec.user.userId,
-            payableApprovedDate: ec.user.nowTimestamp,
-            payableIsSelfApproved: changedByCurrentUser(record) ? "Y" : "N"
-        })
+        approve(scope,preference)
         return "InvoiceApproved"
     }
-    if (!draftStatuses.includes(record.statusId)) denied("STATE_TRANSITION_INVALID", "This invoice cannot be finalized now")
+    if (!draftStatuses.includes(record.statusId) || (!scope.receivable && record.statusId === "InvoiceInProcess"))
+        denied("STATE_TRANSITION_INVALID", "This invoice cannot be finalized now")
     if (!scope.receivable) lib.requireNotHeld(record.invoiceId)
     // People P15 (design-people §9, design-accounting §5 ExpensePosting): an employee's expense claim is approved for payment only
     // once its business approval is done and no payroll run has reserved it; the approval reserves it for accounts payable
@@ -391,7 +372,7 @@ function reopen(scope, p, preference, action) {
         denied("STATE_TRANSITION_INVALID", "This invoice cannot be changed that way now")
     if (!String(p.changeReason || "").trim()) denied("REASON_REQUIRED", "Give a reason for this invoice change")
     if (action === "cancel") return "InvoiceCancelled"
-    return record.fromPartyId === scope.organizationPartyId ? "InvoiceInProcess" : "InvoiceReceived"
+    return scope.receivable ? "InvoiceInProcess" : "InvoiceReceived"
 }
 // An issued invoice posts in the same transaction: a posting sent to the error journal refuses the change, and so does no
 // posting at all of an invoice with a total.
@@ -429,15 +410,11 @@ function changeState(p) {
     const preference = lib.policy.preference(scope.organizationPartyId)
     if (action !== "sent") period(scope)
     const target = transitions[action](scope, p, preference, action)
-    call("update#" + I, {
-        invoiceId: record.invoiceId,
-        statusId: target,
-        statusId_changeReason:
-            p.changeReason ||
-            (target === "InvoiceApproved" && intercompanyBill(scope)
-                ? "Intercompany bill approved for " + scope.organizationPartyId
-                : "Invoice " + action)
-    })
+    const statusId_changeReason = p.changeReason || (target === "InvoiceApproved" && intercompanyBill(scope)
+        ? "Intercompany bill approved for " + scope.organizationPartyId : "Invoice " + action)
+    if (target === "InvoiceReceived" && record.statusId==="InvoiceCancelled")
+        call("update#"+I,{invoiceId:record.invoiceId,statusId:"InvoiceFinalized",statusId_changeReason})
+    books.change({invoiceId:record.invoiceId,organizationPartyId:scope.organizationPartyId,statusId:target,statusId_changeReason})
     if (action === "approve" || action === "finalize") requirePosting(scope)
     if (action === "cancelWithPayments") endPayments(record.invoiceId, p.changeReason)
     // an approved bill's spending against its budget, after its posting: a purchase order's commitment becomes actual,
@@ -450,7 +427,7 @@ function changeState(p) {
     // a sales invoice back in draft is taxed again when it is issued
     if (target === "InvoiceInProcess")
         call("mantle.other.TaxServices.calculate#InvoiceSalesTax", {invoiceId: record.invoiceId, clear: true})
-    const saved = one(I, {invoiceId: record.invoiceId})
+    const saved = books.project(one(I, {invoiceId: record.invoiceId}), books.requireSide(record.invoiceId, scope.organizationPartyId, record.direction))
     const result = {
         invoiceId: record.invoiceId,
         organizationPartyId: scope.organizationPartyId,
@@ -492,8 +469,10 @@ function cancelPaymentWithInvoices(p) {
         denied("PAYMENT_SLICE_UNAVAILABLE", "This payment uses a later lifecycle workflow")
     if (find("mantle.account.method.PaymentGatewayResponse", {paymentId: record.paymentId}).count() > 0)
         denied("GATEWAY_PAYMENT_MANAGED", "Existing provider instructions require the gateway workflow")
-    if (record.reconcileStatusId && record.reconcileStatusId !== "PmtrNot")
+    if (ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js").hasMatch(record.paymentId))
         denied("PAYMENT_RECONCILED", "A reconciled payment needs a reconciliation correction first")
+    // a shared payment applied to another seller's invoice is undone there first, as for a refund
+    ec.resource.script("component://mr-mantle/service/mantle/account/GroupPayment.js").checkRefund(record)
     const invoiceIds = new Set(record.forInvoiceId ? [record.forInvoiceId] : [])
     for (const row of rows("mantle.account.payment.PaymentApplication", {paymentId: record.paymentId}))
         if (row.invoiceId) invoiceIds.add(row.invoiceId)
@@ -674,27 +653,7 @@ function receivableQuery(p) {
     if (!has("ACCOUNTING_VIEW") && !has("ACCOUNTING_ADMIN")) lib.requirePermission("RECEIVABLE_VIEW")
     const organizationPartyId = lib.organization(p.organizationPartyId || lib.policy.access().activeOrganizationPartyId)
     const cf = ec.entity.conditionFactory
-    const all = conditions => cf.makeCondition(conditions, "and")
-    let query = find("mantle.account.invoice.InvoiceFinance").condition(
-        cf.makeCondition(
-            [
-                all([
-                    cf.makeCondition("fromPartyId", "equals", organizationPartyId),
-                    cf.makeCondition("creditForInvoiceId", "is-null", null),
-                    cf.makeCondition("financeDirection", "is-null", null)
-                ]),
-                all([
-                    cf.makeCondition("sourceFromPartyId", "equals", organizationPartyId),
-                    cf.makeCondition("financeDirection", "is-null", null)
-                ]),
-                all([
-                    cf.makeCondition("financeOrganizationPartyId", "equals", organizationPartyId),
-                    cf.makeCondition("financeDirection", "equals", "receivable")
-                ])
-            ],
-            "or"
-        )
-    )
+    let query = find("mantle.account.invoice.InvoiceFinance", {organizationPartyId,direction:"receivable"})
     if (!lib.access.systemAdmin())
         for (const field of ["fromPrivateOwnerUserId", "toPrivateOwnerUserId"])
             query = query.condition(
@@ -853,6 +812,8 @@ function batch(p) {
             sourceVersions: p.sourceVersions || null,
             attachmentSelectionsByInvoice: selections
         },
+        false,
+        // claimed with its result at the end, in a transaction of its own: the batch holds none while it runs
         false
     )
     if (operation.old) return lib.previous(operation)
@@ -914,7 +875,9 @@ function batch(p) {
         failureCount: results.filter(row => !row.success).length,
         alreadyApplied: false
     }
-    lib.complete(operation, null, null, result)
+    // The batch holds no transaction while its invoices are done, each in its own; the claim of its key and its
+    // result are written together in a short one at the end.
+    ec.transaction.runRequireNew(null, "Error recording the invoice batch", () => lib.complete(operation, null, null, result))
     return result
 }
 

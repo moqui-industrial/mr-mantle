@@ -372,7 +372,7 @@ function returnableReceipts(p) {
 function supplierReturn(userScope, returnId, statuses) {
     const header = blank(returnId) ? null : find(HEADER, {returnId}).forUpdate(true).one()
     if (!header) denied("RECORD_UNAVAILABLE", "Return " + (returnId || "") + " is not available")
-    if (!one("mantle.party.PartyRole", {partyId: header.customerPartyId, roleTypeId: "OrgInternal"}))
+    if (header.intercompany !== "Y" && (!header.organizationPartyId || header.organizationPartyId !== header.customerPartyId))
         denied("NOT_SUPPLIER_RETURN", "Return " + returnId + " is a customer return")
     if (!facilityScope.owns(userScope, header.customerPartyId))
         denied("RECORD_UNAVAILABLE", "Return " + returnId + " is not available")
@@ -697,7 +697,7 @@ function shipSupplierReturn(p) {
 // and an earlier request that got no answer is asked about before any retry (Shipping.js sendOne).
 function requestReturnLabel(p) {
     const shipping = ec.resource.script("component://mr-mantle/service/mantle/shipment/Shipping.js")
-    const begun = posting.begin(p, "ReturnLabelRequest", ["SHIPMENT_SHIP", "RETURN_AUTHORIZE"], ["returnId"])
+    const begun = posting.preflight(p, "ReturnLabelRequest", ["SHIPMENT_SHIP", "RETURN_AUTHORIZE"], ["returnId"])
     if (begun.previous) return begun.previous
     const recorded = lib.probe("mantle.shipment.WarehouseTaskServices.record#ReturnLabelRequest", p).recorded
     const plan = recorded.plan
@@ -728,7 +728,7 @@ function recordReturnLabel(p) {
     posting.requirePermission(["SHIPMENT_SHIP", "RETURN_AUTHORIZE"])
     const userScope = posting.scope()
     const header = blank(p.returnId) ? null : one(HEADER, {returnId: p.returnId})
-    if (!header || !facilityScope.owns(userScope, header.vendorPartyId))
+    if (!header?.organizationPartyId || header.organizationPartyId !== header.vendorPartyId || !facilityScope.owns(userScope, header.organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Return " + (p.returnId || "") + " is not available")
     if (!["ReturnApproved", "ReturnShipped"].includes(header.statusId))
         denied(

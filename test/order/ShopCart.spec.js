@@ -90,7 +90,7 @@ function resetCartCreations() {
     const wasDisabled = ec.artifactExecution.disableAuthz()
     try {
         ec.entity
-            .find("moqui.security.public.AccountAttempt")
+            .find("moqui.server.BucketCounter")
             .condition({bucketId: ec.user.singleUseCodeHash("cart-create:" + requester + ":" + window)})
             .deleteAll()
     } finally {
@@ -495,14 +495,18 @@ feature("merge#Parties moves a cart's access with its party (F23)", {
 // A throttle's bucket filled to its limit for this window, as record#Attempt keeps it (the framework's Account.js), in a
 // transaction of its own; and removed.
 function bucket(key, windowMillis, count) {
-    const bucketId = ec.user.singleUseCodeHash(key + ":" + Math.floor(ec.user.timestampMillis(ec.user.nowTimestamp) / windowMillis))
+    const timeMillis = ec.user.timestampMillis(ec.user.nowTimestamp)
+    const bucketId = ec.user.singleUseCodeHash(key + ":" + Math.floor(timeMillis / windowMillis))
     system(() => {
-        ec.entity.find("moqui.security.public.AccountAttempt").condition("bucketId", bucketId).deleteAll()
+        ec.entity.find("moqui.server.BucketCounter").condition("bucketId", bucketId).deleteAll()
         if (count)
             ec.service
                 .sync()
-                .name("create#moqui.security.public.AccountAttempt")
-                .parameters({bucketId, attemptCount: count, expiresAt: new Date(Date.now() + 2 * windowMillis)})
+                .name("org.moqui.CounterServices.adjust#BucketCounter")
+                .parameters({
+                    counterScope: "PublicAccount", counterKey: bucketId,
+                    timeMillis, windowMillis, delta: count
+                })
                 .requireNewTransaction(true)
                 .call()
     })
@@ -512,11 +516,11 @@ feature("a store's new guest carts an hour are its setting, else 1000, whatever 
         const key = "cart-store:" + ids.euroStore
         const add = username => cart("add#CartItem", {siteId: ids.euroSite, productId: ids.mug, quantity: "1"}, username)
         const setting = {productStoreId: ids.euroStore, settingTypeEnumId: "PsstGuestCartsHourly", fromDate: new Date(0)}
-        system(() => make(S + "ProductStoreSetting", Object.assign({settingValue: "5"}, setting)))
+        const {productStoreSettingId} = system(() => make(S + "ProductStoreSetting", Object.assign({settingValue: "5"}, setting)))
         bucket(key, 3600000, 5)
         const capped = add()
         const account = add("john.doe")
-        system(() => call("delete#" + S + "ProductStoreSetting", setting))
+        system(() => call("delete#" + S + "ProductStoreSetting", {productStoreSettingId}))
         bucket(key, 3600000, 5)
         const unset = add()
         bucket(key, 3600000, 1000)

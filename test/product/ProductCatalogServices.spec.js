@@ -155,11 +155,29 @@ feature("create a store, shipping options, URL slugs and clone the store", {
         const slug = call("mantle.product.StoreServices.format#UrlSlug", { inUrlSlug: "Soft Cotton T-Shirt!" })
         const productSlug = call("mantle.product.StoreServices.generate#UrlSlugFromProductName", { productId: baseId })
         const categorySlug = call("mantle.product.StoreServices.generate#UrlSlugFromCategoryName", { productCategoryId: categoryId, categoryName: "Shirts & Tops" })
+        const store = "mantle.product.store."
+        const facility = call("create#" + store + "ProductStoreFacility", {productStoreId: storeId, facilityId: "ZIRET_WH", fromDate: 0})
+        const party = call("create#" + store + "ProductStoreParty", {
+            productStoreId: storeId, partyId: "ORG_ZIZI_RETAIL", roleTypeId: "CustomerBillTo", fromDate: 0
+        })
+        const cancelled = Date.now() + 100000
+        call("create#" + store + "ProductStoreParty", {
+            productStoreId: storeId, partyId: "ORG_ZIZI_RETAIL", roleTypeId: "CustomerBillTo", fromDate: cancelled, thruDate: cancelled
+        })
+        const publication = call("create#" + store + "ProductStoreProduct", {
+            productStoreId: storeId, productId: "DEMO_1_1", fromDate: 0, badgeText: "Cloned badge"
+        })
         storeCloneId = call("mantle.product.StoreServices.clone#ProductStore", { baseProductStoreId: storeId, storeName: "Shirt Store 2" }).productStoreId
         const clone = ec.entity.find("mantle.product.store.ProductStore").condition("productStoreId", storeCloneId).one()
-        return { options, slug, productSlug, categorySlug, clone }
+        const copied = entity => Array.from(ec.entity.find(store + entity).condition("productStoreId", storeCloneId).list())
+        return { options, slug, productSlug, categorySlug, clone, publication, products: copied("ProductStoreProduct"), facility, party,
+            facilities: copied("ProductStoreFacility"), parties: copied("ProductStoreParty") }
     },
-    then({ options, slug, productSlug, categorySlug, clone }) {
+    then({ options, slug, productSlug, categorySlug, clone, publication, products, facility, party, facilities, parties }) {
+        products.length == 1 && products[0].productStoreProductId != publication.productStoreProductId
+        products[0].badgeText == "Cloned badge" && products[0].productId == "DEMO_1_1"
+        facilities.length == 1 && facilities[0].productStoreFacilityId != facility.productStoreFacilityId
+        parties.length == 1 && parties[0].productStorePartyId != party.productStorePartyId
         options.shippingOptions != null
         slug.outUrlSlug == "soft-cotton-t-shirt"
         productSlug.outUrlSlug == "test-shirt"

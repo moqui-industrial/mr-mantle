@@ -36,14 +36,15 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- an internal stock request (impl-warehouse P15 WH-REQUEST): with the operation policy's inventoryRequestCheck
                 it names the facility the stock is for, one of the user's organizations' (FACILITY_REQUIRED,
-                RECORD_UNAVAILABLE), and that organization is its OrgInternal party; without it nothing changes -->
+                RECORD_UNAVAILABLE), and that organization is recorded on the request; without it nothing changes -->
             <!-- IronStone People P21: a confidential case is filed through create#PeopleCase alone, never as a request of another
                 path (CASE_TYPE_RESERVED) -->
             <if condition="requestTypeEnumId == 'RqtHrCase'"><return error="true"
                     message="CASE_TYPE_RESERVED: A confidential case is filed in People's Grievances"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js').checkRequestOwner(organizationPartyId)</script>
             <set field="createOperation" from="operationKey ? ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                     .operation(context, 'RequestCreate', null, {requestTypeEnumId:requestTypeEnumId, requestName:requestName, customerPartyId:customerPartyId}) : null"/>
-            <if condition="createOperation?.old"><set field="requestId" from="createOperation.old.resultId"/>
+            <if condition="createOperation?.old"><set field="requestId" from="createOperation.old.resultRecordId"/>
                 <set field="alreadyApplied" from="true"/><return/></if>
             <set field="inventoryRequest" from="null"/>
             <if condition="requestTypeEnumId == 'RqtInventory'">
@@ -51,10 +52,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="inventoryRequest" from="ec.resource.script(inventoryRequests).validate(context)"/>
             </if>
             <set field="visitId" from="ec.user.visitId"/>
+            <if condition="inventoryRequest?.checked"><set field="organizationPartyId" from="inventoryRequest.organizationPartyId"/></if>
             <service-call name="create#mantle.request.Request" out-map="context" in-map="context"/>
-            <if condition="inventoryRequest?.checked"><service-call name="create#mantle.request.RequestParty"
-                    in-map="{requestId:requestId, partyId:inventoryRequest.organizationPartyId, roleTypeId:'OrgInternal',
-                        fromDate:ec.user.nowTimestamp}"/></if>
             <if condition="filedByPartyId"><service-call name="create#mantle.request.RequestParty"
                     in-map="{requestId:requestId, partyId:filedByPartyId, roleTypeId:'Reporter', fromDate:ec.user.nowTimestamp}"/></if>
             <if condition="assignToPartyId"><service-call name="create#mantle.request.RequestParty"
@@ -153,7 +152,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="update" noun="Request">
         <in-parameters>
-            <auto-parameters include="nonpk"/>
+            <auto-parameters include="nonpk"><exclude field-name="organizationPartyId"/></auto-parameters>
             <parameter name="requestId" required="true"/>
             <parameter name="assignToPartyId"/>
             <parameter name="customerPartyId"/>
@@ -308,12 +307,31 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <service verb="update" noun="RequestParty" allow-remote="false">
+        <description>Change one request role period in the caller's request and party scope. End now applies only to an active row.</description>
+        <in-parameters>
+            <parameter name="requestPartyId" required="true"/>
+            <parameter name="requestId" required="true"/>
+            <parameter name="partyId" required="true"/>
+            <parameter name="roleTypeId" required="true"/>
+            <parameter name="thruDate" type="Timestamp"/>
+            <parameter name="receiveNotifications"/>
+            <parameter name="endNow" type="Boolean"/>
+            <parameter name="clearThruDate" type="Boolean"><description>Remove a scheduled end. An omitted end leaves it unchanged.</description></parameter>
+        </in-parameters>
+        <actions>
+            <set field="changes" from="ec.resource.script('component://mr-mantle/service/mantle/request/RequestPartyPeriods.js').selected(context)"/>
+            <service-call name="update#mantle.request.RequestParty" in-map="changes"/>
+        </actions>
+    </service>
+
     <service verb="replace" noun="RequestParty">
         <in-parameters>
             <parameter name="requestId" required="true"/>
             <parameter name="roleTypeId" required="true"/>
             <parameter name="newPartyId" required="true"/>
         </in-parameters>
+        <out-parameters><parameter name="requestPartyId"/></out-parameters>
         <actions>
             <!-- IronStone People P21 review: a confidential case's people change through its own services alone
                 (assign#PeopleCaseHandler), never here, for anyone -->
@@ -323,14 +341,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="roleTypeId == 'Assignee' &amp;&amp; ec.entity.find('mantle.request.support.CaseProfile').condition('requestId', requestId)
                     .disableAuthz().count() &gt; 0">
                 <return error="true" message="CASE_IN_CUSTOMER_SERVICE: Request ${requestId} is a support case: it is assigned in Customer Service"/></if>
-            <entity-find entity-name="mantle.request.RequestParty" list="rpList">
-                <date-filter/><econdition field-name="requestId"/><econdition field-name="roleTypeId"/></entity-find>
-            <iterate list="rpList" entry="rpValue">
-                <set field="rpValue.thruDate" from="ec.user.nowTimestamp"/>
-                <entity-update value-field="rpValue"/>
-            </iterate>
-            <service-call name="create#mantle.request.RequestParty"
-                    in-map="{requestId:requestId, partyId:newPartyId, roleTypeId:roleTypeId, fromDate:ec.user.nowTimestamp}"/>
+            <set field="requestPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/request/RequestPartyPeriods.js').replace(context)"/>
         </actions>
     </service>
 
@@ -409,12 +420,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- IronStone People P21 review: a confidential case is its people's alone (PeopleCases.js): missing to anyone else -->
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').hiddenRequestIds([requestId]).length"><return error="true" message="Request ${requestId} not found"/></if>
-            <service-call name="create#mantle.party.communication.CommunicationEvent" out-map="context"
-                    in-map="{communicationEventTypeId:'Comment', contactMechTypeEnumId:'CmtWebForm', statusId:'CeSent',
-                        fromPartyId:ec.user.userAccount.partyId, entryDate:ec.user.nowTimestamp,
-                        contentType:contentType, subject:subject, body:body}"/>
-            <service-call name="create#mantle.request.RequestCommEvent"
-                    in-map="{requestId:requestId, communicationEventId:communicationEventId}"/>
+            <set field="communicationEventId" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js')
+                    .create('mantle.request.Request', requestId, {body, subject, contentType, audienceEnumId:'RecInternal'})"/>
         </actions>
     </service>
     <service verb="update" noun="RequestComment">
@@ -498,56 +505,59 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="requestId" required="true"/>
             <parameter name="contentTypeEnumIdList" type="List" required="true"/>
         </in-parameters>
-        <out-parameters>
-            <parameter name="contentLocation"/>
-            <parameter name="requestContent"/>
-        </out-parameters>
-        <actions>
-            <!-- IronStone People P21 review: a confidential case is its people's alone (PeopleCases.js): missing to anyone else -->
-            <if condition="ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').hiddenRequestIds([requestId]).length"><return error="true" message="Request ${requestId} not found"/></if>
-            <iterate list="contentTypeEnumIdList" entry="contentTypeEnumId">
-                <entity-find entity-name="mantle.request.RequestContent" list="requestContentList">
-                    <econdition field-name="requestId"/><econdition field-name="contentTypeEnumId"/>
-                    <order-by field-name="-contentDate"/></entity-find>
-                <if condition="(requestContentList?.length > 0)">
-                    <set field="requestContent" from="requestContentList[0]"/>
-                    <break/>
-                </if>
-            </iterate>
-            <set field="contentLocation" from="requestContent ? requestContent.contentLocation : null"/>
-        </actions>
+        <out-parameters><parameter name="contentLocation"/><parameter name="requestContent"/></out-parameters>
+        <actions><script><![CDATA[
+            const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+            if (ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').hiddenRequestIds([requestId]).length)
+                throw new Error('RECORD_UNAVAILABLE: Request not found')
+            for (const type of contentTypeEnumIdList) {
+                const row = files.find('mantle.request.Request', requestId).condition('contentTypeEnumId', type)
+                    .orderBy('-contentDate').limit(1).list()[0]
+                if (!row) continue
+                requestContent = row
+                contentLocation = row.contentUseId ? null : row.contentLocation
+                break
+            }
+        ]]></script></actions>
     </service>
 
     <service verb="create" noun="RequestContent">
         <in-parameters>
-            <auto-parameters entity-name="mantle.request.RequestContent" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
             <parameter name="requestId" required="true"/>
+            <parameter name="contentTypeEnumId"/><parameter name="description"/>
+            <parameter name="contentDate" type="Timestamp"/><parameter name="sequenceNum" type="Integer"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <out-parameters><parameter name="requestContentId"/></out-parameters>
-        <actions>
-            <service-call name="create#mantle.request.RequestContent" in-map="context" out-map="context"/>
-            <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <service-call name="mantle.request.RequestServices.save#RequestContentFile" in-map="context"/></if>
-        </actions>
+        <actions><script><![CDATA[
+            const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+            if (ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').hiddenRequestIds([requestId]).length)
+                throw new Error('RECORD_UNAVAILABLE: Request not found')
+            requestContentId = files.create('mantle.request.Request', requestId,
+                Object.fromEntries(Object.entries({contentTypeEnumId, description, contentDate, sequenceNum, contentFile}).filter(([, value]) => value != null)))
+        ]]></script></actions>
     </service>
+
     <service verb="update" noun="RequestContent">
         <in-parameters>
             <parameter name="requestContentId" required="true"/>
-            <auto-parameters entity-name="mantle.request.RequestContent" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
+            <parameter name="requestId"/>
+            <parameter name="contentTypeEnumId"/><parameter name="description"/>
+            <parameter name="contentDate" type="Timestamp"/><parameter name="sequenceNum" type="Integer"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
-        <actions>
-            <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <entity-find-one entity-name="mantle.request.RequestContent" value-field="requestContent"/>
-                <service-call name="mantle.request.RequestServices.save#RequestContentFile" out-map="context"
-                        in-map="Object.assign({}, context, {requestId:requestContent.requestId, saveContentLocation:false})"/>
-            </if>
-            <service-call name="update#mantle.request.RequestContent" in-map="context"/>
-        </actions>
+        <actions><script><![CDATA[
+            const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+            const current = files.lookup('mantle.request.Request', requestContentId, true)
+            if (!current || (requestId && current.recordId !== requestId)) throw new Error('CONTENT_UNAVAILABLE: File is not on this record')
+            requestId = current.recordId
+            if (ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').hiddenRequestIds([requestId]).length)
+                throw new Error('RECORD_UNAVAILABLE: Request not found')
+            files.update('mantle.request.Request', requestId, requestContentId,
+                Object.fromEntries(Object.entries({contentTypeEnumId, description, contentDate, sequenceNum, contentFile}).filter(([, value]) => value != null)))
+        ]]></script></actions>
     </service>
+
     <service verb="save" noun="RequestContentFile">
         <in-parameters>
             <parameter name="requestContentId" required="true"/>
@@ -556,29 +566,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="saveContentLocation" type="Boolean" default="true"/>
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/></out-parameters>
-        <actions>
-            <set field="filename" from="contentFile.getName()"/>
-            <if condition="ResourceReference.isTextFilename(filename)"><then>
-                <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-root') || 'dbresource://mantle/content'"/>
-            </then><else>
-                <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-large-root') || 'dbresource://mantle/content'"/>
-            </else></if>
-            <!-- IronStone People P21: a confidential case's files are kept outside the Records drive's request folder (an unmapped
-                folder, as an employment's files), so the drive never lists them -->
-            <entity-find-one entity-name="mantle.request.Request" value-field="contentRequest" disable-authz="true">
-                <field-map field-name="requestId"/></entity-find-one>
-            <set field="contentFolder" from="contentRequest?.requestTypeEnumId == 'RqtHrCase' ? 'peoplecase' : 'request'"/>
-            <set field="contentLocation" value="${contentRoot}/${contentFolder}/${requestId}/content_${requestContentId}/${filename}"/>
-
-            <set field="docRr" from="ec.resource.getLocationReference(contentLocation)"/>
-            <script>
-                const fileStream = contentFile.getInputStream()
-                try { docRr.putStream(fileStream) } finally { fileStream.close() }
-            </script>
-
-            <if condition="saveContentLocation"><service-call name="update#mantle.request.RequestContent"
-                    in-map="{requestContentId:requestContentId, contentLocation:contentLocation}"/></if>
-        </actions>
+        <actions><script><![CDATA[
+            const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+            if (ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').hiddenRequestIds([requestId]).length)
+                throw new Error('RECORD_UNAVAILABLE: Request not found')
+            contentLocation = files.save('mantle.request.Request', requestId, requestContentId, contentFile)
+        ]]></script></actions>
     </service>
 
     <service verb="link" noun="RequestRecord">
@@ -947,17 +940,17 @@ along with this software (see the LICENSE.md file). If not, see
                     received = true
                     requestId = made.requestId || null
                     if (!requestId) return
-                    if (org) ec.service.sync().name('create#mantle.request.RequestNote').parameters({requestId: requestId, noteDate: ec.user.nowTimestamp,
-                        noteText: ec.resource.expand('Organization (as the requester gave it): ${org}', '', {org})}).call()
+                    if (org) ec.service.sync().name('mantle.request.RequestServices.add#RequestComment').parameters({requestId: requestId, body: ec.resource.expand('Organization (as the requester gave it): ${org}', '', {org})}).call()
                     files.forEach((file, index) => {
                         try {
-                            const content = ec.service.sync().name('create#mantle.request.RequestContent').parameters({requestId: requestId,
-                                contentTypeEnumId: 'RqCntUserDefined', description: fileNames[index], contentDate: ec.user.nowTimestamp}).call()
-                            const location = `dbresource://mantle/content/request/${requestId}/content_${content.requestContentId}/${fileNames[index]}`
+                            const requestFiles = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+                            const recordContentId = requestFiles.create('mantle.request.Request', requestId, {
+                                contentTypeEnumId: 'RqCntUserDefined', description: fileNames[index], contentDate: ec.user.nowTimestamp})
+                            const location = `dbresource://mantle/content/request/${requestId}/content_${recordContentId}/${fileNames[index]}`
                             const stream = file.getInputStream()
                             try { ec.resource.getLocationReference(location).putStream(stream) } finally { stream.close() }
-                            ec.service.sync().name('update#mantle.request.RequestContent').parameters({requestContentId: content.requestContentId,
-                                contentLocation: location}).call()
+                            requestFiles.update('mantle.request.Request', requestId, recordContentId,
+                                {contentLocation: location, contentHash: ec.resource.digest(location)})
                         } catch (err) {
                             ec.logger.error(`Public request form: file ${fileNames[index]} of request ${requestId} not kept: ${err && err.message ? err.message : err}`)
                         }
@@ -988,20 +981,20 @@ along with this software (see the LICENSE.md file). If not, see
                 // SEC-PSS-28): staff see "sender not verified" until a reply from that address or the filer signed in confirms it
                 ec.service.sync().name('update#mantle.request.Request').parameters({requestId: requestId, rootWorkEffortId: project.workEffortId,
                     salesChannelEnumId: 'ScWeb', senderVerified: 'N'}).call()
-                if (org) ec.service.sync().name('create#mantle.request.RequestNote').parameters({requestId: requestId, noteDate: ec.user.nowTimestamp,
-                    noteText: ec.resource.expand('Organization (as the requester gave it): ${org}', '', {org})}).call()
+                if (org) ec.service.sync().name('mantle.request.RequestServices.add#RequestComment').parameters({requestId: requestId, body: ec.resource.expand('Organization (as the requester gave it): ${org}', '', {org})}).call()
                 if (settings.triagePartyId) ec.service.sync().name('create#mantle.request.RequestParty').parameters({requestId: requestId,
                     partyId: settings.triagePartyId, roleTypeId: 'Assignee', fromDate: ec.user.nowTimestamp}).call()
                 // each file on its own: one that cannot be kept is logged and the request stands
                 files.forEach((file, index) => {
                     try {
-                        const content = ec.service.sync().name('create#mantle.request.RequestContent').parameters({requestId: requestId,
-                            contentTypeEnumId: 'RqCntUserDefined', description: fileNames[index], contentDate: ec.user.nowTimestamp}).call()
-                        const location = `dbresource://mantle/content/request/${requestId}/content_${content.requestContentId}/${fileNames[index]}`
+                        const requestFiles = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+                        const recordContentId = requestFiles.create('mantle.request.Request', requestId, {
+                            contentTypeEnumId: 'RqCntUserDefined', description: fileNames[index], contentDate: ec.user.nowTimestamp})
+                        const location = `dbresource://mantle/content/request/${requestId}/content_${recordContentId}/${fileNames[index]}`
                         const stream = file.getInputStream()
                         try { ec.resource.getLocationReference(location).putStream(stream) } finally { stream.close() }
-                        ec.service.sync().name('update#mantle.request.RequestContent').parameters({requestContentId: content.requestContentId,
-                            contentLocation: location}).call()
+                        requestFiles.update('mantle.request.Request', requestId, recordContentId,
+                            {contentLocation: location, contentHash: ec.resource.digest(location)})
                     } catch (err) {
                         ec.logger.error(`Public request form: file ${fileNames[index]} of request ${requestId} not kept: ${err && err.message ? err.message : err}`)
                     }
@@ -1104,8 +1097,8 @@ along with this software (see the LICENSE.md file). If not, see
                 if (ec.message.hasError()) return
                 requestId = out.requestId
                 created = true
-                if (!sender.authenticated) ec.service.sync().name('create#mantle.request.RequestNote').parameters({requestId: requestId,
-                    noteDate: ec.user.nowTimestamp, noteText: ec.l10n.localize('Sender not verified') + ': ' + (sender.problem || '') + ' (From '
+                if (!sender.authenticated) ec.service.sync().name('mantle.request.RequestServices.add#RequestComment').parameters({requestId: requestId,
+                    body: ec.l10n.localize('Sender not verified') + ': ' + (sender.problem || '') + ' (From '
                         + (message.fromAddress || '') + ')'}).call()
                 ec.service.sync().name('mantle.request.RequestServices.file#RequestEmail').parameters({requestId: requestId, emailMessageId: emailMessageId}).call()
                 if (ec.message.hasError()) return
@@ -1173,7 +1166,7 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.service.sync().name('create#mantle.work.effort.WorkEffortParty').parameters({workEffortId: workEffortId, partyId: account.partyId,
                     roleTypeId: 'Reporter', fromDate: ec.user.nowTimestamp}).call()
                 const comm = ec.service.sync().name('mantle.party.CommunicationServices.create#EmailCommunicationEvent').parameters({emailMessageId: emailMessageId,
-                    contactOwnerUserIdList: []}).call()
+                    contactOwnerUserIdList: [], audienceEnumId: 'RecExternal'}).call()
                 if (comm?.communicationEventId) ec.service.sync().name('create#mantle.work.effort.WorkEffortCommEvent').parameters({workEffortId: workEffortId,
                     communicationEventId: comm.communicationEventId}).call()
                 for (const file of ec.entity.find('moqui.basic.email.EmailMessageAttachment').condition('emailMessageId', emailMessageId).list()) {
@@ -1376,7 +1369,7 @@ along with this software (see the LICENSE.md file). If not, see
                 })
                 step('conversation', () => {
                     const out = ec.service.sync().name('mantle.party.CommunicationServices.create#EmailCommunicationEvent').parameters({emailMessageId: emailMessageId,
-                        contactOwnerUserIdList: []}).call()
+                        contactOwnerUserIdList: [], audienceEnumId: 'RecExternal'}).call()
                     communicationEventId = out?.communicationEventId || null
                     if (automatic && communicationEventId && ec.entity.find('mantle.party.communication.CommunicationEventPurpose')
                             .condition({communicationEventId: communicationEventId, purposeEnumId: 'CpAcknowledgement'}).count() === 0)
@@ -1390,12 +1383,13 @@ along with this software (see the LICENSE.md file). If not, see
                     if (!file.attachmentLocation || file.isInline === 'Y') continue
                     step('file ' + (file.fileName || file.emailMessageAttachmentId), () => {
                         const name = String(file.fileName || 'attachment').split(/[\\/]/).pop().replace(/[^A-Za-z0-9._ -]/g, '_').replace(/^\.+/, '').substring(0, 120) || 'attachment'
-                        const content = ec.service.sync().name('create#mantle.request.RequestContent').parameters({requestId: requestId,
-                            contentTypeEnumId: 'RqCntUserDefined', description: name, contentDate: message.receivedDate || ec.user.nowTimestamp}).call()
-                        const location = `dbresource://mantle/content/request/${requestId}/content_${content.requestContentId}/${name}`
+                        const requestFiles = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+                        const recordContentId = requestFiles.create('mantle.request.Request', requestId, {
+                            contentTypeEnumId: 'RqCntUserDefined', description: name, contentDate: message.receivedDate || ec.user.nowTimestamp})
+                        const location = `dbresource://mantle/content/request/${requestId}/content_${recordContentId}/${name}`
                         ec.resource.getLocationReference(location).copyFrom(file.attachmentLocation)
-                        ec.service.sync().name('update#mantle.request.RequestContent').parameters({requestContentId: content.requestContentId,
-                            contentLocation: location}).call()
+                        requestFiles.update('mantle.request.Request', requestId, recordContentId,
+                            {contentLocation: location, contentHash: ec.resource.digest(location)})
                     })
                 }
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
@@ -1563,6 +1557,7 @@ along with this software (see the LICENSE.md file). If not, see
                         .condition(ec.entity.conditionFactory.makeCondition('fromDate', 'is-not-null', null)).conditionDate('fromDate', 'thruDate', ec.user.nowTimestamp).count() > 0)) {
                     // a request in a service queue (a case, or one held for review: Customer Service P6) is the queue's, never Projects' triage
                     for (const orgId of ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPolicy.js').execute('organizationsWith', {settingTypeId: 'ProjIntake'}).organizationPartyIdList) {
+                        if (request.organizationPartyId && request.organizationPartyId !== orgId) continue
                         const settings = ec.service.sync().name('mantle.request.RequestServices.get#IntakeSettings').parameters({organizationPartyId: orgId}).call()?.settings || {}
                         if (settings.triagePartyId && Array.from(settings.triagedTypes || []).includes(request.requestTypeEnumId)) partyIds.add(settings.triagePartyId)
                     }
@@ -1656,8 +1651,8 @@ along with this software (see the LICENSE.md file). If not, see
             Closed; a Cancelled one counts as neither, and at least one must be done) it moves to Completed with the resolution
             Fixed for a bug, else Completed. The followers of the request and its Reporter's and Assignee's users are told on the
             topic RequestUpdate. Run by the WorkEffort status rule of entity/Work.eecas.xml for the item whose status changed;
-            each request on its own, a failure logged. A purchase request (RqtPurchase with its organization as an OrgInternal
-            RequestParty, as Purchasing's are), purchase RFQ (RqtPurchaseRfq), customer RFQ (RqtQuote, IronStone Sales P8) or stock
+            each request on its own, a failure logged. A purchase request (RqtPurchase with an organization),
+            purchase RFQ (RqtPurchaseRfq), customer RFQ (RqtQuote, IronStone Sales P8) or stock
             request (RqtInventory) is left alone: its
             progress is its sourcing or movements (CX-REQUEST, R-XC-40); a Purchase-type request of Commons or Projects with no
             organization follows its work as before. A support case (one with a CaseProfile, impl-customer-service P2), a
@@ -1686,10 +1681,7 @@ along with this software (see the LICENSE.md file). If not, see
                         if (request.requestTypeEnumId === 'RqtQuote') continue
                         // a confidential case (IronStone People P21, F20) is decided by its handlers alone, never by its work
                         if (request.requestTypeEnumId === 'RqtHrCase') continue
-                        // a purchase request is Purchasing's when it names its organization (an OrgInternal RequestParty);
-                        // a Commons or Projects request of the Purchase type, with none, follows its work as before
-                        if (request.requestTypeEnumId === 'RqtPurchase' && ec.entity.find('mantle.request.RequestParty')
-                                .condition({requestId: request.requestId, roleTypeId: 'OrgInternal'}).count() > 0) continue
+                        if (request.requestTypeEnumId === 'RqtPurchase' && request.organizationPartyId) continue
                         // a support case (impl-customer-service P2, F48, design CaseDetail): its work never resolves it, a
                         // project's case among them; a linked item done or cancelled tells only the case's assignee
                         if (ec.entity.find('mantle.request.support.CaseProfile').condition('requestId', request.requestId).count() > 0) {
@@ -1732,7 +1724,7 @@ along with this software (see the LICENSE.md file). If not, see
                         if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                         changedList.push({requestId: request.requestId, statusId: toStatusId})
                         // the request's people are told
-                        const userIds = new Set(Array.from(ec.entity.find('mantle.party.communication.RecordFollower').condition('recordEntityName', 'mantle.request.Request')
+                        const userIds = new Set(Array.from(ec.entity.find('mantle.record.RecordFollower').condition('recordEntityName', 'mantle.request.Request')
                                 .condition('recordId', request.requestId).list()).map((row) => row.userId))
                         const partyIds = Array.from(ec.entity.find('mantle.request.RequestParty').condition('requestId', request.requestId)
                                 .condition('roleTypeId', 'in', ['Reporter', 'Assignee']).conditionDate('fromDate', 'thruDate', null).list()).map((row) => row.partyId)

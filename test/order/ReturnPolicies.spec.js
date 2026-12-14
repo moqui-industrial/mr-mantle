@@ -289,6 +289,31 @@ feature("two drafts cannot together return more than was shipped and invoiced", 
     }
 })
 
+feature("an assignee returning to a draft gets a new period and a stale assignment cannot remove it", {
+    when() {
+        const returnId = ids.draftReturn
+        const before = run(users.agent, P + "get#ReturnState", {returnId}).returnRow
+        const assign = (assigneePartyId, returnPartyId, sourceRevision) =>
+            run(users.agent, P + "assign#Return", {returnId, assigneePartyId, returnPartyId, sourceRevision})
+        const moved = assign(users.authorizer, before.returnPartyId, before.revision)
+        const back = assign(users.agent, moved.returnPartyId)
+        const stale = assign(null, before.returnPartyId)
+        const same = assign(users.agent, back.returnPartyId)
+        const periods = rows("mantle.order.return.ReturnParty", {returnId, roleTypeId: "Assignee"})
+        return {before, moved, back, stale, same, periods}
+    },
+    then({before, moved, back, stale, same, periods}) {
+        !!before.returnPartyId
+        moved.error == ""
+        back.error == ""
+        before.returnPartyId != back.returnPartyId
+        code(stale) == "STALE_REVISION"
+        same.returnPartyId == back.returnPartyId
+        periods.length == 3
+        periods.filter(row => !row.thruDate).map(row => row.returnPartyId) == [back.returnPartyId]
+    }
+})
+
 feature(
     "authorize: the return shipment and no credit, responses not immediate without the settlement authority, the RMA stored",
     {
@@ -326,8 +351,8 @@ feature(
                 header,
                 item: items(submitted.returnId)[0],
                 billings: rows("mantle.order.return.ReturnItemBilling", {returnId: submitted.returnId}).length,
-                rma: rows("mantle.order.return.ReturnContent", {
-                    returnId: submitted.returnId,
+                rma: rows("mantle.record.RecordContent", {
+                    recordEntityName:"mantle.order.return.ReturnHeader", recordId: submitted.returnId,
                     contentTypeEnumId: "RtcntAuthorization"
                 }),
                 decisions: rows("mantle.order.return.ReturnAuthorizationDecision", {returnId: submitted.returnId})
@@ -669,6 +694,7 @@ feature("a return's header changes at its revision within its organization: stal
             svc("create#mantle.party.contact.ContactMech", {contactMechId, contactMechTypeEnumId: "CmtPostalAddress"})
             svc("create#mantle.party.contact.PostalAddress", {contactMechId, address1: "1 Return St", city: "Springfield"})
             svc("create#mantle.party.contact.PartyContactMech", {
+                partyContactMechId: contactMechId + "_LINK",
                 partyId,
                 contactMechId,
                 contactMechPurposeId: "PostalShippingDest",
@@ -694,10 +720,7 @@ feature("a return's header changes at its revision within its organization: stal
         // the address shown, since ended, does not block a change of another field; only a changed field is checked
         login("john.doe")
         svc("update#mantle.party.contact.PartyContactMech", {
-            partyId: customer,
-            contactMechId: prefix + "_CUST_ADDR",
-            contactMechPurposeId: "PostalShippingDest",
-            fromDate: 0,
+            partyContactMechId: prefix + "_CUST_ADDR_LINK",
             thruDate: ec.user.nowTimestamp
         })
         const besideEnded = run(users.authorizer, U, {

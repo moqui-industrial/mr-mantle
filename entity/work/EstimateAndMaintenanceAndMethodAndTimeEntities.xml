@@ -169,8 +169,9 @@ along with this software (see the LICENSE.md file). If not, see
             last author may approve it (off by default), and whether a technician's voice note on a checklist step is sent to the
             speech model to be transcribed (off by default; the audio is kept either way). A change ends the row in
             effect and starts the next; with no row the defaults hold.</description>
-        <field name="organizationPartyId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
+        <field name="maintenancePolicyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.work.maintenance.MaintenancePolicy')"/>
+        <field name="organizationPartyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
         <field name="defaultMaintenanceTypeEnumId" type="id"/>
         <field name="defaultTeamPartyId" type="id"/>
@@ -193,8 +194,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="qualificationBlocks" type="text-indicator"><description>Y: assigning or starting work with a technician whose
             required qualification is missing or expired is refused; empty or N (the default): it is allowed with a
             warning</description></field>
-        <field name="changedByUserId" type="id"/>
-        <field name="comments" type="text-medium"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
+        <field name="changedByUserId" type="id" enable-audit-log="update"/>
+        <field name="changeReason" type="text-medium" enable-audit-log="update"/>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="DefaultTeam" related="mantle.party.Party" short-alias="defaultTeam">
@@ -203,6 +205,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="defaultMaintenanceTypeEnumId"/></relationship>
         <relationship type="one" title="MaintenanceClosurePolicy" related="moqui.basic.Enumeration" short-alias="closurePolicy">
             <key-map field-name="closurePolicyEnumId"/></relationship>
+        <index name="MNT_POLICY_DATE"><index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
     </entity>
 
 <!-- Preventive maintenance plans (IronStone Maintenance design §5.1, Plans and PlanDetail, MT-05; impl-maintenance P13). A plan
@@ -278,9 +281,10 @@ along with this software (see the LICENSE.md file). If not, see
             an ad hoc work order with the plan's name and estimatedWorkTime, hours), the maintenance type, the lead days before
             the due date and the team. A draft's terms are changed in place; from activation they are dated rows. A field left empty takes the plan's model default's value. The trigger fields
             are audit-logged, and a change starts a new row with its reason.</description>
-        <field name="maintenanceScheduleId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="maintenanceScheduleTermId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.work.maintenance.MaintenanceScheduleTerm')"/>
+        <field name="maintenanceScheduleId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="update"/>
         <field name="triggerEnumId" type="id" enable-audit-log="update"/>
         <field name="cadenceEnumId" type="id" enable-audit-log="update"/>
         <field name="intervalQuantity" type="number-decimal" enable-audit-log="update"/>
@@ -300,8 +304,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="teamPartyId" type="id"/>
         <field name="estimatedWorkTime" type="number-decimal"><description>The hours the work takes: P14's ad hoc work order of a
             plan with no procedure carries it (the user's call, Nov 12)</description></field>
-        <field name="changeReason" type="text-medium"/>
-        <field name="changedByUserId" type="id"/>
+        <field name="changeReason" type="text-medium" enable-audit-log="update"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
+        <field name="changedByUserId" type="id" enable-audit-log="update"/>
         <relationship type="one" related="mantle.work.maintenance.MaintenanceSchedule" short-alias="schedule"/>
         <relationship type="one" title="MaintenanceScheduleTrigger" related="moqui.basic.Enumeration" short-alias="trigger">
             <key-map field-name="triggerEnumId"/></relationship>
@@ -318,6 +323,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="maintenanceTypeEnumId"/></relationship>
         <relationship type="one" title="Team" related="mantle.party.Party" short-alias="team">
             <key-map field-name="teamPartyId" related="partyId"/></relationship>
+        <index name="MNT_TERM_DATE"><index-field name="maintenanceScheduleId"/><index-field name="fromDate"/></index>
     </entity>
 
     <!-- P14 (design §5.1 occurrences, DueMaintenance, PlanDetail's Due history, §8 PreventiveComplianceReport): an obligation of a
@@ -329,7 +335,7 @@ along with this software (see the LICENSE.md file). If not, see
             (a calendar plan's local due date and time in the target's zone, "yyyy-MM-dd HH:mm"; a meter plan's "meter" and its
             threshold) and is unique with the plan, so a planner's and the job's generation of the same obligation make one row
             and one work order (impl-maintenance F52, F112: a real unique key). dueDate (a calendar obligation's instant) or
-            dueThreshold (a meter's) and termFromDate (the term it fell under, impl-maintenance F186) are fixed when it is
+            dueThreshold (a meter's) and maintenanceScheduleTermId (the term it fell under, impl-maintenance F186) are fixed when it is
             recorded. A completion is counted once (completedDate); a correction leaves its work order as it was, opens the
             obligation again and names the work no longer counted (uncountedWorkEffortId, with its reason). Only mantle.work.MaintenancePlanServices and the work order's lifecycle
             write these.</description>
@@ -340,7 +346,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="dueLocal" type="text-short"><description>The calendar obligation as its local date and time in the target's
             zone (yyyy-MM-dd HH:mm)</description></field>
         <field name="dueThreshold" type="number-decimal"/>
-        <field name="termFromDate" type="date-time"/>
+        <field name="maintenanceScheduleTermId" type="id" create-only="true"/>
         <field name="statusId" type="id" enable-audit-log="update"/>
         <field name="workEffortId" type="id" enable-audit-log="update"><description>The work order made for it (none once that
             work is cancelled; the audit log keeps which it was)</description></field>
@@ -357,6 +363,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="decidedDate" type="date-time"/>
         <field name="revision" type="number-integer"/>
         <relationship type="one" related="mantle.work.maintenance.MaintenanceSchedule" short-alias="schedule"/>
+        <relationship type="one" related="mantle.work.maintenance.MaintenanceScheduleTerm" short-alias="term"/>
         <relationship type="one" title="MaintenanceOccurrence" related="moqui.basic.StatusItem" short-alias="status">
             <key-map field-name="statusId"/></relationship>
         <relationship type="one-nofk" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
@@ -414,15 +421,17 @@ along with this software (see the LICENSE.md file). If not, see
             and the project its work is charged to by default (the plus-tag of its intake address is the team's PartySetting
             MntIntakePlusTag, which the mail intake reads, impl-maintenance P4). The defaults grant nothing: membership and these
             rows give no permission and move no custody.</description>
-        <field name="teamPartyId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
+        <field name="maintenanceTeamDefaultsId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.work.maintenance.MaintenanceTeamDefaults')"/>
+        <field name="teamPartyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
         <field name="organizationPartyId" type="id"><description>The team's organization (its ownerPartyId when written)</description></field>
         <field name="facilityId" type="id"><description>The resource scope: this facility and those under it</description></field>
         <field name="defaultAssigneePartyId" type="id"/>
         <field name="projectWorkEffortId" type="id"/>
-        <field name="changedByUserId" type="id"/>
-        <field name="comments" type="text-medium"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
+        <field name="changedByUserId" type="id" enable-audit-log="update"/>
+        <field name="changeReason" type="text-medium" enable-audit-log="update"/>
         <relationship type="one" title="Team" related="mantle.party.Party" short-alias="team">
             <key-map field-name="teamPartyId" related="partyId"/></relationship>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
@@ -433,6 +442,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Project" related="mantle.work.effort.WorkEffort" short-alias="project">
             <key-map field-name="projectWorkEffortId" related="workEffortId"/></relationship>
         <index name="MNT_TEAM_DEF_ORG"><index-field name="organizationPartyId"/></index>
+        <index name="MNT_TEAM_DATE"><index-field name="teamPartyId"/><index-field name="fromDate"/></index>
     </entity>
 
     <entity entity-name="MethodReleaseDecision" package="mantle.work.method" create-only="true">
@@ -457,6 +467,48 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="previousFromDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.work.method.MethodReleaseDecision"/>
+    </entity>
+
+    <entity entity-name="RoutingOperationStandard" package="mantle.work.method" cache="never">
+        <description>One operation under one routing approval. A later release closes its period and stamps new standards.</description>
+        <field name="routingOperationStandardId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.work.method.RoutingOperationStandard')"/>
+        <field name="routingWorkEffortId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="routingOperationWorkEffortId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="methodReleaseDecisionId" type="id" not-null="true" create-only="true" enable-audit-log="true"/>
+        <field name="fromDate" type="date-time" not-null="true" create-only="true" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
+        <field name="sequenceNum" type="number-integer" not-null="true" create-only="true" enable-audit-log="true"/>
+        <field name="setupTime" type="number-decimal" create-only="true" enable-audit-log="true"/>
+        <field name="runTime" type="number-decimal" create-only="true" enable-audit-log="true"/>
+        <field name="machineSetupTime" type="number-decimal" create-only="true" enable-audit-log="true"/>
+        <field name="machineRunTime" type="number-decimal" create-only="true" enable-audit-log="true"/>
+        <field name="batchQuantity" type="number-decimal" not-null="true" create-only="true" enable-audit-log="true"/>
+        <field name="quantityUomId" type="id" not-null="true" create-only="true" enable-audit-log="true"/>
+        <field name="timeUomId" type="id" not-null="true" create-only="true" enable-audit-log="true"/>
+        <field name="workCenterFacilityId" type="id" create-only="true" enable-audit-log="true"/>
+        <relationship type="one" title="Routing" related="mantle.work.effort.WorkEffort" short-alias="routing">
+            <key-map field-name="routingWorkEffortId"/></relationship>
+        <relationship type="one" title="RoutingOperation" related="mantle.work.effort.WorkEffort" short-alias="operation">
+            <key-map field-name="routingOperationWorkEffortId"/></relationship>
+        <relationship type="one" related="mantle.work.method.MethodReleaseDecision"/>
+        <relationship type="one" title="Quantity" related="moqui.basic.Uom"><key-map field-name="quantityUomId"/></relationship>
+        <relationship type="one" title="Time" related="moqui.basic.Uom"><key-map field-name="timeUomId"/></relationship>
+        <relationship type="one" related="mantle.work.production.WorkCenter"><key-map field-name="workCenterFacilityId"/></relationship>
+        <index name="ROUTING_STD_OP_DATE" unique="true"><index-field name="routingWorkEffortId"/>
+            <index-field name="routingOperationWorkEffortId"/><index-field name="fromDate"/></index>
+        <index name="ROUTING_STD_APPROVAL" unique="true"><index-field name="methodReleaseDecisionId"/>
+            <index-field name="routingOperationWorkEffortId"/></index>
+    </entity>
+
+    <entity entity-name="RoutingOperationPredecessor" package="mantle.work.method" create-only="true">
+        <field name="routingOperationStandardId" type="id" is-pk="true"/>
+        <field name="predecessorWorkEffortId" type="id" is-pk="true"/>
+        <field name="sequenceNum" type="number-integer" not-null="true" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.work.method.RoutingOperationStandard"/>
+        <relationship type="one" title="Predecessor" related="mantle.work.effort.WorkEffort">
+            <key-map field-name="predecessorWorkEffortId"/></relationship>
+        <index name="ROUTING_PREDECESSOR_SEQ" unique="true"><index-field name="routingOperationStandardId"/>
+            <index-field name="sequenceNum"/></index>
     </entity>
 
     <!-- ========================================================= -->

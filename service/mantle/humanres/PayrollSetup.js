@@ -86,6 +86,7 @@ function bandRow(row, at, frequencies) {
               : {state: "current", stateText: "Current"}
     return Object.assign(
         {
+            payGradeSalaryId: row.payGradeSalaryId,
             fromDate: row.fromDate,
             fromDateText: dateText(row.fromDate),
             thruDateText: dateText(row.thruDate),
@@ -226,8 +227,8 @@ function addBand(payGradeId, p) {
         denied("BAND_SCHEDULED", "This grade has a band from that date or later; change the dates")
     // the band in effect ends on the date; the new band's amounts rewrite no employment salary
     for (const band of bands.filter(band => openAt(band, fromMs)))
-        call("update#" + BAND, {payGradeId, fromDate: band.fromDate, thruDate: new Date(fromMs)})
-    call("create#" + BAND, {
+        call("update#" + BAND, {payGradeSalaryId: band.payGradeSalaryId, thruDate: new Date(fromMs)})
+    return call("create#" + BAND, {
         payGradeId,
         fromDate: new Date(fromMs),
         thruDate: thruMs == null ? null : new Date(thruMs),
@@ -236,7 +237,7 @@ function addBand(payGradeId, p) {
         minAmount,
         amount,
         maxAmount
-    })
+    }).payGradeSalaryId
 }
 const sharedDenied = () =>
     denied("PERMISSION_DENIED", "A pay grade shared by every employer is changed only with PEOPLE_ALL_ORGANIZATIONS")
@@ -254,11 +255,11 @@ function storePayGrade(p) {
             comments: text(p.comments) || null,
             organizationPartyId
         })
-        if (withBand) addBand(created.payGradeId, p)
-        return {payGradeId: created.payGradeId, revision: gradeRevision(created.payGradeId)}
+        const payGradeSalaryId = withBand ? addBand(created.payGradeId, p) : null
+        return {payGradeId: created.payGradeId, payGradeSalaryId, revision: gradeRevision(created.payGradeId)}
     }
     const payGradeId = text(p.payGradeId)
-    const grade = one(GRADE, {payGradeId})
+    const grade = find(GRADE, {payGradeId}).forNoKeyUpdate(true).one()
     // another employer's grade is a missing one; a shared one is changed with PEOPLE_ALL_ORGANIZATIONS alone
     if (!grade || !readsGrade(userScope, grade)) denied("RECORD_UNAVAILABLE", "Pay grade " + payGradeId + " is not available")
     if (!editsGrade(userScope, grade.organizationPartyId || null)) sharedDenied()
@@ -274,8 +275,8 @@ function storePayGrade(p) {
     }
     if (given(p.comments) && (text(p.comments) || null) !== (grade.comments || null)) changes.comments = text(p.comments) || null
     if (Object.keys(changes).length > 1) call("update#" + GRADE, changes)
-    if (withBand) addBand(payGradeId, p)
-    return {payGradeId, revision: gradeRevision(payGradeId)}
+    const payGradeSalaryId = withBand ? addBand(payGradeId, p) : null
+    return {payGradeId, payGradeSalaryId, revision: gradeRevision(payGradeId)}
 }
 
 const operations = {findPayGrades, storePayGrade}

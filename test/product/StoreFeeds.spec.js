@@ -191,12 +191,13 @@ spec({
                         price: amount,
                         priceUomId: "USD"
                     })
-                make(S + "ProductStoreProduct", {
+                const publication = make(S + "ProductStoreProduct", {
                     productStoreId: ids.store,
                     productId,
                     fromDate: 0,
                     publicationKindEnumId: "PspkPublished"
                 })
+                if (productId === ids.mug) state.mugPublicationId = publication.productStoreProductId
             }
             users.operator = user("operator", orgA, ["COMMERCE_VIEW", "COMMERCE_CHANNEL_OPERATE"])
             users.reader = user("reader", orgA, ["COMMERCE_VIEW"])
@@ -371,11 +372,13 @@ feature(
                     ownerPartyId: orgA
                 })
                 make("mantle.product.category.ProductCategoryMember", {
+                    productCategoryMemberId: prefix + "_ALLOW_MUG",
                     productCategoryId: prefix + "_ALLOW",
                     productId: ids.mug,
                     fromDate: 0
                 })
                 make(S + "ProductStoreCategory", {
+                    productStoreCategoryId: prefix + "_ALLOW_ROLE",
                     productStoreId: ids.store,
                     productCategoryId: prefix + "_ALLOW",
                     storeCategoryTypeEnumId: "PsctViewAllow",
@@ -387,18 +390,18 @@ feature(
             const before = served("spec-main")
             // the mug leaves the allow list now: no generation change
             system(() =>
-                ec.entity
-                    .find("mantle.product.category.ProductCategoryMember")
-                    .condition({productCategoryId: prefix + "_ALLOW", productId: ids.mug})
-                    .updateAll({thruDate: new Date(Date.now() - 1)})
+                call("update#mantle.product.category.ProductCategoryMember", {
+                    productCategoryMemberId: prefix + "_ALLOW_MUG",
+                    thruDate: new Date(Date.now() - 1)
+                })
             )
             const after = served("spec-main")
             // the allow list ended: the mug is public again and the build is served
             system(() =>
-                ec.entity
-                    .find(S + "ProductStoreCategory")
-                    .condition({productStoreId: ids.store, productCategoryId: prefix + "_ALLOW"})
-                    .updateAll({thruDate: new Date(Date.now() - 1)})
+                call("update#" + S + "ProductStoreCategory", {
+                    productStoreCategoryId: prefix + "_ALLOW_ROLE",
+                    thruDate: new Date(Date.now() - 1)
+                })
             )
             return {foreign, otherCategory, before, after, restored: served("spec-main")}
         },
@@ -431,12 +434,9 @@ feature("a fatal build leaves the active build served; the job goes on past a fa
         site("draft")
         const unpublished = served("spec-main")
         site("published")
-        system(() =>
-            ec.entity
-                .find(S + "ProductStoreProduct")
-                .condition({productStoreId: ids.store, productId: ids.mug})
-                .updateAll({thruDate: ec.user.nowTimestamp})
-        )
+        system(() => call("update#" + S + "ProductStoreProduct", {
+            productStoreProductId: state.mugPublicationId, thruDate: ec.user.nowTimestamp
+        }))
         const takenEffect = served("spec-main")
         return {fatal, stillServed, mine, failingId: failing.productStoreFeedId, json, health, unpublished, takenEffect}
     },

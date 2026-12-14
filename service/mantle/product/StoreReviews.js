@@ -27,6 +27,7 @@
  *   and its build suppresses it once the item is reviewed, returned or no longer public.
  * Reads and writes run without artifact authorization after these checks. Refusals start with their reason code.
  */
+const ownership = ec.resource.script("component://mr-mantle/service/mantle/product/StoreOwnership.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const stores = ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
 const merchandising = () => ec.resource.script("component://mr-mantle/service/mantle/product/StoreMerchandising.js")
@@ -109,7 +110,7 @@ function reviewOf(s, productReviewId, forUpdate = false) {
         : null
     if (!row) denied("RECORD_UNAVAILABLE", "Review " + text(productReviewId) + " is not available")
     try {
-        stores.storeOf(s, row.productStoreId)
+        if (!ownership.matches(row, stores.storeOf(s, row.productStoreId))) denied("RECORD_UNAVAILABLE", "Review unavailable")
     } catch (error) {
         denied("RECORD_UNAVAILABLE", "Review " + text(productReviewId) + " is not available")
     }
@@ -166,7 +167,7 @@ function findReviews(p) {
         )
     // a find is used once: one for the count, one for the page
     const queryOf = () => {
-        let query = find(R).condition("productStoreId", "in", storeIds.length ? storeIds : ["_NA_"])
+        let query = ownership.scoped(find(R), storeIds)
         if (text(p.productId)) query = query.condition("productId", text(p.productId))
         if (text(p.statusId)) query = query.condition("statusId", text(p.statusId))
         if (p.fromDate) query = query.condition("postedDateTime", "greater-equals", new Date(ms(p.fromDate)))
@@ -439,7 +440,7 @@ function qualifyingItems(shop, partyId, productId, first = false) {
 // (an author's live review comes before a deleted one, so one written before F101 after a deletion is still theirs to edit)
 function ownReview(shop, productId) {
     const found = Array.from(
-        find(R, {userId: ec.user.userId, productStoreId: shop.productStoreId, productId}).orderBy("productReviewId").list()
+        find(R, {userId: ec.user.userId, productStoreId: shop.productStoreId, productId, organizationPartyId: shop.store.organizationPartyId}).orderBy("productReviewId").list()
     )
     return found.find(row => row.statusId !== "PrvwDeleted") || found[0] || null
 }
@@ -649,7 +650,7 @@ function summaryOf(productStoreId, productId) {
     const counts = {1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
     let total = 0,
         count = 0
-    for (const row of find(R, {productStoreId, productId, statusId: "PrvwApproved"}).selectField("productRating").list()) {
+    for (const row of ownership.scoped(find(R, {productId, statusId: "PrvwApproved"}), [productStoreId]).selectField("productRating").list()) {
         const rating = Math.round(ratingOf(row))
         if (!(rating >= 1 && rating <= 5)) continue
         counts[rating]++
@@ -681,7 +682,7 @@ function getReviews(p) {
 function reviewsView(shop, productId, p = {}) {
     const size = Math.min(limits.maxPublicPage, Math.max(1, Number(p.limit) || limits.publicPage))
     const offset = /^c[0-9a-z]{1,8}$/.test(text(p.cursor)) ? parseInt(text(p.cursor).slice(1), 36) : 0
-    const query = find(R, {productStoreId: shop.productStoreId, productId, statusId: "PrvwApproved"})
+    const query = find(R, {productStoreId: shop.productStoreId, productId, organizationPartyId: shop.store.organizationPartyId, statusId: "PrvwApproved"})
         .orderBy("-postedDateTime")
         .orderBy("-productReviewId")
     const page = Array.from(
@@ -755,7 +756,7 @@ function getReviewImage(p) {
     if (!/^[A-Za-z0-9+/=_-]{16,128}$/.test(digest)) notAvailable("This image")
     const image = one(IMAGE, {digest})
     const review = image ? one(R, {productReviewId: image.productReviewId}) : null
-    if (!review || review.statusId !== "PrvwApproved" || review.productStoreId !== shop.productStoreId) notAvailable("This image")
+    if (!ownership.matches(review, shop.store) || review.statusId !== "PrvwApproved") notAvailable("This image")
     const found = merchandising().resolve(shop.store, [review.productId], shop.at, shop.siteId)[0]
     if (!found || !found.isPublic) notAvailable("This image")
     return {
@@ -794,7 +795,7 @@ function queueRequests(p) {
         seen.add(key)
         try {
             const checkout = one(CHECKOUT, {orderId: line.orderId, statusId: "ScoCompleted"})
-            if (!checkout) continue
+            if (!ownership.owned(checkout)) continue
             const email = requestEmail(checkout.productStoreId)
             const item = one(ITEM, {orderId: line.orderId, orderItemSeqId: line.orderItemSeqId})
             if (!email || !item || item.itemTypeEnumId !== "ItemProduct" || !item.productId) continue
@@ -830,7 +831,7 @@ function buildRequest(p) {
     const [, orderId, orderItemSeqId] = match
     const checkout = one(CHECKOUT, {orderId, statusId: "ScoCompleted"})
     const item = one(ITEM, {orderId, orderItemSeqId})
-    if (!checkout || !item) return {suppress: "The order line is gone"}
+    if (!ownership.owned(checkout) || !item) return {suppress: "The order line is gone"}
     if (!stillOrdered(item)) return {suppress: "The line was cancelled"}
     if (find("mantle.order.return.ReturnItem", {orderId, orderItemSeqId}).count() > 0) return {suppress: "The line was returned"}
     const store = one(STORE, {productStoreId: checkout.productStoreId})
@@ -846,7 +847,7 @@ function buildRequest(p) {
     )
     if (
         accounts.length &&
-        find(R, {productStoreId: store.productStoreId, productId}).condition("userId", "in", accounts).count() > 0
+        find(R, {productStoreId: store.productStoreId, organizationPartyId: store.organizationPartyId, productId}).condition("userId", "in", accounts).count() > 0
     )
         return {suppress: "Already reviewed"}
     return {

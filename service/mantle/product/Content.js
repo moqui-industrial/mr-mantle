@@ -177,8 +177,8 @@ function retainConflict(row, c, p, currentRevision) {
     } else if (hasText) ec.resource.getLocationReference(location).putText(String(p.contentText))
     call("create#mantle.product.ContentEditConflict", {
         contentEditConflictId: id,
-        contentEntityName: c.entity,
-        contentId: row[c.id],
+        recordEntityName: c.entity,
+        recordId: row[c.id],
         expectedRevision: p.expectedRevision,
         currentRevision,
         draftLocation: hasFile || hasText ? location : null,
@@ -337,7 +337,7 @@ function detail(p) {
                       note: v.note
                   }))
                 : [],
-        conflictRows = rows("mantle.product.ContentEditConflict", {contentEntityName: c.entity, contentId: row[c.id]}).map(map)
+        conflictRows = rows("mantle.product.ContentEditConflict", {recordEntityName: c.entity, recordId: row[c.id]}).map(map)
     const result = {
         document,
         contentText: document.isText ? ec.resource.getLocationText(row.contentLocation, false) : null,
@@ -471,7 +471,7 @@ function resource(p) {
     let location = row.contentLocation
     if (p.contentEditConflictId) {
         const conflict = one("mantle.product.ContentEditConflict", {contentEditConflictId: p.contentEditConflictId})
-        if (!conflict || conflict.contentEntityName !== c.entity || conflict.contentId !== row[c.id] || !conflict.draftLocation)
+        if (!conflict || conflict.recordEntityName !== c.entity || conflict.recordId !== row[c.id] || !conflict.draftLocation)
             throw new Error("Submitted draft is not available")
         location = conflict.draftLocation
     }

@@ -1,7 +1,16 @@
 // Shared standalone fixture builder: spec-local organizations, users with finance permissions and an invoice email
 // template, with no application dependency.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
-const call = lib.call
+// Fixture commands read the version they change. Keep explicitly supplied versions for stale-write tests.
+function versioned(name, fields) {
+    if (!fields || "lastUpdatedStamp" in fields) return fields
+    const id = name === "update#mantle.account.invoice.Invoice" ? "invoiceId" :
+        name === "update#mantle.account.payment.Payment" ? "paymentId" : null
+    if (!id) return fields
+    const current = ec.entity.find(name.slice(7)).condition(id, fields[id]).useCache(false).one()
+    return {...fields, lastUpdatedStamp: current?.lastUpdatedStamp}
+}
+const call = (name, fields) => lib.call(name, versioned(name, fields))
 function fixtures(prefix) {
     const org = prefix + "_ORG",
         customer = prefix + "_CUSTOMER"
@@ -100,11 +109,11 @@ function draft(f, amount = "100", currencyUomId = "USD") {
         amount,
         description: "Approved consulting"
     })
-    return lib.one(lib.invoiceEntity, {invoiceId: made.invoiceId})
+    return lib.one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: made.invoiceId, organizationPartyId: f.org, direction: "receivable"})
 }
 function rejected(name, p) {
     try {
-        lib.probe(name, p)
+        lib.probe(name, versioned(name, p))
         return ""
     } catch (error) {
         return error.message

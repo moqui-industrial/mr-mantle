@@ -74,8 +74,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <parameter name="statusHistoryList" type="List"><parameter name="auditLog" type="Map">
                 <auto-parameters entity-name="moqui.entity.EntityAuditLog"/></parameter></parameter>
-            <parameter name="orderNoteList" type="List"><parameter name="orderNote" type="Map">
-                <auto-parameters entity-name="mantle.order.OrderNote"/></parameter></parameter>
+            <parameter name="orderNoteList" type="List"><parameter name="orderNote" type="Map"/></parameter>
 
             <parameter name="systemMessageList" type="List"><parameter name="systemMessage" type="Map"/></parameter>
 
@@ -273,6 +272,9 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- get paymentList -->
             <entity-find-related value-field="orderHeader" relationship-name="mantle.account.payment.Payment"
                     list="paymentList" order-by-list="['paymentId']"/>
+            <script>paymentList = Array.from(paymentList).filter(p =&gt; p.isGroupPayment !== 'Y').concat(
+                ec.resource.script('component://mr-mantle/service/mantle/order/OrderGroups.js')
+                    .displayPayments(orderId).filter(p =&gt; p.isGroupPayment === 'Y'))</script>
 
             <!-- get ShipmentItemSource list and derived data -->
             <entity-find entity-name="mantle.shipment.ShipmentAndItemSource" list="shipmentItemSourceList">
@@ -368,8 +370,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <order-by field-name="changedDate"/>
             </entity-find>
 
-            <entity-find entity-name="mantle.order.OrderNote" list="orderNoteList">
-                <econdition field-name="orderId"/><order-by field-name="-noteDate"/></entity-find>
+            <set field="orderNoteList" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').list(orderId)"/>
 
             <!-- for SystemMessage look at SystemMessage.orderId and OrderSystemMessage to get a Set of systemMessageId -->
             <entity-find entity-name="moqui.service.message.SystemMessage" list="directSysMsgList">
@@ -918,8 +919,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- check payments for sufficient authorized, promised (or later statuses for each) -->
             <set field="totalPromised" from="toDecimal(0)"/>
             <set field="totalAuthorized" from="toDecimal(0)"/>
-            <entity-find entity-name="mantle.account.payment.Payment" list="paymentList">
-                <econdition field-name="orderId"/></entity-find>
+            <set field="paymentList" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderGroups.js').displayPayments(orderId)"/>
             <set field="paymentMethodIdSet" from="[]"/>
             <iterate list="paymentList" entry="payment">
                 <if condition="['PmntAuthorized', 'PmntDelivered', 'PmntConfirmed'].includes(payment.statusId)"><then>

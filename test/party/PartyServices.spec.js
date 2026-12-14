@@ -158,20 +158,28 @@ feature("badge lookup and scans: access, clock in, clock out, expired", {
         badgeId = call("create#mantle.party.PartyBadge", { partyId: employeeId, organizationPartyId: "ORG_ZIZI_RETAIL",
                 fromDate: effectiveTime - 86400000, serialNumber: "BADGE-" + effectiveTime }).partyBadgeId
         const lookup = call("mantle.party.PartyServices.lookup#PartyBadge", { scanValue: "BADGE-" + effectiveTime })
-        const access = call("mantle.party.PartyServices.scan#PartyBadge", { scanValue: "BADGE-" + effectiveTime, scanDate: effectiveTime - 3600000 })
+        const access = call("mantle.party.PartyServices.scan#PartyBadge", { scanValue: "BADGE-" + effectiveTime, scanDate: effectiveTime })
         const clockIn = call("mantle.party.PartyServices.scan#PartyBadge", { scanValue: badgeId, scanPurposeEnumId: "PbspClockIn", scanDate: effectiveTime })
         const clockOut = call("mantle.party.PartyServices.scan#PartyBadge", { scanValue: badgeId, scanPurposeEnumId: "PbspClockOut",
                 scanDate: effectiveTime + 2 * 3600000 })
         const timeEntry = ec.entity.find("mantle.work.time.TimeEntry").condition("timeEntryId", clockIn.timeEntryId).one()
+        const scan = result => ec.entity.find("mantle.party.PartyBadgeScan").condition("partyBadgeScanId", result.partyBadgeScanId).one()
+        const scanned = [access, clockIn, clockOut].map(scan)
         const expiredId = call("create#mantle.party.PartyBadge", { partyId: employeeId, organizationPartyId: "ORG_ZIZI_RETAIL",
-                fromDate: effectiveTime - 2 * 86400000, thruDate: effectiveTime - 86400000, serialNumber: "OLD-" + effectiveTime }).partyBadgeId
+                fromDate: effectiveTime - 2 * 86400000, thruDate: effectiveTime, serialNumber: "OLD-" + effectiveTime }).partyBadgeId
         const expired = errorOf("mantle.party.PartyServices.scan#PartyBadge", { scanValue: "OLD-" + effectiveTime })
-        return { lookup, access, clockIn, clockOut, timeEntry, expired }
+        return { lookup, access, clockIn, clockOut, timeEntry, expired, scanned }
     },
-    then({ lookup, access, clockIn, clockOut, timeEntry, expired }) {
+    then({ lookup, access, clockIn, clockOut, timeEntry, expired, scanned }) {
         lookup.partyBadge.partyBadgeId == badgeId
         access.scanResultEnumId == "PbsrSuccess"
         access.partyId == employeeId
+        access.partyBadgeScanId != null
+        clockIn.partyBadgeScanId != access.partyBadgeScanId
+        Number(scanned[0].scanDate) == Number(scanned[1].scanDate)
+        scanned[0].timeEntryId == null
+        scanned[1].timeEntryId == clockIn.timeEntryId
+        scanned[2].timeEntryId == clockIn.timeEntryId
         clockIn.timeEntryId != null
         clockOut.closedTimeEntryId == clockIn.timeEntryId
         timeEntry.thruDate != null

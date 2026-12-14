@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
+    <eeca id="StoreCartAccessOrganization" entity="mantle.order.StoreCartAccess" on-create="true" run-before="true" set-results="true">
+        <actions>
+            <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').owner('StoreCartAccess', entityValue)"/>
+        </actions>
+    </eeca>
+    <eeca id="StoreCheckoutOrganization" entity="mantle.order.StoreCheckout" on-create="true" run-before="true" set-results="true">
+        <actions>
+            <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').owner('StoreCheckout', entityValue)"/>
+        </actions>
+    </eeca>
+    <eeca id="StoreItemFulfillmentOrganization" entity="mantle.product.store.StoreItemFulfillment" on-create="true" run-before="true" set-results="true">
+        <actions>
+            <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').owner('StoreItemFulfillment', entityValue)"/>
+        </actions>
+    </eeca>
+    <eeca id="StoreDownloadGrantOrganization" entity="mantle.product.store.StoreDownloadGrant" on-create="true" run-before="true" set-results="true">
+        <actions>
+            <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').owner('StoreDownloadGrant', entityValue)"/>
+        </actions>
+    </eeca>
+    <eeca id="ProductReviewOrganization" entity="mantle.product.ProductReview" on-create="true" run-before="true" set-results="true">
+        <actions>
+            <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').owner('ProductReview', entityValue)"/>
+        </actions>
+    </eeca>
+    <eeca id="SubscriptionOrganization" entity="mantle.product.subscription.Subscription" on-create="true" run-before="true" set-results="true">
+        <actions>
+            <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').owner('Subscription', entityValue)"/>
+        </actions>
+    </eeca>
+    <eeca id="StoreRecurringContractOrganization" entity="mantle.product.subscription.StoreRecurringContract" on-create="true" run-before="true" set-results="true">
+        <actions>
+            <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').owner('StoreRecurringContract', entityValue)"/>
+        </actions>
+    </eeca>
+    <eeca id="StoreRenewalOccurrenceOrganization" entity="mantle.product.subscription.StoreRenewalOccurrence" on-create="true" run-before="true" set-results="true">
+        <actions>
+            <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').owner('StoreRenewalOccurrence', entityValue)"/>
+        </actions>
+    </eeca>
+    <eeca id="StoreTradingOrganization" entity="mantle.product.store.ProductStore" on-update="true"
+            get-original-value="true" get-entire-entity="true" run-before="true">
+        <condition><expression>originalValue &amp;&amp; originalValue.organizationPartyId !== organizationPartyId</expression></condition>
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/StoreOwnership.js').checkTransfer(productStoreId)</script>
+        </actions>
+    </eeca>
+</eecas>

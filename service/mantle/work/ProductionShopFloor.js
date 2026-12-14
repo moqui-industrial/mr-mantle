@@ -17,6 +17,7 @@
 //   run owner's laborCostSync policy flag (off by default, so Projects is unchanged); get#ProductionTime: a run's time.
 // Each verb checks its permission and the run's organization (Production.js runOf); writes take an operation key, and a
 // retry answers the first result.
+const standards = ec.resource.script("component://mr-mantle/service/mantle/work/RoutingStandards.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
@@ -25,7 +26,6 @@ const {find, one, rows, call, denied, access} = lib
 const WORK = "mantle.work.effort.WorkEffort",
     LINE = "mantle.work.production.ProductionRunLine",
     PARTY = "mantle.work.effort.WorkEffortParty",
-    ASSOC = "mantle.work.effort.WorkEffortAssoc",
     ASSIGN = "mantle.work.effort.WorkEffortAssetAssign",
     CONTENT = "mantle.work.effort.WorkEffortContent",
     SKILL_STANDARD = "mantle.work.effort.WorkEffortSkillStandard",
@@ -123,18 +123,12 @@ function methodOf(op) {
     const template = routingOp?.methodSourceWorkEffortId ? one(WORK, {workEffortId: routingOp.methodSourceWorkEffortId}) : null
     return {routingOp, template, ids: [routingOp?.workEffortId, template?.workEffortId].filter(Boolean)}
 }
-// The operation's named predecessors (its routing operation's WeatRoutingComp predecessorWorkEffortIds as of the run's
-// method date), as the run's operations.
+// The operation's named predecessors as of the method date, resolved to this run's operations.
 function predecessorsOf(run, op, operations = operationsOfRun(run.workEffortId)) {
     if (!op.routingOperationWorkEffortId) return []
     const methodDate = run.productionMethodDate || ec.user.nowTimestamp
-    const comp = rows(ASSOC, {
-        toWorkEffortId: op.routingOperationWorkEffortId,
-        workEffortAssocTypeEnumId: "WeatRoutingComp"
-    }).find(row => lib.active(row, methodDate))
-    const ids = String(comp?.predecessorWorkEffortIds || "")
-        .split(/[\s,]+/)
-        .filter(Boolean)
+    const routingOp = one(WORK, {workEffortId: op.routingOperationWorkEffortId})
+    const ids = standards.forOperation(routingOp, methodDate)?.predecessorIds || []
     return operations.filter(other => ids.includes(other.routingOperationWorkEffortId))
 }
 // The operation that receives the run's output: the output line's operation, else the last one.
@@ -355,7 +349,7 @@ function queue(p) {
     const userScope = posting.scope()
     const facilityIds = facilityIdsOf(userScope, p.facilityId)
     let runFind = find(WORK, {purposeEnumId: "WepProductionRun"}).condition("statusId", "in", runStatuses)
-    if (userScope.organizationPartyIds) runFind = runFind.condition("ownerPartyId", "in", userScope.organizationPartyIds)
+    if (userScope.organizationPartyIds) runFind = runFind.condition("organizationPartyId", "in", userScope.organizationPartyIds)
     if (facilityIds) runFind = runFind.condition("facilityId", "in", facilityIds)
     if (!blank(p.workEffortId)) runFind = runFind.condition("workEffortId", p.workEffortId)
     const partyId = myParty()
@@ -686,7 +680,7 @@ function recordStep(p) {
         workEffortContentId = found.current[0]?.workEffortContentId || null
     } else denied("STEP_INVALID", "Unknown instruction step " + stepTypeEnumId)
     const created = call("create#" + ACK, {
-        organizationPartyId: run.ownerPartyId,
+        organizationPartyId: run.organizationPartyId,
         workEffortId: run.workEffortId,
         operationWorkEffortId: op.workEffortId,
         workEffortContentId,
@@ -997,8 +991,8 @@ function closeRuntime(row, thruDate) {
         stoppedByUserId: ec.user.userId
     })
     const event = call("mantle.work.ProductionServices.record#ProductionCostEvent", {
-        sourceEntityName: RUNTIME,
-        sourceId: row.machineRuntimeEventId
+        sourceRecordEntityName: RUNTIME,
+        sourceRecordId: row.machineRuntimeEventId
     })
     call("update#" + RUNTIME, {
         machineRuntimeEventId: row.machineRuntimeEventId,
@@ -1046,7 +1040,7 @@ function machineRuntime(p) {
     const answer = {operationWorkEffortId: op.workEffortId, workEffortId: run.workEffortId}
     const create = (fromDate, thruDate) =>
         call("create#" + RUNTIME, {
-            organizationPartyId: run.ownerPartyId,
+            organizationPartyId: run.organizationPartyId,
             workEffortId: run.workEffortId,
             operationWorkEffortId: op.workEffortId,
             facilityId: op.workCenterFacilityId || run.facilityId || null,
@@ -1125,8 +1119,8 @@ function machineEvent(machineRuntimeEventId) {
         quantity: dec(row.hours),
         quantityUomId: "TF_hr",
         rateAmount: valued ? dec(row.rateAmount) : null,
-        rateEntityName: valued ? CENTER_RATE : null,
-        rateId: valued ? row.workCenterRateId : null,
+        rateRecordEntityName: valued ? CENTER_RATE : null,
+        rateRecordId: valued ? row.workCenterRateId : null,
         amount: valued ? dec(row.amount) : null,
         amountUomId: row.amountUomId || null,
         valuationStatusEnumId: valued ? "PcvValued" : "PcvUnvalued",
@@ -1165,7 +1159,7 @@ function costingRate(entry) {
     return found.rateAmountId ? one(RATE, {rateAmountId: found.rateAmountId}) : null
 }
 const laborEventsOf = timeEntryId =>
-    rows(EVENT, {sourceEntityName: TIME, sourceId: timeEntryId}).sort(
+    rows(EVENT, {sourceRecordEntityName: TIME, sourceRecordId: timeEntryId}).sort(
         (a, b) => Number(a.sourceRevision) - Number(b.sourceRevision)
     )
 // What an entry's labor events recorded: their net hours, and the basis of the current recording (its first event since the
@@ -1193,8 +1187,8 @@ function laborFits(basis, entry, run) {
     if (!run || basis.workEffortId !== run.workEffortId) return false
     if ((basis.operationWorkEffortId || null) !== (entry.workEffortId !== run.workEffortId ? entry.workEffortId : null))
         return false
-    if (!basis.rateId) return true
-    const row = one(RATE, {rateAmountId: basis.rateId})
+    if (!basis.rateRecordId) return true
+    const row = one(RATE, {rateAmountId: basis.rateRecordId})
     const at = entry.fromDate || ec.user.nowTimestamp
     return (
         !!row &&
@@ -1234,19 +1228,19 @@ function laborEvent(timeEntryId, removed = false) {
     let rate = null,
         amount = null,
         currency = null,
-        rateId = null
+        rateRecordId = null
     if (!basis) {
         const row = costingRate(entry)
         if (row) {
             rate = dec(row.rateAmount)
             currency = row.rateCurrencyUomId || null
-            rateId = row.rateAmountId
+            rateRecordId = row.rateAmountId
             amount = lib.money(delta.multiply(rate), currency)
         }
     } else {
         rate = basis.rateAmount == null ? null : dec(basis.rateAmount)
         currency = basis.amountUomId || null
-        rateId = basis.rateId || null
+        rateRecordId = basis.rateRecordId || null
         if (valuedSince && rate != null)
             amount = reversal
                 ? zero().subtract(recorded.since.reduce((sum, row) => sum.add(dec(row.amount)), zero()))
@@ -1269,8 +1263,8 @@ function laborEvent(timeEntryId, removed = false) {
         quantity: delta,
         quantityUomId: "TF_hr",
         rateAmount: rate,
-        rateEntityName: rate == null ? null : RATE,
-        rateId,
+        rateRecordEntityName: rate == null ? null : RATE,
+        rateRecordId,
         amount,
         amountUomId: currency,
         valuationStatusEnumId: amount == null ? "PcvUnvalued" : "PcvValued",
@@ -1316,8 +1310,8 @@ function syncLabor(p) {
             const revision =
                 laborEventsOf(timeEntryId).reduce((max, row) => Math.max(max, Number(row.sourceRevision || 0)), 0) + 1
             const out = call("mantle.work.ProductionServices.record#ProductionCostEvent", {
-                sourceEntityName: TIME,
-                sourceId: timeEntryId,
+                sourceRecordEntityName: TIME,
+                sourceRecordId: timeEntryId,
                 sourceRevision: revision,
                 sourceRemoved: removed
             })

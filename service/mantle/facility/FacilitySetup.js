@@ -359,35 +359,43 @@ function storeFeature(p) {
     const userScope = scope()
     const facility = facilityOf(userScope, p.facilityId, true)
     enumOf(p.featureEnumId, "RoomFeature", "room feature")
-    const now = ms(ec.user.nowTimestamp)
-    const rows = Array.from(
-        find("mantle.facility.FacilityFeature", {facilityId: facility.facilityId, featureEnumId: p.featureEnumId}).forUpdate(true).list()
-    )
-    const open = rows.filter(row => row.thruDate == null || ms(row.thruDate) > now)
-    if (p.end === true || p.end === "true" || p.end === "Y") {
-        const current = open.find(row => ms(row.fromDate) <= now) || open[0]
-        if (!current) denied("RECORD_UNAVAILABLE", "The room has no such feature in effect")
-        const thruDate = blank(p.thruDate) ? ec.user.nowTimestamp : p.thruDate
-        if (ms(thruDate) < ms(current.fromDate)) denied("DATES_INVALID", "A feature cannot end before it starts")
-        call("update#mantle.facility.FacilityFeature", {
-            facilityId: facility.facilityId,
-            featureEnumId: p.featureEnumId,
-            fromDate: current.fromDate,
-            thruDate
+    const entity = "mantle.facility.FacilityFeature"
+    const match = {facilityId: facility.facilityId, featureEnumId: p.featureEnumId}
+    const now = ec.user.nowTimestamp
+    const rows = Array.from(find(entity, match).forUpdate(true).list())
+    const ending = p.end === true || p.end === "true" || p.end === "Y"
+    const keyed = !blank(p.facilityFeatureId)
+    let selected
+    if (keyed || ending) {
+        const candidates = rows.filter(row => {
+            if (keyed) return row.facilityFeatureId === p.facilityFeatureId
+            if (!blank(p.fromDate)) return ms(row.fromDate) === ms(p.fromDate)
+            return ms(row.fromDate) <= ms(now) && (row.thruDate == null || ms(row.thruDate) > ms(now))
         })
-        return {facilityId: facility.facilityId, featureEnumId: p.featureEnumId, fromDate: current.fromDate}
+        if (candidates.length > 1) denied("FEATURE_AMBIGUOUS", "Choose the facility feature period by ID")
+        selected = candidates[0]
+        if (!selected || (ending && selected.thruDate != null &&
+            (ms(selected.thruDate) <= ms(now) || ms(selected.thruDate) <= ms(selected.fromDate))))
+            denied("RECORD_UNAVAILABLE", "The room has no such feature in effect")
     }
-    if (open.length) denied("FEATURE_EXISTS", "The room already has this feature")
-    const fromDate = blank(p.fromDate) ? ec.user.nowTimestamp : p.fromDate
-    if (!blank(p.thruDate) && ms(p.thruDate) < ms(fromDate)) denied("DATES_INVALID", "A feature cannot end before it starts")
-    call("create#mantle.facility.FacilityFeature", {
-        facilityId: facility.facilityId,
-        featureEnumId: p.featureEnumId,
-        fromDate,
-        thruDate: blank(p.thruDate) ? null : p.thruDate,
-        comments: text(p.comments)
-    })
-    return {facilityId: facility.facilityId, featureEnumId: p.featureEnumId, fromDate}
+    const fromDate = ending || blank(p.fromDate) ? selected?.fromDate ?? now : p.fromDate
+    const thruDate = !blank(p.thruDate) ? p.thruDate :
+        ending ? (ms(fromDate) > ms(now) ? fromDate : now) : selected?.thruDate ?? null
+    const start = ms(fromDate)
+    const finish = thruDate == null ? Infinity : ms(thruDate)
+    if (finish < start) denied("DATES_INVALID", "A feature cannot end before it starts")
+    for (const row of rows) {
+        if (row === selected) continue
+        const otherEnd = row.thruDate == null ? Infinity : ms(row.thruDate)
+        if (start < finish && ms(row.fromDate) < otherEnd && ms(row.fromDate) < finish && start < otherEnd)
+            denied("FEATURE_EXISTS", "The room already has this feature during that period")
+    }
+    const fields = {fromDate, thruDate}
+    if (!blank(p.comments) && !ending) fields.comments = text(p.comments)
+    let facilityFeatureId = selected?.facilityFeatureId
+    if (selected) call("update#" + entity, {facilityFeatureId, ...fields})
+    else facilityFeatureId = call("create#" + entity, {...match, ...fields}).facilityFeatureId
+    return {...match, facilityFeatureId, fromDate}
 }
 
 const operations = {storeFacility, storeLocation, storeLocationType, blockers, closeLocation, reopenLocation, checkOpen, storeFeature}

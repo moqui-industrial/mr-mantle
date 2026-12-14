@@ -16,23 +16,7 @@ function payableQuery(p) {
     const cf = ec.entity.conditionFactory
     const all = conditions => cf.makeCondition(conditions, "and")
     const any = conditions => cf.makeCondition(conditions, "or")
-    const conditions = [
-        any([
-            all([
-                cf.makeCondition("toPartyId", "equals", organizationPartyId),
-                cf.makeCondition("creditForInvoiceId", "is-null", null),
-                cf.makeCondition("financeDirection", "is-null", null)
-            ]),
-            all([
-                cf.makeCondition("sourceToPartyId", "equals", organizationPartyId),
-                cf.makeCondition("financeDirection", "is-null", null)
-            ]),
-            all([
-                cf.makeCondition("financeOrganizationPartyId", "equals", organizationPartyId),
-                cf.makeCondition("financeDirection", "equals", "payable")
-            ])
-        ])
-    ]
+    const conditions = [lib.policy.invoiceDirectionCondition("bills", [organizationPartyId])]
     const add = (field, op, value) => conditions.push(cf.makeCondition(field, op, value))
     if (!lib.access.systemAdmin())
         for (const field of ["fromPrivateOwnerUserId", "toPrivateOwnerUserId"])
@@ -164,9 +148,8 @@ function receiptBill(organizationPartyId, supplierPartyId, shipmentId) {
     const ids = [...new Set([...billed("mantle.shipment.ShipmentItemSource"), ...billed("mantle.product.receipt.AssetReceipt")])]
     if (!ids.length) return null
     return Array.from(
-        find(I)
+        find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId, direction: "payable"})
             .condition("invoiceId", "in", ids)
-            .condition("toPartyId", organizationPartyId)
             .condition("statusId", "not-equals", "InvoiceCancelled")
             .orderBy("invoiceId")
             .list()
@@ -174,7 +157,7 @@ function receiptBill(organizationPartyId, supplierPartyId, shipmentId) {
 }
 // A supplier's reference already on another bill of the organization refuses, naming that bill.
 function requireNewReference(organizationPartyId, supplierPartyId, reference, exceptInvoiceId = null) {
-    let query = find(I, {toPartyId: organizationPartyId, fromPartyId: supplierPartyId, referenceNumber: reference}).condition(
+    let query = find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId, direction: "payable", fromPartyId: supplierPartyId, referenceNumber: reference}).condition(
         "statusId",
         "not-equals",
         "InvoiceCancelled"
@@ -197,8 +180,8 @@ function attach(invoiceId, p) {
 // A scanned file staged by a public page (submit#SupplierBill), copied to the invoice's content as save#InvoiceContentFile
 // places an upload.
 function attachStaged(invoiceId, p) {
-    const out = call("create#mantle.account.invoice.InvoiceContent", {
-        invoiceId,
+    const out = call("create#mantle.record.RecordContent", {
+        recordEntityName:"mantle.account.invoice.Invoice", recordId:invoiceId,
         description: p.fileDescription || "Supplier bill",
         contentDate: ec.user.nowTimestamp,
         userId: ec.user.userId
@@ -207,15 +190,16 @@ function attachStaged(invoiceId, p) {
         .replace(/[^a-zA-Z0-9._ -]/g, "_")
         .slice(0, 100)
     const root = ec.factory.getConfValue("mantle@content-large-root") || "dbresource://mantle/content"
-    const contentLocation = root + "/invoice/" + invoiceId + "/content_" + out.invoiceContentId + "/" + filename
+    const contentLocation = root + "/invoice/" + invoiceId + "/content_" + out.recordContentId + "/" + filename
     const stream = ec.resource.getLocationReference(p.stagedLocation).openStream()
     try {
         ec.resource.getLocationReference(contentLocation).putStream(stream)
     } finally {
         stream.close()
     }
-    call("update#mantle.account.invoice.InvoiceContent", {invoiceContentId: out.invoiceContentId, contentLocation})
-    return out.invoiceContentId
+    call("update#mantle.record.RecordContent", {recordContentId:out.recordContentId, contentLocation,
+        contentHash:ec.resource.digest(contentLocation,"sha256")})
+    return out.recordContentId
 }
 // import#Bill: a supplier's bill, keyed by organization, supplier and the supplier's reference, or for a receipt
 // (shipmentId) by the receipt's bill; a repeat is refused and the earlier bill named. The supplier's bill for a receipt
@@ -497,7 +481,7 @@ function holds(p) {
 function supplierSummary(p) {
     // People P27 review (AC-23): a payroll-origin bill (a person's net pay) for a reader of payroll alone
     const origin = ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js").invoiceCondition()
-    let billFind = find(I, {toPartyId: p.organizationPartyId, fromPartyId: p.supplierPartyId})
+    let billFind = find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: p.organizationPartyId, direction: "payable", fromPartyId: p.supplierPartyId})
     if (origin) billFind = billFind.condition(origin)
     const bills = Array.from(
         billFind.condition("statusId", "not-in", ["InvoiceCancelled"]).condition("unpaidTotal", "greater", 0).limit(501).list()

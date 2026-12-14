@@ -20,6 +20,7 @@
  * member's own stores); a record outside it and a missing one are refused alike (RECORD_UNAVAILABLE). Reads below the
  * checks run without artifact authorization.
  */
+const ownership = ec.resource.script("component://mr-mantle/service/mantle/product/StoreOwnership.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const stores = ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
 const shop = () => ec.resource.script("component://mr-mantle/service/mantle/product/ShopSubscriptions.js")
@@ -116,7 +117,7 @@ function contractOf(s, contractId, forUpdate = false) {
               .forUpdate(forUpdate)
               .one()
         : null
-    if (!row || !s.storeIds.includes(row.productStoreId))
+    if (!row?.organizationPartyId || !s.storeIds.includes(row.productStoreId) || row.organizationPartyId !== ownership.storeOwner(row.productStoreId))
         denied("RECORD_UNAVAILABLE", "Subscription " + text(contractId) + " is not available")
     return row
 }
@@ -144,13 +145,14 @@ function productOf(s, productId) {
 }
 
 // ===== contracts =====
-const latestOccurrence = contractId => Array.from(find(OCC, {contractId}).orderBy("-periodStartDate").limit(1).list())[0] || null
+const latestOccurrence = ({contractId, organizationPartyId}) =>
+    Array.from(find(OCC, {contractId, organizationPartyId}).orderBy("-periodStartDate").limit(1).list())[0] || null
 // The list's row: billing (the contract's state, next charge) and access (whether a paid term is current) apart.
 function contractRow(contract) {
     const subs = shop().subscriptionsOf(contract.contractId)
     const hasAccess = subs.some(shop().accessActive)
     const renews = contract.autoRenew === "Y" && shop().renewableStates.includes(contract.stateEnumId)
-    const latest = latestOccurrence(contract.contractId)
+    const latest = latestOccurrence(contract)
     return {
         contractId: contract.contractId,
         productStoreId: contract.productStoreId,
@@ -183,7 +185,7 @@ function findStoreSubscriptions(p) {
         storeIds = [text(p.productStoreId)]
     }
     if (!storeIds.length) return lib.pageList([], p, "subscriptions")
-    let query = find(CONTRACT).condition("productStoreId", "in", storeIds)
+    let query = ownership.scoped(find(CONTRACT), storeIds)
     for (const field of ["customerPartyId", "productId", "subscriptionResourceId", "stateEnumId"])
         if (text(p[field])) query = query.condition(field, text(p[field]))
     const from = dateParam(p.renewalFromDate, "the renewal period's start")
@@ -223,7 +225,7 @@ function getStoreSubscription(p) {
     const renews = contract.autoRenew === "Y" && shop().renewableStates.includes(contract.stateEnumId)
     const consented = shop().consentHolds(contract)
     const renewals = Array.from(
-        find(OCC, {contractId: contract.contractId}).orderBy("-periodStartDate").limit(limits.detail).list()
+        find(OCC, {contractId: contract.contractId, organizationPartyId: contract.organizationPartyId}).orderBy("-periodStartDate").limit(limits.detail).list()
     ).map(row => occurrenceRow(contract, row))
     const inFlight = renewals.some(row => ["SrsCharging", "SrsPlaced"].includes(row.stateEnumId))
     const accessRows = shop()
@@ -311,7 +313,7 @@ function retryRenewal(p) {
     const op = lib.operation(
         p,
         "StoreRenewalRetry",
-        one(STORE, {productStoreId: contract.productStoreId})?.organizationPartyId || null,
+        contract.organizationPartyId,
         {
             contractId: contract.contractId,
             occurrenceId: text(p.occurrenceId) || null
@@ -321,7 +323,7 @@ function retryRenewal(p) {
     if (again) return again
     if (contract.autoRenew !== "Y" || !shop().renewableStates.includes(contract.stateEnumId) || contract.cancelDate)
         denied("NOT_RENEWING", "Subscription " + contract.contractId + " does not renew")
-    const occurrences = rows(OCC, {contractId: contract.contractId})
+    const occurrences = rows(OCC, {contractId: contract.contractId, organizationPartyId: contract.organizationPartyId})
     if (occurrences.some(row => row.stateEnumId === "SrsPlaced" || (row.stateEnumId === "SrsCharging" && row.paymentId)))
         denied("PAYMENT_UNRESOLVED", "A renewal payment is still being processed; it is looked up, never charged again")
     const target = occurrences.find(
@@ -412,6 +414,7 @@ function getProductPaidAccess(p) {
             const resource = one(RESOURCE, {subscriptionResourceId: row.subscriptionResourceId}) || {}
             const handlers = handlersOf(resource)
             return {
+                productSubscriptionResourceId: row.productSubscriptionResourceId,
                 subscriptionResourceId: row.subscriptionResourceId,
                 resourceText: resource.description || row.subscriptionResourceId,
                 fromDate: ms(row.fromDate),
@@ -453,14 +456,16 @@ function storeProductSubscriptionResource(p) {
     const resource = subscriptionResourceId ? one(RESOURCE, {subscriptionResourceId}) : null
     if (!resource) denied("RESOURCE_UNAVAILABLE", "Choose a subscription resource")
     const key = {productId: product.productId, subscriptionResourceId}
-    const existing =
-        p.fromDate != null && p.fromDate !== ""
-            ? find(PSR, Object.assign({fromDate: dateParam(p.fromDate, "the row's start")}, key))
-                  .forUpdate(true)
-                  .one()
-            : null
-    // a change or an end names its row (review R3: an end without one was a script error)
-    if (!existing && (yes(p.ended) || yes(p.change))) denied("RECORD_UNAVAILABLE", "That paid access row is not available")
+    const periods = ec.resource.script("component://mr-mantle/service/mantle/product/ProductPeriods.js")
+    const legacy = dateParam(p.fromDate, "the row's start")
+    const existing = periods.selected(PSR, key, "productSubscriptionResourceId", p.productSubscriptionResourceId, legacy)
+    if (!existing && (legacy != null || yes(p.ended) || yes(p.change)))
+        denied("RECORD_UNAVAILABLE", "That paid access row is not available")
+    const productSubscriptionResourceId = existing?.productSubscriptionResourceId
+    const now = ec.user.nowTimestamp
+    if (existing && (ms(existing.thruDate) ?? Infinity) <= Math.max(ms(existing.fromDate), ms(now)))
+        denied("VALUE_INVALID", "That paid access row has ended; add a new one")
+    const future = existing && ms(existing.fromDate) > ms(now)
     if (yes(p.ended)) {
         const live = liveCount(product.productId, subscriptionResourceId)
         if (live)
@@ -468,15 +473,20 @@ function storeProductSubscriptionResource(p) {
                 "SUBSCRIPTIONS_LIVE",
                 live + " live subscription" + (live === 1 ? " uses" : "s use") + " this paid access; it stays until they end"
             )
-        if (lib.active(existing) || (ms(existing.fromDate) ?? 0) > nowMs())
-            call("update#" + PSR, Object.assign({fromDate: existing.fromDate, thruDate: ec.user.nowTimestamp}, key))
-        return {productId: product.productId, subscriptionResourceId, ended: true}
+        call("update#" + PSR, {productSubscriptionResourceId, thruDate: future ? existing.fromDate : now})
+        return {...key, productSubscriptionResourceId, ended: true}
     }
     if (!handlersOf(resource).usable)
         denied(
             "RESOURCE_UNAVAILABLE",
             (resource.description || subscriptionResourceId) + " has no installed handlers; its component binds it"
         )
+    // A PATCH or a partial change carries every term not explicitly replaced or cleared.
+    if (existing) {
+        const fields = Object.keys(p)
+        p = Object.fromEntries([...termFields, "newFromDate"].map(name =>
+            [name, fields.includes(name) ? p[name] : existing[name]]))
+    }
     const values = {
         thruDate: dateParam(p.thruDate, "the end"),
         purchaseFromDate: dateParam(p.purchaseFromDate, "the purchase start"),
@@ -495,29 +505,44 @@ function storeProductSubscriptionResource(p) {
         denied("VALUE_INVALID", "Choose a role")
     if (values.availableTime && !values.availableTimeUomId) values.availableTimeUomId = "TF_mon"
     if (values.useTime && !values.useTimeUomId) denied("VALUE_INVALID", "Choose the use time's unit")
-    if (existing && (ms(existing.fromDate) ?? 0) > nowMs()) {
-        // not started yet: no purchase took it, so it changes in place
-        call("update#" + PSR, Object.assign({fromDate: existing.fromDate}, key, values))
-        return {productId: product.productId, subscriptionResourceId, fromDate: ms(existing.fromDate)}
-    }
-    // one instant ends the row in effect and starts its successor, so no purchase falls between them (review R5)
-    const now = ec.user.nowTimestamp
-    const fromDate = existing ? now : dateParam(p.newFromDate, "the start") || now
+    const start = dateParam(p.newFromDate, "the start")
+    if (existing && !future && start && ms(start) !== ms(existing.fromDate))
+        denied("VALUE_INVALID", "An effective term changes now. Only a scheduled term can change its start")
+    const fromDate = future ? start ?? existing.fromDate : existing ? now : start ?? now
     if (values.thruDate && ms(values.thruDate) <= ms(fromDate)) denied("VALUE_INVALID", "The end comes after the start")
-    const others = rows(PSR, key).filter(
-        row => (!existing || ms(row.fromDate) !== ms(existing.fromDate)) && (lib.active(row) || (ms(row.fromDate) ?? 0) > nowMs())
-    )
-    if (others.length)
-        denied(
-            "RESOURCE_BOUND",
-            "The product already grants " + (resource.description || subscriptionResourceId) + "; change that row"
-        )
-    if (existing) {
-        if (!lib.active(existing)) denied("VALUE_INVALID", "That paid access row has ended; add a new one")
-        call("update#" + PSR, Object.assign({fromDate: existing.fromDate, thruDate: now}, key))
+    if (future) {
+        if (ms(fromDate) < ms(now)) denied("VALUE_INVALID", "Choose a start now or later")
+        call("update#" + PSR, {productSubscriptionResourceId, fromDate, ...values})
+        return {...key, productSubscriptionResourceId, fromDate: ms(fromDate)}
     }
-    call("create#" + PSR, Object.assign({fromDate}, key, values))
-    return {productId: product.productId, subscriptionResourceId, fromDate: ms(fromDate)}
+    for (const row of rows(PSR, key)) {
+        if (row.productSubscriptionResourceId === productSubscriptionResourceId) continue
+        if (Math.max(ms(fromDate), ms(row.fromDate)) < Math.min(ms(values.thruDate) ?? Infinity, ms(row.thruDate) ?? Infinity))
+            denied("RESOURCE_BOUND", "The product already grants " + (resource.description || subscriptionResourceId) +
+                " for those dates. Change that row")
+    }
+    // The successor begins at the very instant its predecessor ends, including same-tick changes.
+    if (existing) call("update#" + PSR, {productSubscriptionResourceId, thruDate: now})
+    const made = call("create#" + PSR, {...key, fromDate, ...values})
+    return {...key, productSubscriptionResourceId: made.productSubscriptionResourceId, fromDate: ms(fromDate)}
+}
+
+// REST keeps the caller's artifact filters and validates both path IDs before delegating to
+// the same Commerce permission, store scope, handler and live-subscription checks as Paid access.
+function termRequest(p, operation) {
+    const {productId, productSubscriptionResourceId, subscriptionResourceId} = p
+    const supplied = Object.keys(p)
+    const values = lib.pick(p, termFields.filter(name => supplied.includes(name)))
+    if (operation === "create")
+        return storeProductSubscriptionResource({productId, subscriptionResourceId, newFromDate: p.fromDate, ...values})
+    const row = ec.entity.find(PSR).condition({productId, productSubscriptionResourceId}).list()[0]
+    if (!row || (subscriptionResourceId && subscriptionResourceId !== row.subscriptionResourceId))
+        denied("RECORD_UNAVAILABLE", "That paid access row is not available")
+    if (operation === "get") return row.getMap()
+    return storeProductSubscriptionResource({
+        productId, productSubscriptionResourceId, subscriptionResourceId: row.subscriptionResourceId,
+        change: operation === "update", ended: operation === "delete", newFromDate: p.fromDate, ...values
+    })
 }
 
 // ===== RecurringPolicy (CheckoutSettings) =====
@@ -593,8 +618,7 @@ function findRecurringOffers(p) {
 function customerSubscriptions(storeIds, partyId) {
     if (!storeIds.length || !partyId) return []
     return Array.from(
-        find(CONTRACT, {customerPartyId: partyId})
-            .condition("productStoreId", "in", storeIds)
+        ownership.scoped(find(CONTRACT, {customerPartyId: partyId}), storeIds)
             .orderBy("-createdDate")
             .limit(limits.detail)
             .list()
@@ -611,6 +635,7 @@ const operations = {
     findRecurringOffers
 }
 ;({
+    termRequest,
     customerSubscriptions,
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown store subscription operation " + op)

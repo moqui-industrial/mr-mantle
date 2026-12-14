@@ -364,13 +364,16 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A booking approver of a resource (design ResourcePolicyDetail BookingApprovers), a RESOURCE_POLICY_EDIT holder's
             of its organization: the person (PARTY_INVALID otherwise) added as a dated BookingApprover row (FacilityParty, or
             AssetPartyAssignment for equipment) from fromDate (now), or, with end or thruDate, ended then (APPROVER_NONE when they
-            approve none of it). Ending the last current approver while requests wait needs another (replacementPartyId, added from
+            approve none of it). Use facilityPartyId or assetPartyAssignmentId to correct a start or end one period. Without an ID, end by an
+            exact start or the current period. Ending the last current approver while requests wait needs another (replacementPartyId, added from
             the end) or the reason they are left unresolved (unresolvedReason; APPROVER_PENDING without). Maintenance's lifecycle
             participant hands a leaver's approvals over through it.</description>
         <in-parameters>
             <parameter name="assetId"/>
             <parameter name="facilityId"/>
             <parameter name="partyId" required="true"/>
+            <parameter name="facilityPartyId"/>
+            <parameter name="assetPartyAssignmentId"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="thruDate" type="Timestamp"/>
             <parameter name="end"/>
@@ -378,12 +381,16 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="unresolvedReason"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="facilityPartyId"/>
+            <parameter name="assetPartyAssignmentId"/>
             <parameter name="added" type="Boolean"/>
             <parameter name="ended" type="Boolean"/>
             <parameter name="pendingCount" type="Integer"/>
         </out-parameters>
         <actions>
             <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/work/ResourcePolicy.js').execute('storeApprover', context)"/>
+            <set field="facilityPartyId" from="answer.facilityPartyId"/>
+            <set field="assetPartyAssignmentId" from="answer.assetPartyAssignmentId"/>
             <set field="added" from="answer.added"/>
             <set field="ended" from="answer.ended"/>
             <set field="pendingCount" from="answer.pendingCount"/>
@@ -441,6 +448,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="workEffortId" required="true"/>
             <parameter name="facilityId"/>
             <parameter name="assetId"/>
+            <parameter name="workEffortAssetAssignId"/>
             <parameter name="decision" required="true"><description>approve or deny</description></parameter>
             <parameter name="reason"/>
             <parameter name="expectedStatusId"/>
@@ -463,8 +471,9 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="decide" noun="ResourceBookings" allow-remote="false">
         <description>Several requested bookings decided alike (design BulkBookingDecision): bookingList, each {workEffortId,
-            facilityId or assetId, expectedStatusId, expectedFromDate, expectedThruDate} or its key text
-            "facility|id|workEffortId|fromMs|thruMs" (comma separated; at most 100; SELECTION_REQUIRED for none), each through
+            facilityId or assetId and workEffortAssetAssignId, expectedStatusId, expectedFromDate, expectedThruDate} or its key text
+            "facility|id|workEffortId|fromMs|thruMs" or "asset|id|workEffortId|fromMs|thruMs|workEffortAssetAssignId"
+            (comma separated; at most 100; SELECTION_REQUIRED for none), each through
             decide#ResourceBooking in its own transaction; a failure is named in resultList (reasonCode, message), logged, and the
             rest go on.</description>
         <in-parameters>

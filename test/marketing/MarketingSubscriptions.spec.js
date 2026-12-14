@@ -653,9 +653,9 @@ feature("SEC-PSS-45: PASS's one-click unsubscribe confirms at once on a list tha
                 contactMechTypeEnumId: "CmtEmailAddress",
                 ownerPartyId: orgA
             })
-            make("mantle.marketing.contact.ContactListEmail", {
+            make("mantle.marketing.contact.ContactListPolicy", {
                 contactListId: confirmed,
-                emailTypeEnumId: "CONT_UNSUB_VER",
+                unsubscribeConfirmationRequired: "Y",
                 fromDate: new Date(Date.now() - dayMs)
             })
             make(CLP, {contactListId: confirmed, partyId, fromDate: new Date(Date.now() - dayMs), statusId: "CLPT_ACCEPTED"})

@@ -71,7 +71,7 @@ function allowedFacilities(userScope, p) {
 
 // The assets that may hold stock of a row the filters choose: those whose place matches now or matched before (an audit
 // row replaced the value), holding stock now or with a ledger row since the opening day, in the allowed facilities.
-function candidateIds(p, facilityIds, from) {
+function candidateIds(userScope, p, facilityIds, from) {
     const factory = ec.entity.conditionFactory
     const conditions = [factory.makeCondition("assetTypeEnumId", "in", STOCK_TYPES)]
     if (p.productId) conditions.push(factory.makeCondition("productId", "equals", p.productId))
@@ -108,7 +108,7 @@ function candidateIds(p, facilityIds, from) {
             .list()
     ).map(row => row.assetId)
     const moved = Array.from(
-        find(DETAIL_VIEW)
+        stock.history(userScope, find(DETAIL_VIEW))
             .condition(factory.makeCondition(conditions, "and"))
             .condition("effectiveDate", "greater-equals", new Date(from))
             .selectField("assetId")
@@ -165,9 +165,9 @@ function documentOf(row) {
 }
 
 // The first ledger row's time in each facility (by the asset's current facility), and over all the allowed facilities.
-function historyStarts(facilityIds, allowedIds) {
+function historyStarts(userScope, facilityIds, allowedIds) {
     const first = condition => {
-        let query = find(DETAIL_VIEW).condition("assetTypeEnumId", "in", STOCK_TYPES)
+        let query = stock.history(userScope, find(DETAIL_VIEW)).condition("assetTypeEnumId", "in", STOCK_TYPES)
         if (condition) query = query.condition(condition)
         const row = Array.from(query.selectField("effectiveDate").orderBy("effectiveDate").limit(1).list())[0]
         return row?.effectiveDate ? ms(row.effectiveDate) : null
@@ -193,18 +193,18 @@ function inventoryAtDate(p) {
         PLACE_FIELDS.every(field => !p[field] || place[field] === p[field]) &&
         (allowedSet == null || allowedSet.has(place.facilityId))
 
-    const candidates = candidateIds(p, facilityIds, from)
+    const candidates = candidateIds(userScope, p, facilityIds, from)
     const cutoffStamp = new Date(cutoff)
     const assets = rowsIn(ASSET, "assetId", candidates.ids)
     // each asset's quantity before the opening day, summed in the query; its ledger rows of the period
     const openings = new Map()
     for (const row of rowsIn("mantle.product.asset.AssetDetailSummary", "assetId", candidates.ids, query =>
-        query.condition("effectiveDate", "less", new Date(from)).selectField("assetId").selectField("quantityOnHandTotal")
+        stock.history(userScope, query).condition("effectiveDate", "less", new Date(from)).selectField("assetId").selectField("quantityOnHandTotal")
     ))
         openings.set(row.assetId, toDecimal(row.quantityOnHandTotal ?? 0))
     const details = new Map()
     for (const row of rowsIn(DETAIL, "assetId", candidates.ids, query =>
-        query
+        stock.history(userScope, query)
             .condition("effectiveDate", "greater-equals", new Date(from))
             .condition("effectiveDate", "less", cutoffStamp)
             .orderBy("effectiveDate")
@@ -379,7 +379,7 @@ function inventoryAtDate(p) {
         merged.map(row => row.reasonEnumId)
     )
     const facilityList = unique(places.map(place => place.facilityId).concat(p.facilityId ? [p.facilityId] : []))
-    const {starts, overall} = historyStarts(facilityList, p.facilityId ? [p.facilityId] : facilityIds)
+    const {starts, overall} = historyStarts(userScope, facilityList, p.facilityId ? [p.facilityId] : facilityIds)
     const startOf = facilityId => (starts.has(facilityId) ? starts.get(facilityId) : overall)
     const describe = place => {
         const product = products.get(place.productId)

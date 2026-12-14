@@ -125,7 +125,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A new lead source (a moqui.basic.DataSource of a LEAD_SOURCE type, TYPE_INVALID; a name no lead source has,
             DUPLICATE_VALUE) offered to organizationPartyId from now; an existing source's name or type, by a caller whose scope
             covers every organization it is offered to (SOURCE_SHARED), naming its revision; or its offer to an organization of
-            the caller's added (bind, from fromDate now or later; BINDING_EXISTS) or ended (unbind, thruDate now or later). A source
+            the caller's added (bind, from fromDate now or later; BINDING_EXISTS) or ended (unbind by salesLeadSourceBindingId, thruDate now or later). A source
             is shared by the instance and never deleted; ending an offer leaves the records that name it. Needs SALES_CONFIGURE
             and the organization in the caller's scope (ORGANIZATION_DENIED).</description>
         <in-parameters>
@@ -133,16 +133,18 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="description"/>
             <parameter name="dataSourceTypeEnumId"/>
             <parameter name="organizationPartyId"/>
+            <parameter name="salesLeadSourceBindingId"/>
             <parameter name="bind" type="Boolean"/>
             <parameter name="unbind" type="Boolean"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="thruDate" type="Timestamp"/>
             <parameter name="expectedRevision"/>
         </in-parameters>
-        <out-parameters><parameter name="dataSourceId"/></out-parameters>
+        <out-parameters><parameter name="dataSourceId"/><parameter name="salesLeadSourceBindingId"/></out-parameters>
         <actions>
             <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/sales/SalesSettings.js').execute('storeLeadSource', context)"/>
             <set field="dataSourceId" from="answer.dataSourceId"/>
+            <set field="salesLeadSourceBindingId" from="answer.salesLeadSourceBindingId"/>
         </actions>
     </service>
     <service verb="store" noun="LostReason" allow-remote="false">
@@ -516,20 +518,23 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="OpportunityParty" allow-remote="false">
         <description>A deal's people, dated and never deleted (roleTypeId: SalesRepresentative, the one current primary owner, the
             previous one ended; SalesTeam, its one current team; Contact, several; ROLE_INVALID otherwise): a party added from now
-            (checked as create#Opportunity's owner, team and contact), or with end a current team or contact row ended (an owner is
+            (checked as create#Opportunity's owner, team and contact), or with end the current team or contact row named by salesOpportunityPartyId ended (an owner is
             replaced, never ended: OWNER_REQUIRED). The organization's row stays the services' own. Names the deal's revision read
             (its party rows' stamps are its revision). Needs SALES_OPPORTUNITY_EDIT on a deal the caller sees.</description>
         <in-parameters>
             <parameter name="salesOpportunityId" required="true"/>
             <parameter name="expectedRevision" required="true"/>
+            <parameter name="salesOpportunityPartyId"/>
             <parameter name="partyId"/>
             <parameter name="roleTypeId" required="true"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="end" type="Boolean"/>
         </in-parameters>
-        <out-parameters><parameter name="salesOpportunityId"/></out-parameters>
+        <out-parameters><parameter name="salesOpportunityId"/><parameter name="salesOpportunityPartyId"/></out-parameters>
         <actions>
-            <set field="salesOpportunityId" from="ec.resource.script('component://mr-mantle/service/mantle/sales/SalesOpportunities.js').execute('storeOpportunityParty', context).salesOpportunityId"/>
+            <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/sales/SalesOpportunities.js').execute('storeOpportunityParty', context)"/>
+            <set field="salesOpportunityId" from="answer.salesOpportunityId"/>
+            <set field="salesOpportunityPartyId" from="answer.salesOpportunityPartyId"/>
         </actions>
     </service>
     <service verb="store" noun="Competitor" allow-remote="false">
@@ -620,17 +625,18 @@ along with this software (see the LICENSE.md file). If not, see
             file saved through save#OpportunityContentFile. Needs SALES_OPPORTUNITY_EDIT on a deal the caller sees
             (RECORD_UNAVAILABLE, PERMISSION_DENIED).</description>
         <in-parameters>
-            <auto-parameters entity-name="mantle.sales.opportunity.SalesOpportunityContent" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
+            <parameter name="contentTypeEnumId"/>
+            <parameter name="description"/>
+            <parameter name="contentDate" type="Timestamp"/>
+            <parameter name="userId"/>
             <parameter name="salesOpportunityId" required="true"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <out-parameters><parameter name="salesOpportunityContentId"/></out-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/sales/SalesOpportunities.js').execute('contentAccess', context)</script>
-            <service-call name="create#mantle.sales.opportunity.SalesOpportunityContent" in-map="context" out-map="context" disable-authz="true"/>
-            <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <service-call name="mantle.sales.OpportunityServices.save#OpportunityContentFile" in-map="context" disable-authz="true"/></if>
+            <set field="salesOpportunityContentId" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+                .create('mantle.sales.opportunity.SalesOpportunity', salesOpportunityId, {contentTypeEnumId,description,contentDate,userId,contentFile})"/>
         </actions>
     </service>
     <service verb="save" noun="OpportunityContentFile" allow-remote="false">
@@ -643,21 +649,11 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/></out-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.sales.opportunity.SalesOpportunityContent" value-field="contentRow" disable-authz="true"/>
-            <if condition="contentRow == null || contentRow.salesOpportunityId != salesOpportunityId">
-                <return error="true" message="RECORD_UNAVAILABLE: File ${salesOpportunityContentId} is not of deal ${salesOpportunityId}"/></if>
-            <set field="filename" from="contentFile.getName()"/>
-            <set field="rootSetting" from="ResourceReference.isTextFilename(filename) ? 'mantle@content-root'
-                    : 'mantle@content-large-root'"/>
-            <set field="contentRoot" from="ec.factory.getConfValue(rootSetting) || 'dbresource://mantle/content'"/>
-            <set field="contentLocation" value="${contentRoot}/salesOpportunity/${salesOpportunityId}/content_${salesOpportunityContentId}/${filename}"/>
-            <set field="docRr" from="ec.resource.getLocationReference(contentLocation)"/>
-            <script>
-                const fileStream = contentFile.getInputStream()
-                try { docRr.putStream(fileStream) } finally { fileStream.close() }
-            </script>
-            <service-call name="update#mantle.sales.opportunity.SalesOpportunityContent" disable-authz="true"
-                    in-map="{salesOpportunityContentId:salesOpportunityContentId, contentLocation:contentLocation}"/>
+            <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
+            <set field="attachment" from="files.lookup('mantle.sales.opportunity.SalesOpportunity', salesOpportunityContentId, true)"/>
+            <if condition="!attachment || (salesOpportunityId &amp;&amp; attachment.recordId != salesOpportunityId)">
+                <return error="true" message="RECORD_UNAVAILABLE: The attachment is unavailable"/></if>
+            <set field="contentLocation" from="files.save('mantle.sales.opportunity.SalesOpportunity', salesOpportunityId, salesOpportunityContentId, contentFile)"/>
         </actions>
     </service>
     <!-- ===== P5: lead intake (design §3 Leads, §9 LeadSources UtmSourceMap, §11 LeadIntakeForms, CX-MAIL-INTAKE; SalesIntake.js) ===== -->

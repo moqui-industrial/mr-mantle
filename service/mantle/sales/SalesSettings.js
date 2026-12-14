@@ -508,12 +508,15 @@ function sourceTypes() {
     ]
 }
 function leadSource(dataSourceId) {
-    const row = text(dataSourceId) ? one(SOURCE, {dataSourceId: text(dataSourceId)}) : null
+    const row = text(dataSourceId) ? find(SOURCE, {dataSourceId: text(dataSourceId)}).useCache(false).forNoKeyUpdate(true).one() : null
     if (!row || !sourceTypes().includes(row.dataSourceTypeEnumId))
         denied("RECORD_UNAVAILABLE", "Lead source " + (dataSourceId || "") + " is not available")
     return row
 }
-const bindingsOf = dataSourceId => rows(BINDING, {dataSourceId})
+// Upcoming offers count for rename access. An offer cancelled before it begins has no duration.
+const bindingsOf = (dataSourceId, at = nowMs()) =>
+    Array.from(find(BINDING, {dataSourceId}).orderBy("fromDate").list())
+        .filter(row => (ms(row.thruDate) ?? Infinity) > Math.max(at, ms(row.fromDate)))
 // store#LeadSource: a new source offered to an organization from now, a source's name or type (by one whose scope covers every
 // organization it is offered to), or an organization's binding added (bind) or ended (unbind).
 function storeLeadSource(p) {
@@ -522,6 +525,8 @@ function storeLeadSource(p) {
     const typeId = text(p.dataSourceTypeEnumId)
     if (typeId && !types.includes(typeId)) denied("TYPE_INVALID", "Choose a lead source type")
     const organizationPartyId = text(p.organizationPartyId)
+    if ((flag(p.unbind) && (!text(p.dataSourceId) || flag(p.bind))) || (!flag(p.unbind) && text(p.salesLeadSourceBindingId)))
+        denied("RECORD_UNAVAILABLE", "Select a lead source offer to end")
     if (!text(p.dataSourceId)) {
         if (!organizationPartyId) denied("ORGANIZATION_REQUIRED", "Choose the organization the source is offered to")
         salesAccess.requireOrganization(userScope, organizationPartyId)
@@ -532,11 +537,11 @@ function storeLeadSource(p) {
         )
         if (sameName) denied("DUPLICATE_VALUE", description + " is already a lead source: offer it instead")
         const created = call("create#" + SOURCE, {description, dataSourceTypeEnumId: typeId || "LEAD_SOURCE"})
-        call("create#" + BINDING, {dataSourceId: created.dataSourceId, organizationPartyId, fromDate: ec.user.nowTimestamp})
-        return {dataSourceId: created.dataSourceId}
+        const binding = call("create#" + BINDING, {dataSourceId: created.dataSourceId, organizationPartyId, fromDate: ec.user.nowTimestamp})
+        return {dataSourceId: created.dataSourceId, salesLeadSourceBindingId: binding.salesLeadSourceBindingId}
     }
     const source = leadSource(p.dataSourceId)
-    const current = bindingsOf(source.dataSourceId).filter(row => !ended(row))
+    const current = bindingsOf(source.dataSourceId)
     if (p.description != null || typeId) {
         // a shared source is renamed only by one whose scope covers every organization it is offered to
         if (current.some(row => !salesAccess.covers(userScope, row.organizationPartyId)))
@@ -553,24 +558,23 @@ function storeLeadSource(p) {
     if (flag(p.bind) || flag(p.unbind)) {
         if (!organizationPartyId) denied("ORGANIZATION_REQUIRED", "Choose the organization")
         salesAccess.requireOrganization(userScope, organizationPartyId)
-        const binding = current.find(row => row.organizationPartyId === organizationPartyId)
+        const here = current.filter(row => row.organizationPartyId === organizationPartyId)
         if (flag(p.bind)) {
-            if (binding) denied("BINDING_EXISTS", (source.description || source.dataSourceId) + " is already offered there")
-            call("create#" + BINDING, {
-                dataSourceId: source.dataSourceId,
-                organizationPartyId,
-                fromDate: fromNow(p.fromDate, "An offer starts")
-            })
-        } else {
-            if (!binding) denied("RECORD_UNAVAILABLE", (source.description || source.dataSourceId) + " is not offered there")
-            const thruDate = blank(p.thruDate) ? ec.user.nowTimestamp : fromNow(p.thruDate, "An offer ends")
-            call("update#" + BINDING, {
-                dataSourceId: binding.dataSourceId,
-                organizationPartyId: binding.organizationPartyId,
-                fromDate: binding.fromDate,
-                thruDate: (ms(binding.fromDate) ?? 0) > ms(thruDate) ? binding.fromDate : thruDate
-            })
+            const fromDate = fromNow(p.fromDate, "An offer starts")
+            if (here.some(row => !row.thruDate || ms(row.thruDate) > ms(fromDate)))
+                denied("BINDING_EXISTS", (source.description || source.dataSourceId) + " is already offered there")
+            const binding = call("create#" + BINDING, {dataSourceId: source.dataSourceId, organizationPartyId, fromDate})
+            return {dataSourceId: source.dataSourceId, salesLeadSourceBindingId: binding.salesLeadSourceBindingId}
         }
+        const salesLeadSourceBindingId = text(p.salesLeadSourceBindingId)
+        const binding = here.find(row => row.salesLeadSourceBindingId === salesLeadSourceBindingId)
+        if (!binding) denied("RECORD_UNAVAILABLE", (source.description || source.dataSourceId) + " is not offered there")
+        const thruDate = blank(p.thruDate) ? ec.user.nowTimestamp : fromNow(p.thruDate, "An offer ends")
+        call("update#" + BINDING, {
+            salesLeadSourceBindingId,
+            thruDate: ms(binding.fromDate) > ms(thruDate) ? binding.fromDate : thruDate
+        })
+        return {dataSourceId: source.dataSourceId, salesLeadSourceBindingId}
     }
     return {dataSourceId: source.dataSourceId}
 }
@@ -764,7 +768,7 @@ function salesSetup(p) {
         sources = Array.from(
             find(SOURCE).condition("dataSourceTypeEnumId", "in", types).orderBy("description").limit(sourceCap).list()
         ).map(row => {
-            const bindings = bindingsOf(row.dataSourceId).filter(binding => !ended(binding, at))
+            const bindings = bindingsOf(row.dataSourceId, at)
             const here = bindings.find(binding => binding.organizationPartyId === organizationPartyId)
             const elsewhere = bindings.filter(binding => binding.organizationPartyId !== organizationPartyId)
             return {
@@ -772,6 +776,7 @@ function salesSetup(p) {
                 description: row.description || row.dataSourceId,
                 dataSourceTypeEnumId: row.dataSourceTypeEnumId,
                 typeText: typeNames[row.dataSourceTypeEnumId] || row.dataSourceTypeEnumId,
+                salesLeadSourceBindingId: here?.salesLeadSourceBindingId || null,
                 offered: !!here && inEffect(here, at),
                 offeredText: here ? (inEffect(here, at) ? "Offered" : "From " + dateText(here.fromDate)) : "Not offered",
                 // the other organizations it is offered to: named when in the caller's scope, counted otherwise

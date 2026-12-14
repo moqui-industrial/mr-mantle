@@ -20,12 +20,13 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- Today: the party's rows (assignment, decline, removal, snooze) and the work effort's status and dates -->
     <eeca id="WorkEffortPartyShellCounts" entity="mantle.work.effort.WorkEffortParty" on-create="true" on-update="true"
             on-delete="true" run-on-error="false" get-original-value="true">
-        <condition><expression>eecaOperation != 'update' || originalValue == null || statusId != originalValue.statusId ||
+        <condition><expression>eecaOperation != 'update' || originalValue == null || partyId != originalValue.partyId ||
+            fromDate != originalValue.fromDate || statusId != originalValue.statusId ||
             thruDate != originalValue.thruDate || snoozedThruDate != originalValue.snoozedThruDate</expression></condition>
         <actions><service-call name="mantle.party.PartyServices.handle#ShellCountsChange" in-map="{entityName:'mantle.work.effort.WorkEffortParty',
                 eecaOperation:eecaOperation, partyId:partyId,
-                newValues:{statusId:statusId, thruDate:thruDate, snoozedThruDate:snoozedThruDate},
-                oldValues:(originalValue == null ? null : {statusId:originalValue.statusId, thruDate:originalValue.thruDate,
+                newValues:{partyId:partyId, fromDate:fromDate, statusId:statusId, thruDate:thruDate, snoozedThruDate:snoozedThruDate},
+                oldValues:(originalValue == null ? null : {partyId:originalValue.partyId, fromDate:originalValue.fromDate, statusId:originalValue.statusId, thruDate:originalValue.thruDate,
                     snoozedThruDate:originalValue.snoozedThruDate})}"/></actions>
     </eeca>
     <eeca id="WorkEffortShellCounts" entity="mantle.work.effort.WorkEffort" on-update="true" run-on-error="false"

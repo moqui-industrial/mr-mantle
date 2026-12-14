@@ -93,7 +93,7 @@ feature("a send issues the quote at its revision with its PDF; a file, a note an
         const mails = capture.getMessages()
         // a note, a file and a new owner row: the revision the issue binds stays
         system(() => {
-            make("mantle.order.OrderNote", {orderId, noteDate: ec.user.nowTimestamp, noteText: "Called the buyer"})
+            ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create("mantle.order.OrderHeader", orderId, {body: "Called the buyer", audienceEnumId: "RecInternal"})
             make("mantle.order.OrderContent", {
                 orderId,
                 contentLocation: "dbresource://spec/sqi/notes.txt",
@@ -150,7 +150,14 @@ feature("a second send retries only the failed recipient and keeps the one issue
             operationKey: key("third")
         })
         attempt(third.issueId)
+        // a change to the stored file after issue reaches no send: the issued bytes are kept apart
+        const issue = one("mantle.sales.quote.SalesQuoteIssue", {issueId: third.issueId})
+        system(() => ec.resource.getLocationReference(issue.contentLocation).putBytes(new Uint8Array([102, 111, 114, 103, 101, 100])))
+        const issued = system(() => ec.resource.digestBytes(
+            ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuoteIssues.js").issuedPdf(issue)))
         return {
+            issue,
+            issued,
             again,
             stillFailed,
             third,
@@ -159,7 +166,9 @@ feature("a second send retries only the failed recipient and keeps the one issue
             issues: system(() => ec.entity.find("mantle.sales.quote.SalesQuoteIssue").condition("orderId", orderId).count())
         }
     },
-    then({again, stillFailed, third, mails, states, issues}) {
+    then({issue, issued, again, stillFailed, third, mails, states, issues}) {
+        issue.contentUseId != null && /^[0-9a-f]{64}$/.test(issue.contentHash)
+        issued == issue.contentHash
         again.newIssue == false
         again.recipients.find(row => row.partyId == f.contacts.mailed).skipped == true
         again.recipients.find(row => row.partyId == f.contacts.unmailed).retried == true
@@ -256,10 +265,7 @@ feature(
                 fx.email(f.users.rep, "sqi_rep@issue.example.test")
                 for (const row of orgMech)
                     fx.call("update#mantle.party.contact.PartyContactMech", {
-                        partyId: row.partyId,
-                        contactMechId: row.contactMechId,
-                        contactMechPurposeId: row.contactMechPurposeId,
-                        fromDate: row.fromDate,
+                        partyContactMechId: row.partyContactMechId,
                         thruDate: ec.user.nowTimestamp
                     })
             })

@@ -443,7 +443,9 @@ feature("a correction keeps the original interval; the row in force is the one c
         ms(now.fromDate) < ms(original.fromDate)
         now.correctionOfUnavailabilityId == original.resourceUnavailabilityId
         now.changeReason == "The night shift saw it trip earlier"
-        now.createdByUserId == state.tech
+        kept.createdByUserId == state.tech
+        now.createdByUserId == state.supervisor
+        now.correctedByUserId == state.supervisor
         twice == "OUTAGE_CORRECTED"
         linked.resourceUnavailabilityId == corrected.resourceUnavailabilityId
         order(state.compWork).resourceUnavailabilityId == corrected.resourceUnavailabilityId

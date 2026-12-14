@@ -23,6 +23,7 @@
 //   (or now); a person missing or expired is a warning, which the organization's policy (MaintenancePolicy.qualificationBlocks)
 //   turns into a refusal, QUALIFICATION_BLOCKED. A dispatcher holds no People reach (impl-people P18's finding), so the answer is
 //   read through Development.js's staffingAnswer after Maintenance's own check, not check#Qualifications' People scope.
+const periods = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenancePeriods.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
 const work = () => ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceWork.js")
@@ -160,7 +161,7 @@ function defaultsDisplay(row, teamPartyId) {
         projectName: row.projectWorkEffortId
             ? one(WORK, {workEffortId: row.projectWorkEffortId})?.workEffortName || row.projectWorkEffortId
             : "",
-        comments: row.comments || null
+        comments: row.changeReason || null
     }
 }
 
@@ -184,6 +185,8 @@ function findTeams(p) {
     const at = nowMs()
     return {
         teamList: teams.map(team => {
+            const all = Array.from(find(DEFAULTS, {teamPartyId: team.partyId}).list())
+            const selected = all.find(row => currentAt(row, nowMs()))
             const rows = memberships.filter(row => row.toPartyId === team.partyId)
             const members = rows.map(row => ({
                 partyId: row.fromPartyId,
@@ -209,7 +212,8 @@ function findTeams(p) {
                     .map(row => row.personName)
                     .join(", "),
                 members,
-                defaults: defaultsDisplay(defaultsOf(team.partyId), team.partyId)
+                ...periods.selection(all, "maintenanceTeamDefaultsId", selected),
+                defaults: defaultsDisplay(selected, team.partyId)
             }
         }),
         canEdit: !!userScope.capabilities.settingsEdit
@@ -227,7 +231,10 @@ const tagPattern = /^[a-z0-9][a-z0-9._-]{0,39}$/
 function storeTeamDefaults(p) {
     const userScope = scopeWithAny(["settingsEdit"])
     const team = requireTeam(userScope, p.teamPartyId)
-    const current = defaultsOf(team.teamPartyId)
+    periods.lockParty(team.teamPartyId)
+    const all = Array.from(find(DEFAULTS, {teamPartyId: team.teamPartyId}).list())
+    const current = all.find(row => currentAt(row, nowMs()))
+    periods.check(p, all, "maintenanceTeamDefaultsId", current)
     const given = name => Object.hasOwn(p, name) && p[name] !== undefined
     const value = name => (given(name) ? text(p[name]) : current?.[name] || null)
     const facilityId = value("facilityId")
@@ -260,19 +267,20 @@ function storeTeamDefaults(p) {
             denied("PROJECT_INVALID", "Project " + projectWorkEffortId + " is not a project")
     }
     const now = ec.user.nowTimestamp
-    for (const row of Array.from(
-        find(DEFAULTS, {teamPartyId: team.teamPartyId}).conditionDate("fromDate", "thruDate", now).list()
-    ))
-        call("update#" + DEFAULTS, {teamPartyId: team.teamPartyId, fromDate: row.fromDate, thruDate: now})
-    call("create#" + DEFAULTS, {
+    if (current)
+        call("update#" + DEFAULTS, {maintenanceTeamDefaultsId: current.maintenanceTeamDefaultsId, thruDate: now})
+    const next = all.filter(row => ms(row.fromDate) > ms(now) && lib.active(row, row.fromDate))
+        .sort((a, b) => ms(a.fromDate) - ms(b.fromDate))[0]
+    const created = call("create#" + DEFAULTS, {
         teamPartyId: team.teamPartyId,
         fromDate: now,
+        thruDate: current?.thruDate || next?.fromDate || null,
         organizationPartyId: team.organizationPartyId,
         facilityId,
         defaultAssigneePartyId,
         projectWorkEffortId,
         changedByUserId: ec.user.userId,
-        comments: given("comments") ? text(p.comments) : null
+        changeReason: given("comments") ? text(p.comments) : null
     })
     // the intake tag: the team's setting, set or cleared when given
     if (given("intakeTag")) {
@@ -285,7 +293,7 @@ function storeTeamDefaults(p) {
             })
         else if (existing) call("delete#" + SETTING, {partyId: team.teamPartyId, partySettingTypeId: plusTagSetting})
     }
-    return {teamPartyId: team.teamPartyId, fromDate: now}
+    return {teamPartyId: team.teamPartyId, fromDate: now, maintenanceTeamDefaultsId: created.maintenanceTeamDefaultsId}
 }
 
 // ===== the work's requirements and the qualification check =====

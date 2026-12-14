@@ -356,14 +356,14 @@ feature("a stock request is approved into a requirement, allocated by transfer a
             outsider, links,
             before: (before.itemRows || [])[0] || {}, inTransit: (inTransit.itemRows || [])[0] || {},
             after: (after.itemRows || [])[0] || {},
-            parties: rows("mantle.request.RequestParty", {requestId: state.request, roleTypeId: "OrgInternal"})}
+            organizationPartyId: rows("mantle.request.Request", {requestId: state.request})[0]?.organizationPartyId}
     },
     then({noFacility, unchecked, switched, created, item, service, draftAllocate, moverApprove, approved, over, allocated,
-        before, inTransit, after, outsider, links, parties}) {
+        before, inTransit, after, outsider, links, organizationPartyId}) {
         noFacility.error.includes("FACILITY_REQUIRED")
         unchecked.error === "" && !!unchecked.requestId
         switched.error.includes("RECORD_UNAVAILABLE")
-        created.error === "" && parties.length === 1 && parties[0].partyId === org
+        created.error === "" && organizationPartyId === org
         item.error === ""
         service.error.includes("NOT_STOCK")
         draftAllocate.error.includes("NOT_APPROVED")

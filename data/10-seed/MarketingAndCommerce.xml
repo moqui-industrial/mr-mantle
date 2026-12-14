@@ -125,7 +125,7 @@
     <!-- MARKETING_OWNER_CHANGE (as SALES_OWNER_CHANGE, impl-sales P6): moves another user's campaign manager and contributor rows, the
         permission of the lifecycle participant marketing.campaigns (mr-boss grants it to Admin's identity operators) -->
     <moqui.security.UserPermission userPermissionId="MARKETING_OWNER_CHANGE" description="Marketing Owner Change (another user's campaign roles)"/>
-    <moqui.security.UserGroupPermission userGroupId="ADMIN" userPermissionId="MARKETING_OWNER_CHANGE" fromDate="0"/>
+    <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_0103" userGroupId="ADMIN" userPermissionId="MARKETING_OWNER_CHANGE" fromDate="0"/>
     <!-- The lifecycle services, called by Admin's registry as the operator: every user may call them, and each checks
         MARKETING_OWNER_CHANGE itself (as Sales' MantleSalesWorkspaceServices) -->
     <moqui.security.ArtifactGroup artifactGroupId="MantleMarketingLifecycleServices" description="Marketing's lifecycle services"/>
@@ -206,13 +206,13 @@
     <moqui.basic.Enumeration enumId="DbfpRegistration" description="Registration questions" sequenceNum="32" enumTypeId="DbFormPurpose"/>
     <mantle.party.FormPurpose purposeEnumId="DbfpSurvey" publicationPurposeEnumId="FppSurvey" editPermission="MARKETING_CONTENT_EDIT"
             viewPermission="MARKETING_AUDIENCE_VIEW,MARKETING_REPORT_VIEW" scopeServiceName="mantle.marketing.MarketingFormServices.get#FormScope"
-            accessEnumIds="FpaInvited,FpaAnonymous,FpaAccount" formNoun="survey" fieldAudienceEnumId="CfaCustomer"/>
+            accessEnumIds="FpaInvited,FpaAnonymous,FpaAccount" formNoun="survey" fieldAudienceEnumId="RecExternal"/>
     <mantle.party.FormPurpose purposeEnumId="DbfpLead" publicationPurposeEnumId="FppLead" editPermission="MARKETING_CONTENT_EDIT"
             viewPermission="MARKETING_AUDIENCE_VIEW,MARKETING_REPORT_VIEW" scopeServiceName="mantle.marketing.MarketingFormServices.get#FormScope"
-            accessEnumIds="FpaAnonymous,FpaAccount" formNoun="form" fieldAudienceEnumId="CfaCustomer"/>
+            accessEnumIds="FpaAnonymous,FpaAccount" formNoun="form" fieldAudienceEnumId="RecExternal"/>
     <mantle.party.FormPurpose purposeEnumId="DbfpRegistration" publicationPurposeEnumId="FppRegistration" editPermission="MARKETING_CONTENT_EDIT"
             viewPermission="MARKETING_AUDIENCE_VIEW,MARKETING_REPORT_VIEW" scopeServiceName="mantle.marketing.MarketingFormServices.get#FormScope"
-            accessEnumIds="FpaAnonymous,FpaAccount" formNoun="form" fieldAudienceEnumId="CfaCustomer"/>
+            accessEnumIds="FpaAnonymous,FpaAccount" formNoun="form" fieldAudienceEnumId="RecExternal"/>
     <!-- ===== end of Marketing P12 ===== -->
 
     <!-- ===== Marketing P15: tracking links and capture; a landing page's optional review (impl-marketing P15, §4 Nov 14) ===== -->
@@ -249,7 +249,7 @@
         to the offer and whose display account (the request's user) belongs to the offer's organization; anywhere else it opens nothing.
         Meant for a display group alone (as People's PEOPLE_KIOSK_PUNCH): the app's setup gives it to its door tablet group. -->
     <moqui.security.UserPermission userPermissionId="MARKETING_CHECKIN" description="Marketing Check-in (an event's door tablet checks in entry codes)"/>
-    <moqui.security.UserGroupPermission userGroupId="ADMIN" userPermissionId="MARKETING_CHECKIN" fromDate="0"/>
+    <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_0097" userGroupId="ADMIN" userPermissionId="MARKETING_CHECKIN" fromDate="0"/>
     <!-- ===== end of Marketing P18 ===== -->
 
     <!-- ===== Marketing P20: reports (impl-marketing P20; design-marketing §11, CX-OPS-REPORTS) ===== -->

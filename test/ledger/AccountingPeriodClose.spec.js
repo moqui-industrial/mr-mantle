@@ -50,8 +50,7 @@ function draftInvoice(org, customer, month) {
         statusId: "InvoiceInProcess",
         invoiceDate: month.noon,
         accountingDate: month.mid,
-        currencyUomId: "USD",
-        draftedByUserId: ec.user.userId
+        currencyUomId: "USD"
     })
     call("mantle.account.InvoiceServices.create#InvoiceItem", {
         invoiceId: made.invoiceId,
@@ -144,7 +143,11 @@ feature("the checklist names the unposted invoice and the unfinished statement; 
 })
 feature("once the invoice is posted and the statement finished, the period closes with its summary rows stored", {
     when() {
-        call("update#mantle.account.invoice.Invoice", {invoiceId: f.invoiceId, statusId: "InvoiceFinalized"})
+        call("update#mantle.account.invoice.Invoice", {
+            invoiceId: f.invoiceId,
+            lastUpdatedStamp: ec.entity.fastFindOne("mantle.account.invoice.Invoice", false, false, f.invoiceId).lastUpdatedStamp,
+            statusId: "InvoiceFinalized"
+        })
         asUser(f.users.treasury, () => {
             const statement = call("mantle.account.ReconciliationServices.create#Reconciliation", {
                 paymentMethodId: f.bankId,
@@ -286,7 +289,11 @@ feature("a reopen needs FISCAL_REOPEN and a reason, keeps the close run marked r
             call(close + "reopen#Period", Object.assign({changeReason: "Late supplier bill"}, p))
         )
         const openState = period(f.periodId).isClosed
-        call("update#mantle.account.invoice.Invoice", {invoiceId: f.lateInvoiceId, statusId: "InvoiceCancelled"})
+        call("update#mantle.account.invoice.Invoice", {
+            invoiceId: f.lateInvoiceId,
+            lastUpdatedStamp: ec.entity.fastFindOne("mantle.account.invoice.Invoice", false, false, f.lateInvoiceId).lastUpdatedStamp,
+            statusId: "InvoiceCancelled"
+        })
         const closedAgain = asUser(f.users.closer, () => call(close + "close#Period", p))
         const runs = Array.from(
             ec.entity

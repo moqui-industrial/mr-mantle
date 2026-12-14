@@ -1,8 +1,8 @@
 // Sales' requests for quote (mantle.order.SalesQuoteServices, Q of IronStone Sales design §12.1; design §5 QuoteRequests and
 // QuoteRequestDetail, §6's chargeable repair handoff; impl-sales P8, SAL-QUOTE, SAL-MAIL-INTAKE).
 //
-// - An RFQ is a native Request of type RqtQuote (never a table of its own): its selling organization the current OrgInternal
-//   RequestParty, the customer and contact its Customer and Contact rows, its owner and team its SalesRepresentative and SalesTeam
+// - An RFQ is a native Request of type RqtQuote (never a table of its own): its selling organization kept on
+//   the request, the customer and contact its Customer and Contact rows, its owner and team its SalesRepresentative and SalesTeam
 //   rows; its lines are RequestItems, the message it came in by is on it (RequestEmailMessage or RequestCommEvent, its files as
 //   RequestContent), and the quotes made from it are linked line by line (RequestItemOrder). Access is SalesAccess.js
 //   quoteRequestOf: a Sales reader sees the RFQs assigned to them or a team of theirs, a holder of SALES_TEAM_VIEW the organization's;
@@ -115,10 +115,7 @@ function endParties(requestId, roleTypeId, keepPartyId) {
     for (const row of rows(PARTY, {requestId, roleTypeId}))
         if (lib.active(row) && row.partyId !== keepPartyId)
             call("update#" + PARTY, {
-                requestId,
-                partyId: row.partyId,
-                roleTypeId,
-                fromDate: row.fromDate,
+                requestPartyId: row.requestPartyId,
                 thruDate: ec.user.nowTimestamp
             })
 }
@@ -357,6 +354,7 @@ function assignmentOf(userScope, organizationPartyId, teamPartyId) {
 // the rule's team's); the source message makes at most one RFQ.
 function makeRequest(organizationPartyId, assignment, parties, values, items, source) {
     const created = call("mantle.request.RequestServices.create#Request", {
+        organizationPartyId,
         requestTypeEnumId: rfqType,
         statusId: "ReqSubmitted",
         requestName: (text(values.requestName) || L("Request for quote")).substring(0, 255),
@@ -367,7 +365,6 @@ function makeRequest(organizationPartyId, assignment, parties, values, items, so
         filedByPartyId: ec.user.userAccount?.partyId || null
     })
     const requestId = created.requestId
-    addParty(requestId, organizationPartyId, roles.organization)
     addParty(requestId, parties.customerPartyId, roles.customer)
     addParty(requestId, parties.contactPartyId, roles.contact)
     addParty(requestId, assignment.ownerPartyId, roles.owner)
@@ -593,7 +590,7 @@ function buildAcknowledgement(p) {
         : ""
     const request = requestId ? one(REQUEST, {requestId}) : null
     if (!request || request.requestTypeEnumId !== rfqType) return {suppress: "The request for quote is gone"}
-    const organizationPartyId = rows(PARTY, {requestId, roleTypeId: roles.organization})[0]?.partyId || null
+    const organizationPartyId = request.organizationPartyId
     if (!organizationPartyId) return {suppress: "The request for quote has no organization"}
     if (!ackOn(organizationPartyId)) return {suppress: "The organization does not acknowledge requests for quote"}
     const fromAddress = organizationEmail(organizationPartyId)
@@ -727,7 +724,7 @@ function repairSourceOf(userScope, requestId) {
     const request = one(REQUEST, {requestId})
     if (!request || request.requestTypeEnumId !== repairType) return null
     const parties = salesAccess.requestParties(requestId)
-    const organizationPartyId = parties.find(row => row.roleTypeId === "OrgInternal")?.partyId || null
+    const organizationPartyId = request.organizationPartyId
     if (!organizationPartyId || !salesAccess.covers(userScope, organizationPartyId)) return null
     const quoted = quoteIdsOf(requestId).length > 0
     if (!quoted) {
@@ -1042,12 +1039,7 @@ function declineQuoteRequest(p) {
             if (!wasDisabled) ec.artifactExecution.enableAuthz()
         }
     }
-    call("create#mantle.request.RequestNote", {
-        requestId,
-        noteDate: ec.user.nowTimestamp,
-        noteText: L("Declined") + ": " + reason,
-        userId: ec.user.userId
-    })
+    call("mantle.request.RequestServices.add#RequestComment", {requestId, body: L("Declined") + ": " + reason})
     call("update#" + REQUEST, {requestId, statusId: "ReqCancelled", requestResolutionEnumId: "RrRejected"})
     return {requestId, notified: !!emailMessageId, emailMessageId}
 }
@@ -1092,12 +1084,9 @@ function findQuoteRequests(p) {
     const organizations = organizationPartyId ? [organizationPartyId] : userScope.organizationPartyIds
     const kind = text(p.kind) === "repair" ? "repair" : "rfq"
     const factory = ec.entity.conditionFactory
-    let query = find("mantle.request.RequestAndParty")
-        .condition("requestTypeEnumId", kind === "repair" ? repairType : rfqType)
-        .condition("roleTypeId", roles.organization)
-        .condition("thruDate", "is-null", null)
+    let query = find(REQUEST, {requestTypeEnumId: kind === "repair" ? repairType : rfqType})
     let none = organizations != null && !organizations.length
-    if (organizations != null && organizations.length) query = query.condition("partyId", "in", Array.from(organizations))
+    if (organizations?.length) query = query.condition("organizationPartyId", "in", Array.from(organizations))
     if (kind === "rfq") {
         let ids = salesAccess.assignedQuoteRequestIds(userScope)
         const narrow = found => {
@@ -1105,7 +1094,7 @@ function findQuoteRequests(p) {
         }
         const withRole = (roleTypeId, partyId) =>
             Array.from(
-                find(PARTY, {roleTypeId, partyId}).condition("thruDate", "is-null", null).selectField("requestId").list()
+                find(PARTY, {roleTypeId, partyId}).conditionDate("fromDate", "thruDate", null).selectField("requestId").list()
             ).map(row => row.requestId)
         const ownerPartyId = flag(p.mine) ? userScope.partyId : text(p.ownerPartyId)
         if (ownerPartyId) narrow(withRole(roles.owner, ownerPartyId))
@@ -1318,7 +1307,7 @@ function notifyRepairToQuote(p) {
         const request = one(REQUEST, {requestId: decision.requestId})
         if (!request || request.requestTypeEnumId !== repairType || closedStatuses.includes(request.statusId)) return {sentCount}
         const parties = salesAccess.requestParties(request.requestId)
-        const organizationPartyId = parties.find(row => row.roleTypeId === "OrgInternal")?.partyId || null
+        const organizationPartyId = request.organizationPartyId
         const teamPartyId = defaultTeamOf(organizationPartyId)
         const team = teamPartyId ? settings.teamRow(teamPartyId) : null
         if (!team || team.organizationPartyId !== organizationPartyId || !settings.inEffect(team.relationship)) {

@@ -97,7 +97,7 @@ function hasDependents(kind, id, org, exceptTxId) {
 // depends on it, or when it was chosen (no rate date) or taken for the document's book day; otherwise (a re-post after
 // its postings were reversed, its book day changed) and when the base currency changed, the rate of the book day is
 // taken again (F421). A later rate change affects later documents only.
-function documentRate(kind, id, organizationPartyId, exceptTxId = null, keep = true) {
+function documentRate(kind, id, organizationPartyId, exceptTxId = null, keep = true, legRole = null) {
     const base = lib.preference(organizationPartyId).baseCurrencyUomId
     const invoice = kind === "invoice"
     const entity = invoice ? "mantle.account.invoice.Invoice" : "mantle.account.payment.Payment"
@@ -106,24 +106,47 @@ function documentRate(kind, id, organizationPartyId, exceptTxId = null, keep = t
     const currency = record && (invoice ? record.currencyUomId : record.amountUomId)
     if (!record || !base || !currency || currency === base) return null
     const day = lib.lib.bookDay(record.accountingDate, invoice ? record.invoiceDate : record.effectiveDate, organizationPartyId)
-    const keptRate = record.exchangeRateToUomId === base ? positiveRate(record.exchangeRate) : null
+    // The two ends of a payment can use different base currencies. For a transfer within one
+    // organization, select the outgoing or incoming leg explicitly.
+    const books = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js")
+    if (!invoice && !legRole && exceptTxId) {
+        const type = one(T, {acctgTransId: exceptTxId})?.acctgTransTypeEnumId
+        if (type === "AttOutgoingPayment" || type === "AttIncomingPayment")
+            legRole = type === "AttOutgoingPayment" ? "outgoing" : "incoming"
+    }
+    const leg = !invoice && books.leg(id, organizationPartyId, legRole)
+    const stored = invoice ? record : books.requireSide(id, organizationPartyId, leg?.direction)
+    // A shared invoice may already have been posted in another base. The original transaction of
+    // this book is its evidence at settlement even if the shared rate has since changed.
+    if (invoice && record.exchangeRateToUomId !== base) {
+        const posted = Array.from(find(T, {invoiceId: id, organizationPartyId, isPosted: "Y", amountUomId: base})
+            .condition("acctgTransTypeEnumId", "in", INVOICE_TYPES)
+            .condition("reverseOfAcctgTransId", "is-null", null)
+            .condition("reversedByAcctgTransId", "is-null", null)
+            .condition("exchangeRate", "is-not-null", null).limit(2).list())
+        if (posted.length > 1) denied("POSTING_MISMATCH", "The invoice has more than one rate source for this book")
+        if (posted.length) return {exchangeRate: posted[0].exchangeRate, exchangeRateDate: posted[0].exchangeRateDate,
+            exchangeRateSource: posted[0].exchangeRateSource}
+    }
+    const keptRate = stored.exchangeRateToUomId === base ? positiveRate(stored.exchangeRate) : null
     const kept = keptRate && {
         exchangeRate: rateText(keptRate),
-        exchangeRateDate: record.exchangeRateDate,
-        exchangeRateSource: record.exchangeRateSource
+        exchangeRateDate: stored.exchangeRateDate,
+        exchangeRateSource: stored.exchangeRateSource
     }
     if (
         kept &&
-        (!record.exchangeRateDate ||
-            lib.lib.bookDay(null, record.exchangeRateDate, organizationPartyId) === day ||
+        (!stored.exchangeRateDate ||
+            lib.lib.bookDay(null, stored.exchangeRateDate, organizationPartyId) === day ||
             hasDependents(kind, id, organizationPartyId, exceptTxId))
     )
         return kept
     const found = rateOn(currency, base, day)
     if (!found) return kept || null
     const out = {exchangeRate: rateText(found.rate), exchangeRateDate: found.rateDate, exchangeRateSource: found.rateSource}
-    if (keep && (!kept || kept.exchangeRate !== out.exchangeRate || record.exchangeRateSource !== out.exchangeRateSource))
-        call("update#" + entity, Object.assign({[key]: id, exchangeRateToUomId: base}, out))
+    if (keep && (!kept || kept.exchangeRate !== out.exchangeRate || stored.exchangeRateSource !== out.exchangeRateSource))
+        if (invoice) call("update#" + entity, Object.assign({[key]: id, exchangeRateToUomId: base}, out))
+        else books.set({paymentId: id, organizationPartyId, direction: stored.direction, exchangeRateToUomId: base, ...out})
     return out
 }
 // The rate an asset's cost converts at (F417): the one its first posting kept on the asset (its receipt's), else the rate
@@ -304,6 +327,15 @@ function convertAdjustment(tx, lines, rate, base) {
 // The document of each line of an application's posting: the first line is its base record's (the payment, else the
 // invoice), the second the other document's (the invoice, the to payment or the to invoice).
 function applicationDocuments(tx) {
+    if (tx.paymentApplicationId && tx.acctgTransTypeEnumId === "AttIncomingPaymentAp") {
+        const app = one("mantle.account.payment.PaymentApplication", {paymentApplicationId:tx.paymentApplicationId})
+        if (app?.sellerOrganizationPartyId) {
+            const owner = one("mantle.account.payment.Payment", {paymentId:app.paymentId}).toPartyId
+            if (app.sellerOrganizationPartyId !== owner)
+                return tx.organizationPartyId === owner ? [["payment",app.paymentId], ["due",app.paymentApplicationId]]
+                    : [["due",app.paymentApplicationId],["invoice",app.invoiceId]]
+        }
+    }
     return tx.paymentId
         ? [["payment", tx.paymentId], tx.invoiceId ? ["invoice", tx.invoiceId] : ["payment", tx.toPaymentId]]
         : [
@@ -314,6 +346,7 @@ function applicationDocuments(tx) {
 // What the organization's earlier converted application postings cleared of a document: in its own currency and in the
 // base currency, from the document's line of each posted, unreversed one.
 function cleared(kind, id, tx) {
+    if (kind === "due") return {original:toDecimal(0),baseAmount:toDecimal(0)}
     const cf = ec.entity.conditionFactory
     const fields = kind === "invoice" ? ["invoiceId", "toInvoiceId"] : ["paymentId", "toPaymentId"]
     const postings = Array.from(
@@ -364,7 +397,11 @@ function convertApplication(p) {
     if (lines.length !== 2)
         return {converted: false, missing: true, code: "APPLICATION_SHAPE", message: "An application posting needs two lines"}
     const documents = applicationDocuments(tx)
-    const rates = documents.map(([kind, id]) => documentRate(kind, id, org, tx.acctgTransId, keep))
+    const rates = documents.map(([kind, id]) => {
+        if (kind !== "due") return documentRate(kind, id, org, tx.acctgTransId, keep)
+        const rate = rateOn(tx.amountUomId, base, lib.postingDay(tx))
+        return rate && {exchangeRate: rateText(rate.rate), exchangeRateDate: rate.rateDate, exchangeRateSource: rate.rateSource}
+    })
     const missingIndex = rates.findIndex(rate => !rate)
     if (missingIndex >= 0) {
         const [kind, id] = documents[missingIndex]
@@ -534,17 +571,12 @@ function ecbRates(p) {
 }
 // The currencies an organization deals in besides its base currency: those of its invoices and payments.
 function currenciesInUse(org, base) {
-    const cf = ec.entity.conditionFactory
-    const sides = cf.makeCondition(
-        [cf.makeCondition("fromPartyId", "equals", org), cf.makeCondition("toPartyId", "equals", org)],
-        "or"
-    )
     const found = new Set()
     for (const [entity, field] of [
-        ["mantle.account.invoice.Invoice", "currencyUomId"],
-        ["mantle.account.payment.Payment", "amountUomId"]
+        ["mantle.account.invoice.InvoiceAndOrganization", "currencyUomId"],
+        ["mantle.account.payment.PaymentAndOrganization", "amountUomId"]
     ])
-        for (const row of find(entity).condition(sides).selectField(field).distinct(true).list())
+        for (const row of find(entity, {organizationPartyId: org}).selectField(field).distinct(true).list())
             if (row[field]) found.add(row[field])
     found.delete(base)
     return [...found].sort()

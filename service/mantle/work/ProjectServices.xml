@@ -108,7 +108,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="createOperation" from="operationKey ? ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                     .operation(context, 'ProjectCreate', null, {workEffortId:workEffortId, workEffortName:workEffortName, clientPartyId:clientPartyId}) : null"/>
-            <if condition="createOperation?.old"><set field="workEffortId" from="createOperation.old.resultId"/>
+            <if condition="createOperation?.old"><set field="workEffortId" from="createOperation.old.resultRecordId"/>
                 <set field="alreadyApplied" from="true"/><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
@@ -116,6 +116,8 @@ along with this software (see the LICENSE.md file). If not, see
                            Number(estimatedCompletionDate) &lt; Number(estimatedStartDate)">
                 <return error="true" message="Project date range is not valid."/>
             </if>
+            <set field="scope" from="ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js')"/>
+            <set field="organizationPartyId" from="scope.internal(ownerPartyId) || scope.internal(vendorPartyId)"/>
             <service-call name="create#mantle.work.effort.WorkEffort" out-map="context" in-map="context"/>
             <!-- a project's tasks are numbered from 1 (KEY-1, KEY-2) -->
             <service-call name="mantle.work.ProjectServices.init#ProjectSequence" in-map="{workEffortId:workEffortId}"/>
@@ -268,7 +270,7 @@ along with this software (see the LICENSE.md file). If not, see
             - shareHoursProjectIds and shareRepositoryProjectIds: those that share their hours (WstShareHours, the project's or
               its organization's billing default) or their repositories (WstShareRepositories) with the client;
             - statusUpdateIds: the communication events of the status updates posted for the client on them
-              (WorkEffortUpdate clientVisible Y);
+              (WorkEffortUpdate external audience);
             - scopePartyIds: the parties a client may know of: clientContactPartyIds, clientOrgIds, the owners of its projects
               and the current parties of them and of their items shared with the client, and the parties of their requests.
             Strict: anything that fails is an error, so a caller deciding access refuses.
@@ -352,7 +354,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const requestIds = Array.from(ec.entity.find('mantle.request.Request').condition('rootWorkEffortId', 'in', clientProjectIds)
                         .selectField('requestId').limit(5000).list()).map((row) => row.requestId)
                 if (requestIds.length) for (const row of ec.entity.find('mantle.request.RequestParty').condition('requestId', 'in', requestIds)
-                        .selectField('partyId').list()) scope.add(row.partyId)
+                        .condition(current()).selectField('partyId').list()) scope.add(row.partyId)
                 scopePartyIds = Array.from(scope).sort()
                 for (const projectId of clientProjectIds) {
                     const settings = ec.service.sync().name('mantle.work.ProjectServices.get#ProjectSettings')
@@ -361,7 +363,7 @@ along with this software (see the LICENSE.md file). If not, see
                     if (settings.WstShareRepositories === 'Y') shareRepositoryProjectIds.push(projectId)
                 }
                 statusUpdateIds = Array.from(new Set(Array.from(ec.entity.find('mantle.work.effort.WorkEffortUpdate')
-                        .condition('workEffortId', 'in', clientProjectIds).condition('clientVisible', 'Y')
+                        .condition('workEffortId', 'in', clientProjectIds).condition('audienceEnumId', 'in', ['RecExternal', 'RecPublic'])
                         .selectField('communicationEventId').list()).map((row) => row.communicationEventId))).sort()
             } finally {
                 if (!wasDisabled) ec.artifactExecution.enableAuthz()
@@ -400,6 +402,35 @@ along with this software (see the LICENSE.md file). If not, see
             ec.user.context.clientShareHoursProjectIds = list(info.shareHoursProjectIds)
             ec.user.context.clientStatusUpdateIds = list(info.statusUpdateIds)
             ec.user.context.clientScopePartyIds = list(info.scopePartyIds)
+            // The file table serves unrelated record types. Match only parents the client can read, under the
+            // same request and message filters entered above. A note is never a client attachment.
+            ec.user.context.clientFileRequestIds = none
+            ec.user.context.clientFileEventIds = none
+            if (clientUser && info.userPartyId) {
+                const cf = ec.entity.conditionFactory
+                const requests = ec.entity.find('mantle.request.Request').condition(cf.makeCondition([
+                    cf.makeCondition('filedByPartyId', 'equals', info.userPartyId),
+                    cf.makeCondition([cf.makeCondition('rootWorkEffortId','in', list(info.clientProjectIds)),
+                        cf.makeCondition('filedByPartyId','in',list(info.clientContactPartyIds))], 'and')
+                ], 'or')).condition(cf.makeCondition([cf.makeCondition('senderVerified','is-null',null),
+                    cf.makeCondition('senderVerified','equals','Y')], 'or'))
+                    .condition(cf.makeCondition('requestTypeEnumId','not-equals','RqtHrCase',true)).selectField('requestId').list()
+                // Gather candidate IDs without applying these same filters recursively. The central check
+                // applies the project and case rules together, including participants and thread roots.
+                const participants = ec.entity.find('mantle.party.communication.CommunicationEventParty')
+                    .condition('partyId', 'in', list(info.clientPartyIds)).selectField('communicationEventId').disableAuthz().list()
+                const events = ec.entity.find('mantle.party.communication.CommunicationEvent')
+                    .condition(cf.makeCondition([cf.makeCondition('fromPartyId','in',list(info.clientPartyIds)),
+                        cf.makeCondition('toPartyId','in',list(info.clientPartyIds)),
+                        cf.makeCondition('communicationEventId','in',list(Array.from(participants, row => row.communicationEventId))),
+                        cf.makeCondition('communicationEventId','in',list(info.statusUpdateIds))], 'or'))
+                    .condition('communicationEventTypeId', 'not-equals', 'Comment').condition('audienceEnumId', 'in', ['RecExternal', 'RecPublic'])
+                    .selectField('communicationEventId').disableAuthz().list()
+                const checked = ec.service.sync().name('mantle.party.CommunicationServices.get#ClientRecordVisibility')
+                    .parameter('communicationEventIds', Array.from(events, row => row.communicationEventId)).call()
+                ec.user.context.clientFileRequestIds = list(Array.from(requests, row => row.requestId))
+                ec.user.context.clientFileEventIds = list(checked?.visibleCommunicationEventIds)
+            }
         ]]></script></actions>
     </service>
 
@@ -494,7 +525,7 @@ along with this software (see the LICENSE.md file). If not, see
                     // every visibility for a holder of PROJECT_VIEW_ALL, the shared ones for the rest
                     const allOfOrgs = ec.user.hasPermission('PROJECT_VIEW_ALL')
                     const byVisibility = (find) => allOfOrgs ? find : find.condition('visibilityEnumId', 'in', shared)
-                    for (const row of byVisibility(ec.entity.find('mantle.work.effort.WorkEffort').condition('ownerPartyId', 'in', orgIds)
+                    for (const row of byVisibility(ec.entity.find('mantle.work.effort.WorkEffort').condition('organizationPartyId', 'in', orgIds)
                             .condition('workEffortTypeEnumId', 'WetProject')).selectField('workEffortId').list()) visible.add(row.workEffortId)
                     for (const row of byVisibility(ec.entity.find('mantle.work.effort.WorkEffortAndParty').condition('partyId', 'in', orgIds)
                             .condition('workEffortTypeEnumId', 'WetProject')).conditionDate('fromDate', 'thruDate', null)
@@ -636,7 +667,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="ProjectSettings">
         <description>
             A project's settings by WorkEffortSettingType: its own WorkEffortSetting rows, else the organization's. The
-            organization is organizationPartyId, else the project's owner when an organization, else its current Vendor. Its
+            organization is organizationPartyId, else the one recorded on the project. Its
             setting is the Projects setting the type's optionValue names (ProjBillingDefaults and the like, ProjectPolicy.js),
             whose enumCode key holds the value (a boolean as Y or N); a type without an optionValue has no organization
             default. settingSources tells for each value where it came from: project or organization.
@@ -660,11 +691,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
             if (!organizationPartyId) {
                 const project = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
-                if (project?.ownerPartyId && ec.entity.find('mantle.party.Party').condition('partyId', project.ownerPartyId)
-                        .one()?.partyTypeEnumId === 'PtyOrganization') organizationPartyId = project.ownerPartyId
-                if (!organizationPartyId) organizationPartyId = Array.from(ec.entity.find('mantle.work.effort.WorkEffortParty')
-                        .condition('workEffortId', workEffortId).condition('roleTypeId', 'Vendor').conditionDate('fromDate', 'thruDate', null)
-                        .orderBy('fromDate').list())[0]?.partyId || null
+                organizationPartyId = project?.organizationPartyId || null
             }
             if (!organizationPartyId) return
             const types = Array.from(ec.entity.find('moqui.basic.Enumeration').condition('enumTypeId', 'WorkEffortSettingType').useCache(true).list())
@@ -2034,7 +2061,7 @@ along with this software (see the LICENSE.md file). If not, see
                     bypassBranchRules: true}).disableAuthz().call()?.commitId || null
             })
             if (notify) step('followers', () => {
-                const followers = Array.from(ec.entity.find('mantle.party.communication.RecordFollower').condition('recordEntityName', 'mantle.work.effort.WorkEffort')
+                const followers = Array.from(ec.entity.find('mantle.record.RecordFollower').condition('recordEntityName', 'mantle.work.effort.WorkEffort')
                         .condition('recordId', 'in', [workEffortId, release.rootWorkEffortId]).disableAuthz().list()).map((row) => row.userId)
                 const userIds = Array.from(new Set(followers)).filter((userId) => userId && userId !== ec.user.userId)
                 if (!userIds.length) return
@@ -2521,10 +2548,7 @@ along with this software (see the LICENSE.md file). If not, see
                     assoc.set('thruDate', now)
                     assoc.update()
                     if (carriedToSprintId) {
-                        const same = ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('workEffortId', carriedToSprintId).condition('toWorkEffortId', item.workEffortId)
-                                .condition('workEffortAssocTypeEnumId', 'WeatSprint').condition('fromDate', now).one()
-                        if (same != null) { same.set('thruDate', null); same.update() }
-                        else ec.service.sync().name('create#mantle.work.effort.WorkEffortAssoc').parameters({workEffortId: carriedToSprintId, toWorkEffortId: item.workEffortId,
+                        ec.service.sync().name('create#mantle.work.effort.WorkEffortAssoc').parameters({workEffortId: carriedToSprintId, toWorkEffortId: item.workEffortId,
                             workEffortAssocTypeEnumId: 'WeatSprint', fromDate: now}).call()
                     }
                     carriedIds.push(item.workEffortId)
@@ -2542,7 +2566,7 @@ along with this software (see the LICENSE.md file). If not, see
             message, a CommunicationEvent of type StatusUpdate from the user on the project's Chatter (WorkEffortCommEvent); the
             WorkEffortUpdate row with the health, the percent complete and whether it is posted for the client; and the project's
             healthEnumId, which follows the latest update. The project's internal members with a user, not the one posting,
-            are told on the topic ProjectStatusUpdate; an update posted for the client (clientVisible Y) is also emailed to the
+            are told on the topic ProjectStatusUpdate; an update posted for the client (external audience) is also emailed to the
             project's client contacts (send#ProjectUpdateEmail: on a project with client sign-in only); a notification or an
             email that fails is logged, not the update's.</description>
         <in-parameters>
@@ -2551,7 +2575,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="percentComplete" type="Integer"/>
             <parameter name="subject"/>
             <parameter name="body" allow-html="any"><description>The summary, markdown</description></parameter>
-            <parameter name="clientVisible" default-value="N"/>
+            <parameter name="audienceEnumId" default-value="RecInternal"/>
         </in-parameters>
         <out-parameters><parameter name="communicationEventId"/></out-parameters>
         <actions>
@@ -2566,13 +2590,15 @@ along with this software (see the LICENSE.md file). If not, see
             const now = ec.user.nowTimestamp
             const text = String(body || '').trim()
             const title = String(subject || '').trim() || ec.resource.expand('Status update: ${health}', '', {health: health.description})
+            const audience = audienceEnumId === 'RecExternal' ? 'RecExternal' : 'RecInternal'
             communicationEventId = ec.service.sync().name('create#mantle.party.communication.CommunicationEvent').parameters({communicationEventTypeId: 'StatusUpdate',
+                audienceEnumId: audience,
                 contactMechTypeEnumId: 'CmtWebForm', statusId: 'CeSent', fromPartyId: ec.user.userAccount?.partyId || null, entryDate: now,
                 subject: title, body: text, contentType: 'text/markdown'}).call()?.communicationEventId
             if (ec.message.hasError() || !communicationEventId) return
             ec.service.sync().name('create#mantle.work.effort.WorkEffortCommEvent').parameters({workEffortId: workEffortId, communicationEventId: communicationEventId}).call()
             ec.service.sync().name('create#mantle.work.effort.WorkEffortUpdate').parameters({workEffortId: workEffortId, communicationEventId: communicationEventId,
-                updateDate: now, healthEnumId: healthEnumId, percentComplete: percentComplete ?? null, clientVisible: clientVisible === 'Y' ? 'Y' : 'N'}).call()
+                updateDate: now, healthEnumId: healthEnumId, percentComplete: percentComplete ?? null, audienceEnumId: audience}).call()
             ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters({workEffortId: workEffortId, healthEnumId: healthEnumId}).call()
             if (ec.message.hasError()) return
 
@@ -2596,7 +2622,7 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.logger.error(`Status update of ${workEffortId}: notification not sent: ${err && err.message ? err.message : err}`)
             }
             // the client is told by email (it has no tray): each contact on its own, a failure logged and skipped
-            if (clientVisible === 'Y') {
+            if (audience === 'RecExternal') {
                 ec.message.pushErrors()
                 try {
                     ec.service.sync().name('mantle.work.ProjectServices.send#ProjectUpdateEmail').parameters({workEffortId: workEffortId,
@@ -2647,7 +2673,7 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 const emailOf = (partyId) => partyId ? (ec.service.sync().name('mantle.party.ContactServices.get#PrimaryEmailAddress').parameters({partyId: partyId}).call()?.emailAddress || '') : ''
                 const roles = Array.from(ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', workEffortId).conditionDate('fromDate', 'thruDate', null).list())
-                const orgId = project.ownerPartyId || roles.find((row) => row.roleTypeId === 'Vendor')?.partyId || null
+                const orgId = project.organizationPartyId || null
                 fromName = nameOf(orgId)
                 fromAddress = emailOf(orgId) || emailOf(senderPartyId)
                 if (!fromName) fromName = nameOf(senderPartyId)
@@ -2670,7 +2696,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="send" noun="ProjectUpdateEmail" allow-remote="false">
         <description>
-            Emails a status update posted for the client (its WorkEffortUpdate clientVisible Y) to the project's client
+            Emails a status update posted for the client (its WorkEffortUpdate external audience) to the project's client
             contacts (get#ProjectClientContacts), each its own message by template MANTLE_PROJECT_UPDATE: the project, the
             health, the percent complete, the update's subject and text, nothing else (no internal note, member, money or link
             to an internal screen). Only on a project that lets its client sign in (WstClientSignIn Y), so the email tells the
@@ -2699,13 +2725,15 @@ along with this software (see the LICENSE.md file). If not, see
                 health = update?.healthEnumId ? ec.entity.find('moqui.basic.Enumeration').condition('enumId', update.healthEnumId).useCache(true).one() : null
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
             // only an update posted for the client, a status update, of this project
-            if (!update || update.clientVisible !== 'Y' || !event || event.communicationEventTypeId !== 'StatusUpdate' || !project) return
+            if (!update || !['RecExternal', 'RecPublic'].includes(update.audienceEnumId) || !event || event.audienceEnumId !== update.audienceEnumId ||
+                    event.communicationEventTypeId !== 'StatusUpdate' || event.statusId === 'CeCancelled' || !project) return
             const contacts = ec.service.sync().name('mantle.work.ProjectServices.get#ProjectClientContacts').parameters({workEffortId: workEffortId,
                 senderPartyId: event.fromPartyId || null}).call() || {}
             if (ec.message.hasError()) return
             skippedList = Array.from(contacts.skippedList || [])
             if (!contacts.clientSignIn) { ec.logger.info(`Status update ${communicationEventId} of ${workEffortId}: not emailed, the client does not sign in to the project`); return }
-            const contactList = Array.from(contacts.contactList || [])
+            const cases = ec.resource.script('component://mr-mantle/service/mantle/request/CaseAudience.js')
+            const contactList = Array.from(contacts.contactList || []).filter(contact => cases.allows(event, contact.partyId))
             if (!contactList.length) return
             if (!contacts.fromAddress) {
                 ec.logger.error(`Status update ${communicationEventId} of ${workEffortId}: not emailed to the client, no address to send from`)
@@ -2832,10 +2860,10 @@ along with this software (see the LICENSE.md file). If not, see
                         text: '', userId: row.changedByUserId || null, authorName: userName(row.changedByUserId), key: 'audit-' + row.auditHistorySeqId})
                 }
             })
-            // a client's status updates: those posted for the client (WorkEffortUpdate clientVisible Y)
+            // a client's status updates: those posted for the client (WorkEffortUpdate external audience)
             const clientUpdateIds = new Set()
             if (clientShared) for (const row of ec.entity.find('mantle.work.effort.WorkEffortUpdate').condition('workEffortId', workEffortId)
-                    .condition('clientVisible', 'Y').disableAuthz().list()) clientUpdateIds.add(row.communicationEventId)
+                    .condition('audienceEnumId', 'in', ['RecExternal', 'RecPublic']).disableAuthz().list()) clientUpdateIds.add(row.communicationEventId)
             if (want.includes('comment') || want.includes('update')) source('comment', () => {
                 const byEvent = new Map()
                 for (const part of chunks(ids, 1000)) for (const row of ec.entity.find('mantle.work.effort.WorkEffortCommEvent').condition('workEffortId', 'in', part)
@@ -2845,7 +2873,9 @@ along with this software (see the LICENSE.md file). If not, see
                         .condition(ec.entity.conditionFactory.makeCondition('statusId', 'not-equals', 'CeCancelled', true)).orderBy('-entryDate').limit(wanted).list()) {
                     const isUpdate = event.communicationEventTypeId === 'StatusUpdate'
                     if (!want.includes(isUpdate ? 'update' : 'comment')) continue
-                    if (clientShared && !clientUpdateIds.has(event.communicationEventId)) continue
+                    if (clientShared && (!isUpdate || !['RecExternal', 'RecPublic'].includes(event.audienceEnumId) ||
+                            !clientUpdateIds.has(event.communicationEventId) || !ec.resource.script('component://mr-mantle/service/mantle/request/CaseAudience.js')
+                                .allows(event, ec.user.userAccount?.partyId))) continue
                     const plain = String(event.body || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
                     const itemId = byEvent.get(event.communicationEventId)
                     entries.push({kind: isUpdate ? 'update' : 'comment', date: millis(event.entryDate), workEffortId: itemId, workEffortName: items.get(itemId),
@@ -3204,7 +3234,7 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                     if (!row.currencyUomId) row.currencyUomId = project.costUomId || currencyOfOrg(parties.vendor) || 'USD'
                     // the project's invoices: the latest client invoice, its drafts, and its expenses not billed through
-                    for (const inv of ec.entity.find('mantle.work.effort.WorkEffortInvoiceDetail').condition('workEffortId', projectId)
+                    for (const inv of ec.entity.find('mantle.account.invoice.WorkEffortInvoiceBook').condition('workEffortId', projectId).condition('organizationPartyId', parties.vendor)
                             .condition('statusId', 'not-equals', 'InvoiceCancelled').orderBy('-invoiceDate').list()) {
                         if (parties.client && inv.toPartyId === parties.client) {
                             if (!row.lastInvoiceId) { row.lastInvoiceId = inv.invoiceId; row.lastInvoiceDate = inv.invoiceDate == null ? null : Number(String(inv.invoiceDate)) }
@@ -3366,7 +3396,7 @@ along with this software (see the LICENSE.md file). If not, see
             templateList = []
             for (const row of ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortTypeEnumId', 'WetProject').condition('isTemplate', 'Y')
                     .orderBy('workEffortName').limit(500).list()) {
-                if (organizationPartyId && row.ownerPartyId && row.ownerPartyId !== organizationPartyId && ec.entity.find('mantle.work.effort.WorkEffortParty')
+                if (organizationPartyId && row.organizationPartyId && row.organizationPartyId !== organizationPartyId && ec.entity.find('mantle.work.effort.WorkEffortParty')
                         .condition('workEffortId', row.workEffortId).condition('partyId', organizationPartyId).conditionDate('fromDate', 'thruDate', null).count() === 0) continue
                 const id = row.workEffortId
                 templateList.push({workEffortId: id, workEffortName: row.workEffortName || id, description: row.description || '', purposeEnumId: row.purposeEnumId || null,
@@ -4262,9 +4292,9 @@ along with this software (see the LICENSE.md file). If not, see
                 const client = ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', workEffortId).condition('roleTypeId', 'in', ['Customer', 'CustomerBillTo'])
                         .condition('partyId', part?.customerPartyId || '_NA_').conditionDate('fromDate', 'thruDate', null).count() > 0
                 if (!client) { ec.message.addError(L('The order is not to the project\'s client')); return }
-                // and from the project's organization: its owner or a current Vendor or VendorBillFrom party, never another
+                // and from the project's recorded organization or a current Vendor or VendorBillFrom party, never another
                 // organization's order to a client both share (SEC-BOS-95)
-                const vendors = new Set([project.ownerPartyId].concat(Array.from(ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', workEffortId)
+                const vendors = new Set([project.organizationPartyId].concat(Array.from(ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', workEffortId)
                         .condition('roleTypeId', 'in', ['Vendor', 'VendorBillFrom']).conditionDate('fromDate', 'thruDate', null).list()).map((row) => row.partyId)).filter((id) => id))
                 if (!vendors.has(part?.vendorPartyId)) { ec.message.addError(L('The order is not from the project\'s organization')); return }
                 ec.service.sync().name('create#mantle.order.OrderItemWorkEffort').parameters({orderId: orderId, orderItemSeqId: orderItemSeqId, workEffortId: workEffortId}).call()
@@ -4317,7 +4347,7 @@ along with this software (see the LICENSE.md file). If not, see
                     return party ? (party.organizationName || [party.firstName, party.lastName].filter((part) => part).join(' ') || partyId) : ''
                 }
                 const ids = Array.from(invoiceIds)
-                for (let i = 0; i < ids.length; i += 500) for (const inv of ec.entity.find('mantle.account.invoice.Invoice').condition('invoiceId', 'in', ids.slice(i, i + 500)).list()) {
+                for (let i = 0; i < ids.length; i += 500) for (const inv of ec.entity.find('mantle.account.invoice.InvoiceAndOrganization').condition('organizationPartyId', vendorPartyId).condition('invoiceId', 'in', ids.slice(i, i + 500)).list()) {
                     const total = D(inv.invoiceTotal)
                     const unpaid = D(inv.unpaidTotal ?? inv.invoiceTotal)
                     const row = {invoiceId: inv.invoiceId, statusId: inv.statusId, statusText: statusText(inv.statusId), fromPartyId: inv.fromPartyId, fromName: nameOf(inv.fromPartyId),

@@ -261,6 +261,11 @@ const kinds = {
         topic: "PeopleExpenseApproval",
         sourceEntityName: EXPENSE_CLAIM,
         sourceField: "invoiceId",
+        revision(sourceId) {
+            const claim = one(EXPENSE_CLAIM, {invoiceId: sourceId})
+            const revision = String(ms(claim?.lastUpdatedStamp) ?? 0)
+            return claim?.receiptRevisionId ? revision + ":" + claim.receiptRevisionId : revision
+        },
         // SEC-BOS-119: who made the claim or changed it or its lines (an HR officer who entered an employee's amounts) decides
         // it no more than the claimant
         selfPartyIds(sourceId) {
@@ -1357,6 +1362,11 @@ function recordDecision(p) {
             "NOT_APPROVER",
             step && step.via ? "This step is decided by someone else" : "No one may decide this step yet; it waits"
         )
+    // Direct decisions and claim-service decisions both rely on this receipt revision.
+    if (approval.approvalKindEnumId === "PakExpenseClaim" && decision === "approve") {
+        const claim = one(EXPENSE_CLAIM, {invoiceId: approval.sourceId})
+        ec.resource.script("component://mr-mantle/service/mantle/humanres/ExpenseReceipts.js").verify(claim)
+    }
     const created = call("create#" + DECISION, {
         peopleApprovalId: approval.peopleApprovalId,
         sequenceNum: step.sequenceNum,

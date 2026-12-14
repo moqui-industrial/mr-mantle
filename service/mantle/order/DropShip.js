@@ -299,8 +299,7 @@ function makeOrder(header, group, result) {
             "create#mantle.order.OrderItemWorkEffort",
             Object.assign(lib.map(effort), {orderId, orderItemSeqId: seqOf[effort.orderItemSeqId]})
         )
-    for (const note of rows("mantle.order.OrderNote", {orderId: header.orderId}).filter(note => note.internalNote !== "Y"))
-        call("create#mantle.order.OrderNote", Object.assign(lib.map(note), {orderId}))
+    ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js").copy(header.orderId, orderId, true)
     call("mantle.order.OrderServices.update#OrderPartTotal", {orderId, orderPartSeqId})
     const unpriced = result.unpricedItems.some(row => items.some(item => item.orderItemSeqId === row.orderItemSeqId))
     if (unpriced) {
@@ -525,6 +524,31 @@ function deliveryShipment(po, confirmed, lines, p) {
     call("mantle.shipment.ShipmentServices.ship#Shipment", {shipmentId, actualStartDate: shipDate})
     return shipmentId
 }
+// Supplier confirmation covers only the shortage on an existing seller reservation. This balances the shell
+// issuance without posting a warehouse count or a receipt at the supplier's facility.
+function coverShell(po, shipmentId, entry, shipDate) {
+    const {orderId, orderItemSeqId, productId} = entry.salesItem
+    let left = entry.quantity
+    const reserved = find(RESERVATION, {orderId, orderItemSeqId, productId}).condition("quantityNotIssued", ">", 0)
+        .orderBy("assetId").forUpdate(true).list()
+    for (const line of reserved) {
+        if (left.isZero()) break
+        const {assetId, assetReservationId} = line
+        const asset = find("mantle.product.asset.Asset", {assetId}).forUpdate(true).one()
+        if (!asset || asset.facilityId !== po.part.facilityId || asset.ownerPartyId !== po.organizationPartyId ||
+            dropShipFacility(asset.facilityId)?.ownerPartyId !== po.supplierPartyId)
+            denied("RESERVATION_SPLIT", "Check the supplier and stock owner of the confirmed item")
+        const quantity = left.compare(line.quantityNotIssued) > 0 ? dec(line.quantityNotIssued) : left
+        left = left.subtract(quantity)
+        const shortage = quantity.subtract(asset.quantityOnHandTotal ?? 0)
+        if (shortage.compare(0) > 0) call("create#mantle.product.asset.AssetDetail", {
+            assetId, assetReservationId, productId, orderId, orderItemSeqId, shipmentId, effectiveDate: shipDate,
+            quantityOnHandDiff: shortage, availableToPromiseDiff: shortage,
+            description: "Drop-ship delivery of purchase order " + po.orderId
+        })
+    }
+    if (!left.isZero()) denied("NO_RESERVATION", "The confirmed quantity exceeds the drop-ship reservation")
+}
 // The sales shipments of the delivered lines: per sales part an open shipment of its lines or a new one, each line packed
 // at its confirmed quantity (issuing its reservation at the drop-ship facility), the tracking code on its package, then
 // packed (Mantle's pack rule invoices the customer) and shipped.
@@ -579,6 +603,7 @@ function salesShipments(po, confirmed, lines, p) {
                     "SALES_SHIPMENT",
                     "Line " + entry.salesItem.orderItemSeqId + " of order " + salesOrderId + " is not on " + shipmentId
                 )
+            coverShell(po, shipmentId, entry, shipDate)
             call("mantle.shipment.ShipmentServices.pack#ShipmentItemSource", {
                 shipmentItemSourceId: source.shipmentItemSourceId,
                 quantity: entry.quantity,
@@ -827,11 +852,8 @@ function route(p) {
 }
 // An order part's proposed or promised payments (those update#OrderPartTotal keeps at the part's total).
 const partPayments = (orderId, orderPartSeqId) =>
-    Array.from(
-        find("mantle.account.payment.Payment", {orderId, orderPartSeqId})
-            .condition("statusId", "in", ["PmntProposed", "PmntPromised"])
-            .list()
-    )
+    ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js").payments(orderId, orderPartSeqId)
+        .filter(row => row.orderPartSeqId === orderPartSeqId && ["PmntProposed", "PmntPromised"].includes(row.statusId))
 // A new part of the sales order at the drop-ship facility, with the part's customer, ship-to, shipping and status.
 function newPart(header, part, facility) {
     const existing = rows(PART, {orderId: header.orderId}).map(row => Number(row.orderPartSeqId) || 0)

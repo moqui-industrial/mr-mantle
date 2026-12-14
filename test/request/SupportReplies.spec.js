@@ -161,6 +161,9 @@ spec({
         capture.enable()
         party(org, "Reply Spec Org", "OrgInternal")
         party(otherOrg, "Reply Spec Other Org", "OrgInternal")
+        const recordTags = ec.resource.script("component://mr-mantle/service/mantle/record/RecordTags.js")
+        state.tags = Object.fromEntries(recordTags.seed(org).map(row => [row.tagCode, row.recordTagDefinitionId]))
+        state.otherTagId = recordTags.seed(otherOrg)[0].recordTagDefinitionId
         party(customer, "Reply Spec Customer", "Customer", org)
         party(contact, "Riley", null, null, "PtyPerson")
         party(prefix + "_OTHER_CUST", "Reply Spec Other Customer", "Customer", otherOrg)
@@ -223,7 +226,7 @@ spec({
             "<p>Hello {{contactFirstName}}, this is {{agentName}} about case {{caseId}} for {{customerName}}.</p>",
             state.groupId,
             [
-                {actionEnumId: "SraAddTag", tagEnumId: "RtgFollowUp"},
+                {actionEnumId: "SraAddTag", recordTagDefinitionId: state.tags.RtgFollowUp},
                 {actionEnumId: "SraSetStatus", statusId: "ReqWaitingCustomer"}
             ]
         )
@@ -249,6 +252,15 @@ spec({
 feature("the preview resolves the case's values, names the recipient and checks each action; variable errors are errors", {
     when() {
         state.caseA = newCase()
+        const wrongTag = run(state.agent, "create#mantle.request.support.SavedReplyAction", {
+            emailTextBlockId: state.teamReply,
+            actionEnumId: "SraAddTag",
+            recordTagDefinitionId: state.otherTagId
+        })
+        const wrongOwner = run(state.agent, "update#mantle.request.support.SavedReply", {
+            emailTextBlockId: state.teamReply,
+            organizationPartyId: otherOrg
+        })
         const preview = run(state.agent, S + "preview#SavedReply", {
             requestId: state.caseA,
             emailTextBlockId: state.teamReply
@@ -266,9 +278,11 @@ feature("the preview resolves the case's values, names the recipient and checks 
             emailTextBlockId: state.unsupported,
             operationKey: prefix + "-unsupported"
         })
-        return {preview, unsupported, forbidden, applyUnsupported}
+        return {preview, unsupported, forbidden, applyUnsupported, wrongTag, wrongOwner}
     },
-    then({preview, unsupported, forbidden, applyUnsupported}) {
+    then({preview, unsupported, forbidden, applyUnsupported, wrongTag, wrongOwner}) {
+        code(wrongTag) == "TAG_UNKNOWN"
+        code(wrongOwner) == "TAG_OWNER_FIXED"
         preview.bodyHtml.includes("Hello Riley, this is Reply AGENT about case " + state.caseA + " for Reply Spec Customer")
         preview.errors.length == 0
         preview.recipients.map(row => row.address) == ["riley@reply-customer.example"]
@@ -338,7 +352,9 @@ feature("the apply runs the actions and sends the reply on the case's thread, fi
             retry,
             sent: capture.getMessages().filter(row => row.toList.includes("riley@reply-customer.example")),
             request: one("mantle.request.Request", {requestId: state.caseA}),
-            tags: rows("mantle.request.RequestTag", {requestId: state.caseA}).map(row => row.tagEnumId),
+            tags: rows("mantle.record.RecordTag", {recordEntityName: "mantle.request.Request", recordId: state.caseA}).map(
+                row => row.recordTagDefinitionId
+            ),
             filed: filed(state.caseA, applied.emailMessageId),
             stale: run(state.agent, S + "apply#SavedReply", {
                 requestId: state.caseA,
@@ -359,7 +375,7 @@ feature("the apply runs the actions and sends the reply on the case's thread, fi
         r.message.body.includes("https://srp.example.test/support/CustomerCase?token=")
         rows("mantle.party.ExternalAccessCapability", {recordType: "Request", recordId: state.caseA}).length == 1
         r.request.statusId == "ReqWaitingCustomer"
-        r.tags.includes("RtgFollowUp")
+        r.tags.includes(state.tags.RtgFollowUp)
         r.filed == 1
         code(r.stale) == "STALE_CASE"
     }

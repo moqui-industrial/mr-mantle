@@ -45,6 +45,7 @@
  *   what was shown and keeps the card, which renews off-session.
  * Reads and writes are the authority's own (authorization disabled), after these checks.
  */
+const ownership = ec.resource.script("component://mr-mantle/service/mantle/product/StoreOwnership.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const carts = () => ec.resource.script("component://mr-mantle/service/mantle/order/ShopCart.js")
 const catalog = () => ec.resource.script("component://mr-mantle/service/mantle/product/ShopCatalog.js")
@@ -183,7 +184,7 @@ function checkoutRow(checkoutId, forUpdate) {
 function checkoutOfCart(cart) {
     return (
         Array.from(
-            find(C, {cartAccessId: cart.row.cartAccessId})
+            find(C, {cartAccessId: cart.row.cartAccessId, organizationPartyId: cart.row.organizationPartyId})
                 .condition("statusId", "in", openStatuses.concat(["ScoCompleted"]))
                 .orderBy("-createdDate")
                 .limit(1)
@@ -196,7 +197,7 @@ function checkoutOfReference(shop, reference, key) {
     const ref = text(reference)
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(ref) || text(key).length < 32 || text(key).length > 128) return null
     const row = one(C, {returnReference: ref})
-    if (!row || row.siteId !== shop.siteId || !row.returnKeyDigest || row.returnKeyDigest !== digest(text(key))) return null
+    if (!ownership.matches(row, shop.store) || row.siteId !== shop.siteId || !row.returnKeyDigest || row.returnKeyDigest !== digest(text(key))) return null
     if (row.statusId === "ScoCompleted" && nowMs() - (ms(row.completedDate) ?? 0) > limits.returnReadMs) return null
     if (!openStatuses.includes(row.statusId) && row.statusId !== "ScoCompleted") return null
     return row
@@ -207,7 +208,7 @@ function placedCheckoutOfToken(shop, token) {
     if (presented.length < 32 || presented.length > 128) return null
     externalAccess().throttle("cart-token", carts().limits.lookups, "Wait a few minutes before opening your cart again")
     const row = one(A, {capabilityDigest: digest(presented)})
-    if (!row || row.siteId !== shop.siteId || row.revokeReasonEnumId !== "ScrPlaced") return null
+    if (!ownership.matches(row, shop.store) || row.siteId !== shop.siteId || row.revokeReasonEnumId !== "ScrPlaced") return null
     if (nowMs() - (ms(row.revokedDate) ?? 0) > limits.returnReadMs) return null
     if (row.customerPartyId && row.customerPartyId !== shop.customerPartyId) return null
     return checkoutOfCart({row})
@@ -297,8 +298,8 @@ function remember(replay, checkout, result) {
         completedDate: ec.user.nowTimestamp,
         requestHash: replay.requestHash,
         status: "complete",
-        resultEntityName: C,
-        resultId: checkout.checkoutId,
+        resultRecordEntityName: C,
+        resultRecordId: checkout.checkoutId,
         resultJson: JSON.stringify(kept)
     })
     return result

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
+    <eeca id="MarketingPageSpacePeriod" entity="mantle.marketing.content.MarketingPageSpace" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/PeriodGuard.js').guard(
+                'mantle.party.Party', {partyId: organizationPartyId}, 'mantle.marketing.content.MarketingPageSpace',
+                {organizationPartyId}, 'marketingPageSpaceId', {marketingPageSpaceId, fromDate, thruDate}, originalValue)</script>
+        </actions>
+    </eeca>
+    <eeca id="MarketSegmentFilterPeriod" entity="mantle.marketing.segment.MarketSegmentFilter" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/PeriodGuard.js').guard(
+                'mantle.marketing.segment.MarketSegment', {marketSegmentId}, 'mantle.marketing.segment.MarketSegmentFilter',
+                {marketSegmentId}, 'marketSegmentFilterId', {marketSegmentFilterId, fromDate, thruDate}, originalValue)</script>
+        </actions>
+    </eeca>
+    <eeca id="MarketSegmentPartyPeriod" entity="mantle.marketing.segment.MarketSegmentParty" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/marketing/SegmentPeriods.js').guard(
+                {marketSegmentId, partyId, roleTypeId}, {marketSegmentPartyId, fromDate, thruDate}, originalValue)</script>
+        </actions>
+    </eeca>
+    <eeca id="PublicSiteNavigationVersionPeriod" entity="mantle.public.PublicSiteNavigationVersion" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <condition><expression>publicationStateEnumId === 'SpsActive'</expression></condition>
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/PeriodGuard.js').guard(
+                'mantle.public.PublicSiteNavigation', {navigationId}, 'mantle.public.PublicSiteNavigationVersion',
+                {navigationId, publicationStateEnumId}, 'publicSiteNavigationVersionId', {publicSiteNavigationVersionId, fromDate, thruDate}, originalValue)</script>
+        </actions>
+    </eeca>
+</eecas>

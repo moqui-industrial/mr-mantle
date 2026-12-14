@@ -86,11 +86,12 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="AssetPoolParty" allow-remote="false">
         <description>Add a party to a pool, or change its role or dates: a vendor, a customer or either (roleTypeId empty)
             may consume the pool's stock between the dates. A membership in effect keeps its start; a new one starts now or
-            later; an end is now or later, and an empty end keeps a scheduled one. Re-adding an ended member reuses its row
-            (the key has no date); the earlier period is in the audit log. Ending one moves no reservation
+            later; an end is now or later, and an empty end keeps a scheduled one. Re-adding an ended member starts a new
+            period. Supply the period ID to edit or end a selected membership. Ending one moves no reservation
             (preview#AssetPoolReservations names them). Takes STOCK_POLICY_MANAGE, audit-logged with the reason.</description>
         <implements service="mantle.product.AssetPoolServices.define#PoolDetail"/>
         <in-parameters>
+            <parameter name="assetPoolPartyId"/>
             <parameter name="partyId" required="true"/>
             <parameter name="roleTypeId"/>
             <parameter name="fromDate" type="Timestamp"/>
@@ -99,10 +100,11 @@ along with this software (see the LICENSE.md file). If not, see
                 ignored)</description></parameter>
             <parameter name="clearThruDate" type="Boolean"><description>Remove a scheduled end; an empty thruDate keeps
                 it</description></parameter>
-            <parameter name="addOnly" type="Boolean"><description>An add only: a member in effect or scheduled is refused
+            <parameter name="addOnly" type="Boolean"><description>An add only: an overlapping membership is refused
                 (MEMBER_EXISTS) instead of changed</description></parameter>
         </in-parameters>
         <out-parameters>
+            <parameter name="assetPoolPartyId"/>
             <parameter name="pool" type="Map"/>
             <parameter name="parties" type="List"/>
             <parameter name="stores" type="List"/>
@@ -118,6 +120,7 @@ along with this software (see the LICENSE.md file). If not, see
             STOCK_POLICY_MANAGE, audit-logged with the reason.</description>
         <implements service="mantle.product.AssetPoolServices.define#PoolDetail"/>
         <in-parameters>
+            <parameter name="assetPoolStoreId"/>
             <parameter name="productStoreId" required="true"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="thruDate" type="Timestamp"/>
@@ -125,10 +128,11 @@ along with this software (see the LICENSE.md file). If not, see
                 ignored)</description></parameter>
             <parameter name="clearThruDate" type="Boolean"><description>Remove a scheduled end; an empty thruDate keeps
                 it</description></parameter>
-            <parameter name="addOnly" type="Boolean"><description>An add only: a member in effect or scheduled is refused
+            <parameter name="addOnly" type="Boolean"><description>An add only: an overlapping membership is refused
                 (MEMBER_EXISTS) instead of changed</description></parameter>
         </in-parameters>
         <out-parameters>
+            <parameter name="assetPoolStoreId"/>
             <parameter name="pool" type="Map"/>
             <parameter name="parties" type="List"/>
             <parameter name="stores" type="List"/>

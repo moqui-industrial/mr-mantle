@@ -83,7 +83,6 @@ along with this software (see the LICENSE.md file). If not, see
                     </econditions>
                 </econditions>
                 <econdition field-name="paymentInstrumentEnumId" value="PiAch"/>
-                <econdition field-name="paymentMethodFileId" from="null"/>
                 <econdition field-name="paymentId" operator="in" from="paymentIdList" ignore-if-empty="true"/>
                 <econdition field-name="effectiveDate" operator="greater-equals" from="fromDate" ignore-if-empty="true"/>
                 <econdition field-name="effectiveDate" operator="less-equals" from="thruDate"/>
@@ -91,6 +90,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- the same file for the same payments: those of one date in a fixed order, not the database's -->
                 <order-by field-name="paymentId"/>
             </entity-find>
+            <!-- The parent locks serialize file assignment and cancellation. Only the selected bank's leg is eligible. -->
+            <set field="originalPaymentList" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js')
+                .pendingFile(originalPaymentList,paymentMethod.ownerPartyId,paymentMethodId)"/>
 
             <!-- no payments? return now with a message -->
             <if condition="!originalPaymentList?.length"><return message="No pending ACH payments found for payment method [${paymentMethodId}]"/></if>

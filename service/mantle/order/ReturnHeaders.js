@@ -25,12 +25,18 @@ const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {part
 
 // The return, locked, with its organization and the other party: RECORD_UNAVAILABLE for a missing return and one of another
 // organization alike.
+function ownerOf(header) {
+    return header.organizationPartyId || (header.intercompany === "Y" ? header.customerPartyId : null)
+}
+function customerSideOf(header) {
+    return !!header.organizationPartyId && header.organizationPartyId === header.vendorPartyId
+}
 function scopedReturn(returnId) {
     const unavailable = () => denied("RECORD_UNAVAILABLE", "Return " + (returnId || "") + " is not available")
     const header = blank(returnId) ? null : find(HEADER, {returnId}).forUpdate(true).one()
     if (!header) unavailable()
-    const customerReturn = isInternal(header.vendorPartyId) && !isInternal(header.customerPartyId)
-    const organizationPartyId = customerReturn ? header.vendorPartyId : header.customerPartyId
+    const customerReturn = customerSideOf(header)
+    const organizationPartyId = ownerOf(header)
     // the organization first, so a user without the permission learns nothing of another organization's return
     if (!isInternal(organizationPartyId) || !facilityScope.owns(facilityScope.scope(), organizationPartyId)) unavailable()
     const permissions = customerReturn ? ["RETURN_AUTHORIZE", "SUPPORT_CASE_EDIT"] : ["SUPPLIER_RETURN_AUTHORIZE"]
@@ -132,7 +138,7 @@ function requirePersonFromOrder(orderId, orderPartSeqId, facilityId) {
 // customer not), SUPPLIER_RETURN_AUTHORIZE any other's (a supplier return, or one between internal organizations); the
 // legacy item services ask it of an item past Requested (ReturnServices.xml)
 function authorizes(returnHeader) {
-    const customerReturn = !!returnHeader && isInternal(returnHeader.vendorPartyId) && !isInternal(returnHeader.customerPartyId)
+    const customerReturn = !!returnHeader && customerSideOf(returnHeader)
     return access.has(customerReturn ? "RETURN_AUTHORIZE" : "SUPPLIER_RETURN_AUTHORIZE")
 }
 
@@ -155,13 +161,14 @@ function requirePersonStatus(returnId, action) {
     const require = permissions => {
         if (!has(permissions)) denied("PERMISSION_DENIED", permissions.join(" or ") + " is required")
     }
-    const customerReturn = isInternal(header.vendorPartyId) && !isInternal(header.customerPartyId)
+    const customerReturn = customerSideOf(header)
     const open = ["ReturnCreated", "ReturnRequested"].includes(header.statusId)
     if (!customerReturn) {
         require(
             open && action !== "approve" ? ["SUPPLIER_RETURN_AUTHORIZE", "PURCHASE_ORDER_EDIT"] : ["SUPPLIER_RETURN_AUTHORIZE"]
         )
-        const organizationPartyId = isInternal(header.customerPartyId) ? header.customerPartyId : header.vendorPartyId
+        const organizationPartyId = ownerOf(header)
+        if (!organizationPartyId) unavailable()
         if (!facilityScope.owns(userScope, organizationPartyId)) unavailable()
         return
     }
@@ -209,12 +216,13 @@ function requirePersonWrite(header, options = {}) {
     if (!header) unavailable()
     const userScope = facilityScope.scope()
     const has = permissions => permissions.some(permission => access.has(permission))
-    const customerReturn = isInternal(header.vendorPartyId) && !isInternal(header.customerPartyId)
-    const organizationPartyId = customerReturn
-        ? header.vendorPartyId
-        : isInternal(header.customerPartyId)
-          ? header.customerPartyId
-          : header.vendorPartyId
+    const customerReturn = options.isNew
+        ? isInternal(header.vendorPartyId) && !isInternal(header.customerPartyId)
+        : customerSideOf(header)
+    const organizationPartyId = options.isNew
+        ? (customerReturn ? header.vendorPartyId : header.customerPartyId)
+        : ownerOf(header)
+    if (!organizationPartyId) unavailable()
     const open = (options.isNew && !header.statusId) || ["ReturnCreated", "ReturnRequested"].includes(header.statusId)
     let sidePermissions
     if (customerReturn) {

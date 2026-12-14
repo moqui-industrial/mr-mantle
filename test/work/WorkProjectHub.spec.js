@@ -27,16 +27,18 @@ spec({
         // john.doe's assignments on the spec's tasks end: left open, the late one is on his Today in the specs after this one
         ec.artifactExecution.disableAuthz()
         try {
-            if (parties.homeControlTaskIds?.length) ec.entity.find("mantle.work.effort.WorkEffortParty")
-                    .condition("workEffortId", "in", parties.homeControlTaskIds).condition("thruDate", null)
-                    .updateAll({ thruDate: ec.user.nowTimestamp })
-            // the counter projects are cancelled, so no later spec counts them among a user's projects
-            ec.entity.find("mantle.work.effort.WorkEffort").condition("workEffortId", "in", ["PHCNT", "PHCNTH", "PHCNTT"])
-                    .updateAll({ statusId: "WeCancelled" })
-            const taskIds = Array.from(ec.entity.find("mantle.work.effort.WorkEffort").condition("rootWorkEffortId", "PHA")
-                    .condition("workEffortTypeEnumId", "WetTask").list()).map((row) => row.workEffortId)
-            if (taskIds.length) ec.entity.find("mantle.work.effort.WorkEffortParty").condition("workEffortId", "in", taskIds)
-                    .condition("partyId", "EX_JOHN_DOE").condition("thruDate", null).updateAll({ thruDate: ec.user.nowTimestamp })
+            ec.transaction.runUseOrBegin(null, "End the test projects and their assignments", () => {
+                if (parties.homeControlTaskIds?.length) ec.entity.find("mantle.work.effort.WorkEffortParty")
+                        .condition("workEffortId", "in", parties.homeControlTaskIds).condition("thruDate", null)
+                        .updateAll({ thruDate: ec.user.nowTimestamp })
+                // the counter projects are cancelled, so no later spec counts them among a user's projects
+                ec.entity.find("mantle.work.effort.WorkEffort").condition("workEffortId", "in", ["PHCNT", "PHCNTH", "PHCNTT"])
+                        .updateAll({ statusId: "WeCancelled" })
+                const taskIds = Array.from(ec.entity.find("mantle.work.effort.WorkEffort").condition("rootWorkEffortId", "PHA")
+                        .condition("workEffortTypeEnumId", "WetTask").list()).map((row) => row.workEffortId)
+                if (taskIds.length) ec.entity.find("mantle.work.effort.WorkEffortParty").condition("workEffortId", "in", taskIds)
+                        .condition("partyId", "EX_JOHN_DOE").condition("thruDate", null).updateAll({ thruDate: ec.user.nowTimestamp })
+            })
         } finally { ec.artifactExecution.enableAuthz() }
     },
 })
@@ -72,7 +74,7 @@ feature("a project with a member who has a user, and work items", {
 feature("post#ProjectUpdate puts the update on the project's Chatter, sets its health and tells the other members", {
     when() {
         const out = call(`${PROJECT}.post#ProjectUpdate`, { workEffortId: "PHA", healthEnumId: "WehAtRisk", percentComplete: 30,
-                body: "The **API** is late by a week.", clientVisible: "Y" })
+                body: "The **API** is late by a week.", audienceEnumId: "RecExternal" })
         const event = ec.entity.find("mantle.party.communication.CommunicationEvent").condition("communicationEventId", out.communicationEventId).one()
         const link = ec.entity.find("mantle.work.effort.WorkEffortCommEvent").condition("workEffortId", "PHA")
                 .condition("communicationEventId", out.communicationEventId).one()
@@ -91,7 +93,7 @@ feature("post#ProjectUpdate puts the update on the project's Chatter, sets its h
         link != null
         update.healthEnumId == "WehAtRisk"
         update.percentComplete == 30
-        update.clientVisible == "Y"
+        update.audienceEnumId == "RecExternal" && event.audienceEnumId == "RecExternal"
         project.healthEnumId == "WehAtRisk"
         // Hana is told, john.doe (who posted) is not
         notes.length == 1

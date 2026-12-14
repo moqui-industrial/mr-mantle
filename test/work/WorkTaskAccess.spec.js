@@ -457,7 +457,7 @@ feature("a new task and a task's parties by either rule: the projects rule or th
             fromDate: 0
         })
         const clientUser = users.Quinn
-        call("create#moqui.security.UserGroupMember", {userGroupId: "WTA_CLIENTS", userId: clientUser, fromDate: 0})
+        const {userGroupMemberId} = call("create#moqui.security.UserGroupMember", {userGroupId: "WTA_CLIENTS", userId: clientUser, fromDate: 0})
         call("create#mantle.work.effort.WorkEffortParty", {
             workEffortId: "WTAGEN",
             partyId: parties.Quinn,
@@ -466,7 +466,7 @@ feature("a new task and a task's parties by either rule: the projects rule or th
         })
         const nonMember = errorOfAs("wta.pat", T, {rootWorkEffortId: "WTAGEN", workEffortName: "Seen, not on it"})
         const client = errorOfAs("wta.quinn", T, {rootWorkEffortId: "WTAGEN", workEffortName: "A client's"})
-        call("delete#moqui.security.UserGroupMember", {userGroupId: "WTA_CLIENTS", userId: clientUser, fromDate: 0})
+        call("delete#moqui.security.UserGroupMember", {userGroupMemberId})
         // someone else's task as the parent of a personal task
         const otherParent = errorOfAs("wta.pat", T, {workEffortName: "Under Mia's", parentWorkEffortId: "WTAWG-1"})
         const simpleUnder = errorOfAs("wta.pat", "mantle.work.TaskServices.create#SimpleTask", {

@@ -328,27 +328,23 @@ feature("a recurring task: the next is made when one completes, on the rule's ne
         call(`${TASK}.add#TaskLabel`, { workEffortId: first, workEffortCategoryId: "PWI_LBL" })
         call(`${TASK}.set#TaskRecurrence`, { workEffortId: first, rrule: "RRULE:FREQ=MONTHLY;BYMONTHDAY=2", timeZone: "UTC" })
         call(`${TASK}.set#TaskStatus`, { workEffortId: first, statusId: "WeComplete" })
-        const link1 = Array.from(ec.entity.find("mantle.work.effort.WorkEffortAssoc").condition("workEffortId", first)
-                .condition("workEffortAssocTypeEnumId", "WeatRecurrenceInstance").list())
-        const second = link1[0]?.toWorkEffortId
+        const link1 = Array.from(ec.entity.find("mantle.work.effort.WorkEffortRecurrenceInstance").condition("seriesWorkEffortId", first).list())
+        const second = link1[0]?.workEffortId
         const secondRow = we(second)
         // completed again after a reopen: no second copy
         call(`${TASK}.set#TaskStatus`, { workEffortId: first, statusId: "WeInProgress" })
         call(`${TASK}.set#TaskStatus`, { workEffortId: first, statusId: "WeComplete" })
-        const afterAgain = ec.entity.find("mantle.work.effort.WorkEffortAssoc").condition("workEffortId", first)
-                .condition("workEffortAssocTypeEnumId", "WeatRecurrenceInstance").count()
+        const afterAgain = ec.entity.find("mantle.work.effort.WorkEffortRecurrenceInstance").condition("seriesWorkEffortId", first).count()
         // skipped: cancelled, the next one comes
         call(`${TASK}.set#TaskStatus`, { workEffortId: second, statusId: "WeCancelled" })
-        const links = Array.from(ec.entity.find("mantle.work.effort.WorkEffortAssoc").condition("workEffortId", first)
-                .condition("workEffortAssocTypeEnumId", "WeatRecurrenceInstance").orderBy("fromDate").list())
-        const third = links[1]?.toWorkEffortId
+        const links = Array.from(ec.entity.find("mantle.work.effort.WorkEffortRecurrenceInstance").condition("seriesWorkEffortId", first).orderBy("recurrenceDate").list())
+        const third = links[1]?.workEffortId
         // stop repeating (from an instance): the rule is gone, completing makes nothing
         call(`${TASK}.set#TaskRecurrence`, { workEffortId: third, rrule: "" })
         call(`${TASK}.set#TaskStatus`, { workEffortId: third, statusId: "WeInProgress" })
         call(`${TASK}.set#TaskStatus`, { workEffortId: third, statusId: "WeComplete" })
         return { secondRow, second, afterAgain, third: we(third), linkCount: links.length,
-            finalCount: ec.entity.find("mantle.work.effort.WorkEffortAssoc").condition("workEffortId", first)
-                .condition("workEffortAssocTypeEnumId", "WeatRecurrenceInstance").count(),
+            finalCount: ec.entity.find("mantle.work.effort.WorkEffortRecurrenceInstance").condition("seriesWorkEffortId", first).count(),
             rule: ec.entity.find("mantle.work.effort.WorkEffortRecurrence").condition("workEffortId", first).one(),
             assignees: Array.from(ec.entity.find("mantle.work.effort.WorkEffortParty").condition("workEffortId", second).condition("roleTypeId", "Assignee").list()).map((row) => row.partyId),
             labels: ec.entity.find("mantle.work.effort.WorkEffortCategoryAppl").condition("workEffortId", second).count() }
@@ -377,9 +373,8 @@ feature("a task repeating from its completion: the next is due a week after the 
         call(`${TASK}.set#TaskRecurrence`, { workEffortId: late, rrule: "FREQ=WEEKLY", recurFromCompletion: "Y", timeZone: "UTC" })
         // completed on Nov 2 (the effective time), two weeks late
         call(`${TASK}.set#TaskStatus`, { workEffortId: late, statusId: "WeComplete" })
-        const link = Array.from(ec.entity.find("mantle.work.effort.WorkEffortAssoc").condition("workEffortId", late)
-                .condition("workEffortAssocTypeEnumId", "WeatRecurrenceInstance").list())[0]
-        return { next: link ? we(link.toWorkEffortId) : null }
+        const link = Array.from(ec.entity.find("mantle.work.effort.WorkEffortRecurrenceInstance").condition("seriesWorkEffortId", late).list())[0]
+        return { next: link ? we(link.workEffortId) : null }
     },
     then({ next }) {
         next != null

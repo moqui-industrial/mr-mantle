@@ -115,7 +115,7 @@ function issuance(assetIssuance, asset) {
     if (!assetIssuance || !routed(asset)) return null
     const found = workOrderOf(assetIssuance.workEffortId)
     if (!found) return null
-    return charged(found, asset.ownerPartyId, assetIssuance.issuedDate, assetIssuance)
+    return charged(found, assetIssuance.organizationPartyId, assetIssuance.issuedDate, assetIssuance)
 }
 // post#AssetReceipt: the credit of a receipt to managed maintenance work, or null: a return of a routed issuance the issuance's
 // way; one that names no issuance yet (receive#Asset posts before return#MaintenanceMaterial names it) by the policy.
@@ -123,10 +123,10 @@ function receipt(assetReceipt, asset) {
     if (!assetReceipt || !routed(asset)) return null
     if (!assetReceipt.sourceAssetIssuanceId) {
         const found = workOrderOf(assetReceipt.workEffortId)
-        return found ? charged(found, asset.ownerPartyId, assetReceipt.receivedDate, {}) : null
+        return found ? charged(found, assetReceipt.organizationPartyId, assetReceipt.receivedDate, {}) : null
     }
     const source = one("mantle.product.issuance.AssetIssuance", {assetIssuanceId: assetReceipt.sourceAssetIssuanceId})
-    if (!source || !workOrderOf(source.workEffortId)) return null
+    if (!source || source.organizationPartyId !== assetReceipt.organizationPartyId || !workOrderOf(source.workEffortId)) return null
     // the issuance's own posting: its debit entry and its project
     const posted = Array.from(
         find("mantle.ledger.transaction.AcctgTrans", {assetIssuanceId: source.assetIssuanceId})
@@ -151,7 +151,7 @@ function receipt(assetReceipt, asset) {
             message: null
         }
     const sourceAsset = one("mantle.product.asset.Asset", {assetId: source.assetId}) || asset
-    return issuance(source, Object.assign(lib.map(sourceAsset), {ownerPartyId: asset.ownerPartyId}))
+    return issuance(source, sourceAsset)
 }
 
 ;({workOrderOf, routeFor, issuance, receipt})

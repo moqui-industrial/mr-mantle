@@ -230,6 +230,9 @@ spec({
     }
 })
 
+const selection = ({productionPolicyId, expectedRevision, scheduleRevision}) => ({productionPolicyId, expectedRevision, scheduleRevision})
+const reasonSelection = ({productionReasonId, expectedRevision, scheduleRevision}) => ({productionReasonId, expectedRevision, scheduleRevision})
+
 feature("with no policy every value is the built-in default, the flags off, and the trace names it", {
     when() {
         return run("ppl_reader", P + "get#ProductionPolicy", {organizationPartyId: org, facilityId: plant})
@@ -267,7 +270,7 @@ feature("an organization default and a plant override of the overproduction tole
         const plantInEffect = run("ppl_admin", P + "get#ProductionPolicy", {facilityId: plant})
         const plantAgain = run("ppl_admin", P + "store#ProductionPolicy", {
             facilityId: plant,
-            expectedFromDate: plantInEffect.expectedFromDate,
+            ...selection(plantInEffect),
             strictRelease: "Y",
             changeReason: "Strict at the plant"
         })
@@ -307,7 +310,7 @@ feature("a stale, back-dated, invalid or unpermitted change is refused, and anot
         const inEffect = run("ppl_admin", P + "get#ProductionPolicy", {organizationPartyId: org})
         const parameters = {
             organizationPartyId: org,
-            expectedFromDate: inEffect.expectedFromDate,
+            ...selection(inEffect),
             overProducePercent: 6,
             changeReason: "Spec"
         }
@@ -315,7 +318,7 @@ feature("a stale, back-dated, invalid or unpermitted change is refused, and anot
         const outsider = run("ppl_outsider", P + "store#ProductionPolicy", parameters)
         const outsiderRead = run("ppl_outsider", P + "get#ProductionPolicy", {organizationPartyId: org})
         const issuerRead = run("ppl_issuer", P + "get#ProductionPolicy", {organizationPartyId: org})
-        const stale = run("ppl_admin", P + "store#ProductionPolicy", Object.assign({}, parameters, {expectedFromDate: null}))
+        const stale = run("ppl_admin", P + "store#ProductionPolicy", Object.assign({}, parameters, {expectedRevision: null}))
         const backDated = run("ppl_admin", P + "store#ProductionPolicy", Object.assign({}, parameters, {fromDate: since}))
         const percent = run("ppl_admin", P + "store#ProductionPolicy", Object.assign({}, parameters, {overProducePercent: 150}))
         const choice = run(
@@ -328,7 +331,7 @@ feature("a stale, back-dated, invalid or unpermitted change is refused, and anot
         const otherPlantStore = run(
             "ppl_admin",
             P + "store#ProductionPolicy",
-            Object.assign({}, parameters, {facilityId: "PPL_OTHER_PLANT", expectedFromDate: null})
+            Object.assign({}, parameters, {facilityId: "PPL_OTHER_PLANT", expectedRevision: null})
         )
         const after = run("ppl_admin", P + "get#ProductionPolicy", {organizationPartyId: org})
         return {reader, outsider, outsiderRead, issuerRead, stale, backDated, percent, choice, otherPlant, otherPlantStore, after}
@@ -355,7 +358,7 @@ feature("a change of one form's group leaves the other groups' fields as they we
         const inEffect = run("ppl_admin", P + "get#ProductionPolicy", {organizationPartyId: org})
         run("ppl_admin", P + "store#ProductionPolicy", {
             organizationPartyId: org,
-            expectedFromDate: inEffect.expectedFromDate,
+            ...selection(inEffect),
             policyGroup: "planning",
             planningHorizonDays: 45,
             overConsumePercent: null,
@@ -403,7 +406,7 @@ feature("a run keeps the policy of its release: a later change reaches neither i
         const inEffect = run("ppl_admin", P + "get#ProductionPolicy", {organizationPartyId: org})
         const raised = run("ppl_admin", P + "store#ProductionPolicy", {
             organizationPartyId: org,
-            expectedFromDate: inEffect.expectedFromDate,
+            ...selection(inEffect),
             overConsumePercent: 50,
             changeReason: "More scrap allowed"
         })
@@ -445,35 +448,38 @@ feature("reason codes are added, changed by dated rows and deactivated, never de
         const changed = run("ppl_admin", P + "store#ProductionReasons", {
             organizationPartyId: org,
             changeReason: "Threshold",
-            reasons: [{reasonCode: "JAM", expectedFromDate: jam.expectedFromDate, approvalThreshold: 30}]
+            reasons: [{reasonCode: "JAM", ...reasonSelection(jam), approvalThreshold: 30}]
         })
         const stale = run("ppl_admin", P + "store#ProductionReasons", {
             organizationPartyId: org,
             changeReason: "Stale",
-            reasons: [{reasonCode: "JAM", expectedFromDate: jam.expectedFromDate, approvalThreshold: 40}]
+            reasons: [{reasonCode: "JAM", ...reasonSelection(jam), approvalThreshold: 40}]
         })
         tick()
+        const readReason = code => reasonSelection(run("ppl_admin", P + "find#ProductionReasons", {
+            organizationPartyId: org, includeInactive: true
+        }).reasons.find(row => row.reasonCode === code))
         const deactivated = run("ppl_admin", P + "store#ProductionReasons", {
             organizationPartyId: org,
             changeReason: "No longer used",
-            reasons: [{reasonCode: "SETUP", active: "N"}]
+            reasons: [{reasonCode: "SETUP", ...readReason("SETUP"), active: "N"}]
         })
         const again = run("ppl_admin", P + "store#ProductionReasons", {
             organizationPartyId: org,
             changeReason: "Again",
-            reasons: [{reasonCode: "SETUP", active: "N"}]
+            reasons: [{reasonCode: "SETUP", ...readReason("SETUP"), active: "N"}]
         })
         // JAM has a change scheduled a day ahead: deactivating it now would end at that change, so it is refused
         const scheduledFrom = new Date(Date.now() + 86400000).toISOString()
         const scheduled = run("ppl_admin", P + "store#ProductionReasons", {
             organizationPartyId: org,
             changeReason: "Scheduled",
-            reasons: [{reasonCode: "JAM", fromDate: scheduledFrom, approvalThreshold: 35}]
+            reasons: [{reasonCode: "JAM", ...readReason("JAM"), fromDate: scheduledFrom, approvalThreshold: 35}]
         })
         const beforeScheduled = run("ppl_admin", P + "store#ProductionReasons", {
             organizationPartyId: org,
             changeReason: "Too early",
-            reasons: [{reasonCode: "JAM", active: "N"}]
+            reasons: [{reasonCode: "JAM", ...readReason("JAM"), active: "N"}]
         })
         const reader = run("ppl_reader", P + "store#ProductionReasons", {
             organizationPartyId: org,
@@ -512,5 +518,27 @@ feature("reason codes are added, changed by dated rows and deactivated, never de
         all.history.length == 3
         rows("mantle.work.production.ProductionReason", {organizationPartyId: org, reasonCode: "SETUP"}).length == 1
         rows("mantle.work.production.ProductionReason", {organizationPartyId: org, reasonCode: "SETUP"})[0].thruDate != null
+    }
+})
+
+feature("correct a scheduled classification and inherit it in a later partial edit", {
+    when() {
+        const read = () => run("ppl_admin", P + "find#ProductionReasons", {organizationPartyId: org, reasonCode: "JAM"})
+        const change = values => run("ppl_admin", P + "store#ProductionReasons", {
+            organizationPartyId: org, changeReason: "Revised classification", reasons: [{reasonCode: "JAM", ...values}]
+        })
+        const upcoming = read().history[0]
+        const fixed = change({...reasonSelection(upcoming), correct: true, equipmentFault: "N"})
+        const active = read().reasons.find(row => row.reasonCode === "JAM")
+        const changed = change({...reasonSelection(active), fromDate: new Date(Date.now() + 2 * 86400000).toISOString(), approvalThreshold: 42})
+        return {upcoming, fixed, changed, after: read()}
+    },
+    then({upcoming, fixed, changed, after}) {
+        fixed.error == ""
+        fixed.results[0].productionReasonId == upcoming.productionReasonId
+        changed.error == ""
+        after.history.length == 4
+        after.history[0].equipmentFault == "N"
+        after.history[0].productionReasonId != upcoming.productionReasonId
     }
 })

@@ -84,6 +84,7 @@ function buy(productId, {authorizeOnly = false} = {}) {
         system(() => {
             call("update#mantle.account.payment.Payment", {
                 paymentId: row.paymentId,
+                lastUpdatedStamp: one("mantle.account.payment.Payment", {paymentId: row.paymentId}).lastUpdatedStamp,
                 statusId: "PmntAuthorized",
                 paymentRefNum: "SHFU-AUTH-" + row.paymentId
             })
@@ -118,7 +119,7 @@ function resetCartCreations() {
     const wasDisabled = ec.artifactExecution.disableAuthz()
     try {
         ec.entity
-            .find("moqui.security.public.AccountAttempt")
+            .find("moqui.server.BucketCounter")
             .condition({bucketId: ec.user.singleUseCodeHash("cart-create:" + requester + ":" + window)})
             .deleteAll()
     } finally {
@@ -297,7 +298,7 @@ feature("a guest's digital line is captured, invoiced, receipted and granted onc
             )
         const link = decodeURIComponent(linkOf(notice) || "")
         const rows = list(S + "StoreItemFulfillment", {orderId: bought.orderId})
-        const invoice = one("mantle.account.invoice.Invoice", {invoiceId: rows[0]?.invoiceId})
+        const invoice = one("mantle.account.invoice.InvoiceAndOrganization", {direction: "receivable", invoiceId: rows[0]?.invoiceId})
         const downloads = op(D + "get#Downloads", {orderToken: link})
         const grantId = downloads.result?.downloads[0]?.downloadGrantId
         const otherGrant = list(S + "StoreDownloadGrant", {orderId: other.orderId})[0]
@@ -476,6 +477,7 @@ feature("a refund or a return ends the grant and its download; another order's g
             const made = list("mantle.account.payment.Payment", {refundForPaymentId: refunded.row.paymentId})[0]
             call("update#mantle.account.payment.Payment", {
                 paymentId: made.paymentId,
+                lastUpdatedStamp: one("mantle.account.payment.Payment", {paymentId: made.paymentId}).lastUpdatedStamp,
                 statusId: "PmntDelivered",
                 effectiveDate: ec.user.nowTimestamp
             })

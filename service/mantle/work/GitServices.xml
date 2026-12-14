@@ -38,17 +38,19 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="workEffortId" required="true"/>
             <parameter name="repositoryId" required="true"/>
         </in-parameters>
+        <out-parameters><parameter name="workEffortGitRepositoryId"/></out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="project"/>
             <if condition="project?.workEffortTypeEnumId != 'WetProject'">
                 <return error="true" message="Project ${workEffortId} not found"/></if>
             <entity-find-one entity-name="moqui.resource.GitRepository" value-field="repository"/>
             <if condition="repository == null"><return error="true" message="Git repository ${repositoryId} not found"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
             <entity-find entity-name="mantle.work.effort.WorkEffortGitRepository" list="existingList">
                 <date-filter/><econdition field-name="workEffortId"/><econdition field-name="repositoryId"/></entity-find>
-            <if condition="existingList.length"><return/></if>
+            <if condition="existingList.length"><set field="workEffortGitRepositoryId" from="existingList[0].workEffortGitRepositoryId"/><return/></if>
             <service-call name="create#mantle.work.effort.WorkEffortGitRepository"
-                    in-map="{workEffortId:workEffortId, repositoryId:repositoryId, fromDate:ec.user.nowTimestamp}"/>
+                    out-map="context" in-map="{workEffortId:workEffortId, repositoryId:repositoryId, fromDate:ec.user.nowTimestamp}"/>
         </actions>
     </service>
     <service verb="remove" noun="ProjectRepository">
@@ -56,14 +58,16 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="repositoryId" required="true"/>
+            <parameter name="workEffortGitRepositoryId" required="true"/>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
             <entity-find entity-name="mantle.work.effort.WorkEffortGitRepository" list="linkList">
-                <date-filter/><econdition field-name="workEffortId"/><econdition field-name="repositoryId"/></entity-find>
-            <iterate list="linkList" entry="link">
-                <service-call name="update#mantle.work.effort.WorkEffortGitRepository"
-                        in-map="{workEffortId:link.workEffortId, repositoryId:link.repositoryId, fromDate:link.fromDate, thruDate:ec.user.nowTimestamp}"/>
-            </iterate>
+                <date-filter from-field-name="fromDate" thru-field-name="thruDate"/>
+                <econdition field-name="workEffortId"/><econdition field-name="repositoryId"/><econdition field-name="workEffortGitRepositoryId"/>
+            </entity-find>
+            <if condition="!linkList.length"><return error="true" message="Reload the project link"/></if>
+            <service-call name="update#mantle.work.effort.WorkEffortGitRepository" in-map="{workEffortGitRepositoryId, thruDate:ec.user.nowTimestamp}"/>
         </actions>
     </service>
     <service verb="create" noun="ProjectRepository">
@@ -456,11 +460,14 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <set field="refType" from="refName.startsWith('refs/tags/') ? 'tag' : 'branch'"/>
-            <entity-find-one entity-name="mantle.work.effort.WorkEffortGitRef" value-field="existing">
-                <field-map field-name="workEffortId"/><field-map field-name="repositoryId"/><field-map field-name="refName"/></entity-find-one>
-            <if condition="existing != null">
-                <service-call name="update#mantle.work.effort.WorkEffortGitRef" in-map="{workEffortId:workEffortId,
-                        repositoryId:repositoryId, refName:refName, objectId:objectId ?? existing.objectId, thruDate:null}"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
+            <entity-find entity-name="mantle.work.effort.WorkEffortGitRef" list="currentRefs">
+                <date-filter from-field-name="linkedDate" thru-field-name="thruDate"/>
+                <econdition field-name="workEffortId"/><econdition field-name="repositoryId"/><econdition field-name="refName"/>
+            </entity-find>
+            <if condition="currentRefs.length">
+                <service-call name="update#mantle.work.effort.WorkEffortGitRef"
+                        in-map="{workEffortGitRefId:currentRefs[0].workEffortGitRefId, objectId:objectId ?? currentRefs[0].objectId}"/>
                 <return/>
             </if>
             <service-call name="create#mantle.work.effort.WorkEffortGitRef" in-map="{workEffortId:workEffortId,
@@ -489,9 +496,16 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="workEffortId" required="true"/>
             <parameter name="repositoryId" required="true"/>
             <parameter name="refName" required="true"/>
+            <parameter name="workEffortGitRefId" required="true"/>
         </in-parameters>
         <actions>
-            <service-call name="delete#mantle.work.effort.WorkEffortGitRef" in-map="context"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
+            <entity-find entity-name="mantle.work.effort.WorkEffortGitRef" list="linkList">
+                <date-filter from-field-name="linkedDate" thru-field-name="thruDate"/>
+                <econdition field-name="workEffortId"/><econdition field-name="repositoryId"/><econdition field-name="refName"/><econdition field-name="workEffortGitRefId"/>
+            </entity-find>
+            <if condition="!linkList.length"><return error="true" message="Reload the project link"/></if>
+            <service-call name="update#mantle.work.effort.WorkEffortGitRef" in-map="{workEffortGitRefId, thruDate:ec.user.nowTimestamp}"/>
         </actions>
     </service>
     <service verb="link" noun="RefByName">
@@ -594,10 +608,9 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find entity-name="mantle.work.effort.WorkEffortGitRef" list="linkList">
                 <econdition field-name="repositoryId"/><econdition field-name="refName"/>
-                <econdition field-name="thruDate" operator="is-null"/></entity-find>
+                <date-filter from-field-name="linkedDate" thru-field-name="thruDate"/></entity-find>
             <iterate list="linkList" entry="link">
-                <service-call name="update#mantle.work.effort.WorkEffortGitRef" in-map="{workEffortId:link.workEffortId,
-                        repositoryId:link.repositoryId, refName:link.refName, thruDate:ec.user.nowTimestamp}"/>
+                <service-call name="update#mantle.work.effort.WorkEffortGitRef" in-map="{workEffortGitRefId:link.workEffortGitRefId, thruDate:ec.user.nowTimestamp}"/>
             </iterate>
         </actions>
     </service>

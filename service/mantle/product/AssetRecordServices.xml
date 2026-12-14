@@ -231,10 +231,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="assetContent"/>
         </out-parameters>
         <actions>
+            <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
             <iterate list="contentTypeEnumIdList" entry="contentTypeEnumId">
-                <entity-find entity-name="mantle.product.asset.AssetContent" list="assetContentList">
-                    <econdition field-name="assetId"/><econdition field-name="contentTypeEnumId"/>
-                    <order-by field-name="-contentDate"/></entity-find>
+                <set field="assetContentList" from="files.find('mantle.product.asset.Asset', assetId)
+                        .condition('contentTypeEnumId', contentTypeEnumId).orderBy('-contentDate').list()"/>
                 <if condition="assetContentList?.length">
                     <set field="assetContent" from="assetContentList[0]"/>
                     <break/>
@@ -245,57 +245,49 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="create" noun="AssetContent">
         <in-parameters>
-            <auto-parameters entity-name="mantle.product.asset.AssetContent" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
             <parameter name="assetId" required="true"/>
+            <parameter name="contentTypeEnumId"/>
+            <parameter name="description"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <out-parameters><parameter name="assetContentId"/></out-parameters>
         <actions>
-            <service-call name="create#mantle.product.asset.AssetContent" in-map="context" out-map="context"/>
-            <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <service-call name="mantle.product.AssetRecordServices.save#AssetContentFile" in-map="context"/></if>
+            <entity-find-one entity-name="mantle.product.asset.Asset" value-field="parentAsset"/>
+            <if condition="!parentAsset"><return error="true" message="Asset unavailable"/></if>
+            <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
+            <set field="assetContentId" from="files.create('mantle.product.asset.Asset', assetId,
+                    {contentTypeEnumId:contentTypeEnumId, description:description, contentFile:contentFile})"/>
         </actions>
     </service>
     <service verb="update" noun="AssetContent">
         <in-parameters>
             <parameter name="assetContentId" required="true"/>
-            <auto-parameters entity-name="mantle.product.asset.AssetContent" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
+            <parameter name="contentTypeEnumId"/>
+            <parameter name="description"/>
+            <parameter name="contentDate" type="Timestamp"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <actions>
-            <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <entity-find-one entity-name="mantle.product.asset.AssetContent" value-field="assetContent"/>
-                <service-call name="mantle.product.AssetRecordServices.save#AssetContentFile" out-map="context"
-                        in-map="Object.assign({}, context, {assetId:assetContent?.assetId, saveContentLocation:false})"/>
-            </if>
-            <service-call name="update#mantle.product.asset.AssetContent" in-map="context"/>
+            <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
+            <set field="original" from="files.lookup('mantle.product.asset.Asset', assetContentId)"/>
+            <if condition="!original"><return error="true" message="Choose an available record attachment"/></if>
+            <set field="fields" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                    .pick(context, ['contentTypeEnumId','description','contentDate'])"/>
+            <script>files.update('mantle.product.asset.Asset', original.recordId, assetContentId, Object.assign(fields, {contentFile}))</script>
         </actions>
     </service>
     <service verb="save" noun="AssetContentFile">
         <in-parameters>
-            <parameter name="assetContentId" required="true"/>
             <parameter name="assetId" required="true"/>
+            <parameter name="assetContentId" required="true"/>
             <parameter name="contentFile" type="FileItem" required="true"/>
-            <parameter name="saveContentLocation" type="Boolean" default="true"/>
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/></out-parameters>
         <actions>
-            <set field="filename" from="contentFile.getName()"/>
-            <if condition="ResourceReference.isTextFilename(filename)"><then>
-                <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-root') || 'dbresource://mantle/content'"/>
-            </then><else>
-                <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-large-root') || 'dbresource://mantle/content'"/>
-            </else></if>
-            <set field="contentLocation" value="${contentRoot}/asset/${assetId}/content_${assetContentId}/${filename}"/>
-            <set field="docRr" from="ec.resource.getLocationReference(contentLocation)"/>
-            <script>
-                const fileStream = contentFile.getInputStream()
-                try { docRr.putStream(fileStream) } finally { fileStream.close() }
-            </script>
-            <if condition="saveContentLocation"><service-call name="update#mantle.product.asset.AssetContent"
-                    in-map="{assetContentId:assetContentId, contentLocation:contentLocation}"/></if>
+            <entity-find-one entity-name="mantle.product.asset.Asset" value-field="parentAsset"/>
+            <if condition="!parentAsset"><return error="true" message="Asset unavailable"/></if>
+            <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
+            <set field="contentLocation" from="files.save('mantle.product.asset.Asset', assetId, assetContentId, contentFile)"/>
         </actions>
     </service>
 </services>

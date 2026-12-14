@@ -22,7 +22,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="PurchasePolicy" allow-remote="false">
         <description>The buying policy of an organization in effect at a date (design-purchasing PurchasePolicy): each value,
             the built-in default where the row in effect sets none (traceRows has the display text and the source), the
-            row in effect (policyFromDate, the row a document keeps; configuredPolicy and expectedFromDate for its form), the
+            row in effect (purchasePolicyId, the row a document keeps; configuredPolicy and the row and schedule revisions for its form), the
             organization's rows newest first (history) and whether the user may change them. The approval gate's flag
             (approvalGateEnabled), self-approval, supplier approval, the unapproved supplier's Warn or Stop and the RFQ,
             quote-expiry and reminder days are the controls later phases read. Requires PURCHASE_POLICY_EDIT,
@@ -39,10 +39,11 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="organizationName"/>
             <parameter name="asOfDate"/>
             <parameter name="policy" type="Map"><description>The value of each field in effect</description></parameter>
-            <parameter name="policyFromDate"/>
+            <parameter name="purchasePolicyId"/>
             <parameter name="traceRows" type="List"/>
             <parameter name="configuredPolicy" type="Map"/>
-            <parameter name="expectedFromDate"/>
+            <parameter name="expectedRevision" type="Long"/>
+            <parameter name="scheduleRevision"/>
             <parameter name="history" type="List"/>
             <parameter name="canEdit" type="Boolean"/>
         </out-parameters>
@@ -53,10 +54,11 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="organizationName" from="resolved.organizationName"/>
             <set field="asOfDate" from="resolved.asOfDate"/>
             <set field="policy" from="resolved.policy"/>
-            <set field="policyFromDate" from="resolved.policyFromDate"/>
+            <set field="purchasePolicyId" from="resolved.purchasePolicyId"/>
             <set field="traceRows" from="resolved.traceRows"/>
             <set field="configuredPolicy" from="resolved.configuredPolicy"/>
-            <set field="expectedFromDate" from="resolved.expectedFromDate"/>
+            <set field="expectedRevision" from="resolved.expectedRevision"/>
+            <set field="scheduleRevision" from="resolved.scheduleRevision"/>
             <set field="history" from="resolved.history"/>
             <set field="canEdit" from="resolved.canEdit"/>
         </actions>
@@ -69,13 +71,16 @@ along with this software (see the LICENSE.md file). If not, see
             default. The row in effect at the start ends there; the new row holds its values with the changes, every field
             audit-logged with the reason, and the earlier row stays with its history. A document keeps the row it was
             evaluated against. Requires PURCHASE_POLICY_EDIT (PERMISSION_DENIED); refuses an organization outside the user's
-            (RECORD_UNAVAILABLE), a stale expectedFromDate (POLICY_CHANGED), a start before now, a second row at the same time
+            (RECORD_UNAVAILABLE), a stale period or schedule (POLICY_CHANGED), a start before now, a second row at the same time
             and an invalid value (POLICY_INVALID).</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="fromDate" type="Timestamp"><description>Empty starts now</description></parameter>
-            <parameter name="expectedFromDate" type="Timestamp"><description>The fromDate of the row in effect when the form
-                was read, empty when none</description></parameter>
+            <parameter name="purchasePolicyId"/>
+            <parameter name="expectedRevision" type="Long"/>
+            <parameter name="scheduleRevision"/>
+            <parameter name="correct" type="Boolean" default="false"><description>Correct the selected period in place.
+                An omitted start retains its date. Otherwise publish a new period.</description></parameter>
             <parameter name="policyGroup"><description>defaults or controls: only that group's fields change (one
                 PurchasePolicy form); empty changes every field given</description></parameter>
             <parameter name="currencyUomId"/>
@@ -98,6 +103,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="changeReason" required="true"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="purchasePolicyId"/>
+            <parameter name="expectedRevision" type="Long"/>
+            <parameter name="scheduleRevision"/>
             <parameter name="organizationPartyId"/>
             <parameter name="fromDate"/>
             <parameter name="policy" type="Map"/>
@@ -108,6 +116,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="module" value="component://mr-mantle/service/mantle/order/PurchasePolicy.js"/>
             <set field="stored" from="ec.resource.script(module).execute('store', context)"/>
             <set field="organizationPartyId" from="stored.organizationPartyId"/>
+            <set field="purchasePolicyId" from="stored.purchasePolicyId"/>
+            <set field="expectedRevision" from="stored.expectedRevision"/>
+            <set field="scheduleRevision" from="stored.scheduleRevision"/>
             <set field="fromDate" from="stored.asOfDate"/>
             <set field="policy" from="stored.policy"/>
             <set field="traceRows" from="stored.traceRows"/>
@@ -124,7 +135,7 @@ along with this software (see the LICENSE.md file). If not, see
             active risk at a rule's severity warns (SUPPLIER_SCORE_WARNING, or its message added to an unapproved supplier's)
             or, for a Block rule, stops (SUPPLIER_SCORE_BLOCKED); with no rule nothing changes. A supplier with no profile and a
             policy that does not require approval is OK, as before Purchasing. It refuses nothing itself: the caller stops on STOP and shows the
-            message on WARN, and keeps policyFromDate. Requires a purchasing permission as get#PurchasePolicy does
+            message on WARN, and keeps purchasePolicyId. Requires a purchasing permission as get#PurchasePolicy does
             (PERMISSION_DENIED); refuses an organization outside the user's (RECORD_UNAVAILABLE) and an unknown supplier
             (SUPPLIER_UNAVAILABLE).</description>
         <in-parameters>
@@ -139,7 +150,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="message"/>
             <parameter name="approvalStatusId"/>
             <parameter name="supplierProfileId"/>
-            <parameter name="policyFromDate"/>
+            <parameter name="purchasePolicyId"/>
         </out-parameters>
         <actions>
             <set field="module" value="component://mr-mantle/service/mantle/order/PurchasePolicy.js"/>
@@ -150,7 +161,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="message" from="checked.message"/>
             <set field="approvalStatusId" from="checked.approvalStatusId"/>
             <set field="supplierProfileId" from="checked.supplierProfileId"/>
-            <set field="policyFromDate" from="checked.policyFromDate"/>
+            <set field="purchasePolicyId" from="checked.purchasePolicyId"/>
         </actions>
     </service>
     <!-- ===== P3: purchase orders (PurchaseOrders.js; design-purchasing §6, impl-purchasing P3) ===== -->

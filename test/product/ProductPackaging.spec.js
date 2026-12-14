@@ -139,6 +139,8 @@ feature("a dated packaging relationship changes no stock and scan normalization 
     },
     then({before, stored, scan, after}) {
         stored.packProductId == "P11_CASE"
+        stored.productAssocId != null
+        scan.packPath[0].productAssocId == stored.productAssocId
         scan.found == true
         scan.productId == "P11_BASE"
         scan.packProductId == "P11_CASE"
@@ -182,6 +184,8 @@ feature("a packaging successor retains the earlier size and stale reviews cannot
     then({next, prior, future, stale, history}) {
         prior.containedQuantity == 12
         future.containedQuantity == 18
+        prior.packPath[0].productAssocId != next.productAssocId
+        future.packPath[0].productAssocId == next.productAssocId
         history.length == 2
         history.find(r => toDecimal(r.quantity).compare(12) === 0).thruDate != null
         stale.error.includes("changed")

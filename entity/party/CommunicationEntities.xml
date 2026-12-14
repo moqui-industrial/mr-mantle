@@ -23,6 +23,15 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="contactMechTypeEnumId" type="id"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
 
+        <field name="audienceEnumId" type="id" default="'RecInternal'" enable-audit-log="update">
+            <description>How far the record's own access rules can share the event. Missing means internal.</description></field>
+        <field name="audienceReviewCode" type="text-short"/>
+        <field name="isRecordNote" type="text-indicator" create-only="true"/>
+        <field name="noteUserId" type="id" create-only="true"><description>The note's exact author when known. A legacy
+            account may no longer exist. fromPartyId remains the event's sender.</description></field>
+        <field name="noteOrderId" type="id"/>
+        <field name="noteOrganizationPartyId" type="id"/>
+        <field name="noteBuyerOrganizationPartyId" type="id"/>
         <field name="parentCommEventId" type="id"/>
         <field name="rootCommEventId" type="id"/>
 
@@ -50,6 +59,16 @@ along with this software (see the LICENSE.md file). If not, see
             mantle.request.RequestServices.update#RequestComment); empty for one never changed. A timeline shows it as
             edited.</description></field>
 
+        <relationship type="one" title="RecordAudience" related="moqui.basic.Enumeration" short-alias="audience">
+            <key-map field-name="audienceEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="NoteAuthor" related="moqui.security.UserAccount">
+            <key-map field-name="noteUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="Note" related="mantle.order.OrderHeader">
+            <key-map field-name="noteOrderId" related="orderId"/></relationship>
+        <relationship type="one-nofk" title="NoteOrganization" related="mantle.party.Party">
+            <key-map field-name="noteOrganizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="NoteBuyerOrganization" related="mantle.party.Party">
+            <key-map field-name="noteBuyerOrganizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.party.communication.CommunicationEventType" short-alias="type"/>
         <relationship type="one" title="ContactMechType" related="moqui.basic.Enumeration" short-alias="contactMechType">
             <key-map field-name="contactMechTypeEnumId"/></relationship>
@@ -81,8 +100,9 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="CommunicationEventReason" related="moqui.basic.Enumeration" short-alias="reason">
             <key-map field-name="reasonEnumId"/></relationship>
 
-        <relationship type="many" related="mantle.party.communication.CommunicationEventContent" short-alias="contents">
-            <key-map field-name="communicationEventId"/></relationship>
+        <relationship type="many" related="mantle.record.RecordContent" short-alias="contents">
+            <key-map field-name="communicationEventId" related="recordId"/>
+            <key-value related="recordEntityName" value="mantle.party.communication.CommunicationEvent"/></relationship>
         <relationship type="many" related="mantle.party.communication.CommunicationEventParty" short-alias="parties">
             <key-map field-name="communicationEventId"/></relationship>
         <relationship type="many" related="mantle.party.communication.CommunicationEventProduct" short-alias="products">
@@ -166,25 +186,14 @@ along with this software (see the LICENSE.md file). If not, see
         </master>
     </entity>
 
-    <entity entity-name="CommunicationEventContent" package="mantle.party.communication" cache="never">
-        <field name="communicationEventContentId" type="id" is-pk="true"/>
-        <field name="communicationEventId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="contentTypeEnumId" type="id"/>
-        <field name="description" type="text-long"/>
-        <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <field name="sequenceNum" type="number-integer"/>
-        <relationship type="one" related="moqui.security.UserAccount"/>
-        <relationship type="one" title="CommunicationContentType" related="moqui.basic.Enumeration">
-            <key-map field-name="contentTypeEnumId"/></relationship>
+    <extend-entity entity-name="RecordContent" package="mantle.record">
         <seed-data>
             <moqui.basic.EnumerationType description="Communication Content Type" enumTypeId="CommunicationContentType"/>
             <moqui.basic.Enumeration description="Plain Text" enumId="CmctPlainText" enumTypeId="CommunicationContentType"/>
             <moqui.basic.Enumeration description="HTML Text" enumId="CmctHtmlText" enumTypeId="CommunicationContentType"/>
             <moqui.basic.Enumeration description="Attachment" enumId="CmctAttachment" enumTypeId="CommunicationContentType"/>
         </seed-data>
-    </entity>
+    </extend-entity>
 
     <entity entity-name="CommunicationEventParty" package="mantle.party.communication" cache="never">
         <field name="communicationEventId" type="id" is-pk="true"/>
@@ -381,140 +390,6 @@ along with this software (see the LICENSE.md file). If not, see
             <CommunicationEventType communicationEventTypeId="Chat" description="Chat Message"/>
             <!-- a project's status update (mantle.work.effort.WorkEffortUpdate) -->
             <CommunicationEventType communicationEventTypeId="StatusUpdate" description="Status Update"/>
-        </seed-data>
-    </entity>
-
-    <entity entity-name="RecordFollower" package="mantle.party.communication" cache="never">
-        <description>A user following a record (its full entity name and single primary key value), and which kinds of
-            activity on it notify the user: messages, notes, activities and changes. Unfollowing deletes the row.</description>
-        <field name="recordEntityName" type="text-medium" is-pk="true"/>
-        <field name="recordId" type="id" is-pk="true"/>
-        <field name="userId" type="id" is-pk="true"/>
-        <field name="notifyMessages" type="text-indicator" default="'Y'"/>
-        <field name="notifyNotes" type="text-indicator" default="'Y'"/>
-        <field name="notifyActivities" type="text-indicator" default="'Y'"/>
-        <field name="notifyChanges" type="text-indicator" default="'N'"/>
-        <field name="fromDate" type="date-time" default="ec.user.nowTimestamp"/>
-        <relationship type="one" related="moqui.security.UserAccount" short-alias="user"/>
-        <index name="RECORD_FOLLOWER_USER" unique="false"><index-field name="userId"/></index>
-    </entity>
-
-    <entity entity-name="ConfidentialRecordType" package="mantle.party.communication" cache="true">
-        <description>A record type whose note and message notices (CommunicationServices notify#RecordMention, notify#RecordFollowers)
-            go to the users they are sent to alone (directOnly: a subscription to every message of ChatterMention or RecordFollow,
-            set in Tools, receives none), since they name the record and quote the note. Seeded by the owner's component beside
-            its entity (IronStone People's employment, application and qualification; the user's call of Nov 12, 2026, People
-            follow-up 1); a confidential case, which is a Request of its own kind, hands its notices to PeopleCaseUpdate instead.
-            disabled Y leaves it out.</description>
-        <field name="recordEntityName" type="text-medium" is-pk="true"><description>The full entity name</description></field>
-        <field name="ownerText" type="text-medium"><description>Whose record type it is, for a reader</description></field>
-        <field name="disabled" type="text-indicator"/>
-    </entity>
-
-    <entity entity-name="RecordLinkType" package="mantle.party.communication" cache="true">
-        <description>A record type the record link services take (CommunicationServices get#RecordLinkInfo; SEC-BOS-87): the record
-            panels, cards, notes, messages, activities, record rooms and record folders of a record of any other entity are refused.
-            Registered by the component that hosts the record, as data: Mantle the types its joins and rules cover; an app the
-            records its screens show (mr-boss data/BossSetupRecordTypesData.xml). Beside get#RecordLinkInfo's own rules for its types and
-            the user's entity filters, a registration names how a record of it is seen, the first that is set: visibleService, a
-            service implementing mantle.party.CommunicationServices.check#RecordTypeVisible (recordEntityName, recordId; answers
-            recordVisible), called with authorization disabled, which applies the host app's own rule; parentEntityName with
-            parentField, the record seen as the record its field names is (another registered type; with that field empty, by
-            organizationField when it is set too, else a system administrator's); organizationField, the
-            field holding the record's organization, which must be one of the user's (every one for a system administrator; a
-            record with none is a system administrator's). These apply with authorization on, as get#RecordLinkInfo's rules for
-            a user do. A registration with none of these is seen by a system administrator alone (and logged as an error when
-            loaded), unless it says why it needs none: codeRule Y, which holds only for a type get#RecordLinkInfo rules itself (Mantle's
-            own rows, the fixed list of RecordLinkTypes.js codeRuled; another row claiming it is logged and refused), or
-            publicRead Y, public content seen by any user under the entity filters alone (no row uses it now). disabled Y leaves it
-            out.</description>
-        <field name="recordEntityName" type="text-medium" is-pk="true"><description>The full entity name</description></field>
-        <field name="ownerText" type="text-medium"><description>Whose record type it is, for a reader</description></field>
-        <field name="visibleService" type="text-medium"/>
-        <field name="parentEntityName" type="text-medium"/>
-        <field name="parentField" type="text-short"/>
-        <field name="organizationField" type="text-short"/>
-        <field name="codeRule" type="text-indicator"><description>Y: get#RecordLinkInfo's own rules and the entity filters decide
-            (Mantle's registrations)</description></field>
-        <field name="publicRead" type="text-indicator"><description>Y: public content, seen by any user under the entity filters
-            alone</description></field>
-        <field name="disabled" type="text-indicator"/>
-        <seed-data>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.order.OrderHeader" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.request.Request" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.work.effort.WorkEffort" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="moqui.resource.wiki.WikiPage" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.sales.opportunity.SalesOpportunity" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.party.Party" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.facility.Facility" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.ledger.transaction.AcctgTrans" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.bom.ProductBom" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.party.agreement.Agreement" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.maintenance.AssetMaintenance" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.party.communication.CommunicationEvent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.account.invoice.Invoice" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.account.payment.Payment" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.account.method.PaymentMethod" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.Product" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.category.ProductCategory" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.shipment.Shipment" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.asset.Asset" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.quality.QualityInspection" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.order.return.ReturnHeader" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.humanres.employment.Employment" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.humanres.employment.EmploymentApplication" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.humanres.ability.PartyQualification" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.humanres.ability.PerformanceReview" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.humanres.payroll.Payslip" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.marketing.campaign.MarketingCampaign" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.marketing.campaign.CampaignSend" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.work.registration.EventRegistration" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="moqui.resource.GitMergeRequest" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="moqui.resource.GitRepository" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.work.time.Timesheet" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="moqui.security.UserAccount" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="moqui.security.UserGroup" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="moqui.entity.EntityAuditLog" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.ledger.transaction.AcctgTransContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.account.invoice.InvoiceContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.account.payment.PaymentContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.account.method.PaymentMethodContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.asset.AssetContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.order.return.ReturnContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.quality.QualityInspectionContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.sales.opportunity.SalesOpportunityContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.marketing.campaign.CampaignSendContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.work.registration.EventRegistrationContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.order.OrderContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.request.RequestContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.humanres.employment.EmploymentContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.humanres.employment.EmploymentApplicationContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.humanres.ability.PartyQualificationContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.humanres.ability.PerformanceReviewContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.humanres.payroll.PayslipContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.feature.ProductFeature" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.feature.ProductFeatureGroup" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.ProductIdentifierPolicy" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.ProductOtherIdentification" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.ProductCatalogOperation" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.ProductContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.category.ProductCategoryContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.ContentEditConflict" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.receipt.AssetReceipt" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.issuance.AssetIssuance" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.asset.AssetDetail" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.asset.AssetBookEvent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.asset.AssetRevaluationPreview" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.ledger.transaction.PostingOperation" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.cost.ProductStandardCost" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.cost.ProductStandardCostComponent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.cost.ProductCostCalculation" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.bom.ProductBomItem" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.product.bom.ProductBomContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.work.method.MethodReleaseDecision" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.work.production.WorkCenter" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.work.production.WorkCenterRate" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.party.communication.RecordLinkType recordEntityName="mantle.work.production.ProductionDowntime" ownerText="Mantle: a production stop, a maintenance request's link (ProductionDowntime.js)" organizationField="organizationPartyId"/>
         </seed-data>
     </entity>
 

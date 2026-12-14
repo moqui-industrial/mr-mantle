@@ -45,7 +45,7 @@ const deliveriesOf = campaignSendId =>
     )
 const settle = () => ec.factory.waitWorkerPoolEmpty(50)
 const today = () => new Date().toISOString().slice(0, 10)
-const promoCount = () => Number(row("moqui.call.SmsSendCount", {counterKey: "promo:" + OURS, dayDate: today()})?.sentCount || 0)
+const promoCount = () => Number(ec.resource.script("component://framework/service/org/moqui/BucketCounter.js").sms("promo:" + OURS, today()).countValue)
 const consentRows = (partyId, statusId) =>
     rows("mantle.party.PartyConsent", {partyId, purposeEnumId: "PcpSms", statusId}).filter(r => !r.contactListId)
 const stopBlocks = destinationKey =>

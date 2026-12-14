@@ -64,7 +64,7 @@ spec({
             viewPermission: PERMISSION,
             accessEnumIds: "FpaInvited,FpaAnonymous",
             formNoun: "form",
-            fieldAudienceEnumId: "CfaCustomer"
+            fieldAudienceEnumId: "RecExternal"
         })
         call("create#mantle.party.Party", {partyId: org, partyTypeEnumId: "PtyOrganization", ownerPartyId: org})
         call("create#mantle.party.Organization", {partyId: org, organizationName: "Form Publications Spec"})
@@ -173,7 +173,7 @@ feature("a publication opens only a published form by an access kind its purpose
         r.draftAnswer === "PUBLICATION_CLOSED"
         r.published.error === ""
         // every field of the purpose is customer-visible; the choice carries its scores
-        r.fields.every(f => f.audienceEnumId === "CfaCustomer")
+        r.fields.every(f => f.audienceEnumId === "RecExternal")
         r.fields
             .find(f => f.fieldName === "liked")
             .options.map(o => o.score)
@@ -291,9 +291,19 @@ feature("an invitation answers once: a second answer from the same invitation is
         const formId = state.formId
         const invited = run(state.editor, P + "store#Publication", {
             formId,
+            contextRecordEntityName: "mantle.party.Party",
+            contextRecordId: prefix + "_GUEST",
             accessEnumId: "FpaInvited",
             fromDate: ec.user.nowTimestamp
         })
+        const incomplete = code(
+            run(state.editor, P + "create#Invitations", {
+                publicationId: invited.publicationId,
+                recipients: [
+                    {partyId: prefix + "_GUEST", invitationKey: "bad:" + invited.publicationId, contextRecordId: "other"}
+                ]
+            })
+        )
         const made = run(state.editor, P + "create#Invitations", {
             publicationId: invited.publicationId,
             recipients: [
@@ -308,6 +318,15 @@ feature("an invitation answers once: a second answer from the same invitation is
             publicationId: invited.publicationId,
             recipients: [{partyId: prefix + "_GUEST", invitationKey: "fps:" + invited.publicationId}]
         })
+        const replay = change =>
+            code(
+                run(state.editor, P + "create#Invitations", {
+                    publicationId: invited.publicationId,
+                    recipients: [{partyId: prefix + "_GUEST", invitationKey: "fps:" + invited.publicationId, ...change}]
+                })
+            )
+        const mismatch = replay({contextRecordEntityName: "mantle.party.Party", contextRecordId: "other"})
+        const missingType = replay({recordId: "other"})
         const invitationId = made.invitationIds[0]
         const withoutInvitation = code(visitor({publicationId: invited.publicationId, requestKey: key(), values: {liked: "no"}}))
         const first = visitor({
@@ -321,9 +340,14 @@ feature("an invitation answers once: a second answer from the same invitation is
         )
         const invitation = one("mantle.party.FormInvitation", {invitationId})
         const submission = one("mantle.party.FormSubmission", {formSubmissionId: first.formSubmissionId})
-        return {made, repeated, withoutInvitation, first, second, invitation, submission}
+        return {made, repeated, withoutInvitation, first, second, invitation, submission, incomplete, mismatch, missingType}
     },
     then(r) {
+        r.incomplete === "CONTEXT_INVALID"
+        r.missingType === "CONTEXT_INVALID"
+        r.mismatch === "RECORD_UNAVAILABLE"
+        r.invitation.contextRecordEntityName === "mantle.party.Party"
+        r.invitation.contextRecordId === prefix + "_GUEST"
         r.made.createdCount === 1
         r.repeated.createdCount === 0 && r.repeated.invitationIds[0] === r.made.invitationIds[0]
         r.withoutInvitation === "INVITATION_REQUIRED"

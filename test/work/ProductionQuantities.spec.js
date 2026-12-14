@@ -358,7 +358,7 @@ feature(
                 assetAfter: n(one(ASSET, {assetId: state.stock.rm1}).quantityOnHandTotal),
                 read: quantities("ppq_reader", r.workEffortId),
                 finance: quantities("ppq_finance", r.workEffortId),
-                costEvent: one(COST, {sourceEntityName: LOSS, sourceId: scrapped.result?.productionLossId}),
+                costEvent: one(COST, {sourceRecordEntityName: LOSS, sourceRecordId: scrapped.result?.productionLossId}),
                 costs: run("ppq_finance", P + "get#ProductionCosts", {workEffortId: r.workEffortId})
             }
         },
@@ -452,7 +452,7 @@ feature("scrapping a received and a held output asset of the open run issues eac
             scrapHeld,
             issuance,
             trans,
-            event: one(COST, {sourceEntityName: ISSUANCE, sourceId: scrapGood.result?.assetIssuanceId}),
+            event: one(COST, {sourceRecordEntityName: ISSUANCE, sourceRecordId: scrapGood.result?.assetIssuanceId}),
             goodAsset: one(ASSET, {assetId: goodAsset}),
             after: quantities("ppq_reader", r.workEffortId)
         }
@@ -715,19 +715,12 @@ feature("a loss above its reason's threshold waits for a supervisor, who approve
 feature("with allowSelfApproval Y a supervisor's own loss above the threshold is approved as it is recorded", {
     when() {
         const r = runningRun(10)
-        // the organization's row in effect, which this change ends (its start is the change's expected start)
-        const inEffect = Array.from(
-            ec.entity
-                .find("mantle.work.production.ProductionPolicy")
-                .condition({organizationPartyId: org})
-                .disableAuthz()
-                .orderBy("-fromDate")
-                .list()
-        ).find(row => !row.thruDate && (!row.facilityId || row.facilityId == "_NA_"))
+        const {productionPolicyId, expectedRevision, scheduleRevision} =
+            run("ppq_admin", P + "get#ProductionPolicy", {organizationPartyId: org})
         const policy = run("ppq_admin", P + "store#ProductionPolicy", {
             organizationPartyId: org,
             allowSelfApproval: "Y",
-            expectedFromDate: inEffect ? inEffect.fromDate : null,
+            productionPolicyId, expectedRevision, scheduleRevision,
             changeReason: "Supervisors approve their own"
         })
         const own = loss("ppq_super", r.workEffortId, {lossTypeEnumId: "PltOutputScrap", quantity: 2, reasonCode: "PPQ_BIG"})

@@ -419,14 +419,8 @@ function scopeHoldsEvent(organizationPartyIds, workEffortId) {
     const held = eventIds(organizationPartyIds)
     if (held.includes(workEffortId)) return true
     // an instance of a series changed on its own is held through its series
-    return Array.from(
-        find("mantle.work.effort.WorkEffortAssoc", {
-            toWorkEffortId: workEffortId,
-            workEffortAssocTypeEnumId: "WeatRecurrenceInstance"
-        })
-            .limit(5)
-            .list()
-    ).some(row => held.includes(row.workEffortId))
+    const link = find("mantle.work.effort.WorkEffortRecurrenceInstance", { workEffortId }).one()
+    return !!link && held.includes(link.seriesWorkEffortId)
 }
 
 // Runs each source on its own: its items, or its name in failedSources when it throws.

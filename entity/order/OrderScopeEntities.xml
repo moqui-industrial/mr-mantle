@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
+    <extend-entity entity-name="OrderHeader" package="mantle.order">
+        <field name="organizationPartyId" type="id" enable-audit-log="update"/>
+        <field name="buyerOrganizationPartyId" type="id" enable-audit-log="update"/>
+        <field name="leadOrderId" type="id" create-only="true">
+            <description>The original order of a split, null on the lead itself and on independent orders.</description></field>
+        <relationship type="one" title="Lead" related="mantle.order.OrderHeader" short-alias="leadOrder">
+            <key-map field-name="leadOrderId" related="orderId"/></relationship>
+        <index name="ORD_HDR_LEAD"><index-field name="leadOrderId"/></index>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="BuyerOrganization" related="mantle.party.Party" short-alias="buyerOrganization">
+            <key-map field-name="buyerOrganizationPartyId" related="partyId"/></relationship>
+        <index name="ORD_HEADER_ORG"><index-field name="organizationPartyId"/><index-field name="orderId"/></index>
+        <index name="ORD_HEADER_BUYER"><index-field name="buyerOrganizationPartyId"/><index-field name="orderId"/></index>
+    </extend-entity>
+    <extend-entity entity-name="OrderPart" package="mantle.order">
+        <field name="organizationPartyId" type="id" enable-audit-log="update"/>
+        <field name="buyerOrganizationPartyId" type="id" enable-audit-log="update"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="BuyerOrganization" related="mantle.party.Party" short-alias="buyerOrganization">
+            <key-map field-name="buyerOrganizationPartyId" related="partyId"/></relationship>
+        <index name="ORD_PART_ORG"><index-field name="organizationPartyId"/><index-field name="orderId"/></index>
+        <index name="ORD_PART_BUYER"><index-field name="buyerOrganizationPartyId"/><index-field name="orderId"/></index>
+    </extend-entity>
+    <extend-entity entity-name="OrderItem" package="mantle.order">
+        <field name="organizationPartyId" type="id" enable-audit-log="update"/>
+        <field name="buyerOrganizationPartyId" type="id" enable-audit-log="update"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="BuyerOrganization" related="mantle.party.Party" short-alias="buyerOrganization">
+            <key-map field-name="buyerOrganizationPartyId" related="partyId"/></relationship>
+        <index name="ORD_ITEM_ORG"><index-field name="organizationPartyId"/><index-field name="orderId"/></index>
+        <index name="ORD_ITEM_BUYER"><index-field name="buyerOrganizationPartyId"/><index-field name="orderId"/></index>
+    </extend-entity>
+    <extend-entity entity-name="OrderContent" package="mantle.order">
+        <field name="organizationPartyId" type="id" enable-audit-log="update"/>
+        <field name="buyerOrganizationPartyId" type="id" enable-audit-log="update"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="BuyerOrganization" related="mantle.party.Party" short-alias="buyerOrganization">
+            <key-map field-name="buyerOrganizationPartyId" related="partyId"/></relationship>
+        <index name="ORD_CONTENT_ORG"><index-field name="organizationPartyId"/><index-field name="orderId"/></index>
+        <index name="ORD_CONTENT_BUYER"><index-field name="buyerOrganizationPartyId"/><index-field name="orderId"/></index>
+    </extend-entity>
+    <extend-entity entity-name="OrderCommunicationEvent" package="mantle.order">
+        <field name="organizationPartyId" type="id" enable-audit-log="update"/>
+        <field name="buyerOrganizationPartyId" type="id" enable-audit-log="update"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="BuyerOrganization" related="mantle.party.Party" short-alias="buyerOrganization">
+            <key-map field-name="buyerOrganizationPartyId" related="partyId"/></relationship>
+        <index name="ORD_COMM_ORG"><index-field name="organizationPartyId"/><index-field name="orderId"/></index>
+        <index name="ORD_COMM_BUYER"><index-field name="buyerOrganizationPartyId"/><index-field name="orderId"/></index>
+    </extend-entity>
+    <extend-entity entity-name="OrderHoldReason" package="mantle.order">
+        <field name="organizationPartyId" type="id" enable-audit-log="update"/>
+        <field name="buyerOrganizationPartyId" type="id" enable-audit-log="update"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="BuyerOrganization" related="mantle.party.Party" short-alias="buyerOrganization">
+            <key-map field-name="buyerOrganizationPartyId" related="partyId"/></relationship>
+        <index name="ORD_HOLDREASON_ORG"><index-field name="organizationPartyId"/><index-field name="orderId"/></index>
+        <index name="ORD_HOLDREASON_BUYER"><index-field name="buyerOrganizationPartyId"/><index-field name="orderId"/></index>
+    </extend-entity>
+</entities>

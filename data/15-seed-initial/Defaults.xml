@@ -40,7 +40,7 @@
 
     <!-- Special Permissions - NOTE: other such permissions that the data model seed data does not rely on are in 15-seed-initial/Access.xml in mr-mantle -->
     <userPermissions userPermissionId="INVOICE_APPROVE" description="Invoice Approve"/>
-    <userGroupPermissions userGroupId="ADMIN" userPermissionId="INVOICE_APPROVE" fromDate="0"/>
+    <userGroupPermissions userGroupPermissionId="SEED_UGP_0075" userGroupId="ADMIN" userPermissionId="INVOICE_APPROVE" fromDate="0"/>
 
     <!-- User/Group Preferences -->
     <moqui.basic.Enumeration enumId="ValidateAddressGatewayConfigId" description="Address Validate Gateway Config ID" enumTypeId="UserPreferenceKey"/>

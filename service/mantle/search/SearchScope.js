@@ -13,15 +13,15 @@ const scopes = {
     MantleFacility: {org: ["ownerPartyId"]},
     MantleAsset: {org: ["ownerPartyId"]},
     MantleOrder: {org: ["parts.vendorPartyId", "parts.customerPartyId"]},
-    MantleInvoice: {org: ["fromPartyId", "toPartyId"]},
-    MantlePayment: {org: ["fromPartyId", "toPartyId"]},
+    MantleInvoice: {org: ["fromPartyId", "toPartyId", "overrideOrgPartyId"]},
+    MantlePayment: {org: ["fromPartyId", "toPartyId", "overrideOrgPartyId"]},
     MantleAcctgTrans: {org: ["organizationPartyId"]},
     MantleGlAccount: {org: ["organizationPartyIds"]},
-    MantleShipment: {org: ["fromPartyId", "toPartyId"]},
+    MantleShipment: {org: ["fromPartyId", "toPartyId", "overrideOrgPartyId"]},
     MantleProject: {party: ["ownerPartyId", "parties.partyId"]},
     MantleTask: {party: ["ownerPartyId", "parties.partyId"]},
     MantleEvent: {party: ["ownerPartyId", "parties.partyId"]},
-    MantleRequest: {org: ["storeOrganizationPartyId", "facilityOwnerPartyId"], user: ["filedByPartyId"], party: ["parties.partyId"]},
+    MantleRequest: {org: ["organizationPartyId"], user: ["filedByPartyId"], party: ["parties.partyId"]},
     MantleCommunicationEvent: {user: ["fromPartyId", "toPartyId", "parties.partyId"]},
     MantleWikiPage: null
 }
@@ -100,7 +100,15 @@ function privateClause() {
 function hitHidden(documentId, current, userPartyId) {
     if (!current) return true
     const script = location => ec.resource.script("component://mr-mantle/service/mantle/" + location)
-    if (documentId === "MantleRequest" && current.requestTypeEnumId === "RqtHrCase") return true
+    if (documentId === "MantleRequest") {
+        if (current.requestTypeEnumId === "RqtHrCase") return true
+        // Sharing the organization does not open a members-only project or a restricted queue.
+        if (current.rootWorkEffortId || current.requestCategoryId) {
+            const access = ec.service.sync().name("mantle.party.CommunicationServices.get#RecordLinkInfo")
+                .parameters({recordEntityName: "mantle.request.Request", recordId: current.requestId, checkOnly: true}).call()
+            if (access?.recordVisible !== true) return true
+        }
+    }
     if (
         documentId === "MantleCommunicationEvent" &&
         script("request/PeopleCases.js").caseEvents([current.communicationEventId])[current.communicationEventId]

@@ -22,8 +22,7 @@ const text = value => (dec(value).compare(0) === 0 ? "0" : String(dec(value).toN
 function supplierReturn(userScope, returnId) {
     const header = blank(returnId) ? null : find(HEADER, {returnId}).forUpdate(true).one()
     if (!header) denied("RECORD_UNAVAILABLE", "Return " + (returnId || "") + " is not available")
-    const internal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
-    if (!internal(header.customerPartyId) || internal(header.vendorPartyId))
+    if (!header.organizationPartyId || header.organizationPartyId !== header.customerPartyId)
         denied("NOT_SUPPLIER_RETURN", "Return " + returnId + " is not a return to a supplier")
     if (!facilityScope.owns(userScope, header.customerPartyId))
         denied("RECORD_UNAVAILABLE", "Return " + returnId + " is not available")

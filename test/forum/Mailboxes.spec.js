@@ -500,7 +500,7 @@ feature('tracking mode conversions preserve unread boundaries without historic r
         const internal=ec.entity.find('mantle.forum.ForumTrackingMode').condition('partyId',party.Public).one().mode
         const reply=post('Olga',{contactListId:listId,rootCommEventId:first,parentCommEventId:first,body:'Unread internal reply'})
         const future=rowCount(reply,party.Public),historic=rowCount(first,party.Public)
-        call('delete#moqui.security.UserGroupMember',{userId:user.userId,userGroupId:'MBX_INTERNAL',fromDate:group.fromDate || ec.user.nowTimestamp})
+        call('delete#moqui.security.UserGroupMember',{userGroupMemberId:group.userGroupMemberId})
         // Explicit refresh is idempotent; the ECA also runs for normal group changes.
         call('mantle.forum.TrackingServices.refresh#Mode',{userId:user.userId})
         call('mantle.forum.TrackingServices.dispatch#Conversions',{})
@@ -517,10 +517,10 @@ feature('new public posts remain unread while an internal-to-public conversion i
         at(55)
         const listId=asCall('Olga',`${LISTS}.create#ContactList`,{contactListTypeEnumId:'MAILBOX',contactListName:'Pending mode boundary',isPublic:'Y',memberPartyIdList:[party.Public]}).contactListId
         const user=ec.entity.find('moqui.security.UserAccount').condition('partyId',party.Public).one(),fromDate=ec.user.nowTimestamp
-        call('create#moqui.security.UserGroupMember',{userId:user.userId,userGroupId:'MBX_INTERNAL',fromDate})
+        const group=call('create#moqui.security.UserGroupMember',{userId:user.userId,userGroupId:'MBX_INTERNAL',fromDate})
         const root=post('Olga',{contactListId:listId,subject:'Internal history',body:'Read exactly'})
         asCall('Public',`${COMM}.set#InternalMessageState`,{communicationEventId:root,read:true})
-        at(56);call('delete#moqui.security.UserGroupMember',{userId:user.userId,userGroupId:'MBX_INTERNAL',fromDate})
+        at(56);call('delete#moqui.security.UserGroupMember',{userGroupMemberId:group.userGroupMemberId})
         at(57);const later=post('Olga',{contactListId:listId,rootCommEventId:root,parentCommEventId:root,body:'New public unread post'})
         at(58);call('mantle.forum.TrackingServices.dispatch#Conversions',{});call('mantle.forum.TrackingServices.dispatch#Conversions',{})
         const marker=ec.entity.find('mantle.forum.ForumTopicUser').condition({rootCommEventId:root,partyId:party.Public}).one(),state=ec.entity.find('mantle.forum.ForumPostState').condition('communicationEventId',later).one()

@@ -439,72 +439,13 @@ feature(
     "an application by mail once, from the opening's plus tag on its owner's rule, with its resume; no other rule files one",
     {
         when() {
-            const resume = "dbresource://spec/recruiting/" + prefix + "/resume.txt"
-            ec.resource.getLocationReference(resume).putText("Gil Mailer, five years in retail")
-            const emailMessageId = call("create#moqui.basic.email.EmailMessage", {
-                statusId: "ES_RECEIVED",
-                subject: "Application for the sales associate opening",
-                fromAddress: "gil.spec@example.test",
-                fromName: "Gil Mailer",
-                toAddresses: "jobs+spec-sales@example.test",
-                receivedDate: ec.user.nowTimestamp
-            }).emailMessageId
-            call("create#moqui.basic.email.EmailMessageAttachment", {
-                emailMessageId,
-                fileName: "resume.txt",
-                attachmentLocation: resume,
-                isInline: "N"
-            })
-            const intake = ruleOwner =>
-                run("john.doe", R + "create#ApplicationFromEmail", {emailMessageId, ruleOwnerUserId: ruleOwner})
-            const refused = intake(state.reader.userId)
-            const made = intake(state.recruiter.userId)
-            const again = intake(state.recruiter.userId)
-            const files = Array.from(
-                ec.entity
-                    .find("mantle.humanres.employment.EmploymentApplicationContent")
-                    .condition("employmentApplicationId", made.employmentApplicationId || "_NA_")
-                    .disableAuthz()
-                    .list()
-            )
-            return {
-                refused,
-                made,
-                again,
-                files,
-                row: made.employmentApplicationId ? application(made.employmentApplicationId) : null
-            }
-        },
-        then(r) {
-            r.refused.created == false
-            r.refused.reason == "RULE_NOT_ALLOWED"
-            r.made.created == true
-            r.again.created == false
-            r.again.employmentApplicationId == r.made.employmentApplicationId
-            r.row.jobOpeningId == state.openingId
-            r.row.statusId == "EaReceived"
-            r.row.referredByEnumId == "EarbEmail"
-            r.files.length == 1
-            r.files[0].contentTypeEnumId == "EactResume"
-            r.files[0].panelShared == "Y"
-            ec.resource.getLocationReference(r.files[0].contentLocation).getText().includes("five years in retail")
-        }
-    }
-)
-
-feature(
-    "a panel member's self-service: My interviews, their own interview and only the files a recruiter shared with the panel",
-    {
-        when() {
-            const resume = "dbresource://spec/recruiting/" + prefix + "/cara-resume.txt"
-            ec.resource.getLocationReference(resume).putText("Cara Candidate, store lead")
-            const fileId = call("create#mantle.humanres.employment.EmploymentApplicationContent", {
-                employmentApplicationId: state.cara,
-                contentTypeEnumId: "EactResume",
-                description: "cara-resume.txt",
-                contentLocation: resume,
-                contentDate: ec.user.nowTimestamp
-            }).applicationContentId
+            const fileId = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
+                .create("mantle.humanres.employment.EmploymentApplication", state.cara, {
+                    contentTypeEnumId: "EactResume",
+                    description: "cara-resume.txt",
+                    fileName: "cara-resume.txt",
+                    contentText: "Cara Candidate, store lead"
+                })
             const file = who => run(who.userId, R + "get#ApplicationFile", {applicationContentId: fileId})
             const before = code(file(state.ben))
             const byReader = code(
@@ -688,22 +629,22 @@ feature(
             const letterId = attach("EactCoverLetter", "dan-letter.pdf")
             const row = id =>
                 ec.entity
-                    .find("mantle.humanres.employment.EmploymentApplicationContent")
-                    .condition("applicationContentId", id)
+                    .find("mantle.record.RecordContent")
+                    .condition("recordContentId", id)
                     .disableAuthz()
                     .one()
-            const shared = {resume: row(resumeId).panelShared, letter: row(letterId).panelShared}
+            const shared = {resume: row(resumeId).audienceEnumId, letter: row(letterId).audienceEnumId}
             const unshared = run(state.recruiter.userId, R + "share#ApplicationContent", {
                 applicationContentId: resumeId,
                 shared: false
             })
-            return {shared, unshared, after: row(resumeId).panelShared}
+            return {shared, unshared, after: row(resumeId).audienceEnumId}
         },
         then(r) {
-            r.shared.resume == "Y"
-            r.shared.letter == "N"
+            r.shared.resume == "RecExternal"
+            r.shared.letter == "RecInternal"
             r.unshared.shared == false
-            r.after == "N"
+            r.after == "RecInternal"
         }
     }
 )

@@ -265,8 +265,8 @@ feature(
             const output = receiveOutput(costed.workEffortId, 10)
             // the internal writer called again for the first issuance answers its event
             const again = invoke(P + "record#ProductionCostEvent", {
-                sourceEntityName: "mantle.product.issuance.AssetIssuance",
-                sourceId: first.result?.assetIssuanceId
+                sourceRecordEntityName: "mantle.product.issuance.AssetIssuance",
+                sourceRecordId: first.result?.assetIssuanceId
             })
             const events = rows(EVENT, {workEffortId: costed.workEffortId})
             const byType = type => events.filter(event => event.costEventTypeEnumId === type)
@@ -305,8 +305,8 @@ feature(
             outputEvent.acctgTransId == transOf("assetReceiptId", output.result.assetReceiptIds[0]).acctgTransId
             output.result.productionCostEventIds == [outputEvent.productionCostEventId]
             outputEvent.costComponentEnumId == "PrcOutput"
-            outputEvent.rateEntityName == "mantle.product.cost.ProductStandardCost"
-            outputEvent.rateId == "PPC_STD"
+            outputEvent.rateRecordEntityName == "mantle.product.cost.ProductStandardCost"
+            outputEvent.rateRecordId == "PPC_STD"
             n(outputEvent.amount) == -50
             events.every(event => event.organizationPartyId == org && event.afterClose == "N")
             rows("mantle.ledger.transaction.AcctgTrans", {assetIssuanceId: first.result.assetIssuanceId}).length == 1
@@ -343,8 +343,8 @@ feature(
                 productionOutputLineId: outputLineId
             })
             const recorded = invoke(P + "record#ProductionCostEvent", {
-                sourceEntityName: "mantle.product.receipt.AssetReceipt",
-                sourceId: received.assetReceiptId
+                sourceRecordEntityName: "mantle.product.receipt.AssetReceipt",
+                sourceRecordId: received.assetReceiptId
             })
             const events = rows(EVENT, {workEffortId: costed.workEffortId})
             const returns = rows("mantle.product.receipt.AssetReceipt", {sourceAssetIssuanceId: issued.result?.assetIssuanceId})

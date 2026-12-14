@@ -367,7 +367,7 @@ feature(
                     formId: form.formId,
                     title: "Dietary needs",
                     fieldTypeEnumId: "DBFFT_text-line",
-                    audienceEnumId: "CfaCustomer"
+                    audienceEnumId: "RecExternal"
                 })
                 as(users.content, "mantle.party.FormDefinitionServices.publish#Form", {formId: form.formId})
                 return form.formId
@@ -466,7 +466,7 @@ feature(
             code(surveyForm) == "FORM_INVALID"
             questions.refusal == "" && !!questions.formPublicationId
             publication.purposeEnumId == "FppRegistration" && publication.organizationPartyId == orgA
-            publication.contextId == published.registrationPolicyId && publication.siteId == site && publication.fromDate != null
+            publication.contextRecordId == published.registrationPolicyId && publication.siteId == site && publication.fromDate != null
             formPage.kind == "NotFound"
             termsRevision == 2
             paid.refusal == ""

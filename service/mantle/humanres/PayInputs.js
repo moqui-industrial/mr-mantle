@@ -60,7 +60,7 @@ const LEAVE_SEGMENT = "mantle.humanres.leave.LeaveRequestSegment"
 const LEAVE_POLICY = "mantle.humanres.leave.LeavePolicy"
 const CLAIM = "mantle.humanres.expense.ExpenseClaim"
 const ADVANCE = "mantle.humanres.expense.EmployeeAdvance"
-const INVOICE = "mantle.account.invoice.Invoice"
+const INVOICE = "mantle.account.invoice.InvoiceAndOrganization"
 const APPROVAL = "mantle.humanres.approval.PeopleApproval"
 const KIND = "PakPayAdjustment"
 
@@ -443,9 +443,9 @@ function claimEvidence(member, group) {
     const out = {ready: [], conflicts: []}
     for (const claim of claims) {
         if (claim.statusEnumId !== "EcsApproved") continue
-        const invoice = one(INVOICE, {invoiceId: claim.invoiceId})
+        const invoice = one(INVOICE, {invoiceId: claim.invoiceId, organizationPartyId: claim.organizationPartyId, direction: "payable"})
         const taken = !!find(SOURCE)
-            .condition({sourceEntityName: CLAIM, sourceId: claim.invoiceId})
+            .condition({recordEntityName: CLAIM, recordId: claim.invoiceId})
             .condition("activeSourceKey", "is-not-null", null)
             .count()
         const conflict =
@@ -563,12 +563,12 @@ function planOf(group, period, zone, member, cutoffMs = null) {
                 rateAmount: rates.length === 1 && rates[0] !== "" ? toDecimal(rates[0]) : null,
                 deferred: entries.some(entry => after(stampOf(sheets.sheets[entry.timesheetId]))),
                 sources: entries.map(entry => ({
-                    sourceEntityName: TIME_ENTRY,
-                    sourceId: entry.timeEntryId,
-                    sourcePart: "hours",
+                    recordEntityName: TIME_ENTRY,
+                    recordId: entry.timeEntryId,
+                    recordPartCode: "hours",
                     sourceKey: TIME_ENTRY + ":" + entry.timeEntryId + ":hours",
                     quantity: decimalOf(entry.hours),
-                    sourceRevision: fingerprintOf[TIME_ENTRY](entry)
+                    recordRevision: fingerprintOf[TIME_ENTRY](entry)
                 }))
             })
         }
@@ -584,12 +584,12 @@ function planOf(group, period, zone, member, cutoffMs = null) {
                 deferred: after(stampOf(found.row)),
                 sources: [
                     {
-                        sourceEntityName: ATTENDANCE_DAY,
-                        sourceId: found.row.attendanceDayId,
-                        sourcePart: "hours",
+                        recordEntityName: ATTENDANCE_DAY,
+                        recordId: found.row.attendanceDayId,
+                        recordPartCode: "hours",
                         sourceKey: ATTENDANCE_DAY + ":" + found.row.attendanceDayId,
                         quantity: found.hours,
-                        sourceRevision: fingerprintOf[ATTENDANCE_DAY](found.row)
+                        recordRevision: fingerprintOf[ATTENDANCE_DAY](found.row)
                     }
                 ]
             })
@@ -606,12 +606,12 @@ function planOf(group, period, zone, member, cutoffMs = null) {
             deferred: after(stampOf(sheets.sheets[entry.timesheetId])),
             sources: [
                 {
-                    sourceEntityName: TIME_ENTRY,
-                    sourceId: entry.timeEntryId,
-                    sourcePart: "pieces",
+                    recordEntityName: TIME_ENTRY,
+                    recordId: entry.timeEntryId,
+                    recordPartCode: "pieces",
                     sourceKey: TIME_ENTRY + ":" + entry.timeEntryId + ":pieces",
                     quantity: decimalOf(entry.pieceCount),
-                    sourceRevision: fingerprintOf[TIME_ENTRY](entry)
+                    recordRevision: fingerprintOf[TIME_ENTRY](entry)
                 }
             ]
         })
@@ -627,12 +627,12 @@ function planOf(group, period, zone, member, cutoffMs = null) {
                 deferred: after(ms(taken.request.decidedDate) ?? stampOf(taken.request)),
                 sources: [
                     {
-                        sourceEntityName: LEAVE_REQUEST,
-                        sourceId: taken.request.leaveRequestId,
-                        sourcePart: found.day,
+                        recordEntityName: LEAVE_REQUEST,
+                        recordId: taken.request.leaveRequestId,
+                        recordPartCode: found.day,
                         sourceKey: LEAVE_REQUEST + ":" + taken.request.leaveRequestId + ":" + found.day,
                         quantity: found.hours,
-                        sourceRevision: fingerprintOf[LEAVE_REQUEST](taken.request, String(found.hours))
+                        recordRevision: fingerprintOf[LEAVE_REQUEST](taken.request, String(found.hours))
                     }
                 ]
             })
@@ -648,12 +648,12 @@ function planOf(group, period, zone, member, cutoffMs = null) {
             deferred: after(ms(claim.reservedDate) ?? stampOf(claim)),
             sources: [
                 {
-                    sourceEntityName: CLAIM,
-                    sourceId: claim.invoiceId,
-                    sourcePart: "claim",
+                    recordEntityName: CLAIM,
+                    recordId: claim.invoiceId,
+                    recordPartCode: "claim",
                     sourceKey: CLAIM + ":" + claim.invoiceId,
                     amount: decimalOf(invoice?.invoiceTotal),
-                    sourceRevision: fingerprintOf[CLAIM](claim, invoice)
+                    recordRevision: fingerprintOf[CLAIM](claim, invoice)
                 }
             ]
         })
@@ -664,7 +664,7 @@ function planOf(group, period, zone, member, cutoffMs = null) {
     return {basis, sheets, attendance, leave: leaveFound, claims, resolved, planned, problems, notes}
 }
 const signatureOf = (quantity, amount, sources) =>
-    [plain(quantity), plain(amount)].concat(sources.map(row => row.sourceKey + "=" + row.sourceRevision).sort()).join(";")
+    [plain(quantity), plain(amount)].concat(sources.map(row => row.sourceKey + "=" + row.recordRevision).sort()).join(";")
 const sameAs = (live, plannedInput) =>
     signatureOf(live.input.quantity, live.input.amount, live.sources) ===
     signatureOf(plannedInput.quantity ?? null, plannedInput.amount ?? null, plannedInput.sources)
@@ -713,7 +713,7 @@ function changesOf(group, period, zone, member, cutoffMs) {
     if (held.length)
         plan.problems.push({
             code: "SOURCE_CONSUMED",
-            text: "Already paid by another pay input: " + unique(held.map(row => row.sourceId)).join(", ")
+            text: "Already paid by another pay input: " + unique(held.map(row => row.recordId)).join(", ")
         })
     if (changes.finalizedChanged.length)
         plan.notes.push({
@@ -775,14 +775,14 @@ function createInput(member, group, period, values, operationKey) {
         const sourceKey = source.sourceKey.replace("{input}", payrollInputId)
         call("create#" + SOURCE, {
             payrollInputId,
-            sourceEntityName: source.sourceEntityName,
-            sourceId: source.sourceId,
-            sourcePart: source.sourcePart || null,
+            recordEntityName: source.recordEntityName,
+            recordId: source.recordId,
+            recordPartCode: source.recordPartCode || null,
             sourceKey,
             activeSourceKey: sourceKey,
             quantity: source.quantity ?? null,
             amount: source.amount ?? null,
-            sourceRevision: source.sourceRevision || null,
+            recordRevision: source.recordRevision || null,
             createdDate: ec.user.nowTimestamp
         })
     }
@@ -807,8 +807,8 @@ const lockEmployment = partyRelationshipId => find(RELATIONSHIP, {partyRelations
 // entries it bills before it checks what payroll consumed (InvoiceServices create#TimeEntryInvoiceItems), so whichever commits
 // first the other sees; one invoiced or changed since it was read refuses this employment's preparation, to be prepared again.
 function lockEntries(changes) {
-    const wanted = changes.create.flatMap(row => row.sources.filter(source => source.sourceEntityName === TIME_ENTRY))
-    const ids = unique(wanted.map(source => source.sourceId))
+    const wanted = changes.create.flatMap(row => row.sources.filter(source => source.recordEntityName === TIME_ENTRY))
+    const ids = unique(wanted.map(source => source.recordId))
     if (!ids.length) return
     const locked = Object.fromEntries(
         Array.from(find(TIME_ENTRY).condition("timeEntryId", "in", ids).forUpdate(true).list()).map(entry => [
@@ -819,12 +819,12 @@ function lockEntries(changes) {
     const invoiced = ids.filter(id => locked[id]?.vendorInvoiceId)
     if (invoiced.length) denied("WORKER_INVOICED", "Time entries on a worker invoice: " + invoiced.join(", "))
     const changed = wanted.filter(
-        source => !locked[source.sourceId] || fingerprintOf[TIME_ENTRY](locked[source.sourceId]) !== source.sourceRevision
+        source => !locked[source.recordId] || fingerprintOf[TIME_ENTRY](locked[source.recordId]) !== source.recordRevision
     )
     if (changed.length)
         denied(
             "SOURCE_CHANGED",
-            "Time entry " + unique(changed.map(source => source.sourceId)).join(", ") + " changed; prepare again"
+            "Time entry " + unique(changed.map(source => source.recordId)).join(", ") + " changed; prepare again"
         )
 }
 
@@ -1205,7 +1205,7 @@ function advanceLeft(advance, exceptSeriesId = null) {
     const outstanding = expense().advanceMoney(advance).outstanding
     const recoveries = Array.from(
         find(SOURCE)
-            .condition({sourceEntityName: ADVANCE, sourceId: advance.employeeAdvanceId})
+            .condition({recordEntityName: ADVANCE, recordId: advance.employeeAdvanceId})
             .condition("activeSourceKey", "is-not-null", null)
             .list()
     )
@@ -1356,13 +1356,13 @@ function storeAdjustment(p) {
                 sources: value.advance
                     ? [
                           {
-                              sourceEntityName: ADVANCE,
-                              sourceId: value.advance.employeeAdvanceId,
-                              sourcePart: "recovery",
+                              recordEntityName: ADVANCE,
+                              recordId: value.advance.employeeAdvanceId,
+                              recordPartCode: "recovery",
                               // each recovery its own key: an advance is recovered over several inputs
                               sourceKey: ADVANCE + ":" + value.advance.employeeAdvanceId + ":{input}",
                               amount: value.amount,
-                              sourceRevision: null
+                              recordRevision: null
                           }
                       ]
                     : []
@@ -1426,9 +1426,9 @@ function changeAdjustment(userScope, p) {
     if (!blank(p.amount)) {
         if (lead.amount == null) denied("AMOUNT_INVALID", "This adjustment is a quantity")
         changes.amount = amountParam(p.amount, "The amount", !!lead.correctionOfInputId)
-        const advanceSource = rows(SOURCE, {payrollInputId: lead.payrollInputId}).find(row => row.sourceEntityName === ADVANCE)
+        const advanceSource = rows(SOURCE, {payrollInputId: lead.payrollInputId}).find(row => row.recordEntityName === ADVANCE)
         if (advanceSource) {
-            const advance = one(ADVANCE, {employeeAdvanceId: advanceSource.sourceId})
+            const advance = one(ADVANCE, {employeeAdvanceId: advanceSource.recordId})
             const left = advanceLeft(advance, lead.seriesInputId || lead.payrollInputId)
             if (changes.amount.compare(left) > 0)
                 denied("AMOUNT_OVER_OUTSTANDING", "The advance has " + ec.l10n.format(left, "#,##0.00") + " left to recover")
@@ -1455,7 +1455,7 @@ function changeAdjustment(userScope, p) {
     for (const input of series)
         call("update#" + INPUT, Object.assign({payrollInputId: input.payrollInputId, changedByUserIds: changedBy}, changes))
     for (const source of rows(SOURCE, {payrollInputId: lead.payrollInputId}))
-        if (source.sourceEntityName === ADVANCE && changes.amount)
+        if (source.recordEntityName === ADVANCE && changes.amount)
             call("update#" + SOURCE, {payrollInputSourceId: source.payrollInputSourceId, amount: changes.amount})
     const changed = one(INPUT, {payrollInputId: lead.payrollInputId})
     approvals().sourceChanged(KIND, lead.payrollInputId, INPUT)
@@ -1569,12 +1569,12 @@ function findAdjustments(p) {
             revision: seriesRevision(lead),
             seriesText: input.seriesInputId ? series.indexOf(input) + 1 + " of " + seriesOf(lead).length : "",
             sourceText:
-                source?.sourceEntityName === ADVANCE
-                    ? "Advance " + source.sourceId
+                source?.recordEntityName === ADVANCE
+                    ? "Advance " + source.recordId
                     : input.correctionOfInputId
                       ? "Corrects " + input.correctionOfInputId
                       : input.evidence || "",
-            employeeAdvanceId: source?.sourceEntityName === ADVANCE ? source.sourceId : null,
+            employeeAdvanceId: source?.recordEntityName === ADVANCE ? source.recordId : null,
             approvalText: summary ? (summary.waiting ? summary.waitingText : summary.statusText) : "",
             canDecide: !!summary?.canDecide,
             canChange: canEdit && input.statusId === "PinProposed",
@@ -1612,10 +1612,10 @@ function decideAdjustment(p) {
         // a recovery approved only within what its advance has left then (P24 review: the advance may have been repaid since)
         const advanceSource =
             decided.complete && lead.inputTypeEnumId === "PitAdvanceRecovery"
-                ? rows(SOURCE, {payrollInputId: lead.payrollInputId}).find(row => row.sourceEntityName === ADVANCE)
+                ? rows(SOURCE, {payrollInputId: lead.payrollInputId}).find(row => row.recordEntityName === ADVANCE)
                 : null
         if (advanceSource) {
-            const advance = one(ADVANCE, {employeeAdvanceId: advanceSource.sourceId})
+            const advance = one(ADVANCE, {employeeAdvanceId: advanceSource.recordId})
             const left = advance ? advanceLeft(advance, lead.seriesInputId || lead.payrollInputId) : zero()
             if (decimalOf(lead.amount).compare(left) > 0)
                 denied("AMOUNT_OVER_OUTSTANDING", "The advance has " + ec.l10n.format(left, "#,##0.00") + " left to recover")
@@ -1647,13 +1647,13 @@ function decideNotice(p, decision) {
 
 // ===== the source guards (Mantle's time and invoice writers) =====
 // Of the source records named, those a live pay input consumed, and those a finalized one did.
-function sourceUse(sourceEntityName, sourceIds) {
-    const ids = unique((sourceIds || []).map(id => text(id)).filter(Boolean))
+function sourceUse(recordEntityName, recordIds) {
+    const ids = unique((recordIds || []).map(id => text(id)).filter(Boolean))
     if (!ids.length) return {consumedIds: [], finalizedIds: []}
     const sources = Array.from(
         find(SOURCE)
-            .condition("sourceEntityName", sourceEntityName)
-            .condition("sourceId", "in", ids)
+            .condition("recordEntityName", recordEntityName)
+            .condition("recordId", "in", ids)
             .condition("activeSourceKey", "is-not-null", null)
             .list()
     )
@@ -1661,9 +1661,9 @@ function sourceUse(sourceEntityName, sourceIds) {
         rowsIn(INPUT, "payrollInputId", unique(sources.map(row => row.payrollInputId))).map(row => [row.payrollInputId, row])
     )
     return {
-        consumedIds: unique(sources.map(row => row.sourceId)),
+        consumedIds: unique(sources.map(row => row.recordId)),
         finalizedIds: unique(
-            sources.filter(row => inputs[row.payrollInputId]?.statusId === "PinFinalized").map(row => row.sourceId)
+            sources.filter(row => inputs[row.payrollInputId]?.statusId === "PinFinalized").map(row => row.recordId)
         )
     }
 }
@@ -1671,8 +1671,8 @@ function sourceUse(sourceEntityName, sourceIds) {
 // difference); an input not finalized is voided, its entitlement and sources freed, so the next preparation reads them again
 // (an authorized rate change, a reopened week). Answers how many inputs were voided.
 function releaseSources(p) {
-    const sourceEntityName = text(p.sourceEntityName)
-    const use = sourceUse(sourceEntityName, Array.from(p.sourceIdList || []))
+    const recordEntityName = text(p.recordEntityName)
+    const use = sourceUse(recordEntityName, Array.from(p.recordIdList || []))
     if (use.finalizedIds.length)
         denied(
             "PAY_FINALIZED",
@@ -1681,8 +1681,8 @@ function releaseSources(p) {
     if (!use.consumedIds.length) return {voidedCount: 0}
     const sources = Array.from(
         find(SOURCE)
-            .condition("sourceEntityName", sourceEntityName)
-            .condition("sourceId", "in", use.consumedIds)
+            .condition("recordEntityName", recordEntityName)
+            .condition("recordId", "in", use.consumedIds)
             .condition("activeSourceKey", "is-not-null", null)
             .list()
     )
@@ -1692,7 +1692,7 @@ function releaseSources(p) {
     return {voidedCount: inputs.length}
 }
 function checkSourceUse(p) {
-    return sourceUse(text(p.sourceEntityName), Array.from(p.sourceIdList || []))
+    return sourceUse(text(p.recordEntityName), Array.from(p.recordIdList || []))
 }
 
 const operations = {

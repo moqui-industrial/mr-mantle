@@ -32,8 +32,8 @@ function statementScope(p, need) {
     const timePeriod = statement?.timePeriodId
         ? one("mantle.party.time.TimePeriod", {timePeriodId: statement.timePeriodId})
         : null
-    if (!statement || !timePeriod) denied("STATEMENT_UNAVAILABLE", "Tax statement is not available")
-    const scope = policy.organization({organizationPartyId: timePeriod.partyId}, need)
+    if (!statement?.organizationPartyId || timePeriod?.partyId !== statement.organizationPartyId) denied("STATEMENT_UNAVAILABLE", "Tax statement is not available")
+    const scope = policy.organization({organizationPartyId: statement.organizationPartyId}, need)
     return {statement, timePeriod, organizationPartyId: scope.organizationPartyId}
 }
 
@@ -66,7 +66,7 @@ function lineRows(organizationPartyId, taxAuthorityId, dates) {
         "or"
     )
     return Array.from(
-        find("mantle.other.tax.InvoiceTaxLine", {fromPartyId: organizationPartyId, taxAuthorityId})
+        find("mantle.other.tax.InvoiceTaxLine", {organizationPartyId, direction: "receivable", fromPartyId: organizationPartyId, taxAuthorityId})
             .condition("itemTypeEnumId", "in", ["ItemSalesTax", "ItemVatTax"])
             .condition("statusId", "in", issuedStatuses)
             .condition(inPeriod)
@@ -193,7 +193,7 @@ function paidItemTypeTotals(organizationPartyId, vendorPartyId, fromTimestamp, t
     )
     const byType = {}
     for (const application of applications) {
-        const invoice = one("mantle.account.invoice.Invoice", {invoiceId: application.invoiceId})
+        const invoice = one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: application.invoiceId, organizationPartyId, direction: "payable"})
         if (!invoice || ["InvoicePayroll", "InvoiceTax"].includes(invoice.invoiceTypeEnumId)) continue
         const items = rows("mantle.account.invoice.InvoiceItem", {invoiceId: application.invoiceId}).map(item => ({
             itemTypeEnumId: item.itemTypeEnumId,

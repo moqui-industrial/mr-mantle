@@ -75,7 +75,7 @@ function user(kind, permissions, partyId) {
     return id
 }
 const claimRow = invoiceId => ec.entity.find("mantle.humanres.expense.ExpenseClaim").condition({invoiceId}).disableAuthz().one()
-const invoiceRow = invoiceId => ec.entity.find("mantle.account.invoice.Invoice").condition({invoiceId}).disableAuthz().one()
+const invoiceRow = invoiceId => ec.entity.find("mantle.account.invoice.InvoiceAndOrganization").condition({invoiceId}).disableAuthz().one()
 const newClaim = (username, partyId, extra = {}) =>
     run(username, NEW_CLAIM, Object.assign({expenseClaim: true, fromPartyId: partyId, purpose: "Customer visit"}, extra))
 const line = (username, invoiceId, amount, extra = {}) =>
@@ -518,12 +518,10 @@ feature(
                 row => row.employeeAdvanceId == forPayment.employeeAdvanceId
             )
             // the payroll-reserved claim approved for payment as P27's route would: no payment run takes it
-            ec.entity
-                .find("mantle.account.invoice.Invoice")
-                .condition({invoiceId: state.payrollClaim})
-                .disableAuthz()
-                .updateAll({statusId: "InvoiceApproved"})
-            const today = ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd")
+            ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").restore({
+                invoiceId: state.payrollClaim, direction: "payable", statusId: "InvoiceApproved"
+            })
+            const today = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js").todayOf(orgA)
             const made = run(state.finance, "mantle.account.PaymentRunServices.create#Run", {
                 organizationPartyId: orgA,
                 paymentMethodId: state.bank,
@@ -671,7 +669,7 @@ feature(
             code(notFinance) == "PERMISSION_DENIED"
             applied.amountApplied.compare(40) == 0 && applied.outstanding.compare(0) == 0
             // the employer's credit on the claim: issued and posted, from the employer to Ana, linked to the claim, all of it applied
-            credit.statusId == "InvoicePmtRecvd" && credit.acctgTransResultEnumId == "AtrSuccess"
+            credit.direction == "payable" && credit.statusId == "InvoicePmtSent" && credit.acctgTransResultEnumId == "AtrSuccess"
             credit.fromPartyId == orgA && credit.toPartyId == state.ana
             credit.creditForInvoiceId == state.claim
             advanceAccount.bill.includes("151400000:D:40.00") && advanceAccount.credit.includes("151400000:C:40.00")
@@ -734,8 +732,8 @@ feature("a receipt replaced in place is read from its new file", {
         const key = {invoiceId: made.invoiceId, invoiceItemSeqId: added.invoiceItemSeqId}
         const {receiptContentId} = ec.entity.find("mantle.humanres.expense.ExpenseClaimItem").condition(key).disableAuthz().one()
         const {contentLocation} = ec.entity
-            .find("mantle.account.invoice.InvoiceContent")
-            .condition({invoiceContentId: receiptContentId})
+            .find("mantle.record.RecordContent")
+            .condition({recordContentId: receiptContentId})
             .disableAuthz()
             .one()
         // as the claim's Read receipt transition does, in the caller's transaction: the service makes none of its own
@@ -795,5 +793,77 @@ feature("the HR officer who made an employee's claim and its lines does not deci
         changers.split(",").includes(state.uMgr)
         decided.error == ""
         decided.statusEnumId == "EcsApproved"
+    }
+})
+
+feature("submission preserves its own receipt across replacement and purge while others cannot download it", {
+    when() {
+        const {invoiceId} = newClaim(state.uAna,state.ana)
+        const item = line(state.uAna, invoiceId, "35",{receiptFile:uploadedFile("original.txt","first receipt")})
+        const key = {invoiceId,invoiceItemSeqId:item.invoiceItemSeqId}
+        const row = ec.entity.find("mantle.humanres.expense.ExpenseClaimItem").condition(key).disableAuthz().one()
+        const recordContentId = row.receiptContentId
+        const source = ec.entity.find("mantle.record.RecordContent").condition({recordContentId}).disableAuthz().one()
+        const firstHash = ec.resource.digest(source.contentLocation,"sha256")
+        const submitted = run(state.uAna,E+"submit#Claim",{invoiceId})
+        const claim = ec.entity.find("mantle.humanres.expense.ExpenseClaim").condition({invoiceId}).disableAuthz().one()
+        const readKey = {invoiceId,invoiceContentId:recordContentId,receiptRevisionId:claim.receiptRevisionId}
+        ec.resource.getLocationReference(source.contentLocation).putText("different bytes")
+        const review = run(state.uMgr,E+"get#ClaimReceipt",readKey)
+        ec.resource.getLocationReference(source.contentLocation).delete()
+        const denied = run(state.uBob,E+"get#ClaimReceipt",readKey)
+        const bundle = run(state.uAna,E+"get#ClaimEvidence",{invoiceId})
+        const withdrawn = run(state.uAna,E+"decide#Claim",{invoiceId,decision:"withdraw"})
+        const replaced = line(state.uAna,invoiceId,"35",{invoiceItemSeqId:key.invoiceItemSeqId,
+            receiptFile:uploadedFile("second.txt","second receipt")})
+        const second = run(state.uAna,E+"submit#Claim",{invoiceId})
+        const original = run(state.uAna,E+"get#ClaimReceipt",readKey)
+        const retained = ec.entity.find("mantle.humanres.expense.ExpenseClaimReceiptEvidence").condition({invoiceId}).disableAuthz().list()
+        return {submitted,review,denied,bundle,firstHash,withdrawn,replaced,second,original,retained}
+    },
+    then({submitted,review,denied,bundle,firstHash,withdrawn,replaced,second,original,retained}) {
+        submitted.error == "" && review.error == ""
+        ec.resource.digestBytes(review.contentBytes) == firstHash
+        code(denied) == "RECORD_UNAVAILABLE"
+        bundle.entries.length == 1 && ec.resource.digestBytes(bundle.entries[0].contentBytes) == firstHash
+        withdrawn.error == "" && replaced.error == "" && second.error == ""
+        original.error == "" && ec.resource.digestBytes(original.contentBytes) == firstHash
+        retained.length == 2 && retained[0].contentHash != retained[1].contentHash
+    }
+})
+
+feature("missing and replaced drafts require review and one reviewed file can support two lines", {
+    when() {
+        const {invoiceId} = newClaim(state.uAna,state.ana)
+        const first = line(state.uAna, invoiceId, "35",{receiptFile:uploadedFile("first.txt","first")})
+        const other = line(state.uAna, invoiceId, "12")
+        const key = {invoiceId,invoiceItemSeqId:first.invoiceItemSeqId}
+        const item = "mantle.humanres.expense.ExpenseClaimItem"
+        const receipt = () => ec.entity.find(item).condition(key).disableAuthz().one().receiptContentId
+        const recordContentId = receipt()
+        const row = ec.entity.find("mantle.record.RecordContent").condition({recordContentId}).disableAuthz().one()
+        const ref = ec.resource.getLocationReference(row.contentLocation)
+        const privateDraft = row.contentLocation.startsWith("dbresource://mantle/expense-claim/" + invoiceId + "/")
+        const generic = call("mantle.account.InvoiceServices.get#InvoiceContentLocation", {invoiceId,contentTypeEnumIdList:["IctReceipt"]})
+        ref.putText("changed")
+        const stale = run(state.uAna,E+"submit#Claim",{invoiceId})
+        ref.delete()
+        const missing = run(state.uAna,E+"submit#Claim",{invoiceId})
+        const reviewed = line(state.uAna,invoiceId,"35",{invoiceItemSeqId:key.invoiceItemSeqId,receiptFile:uploadedFile("again.txt","changed")})
+        const sharedId = receipt()
+        call("update#"+item,{invoiceId,invoiceItemSeqId:other.invoiceItemSeqId,receiptContentId:sharedId})
+        const submitted = run(state.uAna,E+"submit#Claim",{invoiceId})
+        const retained = ec.entity.find("mantle.humanres.expense.ExpenseClaimReceiptEvidence").condition({invoiceId}).disableAuthz().list()
+        return {privateDraft,generic,stale,missing,reviewed,submitted,retained,sharedId}
+    },
+    then({privateDraft,generic,stale,missing,reviewed,submitted,retained,sharedId}) {
+        privateDraft && !generic.contentLocation && !generic.invoiceContent
+        code(stale) == "STALE_RECEIPT"
+        !!missing.error
+        reviewed.error == "" && submitted.error == ""
+        retained.length == 2 && retained.every(r=>r.recordContentId===sharedId)
+        retained[0].invoiceItemSeqId != retained[1].invoiceItemSeqId
+        retained[0].contentUseId != retained[1].contentUseId
+        retained[0].contentHash == retained[1].contentHash
     }
 })

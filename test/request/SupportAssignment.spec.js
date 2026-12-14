@@ -96,6 +96,9 @@ spec({
         now("2026-11-02", "00:00")
         party(org, "Assignment Spec Org", "OrgInternal")
         party(otherOrg, "Assignment Spec Other Org", "OrgInternal")
+        const tags = ec.resource.script("component://mr-mantle/service/mantle/record/RecordTags.js")
+        state.tag = tags.choices(org)[0].recordTagDefinitionId
+        state.foreignTag = tags.seed(otherOrg)[0].recordTagDefinitionId
         party(customer, "Assignment Spec Customer", "Customer", org)
         state.admin = user("ADMIN", ["SUPPORT_POLICY_EDIT", "SUPPORT_CASE_MANAGE", "SUPPORT_CASE_EDIT", "WORKING_HOURS_EDIT"])
         state.manager = user("MANAGER", ["SUPPORT_CASE_MANAGE", "SUPPORT_CASE_EDIT"])
@@ -197,6 +200,21 @@ feature("the rule saves: typed conditions and their refusals; a draft changes in
             Object.assign({}, rule, {requestCategoryId: state.otherQueue})
         )
         const otherOrg = run(state.otherAdmin, S + "save#AssignmentRule", rule)
+        const tagged = recordTagDefinitionId =>
+            run(state.admin, S + "save#AssignmentRule", {
+                ...rule,
+                draft: true,
+                ruleName: "Tag filter",
+                conditions: [{fieldEnumId: "AcfTag", operatorEnumId: "AcoHas", conditionValue: recordTagDefinitionId}]
+            })
+        const foreignTag = tagged(state.foreignTag)
+        const stored = tagged(state.tag)
+        const preview = run(state.admin, S + "preview#Assignment", {
+            assignmentRuleId: stored.assignmentRuleId,
+            organizationPartyId: org,
+            requestCategoryId: state.queue,
+            recordTagDefinitionIds: [state.tag]
+        })
         const outsider = run(state.admin, S + "save#AssignmentRule", Object.assign({}, rule, {eligiblePartyIds: state.agent3}))
         // a draft, its condition added in place, then published; then a change of the published rule
         const draft = run(state.admin, S + "save#AssignmentRule", Object.assign({}, rule, {draft: true, sequenceNum: 20}))
@@ -223,6 +241,9 @@ feature("the rule saves: typed conditions and their refusals; a draft changes in
         return {
             agent,
             unknownField,
+            foreignTag,
+            stored,
+            preview,
             wrongOperator,
             badValue,
             badPriority,
@@ -241,6 +262,9 @@ feature("the rule saves: typed conditions and their refusals; a draft changes in
         code(r.agent) == "PERMISSION_DENIED"
         code(r.unknownField) == "CONDITION_FIELD_UNKNOWN"
         code(r.wrongOperator) == "CONDITION_OPERATOR_INVALID"
+        code(r.foreignTag) == "CONDITION_VALUE_INVALID"
+        r.stored.error == ""
+        r.preview.error == ""
         code(r.badValue) == "CONDITION_VALUE_INVALID"
         code(r.badPriority) == "CONDITION_VALUE_INVALID"
         code(r.otherQueue) == "QUEUE_UNAVAILABLE"
@@ -420,8 +444,8 @@ feature("participation refusals; hours that start later are out of hours; the te
     when() {
         const groupId = "SVT_" + state.team
         const members = () =>
-            rows("moqui.security.UserGroupMember", {userGroupId: groupId})
-                .filter(row => !row.thruDate)
+            Array.from(find("moqui.security.UserGroupMember", {userGroupId: groupId})
+                .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp).list())
                 .map(row => row.userId)
                 .sort()
         const before = members()
@@ -473,7 +497,12 @@ feature("participation refusals; hours that start later are out of hours; the te
             maxActiveCases: 3,
             substitutePartyId: state.agent1
         })
+        const next = chicago("2027-01-01", "09:00")
+        const future = call("create#moqui.security.UserGroupMember", {userGroupId: groupId, userId: state.agent3, fromDate: next})
         join(state.team, state.agent3)
+        const added = rows("moqui.security.UserGroupMember", {userGroupId: groupId, userId: state.agent3})
+            .find(row => row.userGroupMemberId != future.userGroupMemberId)
+        const bounded = ec.user.timestampMillis(added.thruDate)
         const joined = members()
         run(state.admin, S + "save#ServiceTeamMember", {teamPartyId: state.team, partyId: state.agent3, end: true})
         return {
@@ -483,6 +512,9 @@ feature("participation refusals; hours that start later are out of hours; the te
             max,
             later: later.candidates?.find(row => row.partyId == state.agent2)?.reason,
             joined,
+            next,
+            bounded,
+            future: one("moqui.security.UserGroupMember", {userGroupMemberId: future.userGroupMemberId}),
             left: members(),
             // the organization's group: its teams' members and its service administrator, on no team (F131)
             organization: rows("moqui.security.UserGroupMember", {userGroupId: "SVO_" + org})
@@ -501,6 +533,8 @@ feature("participation refusals; hours that start later are out of hours; the te
         code(r.calendar) == "CALENDAR_UNAVAILABLE"
         r.max.participationId != null
         r.later == "OUTSIDE_HOURS"
+        r.bounded == r.next
+        ec.user.timestampMillis(r.future.fromDate) == r.next && !r.future.thruDate
         r.joined.includes(state.agent3)
         !r.left.includes(state.agent3)
         r.organization.includes(state.admin)

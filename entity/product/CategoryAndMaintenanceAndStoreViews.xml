@@ -155,6 +155,13 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="productStoreId"/></member-entity>
         <member-entity entity-alias="SIS" entity-name="mantle.shipment.ShipmentItemSource" join-from-alias="OHDR" join-optional="true">
             <key-map field-name="orderId"/></member-entity>
+        <alias entity-alias="OHDR" name="ohdrOrganizationPartyId" field="organizationPartyId"/>
+        <alias entity-alias="OHDR" name="ohdrBuyerOrganizationPartyId" field="buyerOrganizationPartyId"/>
+        <alias entity-alias="SIS" name="sisVendorPartyId" field="vendorPartyId"/>
+        <alias entity-alias="SIS" name="sisStockOwnerPartyId" field="stockOwnerPartyId"/>
+        <alias entity-alias="SIS" name="sisDispatchOrganizationPartyId" field="dispatchOrganizationPartyId"/>
+        <alias entity-alias="SIS" name="sisReceiptOrganizationPartyId" field="receiptOrganizationPartyId"/>
+        <alias entity-alias="SIS" name="sisShipmentItemSourceId" field="shipmentItemSourceId"/>
         <alias-all entity-alias="PSS"/>
         <alias name="orderId" entity-alias="OHDR"/>
         <alias name="shipmentId" entity-alias="SIS"/>

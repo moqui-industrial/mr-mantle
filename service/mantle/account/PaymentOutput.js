@@ -6,10 +6,12 @@ const outputTypes = {PctReceipt: "receipt", PctPaymentDocument: "detail", PctChe
 // The issued documents of a payment the scope may read, and which of them can be printed.
 function available(scope) {
     const rows = Array.from(
-        lib
-            .find("mantle.account.payment.PaymentContent", {paymentId: scope.record.paymentId})
+        ec.resource
+            .script("component://mr-mantle/service/mantle/record/RecordContent.js")
+            .find("mantle.account.payment.Payment", scope.record.paymentId)
+            .condition("isImmutable", "Y")
             .condition("contentTypeEnumId", "in", Object.keys(outputTypes))
-            .orderBy("-contentDate,paymentContentId")
+            .orderBy("-contentDate,recordContentId")
             .limit(20)
             .list()
     )
@@ -17,9 +19,9 @@ function available(scope) {
         outputRows = rows
             .filter(row => row.contentTypeEnumId !== "PctCheckImage" || canCheck)
             .map(row => ({
-                outputId: row.paymentContentId,
-                paymentContentId: row.paymentContentId,
-                paymentId: row.paymentId,
+                outputId: row.recordContentId,
+                paymentContentId: row.recordContentId,
+                paymentId: row.recordId,
                 outputType: outputTypes[row.contentTypeEnumId],
                 fileName: row.description,
                 createdDate: row.contentDate,

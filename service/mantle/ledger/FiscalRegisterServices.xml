@@ -382,7 +382,8 @@ Grant of Patent License.
                 const isSummary = (registerType === 'summary');
 
                 const validTypes = ['InvoiceSales', 'InvoicePurchase', 'InvoiceReturn', 'InvoiceCreditMemo', 'InvoiceCustoms'];
-                let q = ec.entity.find("mantle.account.invoice.Invoice");
+                // the organization's own book of the invoice: its status and paid date (InvoiceOrganization)
+                let q = ec.entity.find("mantle.account.invoice.InvoiceAndOrganization").condition("organizationPartyId", organizationPartyId);
                 if (isSales) {
                     q = q.condition("fromPartyId", organizationPartyId);
                     q = q.condition("invoiceTypeEnumId", "in", validTypes);
@@ -582,7 +583,7 @@ Grant of Patent License.
 
                 // Always compute period settlement totals across both sales & purchases in date range
                 const condsAll = ec.entity.conditionFactory;
-                let qAll = ec.entity.find("mantle.account.invoice.Invoice")
+                let qAll = ec.entity.find("mantle.account.invoice.InvoiceAndOrganization").condition("organizationPartyId", organizationPartyId)
                     .condition(condsAll.makeCondition([
                         condsAll.makeCondition("fromPartyId", "equals", organizationPartyId),
                         condsAll.makeCondition("toPartyId", "equals", organizationPartyId)
@@ -1012,7 +1013,8 @@ Grant of Patent License.
             <script><![CDATA[
                 const toNum = (v) => (v == null ? 0 : (typeof v === 'object' && typeof v.toNumber === 'function' ? v.toNumber() : (Number(v) || 0)));
                 const conds = ec.entity.conditionFactory;
-                const invFind = ec.entity.find('mantle.account.invoice.Invoice')
+                const invFind = ec.entity.find('mantle.account.invoice.InvoiceAndOrganization')
+                    .condition('organizationPartyId', 'equals', organizationPartyId).condition('direction', 'equals', 'payable')
                     .condition('toPartyId', 'equals', organizationPartyId)
                     .condition('statusId', 'not-in', ['InvoiceInProcess', 'InvoiceCancelled', 'InvoiceWriteOff']);
                 const invList = invFind.list() || [];

@@ -579,28 +579,34 @@ along with this software (see the LICENSE.md file). If not, see
         <description>PicklistDetail's LoadPeople and LoadEquipment: assignmentKind party (a person of the facility owner as
             picker, Worker, or supervisor, Manager: WorkEffortParty) or equipment (a non-stock asset of the load's facility
             that has not left and is on no other open load: WorkEffortAssetAssign), or with endAssignment Y the assignment of
-            that fromDate ended now. Requires SHIPMENT_LOAD_EDIT; refuses a load outside the scope (RECORD_UNAVAILABLE), a
+            that assignment ID ended now. Requires SHIPMENT_LOAD_EDIT; refuses a load outside the scope (RECORD_UNAVAILABLE), a
             closed load (LOAD_CLOSED), PARTY_UNAVAILABLE, ROLE_INVALID, EQUIPMENT_UNAVAILABLE, EQUIPMENT_BUSY and an unknown
             assignment (ASSIGNMENT_REQUIRED).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="assignmentKind" required="true"/>
+            <parameter name="workEffortPartyId"/>
             <parameter name="partyId"/>
             <parameter name="roleTypeId"/>
             <parameter name="assetId"/>
+            <parameter name="workEffortAssetAssignId"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="thruDate" type="Timestamp"/>
             <parameter name="endAssignment"/>
-            <parameter name="comments"><description>With equipment and the assignment's fromDate, its comments changed</description></parameter>
+            <parameter name="comments"><description>With equipment and the assignment's ID, its comments changed</description></parameter>
         </in-parameters>
         <out-parameters>
+            <parameter name="workEffortPartyId"/>
             <parameter name="fromDate" type="Timestamp"/>
+            <parameter name="workEffortAssetAssignId"/>
             <parameter name="ended" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="stored" from="ec.resource.script('component://mr-mantle/service/mantle/work/ShipmentLoads.js')
                     .storeAssignment(context)"/>
             <set field="fromDate" from="stored.fromDate ?? fromDate"/>
+            <set field="workEffortPartyId" from="stored.workEffortPartyId"/>
+            <set field="workEffortAssetAssignId" from="stored.workEffortAssetAssignId || null"/>
             <set field="ended" from="stored.ended"/>
         </actions>
     </service>

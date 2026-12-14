@@ -897,7 +897,7 @@ function calculateRun(p) {
         // disposed (here, or sold on an invoice that posted its sale) assets are not depreciated again
         if (asset.actualEndOfLife || soldByInvoice(asset)) continue
         if (one(DEPRECIATION, {assetId: asset.assetId, timePeriodId: period.timePeriodId})) continue
-        const result = {sourceEntityName: ASSET, sourceId: asset.assetId, description: asset.assetName || asset.assetId}
+        const result = {recordEntityName: ASSET, recordId: asset.assetId, description: asset.assetName || asset.assetId}
         try {
             const out = lib.probe("mantle.ledger.AssetAutoPostServices.calculate#FixedAssetDepreciation", {
                 assetId: asset.assetId,
@@ -967,7 +967,7 @@ function postRun(p) {
                     .sync()
                     .name("mantle.ledger.AssetBookServices.post#AssetPeriodDepreciation")
                     .parameters({
-                        assetId: result.sourceId,
+                        assetId: result.recordId,
                         timePeriodId: run.timePeriodId,
                         transactionDate,
                         expectedAmount: result.amount
@@ -978,7 +978,7 @@ function postRun(p) {
             if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
             acctgTransId = out.acctgTransId || null
         } catch (error) {
-            ec.logger.error("Depreciation run " + run.periodRunId + " asset " + result.sourceId + ": " + error.message)
+            ec.logger.error("Depreciation run " + run.periodRunId + " asset " + result.recordId + ": " + error.message)
             failure = String(error.message)
         } finally {
             ec.message.clearErrors()
@@ -1025,7 +1025,7 @@ function depreciationPreview(p) {
     const period = one(PERIOD, {timePeriodId: found.run.timePeriodId})
     const fromDay = lib.calendarDateText(period.fromDate)
     const results = Array.from(found.results).map(result => {
-        const asset = result.sourceId ? one(ASSET, {assetId: result.sourceId}) : null
+        const asset = result.recordId ? one(ASSET, {assetId: result.recordId}) : null
         if (!asset) return result
         const prior = depreciationsOf(asset.assetId)
             .filter(d => d.fromDay < fromDay)

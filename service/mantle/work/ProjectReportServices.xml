@@ -69,14 +69,7 @@ along with this software (see the LICENSE.md file). If not, see
                     ec.message.addError(ec.resource.expand('Sprint ${workEffortId} not found', '', {workEffortId})); return
                 }
             }
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                const text = String(value)
-                if (/^-?\d+$/.test(text)) return Number(text)
-                const parsed = Date.parse(text)
-                return Number.isNaN(parsed) ? null : parsed
-            }
+            const {ms: toMillis} = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
             const num = (value) => value == null || value === '' ? null : Number(String(value))
             const round = (value) => Math.round(value * 100) / 100
             const settings = ec.service.sync().name('mantle.work.ProjectServices.get#ProjectSettings').parameters({workEffortId: row.rootWorkEffortId}).call()?.settings || {}
@@ -99,7 +92,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             const assocs = Array.from(ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('workEffortId', workEffortId)
                     .condition('workEffortAssocTypeEnumId', 'WeatSprint').orderBy('fromDate').list())
-                    .map((assoc) => ({toId: assoc.toWorkEffortId, from: toMillis(assoc.fromDate), thru: toMillis(assoc.thruDate)}))
+                    .map((assoc) => ({id: assoc.workEffortAssocId, toId: assoc.toWorkEffortId, from: toMillis(assoc.fromDate), thru: toMillis(assoc.thruDate)}))
             const ids = Array.from(new Set(assocs.map((assoc) => assoc.toId)))
             const items = {}
             if (ids.length) for (const item of ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', 'in', ids).list()) items[item.workEffortId] = item
@@ -139,14 +132,10 @@ along with this software (see the LICENSE.md file). If not, see
                 }
             } else {
                 // planned: what is in it now
-                for (const assoc of assocs) if (assoc.thru == null) committed += sizeAt(assoc.toId, null)
+                for (const assoc of membersAt(nowMs)) committed += sizeAt(assoc.toId, nowMs)
             }
             const atCut = cutoff != null ? cutoff : nowMs
-            const members = assocs.filter((assoc) => memberAt(assoc, atCut) && (cutoff != null || assoc.thru == null))
-            const seenNow = new Set()
-            for (const assoc of members) {
-                if (seenNow.has(assoc.toId)) continue
-                seenNow.add(assoc.toId)
+            for (const assoc of membersAt(atCut)) {
                 itemCount++
                 if (doneAt(assoc.toId, atCut)) { doneCount++; completed += sizeAt(assoc.toId, atCut) }
                 remaining += leftAt(assoc.toId, atCut)
@@ -154,40 +143,56 @@ along with this software (see the LICENSE.md file). If not, see
             }
 
             // each item it has had
-            const kind = (assoc) => carried(assoc) ? (endedAt(assoc.toId, completionMs) ? 'done' : 'carried') : assoc.thru != null && (cutoff == null || assoc.thru <= cutoff) ? 'removed'
+            const kind = (assoc) => carried(assoc) ? (endedAt(assoc.toId, completionMs) ? 'done' : 'carried') : assoc.thru != null && assoc.thru <= atCut ? 'removed'
                     : (endedAt(assoc.toId, atCut) ? (doneAt(assoc.toId, atCut) ? 'done' : 'cancelled') : 'open')
             for (const assoc of assocs) {
                 const item = items[assoc.toId]
-                if (!item) continue
-                itemList.push({workEffortId: assoc.toId, workEffortName: item.workEffortName || assoc.toId, statusId: item.statusId || null,
-                    size: round(sizeAt(assoc.toId, assoc.thru != null ? assoc.thru : atCut)), outcome: kind(assoc),
+                if (!item || assoc.from > atCut) continue
+                itemList.push({workEffortAssocId: assoc.id, workEffortId: assoc.toId, workEffortName: item.workEffortName || assoc.toId, statusId: item.statusId || null,
+                    size: round(sizeAt(assoc.toId, Math.min(assoc.thru ?? atCut, atCut))), outcome: kind(assoc),
                     addedAfterStart: started && startMs != null && assoc.from > startMs, fromDate: assoc.from, thruDate: assoc.thru})
             }
 
             // the scope changes after the start, with who made them (the audit rows of set#TaskSprint)
             if (started && startMs != null) {
-                const audits = Array.from(ec.entity.find('moqui.entity.EntityAuditLog').condition('changedEntityName', 'mantle.work.effort.WorkEffortAssoc')
-                        .condition('pkPrimaryValue', workEffortId).condition('changedFieldName', 'in', ['fromDate', 'thruDate']).disableAuthz().list())
-                        .map((log) => ({toId: log.pkSecondaryValue, field: log.changedFieldName, at: toMillis(log.changedDate), userId: log.changedByUserId || null}))
-                const userNames = {}
-                const byOf = (toId, field, at) => {
-                    const near = audits.filter((log) => log.toId === toId && log.field === field && Math.abs(log.at - at) <= 60000)
-                            .sort((left, right) => Math.abs(left.at - at) - Math.abs(right.at - at))[0]
-                    if (!near || !near.userId) return {userId: null, userName: null}
-                    if (userNames[near.userId] === undefined) {
-                        const account = ec.entity.find('moqui.security.UserAccount').condition('userId', near.userId).disableAuthz().one()
-                        userNames[near.userId] = account ? (account.userFullName || account.username || near.userId) : near.userId
+                // Resolve each boundary to the write that last set it. Only a named key
+                // identifies a membership. Old positional sprint/task keys remain unattributed.
+                const changes = new Map()
+                const boundaries = new Map()
+                const periodIds = assocs.map(assoc => assoc.id)
+                for (let i = 0; i < periodIds.length; i += 500) {
+                    for (const log of ec.entity.find('moqui.entity.EntityAuditLog').condition('changedEntityName', 'mantle.work.effort.WorkEffortAssoc')
+                            .condition('pkPrimaryValue', 'in', periodIds.slice(i, i + 500)).condition('changedFieldName', 'in', ['fromDate', 'thruDate'])
+                            .orderBy('changedDate').orderBy('auditHistorySeqId').disableAuthz().list()) {
+                        if (!log.changeId || !log.originalKeyJson || !['create', 'update'].includes(log.changeOperation)) continue
+                        let key
+                        try { key = JSON.parse(log.originalKeyJson) }
+                        catch (error) { ec.logger.error('Unreadable sprint audit key ' + log.auditHistorySeqId); continue }
+                        if (key?.format !== 'named-v1' || key.entity !== log.changedEntityName || key.fields?.workEffortAssocId !== log.pkPrimaryValue) continue
+                        const id = JSON.stringify([log.pkPrimaryValue, log.changeId])
+                        changes.set(id, {changeId: log.changeId, changedByUserId: log.changedByUserId})
+                        boundaries.set(JSON.stringify([log.pkPrimaryValue, log.changedFieldName]), {id, value: toMillis(log.newValueText)})
                     }
-                    return {userId: near.userId, userName: userNames[near.userId]}
+                }
+                const userNames = new Map()
+                const byOf = (workEffortAssocId, field, at) => {
+                    const boundary = boundaries.get(JSON.stringify([workEffortAssocId, field]))
+                    const log = boundary?.value === at ? changes.get(boundary.id) : null
+                    const userId = log?.changedByUserId || null
+                    if (userId && !userNames.has(userId)) {
+                        const account = ec.entity.find('moqui.security.UserAccount').condition('userId', userId).disableAuthz().one()
+                        userNames.set(userId, account?.userFullName || account?.username || userId)
+                    }
+                    return {workEffortAssocId, changeId: log?.changeId || null, userId, userName: userNames.get(userId) || null}
                 }
                 for (const assoc of assocs) {
                     const name = items[assoc.toId]?.workEffortName || assoc.toId
                     if (assoc.from > startMs && assoc.from <= cutoff)
                         scopeChangeList.push(Object.assign({workEffortId: assoc.toId, workEffortName: name, change: 'added', changedDate: assoc.from,
-                            size: round(sizeAt(assoc.toId, assoc.from))}, byOf(assoc.toId, 'fromDate', assoc.from)))
+                            size: round(sizeAt(assoc.toId, assoc.from))}, byOf(assoc.id, 'fromDate', assoc.from)))
                     if (assoc.thru != null && assoc.thru > startMs && assoc.thru <= cutoff && !carried(assoc))
                         scopeChangeList.push(Object.assign({workEffortId: assoc.toId, workEffortName: name, change: 'removed', changedDate: assoc.thru,
-                            size: round(sizeAt(assoc.toId, assoc.thru))}, byOf(assoc.toId, 'thruDate', assoc.thru)))
+                            size: round(sizeAt(assoc.toId, assoc.thru))}, byOf(assoc.id, 'thruDate', assoc.thru)))
                 }
                 scopeChangeList.sort((left, right) => left.changedDate - right.changedDate || String(left.workEffortId).localeCompare(String(right.workEffortId)))
             }

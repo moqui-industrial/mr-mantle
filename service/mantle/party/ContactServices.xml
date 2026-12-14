@@ -277,6 +277,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="postalAddressList" type="List"><parameter name="infoMap" type="Map">
                 <parameter name="postalContactMechId"/>
                 <parameter name="postalContactMech" type="EntityValue"/>
+                <parameter name="postalPartyContactMech" type="EntityValue"/>
                 <parameter name="postalContactMechPurposeId"/>
                 <parameter name="postalContactMechPurpose" type="EntityValue"/>
                 <parameter name="postalAddress" type="EntityValue"/>
@@ -368,6 +369,7 @@ along with this software (see the LICENSE.md file). If not, see
                     </if>
 
                     <set field="postalAddressInfo" from="{postalContactMechId:postalContactMechId, postalContactMech:postalContactMech,
+                            postalPartyContactMech:postalPcm,
                             postalContactMechPurposeId:postalPcm.contactMechPurposeId, postalContactMechPurpose:postalContactMechPurpose,
                             postalAddress:postalAddress, postalAddressStateGeo:postalAddressStateGeo,
                             postalAddressCountryGeo:postalAddressCountryGeo, postalAddressGeoPoint:postalAddressGeoPoint,
@@ -548,11 +550,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="replaceByPurpose" type="Boolean" default="false"/>
 
             <parameter name="postalContactMechId"/>
+            <parameter name="postalPartyContactMechId"/>
             <parameter name="postalContactMechPurposeId"/>
             <auto-parameters entity-name="mantle.party.contact.PostalAddress" include="nonpk"/>
             <auto-parameters entity-name="moqui.basic.GeoPoint" include="nonpk"/>
 
             <parameter name="telecomContactMechId"/>
+            <parameter name="telecomPartyContactMechId"/>
             <parameter name="telecomContactMechPurposeId"/>
             <auto-parameters entity-name="mantle.party.contact.TelecomNumber" include="nonpk"/>
             <parameter name="countryCode"><text-digits/></parameter>
@@ -562,40 +566,46 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="telecomAllowSolicitation"/>
 
             <parameter name="emailContactMechId"/>
+            <parameter name="emailPartyContactMechId"/>
             <parameter name="emailContactMechPurposeId"/>
             <parameter name="emailAddress"><text-email/></parameter>
             <parameter name="emailAllowSolicitation"/>
 
             <parameter name="webContactMechId"/>
+            <parameter name="webPartyContactMechId"/>
             <parameter name="webContactMechPurposeId"/>
             <parameter name="webAddress"><text-url/></parameter>
             <parameter name="webAllowSolicitation"/>
 
             <parameter name="otherContactMechId"/>
+            <parameter name="otherPartyContactMechId"/>
             <parameter name="otherContactMechTypeEnumId"/>
             <parameter name="otherContactMechPurposeId"/>
             <parameter name="otherInfoString"/>
         </in-parameters>
         <out-parameters>
             <parameter name="postalContactMechId"/>
+            <parameter name="postalPartyContactMechId"/>
             <parameter name="telecomContactMechId"/>
+            <parameter name="telecomPartyContactMechId"/>
             <parameter name="emailContactMechId"/>
+            <parameter name="emailPartyContactMechId"/>
             <parameter name="webContactMechId"/>
+            <parameter name="webPartyContactMechId"/>
             <parameter name="otherContactMechId"/>
+            <parameter name="otherPartyContactMechId"/>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').lock(partyId)</script>
             <!-- TelecomNumber -->
-            <if condition="replaceByPurpose &amp;&amp; contactNumber &amp;&amp; !telecomContactMechId &amp;&amp; telecomContactMechPurposeId">
-                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="existingTelPcmList">
-                    <date-filter/><econdition field-name="partyId"/>
-                    <econdition field-name="contactMechPurposeId" from="telecomContactMechPurposeId"/>
-                    <order-by field-name="-fromDate"/>
-                </entity-find>
-                <if condition="(existingTelPcmList?.length > 0)"><set field="telecomContactMechId" from="existingTelPcmList[0].contactMechId"/></if>
+            <if condition="!telecomContactMechId &amp;&amp; (telecomPartyContactMechId ||
+                    (replaceByPurpose &amp;&amp; contactNumber &amp;&amp; telecomContactMechPurposeId))">
+                <set field="telecomContactMechId" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js')
+                        .resolve(context, 'telecom')"/>
             </if>
             <if condition="telecomContactMechId"><then>
                 <service-call name="mantle.party.ContactServices.update#PartyTelecomNumber" out-map="tnOut"
-                        in-map="Object.assign({}, context, {contactMechId:telecomContactMechId, contactMechPurposeId:telecomContactMechPurposeId,
+                        in-map="Object.assign({}, context, {partyContactMechId:telecomPartyContactMechId, contactMechId:telecomContactMechId, contactMechPurposeId:telecomContactMechPurposeId,
                             extension:telecomExtension, allowSolicitation:telecomAllowSolicitation})"/>
             </then><else-if condition="contactNumber">
                 <service-call name="mantle.party.ContactServices.create#TelecomNumber" out-map="tnOut"
@@ -603,57 +613,51 @@ along with this software (see the LICENSE.md file). If not, see
                             extension:telecomExtension, allowSolicitation:telecomAllowSolicitation})"/>
             </else-if></if>
             <set field="telecomContactMechId" from="tnOut?.contactMechId || telecomContactMechId"/>
+            <set field="telecomPartyContactMechId" from="tnOut?.partyContactMechId || telecomPartyContactMechId"/>
 
             <!-- Email -->
-            <if condition="replaceByPurpose &amp;&amp; emailAddress &amp;&amp; !emailContactMechId &amp;&amp; emailContactMechPurposeId">
-                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="existingEmailPcmList">
-                    <date-filter/><econdition field-name="partyId"/>
-                    <econdition field-name="contactMechPurposeId" from="emailContactMechPurposeId"/>
-                    <order-by field-name="-fromDate"/>
-                </entity-find>
-                <if condition="(existingEmailPcmList?.length > 0)"><set field="emailContactMechId" from="existingEmailPcmList[0].contactMechId"/></if>
+            <if condition="!emailContactMechId &amp;&amp; (emailPartyContactMechId ||
+                    (replaceByPurpose &amp;&amp; emailAddress &amp;&amp; emailContactMechPurposeId))">
+                <set field="emailContactMechId" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js')
+                        .resolve(context, 'email')"/>
             </if>
             <if condition="emailContactMechId &amp;&amp; emailAddress"><then>
                 <service-call name="mantle.party.ContactServices.update#PartyContactOther" out-map="emOut"
-                        in-map="{infoString:emailAddress, partyId:partyId, contactMechId:emailContactMechId,
+                        in-map="{infoString:emailAddress, partyId:partyId, partyContactMechId:emailPartyContactMechId, contactMechId:emailContactMechId,
                             contactMechPurposeId:emailContactMechPurposeId, allowSolicitation:emailAllowSolicitation}"/>
             </then><else-if condition="emailAddress">
                 <service-call name="mantle.party.ContactServices.create#EmailAddress" out-map="emOut"
                         in-map="Object.assign({}, context, {contactMechPurposeId:emailContactMechPurposeId, allowSolicitation:emailAllowSolicitation})"/>
             </else-if></if>
             <set field="emailContactMechId" from="emOut?.contactMechId || emailContactMechId"/>
+            <set field="emailPartyContactMechId" from="emOut?.partyContactMechId || emailPartyContactMechId"/>
 
             <!-- Web URL -->
-            <if condition="replaceByPurpose &amp;&amp; webAddress &amp;&amp; !webContactMechId &amp;&amp; webContactMechPurposeId">
-                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="existingWebPcmList">
-                    <date-filter/><econdition field-name="partyId"/>
-                    <econdition field-name="contactMechPurposeId" from="webContactMechPurposeId"/>
-                    <order-by field-name="-fromDate"/>
-                </entity-find>
-                <if condition="(existingWebPcmList?.length > 0)"><set field="webContactMechId" from="existingWebPcmList[0].contactMechId"/></if>
+            <if condition="!webContactMechId &amp;&amp; (webPartyContactMechId ||
+                    (replaceByPurpose &amp;&amp; webAddress &amp;&amp; webContactMechPurposeId))">
+                <set field="webContactMechId" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js')
+                        .resolve(context, 'web')"/>
             </if>
             <if condition="webContactMechId &amp;&amp; webAddress"><then>
                 <service-call name="mantle.party.ContactServices.update#PartyContactOther" out-map="webOut"
-                        in-map="{infoString:webAddress, partyId:partyId, contactMechId:webContactMechId,
+                        in-map="{infoString:webAddress, partyId:partyId, partyContactMechId:webPartyContactMechId, contactMechId:webContactMechId,
                             contactMechPurposeId:webContactMechPurposeId, allowSolicitation:webAllowSolicitation}"/>
             </then><else-if condition="webAddress">
                 <service-call name="mantle.party.ContactServices.create#WebAddress" out-map="webOut"
                         in-map="Object.assign({}, context, {contactMechPurposeId:webContactMechPurposeId, allowSolicitation:webAllowSolicitation})"/>
             </else-if></if>
             <set field="webContactMechId" from="webOut?.contactMechId || webContactMechId"/>
+            <set field="webPartyContactMechId" from="webOut?.partyContactMechId || webPartyContactMechId"/>
 
             <!-- Other -->
-            <if condition="otherInfoString &amp;&amp; !otherContactMechId &amp;&amp; replaceByPurpose">
-                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="existingOtherPcmList">
-                    <date-filter/><econdition field-name="partyId"/>
-                    <econdition field-name="contactMechPurposeId" from="otherContactMechPurposeId"/>
-                    <order-by field-name="-fromDate"/>
-                </entity-find>
-                <if condition="(existingOtherPcmList?.length > 0)"><set field="otherContactMechId" from="existingOtherPcmList[0].contactMechId"/></if>
+            <if condition="!otherContactMechId &amp;&amp; (otherPartyContactMechId ||
+                    (replaceByPurpose &amp;&amp; otherInfoString &amp;&amp; otherContactMechPurposeId))">
+                <set field="otherContactMechId" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js')
+                        .resolve(context, 'other')"/>
             </if>
             <if condition="otherContactMechId &amp;&amp; otherInfoString"><then>
                 <service-call name="mantle.party.ContactServices.update#PartyContactOther" out-map="otherOut"
-                        in-map="{infoString:otherInfoString, partyId:partyId, contactMechId:otherContactMechId,
+                        in-map="{infoString:otherInfoString, partyId:partyId, partyContactMechId:otherPartyContactMechId, contactMechId:otherContactMechId,
                             contactMechPurposeId:otherContactMechPurposeId}"/>
             </then><else-if condition="otherInfoString">
                 <service-call name="mantle.party.ContactServices.create#ContactMechOther" out-map="otherOut"
@@ -661,25 +665,24 @@ along with this software (see the LICENSE.md file). If not, see
                             contactMechPurposeId:otherContactMechPurposeId})"/>
             </else-if></if>
             <set field="otherContactMechId" from="otherOut?.contactMechId || otherContactMechId"/>
+            <set field="otherPartyContactMechId" from="otherOut?.partyContactMechId || otherPartyContactMechId"/>
 
             <!-- PostalAddress -->
             <!-- do postal last so PostalAddress.telecomContactMechId and emailContactMechId can be populated -->
-            <if condition="replaceByPurpose &amp;&amp; (address1 || city || postalCode) &amp;&amp; !postalContactMechId &amp;&amp; postalContactMechPurposeId">
-                <entity-find entity-name="mantle.party.contact.PartyContactMech" list="existingPostalPcmList">
-                    <date-filter/><econdition field-name="partyId"/>
-                    <econdition field-name="contactMechPurposeId" from="postalContactMechPurposeId"/>
-                    <order-by field-name="-fromDate"/>
-                </entity-find>
-                <if condition="(existingPostalPcmList?.length > 0)"><set field="postalContactMechId" from="existingPostalPcmList[0].contactMechId"/></if>
+            <if condition="!postalContactMechId &amp;&amp; (postalPartyContactMechId ||
+                    (replaceByPurpose &amp;&amp; (address1 || city || postalCode) &amp;&amp; postalContactMechPurposeId))">
+                <set field="postalContactMechId" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js')
+                        .resolve(context, 'postal')"/>
             </if>
             <if condition="postalContactMechId"><then>
                 <service-call name="mantle.party.ContactServices.update#PartyPostalAddress" out-map="paOut"
-                        in-map="Object.assign({}, context, {contactMechId:postalContactMechId, contactMechPurposeId:postalContactMechPurposeId})"/>
+                        in-map="Object.assign({}, context, {partyContactMechId:postalPartyContactMechId, contactMechId:postalContactMechId, contactMechPurposeId:postalContactMechPurposeId})"/>
             </then><else-if condition="address1 || city || postalCode">
                 <service-call name="mantle.party.ContactServices.create#PostalAddress" out-map="paOut"
                         in-map="Object.assign({}, context, {contactMechPurposeId:postalContactMechPurposeId})"/>
             </else-if></if>
             <set field="postalContactMechId" from="paOut?.contactMechId || postalContactMechId"/>
+            <set field="postalPartyContactMechId" from="paOut?.partyContactMechId || postalPartyContactMechId"/>
         </actions>
     </service>
 
@@ -694,7 +697,10 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <auto-parameters entity-name="mantle.party.contact.PostalAddress" include="nonpk"/>
             <auto-parameters entity-name="moqui.basic.GeoPoint" include="nonpk"/>
-            <auto-parameters entity-name="mantle.party.contact.PartyContactMech" include="nonpk"/>
+            <auto-parameters entity-name="mantle.party.contact.PartyContactMech" include="nonpk">
+                <exclude field-name="partyId"/><exclude field-name="contactMechId"/>
+                <exclude field-name="contactMechPurposeId"/><exclude field-name="fromDate"/>
+            </auto-parameters>
 
             <parameter name="partyId"/>
             <parameter name="facilityId"/>
@@ -707,7 +713,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentSetDest" type="Boolean"><description>If specified along with shipmentId set ShipmentRouteSegment.destPostalContactMechId</description></parameter>
         </in-parameters>
         <out-parameters>
+            <parameter name="partyContactMechId"/>
             <parameter name="contactMechId" required="true"/>
+            <parameter name="facilityContactMechId"/>
         </out-parameters>
         <actions>
             <if condition="!toName">
@@ -727,9 +735,9 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="create#mantle.party.contact.PostalAddress" in-map="context"/>
 
             <if condition="partyId &amp;&amp; contactMechPurposeId">
-                <service-call name="create#mantle.party.contact.PartyContactMech" in-map="context"/></if>
+                <service-call name="create#mantle.party.contact.PartyContactMech" out-map="context" in-map="context"/></if>
             <if condition="facilityId &amp;&amp; contactMechPurposeId">
-                <service-call name="create#mantle.facility.FacilityContactMech" in-map="context"/></if>
+                <service-call name="create#mantle.facility.FacilityContactMech" out-map="context" in-map="context"/></if>
 
             <if condition="orderId">
                 <entity-find entity-name="mantle.order.OrderPart" list="orderPartList">
@@ -769,9 +777,13 @@ along with this software (see the LICENSE.md file). If not, see
             the update#ContactMechMutable service (do not use this service).
         </description>
         <in-parameters>
+            <parameter name="partyContactMechId"/>
             <auto-parameters entity-name="mantle.party.contact.PostalAddress" include="nonpk"/>
             <auto-parameters entity-name="moqui.basic.GeoPoint" include="nonpk"/>
-            <auto-parameters entity-name="mantle.party.contact.PartyContactMech" include="nonpk"/>
+            <auto-parameters entity-name="mantle.party.contact.PartyContactMech" include="nonpk">
+                <exclude field-name="partyId"/><exclude field-name="contactMechId"/>
+                <exclude field-name="contactMechPurposeId"/><exclude field-name="fromDate"/>
+            </auto-parameters>
 
             <parameter name="partyId" required="true"/>
             <parameter name="contactMechId" required="true"/>
@@ -786,9 +798,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="expireCurrent" type="Boolean" default="true"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="partyContactMechId"/>
             <parameter name="contactMechId" required="true"/>
         </out-parameters>
         <actions>
+            <set field="origPcm" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').current(context)"/>
+            <set field="partyContactMechId" from="origPcm?.partyContactMechId"/>
             <set field="origContactMechId" from="contactMechId"/>
             <entity-find-one entity-name="mantle.party.contact.PostalAddress" value-field="origPostalAddress"/>
 
@@ -817,7 +832,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
 
-            <if condition="contactMechPurposeId">
+            <if condition="contactMechPurposeId &amp;&amp; !origPcm">
                 <entity-find entity-name="mantle.party.contact.PartyContactMech" list="origPcmList">
                     <!-- NOTE: do without <date-filter/>, allow if address has ever been associated with Party -->
                     <econdition field-name="partyId"/><econdition field-name="contactMechId"/>
@@ -832,8 +847,6 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="!payMethList?.length">
                         <return error="true" message="Postal Address ${contactMechId} is not associated with party ${partyId}, not updating."/></if>
                 </if>
-                <filter-map-list list="origPcmList"><date-filter/></filter-map-list>
-                <filter-map-list list="origPcmList"><field-map field-name="contactMechPurposeId"/></filter-map-list>
             </if>
 
             <!-- at this point we have at least one PCM, so create the updated PostalAddress and then expire/update the PCMs -->
@@ -852,30 +865,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="newPostalAddress.shipGatewayAddressId" from="null"/>
             <entity-create value-field="newPostalAddress"/>
 
-            <if condition="contactMechPurposeId">
-                <iterate list="origPcmList" entry="origPcm">
-                    <!-- expire origPcm, create new for new contactMechId -->
-                    <if condition="expireCurrent">
-                        <set field="origPcm.thruDate" from="ec.user.nowTimestamp"/>
-                        <entity-update value-field="origPcm"/>
-                    </if>
-
-                    <entity-make-value entity-name="mantle.party.contact.PartyContactMech" value-field="newPcm"
-                            map="{partyId:partyId, contactMechId:contactMechId, fromDate:ec.user.nowTimestamp}"/>
-                    <set field="newPcm.contactMechPurposeId" from="origPcm.contactMechPurposeId"/>
-                    <set field="newPcm.extension" from="extension || origPcm.extension"/>
-                    <set field="newPcm.comments" from="comments || origPcm.comments"/>
-                    <set field="newPcm.allowSolicitation" from="allowSolicitation || origPcm.allowSolicitation"/>
-                    <entity-create value-field="newPcm"/>
-                </iterate>
-                <if condition="origPcmList.length == 0 &amp;&amp; contactMechPurposeId">
-                    <!-- target purpose not in list, so create a new one -->
-                    <entity-make-value entity-name="mantle.party.contact.PartyContactMech" value-field="newPcm"
-                            map="{partyId:partyId, contactMechId:contactMechId, fromDate:ec.user.nowTimestamp,
-                                contactMechPurposeId:contactMechPurposeId, extension:extension, comments:comments,
-                                allowSolicitation:allowSolicitation}"/>
-                    <entity-create value-field="newPcm"/>
-                </if>
+            <if condition="origPcm || contactMechPurposeId">
+                <set field="partyContactMechId" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js')
+                        .replace(context, origPcm, newContactMech.contactMechId, expireCurrent)"/>
             </if>
 
             <if condition="orderId">
@@ -926,9 +918,11 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="contactMechPurposeId"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="partyContactMechId"/>
             <parameter name="contactMechId"/>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').lock(partyId)</script>
             <entity-find entity-name="mantle.party.contact.PartyContactMechPostalAddress" list="existingList">
                 <date-filter/><econdition field-name="partyId"/>
                 <econdition field-name="address1"/><econdition field-name="city"/><econdition field-name="postalCode"/>
@@ -936,17 +930,19 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="countryGeoId" ignore-if-empty="true"/>
             </entity-find>
             <if condition="(existingList?.length > 0)"><then>
-                <set field="contactMechId" from="existingList[0].contactMechId"/>
-                <!-- make sure address has purpose, create new PartyContactMech if needed -->
-                <if condition="contactMechPurposeId &amp;&amp; !existingList.map((it) =&gt; it.contactMechPurposeId).includes(contactMechPurposeId)">
-                    <service-call name="create#mantle.party.contact.PartyContactMech"
-                            in-map="{partyId:partyId, contactMechId:contactMechId, fromDate:ec.user.nowTimestamp,
-                                contactMechPurposeId:contactMechPurposeId}"/>
-                </if>
+                <set field="existing" from="existingList.find(row =&gt; row.contactMechPurposeId == contactMechPurposeId) || existingList[0]"/>
+                <set field="contactMechId" from="existing.contactMechId"/>
+                <if condition="contactMechPurposeId &amp;&amp; existing.contactMechPurposeId != contactMechPurposeId"><then>
+                    <service-call name="mantle.party.ContactServices.store#PartyContactMech" out-map="context"
+                            in-map="{partyId, contactMechId, contactMechPurposeId}"/>
+                </then><else>
+                    <set field="partyContactMechId" from="existing.partyContactMechId"/>
+                </else></if>
             </then><else>
                 <if condition="!contactMechPurposeId"><set field="contactMechPurposeId" value="PostalPrimary"/></if>
                 <service-call name="mantle.party.ContactServices.create#PostalAddress" out-map="paOut" in-map="context"/>
                 <set field="contactMechId" from="paOut.contactMechId"/>
+                <set field="partyContactMechId" from="paOut.partyContactMechId"/>
             </else></if>
         </actions>
     </service>
@@ -1027,15 +1023,20 @@ along with this software (see the LICENSE.md file). If not, see
         </description>
         <in-parameters>
             <auto-parameters entity-name="mantle.party.contact.TelecomNumber" include="nonpk"/>
-            <auto-parameters entity-name="mantle.party.contact.PartyContactMech" include="nonpk"/>
+            <auto-parameters entity-name="mantle.party.contact.PartyContactMech" include="nonpk">
+                <exclude field-name="partyId"/><exclude field-name="contactMechId"/>
+                <exclude field-name="contactMechPurposeId"/><exclude field-name="fromDate"/>
+            </auto-parameters>
 
             <parameter name="partyId"/>
             <parameter name="facilityId"/>
             <parameter name="contactMechPurposeId"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="partyContactMechId"/>
             <parameter name="contactMechId" required="true"/>
             <parameter name="trustLevelEnumId"/>
+            <parameter name="facilityContactMechId"/>
         </out-parameters>
         <actions>
             <service-call name="mantle.party.ContactServices.clean#TelecomNumber" in-map="context" out-map="context"/>
@@ -1053,9 +1054,9 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-create value-field="telecomNumber"/>
 
             <if condition="partyId &amp;&amp; contactMechPurposeId">
-                <service-call name="create#mantle.party.contact.PartyContactMech" in-map="context"/></if>
+                <service-call name="create#mantle.party.contact.PartyContactMech" out-map="context" in-map="context"/></if>
             <if condition="facilityId &amp;&amp; contactMechPurposeId">
-                <service-call name="create#mantle.facility.FacilityContactMech" in-map="context"/></if>
+                <service-call name="create#mantle.facility.FacilityContactMech" out-map="context" in-map="context"/></if>
         </actions>
     </service>
     <service verb="update" noun="PartyTelecomNumber">
@@ -1071,18 +1072,25 @@ along with this software (see the LICENSE.md file). If not, see
             with the update#ContactMechMutable service (do not use this service).
         </description>
         <in-parameters>
+            <parameter name="partyContactMechId"/>
             <auto-parameters entity-name="mantle.party.contact.TelecomNumber" include="nonpk"/>
-            <auto-parameters entity-name="mantle.party.contact.PartyContactMech" include="nonpk"/>
+            <auto-parameters entity-name="mantle.party.contact.PartyContactMech" include="nonpk">
+                <exclude field-name="partyId"/><exclude field-name="contactMechId"/>
+                <exclude field-name="contactMechPurposeId"/><exclude field-name="fromDate"/>
+            </auto-parameters>
 
             <parameter name="partyId" required="true"/>
             <parameter name="contactMechId" required="true"/>
             <parameter name="contactMechPurposeId"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="partyContactMechId"/>
             <parameter name="contactMechId" required="true"/>
             <parameter name="trustLevelEnumId"/>
         </out-parameters>
         <actions>
+            <set field="origPcm" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').current(context)"/>
+            <set field="partyContactMechId" from="origPcm?.partyContactMechId"/>
             <service-call name="mantle.party.ContactServices.clean#TelecomNumber" in-map="context" out-map="context"/>
             <set field="trustLevelEnumId" from="isValid != null &amp;&amp; !isValid ? 'CmtlInvalid' : 'CmtlNew'"/>
 
@@ -1090,7 +1098,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>newTelecomNumber = origTelecomNumber.cloneValue()</script>
             <entity-set value-field="newTelecomNumber" include="nonpk"/>
 
-            <if condition="contactMechPurposeId">
+            <if condition="contactMechPurposeId &amp;&amp; !origPcm">
                 <entity-find entity-name="mantle.party.contact.PartyContactMech" list="origPcmList">
                     <!-- NOTE: do without <date-filter/>, allow if number has ever been associated with Party -->
                     <econdition field-name="partyId"/><econdition field-name="contactMechId"/>
@@ -1105,22 +1113,14 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="!payMethList?.length">
                         <return error="true" message="Telecom Number with ID ${contactMechId} is not associated with party ${partyId}, not updating."/></if>
                 </if>
-                <filter-map-list list="origPcmList"><date-filter/></filter-map-list>
-                <filter-map-list list="origPcmList"><field-map field-name="contactMechPurposeId"/></filter-map-list>
             </if>
 
             <if condition="newTelecomNumber.equals(origTelecomNumber)">
-                <!-- see if extension, comments or allowSolicitation changed on origPcm -->
-                <set field="updatedPcm" from="false"/>
-                <iterate list="origPcmList" entry="origPcm">
+                <if condition="origPcm">
                     <set field="newPcm" from="origPcm.cloneValue()"/>
                     <entity-set value-field="newPcm" include="nonpk"/>
-                    <if condition="!newPcm.equals(origPcm)">
-                        <entity-update value-field="newPcm"/>
-                        <set field="updatedPcm" from="true"/>
-                    </if>
-                </iterate>
-                <if condition="!updatedPcm"><log message="No fields were different for Phone Number ${contactMechId}, not updating."/></if>
+                    <if condition="!newPcm.equals(origPcm)"><entity-update value-field="newPcm"/></if>
+                </if>
                 <return/>
             </if>
 
@@ -1138,19 +1138,10 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="newTelecomNumber.contactMechId" from="newContactMech.contactMechId"/>
             <entity-create value-field="newTelecomNumber"/>
 
-            <if condition="contactMechPurposeId"><iterate list="origPcmList" entry="origPcm">
-                <!-- expire origPcm, create new for new contactMechId -->
-                <set field="origPcm.thruDate" from="ec.user.nowTimestamp"/>
-                <entity-update value-field="origPcm"/>
-
-                <entity-make-value entity-name="mantle.party.contact.PartyContactMech" value-field="newPcm"
-                        map="{partyId:partyId, contactMechId:newContactMech.contactMechId, fromDate:ec.user.nowTimestamp}"/>
-                <set field="newPcm.contactMechPurposeId" from="origPcm.contactMechPurposeId"/>
-                <set field="newPcm.extension" from="extension || origPcm.extension"/>
-                <set field="newPcm.comments" from="comments || origPcm.comments"/>
-                <set field="newPcm.allowSolicitation" from="allowSolicitation || origPcm.allowSolicitation"/>
-                <entity-create value-field="newPcm"/>
-            </iterate></if>
+            <if condition="origPcm">
+                <set field="partyContactMechId" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js')
+                        .replace(context, origPcm, newContactMech.contactMechId)"/>
+            </if>
 
             <set field="contactMechId" from="newContactMech.contactMechId"/>
         </actions>
@@ -1164,9 +1155,11 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="contactMechPurposeId"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="partyContactMechId"/>
             <parameter name="contactMechId"/>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').lock(partyId)</script>
             <entity-find entity-name="mantle.party.contact.PartyContactMechTelecomNumber" list="existingList">
                 <date-filter/><econdition field-name="partyId"/>
                 <econdition field-name="countryCode" ignore-if-empty="true"/>
@@ -1174,17 +1167,19 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="contactNumber"/>
             </entity-find>
             <if condition="(existingList?.length > 0)"><then>
-                <set field="contactMechId" from="existingList[0].contactMechId"/>
-                <!-- make sure address has purpose, create new PartyContactMech if needed -->
-                <if condition="contactMechPurposeId &amp;&amp; !existingList.map((it) =&gt; it.contactMechPurposeId).includes(contactMechPurposeId)">
-                    <service-call name="create#mantle.party.contact.PartyContactMech"
-                            in-map="{partyId:partyId, contactMechId:contactMechId, fromDate:ec.user.nowTimestamp,
-                                contactMechPurposeId:contactMechPurposeId}"/>
-                </if>
+                <set field="existing" from="existingList.find(row =&gt; row.contactMechPurposeId == contactMechPurposeId) || existingList[0]"/>
+                <set field="contactMechId" from="existing.contactMechId"/>
+                <if condition="contactMechPurposeId &amp;&amp; existing.contactMechPurposeId != contactMechPurposeId"><then>
+                    <service-call name="mantle.party.ContactServices.store#PartyContactMech" out-map="context"
+                            in-map="{partyId, contactMechId, contactMechPurposeId}"/>
+                </then><else>
+                    <set field="partyContactMechId" from="existing.partyContactMechId"/>
+                </else></if>
             </then><else>
                 <if condition="!contactMechPurposeId"><set field="contactMechPurposeId" value="PhonePrimary"/></if>
                 <service-call name="mantle.party.ContactServices.create#TelecomNumber" out-map="paOut" in-map="context"/>
                 <set field="contactMechId" from="paOut.contactMechId"/>
+                <set field="partyContactMechId" from="paOut.partyContactMechId"/>
             </else></if>
         </actions>
     </service>
@@ -1194,14 +1189,19 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="EmailAddress">
         <in-parameters>
             <parameter name="emailAddress" required="true"><text-email/></parameter>
-            <auto-parameters entity-name="mantle.party.contact.PartyContactMech" include="nonpk"/>
+            <auto-parameters entity-name="mantle.party.contact.PartyContactMech" include="nonpk">
+                <exclude field-name="partyId"/><exclude field-name="contactMechId"/>
+                <exclude field-name="contactMechPurposeId"/><exclude field-name="fromDate"/>
+            </auto-parameters>
 
             <parameter name="partyId"/>
             <parameter name="facilityId"/>
             <parameter name="contactMechPurposeId"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="partyContactMechId"/>
             <parameter name="contactMechId" required="true"/>
+            <parameter name="facilityContactMechId"/>
         </out-parameters>
         <actions>
             <service-call name="mantle.party.ContactServices.create#ContactMechOther" out-map="context"
@@ -1240,25 +1240,29 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="contactMechPurposeId"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="partyContactMechId"/>
             <parameter name="contactMechId"/>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').lock(partyId)</script>
             <entity-find entity-name="mantle.party.contact.PartyContactMechInfo" list="existingList">
                 <date-filter/><econdition field-name="partyId"/>
                 <econdition field-name="infoString" from="emailAddress"/>
             </entity-find>
             <if condition="(existingList?.length > 0)"><then>
-                <set field="contactMechId" from="existingList[0].contactMechId"/>
-                <!-- make sure address has purpose, create new PartyContactMech if needed -->
-                <if condition="contactMechPurposeId &amp;&amp; !existingList.map((it) =&gt; it.contactMechPurposeId).includes(contactMechPurposeId)">
-                    <service-call name="create#mantle.party.contact.PartyContactMech"
-                            in-map="{partyId:partyId, contactMechId:contactMechId, fromDate:ec.user.nowTimestamp,
-                                contactMechPurposeId:contactMechPurposeId}"/>
-                </if>
+                <set field="existing" from="existingList.find(row =&gt; row.contactMechPurposeId == contactMechPurposeId) || existingList[0]"/>
+                <set field="contactMechId" from="existing.contactMechId"/>
+                <if condition="contactMechPurposeId &amp;&amp; existing.contactMechPurposeId != contactMechPurposeId"><then>
+                    <service-call name="mantle.party.ContactServices.store#PartyContactMech" out-map="context"
+                            in-map="{partyId, contactMechId, contactMechPurposeId}"/>
+                </then><else>
+                    <set field="partyContactMechId" from="existing.partyContactMechId"/>
+                </else></if>
             </then><else>
-                <if condition="!contactMechPurposeId"><set field="contactMechPurposeId" value="PhonePrimary"/></if>
+                <if condition="!contactMechPurposeId"><set field="contactMechPurposeId" value="EmailPrimary"/></if>
                 <service-call name="mantle.party.ContactServices.create#EmailAddress" out-map="paOut" in-map="context"/>
                 <set field="contactMechId" from="paOut.contactMechId"/>
+                <set field="partyContactMechId" from="paOut.partyContactMechId"/>
             </else></if>
         </actions>
     </service>
@@ -1268,13 +1272,17 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="WebAddress">
         <in-parameters>
             <parameter name="webAddress" required="true"><text-url/></parameter>
-            <auto-parameters entity-name="mantle.party.contact.PartyContactMech" include="nonpk"/>
+            <auto-parameters entity-name="mantle.party.contact.PartyContactMech" include="nonpk">
+                <exclude field-name="partyId"/><exclude field-name="contactMechId"/>
+                <exclude field-name="contactMechPurposeId"/><exclude field-name="fromDate"/>
+            </auto-parameters>
 
             <parameter name="partyId"/>
             <parameter name="facilityId"/>
             <parameter name="contactMechPurposeId"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="partyContactMechId"/>
             <parameter name="contactMechId" required="true"/>
         </out-parameters>
         <actions>
@@ -1289,14 +1297,19 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="infoString" required="true"/>
             <parameter name="contactMechTypeEnumId" required="true"/>
-            <auto-parameters entity-name="mantle.party.contact.PartyContactMech" include="nonpk"/>
+            <auto-parameters entity-name="mantle.party.contact.PartyContactMech" include="nonpk">
+                <exclude field-name="partyId"/><exclude field-name="contactMechId"/>
+                <exclude field-name="contactMechPurposeId"/><exclude field-name="fromDate"/>
+            </auto-parameters>
 
             <parameter name="partyId"/>
             <parameter name="facilityId"/>
             <parameter name="contactMechPurposeId"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="partyContactMechId"/>
             <parameter name="contactMechId" required="true"/>
+            <parameter name="facilityContactMechId"/>
         </out-parameters>
         <actions>
             <entity-make-value entity-name="mantle.party.contact.ContactMech" value-field="contactMech"
@@ -1306,9 +1319,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="contactMechId" from="contactMech.contactMechId"/>
 
             <if condition="partyId &amp;&amp; contactMechPurposeId">
-                <service-call name="create#mantle.party.contact.PartyContactMech" in-map="Object.assign({}, context, {fromDate:ec.user.nowTimestamp})"/></if>
+                <service-call name="create#mantle.party.contact.PartyContactMech" out-map="context" in-map="Object.assign({}, context, {fromDate:ec.user.nowTimestamp})"/></if>
             <if condition="facilityId &amp;&amp; contactMechPurposeId">
-                <service-call name="create#mantle.facility.FacilityContactMech" in-map="Object.assign({}, context, {fromDate:ec.user.nowTimestamp})"/></if>
+                <service-call name="create#mantle.facility.FacilityContactMech" out-map="context" in-map="Object.assign({}, context, {fromDate:ec.user.nowTimestamp})"/></if>
         </actions>
     </service>
     <service verb="update" noun="PartyContactOther">
@@ -1325,17 +1338,24 @@ along with this software (see the LICENSE.md file). If not, see
             with the update#ContactMechMutable service (do not use this service).
         </description>
         <in-parameters>
+            <parameter name="partyContactMechId"/>
             <parameter name="infoString" required="true"/>
-            <auto-parameters entity-name="mantle.party.contact.PartyContactMech" include="nonpk"/>
+            <auto-parameters entity-name="mantle.party.contact.PartyContactMech" include="nonpk">
+                <exclude field-name="partyId"/><exclude field-name="contactMechId"/>
+                <exclude field-name="contactMechPurposeId"/><exclude field-name="fromDate"/>
+            </auto-parameters>
 
             <parameter name="partyId" required="true"/>
             <parameter name="contactMechId" required="true"/>
             <parameter name="contactMechPurposeId"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="partyContactMechId"/>
             <parameter name="contactMechId" required="true"/>
         </out-parameters>
         <actions>
+            <set field="origPcm" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').current(context)"/>
+            <set field="partyContactMechId" from="origPcm?.partyContactMechId"/>
             <entity-find-one entity-name="mantle.party.contact.ContactMech" value-field="origContactMech"/>
             <script>newContactMech = origContactMech.cloneValue()</script>
             <set field="newContactMech.infoString" from="infoString"/>
@@ -1344,7 +1364,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
 
-            <if condition="contactMechPurposeId">
+            <if condition="contactMechPurposeId &amp;&amp; !origPcm">
                 <entity-find entity-name="mantle.party.contact.PartyContactMech" list="origPcmList">
                     <!-- NOTE: do without <date-filter/>, allow if contact mech has ever been associated with Party -->
                     <econdition field-name="partyId"/><econdition field-name="contactMechId"/>
@@ -1359,8 +1379,6 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="!payMethList?.length">
                         <return error="true" message="Contact Info with ID ${contactMechId} is not associated with party ${partyId}, not updating."/></if>
                 </if>
-                <filter-map-list list="origPcmList"><date-filter/></filter-map-list>
-                <filter-map-list list="origPcmList"><field-map field-name="contactMechPurposeId"/></filter-map-list>
             </if>
 
             <!-- at this point we have at least one PCM, so create the updated ContactMech and then expire/update the PCMs -->
@@ -1373,19 +1391,10 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-sequenced-id-primary value-field="newContactMech"/>
             <entity-create value-field="newContactMech"/>
 
-            <if condition="contactMechPurposeId"><iterate list="origPcmList" entry="origPcm">
-                <!-- expire origPcm, create new for new contactMechId -->
-                <set field="origPcm.thruDate" from="ec.user.nowTimestamp"/>
-                <entity-update value-field="origPcm"/>
-
-                <entity-make-value entity-name="mantle.party.contact.PartyContactMech" value-field="newPcm"
-                        map="{partyId:partyId, contactMechId:newContactMech.contactMechId, fromDate:ec.user.nowTimestamp}"/>
-                <set field="newPcm.contactMechPurposeId" from="origPcm.contactMechPurposeId"/>
-                <set field="newPcm.extension" from="extension || origPcm.extension"/>
-                <set field="newPcm.comments" from="comments || origPcm.comments"/>
-                <set field="newPcm.allowSolicitation" from="allowSolicitation || origPcm.allowSolicitation"/>
-                <entity-create value-field="newPcm"/>
-            </iterate></if>
+            <if condition="origPcm">
+                <set field="partyContactMechId" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js')
+                        .replace(context, origPcm, newContactMech.contactMechId)"/>
+            </if>
 
             <set field="contactMechId" from="newContactMech.contactMechId"/>
         </actions>
@@ -1411,71 +1420,55 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="store" noun="PartyContactMech">
         <description>Add a purpose for a Party to an existing ContactMech or change a Party's purpose for a ContactMech.
+            This service changes current use. Schedule future periods with create#mantle.party.contact.PartyContactMech.
             When the party already has the purpose, an allowSolicitation given is set on its current row (consent:
             mantle.party.ConsentServices.store#PartyConsent).</description>
         <in-parameters>
+            <parameter name="partyContactMechId"/>
             <parameter name="partyId" required="true"/>
             <parameter name="contactMechId" required="true"/>
             <parameter name="contactMechPurposeId" required="true"/>
-            <auto-parameters entity-name="mantle.party.contact.PartyContactMech" include="nonpk"/>
+            <auto-parameters entity-name="mantle.party.contact.PartyContactMech" include="nonpk">
+                <exclude field-name="partyId"/><exclude field-name="contactMechId"/>
+                <exclude field-name="contactMechPurposeId"/><exclude field-name="fromDate"/>
+            </auto-parameters>
             <parameter name="oldContactMechPurposeId"/>
             <parameter name="updateButton"><description>For convenience in forms, name the submit button for update 'updateButton'</description></parameter>
             <parameter name="expireOld" type="Boolean" default="!!updateButton"/>
         </in-parameters>
+        <out-parameters><parameter name="partyContactMechId"/></out-parameters>
         <actions>
-            <if condition="expireOld"><script><![CDATA[
-                let ef = ec.entity.find("mantle.party.contact.PartyContactMech").condition({partyId: partyId, contactMechId: contactMechId})
-                if (oldContactMechPurposeId) ef = ef.condition("contactMechPurposeId", oldContactMechPurposeId)
-                // expire each matching record with an update, so entity ECAs run
-                const nowTimestamp = ec.user.nowTimestamp
-                for (const pcm of ef.list()) { pcm.set("thruDate", nowTimestamp); pcm.update() }
-            ]]></script></if>
-            <!-- to avoid duplicate purposes only add if missing -->
-            <entity-find entity-name="mantle.party.contact.PartyContactMech" list="pcmList">
-                <date-filter/><econdition field-name="partyId"/><econdition field-name="contactMechId"/>
-                <econdition field-name="contactMechPurposeId"/>
-            </entity-find>
-            <if condition="!pcmList?.length"><service-call name="create#mantle.party.contact.PartyContactMech" in-map="context"/></if>
-            <if condition="pcmList?.length &amp;&amp; allowSolicitation"><script><![CDATA[
-                // an update, so entity ECAs run
-                for (const pcm of Array.from(pcmList)) {
-                    if (pcm.allowSolicitation === allowSolicitation) continue
-                    pcm.set("allowSolicitation", allowSolicitation)
-                    pcm.update()
-                }
-            ]]></script></if>
-            <!-- TODO: handle other PartyContactMech fields that are not passed to service like extension, comments; copy from old or something? -->
+            <set field="partyContactMechId" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').store(context)"/>
         </actions>
     </service>
     <service verb="delete" noun="PartyContactMech">
         <description>Delete any type of ContactMech from a Party, actually expires PartyContactMech record (does not
-            delete it, and does not delete ContactMech or related records).</description>
+            delete it, and does not delete ContactMech or related records). Without an ID or exact former key only
+            current links are ended. An explicit future link is cancelled at its own start.</description>
         <in-parameters>
+            <parameter name="partyContactMechId"/>
             <parameter name="partyId" required="true"/>
             <parameter name="contactMechId" required="true"/>
             <parameter name="contactMechPurposeId"/>
+            <parameter name="fromDate" type="Timestamp"/>
         </in-parameters>
-        <actions><script><![CDATA[
-            let ef = ec.entity.find("mantle.party.contact.PartyContactMech").condition({partyId: partyId, contactMechId: contactMechId})
-            if (contactMechPurposeId) ef = ef.condition("contactMechPurposeId", contactMechPurposeId)
-            // expire each matching record with an update, so entity ECAs run
-            const nowTimestamp = ec.user.nowTimestamp
-            for (const pcm of ef.list()) { pcm.set("thruDate", nowTimestamp); pcm.update() }
-        ]]></script></actions>
+        <out-parameters><parameter name="partyContactMechIdList" type="List"/></out-parameters>
+        <actions>
+            <set field="partyContactMechIdList" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').expire(context)"/>
+        </actions>
     </service>
     <service verb="undelete" noun="PartyContactMech">
-        <description>Un-delete any type of ContactMech from a Party, removes thruDate from PartyContactMech record</description>
+        <description>Un-delete any type of ContactMech from a Party: a period that has not ended, or ended only now, is reopened; one that ended earlier is kept, and the contact returns from now in a new period, whose ID is returned.</description>
         <in-parameters>
+            <parameter name="partyContactMechId"/>
             <parameter name="partyId" required="true"/>
             <parameter name="contactMechId" required="true"/>
             <parameter name="contactMechPurposeId" required="true"/>
-            <parameter name="fromDate" required="true"/>
+            <parameter name="fromDate" type="Timestamp"/>
         </in-parameters>
+        <out-parameters><parameter name="partyContactMechId"/></out-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.party.contact.PartyContactMech" value-field="partyContactMech"/>
-            <if condition="partyContactMech == null"><return error="true" message="Contact info ${contactMechId} for party ${partyId} not found"/></if>
-            <set field="partyContactMech.thruDate" from="null"/>
-            <entity-update value-field="partyContactMech"/>
+            <set field="partyContactMechId" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').restore(context)"/>
         </actions>
     </service>
 </services>

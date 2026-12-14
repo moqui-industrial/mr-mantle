@@ -218,6 +218,8 @@ function prepare(p) {
             requestJson: JSON.stringify(request.items[i]),
             result: ready ? "ready" : "invalid",
             resultProductId: ready?.productId,
+            resultRecordEntityName: ready?.productId ? "mantle.product.Product" : null,
+            resultRecordId: ready?.productId || null,
             errorMessage: failed?.message
         })
     }

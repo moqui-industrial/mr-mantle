@@ -34,8 +34,8 @@ const FORM = "moqui.screen.form.DbForm",
     PURPOSE = "mantle.party.FormPurpose",
     INVITATION = "mantle.party.FormInvitation"
 const S = "org.moqui.impl.ScreenServices."
-const CUSTOMER = "CfaCustomer",
-    INTERNAL = "CfaInternal"
+const CUSTOMER = "RecExternal",
+    INTERNAL = "RecInternal"
 
 // The field types a form offers, with what a value of each may be.
 const TYPES = {

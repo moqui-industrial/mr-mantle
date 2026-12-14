@@ -343,8 +343,7 @@ feature("released stock sent back unbilled leaves the bill match: a bill for the
         // the earlier feature's approval gate off again: these orders are approved directly
         for (const row of rows("mantle.order.purchase.PurchasePolicy", {organizationPartyId: org}))
             svc("update#mantle.order.purchase.PurchasePolicy", {
-                organizationPartyId: org,
-                fromDate: row.fromDate,
+                purchasePolicyId: row.purchasePolicyId,
                 approvalGateEnabled: "N"
             })
         const source = received(8)
@@ -374,8 +373,8 @@ feature("a billed return credited and an unbilled return replaced leave their bi
         const billId = supplierBill(8)
         const applied = as("ap", M + "apply#InvoiceMatch", {invoiceId: billId, allocationList: allocations(billId, billed, 8)})
         for (const statusId of ["InvoiceReceived", "InvoiceApproved"])
-            if (one("mantle.account.invoice.Invoice", {invoiceId: billId}).statusId != statusId)
-                svc("update#mantle.account.invoice.Invoice", {invoiceId: billId, statusId})
+            if (one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: billId, direction: "payable"}).statusId != statusId)
+                ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({invoiceId: billId, direction: "payable", statusId})
         const credited = sentBack(billed, 2, "RrspCredit")
         const staleAfterShip = appliedMatch(billId).staleDate
         svc(M + "run#MatchReevaluation", {})

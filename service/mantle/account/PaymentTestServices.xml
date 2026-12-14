@@ -20,7 +20,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             <service-call name="create#mantle.account.method.PaymentGatewayResponse" out-map="context"
                     in-map="{paymentGatewayConfigId:paymentGatewayConfigId, paymentOperationEnumId:'PgoAuthorize',
-                        paymentId:payment.paymentId, paymentMethodId:payment.paymentMethodId, amount:payment.amount,
+                        paymentId:payment.paymentId, paymentMethodId:payment.paymentMethodId, amount:(amount ?? payment.amount),
                         amountUomId:payment.amountUomId, referenceNum:'TEST', transactionDate:ec.user.nowTimestamp, idempotencyKey:idempotencyKey,
                         resultSuccess:'Y', resultDeclined:'N', resultNsf:'N', resultBadExpire:'N', resultBadCardNumber:'N'}"/>
         </actions>
@@ -31,7 +31,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             <service-call name="create#mantle.account.method.PaymentGatewayResponse" out-map="context"
                     in-map="{paymentGatewayConfigId:paymentGatewayConfigId, paymentOperationEnumId:'PgoAuthorize',
-                        paymentId:payment.paymentId, paymentMethodId:payment.paymentMethodId, amount:payment.amount,
+                        paymentId:payment.paymentId, paymentMethodId:payment.paymentMethodId, amount:(amount ?? payment.amount),
                         amountUomId:payment.amountUomId, referenceNum:'TEST', transactionDate:ec.user.nowTimestamp, idempotencyKey:idempotencyKey,
                         resultSuccess:'N', resultDeclined:'Y', resultNsf:'N', resultBadExpire:'N', resultBadCardNumber:'N'}"/>
         </actions>
@@ -48,7 +48,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             <service-call name="create#mantle.account.method.PaymentGatewayResponse" out-map="context"
                     in-map="{paymentGatewayConfigId:paymentGatewayConfigId, paymentOperationEnumId:'PgoAuthorize',
-                        paymentId:payment.paymentId, paymentMethodId:payment.paymentMethodId, amount:payment.amount,
+                        paymentId:payment.paymentId, paymentMethodId:payment.paymentMethodId, amount:(amount ?? payment.amount),
                         amountUomId:payment.amountUomId, referenceNum:'TEST', transactionDate:ec.user.nowTimestamp, idempotencyKey:idempotencyKey,
                         resultSuccess:'N', resultDeclined:'N', resultNsf:'N', resultBadExpire:'N', resultBadCardNumber:'Y'}"/>
         </actions>
@@ -59,7 +59,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             <service-call name="create#mantle.account.method.PaymentGatewayResponse" out-map="context"
                     in-map="{paymentGatewayConfigId:paymentGatewayConfigId, paymentOperationEnumId:'PgoAuthorize',
-                        paymentId:payment.paymentId, paymentMethodId:payment.paymentMethodId, amount:payment.amount,
+                        paymentId:payment.paymentId, paymentMethodId:payment.paymentMethodId, amount:(amount ?? payment.amount),
                         amountUomId:payment.amountUomId, referenceNum:'TEST', transactionDate:ec.user.nowTimestamp, idempotencyKey:idempotencyKey,
                         resultSuccess:'N', resultDeclined:'N', resultNsf:'N', resultBadExpire:'Y', resultBadCardNumber:'N'}"/>
         </actions>
@@ -70,7 +70,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             <service-call name="create#mantle.account.method.PaymentGatewayResponse" out-map="context"
                     in-map="{paymentGatewayConfigId:paymentGatewayConfigId, paymentOperationEnumId:'PgoAuthorize',
-                        paymentId:payment.paymentId, paymentMethodId:payment.paymentMethodId, amount:payment.amount,
+                        paymentId:payment.paymentId, paymentMethodId:payment.paymentMethodId, amount:(amount ?? payment.amount),
                         amountUomId:payment.amountUomId, referenceNum:'TEST', transactionDate:ec.user.nowTimestamp, idempotencyKey:idempotencyKey,
                         resultSuccess:'N', resultDeclined:'N', resultNsf:'Y', resultBadExpire:'N', resultBadCardNumber:'N'}"/>
         </actions>

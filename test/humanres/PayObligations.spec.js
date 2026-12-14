@@ -195,7 +195,10 @@ function bill(invoiceId, partyId, amount, itemTypeEnumId) {
         currencyUomId: "USD"
     })
     call("mantle.account.InvoiceServices.create#InvoiceItem", {invoiceId, itemTypeEnumId, quantity: "1", amount})
-    call("update#mantle.account.invoice.Invoice", {invoiceId, statusId: "InvoiceReceived"})
+    ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({
+        invoiceId,
+        direction: "payable", statusId: "InvoiceReceived"
+    })
 }
 const obligations = payrollRunId => rows(OBLIGATION, {payrollRunId})
 const obligationOf = (payrollRunId, obligationKindEnumId, partyId = null) =>
@@ -325,9 +328,9 @@ spec({
         }).payrollInputId
         call("create#mantle.humanres.payroll.PayrollInputSource", {
             payrollInputId: claimInput,
-            sourceEntityName: "mantle.humanres.expense.ExpenseClaim",
-            sourceId: state.claim,
-            sourcePart: "claim",
+            recordEntityName: "mantle.humanres.expense.ExpenseClaim",
+            recordId: state.claim,
+            recordPartCode: "claim",
             sourceKey: "mantle.humanres.expense.ExpenseClaim:" + state.claim,
             activeSourceKey: "mantle.humanres.expense.ExpenseClaim:" + state.claim,
             amount: "100"
@@ -335,7 +338,10 @@ spec({
         // Emp's advance of 40, paid out by a delivered payment on its bill
         state.advance = prefix + "_ADVANCE"
         bill(prefix + "_ADVBILL", state.EMP, "40", "ItemAdvancePay")
-        call("update#mantle.account.invoice.Invoice", {invoiceId: prefix + "_ADVBILL", statusId: "InvoiceApproved"})
+        ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({
+            invoiceId: prefix + "_ADVBILL",
+            direction: "payable", statusId: "InvoiceApproved"
+        })
         call("create#mantle.humanres.expense.EmployeeAdvance", {
             employeeAdvanceId: state.advance,
             partyRelationshipId: state.EMPEmp,
@@ -468,7 +474,7 @@ feature("finalizing releases nothing until every employee and the payee's amount
         const rolledBack = one("mantle.humanres.payroll.PayrollRun", {payrollRunId: state.regular}).statusId
         const pending = run(state.payroll, R + "finalize#Run", {payrollRunId: state.regular})
         const net = obligationOf(state.regular, "PokNetPay", state.EMP)
-        const netStatus = one(INVOICE, {invoiceId: net.invoiceId}).statusId
+        const netStatus = one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: net.invoiceId, direction: "payable"}).statusId
         const approveEarly = code(
             run(state.finance, "mantle.account.InvoiceServices.approve#Payable", {
                 invoiceId: net.invoiceId,
@@ -535,7 +541,7 @@ feature("finalizing releases nothing until every employee and the payee's amount
         settlementPending.pendingText.includes("payee")
         done.statusId == "PrnFinalized"
         done.complete
-        one(INVOICE, {invoiceId: net.invoiceId}).statusId == "InvoiceReceived"
+        one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: net.invoiceId, direction: "payable"}).statusId == "InvoiceReceived"
         again.repeated
         again.obligationCount == done.obligationCount
         hr == "PERMISSION_DENIED"
@@ -731,8 +737,7 @@ feature("a negative correction is recovered: by capped deductions on the next ru
         // Emp's salary was too high: 6,000 a year from the start
         const salary = rows("mantle.humanres.employment.EmploymentSalary", {partyRelationshipId: state.EMPEmp})[0]
         call("update#mantle.humanres.employment.EmploymentSalary", {
-            partyRelationshipId: state.EMPEmp,
-            fromDate: salary.fromDate,
+            employmentSalaryId: salary.employmentSalaryId,
             amount: "6000"
         })
         const empCorrection = run(state.payroll, R + "create#Correction", {
@@ -786,7 +791,11 @@ feature("a negative correction is recovered: by capped deductions on the next ru
         const receivableInvoice = receivable ? one(INVOICE, {invoiceId: receivable.invoiceId}) : null
         // Accounting finalizes the receivable: it posts (InvoicePayroll's receivable mapping), marked payroll-origin
         if (receivable)
-            call("update#mantle.account.invoice.Invoice", {invoiceId: receivable.invoiceId, statusId: "InvoiceFinalized"})
+            call("update#mantle.account.invoice.Invoice", {
+                invoiceId: receivable.invoiceId,
+                lastUpdatedStamp: one("mantle.account.invoice.Invoice", {invoiceId: receivable.invoiceId}).lastUpdatedStamp,
+                statusId: "InvoiceFinalized"
+            })
         const receivableTrans = receivable ? rows("mantle.ledger.transaction.AcctgTrans", {invoiceId: receivable.invoiceId}) : []
         const receivableDebit = receivableTrans.length
             ? rows("mantle.ledger.transaction.AcctgTransEntry", {acctgTransId: receivableTrans[0].acctgTransId}).find(

@@ -290,8 +290,8 @@ feature("after approval one supplier's payment fails and the other keeps its pay
             regenerated,
             paymentA,
             creditItem,
-            a: one("mantle.account.invoice.Invoice", {invoiceId: billA}),
-            b: one("mantle.account.invoice.Invoice", {invoiceId: billB})
+            a: one("mantle.account.invoice.InvoiceAndOrganization", {direction: "payable", invoiceId: billA}),
+            b: one("mantle.account.invoice.InvoiceAndOrganization", {direction: "payable", invoiceId: billB})
         }
     },
     then({notTreasury, executed, again, otherKey, detail, file, regenerated, paymentA, creditItem, a, b}) {
@@ -371,7 +371,7 @@ feature("a NACHA return declines the payment, reverses its posting and reopens t
             imported,
             item: after.runItems.find(row => row.invoiceId === billA),
             payment: one("mantle.account.payment.Payment", {paymentId}),
-            bill: one("mantle.account.invoice.Invoice", {invoiceId: billA}),
+            bill: one("mantle.account.invoice.InvoiceAndOrganization", {direction: "payable", invoiceId: billA}),
             transactions
         }
     },

@@ -874,66 +874,32 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="fromParty.mergedToPartyId"><return message="From Party ${fromPartyId} already merged to Party ${fromParty.mergedToPartyId}"/></if>
             <!-- the merge guards (impl-sales P3): who may merge, one kind, one owner organization, no other organization's
                 dependency; a refusal fails the service with its reason code -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyMerge.js').guard(toPartyId, fromPartyId, {claimRegistration: claimRegistration == true})</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyMerge.js').guard(toPartyId, fromPartyId, {claimRegistration: claimRegistration == true, skipContactMechs: skipContactMechs == true})</script>
 
             <log level="info" message="Merging Party ${fromPartyId} to Party ${toPartyId}"/>
+            <!-- a current period the surviving party holds too is folded (ended now) while the merged party is still
+                writable, as the preview reported it would be (PeriodGuard.mergePeriods) -->
+            <script><![CDATA[
+                const foldAuthzWasDisabled = ec.artifactExecution.disableAuthz()
+                try {
+                    ec.resource.script('component://mr-mantle/service/mantle/party/Classifications.js').checkMerge(toPartyId, fromPartyId, true)
+                    ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityParties.js').checkMerge(toPartyId, fromPartyId, true, true)
+                    ec.resource.script('component://mr-mantle/service/mantle/sales/SalesPeriods.js').checkMerge(toPartyId, fromPartyId, true)
+                    ec.resource.script('component://mr-mantle/service/mantle/request/RequestPartyPeriods.js').checkMerge(toPartyId, fromPartyId, true)
+                } finally {
+                    if (!foldAuthzWasDisabled) ec.artifactExecution.enableAuthz()
+                }
+            ]]></script>
             <!-- disable from Party and set mergedToPartyId -->
             <service-call name="update#mantle.party.Party" in-map="{partyId:fromPartyId, disabled:'Y', mergedToPartyId:toPartyId}"/>
-
-            <if condition="skipContactMechs != true">
-            <!-- Non-Duplicate ContactMech.infoString (email/other) -->
-            <!-- get all purposes, dedup to share contactMechId? -->
-            <entity-find entity-name="mantle.party.contact.PartyContactMechInfo" list="partyContactMechInfoList">
-                <date-filter/><econdition field-name="partyId" from="fromPartyId"/>
-                <econdition field-name="contactMechTypeEnumId" operator="not-in" value="CmtPostalAddress,CmtTelecomNumber"/>
-                <econdition field-name="infoString" operator="is-not-null"/>
-            </entity-find>
-            <iterate list="partyContactMechInfoList" entry="pcmInfo">
-                <entity-find entity-name="mantle.party.contact.PartyContactMechInfo" list="existingList">
-                    <date-filter/><econdition field-name="partyId" from="toPartyId"/>
-                    <econdition field-name="contactMechTypeEnumId" from="pcmInfo.contactMechTypeEnumId"/>
-                    <econdition field-name="infoString" from="pcmInfo.infoString"/></entity-find>
-                <if condition="(existingList?.length > 0)"><continue/></if>
-                <!-- NOTE: reusing existing ContactMech record -->
-                <service-call name="create#mantle.party.contact.PartyContactMech"
-                        in-map="Object.assign({}, pcmInfo, {partyId:toPartyId, fromDate:ec.user.nowTimestamp, thruDate:null})"/>
-            </iterate>
-
-            <!-- Non-Duplicate TelecomNumber -->
-            <!-- get all purposes, dedup to share contactMechId? -->
-            <entity-find entity-name="mantle.party.contact.PartyContactMechTelecomNumber" list="partyTelecomNumberList">
-                <date-filter/><econdition field-name="partyId" from="fromPartyId"/></entity-find>
-            <iterate list="partyTelecomNumberList" entry="ptn">
-                <if condition="!ptn.contactNumber"><continue/></if>
-                <service-call name="mantle.party.DuplicateServices.find#TelecomNumbers" out-map="findOut" out-map-add-to-existing="false"
-                        in-map="{toPartyId:toPartyId, areaCode:ptn.areaCode, contactNumber:ptn.contactNumber}"/>
-                <if condition="findOut.telecomNumberList?.length &gt; 0"><continue/></if>
-                <!-- NOTE: reusing existing ContactMech record -->
-                <service-call name="create#mantle.party.contact.PartyContactMech"
-                        in-map="Object.assign({}, ptn, {partyId:toPartyId, fromDate:ec.user.nowTimestamp, thruDate:null})"/>
-            </iterate>
-
-            <!-- Non-Duplicate PostalAddress -->
-            <!-- get all purposes, dedup to share contactMechId? -->
-            <entity-find entity-name="mantle.party.contact.PartyContactMechPostalAddressOnly" list="partyPostalAddressList">
-                <date-filter/><econdition field-name="partyId" from="fromPartyId"/></entity-find>
-            <iterate list="partyPostalAddressList" entry="ppa">
-                <if condition="!ppa.address1 || !ppa.postalCode"><continue/></if>
-                <service-call name="mantle.party.DuplicateServices.find#PostalAddresses" out-map="findOut" out-map-add-to-existing="false"
-                        in-map="{toPartyId:toPartyId, contactMechPurposeId:ppa.contactMechPurposeId, address1:ppa.address1,
-                            unitNumber:ppa.unitNumber, postalCode:ppa.postalCode, postalCodeExt:ppa.postalCodeExt, countryGeoId:ppa.countryGeoId}"/>
-                <if condition="findOut.postalAddressList?.length &gt; 0"><continue/></if>
-                <!-- NOTE: reusing existing ContactMech record -->
-                <service-call name="create#mantle.party.contact.PartyContactMech"
-                        in-map="Object.assign({}, ppa, {partyId:toPartyId, fromDate:ec.user.nowTimestamp, thruDate:null})"/>
-            </iterate>
-            </if>
 
             <script><![CDATA[
                 // the moves read without the caller's entity filters (impl-sales P3 review): the guards above decided who may merge
                 // and that no other organization's opportunity, agreement or (for a Sales merger) order, invoice or payment is
                 // touched, so a row a filtered root does not see is moved with the party, not left behind on a disabled one
                 const mergeAuthzWasDisabled = ec.artifactExecution.disableAuthz()
+                // the period guards keep the duplicates' shared past while the moves run (PeriodGuard.js)
+                const endPeriodMerge = ec.resource.script('component://mr-mantle/service/mantle/PeriodGuard.js').beginMerge()
                 try { // the moves, not indented apart from the original
                 // TODO: the Groovy original disabled entity ECAs for the merge (disableEntityEca and
                 //     enableEntityEca on the artifact execution facade), the script runtime does not have them so they run here
@@ -995,25 +961,20 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                 }
 
-                // PartyClassificationAppl
-                for (const value of ec.entity.find("mantle.party.PartyClassificationAppl").condition("partyId", fromPartyId).list()) {
-                    // see if to Party already has a PartyClassification of the same type
-                    const partyClassification = value.classification
-                    const pcaCount = ec.entity.find("mantle.party.PartyClassificationAndAppl").condition("partyId", toPartyId)
-                            .condition("classificationTypeEnumId", partyClassification.classificationTypeEnumId)
-                            .condition(ec.entity.conditionFactory.makeConditionDate("fromDate", "thruDate", null)).count()
-                    if (pcaCount === 0) copyToParty(value)
-                }
+                // The guard checked both histories under the party locks, and the folds above ended the merged party's
+                // current duplicates. Keep the period IDs and dates.
+                moveAll("mantle.party.PartyClassificationAppl", "partyId", "partyId")
+                moveAll("mantle.party.PartyGeoPoint", "partyId", "partyId")
+                moveAll("mantle.facility.FacilityParty", "partyId", "partyId")
 
                 // PartyContent
                 contentCount = moveAll("mantle.party.PartyContent", "partyId", "partyId")
+                contentCount += ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js').move("mantle.party.Party", fromPartyId, toPartyId)
                 if (contentCount) ec.message.addMessage(`Moved ${contentCount} Content records from Party ${fromPartyId} to ${toPartyId}`)
 
                 // PartyIdentification
                 for (const value of ec.entity.find("mantle.party.PartyIdentification").condition("partyId", fromPartyId).list()) copyToParty(value)
 
-                // PartyNote
-                for (const value of ec.entity.find("mantle.party.PartyNote").condition("partyId", fromPartyId).list()) copyToParty(value)
 
                 // PartyRelationship
                 relCount = moveAll("mantle.party.PartyRelationship", "fromPartyId", "fromPartyId")
@@ -1079,9 +1040,6 @@ along with this software (see the LICENSE.md file). If not, see
                 // rows with the party in their primary key: each is copied to the to Party unless it already has the same
                 // row (a key collision keeps the to Party's), then removed from the from Party; returns the count moved
                 const cf = ec.entity.conditionFactory
-                // a support case's Assignee row is writable only through the case services' mark (SupportCaseAssigneeRule):
-                // the merge carries it under the same mark
-                const supportCases = ec.resource.script('component://mr-mantle/service/mantle/request/SupportCases.js')
                 const moveKeyed = (entityName, field, conditions) => {
                     let count = 0
                     let find = ec.entity.find(entityName).condition(field, fromPartyId)
@@ -1089,23 +1047,25 @@ along with this software (see the LICENSE.md file). If not, see
                     for (const value of find.list()) {
                         const newVal = value.cloneValue()
                         newVal.set(field, toPartyId)
-                        const move = () => {
-                            if (ec.entity.find(entityName).condition(newVal.getPrimaryKeys()).one() == null) newVal.create()
-                            value.delete()
-                        }
-                        if (entityName === 'mantle.request.RequestParty' && value.roleTypeId === 'Assignee')
-                            supportCases.withAssigneeWrite(value.requestId, move)
-                        else move()
+                        if (ec.entity.find(entityName).condition(newVal.getPrimaryKeys()).one() == null) newVal.create()
+                        value.delete()
                         count++
                     }
                     return count
                 }
 
                 // WorkEffortParty, RequestParty, CommunicationEventParty, ContactListParty
-                workCount = moveKeyed("mantle.work.effort.WorkEffortParty", "partyId")
+                const workParties = ec.resource.script('component://mr-mantle/service/mantle/work/WorkPartyPeriods.js')
+                const assignments = ec.entity.find('mantle.work.effort.WorkEffortParty').condition('partyId', fromPartyId).orderBy('workEffortId').list()
+                for (const assignment of assignments) workParties.transfer(assignment, toPartyId)
+                workCount = assignments.length
                 if (workCount) ec.message.addMessage(`Moved ${workCount} Work Effort parties from Party ${fromPartyId} to ${toPartyId}`)
-                requestCount = moveKeyed("mantle.request.RequestParty", "partyId")
+                const requestParties = ec.resource.script('component://mr-mantle/service/mantle/request/RequestPartyPeriods.js')
+                const roles = ec.entity.find('mantle.request.RequestParty').condition('partyId', fromPartyId).orderBy('requestId').list()
+                for (const role of roles) requestParties.transfer(role, toPartyId)
+                requestCount = roles.length
                 if (requestCount) ec.message.addMessage(`Moved ${requestCount} Request parties from Party ${fromPartyId} to ${toPartyId}`)
+                // Includes party notes filed by the _NA_ role. Keep each event and its original author.
                 commPartyCount = moveKeyed("mantle.party.communication.CommunicationEventParty", "partyId")
                 if (commPartyCount) ec.message.addMessage(`Moved ${commPartyCount} Communication Event parties from Party ${fromPartyId} to ${toPartyId}`)
                 // Marketing P19 (impl-marketing F82, X15; mantle/marketing/MarketingPartyMerge.js): list memberships, where both
@@ -1122,34 +1082,18 @@ along with this software (see the LICENSE.md file). If not, see
                 if (marketingMoved.consentsKept) ec.message.addMessage(`Kept ${marketingMoved.consentsKept} consent withdrawals of Party ${fromPartyId} for Party ${toPartyId}`)
                 if (marketingMoved.segmentMembers + marketingMoved.records) ec.message.addMessage(`Moved ${marketingMoved.segmentMembers + marketingMoved.records} Marketing records from Party ${fromPartyId} to ${toPartyId}`)
 
-                // ContactBookParty: in a book the to Party is already in, its current row stays (a favorite if either was)
-                // and the from Party's current row is removed; every other row moves
-                const bookPartyEntity = "mantle.party.contact.ContactBookParty"
-                const rowKey = (value) => JSON.stringify(value.getPrimaryKeys())
-                const currentRows = (id) => Array.from(ec.entity.find(bookPartyEntity).condition("partyId", id)
-                        .condition(cf.makeConditionDate("fromDate", "thruDate", null)).list())
-                const toCurrentByBook = new Map(currentRows(toPartyId).map((row) => [row.contactBookId, row]))
-                const fromCurrentKeys = new Set(currentRows(fromPartyId).map(rowKey))
-                bookCount = 0
-                for (const row of ec.entity.find(bookPartyEntity).condition("partyId", fromPartyId).list()) {
-                    const toRow = fromCurrentKeys.has(rowKey(row)) ? toCurrentByBook.get(row.contactBookId) : null
-                    if (toRow != null) {
-                        if (row.isFavorite === "Y" && toRow.isFavorite !== "Y") { toRow.set("isFavorite", "Y"); toRow.update() }
-                    } else {
-                        const newVal = row.cloneValue()
-                        newVal.set("partyId", toPartyId)
-                        if (ec.entity.find(bookPartyEntity).condition(newVal.getPrimaryKeys()).one() == null) newVal.create()
-                    }
-                    row.delete()
-                    bookCount++
-                }
+                // Keep both membership histories, closing a redundant current membership in place.
+                if (skipContactMechs != true)
+                    ec.resource.script('component://mr-mantle/service/mantle/party/PartyContactMerge.js').merge(toPartyId, fromPartyId, true)
+                bookCount = ec.resource.script('component://mr-mantle/service/mantle/party/BookMemberships.js')
+                        .merge(toPartyId, fromPartyId, true)
                 bookCount += moveKeyed("mantle.party.contact.ContactBookGroupParty", "partyId")
                 if (bookCount) ec.message.addMessage(`Moved ${bookCount} Contact Book and group memberships from Party ${fromPartyId} to ${toPartyId}`)
 
                 // the generic record links and followers of the party record
                 linkCount = moveKeyed("mantle.party.communication.CommunicationEventRecord", "recordId", {recordEntityName: "mantle.party.Party"})
                 linkCount += moveKeyed("mantle.work.effort.WorkEffortRecord", "recordId", {recordEntityName: "mantle.party.Party"})
-                linkCount += moveKeyed("mantle.party.communication.RecordFollower", "recordId", {recordEntityName: "mantle.party.Party"})
+                linkCount += moveKeyed("mantle.record.RecordFollower", "recordId", {recordEntityName: "mantle.party.Party"})
                 if (linkCount) ec.message.addMessage(`Moved ${linkCount} record links and followers from Party ${fromPartyId} to ${toPartyId}`)
 
                 // Shop P4 (impl-shop F23): a Shop cart's access follows its party as the order part does, the verified
@@ -1190,7 +1134,7 @@ along with this software (see the LICENSE.md file). If not, see
                 salesCount += moveAll("mantle.party.agreement.Agreement", "otherPartyId", "otherPartyId")
                 salesCount += moveKeyed("mantle.party.agreement.AgreementParty", "partyId")
                 salesCount += moveAll("mantle.sales.opportunity.SalesOpportunity", "accountPartyId", "accountPartyId")
-                salesCount += moveKeyed("mantle.sales.opportunity.SalesOpportunityParty", "partyId")
+                salesCount += moveAll("mantle.sales.opportunity.SalesOpportunityParty", "partyId", "partyId")
                 if (salesCount) ec.message.addMessage(`Moved ${salesCount} contact grants, agreements and opportunities from Party ${fromPartyId} to ${toPartyId}`)
 
                 // PartyNotDuplicate: the from Party's decisions become the to Party's (the lower id first); one between the two is
@@ -1208,6 +1152,7 @@ along with this software (see the LICENSE.md file). If not, see
                     row.delete()
                 }
                 } finally {
+                    endPeriodMerge()
                     if (!mergeAuthzWasDisabled) ec.artifactExecution.enableAuthz()
                 }
             ]]></script>

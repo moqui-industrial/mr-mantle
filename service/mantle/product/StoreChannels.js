@@ -30,6 +30,7 @@ const {find, one, rows, denied, call, ms, dateText, access, json, hash, probe} =
 const MESSAGE = "moqui.service.message.SystemMessage"
 const REMOTE = "moqui.service.message.SystemMessageRemote"
 const ERROR = "moqui.service.message.SystemMessageError"
+const ERROR_ORDER = "-errorDate,-systemMessageErrorId"
 const CONNECTOR = "mantle.product.store.StoreChannelConnector"
 const STORE = "mantle.product.store.ProductStore"
 const EDI_CONNECTION = "mantle.edi.EdiConnection"
@@ -286,7 +287,7 @@ function latestErrors(messageIds) {
     for (const row of Array.from(
         find(ERROR)
             .condition("systemMessageId", "in", messageIds.length ? messageIds : ["_none_"])
-            .orderBy("-errorDate")
+            .orderBy(ERROR_ORDER)
             .list()
     )) {
         if (!byMessage.has(row.systemMessageId)) byMessage.set(row.systemMessageId, row)
@@ -635,7 +636,7 @@ function findStoreMessages(p) {
 function getStoreMessage(p) {
     const s = scope()
     const {message: m, binding: b} = messageIn(s, p.systemMessageId)
-    const errors = Array.from(find(ERROR, {systemMessageId: m.systemMessageId}).orderBy("-errorDate").limit(10).list()).map(
+    const errors = Array.from(find(ERROR, {systemMessageId: m.systemMessageId}).orderBy(ERROR_ORDER).limit(10).list()).map(
         row => ({
             errorDateText: dateText(row.errorDate),
             text: safeError(row.errorText)
@@ -1194,7 +1195,8 @@ function consumeChannelOrder(p) {
                 unitAmount: order[field],
                 itemDescription: description
             })
-    if (order.note) call("create#mantle.order.OrderNote", {orderId, noteDate: ec.user.nowTimestamp, noteText: order.note})
+    if (order.note) ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create(
+        "mantle.order.OrderHeader", orderId, {body: order.note, audienceEnumId: "RecExternal"})
     call("mantle.order.OrderServices.place#Order", {orderId, requireInventory: false})
     call("update#" + MESSAGE, {systemMessageId: m.systemMessageId, orderId, orderPartSeqId})
     call("create#mantle.order.OrderSystemMessage", {orderId, systemMessageId: m.systemMessageId, externalId: order.externalId})

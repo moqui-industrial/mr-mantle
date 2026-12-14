@@ -146,6 +146,28 @@ function requireRevision(row, expectedRevision) {
     if (Number(expectedRevision) !== revisionOf(row))
         denied("REVISION_CHANGED", "The publication changed since you read it (now revision " + revisionOf(row) + "); reload it")
 }
+// The subject and context each identify one record. Each app decides who may read that record.
+function checkReference(entityName, id) {
+    if (!entityName && !id) return
+    const invalid = () => denied("CONTEXT_INVALID", "Give the full record type and its single ID together")
+    if (!entityName || !id) invalid()
+    let value
+    try {
+        value = ec.entity.makeValue(entityName)
+    } catch (error) {
+        invalid()
+    }
+    if (value?.getEntityName() !== entityName || Object.keys(value.getPrimaryKeys()).length !== 1) invalid()
+}
+// An invitation inherits the whole publication context unless the caller supplies another.
+function contextOf(input, fallback = {}) {
+    const supplied = input.contextRecordEntityName !== undefined || input.contextRecordId !== undefined
+    const source = supplied ? input : fallback
+    const contextRecordEntityName = text(source.contextRecordEntityName)
+    const contextRecordId = text(source.contextRecordId)
+    checkReference(contextRecordEntityName, contextRecordId)
+    return {contextRecordEntityName, contextRecordId}
+}
 const submissionCount = publicationId => find(SUBMISSION, {publicationId}).count()
 // store#Publication: a new publication of a form (formId) or a change of one (publicationId, at the revision read). A publication with
 // submissions keeps its form and access kind.
@@ -181,8 +203,7 @@ function storePublication(p) {
         if (siteId && !one("mantle.public.PublicSite", {siteId})) denied("SITE_INVALID", "Choose a site")
         values.siteId = siteId
     }
-    if (p.contextEntityName !== undefined) values.contextEntityName = text(p.contextEntityName)
-    if (p.contextId !== undefined) values.contextId = text(p.contextId)
+    if (p.contextRecordEntityName !== undefined || p.contextRecordId !== undefined) Object.assign(values, contextOf(p))
     const fromDate = p.fromDate !== undefined ? (blank(p.fromDate) ? null : p.fromDate) : (row?.fromDate ?? null)
     const thruDate = p.thruDate !== undefined ? (blank(p.thruDate) ? null : p.thruDate) : (row?.thruDate ?? null)
     if (fromDate != null && thruDate != null && Number(lib.ms(thruDate)) <= Number(lib.ms(fromDate)))
@@ -262,8 +283,8 @@ function publicationView(row, form) {
         accessEnumId: row.accessEnumId,
         repeatEnumId: row.repeatEnumId,
         siteId: row.siteId || null,
-        contextEntityName: row.contextEntityName || null,
-        contextId: row.contextId || null,
+        contextRecordEntityName: row.contextRecordEntityName || null,
+        contextRecordId: row.contextRecordId || null,
         description: row.description || "",
         titleText: row.titleText || "",
         introText: row.introText || "",
@@ -310,19 +331,26 @@ function invite(row, recipient) {
     if (row.accessEnumId !== "FpaInvited") denied("PUBLICATION_NOT_OFFERED", "This publication takes no invitations")
     const invitationKey = text(recipient.invitationKey)
     if (!invitationKey || !recipient.partyId) denied("VALUE_INVALID", "An invitation names its recipient and its key")
-    const earlier = one(INVITATION, {invitationKey})
-    if (earlier) return {invitationId: earlier.invitationId, created: false}
-    const invitationId = call("create#" + INVITATION, {
+    const identity = {
         publicationId: row.publicationId,
         formId: row.formId,
         organizationPartyId: row.organizationPartyId,
         partyId: recipient.partyId,
         contactPartyId: recipient.contactPartyId || recipient.partyId,
-        emailAddress: text(recipient.emailAddress),
-        contextEntityName: text(recipient.contextEntityName) || row.contextEntityName || null,
-        contextId: text(recipient.contextId) || row.contextId || null,
+        ...contextOf(recipient, row),
         recordEntityName: text(recipient.recordEntityName),
-        recordId: text(recipient.recordId),
+        recordId: text(recipient.recordId)
+    }
+    checkReference(identity.recordEntityName, identity.recordId)
+    const earlier = one(INVITATION, {invitationKey})
+    if (earlier) {
+        if (Object.keys(identity).some(field => (earlier[field] ?? null) !== identity[field]))
+            denied("RECORD_UNAVAILABLE", "This invitation is not available")
+        return {invitationId: earlier.invitationId, created: false}
+    }
+    const invitationId = call("create#" + INVITATION, {
+        ...identity,
+        emailAddress: text(recipient.emailAddress),
         invitationKey,
         statusEnumId: recipient.statusEnumId || "FinScheduled",
         scheduledDate: ec.user.nowTimestamp,

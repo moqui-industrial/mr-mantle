@@ -318,6 +318,20 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="quantityPicked" type="number-decimal"/>
         <field name="invoiceId" type="id"/>
         <field name="invoiceItemSeqId" type="id"/>
+        <field name="orderPartSeqId" type="id" enable-audit-log="update"/>
+        <field name="vendorPartyId" type="id" enable-audit-log="update"/>
+        <field name="stockOwnerPartyId" type="id" enable-audit-log="update"/>
+        <field name="dispatchOrganizationPartyId" type="id" enable-audit-log="update"/>
+        <field name="receiptOrganizationPartyId" type="id" enable-audit-log="update"/>
+        <relationship type="one-nofk" related="mantle.order.OrderPart" short-alias="orderPart"/>
+        <relationship type="one" related="mantle.party.Party" title="Vendor" short-alias="vendor">
+            <key-map field-name="vendorPartyId" related="partyId"/></relationship>
+        <relationship type="one" related="mantle.party.Party" title="StockOwner" short-alias="stockOwner">
+            <key-map field-name="stockOwnerPartyId" related="partyId"/></relationship>
+        <relationship type="one" related="mantle.party.Party" title="DispatchOrganization" short-alias="dispatchOrganization">
+            <key-map field-name="dispatchOrganizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" related="mantle.party.Party" title="ReceiptOrganization" short-alias="receiptOrganization">
+            <key-map field-name="receiptOrganizationPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" related="mantle.shipment.Shipment" short-alias="shipment"/>
         <relationship type="one" related="mantle.shipment.ShipmentItem" short-alias="item"/>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
@@ -328,6 +342,10 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.account.invoice.InvoiceItem" short-alias="invoiceItem">
             <key-map field-name="invoiceId"/><key-map field-name="invoiceItemSeqId"/></relationship>
         <index name="SHIP_ITSRC_SHIPID"><index-field name="shipmentId"/></index>
+        <index name="SHIP_SRC_VENDOR"><index-field name="vendorPartyId"/><index-field name="shipmentId"/></index>
+        <index name="SHIP_SRC_STOCKOWNER"><index-field name="stockOwnerPartyId"/><index-field name="shipmentId"/></index>
+        <index name="SHIP_SRC_DISPATCHORGANIZATION"><index-field name="dispatchOrganizationPartyId"/><index-field name="shipmentId"/></index>
+        <index name="SHIP_SRC_RECEIPTORGANIZATION"><index-field name="receiptOrganizationPartyId"/><index-field name="shipmentId"/></index>
         <seed-data>
             <!-- Shipment Item Pick Status -->
             <moqui.basic.StatusType description="Shipment Item Pick Status" statusTypeId="ShipmentItemSource"/>
@@ -439,6 +457,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="insuranceAmount" type="currency-amount"><description>Usually an estimate: insuredAmount * (ProductStoreShippingGateway.insurancePercent/100)</description></field>
         <field name="insuredAmount" type="currency-amount"/>
         <!-- should use costUomId on ShipmentRouteSegment or Shipment: <field name="amountUomId" type="id"/> -->
+        <field name="organizationPartyId" type="id" enable-audit-log="update"/>
+        <relationship type="one" related="mantle.party.Party" title="Organization" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" related="mantle.shipment.Shipment" short-alias="shipment"/>
         <relationship type="one" related="mantle.shipment.ShipmentPackage" short-alias="package">
             <key-map field-name="shipmentId"/><key-map field-name="shipmentPackageSeqId"/></relationship>
@@ -457,6 +478,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="SHIP_PKRTSG_GTLBL"><index-field name="gatewayLabelId"/></index>
         <index name="SHIP_PKRTSG_RTTRKCD"><index-field name="returnTrackingCode"/></index>
         <index name="SHIP_PKRTSG_RTGTLBL"><index-field name="returnGatewayLabelId"/></index>
+        <index name="SHIP_PKG_ROUTE_ORGANIZATION"><index-field name="organizationPartyId"/><index-field name="shipmentId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Shipping Tracking Status" enumTypeId="ShipmentTrackingStatus"/>
             <moqui.basic.Enumeration description="Unknown" enumId="ShTsUnknown" enumTypeId="ShipmentTrackingStatus"/>
@@ -642,6 +664,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="comments" type="text-medium"/>
         <field name="reportedByUserId" type="id"/>
         <field name="reportedDate" type="date-time"/>
+        <field name="organizationPartyId" type="id" enable-audit-log="update"/>
+        <relationship type="one" related="mantle.party.Party" title="Organization" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.shipment.ShipmentItemSource" short-alias="shipmentItemSource"/>
         <relationship type="one" related="mantle.shipment.Shipment" short-alias="shipment"/>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
@@ -658,6 +683,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="reportedByUserId" related="userId"/></relationship>
         <index name="SHPPKEXC_SOURCE"><index-field name="shipmentItemSourceId"/></index>
         <index name="SHPPKEXC_SHIPMENT"><index-field name="shipmentId"/></index>
+        <index name="SHIP_PICK_EX_ORGANIZATION"><index-field name="organizationPartyId"/><index-field name="shipmentId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType enumTypeId="ShortPickReason" description="Short pick reason"/>
             <moqui.basic.Enumeration enumId="SprNotFound" enumTypeId="ShortPickReason" description="Not at the location"

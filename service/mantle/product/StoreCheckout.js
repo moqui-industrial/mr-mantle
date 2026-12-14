@@ -190,11 +190,14 @@ function settingAt(productStoreId, settingTypeEnumId, at = nowMs()) {
     return rows(SETTING, {productStoreId, settingTypeEnumId}).find(row => active(row, at)) || null
 }
 function settingsOf(store, table, at) {
-    const out = {}
+    const types = Object.values(table).map(item => item.settingTypeEnumId)
+    const schedule = rows(SETTING, {productStoreId: store.productStoreId}).filter(row => types.includes(row.settingTypeEnumId))
+    const out = {scheduleRevision: ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js")
+        .revision(schedule, "productStoreSettingId")}
     for (const [field, definition] of Object.entries(table)) {
-        const row = settingAt(store.productStoreId, definition.settingTypeEnumId, at)
-        const later = rows(SETTING, {productStoreId: store.productStoreId, settingTypeEnumId: definition.settingTypeEnumId})
-            .filter(candidate => ms(candidate.fromDate) > at)
+        const periods = schedule.filter(row => row.settingTypeEnumId === definition.settingTypeEnumId)
+        const row = periods.find(candidate => active(candidate, at))
+        const later = periods.filter(candidate => ms(candidate.fromDate) > at && active(candidate, candidate.fromDate))
             .sort((a, b) => ms(a.fromDate) - ms(b.fromDate))[0]
         out[field] = row ? row.settingValue : definition.defaultValue
         out[field + "Default"] = !row
@@ -211,13 +214,14 @@ function saveSetting(store, settingTypeEnumId, value, fromDate, why) {
     if (blank(value)) {
         const current = rows(SETTING, key).find(row => active(row, fromDate))
         if (!current) return false
-        call("update#" + SETTING, Object.assign({}, key, {fromDate: current.fromDate, thruDate: fromDate, changeReason: why}))
+        call("update#" + SETTING, {productStoreSettingId: current.productStoreSettingId, thruDate: fromDate, changeReason: why})
         return true
     }
     const kept = lib2.settingValue(lib2.settingTypes[settingTypeEnumId], value, enumText(settingTypeEnumId), store)
     const current = rows(SETTING, key).find(row => active(row, fromDate))
     if (current && current.settingValue === kept) return false
-    lib2.saveDated(SETTING, key, {settingValue: kept, changeReason: why}, {fromDate})
+    ec.resource.script("component://mr-mantle/service/mantle/product/StorePeriods.js")
+        .save(SETTING, key, {settingValue: kept, changeReason: why}, {fromDate})
     return true
 }
 // store#CheckoutPolicy: the policy's fields from a date (now when empty), each changed one a new dated setting ending the one
@@ -230,7 +234,10 @@ function storeCheckoutPolicy(p) {
 function storeSettings(store, table, p) {
     const fromDate = startOf(p.fromDate, "start date")
     const given = Object.keys(table).filter(field => Object.hasOwn(p, field) && p[field] !== undefined)
+    ec.resource.script("component://mr-mantle/service/mantle/product/StorePeriods.js").lock(store)
     const current = settingsOf(store, table, fromDate)
+    if (current.scheduleRevision !== p.scheduleRevision)
+        denied("STALE_REVISION", "Store settings changed. Reload before saving")
     const changes = given.filter(field => {
         const value = text(p[field])
         return current[field + "Default"] ? value !== "" && value !== table[field].defaultValue : value !== current[field]

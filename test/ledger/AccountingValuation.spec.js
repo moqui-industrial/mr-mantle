@@ -75,8 +75,7 @@ function freightBill(amount) {
         statusId: "InvoiceIncoming",
         invoiceDate: f.timestamp,
         accountingDate: f.day,
-        currencyUomId: "USD",
-        draftedByUserId: ec.user.userId
+        currencyUomId: "USD"
     }).invoiceId
     call("mantle.account.InvoiceServices.create#InvoiceItem", {
         invoiceId,
@@ -85,7 +84,7 @@ function freightBill(amount) {
         amount: String(amount),
         description: "Freight in"
     })
-    call("update#mantle.account.invoice.Invoice", {invoiceId, statusId: "InvoiceApproved"})
+    ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({invoiceId, direction: "payable", statusId: "InvoiceApproved"})
     const line = ec.entity.find("mantle.account.invoice.InvoiceItem").condition({invoiceId}).disableAuthz().one()
     return {invoiceId, invoiceItemSeqId: line.invoiceItemSeqId}
 }
@@ -164,8 +163,7 @@ spec({
             statusId: "InvoiceIncoming",
             invoiceDate: f.timestamp,
             accountingDate: f.day,
-            currencyUomId: "USD",
-            draftedByUserId: ec.user.userId
+            currencyUomId: "USD"
         }).invoiceId
         call("mantle.account.InvoiceServices.create#InvoiceItem", {
             invoiceId: f.billId,
@@ -175,7 +173,7 @@ spec({
             amount: "36",
             description: "Freight in"
         })
-        call("update#mantle.account.invoice.Invoice", {invoiceId: f.billId, statusId: "InvoiceApproved"})
+        ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({invoiceId: f.billId, direction: "payable", statusId: "InvoiceApproved"})
         // the revaluation offset account, and one for count variances by reason
         call("create#mantle.ledger.config.GlAccountTypeDefault", {
             organizationPartyId: f.org,

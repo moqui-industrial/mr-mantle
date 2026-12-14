@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
+    <eeca id="ShipmentLineSource" entity="mantle.shipment.ShipmentItemSource" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').source(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="ShipmentLineEvidence" entity="mantle.shipment.ShipmentItemSource" on-create="true" on-delete="true"
+            run-before="false" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').refreshEvidence(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="ShipmentRouteScope" entity="mantle.shipment.ShipmentRouteSegment" on-create="true" on-update="true" on-delete="true"
+            run-before="false" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').refreshRoute(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="ShipmentPackageScope" entity="mantle.shipment.ShipmentPackageRouteSeg" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').evidence(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="ShipmentGatewayScope" entity="mantle.shipment.carrier.ShippingGatewayRequest" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').evidence(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="ShipmentPickScope" entity="mantle.shipment.ShipmentPickException" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').exception(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="ShipmentIssuedStock" entity="mantle.product.issuance.AssetIssuance" on-create="true" on-update="true"
+            run-before="false" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').movement(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="ShipmentReceivedStock" entity="mantle.product.receipt.AssetReceipt" on-create="true" on-update="true"
+            run-before="false" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').movement(entityValue, originalValue)</script></actions>
+    </eeca>
+</eecas>

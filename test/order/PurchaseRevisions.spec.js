@@ -34,14 +34,8 @@ function withoutSender(partyId, fn) {
     const ended = rows("mantle.party.contact.PartyContactMech", {partyId}).filter(
         row => ["EmailPrimary", "EmailOrder"].includes(row.contactMechPurposeId) && !row.thruDate
     )
-    const keyOf = row => ({
-        partyId,
-        contactMechId: row.contactMechId,
-        contactMechPurposeId: row.contactMechPurposeId,
-        fromDate: row.fromDate
-    })
     const end = thruDate =>
-        ended.forEach(row => call("update#mantle.party.contact.PartyContactMech", Object.assign({thruDate}, keyOf(row))))
+        ended.forEach(({partyContactMechId}) => call("update#mantle.party.contact.PartyContactMech", {partyContactMechId, thruDate}))
     end(Number(ec.user.nowTimestamp) - 1000)
     try {
         return fn()
@@ -123,10 +117,11 @@ const itemOf = orderId => one("mantle.order.OrderItem", {orderId, orderItemSeqId
 const sourceOf = id => one("mantle.shipment.ShipmentItemSource", {shipmentItemSourceId: id})
 // units received on the order's line on its receipt (a receipt row, as the receive guard writes it)
 function receive(orderId, quantity) {
-    // the row alone (the receive's own posting needs an asset, which the revision does not read)
+    const {assetId} = call("create#mantle.product.asset.Asset", {productId: product, assetTypeEnumId: "AstTpInventory", ownerPartyId: org})
     const value = ec.entity.makeValue("mantle.product.receipt.AssetReceipt")
     const fields = {
         assetReceiptId: prefix + "_RCPT_" + ++keySeq,
+        assetId,
         productId: product,
         orderId,
         orderItemSeqId: "01",
@@ -136,7 +131,7 @@ function receive(orderId, quantity) {
         receivedDate: ec.user.nowTimestamp
     }
     for (const [field, input] of Object.entries(fields)) value.set(field, input)
-    value.create()
+    ec.transaction.runUseOrBegin(null, "Record delivery", () => value.create())
 }
 
 spec({
@@ -193,12 +188,12 @@ spec({
                 })
         }
         // the organization counts commercial changes only, so a status, file or note moves no revision
-        call("create#mantle.order.purchase.PurchasePolicy", {
+        state.purchasePolicyId = call("create#mantle.order.purchase.PurchasePolicy", {
             organizationPartyId: org,
             fromDate: Number(ec.user.nowTimestamp) - 1000,
             commercialRevisionOnly: "Y",
             changeReason: "Spec"
-        })
+        }).purchasePolicyId
         state.buyer = user("BUYER", ["PURCHASE_ORDER_EDIT", "SUPPLIER_PRICE_VIEW"])
         state.approver = user("APPROVER", ["PURCHASE_APPROVE", "PURCHASE_ORDER_APPROVE"])
         // a second buyer who applies the change of the first one's order (SEC-BAP-110)
@@ -230,10 +225,10 @@ spec({
         state.r2 = state.r1 + 1
         state.commitmentId = call("create#mantle.other.budget.BudgetCommitment", {
             organizationPartyId: org,
-            sourceEntityName: "mantle.order.OrderHeader",
-            sourceId: state.orderId,
-            sourceItemId: "01",
-            sourceRevision: String(state.r1),
+            recordEntityName: "mantle.order.OrderHeader",
+            recordId: state.orderId,
+            recordItemId: "01",
+            recordRevision: String(state.r1),
             stageEnumId: "BcsOrder",
             amount: 75,
             currencyUomId: "USD",
@@ -408,7 +403,7 @@ feature(
                 changedFieldName: "quantity",
                 pkPrimaryValue: state.orderId
             }).find(row => row.newValueText != null && Number(row.newValueText) === 8)
-            const commitments = rows("mantle.other.budget.BudgetCommitment", {sourceId: state.orderId})
+            const commitments = rows("mantle.other.budget.BudgetCommitment", {recordId: state.orderId})
             // F118 (P17): the new revision waits for its approval, so it is neither acknowledged nor reminded
             const acknowledged = run(state.buyer, O + "record#Acknowledgement", {orderId: state.orderId})
             const reminded = run(state.buyer, O + "send#PurchaseReminder", {orderIds: [state.orderId], occurrence: "pending"})
@@ -426,8 +421,8 @@ feature(
             sourceOf(state.sourceId).quantity == 8
             sourceOf(state.sourceId).quantityNotHandled == 3
             commitments.find(row => row.budgetCommitmentId == state.commitmentId).statusId == "BcReleased"
-            commitments.find(row => row.sourceRevision == String(state.r2)).amount == 60
-            commitments.find(row => row.sourceRevision == String(state.r2)).statusId == "BcReserved"
+            commitments.find(row => row.recordRevision == String(state.r2)).amount == 60
+            commitments.find(row => row.recordRevision == String(state.r2)).statusId == "BcReserved"
             statusOf(state.orderId) == "OrderHold"
             replay.alreadyApplied == true
             replay.orderRevision == state.r2
@@ -650,9 +645,11 @@ feature(
         when() {
             const orderId = sentOrder(supplier, 2)
             run(state.buyer, O + "start#PurchaseRevision", {orderId, reason: "More"})
+            const at = Number(ec.user.nowTimestamp)
+            call("update#mantle.order.purchase.PurchasePolicy", {purchasePolicyId: state.purchasePolicyId, thruDate: at})
             call("create#mantle.order.purchase.PurchasePolicy", {
                 organizationPartyId: org,
-                fromDate: Number(ec.user.nowTimestamp),
+                fromDate: at,
                 commercialRevisionOnly: "Y",
                 approvalGateEnabled: "Y",
                 changeReason: "Spec gate"

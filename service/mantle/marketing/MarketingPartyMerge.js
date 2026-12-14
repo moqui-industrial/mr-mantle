@@ -13,15 +13,15 @@
 //   party a second time).
 // What moves, never silently lost:
 // - list memberships (ContactListParty): moved; where both parties have a current row on one list (and role), the more
-//   restrictive state is kept on the kept party's row (an unsubscription, a pending unsubscription or a rejection over a live
-//   membership; the user's call, F82) and the merged party's row moves ended, as history;
+//   restrictive state wins from the first shared instant (an unsubscription, a pending unsubscription or a rejection over a live
+//   membership; the user's call, F82) and both IDs survive;
 // - consent (PartyConsent): the whole history moves; where the merged party had withdrawn a purpose (for an organization or
 //   every one, at an address or for the party) that the kept party's later grant would undo, a withdrawal is recorded for the
 //   kept party (source PcsMerge) at each of its addresses that is the same address (an email ignoring case, a phone by its
 //   parts), and where the kept party's own withdrawal would be undone by the merged party's later grant, again for the kept
 //   party, so a withdrawal always wins whichever side it was on; the unsubscribe link tokens move;
 // - explicit segment members (MarketSegmentParty): moved; on a collision an exclusion wins over an inclusion, and a current row
-//   over the kept party's ended one; a list membership or campaign person meeting a row of the same key starts a millisecond later;
+//   over the kept party's ended one; conflicting historical assignments need review;
 // - subscription requests, audience import rows, campaign recipients (and with them their tracking events and tokens, which name
 //   the recipient), automation source events and ended enrollments, campaign people, list send statuses, event registrations
 //   (attendee and buyer), reservations, attendance facts and form submissions (lead captures name the submission): their party
@@ -31,9 +31,10 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const eligibility = () => ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingEligibility.js")
 
+const periods = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingPartyPeriods.js")
+const CAMPAIGN_PARTY = "mantle.marketing.campaign.MarketingCampaignParty"
 const CLP = "mantle.marketing.contact.ContactListParty"
 const CONSENT = "mantle.party.PartyConsent"
-const SEGMENT_PARTY = "mantle.marketing.segment.MarketSegmentParty"
 const ENROLLMENT = "mantle.marketing.automation.AutomationEnrollment"
 const REGISTRATION = "mantle.work.registration.EventRegistration"
 const POLICY = "mantle.work.registration.EventRegistrationPolicy"
@@ -43,10 +44,11 @@ const SEND = "mantle.marketing.campaign.CampaignSend"
 // ===== tables =====
 // A list membership's restrictiveness: a withdrawal outranks a live membership; between live states the kept party's stands.
 const membershipRank = {
-    CLPT_UNSUBSCRIBED: 3,
-    CLPT_UNSUBS_PENDING: 2,
-    CLPT_REJECTED: 2,
-    CLPT_INVALID: 1
+    CLPT_UNSUBSCRIBED: 5,
+    CLPT_UNSUBS_PENDING: 4,
+    CLPT_REJECTED: 3,
+    CLPT_INVALID: 2,
+    CLPT_PENDING: 1
 }
 const liveRegistrationStatuses = ["EvrHeld", "EvrPending", "EvrConfirmed", "EvrWaitlisted", "EvrReview"]
 const waitingRecipientStatuses = ["CrsSelected", "CrsHeld"]
@@ -151,6 +153,14 @@ function refusals(fromPartyId, toPartyId, options = {}) {
                     "; merge once it is sent or cancelled"
             )
     }
+    membershipPlans(fromPartyId, toPartyId)
+    for (const row of listOf(CAMPAIGN_PARTY, {partyId: fromPartyId})) {
+        if (row.roleTypeId === "MarketingOrganization")
+            refuse("DEPENDENCY_UNAVAILABLE", "Move the campaign organization before merging")
+        const roles = listOf(CAMPAIGN_PARTY, {partyId: toPartyId, marketingCampaignId: row.marketingCampaignId, roleTypeId: row.roleTypeId})
+        if (roles.some(other => overlaps(row, other)))
+            refuse("CAMPAIGN_ROLE_OVERLAP", "Resolve conflicting campaign assignments before merging")
+    }
 }
 
 // ===== addresses =====
@@ -192,53 +202,66 @@ function addressesOf(partyId) {
 }
 
 // ===== moves (merge#Parties) =====
-// Creates a moved row whose primary key holds fromDate; where the kept party has a row of the same key (two parties added in one
-// transaction share its timestamp), the moved row starts a millisecond later rather than being dropped (P19 review: never lost).
-function createMoved(entityName, copy) {
-    for (let tries = 0; tries < 1000; tries++) {
-        if (!query(entityName, copy.getPrimaryKeys()).one()) {
-            copy.create()
-            return
-        }
-        copy.set("fromDate", new Date((ms(copy.fromDate) ?? 0) + 1))
-    }
-    throw new Error("No free key to move a row of " + entityName)
-}
 const newestFirst = (a, b) =>
     (ms(b.consentDate) ?? 0) - (ms(a.consentDate) ?? 0) ||
     String(b.partyConsentId).length - String(a.partyConsentId).length ||
     (String(b.partyConsentId) > String(a.partyConsentId) ? 1 : -1)
 const consentsOf = partyId => listOf(CONSENT, {partyId}).sort(newestFirst)
 
-// The list memberships: each row moves; a current row meeting the kept party's current row on the same list and role keeps the
-// more restrictive state there, and moves ended. {moved, kept}
+const start = row => ms(row.fromDate)
+const end = row => ms(row.thruDate) ?? Infinity
+const overlaps = (a, b) => Math.max(start(a), start(b)) < Math.min(end(a), end(b))
+const rank = row => membershipRank[row.statusId] || 0
+function conflicting() {
+    refuse("MEMBERSHIP_OVERLAP", "Resolve conflicting list memberships before merging")
+}
+
+// Preserve each period ID. Fold simultaneous current memberships at their first shared
+// instant and keep the stronger restriction. Never extend an acceptance or postpone a
+// withdrawal to make room for another membership.
+function membershipPlans(fromPartyId, toPartyId) {
+    const kept = listOf(CLP, {partyId: toPartyId})
+    return listOf(CLP, {partyId: fromPartyId}).map(row => {
+        // a membership both duplicates held in the past is shared history; only a current or future overlap is planned
+        const matches = kept.filter(
+            other => other.contactListId === row.contactListId && overlaps(row, other) && Math.min(end(row), end(other)) > nowMs()
+        )
+        if (!matches.length) return {row}
+        const other = matches[0]
+        if (matches.length !== 1 || !current(row) || row.roleTypeId !== other.roleTypeId) conflicting()
+        if (current(other)) {
+            if (end(row) !== end(other)) conflicting()
+            if (rank(row) > rank(other) && start(row) >= start(other)) return {row, other, endKept: row.fromDate}
+            return {row, other, endMoved: start(row) > start(other) ? row.fromDate : other.fromDate}
+        }
+        // A withdrawal began alongside a now-ended acceptance: the acceptance
+        // ceases at that withdrawal, including when both began at the same instant.
+        if (row.statusId === "CLPT_UNSUBSCRIBED" && start(other) <= start(row) && end(other) <= nowMs())
+            return {row, other, endKept: row.fromDate}
+        conflicting()
+    })
+}
+
 function moveMemberships(fromPartyId, toPartyId) {
-    const group = row => row.contactListId + "|" + (row.roleTypeId || "")
-    const keptCurrent = new Map(
-        listOf(CLP, {partyId: toPartyId})
-            .filter(current)
-            .map(row => [group(row), row])
-    )
-    let moved = 0
     let kept = 0
-    for (const row of listOf(CLP, {partyId: fromPartyId})) {
-        const keptRow = current(row) ? keptCurrent.get(group(row)) : null
-        const copy = row.cloneValue()
-        copy.set("partyId", toPartyId)
-        if (keptRow) {
-            if ((membershipRank[row.statusId] || 0) > (membershipRank[keptRow.statusId] || 0)) {
-                keptRow.set("statusId", row.statusId)
-                keptRow.set("revision", Math.max(Number(keptRow.revision || 0), Number(row.revision || 0)) + 1)
-                keptRow.update()
+    const plans = membershipPlans(fromPartyId, toPartyId)
+    for (const {row, other, endMoved, endKept} of plans) {
+        if (endKept != null) {
+            other.set("thruDate", endKept)
+            other.update()
+        }
+        if (endMoved != null) {
+            if (rank(row) > rank(other)) {
+                other.set("statusId", row.statusId)
+                other.set("revision", Math.max(Number(other.revision || 0), Number(row.revision || 0)) + 1)
+                other.update()
                 kept++
             }
-            copy.set("thruDate", ec.user.nowTimestamp)
+            row.set("thruDate", endMoved)
         }
-        createMoved(CLP, copy)
-        row.delete()
-        moved++
+        periods.transfer(row, toPartyId)
     }
-    return {moved, kept}
+    return {moved: plans.length, kept}
 }
 // The withdrawn consent keys of one party's history (purpose, address, organization), as purposeState reads them.
 function withdrawnKeys(consents) {
@@ -310,28 +333,9 @@ function moveConsents(fromPartyId, toPartyId) {
     }
     return {moved, kept}
 }
-// The explicit segment members: moved; on a collision (the same segment and role) an exclusion wins. {moved}
+// The receiving party keeps the full timeline, with exclusions winning only during overlap.
 function moveSegmentMembers(fromPartyId, toPartyId) {
-    let moved = 0
-    for (const row of listOf(SEGMENT_PARTY, {partyId: fromPartyId})) {
-        const copy = row.cloneValue()
-        copy.set("partyId", toPartyId)
-        const keptRow = query(SEGMENT_PARTY, copy.getPrimaryKeys()).one()
-        if (!keptRow) copy.create()
-        else if (
-            current(row) &&
-            ((row.memberKindEnumId === "MspExclude" && keptRow.memberKindEnumId !== "MspExclude") || !current(keptRow))
-        ) {
-            // an exclusion wins; a current membership replaces the kept party's ended one (P19 review: never lost)
-            keptRow.set("memberKindEnumId", row.memberKindEnumId)
-            keptRow.set("fromDate", row.fromDate)
-            keptRow.set("thruDate", row.thruDate)
-            keptRow.update()
-        }
-        row.delete()
-        moved++
-    }
-    return {moved}
+    return ec.resource.script("component://mr-mantle/service/mantle/marketing/SegmentPeriods.js").merge(fromPartyId, toPartyId)
 }
 // Marketing's rows of the merged party, after merge#Parties' own moves: {memberships, membershipsKept, consents, consentsKept,
 // segmentMembers, records}
@@ -346,11 +350,8 @@ function move(fromPartyId, toPartyId) {
             row.update()
             records++
         }
-    for (const row of listOf("mantle.marketing.campaign.MarketingCampaignParty", {partyId: fromPartyId})) {
-        const copy = row.cloneValue()
-        copy.set("partyId", toPartyId)
-        createMoved("mantle.marketing.campaign.MarketingCampaignParty", copy)
-        row.delete()
+    for (const row of listOf(CAMPAIGN_PARTY, {partyId: fromPartyId})) {
+        periods.transfer(row, toPartyId)
         records++
     }
     return {

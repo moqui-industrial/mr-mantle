@@ -28,6 +28,7 @@
  *   PsstGuestCartsHourly setting (StoreCheckout.js settingAt; default limits.storeGuestCarts).
  * Reads and writes are the authority's own (authorization disabled), after these checks.
  */
+const ownership = ec.resource.script("component://mr-mantle/service/mantle/product/StoreOwnership.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const catalog = () => ec.resource.script("component://mr-mantle/service/mantle/product/ShopCatalog.js")
 const externalAccess = () => ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js")
@@ -88,7 +89,7 @@ function orderOpen(orderId) {
 // Whether an access row reaches a cart of this shop now: not retired or expired, the same site, store and currency, the
 // order still open.
 const usable = (shop, row) =>
-    !!row &&
+    ownership.matches(row, shop.store) &&
     !row.revokedDate &&
     (ms(row.expireDate) ?? 0) > shop.at &&
     row.siteId === shop.siteId &&
@@ -135,9 +136,8 @@ const requireCart = (shop, token) => cartOf(shop, token) || notAvailable()
 // placement under way, also with nothing to pay).
 const submittedCheckoutStatuses = ["ScoPaymentPending", "ScoPlacementPending"]
 const pendingCheckout = cart =>
-    find("mantle.account.payment.Payment", {orderId: cart.row.orderId})
-        .condition("statusId", "not-in", settledPaymentStatuses)
-        .count() > 0 ||
+    ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js").payments(cart.row.orderId)
+        .some(row => !settledPaymentStatuses.includes(row.statusId)) ||
     find("mantle.order.StoreCheckout", {cartAccessId: cart.row.cartAccessId})
         .condition("statusId", "in", submittedCheckoutStatuses)
         .count() > 0
@@ -299,8 +299,8 @@ function remember(replay, cart, result) {
         completedDate: ec.user.nowTimestamp,
         requestHash: replay.requestHash,
         status: "complete",
-        resultEntityName: "mantle.order.OrderHeader",
-        resultId: cart.row.orderId,
+        resultRecordEntityName: "mantle.order.OrderHeader",
+        resultRecordId: cart.row.orderId,
         resultJson: JSON.stringify(result)
     })
     return result

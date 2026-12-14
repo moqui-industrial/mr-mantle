@@ -12,7 +12,7 @@
 //   template, product and term given is checked; nothing is taken from the caller that the records do not hold.
 // - The lifecycle: create#SalesAgreement makes a draft (from a template's items, prices and terms when one is named);
 //   activate#SalesAgreement checks the parties (the customer and a signer of the customer's), the dates, the acceptance evidence (a
-//   signed document, or the evidence given, kept as AgreementContent) and the prices (each pricing item priced in the agreement's
+//   signed document, or the evidence given, kept as RecordContent) and the prices (each pricing item priced in the agreement's
 //   currency, every price row the agreement's own parties'); end#SalesAgreement cancels a draft, closes an active or expired one now,
 //   or ends an active one at a later date; renew#SalesAgreement starts a dated successor (a draft copy linked through AgreementAssoc
 //   AatRenewal) whose activation ends its predecessor at its start; expire#SalesAgreements, the daily job beside Purchasing's, sets an
@@ -29,7 +29,7 @@ const PARTY = "mantle.party.agreement.AgreementParty"
 const TERM = "mantle.party.agreement.AgreementTerm"
 const ITEM = "mantle.party.agreement.AgreementItem"
 const ASSOC = "mantle.party.agreement.AgreementAssoc"
-const CONTENT = "mantle.party.agreement.AgreementContent"
+const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
 const PRICE = "mantle.product.ProductPrice"
 const types = salesAccess.agreementTypes
 const renewalAssoc = "AatRenewal"
@@ -247,7 +247,7 @@ function activationIssues(agreement, evidenceGiven = false, fromDate = null) {
     const thru = ms(agreement.thruDate)
     if (thru != null && (thru <= from || thru <= now()))
         issues.push(["DATE_INVALID", L("The agreement ends before it starts or has ended already")])
-    if (!evidenceGiven && !rows(CONTENT, {agreementId: agreement.agreementId, contentTypeEnumId: evidenceType}).length)
+    if (!evidenceGiven && !acceptanceOf(agreement.agreementId))
         issues.push(["EVIDENCE_REQUIRED", L("Attach the signed agreement or record the customer's acceptance")])
     const items = itemsOf(agreement.agreementId).filter(item => item.thruDate == null || ms(item.thruDate) > now())
     const terms = termsOf(agreement.agreementId)
@@ -502,10 +502,10 @@ function getAgreement(p) {
                 minQuantity: price?.minQuantity ?? null
             }
         }),
-        contents: rows(CONTENT, {agreementId})
+        contents: Array.from(files.find(AGREEMENT, agreementId).list())
             .sort((a, b) => (ms(b.contentDate) ?? 0) - (ms(a.contentDate) ?? 0))
             .map(row => ({
-                agreementContentId: row.agreementContentId,
+                agreementContentId: row.recordContentId,
                 contentTypeEnumId: row.contentTypeEnumId,
                 typeText: enumText(row.contentTypeEnumId),
                 description: row.description || "",
@@ -1010,6 +1010,11 @@ function endPrices(agreementId, agreementItemSeqId) {
             call("update#" + PRICE, {productPriceId: row.productPriceId, thruDate: new Date(at)})
 }
 
+function acceptanceOf(agreementId) {
+    return files.find(AGREEMENT, agreementId).condition("contentTypeEnumId", evidenceType)
+        .orderBy("-contentDate,-recordContentId").limit(1).list()[0]
+}
+
 // ===== activate#SalesAgreement =====
 function activateAgreement(p) {
     const userScope = salesAccess.scope()
@@ -1019,14 +1024,17 @@ function activateAgreement(p) {
     const evidence = text(p.acceptanceEvidence)
     const issues = activationIssues(agreement, !!evidence, fromDate)
     if (issues.length) denied(issues[0][0], issues.map(issue => issue[1]).join("; "))
-    if (evidence)
-        call("create#" + CONTENT, {
-            agreementId: agreement.agreementId,
-            contentTypeEnumId: evidenceType,
-            description: evidence,
-            contentDate: ec.user.nowTimestamp,
-            userId: ec.user.userId
-        })
+    const accepted = evidence ? null : acceptanceOf(agreement.agreementId)
+    const description = evidence || accepted?.description
+    if (!description && !accepted?.contentUseId && !accepted?.contentLocation)
+        denied("EVIDENCE_REQUIRED", "Attach the signed agreement or record the customer's acceptance")
+    const bytes = accepted?.contentUseId || accepted?.contentLocation ? files.bytes(AGREEMENT, agreement.agreementId, accepted.recordContentId)
+        : StringUtilities.base64Decode(StringUtilities.base64Encode(description))
+    files.retain(AGREEMENT, agreement.agreementId, {
+        contentTypeEnumId: evidenceType, description,
+        fileName: accepted?.contentLocation?.split("/").pop() || "acceptance.txt",
+        recordRevision: String(revisionOf(agreement) + 1)
+    }, bytes, "accepted-agreement")
     const start = fromDate ?? ms(agreement.fromDate) ?? now()
     const revision = revise(
         agreement,

@@ -206,7 +206,7 @@ feature("update Facility, get FacilitiesByOwner, create FacilityLocation and Fac
         facilityLocationSeqId = call("mantle.facility.FacilityServices.create#FacilityLocation", { facilityId, areaId: "A", aisleId: "01",
                 sectionId: "02", levelId: "03", positionId: "04", locationTypeEnumId: "FltPick" }).locationSeqId
         call("mantle.facility.FacilityServices.create#FacilityNote", { facilityId, noteText: "Dock door 3 is jammed" })
-        const notes = ec.entity.find("mantle.facility.FacilityNote").condition("facilityId", facilityId).list()
+        const notes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").list("mantle.facility.Facility", facilityId)
         const scanned = call("mantle.facility.FacilityServices.get#ScannedIdGeneral", { facilityId, scanId: facilityLocationSeqId })
         return { out, owned, notes, scanned }
     },
@@ -217,7 +217,7 @@ feature("update Facility, get FacilitiesByOwner, create FacilityLocation and Fac
         owned.resultList.some(f => f.facilityId == facilityId)
         facilityLocationSeqId != null
         notes.length == 1
-        notes[0].noteText == "Dock door 3 is jammed"
+        notes[0].body == "Dock door 3 is jammed" && notes[0].audienceEnumId == "RecInternal"
         scanned.facilityId == facilityId
     },
 })

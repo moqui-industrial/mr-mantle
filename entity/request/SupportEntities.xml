@@ -115,7 +115,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="AcfBand" description="Priority band" sequenceNum="2" enumCode="CasePriorityBand" enumTypeId="AssignmentConditionField"/>
             <moqui.basic.Enumeration enumId="AcfPriority" description="Priority" sequenceNum="3" enumCode="priority" enumTypeId="AssignmentConditionField"/>
             <moqui.basic.Enumeration enumId="AcfChannel" description="Channel" sequenceNum="4" enumCode="SalesChannel" enumTypeId="AssignmentConditionField"/>
-            <moqui.basic.Enumeration enumId="AcfTag" description="Tag" sequenceNum="5" enumCode="RequestTag" enumTypeId="AssignmentConditionField"/>
+            <moqui.basic.Enumeration enumId="AcfTag" description="Tag" sequenceNum="5" enumCode="recordTagDefinitionId" enumTypeId="AssignmentConditionField"/>
             <moqui.basic.Enumeration enumId="AcfCustomer" description="Customer" sequenceNum="6" enumCode="customer" enumTypeId="AssignmentConditionField"/>
             <moqui.basic.EnumerationType description="Assignment Condition Operator" enumTypeId="AssignmentConditionOperator"/>
             <moqui.basic.Enumeration enumId="AcoIs" description="is" sequenceNum="1" enumTypeId="AssignmentConditionOperator"/>
@@ -168,11 +168,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="actionEnumId" type="id"/>
         <field name="statusId" type="id"/>
         <field name="resolutionEnumId" type="id"/>
-        <field name="tagEnumId" type="id"/>
+        <field name="recordTagDefinitionId" type="id"/>
         <field name="assigneePartyId" type="id"/>
         <field name="priority" type="number-integer"/>
         <field name="noteText" type="text-long"/>
         <relationship type="one" related="mantle.request.support.SavedReply" short-alias="reply"/>
+        <relationship type="one" related="mantle.record.RecordTagDefinition" short-alias="tag"/>
         <relationship type="one" title="SavedReplyAction" related="moqui.basic.Enumeration" short-alias="action">
             <key-map field-name="actionEnumId" related="enumId"/></relationship>
         <index name="SAVED_REPLY_ACTION_TB"><index-field name="emailTextBlockId"/></index>
@@ -455,8 +456,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- the channels a case comes by (Request.salesChannelEnumId; ScEmail, ScPhone and ScWeb are Mantle's) -->
             <moqui.basic.Enumeration enumId="ScChat" description="Chat" enumTypeId="SalesChannel"/>
             <moqui.basic.Enumeration enumId="ScForum" description="Forum" enumTypeId="SalesChannel"/>
-            <!-- a logged call that is internal (not customer-visible): never a response to the customer -->
-            <moqui.basic.Enumeration enumId="CpServiceInternal" description="Internal (not customer-visible)" enumTypeId="CommunicationPurpose"/>
+            <moqui.basic.Enumeration enumId="CpServiceHoldReason" description="Request held for review" enumTypeId="CommunicationPurpose"/>
             <!-- how a logged call ended (CommunicationEvent.reasonEnumId; log#CaseCall) -->
             <moqui.basic.EnumerationType description="Case Call Outcome" enumTypeId="CaseCallOutcome"/>
             <moqui.basic.Enumeration enumId="CcoReached" description="Spoke with the customer" sequenceNum="1" enumTypeId="CaseCallOutcome"/>
@@ -596,7 +596,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="moqui.resource.wiki.WikiSpace" short-alias="space"/>
-        <relationship type="one" title="ServiceKnowledgeAudience" related="moqui.basic.Enumeration" short-alias="audience">
+        <relationship type="one" title="RecordAudience" related="moqui.basic.Enumeration" short-alias="audience">
             <key-map field-name="audienceEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" related="mantle.request.RequestCategory" short-alias="category"/>
         <relationship type="one-nofk" related="mantle.product.category.ProductCategory" short-alias="productCategory"/>
@@ -606,13 +606,6 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="draftWikiSpaceId" related="wikiSpaceId"/></relationship>
         <index name="SVC_KNOW_SRC_ORG"><index-field name="organizationPartyId"/></index>
         <index name="SVC_KNOW_SRC_SPACE"><index-field name="wikiSpaceId"/></index>
-        <seed-data>
-            <!-- who a source's articles are for: an internal one is never suggested or sent on a customer-visible surface -->
-            <moqui.basic.EnumerationType description="Service Knowledge Audience" enumTypeId="ServiceKnowledgeAudience"/>
-            <moqui.basic.Enumeration enumId="SkaInternal" description="Internal (agents only)" sequenceNum="1" enumTypeId="ServiceKnowledgeAudience"/>
-            <moqui.basic.Enumeration enumId="SkaCustomer" description="Customers" sequenceNum="2" enumTypeId="ServiceKnowledgeAudience"/>
-            <moqui.basic.Enumeration enumId="SkaPublic" description="Public" sequenceNum="3" enumTypeId="ServiceKnowledgeAudience"/>
-        </seed-data>
     </entity>
 
     <entity entity-name="ArticleFeedback" package="mantle.request.support" cache="never">
@@ -839,7 +832,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>What a case relation referenced or carried (its evidence): a message (a CommunicationEvent, and the mail
             of a follow-up), a file (a RequestContent of the source, which stays there), a linked record or a work item (linked
             to the other case too) or a service level clock carried by a merge (the source's episode and its carried copy),
-            each with its audience (CaseFieldAudience: CfaCustomer or CfaInternal) as it was on the source. toRequestId is the
+            each with its audience (RecordAudience: RecExternal or RecInternal) as it was on the source. toRequestId is the
             case the item was referenced on, so the rules on that case know a referenced message is no new reply or
             response.</description>
         <field name="caseRelationId" type="id" is-pk="true"/>
@@ -848,7 +841,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="itemTypeEnumId" type="id"/>
         <field name="communicationEventId" type="id"/>
         <field name="emailMessageId" type="id"/>
-        <field name="requestContentId" type="id"/>
+        <field name="recordContentId" type="id"/>
         <field name="recordEntityName" type="text-medium"/>
         <field name="recordId" type="id"/>
         <field name="workEffortId" type="id"/>
@@ -859,7 +852,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="CaseRelationItemType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="itemTypeEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" related="mantle.party.communication.CommunicationEvent" short-alias="communicationEvent"/>
-        <relationship type="one-nofk" title="CaseFieldAudience" related="moqui.basic.Enumeration" short-alias="audience">
+        <relationship type="one-nofk" title="RecordAudience" related="moqui.basic.Enumeration" short-alias="audience">
             <key-map field-name="audienceEnumId" related="enumId"/></relationship>
         <index name="CASE_REL_ITEM_TO"><index-field name="toRequestId"/><index-field name="communicationEventId"/></index>
         <seed-data>

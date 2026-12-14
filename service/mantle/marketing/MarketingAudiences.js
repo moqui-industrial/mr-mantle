@@ -1,7 +1,7 @@
 // Marketing's audiences (mantle.marketing.AudienceServices, L; IronStone Marketing design §4 Lists, ListDetail, MemberDetail, §10
 // Leads' bulk action, §14.1, §14.2; impl-marketing P3): the lists of an organization with their subscription policy and template
 // bindings, their members, the one evidenced path to membership (request#Subscriptions), a member's withdrawal and the single-use
-// reservation. The data stays Mantle's native ContactList, ContactListParty, ContactListEmail and PartyConsent, with the dated
+// reservation. The data stays Mantle's native ContactList, ContactListParty and PartyConsent, with the dated
 // ContactListPolicy and the SubscriptionRequest record beside them.
 //
 // - Scope: a list is a Marketing list when it is not a mailbox and its owner is an organization of the caller's scope
@@ -24,7 +24,12 @@ const {find, one, rows, denied, call} = lib
 const LIST = "mantle.marketing.contact.ContactList"
 const CLP = "mantle.marketing.contact.ContactListParty"
 const POLICY = "mantle.marketing.contact.ContactListPolicy"
-const LIST_EMAIL = "mantle.marketing.contact.ContactListEmail"
+const templateFields = {
+    CONT_SUB_NOT: "noticeEmailTemplateId",
+    CONT_UNSUB_VER: "unsubscribeVerifyEmailTemplateId",
+    CONT_UNSUB_NOT: "unsubscribeNoticeEmailTemplateId",
+    CONT_EMAIL_TEMPLATE: "outgoingEmailTemplateId"
+}
 const REQUEST = "mantle.marketing.contact.SubscriptionRequest"
 const CONSENT = "mantle.party.PartyConsent"
 const listTypes = ["MARKETING", "NEWSLETTER", "ANNOUNCEMENT"]
@@ -288,10 +293,20 @@ function archiveList(p) {
 }
 
 // ===== get#List, store#SubscriptionPolicy, store#ContactListEmail =====
+// Include future changes and inactive gaps in optimistic concurrency, even beyond the displayed history.
+function policySchedule(contactListId) {
+    const schedule = Array.from(find(POLICY, {contactListId}).orderBy("fromDate,contactListPolicyId").list())
+    const stamp = schedule.map(row => [
+        row.contactListPolicyId, lib.ms(row.fromDate), lib.ms(row.thruDate), lib.ms(row.lastUpdatedStamp)
+    ])
+    const scheduleRevision = ec.resource.digestText(JSON.stringify([contactListId, stamp]), "sha256")
+    return {schedule, scheduleRevision}
+}
 function getList(p) {
     const userScope = audienceScope()
     const list = listOfScope(userScope, p.contactListId)
-    const policy = currentPolicy(list.contactListId)
+    const {schedule, scheduleRevision} = policySchedule(list.contactListId)
+    const policy = schedule.find(row => lib.active(row))
     const caps = userScope.capabilities
     const counts = {}
     for (const [key, statuses] of Object.entries({
@@ -301,8 +316,11 @@ function getList(p) {
         unsubscribed: ["CLPT_UNSUBSCRIBED"]
     }))
         counts[key] = memberCount(list.contactListId, statuses)
-    const policyHistory = Array.from(find(POLICY, {contactListId: list.contactListId}).orderBy("-fromDate").limit(50).list()).map(
+    const periods = schedule.slice(-50).reverse()
+    if (policy && !periods.includes(policy)) periods.push(policy)
+    const policyHistory = periods.map(
         row => ({
+            contactListPolicyId: row.contactListPolicyId,
             fromDate: row.fromDate,
             fromText: lib.dateText(row.fromDate),
             thruText: lib.dateText(row.thruDate),
@@ -317,33 +335,40 @@ function getList(p) {
                 : ""
         })
     )
-    const templates = Array.from(
-        find(LIST_EMAIL, {contactListId: list.contactListId}).orderBy("-fromDate").limit(100).list()
-    ).map(row => ({
-        emailTypeEnumId: row.emailTypeEnumId,
-        emailTypeText: enumText(row.emailTypeEnumId),
-        emailTemplateId: row.emailTemplateId || null,
-        templateText: row.emailTemplateId
-            ? one("moqui.basic.email.EmailTemplate", {emailTemplateId: row.emailTemplateId})?.description || row.emailTemplateId
-            : "",
-        wikiPageCategoryId: row.wikiPageCategoryId || null,
-        fromDate: row.fromDate,
-        fromDateMs: lib.ms(row.fromDate),
-        fromText: lib.dateText(row.fromDate),
-        thruText: lib.dateText(row.thruDate),
-        current: lib.active(row)
-    }))
+    const templates = []
+    for (const row of periods) {
+        for (const [emailTypeEnumId, field] of Object.entries(templateFields)) {
+            const emailTemplateId = row[field]
+            if (!emailTemplateId) continue
+            templates.push({
+                contactListPolicyId: row.contactListPolicyId,
+                revision: lib.ms(row.lastUpdatedStamp),
+                emailTypeEnumId,
+                emailTypeText: enumText(emailTypeEnumId),
+                emailTemplateId,
+                templateText: one("moqui.basic.email.EmailTemplate", {emailTemplateId})?.description || emailTemplateId,
+                fromDate: row.fromDate,
+                fromText: lib.dateText(row.fromDate),
+                thruText: lib.dateText(row.thruDate),
+                current: lib.active(row)
+            })
+        }
+    }
     const editable = !!caps.audienceEdit && !archived(list)
     return {
         list: listRow(list, policy),
+        scheduleRevision,
         policy: policy
             ? {
+                  contactListPolicyId: policy.contactListPolicyId,
+                  unsubscribeConfirmationRequired: policy.unsubscribeConfirmationRequired === "Y" ? "Y" : "N",
                   publicOffer: policy.publicOffer === "Y" ? "Y" : "N",
                   confirmationRequired: policy.confirmationRequired === "N" ? "N" : "Y",
                   purposeEnumId: purposeOf(list, policy),
                   evidenceText: policy.evidenceText || "",
                   confirmEmailTemplateId: policy.confirmEmailTemplateId || null,
                   noticeEmailTemplateId: policy.noticeEmailTemplateId || null,
+                  wikiPageCategoryId: policy.wikiPageCategoryId || null,
                   publicSiteId: policy.publicSiteId || null,
                   offerFromDate: policy.offerFromDate || null,
                   offerThruDate: policy.offerThruDate || null,
@@ -365,18 +390,54 @@ function getList(p) {
         }
     }
 }
-function storeSubscriptionPolicy(p) {
-    const userScope = audienceScope("audienceEdit")
-    const list = listOfScope(userScope, p.contactListId, true)
+// Both editors share one dated policy. The parent lock also covers the first publication and a gap between policies.
+function policyForEdit(p) {
+    const list = listOfScope(audienceScope("audienceEdit"), p.contactListId, true)
     requireOpen(list)
-    const policy = currentPolicy(list.contactListId)
-    if (policy) requireRevision(policy, p.expectedRevision, "the policy of list " + list.contactListId)
+    const contactListId = list.contactListId
+    const now = ec.user.nowTimestamp
+    const {schedule, scheduleRevision} = policySchedule(contactListId)
+    if (blank(p.expectedScheduleRevision)) denied("REVISION_REQUIRED", "Load the policy schedule before editing")
+    if (p.expectedScheduleRevision !== scheduleRevision) denied("STALE_REVISION", "The policy schedule changed. Reload the list")
+    const policy = schedule.find(row => lib.active(row, now))
+    if (policy) {
+        requireRevision(policy, p.expectedRevision, "the policy of list " + contactListId)
+        if (!text(p.contactListPolicyId)) denied("REVISION_REQUIRED", "Choose the policy you read")
+    }
+    if ((policy?.contactListPolicyId || null) !== (text(p.contactListPolicyId) || null) || (!policy && !blank(p.expectedRevision)))
+        denied("STALE_REVISION", "The active policy changed. Reload the list")
+    const next = schedule.find(row => lib.ms(row.fromDate) > lib.ms(now) && lib.active(row, row.fromDate))
+    const thruDate = policy ? policy.thruDate : next?.fromDate
+    return {list, policy, now, thruDate}
+}
+function publishPolicy({list, policy, now, thruDate}, changes) {
+    const contactListId = list.contactListId
+    const fields = {}
+    if (policy) {
+        for (const field of [
+            "publicOffer", "publicSiteId", "offerFromDate", "offerThruDate", "confirmationRequired", "purposeEnumId",
+            "evidenceText", "confirmEmailTemplateId", "unsubscribeConfirmationRequired", "wikiPageCategoryId",
+            ...Object.values(templateFields)
+        ]) fields[field] = policy[field]
+        call("update#" + POLICY, {contactListPolicyId: policy.contactListPolicyId, thruDate: now})
+    }
+    const created = call("create#" + POLICY, {
+        ...fields, ...changes, contactListId, fromDate: now, thruDate: thruDate || null, changedByUserId: ec.user.userId || null
+    })
+    return {contactListId, contactListPolicyId: created.contactListPolicyId, fromDate: now}
+}
+function storeSubscriptionPolicy(p) {
+    const edit = policyForEdit(p)
+    const {list, policy} = edit
     const purposeEnumId = text(p.purposeEnumId) || null
-    if (purposeEnumId && !one("moqui.basic.Enumeration", {enumId: purposeEnumId, enumTypeId: "PartyConsentPurpose"}))
+    if (purposeEnumId && one("moqui.basic.Enumeration", {enumId: purposeEnumId})?.enumTypeId !== "PartyConsentPurpose")
         denied("PURPOSE_INVALID", "Unknown consent purpose " + purposeEnumId)
     for (const templateId of [p.confirmEmailTemplateId, p.noticeEmailTemplateId])
         if (text(templateId) && !one("moqui.basic.email.EmailTemplate", {emailTemplateId: text(templateId)}))
             denied("TEMPLATE_INVALID", "Unknown email template " + text(templateId))
+    const wikiPageCategoryId = p.wikiPageCategoryId === undefined ? policy?.wikiPageCategoryId : text(p.wikiPageCategoryId)
+    if (wikiPageCategoryId && !one("moqui.resource.wiki.WikiPageCategory", {wikiPageCategoryId}))
+        denied("CATEGORY_INVALID", "Choose an existing newsletter category")
     // P7: the public offer's site (one whose Marketing mount targets the list's organization) and opening interval
     const publicOffer = p.publicOffer === "Y" || p.publicOffer === true ? "Y" : "N"
     const publicSiteId = text(p.publicSiteId) || null
@@ -386,11 +447,7 @@ function storeSubscriptionPolicy(p) {
     const offerThruMs = blank(p.offerThruDate) ? null : lib.ms(p.offerThruDate)
     if (offerThruMs != null && offerThruMs <= (offerFromMs ?? nowMs()))
         denied("OFFER_INTERVAL_INVALID", "The offer closes after it opens")
-    const now = ec.user.nowTimestamp
-    if (policy) call("update#" + POLICY, {contactListId: list.contactListId, fromDate: policy.fromDate, thruDate: now})
-    call("create#" + POLICY, {
-        contactListId: list.contactListId,
-        fromDate: now,
+    return publishPolicy(edit, {
         publicOffer,
         publicSiteId,
         offerFromDate: offerFromMs == null ? null : new Date(offerFromMs),
@@ -400,45 +457,25 @@ function storeSubscriptionPolicy(p) {
         evidenceText: text(p.evidenceText) || null,
         confirmEmailTemplateId: text(p.confirmEmailTemplateId) || null,
         noticeEmailTemplateId: text(p.noticeEmailTemplateId) || null,
-        changedByUserId: ec.user.userId || null
+        wikiPageCategoryId: wikiPageCategoryId || null,
+        unsubscribeConfirmationRequired: blank(p.unsubscribeConfirmationRequired)
+            ? policy?.unsubscribeConfirmationRequired || "N"
+            : p.unsubscribeConfirmationRequired === "Y" ? "Y" : "N"
     })
-    return {contactListId: list.contactListId, fromDate: now}
 }
-// A template binding (ContactListEmail): add ends the current one of its type and starts the new; end ends one (fromDate).
+// An email binding is one field on the policy. Ending it leaves the confirmation rule and category intact.
 function storeContactListEmail(p) {
-    const userScope = audienceScope("audienceEdit")
-    const list = listOfScope(userScope, p.contactListId, true)
-    requireOpen(list)
-    const emailTypeEnumId = text(p.emailTypeEnumId)
-    if (!one("moqui.basic.Enumeration", {enumId: emailTypeEnumId, enumTypeId: "ContactListEmailType"}))
-        denied("TYPE_INVALID", "Choose the kind of message")
-    const now = ec.user.nowTimestamp
-    const current = rows(LIST_EMAIL, {contactListId: list.contactListId, emailTypeEnumId}).filter(row => lib.active(row))
-    if ((text(p.action) || "add") === "end") {
-        const ended = current.find(row => lib.ms(row.fromDate) === lib.ms(p.fromDate))
-        if (!ended) denied("RECORD_UNAVAILABLE", "That template binding is not in effect")
-        call("update#" + LIST_EMAIL, {
-            contactListId: list.contactListId,
-            emailTypeEnumId,
-            fromDate: ended.fromDate,
-            thruDate: now
-        })
-        return {ended: true}
-    }
-    const emailTemplateId = text(p.emailTemplateId) || null
-    if (!emailTemplateId && !text(p.wikiPageCategoryId)) denied("TEMPLATE_REQUIRED", "Choose the template")
+    const edit = policyForEdit(p)
+    const type = text(p.emailTypeEnumId)
+    if (!Object.hasOwn(templateFields, type)) denied("TYPE_INVALID", "Choose the kind of message")
+    const field = templateFields[type]
+    const ended = text(p.action) === "end"
+    const emailTemplateId = ended ? null : text(p.emailTemplateId) || null
+    if (ended && !edit.policy?.[field]) denied("RECORD_UNAVAILABLE", "That template binding is not in effect")
+    if (!ended && !emailTemplateId) denied("TEMPLATE_REQUIRED", "Choose the template")
     if (emailTemplateId && !one("moqui.basic.email.EmailTemplate", {emailTemplateId}))
         denied("TEMPLATE_INVALID", "Unknown email template " + emailTemplateId)
-    for (const row of current)
-        call("update#" + LIST_EMAIL, {contactListId: list.contactListId, emailTypeEnumId, fromDate: row.fromDate, thruDate: now})
-    call("create#" + LIST_EMAIL, {
-        contactListId: list.contactListId,
-        emailTypeEnumId,
-        fromDate: now,
-        emailTemplateId,
-        wikiPageCategoryId: text(p.wikiPageCategoryId) || null
-    })
-    return {ended: false}
+    return {...publishPolicy(edit, {[field]: emailTemplateId}), ended}
 }
 
 // ===== find#Members, get#Member =====
@@ -462,6 +499,7 @@ function addressText(contactMechId) {
 function memberRow(row, list, names) {
     const address = addressText(row.preferredContactMechId)
     return {
+        contactListPartyId: row.contactListPartyId,
         contactListId: row.contactListId,
         partyId: row.partyId,
         partyName: names[row.partyId] || row.partyId,
@@ -688,6 +726,7 @@ function fileOne(list, policy, request, partyId) {
             .forUpdate(true)
             .list()
     )
+    if (memberRows.length > 1) denied("DATED_OVERLAP", "Resolve overlapping memberships before changing status")
     const latest = memberRows[0] || null
     const consents = rows(CONSENT, {partyId}).sort(newestFirst)
     const listConsent = consents.find(row => row.contactListId === list.contactListId) || null
@@ -744,9 +783,7 @@ function fileOne(list, policy, request, partyId) {
     }
     if (latest && (movable[latest.statusId] || []).includes(target)) {
         call("update#" + CLP, {
-            contactListId: list.contactListId,
-            partyId,
-            fromDate: latest.fromDate,
+            contactListPartyId: latest.contactListPartyId,
             statusId: target,
             statusId_changeReason:
                 "Subscription request: " + (request.accept ? "accepted with evidence" : "pending confirmation"),
@@ -756,9 +793,7 @@ function fileOne(list, policy, request, partyId) {
     } else {
         for (const row of memberRows)
             call("update#" + CLP, {
-                contactListId: list.contactListId,
-                partyId,
-                fromDate: row.fromDate,
+                contactListPartyId: row.contactListPartyId,
                 thruDate: ec.user.nowTimestamp
             })
         call("create#" + CLP, {

@@ -276,8 +276,9 @@ const allocationsOf = workEffortId => rows(ALLOCATION, {workEffortId}).filter(ro
 function superseded(event, events) {
     return events.some(
         other =>
-            other.sourceEntityName === event.sourceEntityName &&
-            other.sourceId === event.sourceId &&
+            other.sourceRecordEntityName === event.sourceRecordEntityName &&
+            other.sourceRecordId === event.sourceRecordId &&
+            other.invoiceMatchLineSeqId === event.invoiceMatchLineSeqId &&
             other.costComponentEnumId === event.costComponentEnumId &&
             Number(other.sourceRevision || 1) > Number(event.sourceRevision || 1)
     )
@@ -312,7 +313,7 @@ function unappliedVariances(events) {
     return events.filter(event => {
         if (event.costEventTypeEnumId !== "PcetOutsideVariance" || event.originalCostEventId) return false
         if (events.some(other => other.originalCostEventId === event.productionCostEventId)) return false
-        const invoiceMatchId = String(event.sourceId || "").split("|")[0]
+        const invoiceMatchId = event.sourceRecordId
         return one("mantle.account.invoice.InvoiceMatch", {invoiceMatchId})?.statusId === "ImUnapplied"
     })
 }
@@ -553,7 +554,8 @@ function calculate(p, lock = false) {
             operationWorkEffortId: event.operationWorkEffortId || null,
             amount: entityLib.money(negate(event.amount), currency),
             glAccountId: accounts.byType[creditTypes[event.costComponentEnumId]] || null,
-            reversal: {sourceEntityName: event.sourceEntityName, sourceId: event.sourceId, original: event}
+            reversal: {sourceRecordEntityName: event.sourceRecordEntityName, sourceRecordId: event.sourceRecordId,
+                invoiceMatchLineSeqId: event.invoiceMatchLineSeqId, original: event}
         })
     for (const line of absorbed.filter(row => !creditTypes[row.costComponentEnumId]))
         finding("COMPONENT_UNMAPPED", "No account absorbs the " + enumText(line.costComponentEnumId) + " component")
@@ -815,8 +817,9 @@ function post(p) {
     // the variance reversals of unapplied bill matches are recorded first (P6's one event writer), then absorbed
     for (const line of out.absorbed.filter(row => row.reversal)) {
         const recorded = call("mantle.work.ProductionServices.record#ProductionCostEvent", {
-            sourceEntityName: line.reversal.sourceEntityName,
-            sourceId: line.reversal.sourceId,
+            sourceRecordEntityName: line.reversal.sourceRecordEntityName,
+            sourceRecordId: line.reversal.sourceRecordId,
+            invoiceMatchLineSeqId: line.reversal.invoiceMatchLineSeqId,
             sourceRevision: Number(line.reversal.original.sourceRevision || 1) + 1
         })
         line.productionCostEventId = recorded.productionCostEventId

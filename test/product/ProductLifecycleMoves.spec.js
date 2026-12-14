@@ -89,6 +89,7 @@ spec({
             })
             draft("PLM_LINKED")
             call("create#mantle.product.ProductAssoc", {
+                productAssocId: "PLM_ASSOC",
                 productId: "PLM_LINKED",
                 toProductId: "PLM_UNUSED",
                 productAssocTypeEnumId: "PatEquivalent",
@@ -168,20 +169,9 @@ feature(
             return as("plm_editor", () => {
                 const linked = invoke(R + "delete#UnusedDraft", {productId: "PLM_LINKED"})
                 const ordered = invoke(R + "delete#UnusedDraft", {productId: "PLM_ORDERED"})
-                call("update#mantle.product.ProductAssoc", {
-                    productId: "PLM_LINKED",
-                    toProductId: "PLM_UNUSED",
-                    productAssocTypeEnumId: "PatEquivalent",
-                    fromDate: since,
-                    thruDate: since
-                })
+                call("update#mantle.product.ProductAssoc", {productAssocId: "PLM_ASSOC", thruDate: since})
                 const stillLinked = invoke(R + "delete#UnusedDraft", {productId: "PLM_UNUSED"})
-                call("delete#mantle.product.ProductAssoc", {
-                    productId: "PLM_LINKED",
-                    toProductId: "PLM_UNUSED",
-                    productAssocTypeEnumId: "PatEquivalent",
-                    fromDate: since
-                })
+                call("delete#mantle.product.ProductAssoc", {productAssocId: "PLM_ASSOC"})
                 const deleted = invoke(R + "delete#UnusedDraft", {productId: "PLM_UNUSED"})
                 const moved = invoke(R + "delete#UnusedDraft", {productId: "PLM_LIFE"})
                 return {

@@ -42,8 +42,8 @@ function postedOf(timeEntryId, lock = false, organizationPartyId = null) {
             submittedDate: ec.user.nowTimestamp,
             requestHash: lib.hash({timeEntryId}),
             status: "complete",
-            resultEntityName: ENTRY,
-            resultId: timeEntryId,
+            resultRecordEntityName: ENTRY,
+            resultRecordId: timeEntryId,
             resultJson: JSON.stringify({organizationPartyId, lines: []})
         })
     const query = find(OP, {operationKey: key})
@@ -207,8 +207,8 @@ function record(entry, acctgTransId) {
             completedDate: ec.user.nowTimestamp,
             requestHash: lib.hash({timeEntryId: entry.timeEntryId}),
             status: "complete",
-            resultEntityName: ENTRY,
-            resultId: entry.timeEntryId,
+            resultRecordEntityName: ENTRY,
+            resultRecordId: entry.timeEntryId,
             resultJson
         })
 }
@@ -304,8 +304,8 @@ function calculateRun(p) {
     const afterStamp = ec.l10n.parseTimestamp(lib.calendarDateText(Date.parse(day) + 86400000), "yyyy-MM-dd")
     const found = accounts(p.organizationPartyId)
     return pending(p.organizationPartyId, fromStamp, afterStamp, p.sourceIdList).map(entry => ({
-        sourceEntityName: ENTRY,
-        sourceId: entry.timeEntryId,
+        recordEntityName: ENTRY,
+        recordId: entry.timeEntryId,
         description: "Time entry " + entry.timeEntryId + (entry.workEffortId ? " of " + entry.workEffortId : ""),
         amount: entry.failureCode ? null : String(entry.delta),
         debitGlAccountId: found.cost,
@@ -334,14 +334,14 @@ function postRun(p) {
                 ec.service
                     .sync()
                     .name("mantle.ledger.OtherAutoPostServices.post#WorkEffortCost")
-                    .parameters({timeEntryIdList: [result.sourceId], accountingDate: run.effectiveDate})
+                    .parameters({timeEntryIdList: [result.recordId], accountingDate: run.effectiveDate})
                     .disableAuthz()
                     .requireNewTransaction(true)
                     .call() || {}
             if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
             acctgTransId = out.acctgTransId || null
         } catch (error) {
-            ec.logger.error("Project cost run " + run.periodRunId + " time entry " + result.sourceId + ": " + error.message)
+            ec.logger.error("Project cost run " + run.periodRunId + " time entry " + result.recordId + ": " + error.message)
             failure = String(error.message)
         } finally {
             ec.message.clearErrors()

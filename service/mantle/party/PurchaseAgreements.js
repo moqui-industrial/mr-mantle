@@ -12,7 +12,7 @@
 // - submit#PurchaseAgreement and decide (decide#PurchaseApproval with agreementId): approved as a purchase order is (§4), on
 //   PurchaseOrderApproval with the agreement as source and the steps of the organization's purchase order policy for the
 //   agreement's value; the last step activates a draft, sets the approved revision and stores the agreement's PDF as
-//   AgreementContent.
+//   RecordContent.
 // - get#ReleaseBalance and release#PurchaseAgreement: each item's quantity and value released and remaining; a release, under
 //   a lock on the agreement, makes or adds to a draft purchase order line at the agreement's price, refused over the
 //   remaining quantity or value beyond the item's tolerance. An expired, closed or cancelled agreement takes no release and
@@ -31,7 +31,7 @@ const AGREEMENT = "mantle.party.agreement.Agreement",
     TERM = "mantle.party.agreement.AgreementTerm",
     PARTY = "mantle.party.agreement.AgreementParty",
     RELEASE = "mantle.party.agreement.AgreementRelease",
-    CONTENT = "mantle.party.agreement.AgreementContent",
+    files = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js"),
     PRICE = "mantle.product.ProductPrice",
     DECISION = "mantle.order.purchase.PurchaseApprovalDecision",
     ORDER = "mantle.order.OrderHeader",
@@ -1054,19 +1054,20 @@ function decide(p) {
 function storeApprovedPdf(agreementId, revision) {
     const printed = printOf(agreementRow(agreementId), null)
     const location = "dbresource://mantle/content/agreement/" + agreementId + "/approved/" + printed.fileName
-    const existing = rows(CONTENT, {agreementId}).find(row => row.contentLocation === location)
-    if (existing) return existing.agreementContentId
-    ec.resource
-        .getLocationReference(location)
-        .putBytes(ec.resource.xslFoTransform(printed.printHtml, null, null, "application/pdf"))
-    return call("create#" + CONTENT, {
-        agreementId,
-        contentLocation: location,
+    const existing = files.find(AGREEMENT, agreementId).condition("contentTypeEnumId", "AcntApprovedVersion")
+        .condition("recordRevision", String(revision)).condition("isImmutable", "Y").limit(1).list()[0]
+    if (existing) {
+        files.bytes(AGREEMENT, agreementId, existing.recordContentId, "approved-agreement")
+        return existing.recordContentId
+    }
+    const pdf = ec.resource.xslFoTransform(printed.printHtml, null, null, "application/pdf")
+    return files.retain(AGREEMENT, agreementId, {
+        recordRevision: String(revision),
         contentTypeEnumId: "AcntApprovedVersion",
         description: "Agreement " + agreementId + " revision " + revision + " as approved",
         contentDate: ec.user.nowTimestamp,
         userId: ec.user.userId
-    }).agreementContentId
+    }, pdf, "approved-agreement")
 }
 
 // ===== history and the print as of a time =====

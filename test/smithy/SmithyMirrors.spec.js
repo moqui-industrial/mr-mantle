@@ -154,15 +154,20 @@ feature(
             )
             const shown = listed("SPM_MAINT")[0].lastError
             // another member's push holds the mirror's lease
-            const lease = "git-mirror:" + ids.mirror
-            lib.make("moqui.resource.GitLease", {
-                leaseName: lease,
-                holderId: "another-member",
-                leaseUntil: ec.user.timestampMillis(ec.user.nowTimestamp) + 600000,
-                takenDate: ec.user.nowTimestamp
-            })
-            const busy = on("SPM_MAINT", "pushMirror", {mirrorId: ids.mirror})
-            lib.run("delete#moqui.resource.GitLease", {leaseName: lease})
+            const lease = ec.entity.makeValue("moqui.server.NamedLock")
+            lease.setFields({
+                lockScope: "GitLease", lockKey: "git-mirror:" + ids.mirror,
+                leaseOwner: "another-member", leaseToken: "other",
+                leaseExpireDate: ec.user.timestampMillis(ec.user.nowTimestamp) + 600000,
+                claimedDate: ec.user.nowTimestamp
+            }, true, null, null)
+            lib.privileged(() => lease.create())
+            let busy
+            try {
+                busy = on("SPM_MAINT", "pushMirror", {mirrorId: ids.mirror})
+            } finally {
+                lib.privileged(() => lease.delete())
+            }
             const developer = on("SPM_DEV", "pushMirror", {mirrorId: ids.mirror})
             const queued = on("SPM_MAINT", "pushMirror", {mirrorId: ids.mirror})
             const spare = on("SPM_MAINT", "storeMirror", {

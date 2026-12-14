@@ -79,7 +79,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="payConsumed" from="false"/>
             <if condition="timeEntry != null">
                 <service-call name="mantle.humanres.PayrollInputServices.check#SourceUse" out-map="payUse" disable-authz="true"
-                        in-map="{sourceEntityName:'mantle.work.time.TimeEntry', sourceIdList:[timeEntryId]}"/>
+                        in-map="{recordEntityName:'mantle.work.time.TimeEntry', recordIdList:[timeEntryId]}"/>
                 <if condition="payUse.finalizedIdList?.length">
                     <return error="true" message="PAY_FINALIZED: Payroll has paid time entry ${timeEntryId}: it is not changed"/></if>
                 <set field="payConsumed" from="!!payUse.consumedIdList?.length"/>
@@ -383,7 +383,7 @@ along with this software (see the LICENSE.md file). If not, see
                         .map((value) => value == null ? '' : String(value)).join('|')"/>
                 <if condition="payReadAfter != payReadBefore">
                     <service-call name="mantle.humanres.PayrollInputServices.release#Sources" disable-authz="true"
-                            in-map="{sourceEntityName:'mantle.work.time.TimeEntry', sourceIdList:[timeEntryId], reason:'Its time entry changed'}"/>
+                            in-map="{recordEntityName:'mantle.work.time.TimeEntry', recordIdList:[timeEntryId], reason:'Its time entry changed'}"/>
                     <if condition="ec.message.hasError()"><return/></if>
                 </if>
             </if>
@@ -532,7 +532,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- time payroll consumed (impl-people P24): a finalized pay input's entry is not removed; one not finalized is voided
                 when the entry goes -->
             <service-call name="mantle.humanres.PayrollInputServices.check#SourceUse" out-map="payUse" disable-authz="true"
-                    in-map="{sourceEntityName:'mantle.work.time.TimeEntry', sourceIdList:[timeEntryId]}"/>
+                    in-map="{recordEntityName:'mantle.work.time.TimeEntry', recordIdList:[timeEntryId]}"/>
             <if condition="payUse.finalizedIdList?.length">
                 <return error="true" message="PAY_FINALIZED: Payroll has paid time entry ${timeEntryId}: it is not removed"/></if>
             <!-- an entry of a submitted or approved week is locked (mantle.work.TimesheetServices, the policy's lock) -->
@@ -570,7 +570,7 @@ along with this software (see the LICENSE.md file). If not, see
                     in-map="{timeEntryIdList:[timeEntryId], deleting:true}"/>
             <if condition="payUse.consumedIdList?.length">
                 <service-call name="mantle.humanres.PayrollInputServices.release#Sources" disable-authz="true"
-                        in-map="{sourceEntityName:'mantle.work.time.TimeEntry', sourceIdList:[timeEntryId], reason:'Its time entry was removed'}"/>
+                        in-map="{recordEntityName:'mantle.work.time.TimeEntry', recordIdList:[timeEntryId], reason:'Its time entry was removed'}"/>
                 <if condition="ec.message.hasError()"><return/></if>
             </if>
             <service-call name="delete#mantle.work.time.TimeEntry" in-map="context"/>
@@ -624,8 +624,17 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </if>
             <service-call name="store#mantle.work.effort.WorkEffort" in-map="context" out-map="context"/>
-            <service-call name="mantle.work.WorkEffortServices.replace#WorkEffortParty"
-                          in-map="{workEffortId:workEffortId, roleTypeId:'Customer', newPartyId:clientPartyId}"/>
+            <!-- A newly recorded shift can predate entry. Its client must already be in effect at that start. -->
+            <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="clients" limit="1">
+                <econdition field-name="workEffortId"/><econdition field-name="roleTypeId" value="Customer"/>
+            </entity-find>
+            <if condition="clients.length"><then>
+                <service-call name="mantle.work.WorkEffortServices.replace#WorkEffortParty"
+                        in-map="{workEffortId:workEffortId, roleTypeId:'Customer', newPartyId:clientPartyId}"/>
+            </then><else>
+                <service-call name="mantle.work.WorkEffortServices.add#WorkEffortParty"
+                        in-map="{workEffortId:workEffortId, roleTypeId:'Customer', partyId:clientPartyId, fromDate:actualStartDate}"/>
+            </else></if>
             <if condition="actualPaidBreakDuration != null &amp;&amp; !toDecimal(actualPaidBreakDuration).isZero()"><then>
                 <service-call name="store#mantle.work.effort.WorkEffort"
                               in-map="Object.assign({}, context, {workEffortId:childWorkEffortId,actualWorkDuration:actualPaidBreakDuration,actualBreakDuration:null,parentWorkEffortId:workEffortId,workTypeEnumId:'WktpPaidBreak'})"/>
@@ -667,7 +676,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="facilityId" from="null"/>
             </if>
 
+            <if condition="!fromDate"><set field="fromDate" from="workEffort.actualStartDate || workEffort.estimatedStartDate"/></if>
             <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="wepList">
+                <date-filter valid-date="fromDate"/>
                 <econdition field-name="workEffortId"/><econdition field-name="partyId"/>
                 <order-by field-name="-fromDate"/>
             </entity-find>
@@ -675,11 +686,11 @@ along with this software (see the LICENSE.md file). If not, see
 
             <if condition="!workTypeEnumId">
                 <set field="workTypeEnumId" from="workEffortParty?.workTypeEnumId || workEffort.workTypeEnumId"/></if>
-            <if condition="!fromDate"><set field="fromDate" from="workEffort.actualStartDate || workEffort.estimatedStartDate"/></if>
             <if condition="hours == null"><set field="hours" from="workEffort.actualWorkDuration"/></if>
             <if condition="(breakHours == null || toDecimal(breakHours).isZero()) &amp;&amp; (hours == null || !toDecimal(hours).isZero())"><set field="breakHours" from="workEffort.actualBreakDuration"/></if>
             <if condition="!clientPartyId">
                 <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="clientWepList">
+                    <date-filter valid-date="fromDate"/>
                     <econdition field-name="workEffortId"/>
                     <econdition field-name="roleTypeId" operator="in" value="Customer,CustomerBillTo"/>
                     <order-by field-name="-fromDate"/>
@@ -1079,7 +1090,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="String(timeEntry.vendorHourRate ?? '') != String(payRatesBefore.vendorHourRate ?? '') ||
                     String(timeEntry.vendorPieceRate ?? '') != String(payRatesBefore.vendorPieceRate ?? '')">
                 <service-call name="mantle.humanres.PayrollInputServices.check#SourceUse" out-map="payUse" disable-authz="true"
-                        in-map="{sourceEntityName:'mantle.work.time.TimeEntry', sourceIdList:[timeEntryId]}"/>
+                        in-map="{recordEntityName:'mantle.work.time.TimeEntry', recordIdList:[timeEntryId]}"/>
                 <if condition="payUse.finalizedIdList?.length"><then>
                     <set field="timeEntry.vendorRateAmountId" from="payRatesBefore.vendorRateAmountId"/>
                     <set field="timeEntry.vendorPieceRateAmountId" from="payRatesBefore.vendorPieceRateAmountId"/>
@@ -1091,7 +1102,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="vendorPieceRateAmount" from="payRatesBefore.vendorPieceRate"/>
                 </then><else-if condition="payUse.consumedIdList?.length">
                     <service-call name="mantle.humanres.PayrollInputServices.release#Sources" disable-authz="true"
-                            in-map="{sourceEntityName:'mantle.work.time.TimeEntry', sourceIdList:[timeEntryId], reason:'Its worker rate changed'}"/>
+                            in-map="{recordEntityName:'mantle.work.time.TimeEntry', recordIdList:[timeEntryId], reason:'Its worker rate changed'}"/>
                     <if condition="ec.message.hasError()"><return/></if>
                 </else-if></if>
             </if>
@@ -1233,8 +1244,7 @@ along with this software (see the LICENSE.md file). If not, see
             possible of: emplPositionClassId, workTypeEnumId, payGradeId (from Employment if there is one for the partyId).
 
             A rate of no project may be an organization's (organizationPartyId, SEC-BOS-101): it applies only to the time of
-            that organization, a current Vendor of the work effort's project (or of the work effort) or else its owner (never the
-            client, which employerPartyId names for the employment), and is preferred to a shared one (no organization) of the
+            the work effort's recorded organization (the project's on a task), and is preferred to a shared one (no organization) of the
             same kind (with or without the party). A labor costing rate (RaprCost) keeps its own organization rule (get#CostingRate).
         </description>
         <in-parameters>
@@ -1271,12 +1281,9 @@ along with this software (see the LICENSE.md file). If not, see
                     <field-map field-name="workEffortId" from="taskWorkEffort.rootWorkEffortId"/></entity-find-one>
             </if>
             <script><![CDATA[
-                // the organizations whose rates of no project apply: the project's current Vendor parties, else its owner (SEC-BOS-101)
+                // A later vendor assignment does not change the organization whose rates apply (SEC-BOS-101).
                 const projectWork = rootWorkEffort || taskWorkEffort
-                const vendors = projectWork ? Array.from(ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', projectWork.workEffortId)
-                        .condition('roleTypeId', 'Vendor').conditionDate('fromDate', 'thruDate', fromDate || ec.user.nowTimestamp)
-                        .selectField('partyId').list()).map((row) => row.partyId) : []
-                rateOrgIds = Array.from(new Set(vendors.length ? vendors : [projectWork?.ownerPartyId].filter(Boolean)))
+                rateOrgIds = [projectWork?.organizationPartyId].filter(Boolean)
             ]]></script>
             <set field="orgRatesApply" from="ratePurposeEnumId != 'RaprCost'"/>
 

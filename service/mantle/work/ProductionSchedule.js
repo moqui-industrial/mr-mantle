@@ -22,6 +22,7 @@
 // center's next free time after the block, after its moved predecessors, within its slots. With moveOperations the moves are
 // applied, each its own schedule#ProductionOperation (one that fails is named and the others go on); posted labor and machine
 // facts are never changed.
+const standards = ec.resource.script("component://mr-mantle/service/mantle/work/RoutingStandards.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
@@ -33,7 +34,6 @@ const productionPolicy = () => ec.resource.script("component://mr-mantle/service
 
 const WORK = "mantle.work.effort.WorkEffort",
     CHANGE = "mantle.work.production.ProductionScheduleChange",
-    ASSOC = "mantle.work.effort.WorkEffortAssoc",
     PARTY = "mantle.work.effort.WorkEffortParty",
     ASSIGN = "mantle.work.effort.WorkEffortAssetAssign",
     ASSET = "mantle.product.asset.Asset",
@@ -73,7 +73,7 @@ function requireAny(permissions) {
 function operationOf(ctx, userScope, workEffortId, lock = false) {
     const operation = blank(workEffortId) ? null : find(WORK, {workEffortId}).forUpdate(lock).one()
     const run = operation && operation.workEffortTypeEnumId === "WetTask" ? time.runOfOperation(ctx, operation) : null
-    if (!run || !facilityScope.owns(userScope, run.ownerPartyId))
+    if (!run || !facilityScope.owns(userScope, run.organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Operation " + (workEffortId || "") + " is not available")
     if (lock) {
         const locked = find(WORK, {workEffortId: run.workEffortId}).forUpdate(true).one()
@@ -98,37 +98,24 @@ const siblingsOf = run =>
             .condition("statusId", "not-equals", "WeCancelled")
             .list()
     )
-// The WeatRoutingComp row of an operation's routing operation as of the run's method date.
+// A call may schedule multiple runs of the same routing at different method dates.
 function compOf(ctx, operation, run) {
-    const key = "comp|" + operation.routingOperationWorkEffortId
-    if (ctx.runs.has(key)) return ctx.runs.get(key)
-    const routingOperation = one(WORK, {workEffortId: operation.routingOperationWorkEffortId || "_NA_"})
+    const id = operation.routingOperationWorkEffortId
+    if (!id) return {routingOperation: null, comp: null}
+    const routingOperation = time.runOf(ctx, id)
     const date = run.productionMethodDate || run.productionReleaseDate
-    const comp = routingOperation
-        ? rows(ASSOC, {
-              workEffortId: routingOperation.parentWorkEffortId,
-              toWorkEffortId: routingOperation.workEffortId,
-              workEffortAssocTypeEnumId: "WeatRoutingComp"
-          }).find(row => lib.active(row, date)) || null
-        : null
-    const value = {routingOperation, comp}
-    ctx.runs.set(key, value)
-    return value
+    return {routingOperation, comp: standards.forOperation(routingOperation, date, ctx.standards)}
 }
-const idList = value =>
-    String(value || "")
-        .split(/[\s,]+/)
-        .filter(Boolean)
 // The operation's predecessors and successors among its run's operations (the routing's predecessor ids).
 function neighborsOf(ctx, operation, run) {
     const siblings = siblingsOf(run)
     const byRouting = new Map(siblings.map(row => [row.routingOperationWorkEffortId, row]))
-    const own = idList(compOf(ctx, operation, run).comp?.predecessorWorkEffortIds)
+    const own = compOf(ctx, operation, run).comp?.predecessorIds || []
     const predecessors = own.map(id => byRouting.get(id)).filter(Boolean)
     const successors = siblings.filter(
         row =>
             row.workEffortId !== operation.workEffortId &&
-            idList(compOf(ctx, row, run).comp?.predecessorWorkEffortIds).includes(operation.routingOperationWorkEffortId)
+            compOf(ctx, row, run).comp?.predecessorIds.includes(operation.routingOperationWorkEffortId)
     )
     return {predecessors, successors}
 }
@@ -268,7 +255,8 @@ function evaluate(ctx, userScope, operation, run, target) {
     }
     // equipment: the run's assigned equipment then
     const assigned = rows(ASSIGN, {workEffortId: run.workEffortId}).filter(
-        row => row.thruDate == null || ms(row.thruDate) > target.fromMs
+        row => row.statusId !== "WeaaRequestDenied" && ms(row.fromDate) < target.thruMs &&
+            (row.thruDate == null || ms(row.thruDate) > Math.max(ms(row.fromDate), target.fromMs))
     )
     for (const assignment of assigned) {
         const asset = one(ASSET, {assetId: assignment.assetId})
@@ -285,6 +273,7 @@ function evaluate(ctx, userScope, operation, run, target) {
         if (outage) conflicts.push(conflict("EQUIPMENT", label + " is out of service from " + wall(ms(outage.fromDate))))
         const clash = rows(ASSIGN, {assetId: asset.assetId}).find(row => {
             if (row.workEffortId === run.workEffortId) return false
+            if (row.statusId === "WeaaRequestDenied" || (row.thruDate != null && ms(row.fromDate) >= ms(row.thruDate))) return false
             if ((ms(row.fromDate) ?? -Infinity) >= target.thruMs || (ms(row.thruDate) ?? Infinity) <= target.fromMs) return false
             const other = one(WORK, {workEffortId: row.workEffortId})
             return other?.purposeEnumId === "WepProductionRun" && openRunStatuses.concat("WeInPlanning").includes(other.statusId)
@@ -428,7 +417,7 @@ function notifyChange(run, operation, change, changeText) {
             payables().execute("notify", {
                 topic: "ProductionScheduleChange",
                 permission: "PRODUCTION_SUPERVISE",
-                organizationPartyId: run.ownerPartyId,
+                organizationPartyId: run.organizationPartyId,
                 recordEntityName: WORK,
                 recordId: run.workEffortId,
                 message
@@ -442,7 +431,7 @@ function notifyOverride(run, operation, change, preview) {
         payables().execute("notify", {
             topic: "ProductionScheduleOverride",
             permission: "PRODUCTION_SUPERVISE",
-            organizationPartyId: run.ownerPartyId,
+            organizationPartyId: run.organizationPartyId,
             recordEntityName: CHANGE,
             recordId: change.scheduleChangeId,
             message: {
@@ -495,7 +484,7 @@ function writeChange(operation, run, target, kind, p, checked, overrideApplied, 
         scheduleRevision: revisionOf(operation) + 1
     })
     const fields = {
-        organizationPartyId: run.ownerPartyId,
+        organizationPartyId: run.organizationPartyId,
         workEffortId: operation.workEffortId,
         runWorkEffortId: run.workEffortId,
         changeKindEnumId: kind,
@@ -623,7 +612,7 @@ function request(p) {
     if (answer.refusals.length) denied(answer.refusals[0].code, answer.refusalText)
     if (!answer.conflicts.length) denied("NO_CONFLICT", "The move has no conflict: apply it")
     const change = call("create#" + CHANGE, {
-        organizationPartyId: run.ownerPartyId,
+        organizationPartyId: run.organizationPartyId,
         workEffortId: operation.workEffortId,
         runWorkEffortId: run.workEffortId,
         changeKindEnumId: "SckMove",

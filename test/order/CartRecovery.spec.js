@@ -311,12 +311,15 @@ spec({
     }
 })
 
+const recoveryRevision = productStoreId =>
+    run(users.operator, "mantle.product.StoreAdminServices.get#CartRecoveryPolicy", {productStoreId}).values.scheduleRevision
+
 feature("nothing is sent until a store enables recovery, a policy of dated settings the store editor saves", {
     when() {
         capture.clear()
         const before = run(users.operator, O + "run#CartRecovery", {productStoreIds: [ids.store, ids.storeB]})
         const off = run(users.operator, O + "get#CartRecovery", {orderId: carts.ok}).recovery
-        const policy = {productStoreId: ids.store, enabled: "true", delayMinutes: "120", maxSends: "1"}
+        const policy = {productStoreId: ids.store, scheduleRevision: recoveryRevision(ids.store), enabled: "true", delayMinutes: "120", maxSends: "1"}
         const reader = run(users.reader, "mantle.product.StoreAdminServices.store#CartRecoveryPolicy", policy)
         const noReason = run(users.operator, "mantle.product.StoreAdminServices.store#CartRecoveryPolicy", policy)
         const tooSoon = run(
@@ -326,6 +329,7 @@ feature("nothing is sent until a store enables recovery, a policy of dated setti
         )
         const badOptIn = run(users.operator, "mantle.product.StoreAdminServices.store#CartRecoveryPolicy", {
             productStoreId: ids.store,
+            scheduleRevision: policy.scheduleRevision,
             checkoutOptIns: "news,spam",
             changeReason: "Opt-ins"
         })
@@ -336,6 +340,7 @@ feature("nothing is sent until a store enables recovery, a policy of dated setti
         )
         const savedB = run(users.operator, "mantle.product.StoreAdminServices.store#CartRecoveryPolicy", {
             productStoreId: ids.storeB,
+            scheduleRevision: recoveryRevision(ids.storeB),
             enabled: "true",
             changeReason: "Start recovery"
         })
@@ -422,9 +427,7 @@ feature("the link restores the cart for its own account once, repriced with the 
         system(() => {
             const row = one("mantle.product.store.ProductStoreProduct", {productStoreId: ids.store, productId: ids.pen})
             call("update#mantle.product.store.ProductStoreProduct", {
-                productStoreId: ids.store,
-                productId: ids.pen,
-                fromDate: row.fromDate,
+                productStoreProductId: row.productStoreProductId,
                 thruDate: ec.user.nowTimestamp
             })
         })
@@ -596,7 +599,7 @@ feature(
 // each idle cart's visit once, never one built-in recovery already handled.
 feature("a store's recovery has one sender: a Marketing automation, offered with one, and built-in recovery then sends nothing", {
     when() {
-        const policy = {productStoreId: ids.store, sender: "automation", changeReason: "Marketing sends it"}
+        const policy = {productStoreId: ids.store, scheduleRevision: recoveryRevision(ids.store), sender: "automation", changeReason: "Marketing sends it"}
         const unoffered = run(users.operator, "mantle.product.StoreAdminServices.store#CartRecoveryPolicy", policy)
         system(() =>
             make("mantle.marketing.automation.MarketingAutomation", {

@@ -515,6 +515,8 @@ function issueOf(quote, operationKey) {
         .slice(0, 24)
     const location = "dbresource://mantle/content/sales-quote/" + order.orderId + "/" + key + "/" + printed.fileName
     ec.resource.getLocationReference(location).putBytes(pdf)
+    // the exact bytes every send of this issue attaches (#53), kept apart from the working file at the location
+    const kept = ec.resource.protectContent(pdf, issueUse(order.orderId))
     const orderContentId = call("create#" + CONTENT, {
         orderId: order.orderId,
         orderContentTypeEnumId: contentType,
@@ -537,9 +539,35 @@ function issueOf(quote, operationKey) {
         validThruDate: quote.part.validThruDate,
         orderContentId,
         contentLocation: location,
+        contentUseId: kept.contentUseId,
+        contentHash: kept.contentHash,
         operationKey: text(operationKey)
     })
     return {issue: one(ISSUE, {issueId: created.issueId}), created: true}
+}
+// The protected use of a quote's issued PDF: the order it was issued for, sent to the customer.
+const issueUse = orderId => ({recordEntityName: ORDER, recordId: orderId, purpose: "quote-pdf", audience: "external"})
+// The PDF an issue was issued with: its protected bytes, or for an issue made before they were kept, the stored file, which
+// must still match a recorded digest. A file changed since it was issued is never sent.
+function issuedPdf(issue) {
+    return checked(issue, issue.contentUseId
+        ? ec.resource.readProtectedContent(issue.contentUseId, issueUse(issue.orderId))
+        : storedFile(issue))
+}
+// The stored file at the issue's location, which a rep's own send attaches: it must still be the PDF as issued.
+function storedFile(issue) {
+    const stream = ec.resource.getLocationStream(issue.contentLocation)
+    if (!stream) throw new Error("The issued PDF of quote " + issue.orderId + " is not there")
+    try {
+        return checked(issue, stream.readAllBytes())
+    } finally {
+        stream.close()
+    }
+}
+function checked(issue, bytes) {
+    if (issue.contentHash && ec.resource.digestBytes(bytes) !== issue.contentHash)
+        throw new Error("The issued PDF of quote " + issue.orderId + " changed since it was issued")
+    return bytes
 }
 const eventOf = (kind, issueId) => (kind === "reminder" ? "SalesQuoteReminder:" : "SalesQuoteIssue:") + issueId
 // The ledger's deliveries of an issue's send and reminder, by recipient.
@@ -572,6 +600,8 @@ const ledgerStates = {
 // order, recorded as an OrderEmailMessage of the issue's PDF.
 function sendOwn(quote, issue, recipient, account, subject, note) {
     if (!recipient.emailAddress) return {state: "failed", error: L("The recipient has no email address")}
+    // the draft attaches the stored file, so it must still be the PDF as issued
+    storedFile(issue)
     const fileName = String(issue.contentLocation).substring(String(issue.contentLocation).lastIndexOf("/") + 1)
     const body = ec.resource.template(emailLocation, {
         note: text(note),
@@ -799,15 +829,8 @@ function buildMessage(p, kind) {
     })
     const fileName = String(issue.contentLocation).substring(String(issue.contentLocation).lastIndexOf("/") + 1)
     const toAddress = emailOf(String(p.recipientPartyId || ""))
-    // the PDF's bytes (the mail sender reads a file path, not the content store)
-    const stream = ec.resource.getLocationStream(issue.contentLocation)
-    if (!stream) throw new Error("The issued PDF of quote " + order.orderId + " is not there")
-    let contentBytes
-    try {
-        contentBytes = stream.readAllBytes()
-    } finally {
-        stream.close()
-    }
+    // the bytes as issued (the mail sender takes bytes, not the working file)
+    const contentBytes = issuedPdf(issue)
     return Object.assign(toAddress ? {toAddress} : {}, {
         bodyParameters: {subject, fromAddress: sender.fromAddress, fromName: sender.fromName},
         body,
@@ -1337,5 +1360,6 @@ const operations = {
     textMap,
     ownerOf,
     contactOf,
-    revisionOf
+    revisionOf,
+    issuedPdf
 })

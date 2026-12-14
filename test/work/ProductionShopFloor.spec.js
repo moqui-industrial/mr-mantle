@@ -600,7 +600,7 @@ feature("machine runtime is recorded apart from labor, valued at the work center
         x.valuedEvent.costEventTypeEnumId == "PcetMachine"
         x.valuedEvent.costComponentEnumId == "PrcMachine"
         x.valuedEvent.ledgerStatusEnumId == "PclAwaitingClose"
-        x.valuedEvent.rateId == "PSF_MRATE"
+        x.valuedEvent.rateRecordId == "PSF_MRATE"
         Math.abs(n(x.valuedEvent.amount) - 30) < 0.5
         x.valuedEvent.workEffortId == x.r.workEffortId
         x.valuedEvent.operationWorkEffortId == x.r.assemble
@@ -771,12 +771,12 @@ feature(
             const timesheetId = entry.timesheetId
             const submitted = run("psf_operator", T + "submit#Timesheet", {timesheetId})
             const approved = run("psf_super", T + "approve#Timesheet", {timesheetId})
-            const afterApproval = rows(EVENT, {sourceEntityName: TIME, sourceId: entry.timeEntryId})
+            const afterApproval = rows(EVENT, {sourceRecordEntityName: TIME, sourceRecordId: entry.timeEntryId})
             const time = run("psf_super", P + "get#ProductionTime", {workEffortId: r.workEffortId}).productionTime
             const reopened = run("psf_super", T + "reopen#Timesheet", {timesheetId, reason: "Wrong week"})
             // in id order: the recording, then its reversal
             const afterReopen = Array.from(
-                find(EVENT, {sourceEntityName: TIME, sourceId: entry.timeEntryId}).orderBy("productionCostEventId").list()
+                find(EVENT, {sourceRecordEntityName: TIME, sourceRecordId: entry.timeEntryId}).orderBy("productionCostEventId").list()
             )
             state.off = off
             return {
@@ -791,9 +791,9 @@ feature(
                 time,
                 reopened,
                 afterReopen,
-                offEvents: rows(EVENT, {sourceEntityName: TIME, sourceId: offEntry.timeEntryId || "_NA_"}),
+                offEvents: rows(EVENT, {sourceRecordEntityName: TIME, sourceRecordId: offEntry.timeEntryId || "_NA_"}),
                 taskEvents: rows(TIME, {workEffortId: "PSF_TASK"}).flatMap(row =>
-                    rows(EVENT, {sourceEntityName: TIME, sourceId: row.timeEntryId})
+                    rows(EVENT, {sourceRecordEntityName: TIME, sourceRecordId: row.timeEntryId})
                 )
             }
         },
@@ -806,7 +806,7 @@ feature(
             x.afterApproval.length == 1
             x.afterApproval[0].costEventTypeEnumId == "PcetLabor"
             x.afterApproval[0].costComponentEnumId == "PrcLabor"
-            x.afterApproval[0].rateId == "PSF_RATE"
+            x.afterApproval[0].rateRecordId == "PSF_RATE"
             x.afterApproval[0].valuationStatusEnumId == "PcvValued"
             x.afterApproval[0].ledgerStatusEnumId == "PclAwaitingClose"
             x.afterApproval[0].workEffortId == x.r.workEffortId
@@ -834,7 +834,7 @@ feature(
             const entry = one(TIME, {timeEntryId: state.entryId || rows(TIME, {workEffortId: state.r.assemble})[0].timeEntryId})
             const timeEntryId = entry.timeEntryId
             const events = () =>
-                rows(EVENT, {sourceEntityName: TIME, sourceId: timeEntryId}).sort(
+                rows(EVENT, {sourceRecordEntityName: TIME, sourceRecordId: timeEntryId}).sort(
                     (a, b) => Number(a.sourceRevision) - Number(b.sourceRevision)
                 )
             const sync = () => run("psf_super", P + "sync#ProductionLaborCost", {timeEntryIdList: [timeEntryId]})
@@ -878,7 +878,7 @@ feature(
             // approved again after the reopen: a new recording at the run rate, naming its entry
             x.afterApproval.length == 3
             n(x.afterApproval[2].quantity) == h
-            x.afterApproval[2].rateId == "PSF_RATE"
+            x.afterApproval[2].rateRecordId == "PSF_RATE"
             x.afterApproval[2].timeEntryId == x.entry.timeEntryId
             x.afterApproval[2].originalCostEventId == null
             x.repeated.error == ""
@@ -890,7 +890,7 @@ feature(
             near(x.afterRetype[3].amount, -h * 20)
             x.afterRetype[3].originalCostEventId == x.afterApproval[2].productionCostEventId
             n(x.afterRetype[4].quantity) == h
-            x.afterRetype[4].rateId == "PSF_RATE_SETUP"
+            x.afterRetype[4].rateRecordId == "PSF_RATE_SETUP"
             near(x.afterRetype[4].amount, h * 30)
             // an hour more is a delta at the set-up rate
             x.changed.error == ""
@@ -943,14 +943,12 @@ feature("a work order's completion refuses operations not completed on the shop 
 feature("under completeOnFinalReceipt the last operation done on the shop floor completes the work order, never mid-routing", {
     when() {
         // the plant's one row in effect (the spec's "Spec plant" change)
-        const inEffect = rows("mantle.work.production.ProductionPolicy", {organizationPartyId: org, facilityId: plant2}).find(
-            row => row.thruDate == null
-        )
+        const inEffect = run("psf_admin", P + "get#ProductionPolicy", {facilityId: plant2})
         const flag = run("psf_admin", P + "store#ProductionPolicy", {
             organizationPartyId: org,
             facilityId: plant2,
             completeOnFinalReceipt: "Y",
-            expectedFromDate: inEffect?.fromDate ?? null,
+            productionPolicyId: inEffect.productionPolicyId, expectedRevision: inEffect.expectedRevision, scheduleRevision: inEffect.scheduleRevision,
             changeReason: "Spec final receipt"
         })
         tick()
@@ -958,14 +956,12 @@ feature("under completeOnFinalReceipt the last operation done on the shop floor 
             return finalReceipt(flag)
         } finally {
             // the plant's flag put back for the features after
-            const flagged = rows("mantle.work.production.ProductionPolicy", {organizationPartyId: org, facilityId: plant2}).find(
-                row => row.thruDate == null
-            )
+            const flagged = run("psf_admin", P + "get#ProductionPolicy", {facilityId: plant2})
             run("psf_admin", P + "store#ProductionPolicy", {
                 organizationPartyId: org,
                 facilityId: plant2,
                 completeOnFinalReceipt: "N",
-                expectedFromDate: flagged?.fromDate ?? null,
+                productionPolicyId: flagged.productionPolicyId, expectedRevision: flagged.expectedRevision, scheduleRevision: flagged.scheduleRevision,
                 changeReason: "Spec final receipt off"
             })
             tick()

@@ -14,15 +14,15 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <!-- Purchase requests and their sourcing (design-purchasing §4 Requests, RequestDetail, RequestSourcing; crosscut §3.11;
     impl-purchasing P10, R-PUR-01, R-PUR-06, F3, F4): included in mantle.request.RequestServices by name (service-include),
-    over PurchaseRequests.js. A purchase request is a Request of type RqtPurchase whose organization is its OrgInternal
-    RequestParty, one of the user's organizations (RECORD_UNAVAILABLE outside them); a requester works on their own request
+    over PurchaseRequests.js. A purchase request is a Request of type RqtPurchase whose organization is its
+    organizationPartyId, one of the user's organizations (RECORD_UNAVAILABLE outside them); a requester works on their own request
     (the filer, or one of its people), a buyer (PURCHASE_ORDER_EDIT) on any of the organization's. Its revision is the time of
     the last change to a line's audit-logged product, quantity, unit, required date, supplier or cost centre.
     mantle.order.OrderServices.create#PurchaseRequestOrder stays as it is for its Mantle callers (F4). -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="create" noun="PurchaseRequest" allow-remote="false">
         <description>A draft purchase request (RqtPurchase) of one of the user's organizations, filed by the user: the
-            organization as its OrgInternal RequestParty, the purpose (requestCategoryId), project (rootWorkEffortId),
+            organization on the request, the purpose (requestCategoryId), project (rootWorkEffortId),
             facility, currency (the buying policy's, else the organization's accounting currency) and response date; its
             lines are added with store#PurchaseRequestItem. Refuses an organization outside the user's (RECORD_UNAVAILABLE),
             no name (NAME_REQUIRED), another organization's facility (FACILITY_INVALID) and an unknown currency, project or
@@ -117,7 +117,7 @@ along with this software (see the LICENSE.md file). If not, see
             kept as a PurchaseApprovalDecision bound to the revision. A refusal, with its reason, leaves the request
             Submitted (Request has no Rejected status); an approval that leaves a step waiting sends it to its approvers. The
             last step's approval makes each line one approved Requirement (RqTpProduct for a product line, else RqTpInternal;
-            RqmtStApproved) linked through RequirementRequestItem, with the organization as its OrgInternal RequirementParty,
+            RqmtStApproved) linked through RequirementRequestItem, with the same organization,
             reserves each line's maximum amount at the request stage where its account is under an approved budget
             (mantle.other.BudgetServices.reserve#Commitment, keyed by the revision: a Stop refuses with BUDGET_EXCEEDED unless
             a BUDGET_OVERRIDE holder gives budgetOverrideReason), and puts the request In Progress, ready to source. The same

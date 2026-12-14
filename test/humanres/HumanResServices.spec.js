@@ -65,17 +65,25 @@ feature("update Employment", {
     then({ dataCheckErrors }) { dataCheckErrors.length == 0 },
 })
 
-feature("create EmploymentSalary", {
+feature("create EmploymentSalary defaults to the grade band on the salary start date", {
     when() {
+        const payGradeId = "SPEC_GRADE_AT_START"
+        const next = effectiveTime + 86400000
+        call("create#mantle.humanres.rate.PayGrade", {payGradeId, description: "Salary defaults"})
+        const band = {payGradeId, currencyUomId: "USD", timePeriodTypeId: "PayrollMonth"}
+        call("create#mantle.humanres.rate.PayGradeSalary", {...band, amount: 4000, fromDate: effectiveTime, thruDate: next})
+        call("create#mantle.humanres.rate.PayGradeSalary", {...band, amount: 5000, fromDate: next})
         const out = call("mantle.humanres.EmploymentServices.create#EmploymentSalary",
-                { partyRelationshipId, amount: 5000, currencyUomId: "USD", fromDate: effectiveTime })
+                { partyRelationshipId, payGradeId, fromDate: next })
         const dataCheckErrors = checkData(`<entity-facade-xml>
-            <mantle.humanres.employment.EmploymentSalary partyRelationshipId="${partyRelationshipId}" fromDate="${effectiveTime}"
+            <mantle.humanres.employment.EmploymentSalary employmentSalaryId="${out.employmentSalaryId}"
+                    partyRelationshipId="${partyRelationshipId}" fromDate="${next}"
                     amount="5000" currencyUomId="USD" timePeriodTypeId="PayrollMonth"/>
         </entity-facade-xml>`)
         return { out, dataCheckErrors }
     },
     then({ out, dataCheckErrors }) {
+        out.employmentSalaryId != null
         out.fromDate != null
         dataCheckErrors.length == 0
     },

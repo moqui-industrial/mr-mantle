@@ -298,7 +298,8 @@ function applyPurchaseOrder(p) {
             unitAmount: x.decimalText(adjustment.unitAmount),
             itemDescription: adjustment.itemDescription
         })
-    if (notes.length) call("create#mantle.order.OrderNote", {orderId, noteDate: ec.user.nowTimestamp, noteText: notes.join("\n")})
+    if (notes.length) ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create(
+        "mantle.order.OrderHeader", orderId, {body: notes.join("\n"), audienceEnumId: "RecExternal"})
     // The customer placed it; approving it is the seller's decision, which the 855 reports.
     call("mantle.order.OrderServices.place#Order", {orderId, requireInventory: false})
     call("create#mantle.order.OrderSystemMessage", {orderId, systemMessageId: doc.systemMessageId, externalId: poNumber})

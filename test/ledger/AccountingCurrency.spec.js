@@ -144,7 +144,7 @@ feature("paid at a higher rate, the payment posts at its own rate and the applic
             application,
             applicationLines: lines(application.acctgTransId),
             ar: receivableNet(chfInvoice.invoiceId),
-            stored: one("mantle.account.payment.Payment", {paymentId: chfPayment.paymentId})
+            stored: one("mantle.account.payment.PaymentOrganization", {paymentId: chfPayment.paymentId, organizationPartyId: f.org, direction: "receivable"})
         }
     },
     then({payment, paymentLines, application, applicationLines, ar, stored}) {
@@ -385,8 +385,7 @@ function document(from, to, amount, currencyUomId, statusId, glAccountId) {
         toPartyId: to,
         statusId: statusId == "InvoiceApproved" ? "InvoiceIncoming" : "InvoiceInProcess",
         invoiceDate: ec.user.nowTimestamp,
-        currencyUomId,
-        draftedByUserId: ec.user.userId
+        currencyUomId
     })
     call("mantle.account.InvoiceServices.create#InvoiceItem", {
         invoiceId: made.invoiceId,
@@ -396,7 +395,9 @@ function document(from, to, amount, currencyUomId, statusId, glAccountId) {
         overrideGlAccountId: glAccountId,
         description: "Currency spec"
     })
-    call("update#mantle.account.invoice.Invoice", {invoiceId: made.invoiceId, statusId})
+    if (statusId === "InvoiceApproved")
+        ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({invoiceId: made.invoiceId, direction: "payable", statusId})
+    else call("update#mantle.account.invoice.Invoice", {invoiceId: made.invoiceId, statusId})
     return made.invoiceId
 }
 feature("inventory costed in another currency posts every movement at its receipt's rate, so the account clears (F417)", {

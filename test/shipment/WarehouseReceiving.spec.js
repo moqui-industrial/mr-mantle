@@ -513,10 +513,10 @@ feature(
             call("create#mantle.other.budget.BudgetCommitment", {
                 budgetCommitmentId: "WHR_COMMIT",
                 organizationPartyId: org,
-                sourceEntityName: "mantle.order.OrderHeader",
-                sourceId: selfOrder,
-                sourceItemId: "01",
-                sourceRevision: "1",
+                recordEntityName: "mantle.order.OrderHeader",
+                recordId: selfOrder,
+                recordItemId: "01",
+                recordRevision: "1",
                 stageEnumId: "BcsOrder",
                 amount: 50,
                 currencyUomId: "USD",
@@ -558,7 +558,7 @@ feature(
                 lines,
                 item: one("mantle.order.OrderItem", {orderId: selfOrder, orderItemSeqId: "01"}),
                 order: one("mantle.order.OrderHeader", {orderId: selfOrder}),
-                notes: rows("mantle.order.OrderNote", {orderId: selfOrder}),
+                notes: ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js").list(selfOrder),
                 commitment: one("mantle.other.budget.BudgetCommitment", {budgetCommitmentId: "WHR_COMMIT"}),
                 shipment: one("mantle.shipment.Shipment", {shipmentId: self})
             }

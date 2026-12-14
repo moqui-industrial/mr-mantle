@@ -144,20 +144,18 @@ const checks = {
                         .list()
                 )
                 if (!docs.length) break
-                const ids = docs.map(row => row[field])
-                const posted = new Set(
-                    Array.from(
-                        find(T)
-                            .condition(field, "in", ids)
-                            .condition("isPosted", "Y")
-                            .condition("paymentApplicationId", "is-null", null)
-                            .selectField(field)
-                            .distinct(true)
-                            .list()
-                    ).map(row => row[field])
-                )
+                const cash = field === "paymentId"
+                const postingKey = row => row.organizationPartyId + ":" + (cash ? row.acctgTransId : row.invoiceId)
+                const ids = docs.map(row => cash ? row.acctgTransId : row.invoiceId).filter(Boolean)
+                const key = cash ? "acctgTransId" : "invoiceId"
+                let postings = find(T).condition("isPosted", "Y")
+                    .condition("reversedByAcctgTransId", "is-null", null)
+                    .condition("reverseOfAcctgTransId", "is-null", null)
+                if (!cash) postings = postings.condition("paymentApplicationId", "is-null", null)
+                const posted = new Set(ids.length ? Array.from(postings.condition(key, "in", ids)
+                    .selectField(key).selectField("organizationPartyId").distinct(true).list()).map(postingKey) : [])
                 for (const doc of docs) {
-                    if (posted.has(doc[field])) continue
+                    if (posted.has(postingKey(doc))) continue
                     if (field === "invoiceId" && doc.invoiceTotal != null && toDecimal(doc.invoiceTotal).isZero()) continue
                     count++
                     if (found.length < ITEM_LIMIT) found.push(toItem(doc))
@@ -167,14 +165,14 @@ const checks = {
         }
         unpostedOf(
             () =>
-                find("mantle.account.invoice.Invoice")
-                    .condition(either(["fromPartyId", "toPartyId"], c.organizations))
+                find("mantle.account.invoice.InvoiceAndOrganization")
+                    .condition("organizationPartyId", "in", c.organizations)
                     .condition("statusId", "not-in", ["InvoiceCancelled"])
                     .condition(inPeriod(c, "invoiceDate"))
-                    .orderBy("invoiceId"),
+                    .orderBy("invoiceId,organizationPartyId,direction"),
             "invoiceId",
             invoice => {
-                const receivable = c.organizations.includes(invoice.fromPartyId)
+                const receivable = invoice.direction === "receivable"
                 return {
                     recordKind: receivable ? "invoices" : "bills",
                     recordId: invoice.invoiceId,
@@ -194,11 +192,12 @@ const checks = {
         )
         unpostedOf(
             () =>
-                find("mantle.account.payment.Payment")
-                    .condition(either(["fromPartyId", "toPartyId"], c.organizations))
+                find("mantle.account.payment.PaymentAndOrganization")
+                    .condition("organizationPartyId", "in", c.organizations)
+                    .condition("paymentLegId", "is-not-null", null)
                     .condition("statusId", "in", ["PmntDelivered", "PmntConfirmed"])
                     .condition(stampInPeriod(c, "effectiveDate"))
-                    .orderBy("paymentId"),
+                    .orderBy("paymentId,organizationPartyId,legRole"),
             "paymentId",
             payment => ({
                 recordKind: "payments",
@@ -274,21 +273,21 @@ const checks = {
         const hasRate = (currency, date, record) =>
             (!!record.exchangeRate && record.exchangeRateToUomId === baseCurrency) ||
             !!currencies.rateOn(currency, baseCurrency, lib.lib.bookDay(record.accountingDate, date, c.s.organizationPartyId))
-        for (const invoice of find("mantle.account.invoice.Invoice")
-            .condition(either(["fromPartyId", "toPartyId"], c.organizations))
+        for (const invoice of find("mantle.account.invoice.InvoiceAndOrganization")
+            .condition("organizationPartyId", "in", c.organizations)
             .condition("currencyUomId", "not-equals", baseCurrency)
             .condition("statusId", "not-in", ["InvoiceCancelled"])
             .condition(inPeriod(c, "invoiceDate"))
             .list())
             if (!hasRate(invoice.currencyUomId, invoice.invoiceDate, invoice))
                 found.push({
-                    recordKind: c.organizations.includes(invoice.fromPartyId) ? "invoices" : "bills",
+                    recordKind: invoice.direction === "receivable" ? "invoices" : "bills",
                     recordId: invoice.invoiceId,
                     text: invoice.invoiceId + ": no " + invoice.currencyUomId + " rate",
                     detail: null
                 })
-        for (const payment of find("mantle.account.payment.Payment")
-            .condition(either(["fromPartyId", "toPartyId"], c.organizations))
+        for (const payment of find("mantle.account.payment.PaymentAndOrganization")
+            .condition("organizationPartyId", "in", c.organizations)
             .condition("amountUomId", "not-equals", baseCurrency)
             .condition("statusId", "not-in", ["PmntCancelled", "PmntVoid"])
             .condition(stampInPeriod(c, "effectiveDate"))
@@ -308,8 +307,8 @@ const checks = {
         let count = 0
         for (let page = 0; ; page++) {
             const bills = Array.from(
-                find("mantle.account.invoice.Invoice")
-                    .condition("toPartyId", "in", c.organizations)
+                find("mantle.account.invoice.InvoiceAndOrganization", {direction: "payable"})
+                    .condition("organizationPartyId", "in", c.organizations)
                     .condition("statusId", "not-in", ["InvoiceCancelled"])
                     .condition(inPeriod(c, "invoiceDate"))
                     .orderBy("invoiceId")
@@ -386,7 +385,7 @@ const checks = {
         ]) {
             const query = () =>
                 find(entity)
-                    .condition("ownerPartyId", "in", c.organizations)
+                    .condition("organizationPartyId", "in", c.organizations)
                     .condition(results)
                     .condition(stampInPeriod(c, dateField))
             count += query().count()

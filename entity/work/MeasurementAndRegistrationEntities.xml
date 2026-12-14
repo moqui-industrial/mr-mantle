@@ -214,6 +214,7 @@ along with this software (see the LICENSE.md file). If not, see
             WorkEffortProduct, typeEnumId WeptSales) priced by the product's own prices (the Commerce and Sales price authority; no
             amount is kept here), with its own capacity within the offer's seats (empty: the offer's seats alone), its sales dates
             and a per-order limit. Ended (thruDate), never deleted.</description>
+        <field name="organizationPartyId" type="id" create-only="true"/>
         <field name="ticketTypeId" type="id" is-pk="true"/>
         <field name="registrationPolicyId" type="id"/>
         <field name="ticketName" type="text-medium" enable-audit-log="update"/>
@@ -237,12 +238,15 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Free" enumId="EtpFree" enumTypeId="EventTicketPriceSource" sequenceNum="1"/>
             <moqui.basic.Enumeration description="The ticket product's price" enumId="EtpProduct" enumTypeId="EventTicketPriceSource" sequenceNum="2"/>
         </seed-data>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     </entity>
 
     <entity entity-name="EventCommunicationSchedule" package="mantle.work.registration" cache="never">
         <description>A notice an offer sends each registration once (P17's job, a delivery of the Comms ledger): its trigger and
             offset, the Comms template, the channel, whom it goes to and its kind (a transactional notice under the registration's
             own authority, or a promotional one that needs the recipient's promotional consent). Ended, never deleted.</description>
+        <field name="organizationPartyId" type="id" create-only="true"/>
         <field name="scheduleId" type="id" is-pk="true"/>
         <field name="registrationPolicyId" type="id"/>
         <field name="triggerEnumId" type="id" enable-audit-log="update"/>
@@ -273,6 +277,8 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="The buyer" enumId="EcrBuyer" enumTypeId="EventCommunicationRecipients" sequenceNum="2"/>
             <moqui.basic.Enumeration description="Attendees and the buyer" enumId="EcrBoth" enumTypeId="EventCommunicationRecipients" sequenceNum="3"/>
         </seed-data>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     </entity>
 
     <entity entity-name="EventRegistration" package="mantle.work.registration" cache="never">
@@ -283,6 +289,7 @@ along with this software (see the LICENSE.md file). If not, see
             response, the terms revision it accepted, the entry credential's digest and revision (the code itself is never kept), its
             waitlist time, and the refund handed to Accounting when a paid place is cancelled; written only by
             mantle.work.EventRegistrationServices (EventRegistrationPlaces.js and EventRegistrationPayments.js).</description>
+        <field name="organizationPartyId" type="id" create-only="true"/>
         <field name="registrationId" type="id" is-pk="true"/>
         <field name="registrationPolicyId" type="id"/>
         <field name="ticketTypeId" type="id"/>
@@ -365,6 +372,8 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Refund needs Accounting" enumId="ErfFailed" enumTypeId="EventRegistrationRefund" sequenceNum="4"/>
             <moqui.basic.Enumeration description="Nothing to refund" enumId="ErfNone" enumTypeId="EventRegistrationRefund" sequenceNum="5"/>
         </seed-data>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     </entity>
 
     <!-- ===== end of Marketing P16 ===== -->
@@ -375,6 +384,7 @@ along with this software (see the LICENSE.md file). If not, see
             request key whose repeat answers the first result (unique per offer), the terms revision accepted when it was completed, the
             order and payment of its paid places (a storeless order of the organization, or the offer's store's) and the digest of the key
             a payment provider's return carries. Its places are EventRegistration rows, one per attendee.</description>
+        <field name="organizationPartyId" type="id" create-only="true"/>
         <field name="reservationId" type="id" is-pk="true"/>
         <field name="registrationPolicyId" type="id"/>
         <field name="buyerPartyId" type="id"/>
@@ -408,12 +418,15 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Public registration" enumId="ErsPublic" enumTypeId="EventReservationSource" sequenceNum="1"/>
             <moqui.basic.Enumeration description="Staff entry" enumId="ErsStaff" enumTypeId="EventReservationSource" sequenceNum="2"/>
         </seed-data>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     </entity>
 
     <entity entity-name="EventRegistrationTerms" package="mantle.work.registration" cache="never">
         <description>The words a registrant accepted (P16 review): the offer's terms, cancellation terms and consent text at one terms
             revision, written once when the first registration accepts that revision, so a later change of the offer never changes
             what an earlier registrant agreed to.</description>
+        <field name="organizationPartyId" type="id" create-only="true"/>
         <field name="registrationPolicyId" type="id" is-pk="true"/>
         <field name="termsRevision" type="number-integer" is-pk="true"/>
         <field name="termsText" type="text-very-long"/>
@@ -425,6 +438,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="lateCancelAllowed" type="text-indicator"/>
         <field name="createdDate" type="date-time"/>
         <relationship type="one" related="mantle.work.registration.EventRegistrationPolicy" short-alias="policy"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     </entity>
 
     <entity entity-name="EventRegistrationAction" package="mantle.work.registration" cache="never">
@@ -432,6 +447,7 @@ along with this software (see the LICENSE.md file). If not, see
             expired, cancelled, a refund handed over and its result, a correction or substitution with its reason, a ticket shown again;
             who did it and when, the state before and after, and the credential revision then. An operation key makes a repeat answer
             the first.</description>
+        <field name="organizationPartyId" type="id" create-only="true"/>
         <field name="actionId" type="id" is-pk="true"/>
         <field name="registrationId" type="id"/>
         <field name="actionEnumId" type="id"/>
@@ -472,27 +488,18 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Refund set against the terms" enumId="EraRefundOverride" enumTypeId="EventRegistrationAction" sequenceNum="18"/>
             <moqui.basic.Enumeration description="Order invoiced and its payment captured" enumId="EraInvoiced" enumTypeId="EventRegistrationAction" sequenceNum="19"/>
         </seed-data>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     </entity>
 
     <!-- A registration's files (design §14.1 EventRegistrationContent): the RecordFiles host association of EventRegistration -->
-    <entity entity-name="EventRegistrationContent" package="mantle.work.registration" cache="never">
-        <field name="registrationContentId" type="id" is-pk="true"/>
-        <field name="registrationId" type="id"/>
-        <field name="contentTypeEnumId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="description" type="text-long"/>
-        <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.work.registration.EventRegistration" short-alias="registration"/>
-        <relationship type="one" title="RegistrationContentType" related="moqui.basic.Enumeration">
-            <key-map field-name="contentTypeEnumId"/></relationship>
-        <relationship type="one" related="moqui.security.UserAccount"/>
+    <extend-entity entity-name="RecordContent" package="mantle.record">
         <seed-data>
             <moqui.basic.EnumerationType description="Event Registration Content Type" enumTypeId="RegistrationContentType"/>
             <moqui.basic.Enumeration description="Document" enumId="RctDocument" enumTypeId="RegistrationContentType" sequenceNum="1"/>
             <moqui.basic.Enumeration description="Correspondence" enumId="RctCorrespondence" enumTypeId="RegistrationContentType" sequenceNum="2"/>
         </seed-data>
-    </entity>
+    </extend-entity>
 
     <!-- ===== end of Marketing P17 ===== -->
     <!-- ===== Marketing P18: check-in (impl-marketing P18; design-marketing §9 CheckIn, RegistrationDetail's Attendance, §14.1) ===== -->

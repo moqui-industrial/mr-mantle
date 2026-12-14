@@ -342,6 +342,7 @@ feature("a lead source offered to one organization is not offered to another, an
         const unbound = as(users.adminBoth, "store#LeadSource", {
             dataSourceId: created.dataSourceId,
             organizationPartyId: orgB,
+            salesLeadSourceBindingId: toB.salesLeadSourceBindingId,
             unbind: true
         })
         const inBAfter = offered(orgB).map(row => row.dataSourceId)
@@ -350,7 +351,18 @@ feature("a lead source offered to one organization is not offered to another, an
             description: "Spec fair renamed",
             expectedRevision: revision(source())
         })
-        return {created, wrongType, inA, inB, notTheirs, toB, renameShared, unbound, inBAfter, renamed, id: created.dataSourceId}
+        const save = params => as(users.adminBoth, "store#LeadSource", {
+            dataSourceId: created.dataSourceId, organizationPartyId: orgB, ...params
+        })
+        const date = new Date(Date.now() + 86400000)
+        const future = save({bind: true, fromDate: date})
+        const cancelled = save({unbind: true, salesLeadSourceBindingId: future.salesLeadSourceBindingId})
+        const again = save({bind: true, fromDate: date})
+        const stale = save({unbind: true, salesLeadSourceBindingId: future.salesLeadSourceBindingId})
+        const wrong = save({unbind: true, salesLeadSourceBindingId: created.salesLeadSourceBindingId})
+        const duplicate = save({bind: true, fromDate: date})
+        return {created, wrongType, inA, inB, notTheirs, toB, renameShared, unbound, inBAfter, renamed, id: created.dataSourceId,
+            future, cancelled, again, stale, wrong, duplicate}
     },
     then(r) {
         r.created.refused == ""
@@ -361,6 +373,12 @@ feature("a lead source offered to one organization is not offered to another, an
         r.toB.refused == ""
         r.renameShared.refused.includes("SOURCE_SHARED")
         r.unbound.refused == ""
+        r.created.salesLeadSourceBindingId && r.toB.salesLeadSourceBindingId == r.unbound.salesLeadSourceBindingId
+        !!r.future.salesLeadSourceBindingId && r.cancelled.refused == ""
+        !!r.again.salesLeadSourceBindingId && r.again.salesLeadSourceBindingId != r.future.salesLeadSourceBindingId
+        r.stale.refused.includes("RECORD_UNAVAILABLE")
+        r.wrong.refused.includes("RECORD_UNAVAILABLE")
+        r.duplicate.refused.includes("BINDING_EXISTS")
         !r.inBAfter.includes(r.id)
         r.renamed.refused == ""
     }

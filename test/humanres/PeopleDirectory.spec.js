@@ -416,8 +416,9 @@ feature(
             created.employmentContentId != null
             code(viewOnly) == "PERMISSION_DENIED"
             code(otherEmployer) == "RECORD_UNAVAILABLE"
-            info.contentEntity.entityName == "mantle.humanres.employment.EmploymentContent"
-            info.contentEntity.keyField == "partyRelationshipId"
+            info.contentEntity.recordEntityName == "mantle.humanres.employment.Employment"
+            info.contentEntity.parentKeyField == "partyRelationshipId"
+            info.contentEntity.keyField == "recordId"
         }
     }
 )

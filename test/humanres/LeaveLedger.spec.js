@@ -116,6 +116,9 @@ spec({
             leaveReasonEnumId: "ElrMedical",
             leaveApproved: "Y"
         })
+        call("create#mantle.humanres.employment.EmploymentLeave", {
+            partyRelationshipId: state.anaEmp, fromDate: "2025-08-04", thruDate: "2025-08-05", leaveApproved: "N"
+        })
         state.hr = user("HR", ["PEOPLE_HR_VIEW", "PEOPLE_HR_EDIT"], [orgA])
         state.hrB = user("HRB", ["PEOPLE_HR_VIEW", "PEOPLE_HR_EDIT"], [orgB])
         state.reader = user("READER", ["PEOPLE_DIRECTORY_VIEW"], [orgA])
@@ -480,6 +483,7 @@ feature(
             out.ledgerCount = ledger.entriesCount
             out.latest = [ledger.entries?.[0]?.entryTypeText, ledger.entries?.[0]?.balanceAfter].join("/")
             out.historical = JSON.stringify(ledger.historical || [])
+            out.leaveIds = ledger.historical.map(row => row.employmentLeaveId)
             // an allocation's reason is HR's working note (F202, the user's call of Nov 11, 2026): HR reads it, the person does not
             out.ownReason = JSON.stringify(ledger.entries || []).includes("First quarter")
             out.hrReason = JSON.stringify(
@@ -502,6 +506,7 @@ feature(
             out.historical.includes("Historical (recorded before People; not in the balance)")
             !out.ownReason && out.hrReason
             out.historical.includes("2025-08-04")
+            new Set(out.leaveIds).size == 2
             !out.historical.includes("Medical")
             !out.historical.includes("ElrMedical")
             out.team === "Leave ANA:10:false"

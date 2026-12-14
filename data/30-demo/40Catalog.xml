@@ -6,12 +6,12 @@
     <!-- Sub Assemblies and Materials for DEMO Products -->
     <mantle.product.Product productId="DEMO_SA_1" productTypeEnumId="PtAsset" assetTypeEnumId="AstTpInventory"
             assetClassEnumId="AsClsInventorySub" productName="Demo Sub Assembly One" description="">
-        <categories productCategoryId="DEMO_SA" fromDate="1265184000000" sequenceNum="1"/>
+        <categories productCategoryMemberId="DEMO_PCM_001" productCategoryId="DEMO_SA" fromDate="1265184000000" sequenceNum="1"/>
         <mantle.product.asset.Asset assetId="DEMO_SA_1A" assetTypeEnumId="AstTpInventory" classEnumId="AsClsInventorySub"
                 statusId="AstAvailable" containerId="ZWH_P199" ownerPartyId="ORG_ZIZI_RETAIL"
                 hasQuantity="Y" quantityOnHandTotal="0" availableToPromiseTotal="0"
                 acquireCost="0.50" acquireCostUomId="USD" receivedDate="1265184000000">
-            <mantle.product.asset.AssetDetail assetDetailId="DEMO_SA_1A" effectiveDate="1265184000000"
+            <mantle.product.asset.AssetDetail assetDetailId="DEMO_SA_1A" organizationPartyId="ORG_ZIZI_RETAIL" effectiveDate="1265184000000"
                     quantityOnHandDiff="100" availableToPromiseDiff="100"/>
         </mantle.product.asset.Asset>
         <prices productPriceId="DEMO_SA_1_CS1" vendorPartyId="ZiddlemanInc" pricePurposeEnumId="PppPurchase" priceTypeEnumId="PptCurrent"
@@ -19,12 +19,12 @@
     </mantle.product.Product>
     <mantle.product.Product productId="DEMO_SA_2" productTypeEnumId="PtAsset" assetTypeEnumId="AstTpInventory"
             assetClassEnumId="AsClsInventorySub" productName="Demo Sub Assembly Two" description="">
-        <categories productCategoryId="DEMO_SA" fromDate="1265184000000" sequenceNum="2"/>
+        <categories productCategoryMemberId="DEMO_PCM_002" productCategoryId="DEMO_SA" fromDate="1265184000000" sequenceNum="2"/>
         <mantle.product.asset.Asset assetId="DEMO_SA_2A" assetTypeEnumId="AstTpInventory" classEnumId="AsClsInventorySub"
                 statusId="AstAvailable" containerId="ZWH_P199" ownerPartyId="ORG_ZIZI_RETAIL"
                 hasQuantity="Y" quantityOnHandTotal="0" availableToPromiseTotal="0"
                 acquireCost="0.75" acquireCostUomId="USD" receivedDate="1265184000000">
-            <mantle.product.asset.AssetDetail assetDetailId="DEMO_SA_2A" effectiveDate="1265184000000"
+            <mantle.product.asset.AssetDetail assetDetailId="DEMO_SA_2A" organizationPartyId="ORG_ZIZI_RETAIL" effectiveDate="1265184000000"
                     quantityOnHandDiff="150" availableToPromiseDiff="150"/>
         </mantle.product.asset.Asset>
         <prices productPriceId="DEMO_SA_2_CS1" vendorPartyId="ZiddlemanInc" pricePurposeEnumId="PppPurchase" priceTypeEnumId="PptCurrent"
@@ -32,12 +32,12 @@
     </mantle.product.Product>
     <mantle.product.Product productId="DEMO_RM_1" productTypeEnumId="PtAsset" assetTypeEnumId="AstTpInventory"
             assetClassEnumId="AsClsInventoryRaw" productName="Demo Raw Material 1" description="">
-        <categories productCategoryId="DEMO_RM" fromDate="1265184000000" sequenceNum="1"/>
+        <categories productCategoryMemberId="DEMO_PCM_003" productCategoryId="DEMO_RM" fromDate="1265184000000" sequenceNum="1"/>
         <mantle.product.asset.Asset assetId="DEMO_RM_1A" assetTypeEnumId="AstTpInventory" classEnumId="AsClsInventoryRaw"
                 statusId="AstAvailable" facilityId="ZIRET_WH" ownerPartyId="ORG_ZIZI_RETAIL"
                 hasQuantity="Y" quantityOnHandTotal="0" availableToPromiseTotal="0"
                 acquireCost="0.10" acquireCostUomId="USD" receivedDate="1265184000000">
-            <mantle.product.asset.AssetDetail assetDetailId="DEMO_RM_1A" effectiveDate="1265184000000"
+            <mantle.product.asset.AssetDetail assetDetailId="DEMO_RM_1A" organizationPartyId="ORG_ZIZI_RETAIL" effectiveDate="1265184000000"
                     quantityOnHandDiff="500" availableToPromiseDiff="500"/>
         </mantle.product.asset.Asset>
         <prices productPriceId="DEMO_RM_1_CS1" vendorPartyId="ZiddlemanInc" pricePurposeEnumId="PppPurchase" priceTypeEnumId="PptCurrent"
@@ -50,15 +50,15 @@
     <mantle.product.ProductPrice productPriceId="DEMO_UNIT_C" productId="DEMO_UNIT"
             pricePurposeEnumId="PppPurchase" priceTypeEnumId="PptCurrent"  fromDate="1265184000000"
             minQuantity="1" price="1" priceUomId="USD"/>
-    <mantle.product.category.ProductCategoryMember productCategoryId="PopcAllProducts" productId="DEMO_UNIT" fromDate="1265184000000"/>
-    <mantle.product.category.ProductCategoryMember productCategoryId="DEMO_ONE" productId="DEMO_UNIT" fromDate="1265184000000" sequenceNum="10"/>
-    <mantle.product.category.ProductCategoryMember productCategoryId="PopcHome" productId="DEMO_UNIT" fromDate="1265184000000" sequenceNum="3"/>
+    <mantle.product.category.ProductCategoryMember productCategoryMemberId="DEMO_PCM_004" productCategoryId="PopcAllProducts" productId="DEMO_UNIT" fromDate="1265184000000"/>
+    <mantle.product.category.ProductCategoryMember productCategoryMemberId="DEMO_PCM_005" productCategoryId="DEMO_ONE" productId="DEMO_UNIT" fromDate="1265184000000" sequenceNum="10"/>
+    <mantle.product.category.ProductCategoryMember productCategoryMemberId="DEMO_PCM_006" productCategoryId="PopcHome" productId="DEMO_UNIT" fromDate="1265184000000" sequenceNum="3"/>
     <!-- In container facility and location set automatically, ie no facilityId="ZIRET_WH" -->
     <mantle.product.asset.Asset assetId="DEMO_UNITA" assetTypeEnumId="AstTpInventory" classEnumId="AsClsInventoryFin"
             statusId="AstAvailable" productId="DEMO_UNIT" containerId="ZWH_P123" ownerPartyId="ORG_ZIZI_RETAIL"
             hasQuantity="Y" quantityOnHandTotal="0" availableToPromiseTotal="0"
             acquireCost="1" acquireCostUomId="USD" receivedDate="1265184000000"/>
-    <mantle.product.asset.AssetDetail assetDetailId="DEMO_UNITA" assetId="DEMO_UNITA" effectiveDate="1265184000000"
+    <mantle.product.asset.AssetDetail assetDetailId="DEMO_UNITA" organizationPartyId="ORG_ZIZI_RETAIL" assetId="DEMO_UNITA" effectiveDate="1265184000000"
             quantityOnHandDiff="1000" availableToPromiseDiff="1000" productId="DEMO_UNIT"/>
 
     <!-- DEMO_1_1 -->
@@ -81,13 +81,13 @@
         <prices productPriceId="DEMO_1_1_CTL" productStoreId="POPC_DEFAULT"
                 pricePurposeEnumId="PppPurchase" priceTypeEnumId="PptCurrent"  fromDate="2013-01-01 00:00:00"
                 thruDate="2030-01-01 00:00:00" minQuantity="1" price="16.99" priceUomId="USD"/>
-        <categories productCategoryId="PopcAllProducts" fromDate="1265184000000"/>
-        <categories productCategoryId="DEMO_ONE" fromDate="1265184000000" sequenceNum="1"/>
+        <categories productCategoryMemberId="DEMO_PCM_007" productCategoryId="PopcAllProducts" fromDate="1265184000000"/>
+        <categories productCategoryMemberId="DEMO_PCM_008" productCategoryId="DEMO_ONE" fromDate="1265184000000" sequenceNum="1"/>
         <mantle.product.asset.Asset assetId="DEMO_1_1A" assetTypeEnumId="AstTpInventory" classEnumId="AsClsInventoryFin"
                 statusId="AstAvailable" facilityId="ZIRET_WH" locationSeqId="01010101" ownerPartyId="ORG_ZIZI_RETAIL"
                 hasQuantity="Y" quantityOnHandTotal="0" availableToPromiseTotal="0"
                 acquireCost="7.50" acquireCostUomId="USD" receivedDate="1265184000000">
-            <mantle.product.asset.AssetDetail assetDetailId="DEMO_1_1A" effectiveDate="1265184000000"
+            <mantle.product.asset.AssetDetail assetDetailId="DEMO_1_1A" organizationPartyId="ORG_ZIZI_RETAIL" effectiveDate="1265184000000"
                     quantityOnHandDiff="100" availableToPromiseDiff="100"/>
         </mantle.product.asset.Asset>
         <!-- Inventory just for Joe Q. Public via AssetPool -->
@@ -119,11 +119,11 @@
                 contentLocation="component://mr-marble/screen/ssstatic/images/Vendor.png"/>
     </mantle.product.Product>
     <!-- DEMO_1_1 BOM -->
-    <mantle.product.ProductAssoc productId="DEMO_1_1" toProductId="DEMO_SA_1" productAssocTypeEnumId="PatMfgBom"
+    <mantle.product.ProductAssoc productAssocId="DEMO_ASSOC_1" productId="DEMO_1_1" toProductId="DEMO_SA_1" productAssocTypeEnumId="PatMfgBom"
             fromDate="1265184000000" thruDate="" sequenceNum="" quantity="1"/>
-    <mantle.product.ProductAssoc productId="DEMO_1_1" toProductId="DEMO_SA_2" productAssocTypeEnumId="PatMfgBom"
+    <mantle.product.ProductAssoc productAssocId="DEMO_ASSOC_2" productId="DEMO_1_1" toProductId="DEMO_SA_2" productAssocTypeEnumId="PatMfgBom"
             fromDate="1265184000000" thruDate="" sequenceNum="" quantity="2"/>
-    <mantle.product.ProductAssoc productId="DEMO_1_1" toProductId="DEMO_RM_1" productAssocTypeEnumId="PatMfgBom"
+    <mantle.product.ProductAssoc productAssocId="DEMO_ASSOC_3" productId="DEMO_1_1" toProductId="DEMO_RM_1" productAssocTypeEnumId="PatMfgBom"
             fromDate="1265184000000" thruDate="" sequenceNum="" quantity="4"/>
 
     <!-- Product DEMO_1_2 -->
@@ -132,11 +132,11 @@
     <mantle.product.ProductPrice productPriceId="DEMO_1_2_C" productId="DEMO_1_2"
             pricePurposeEnumId="PppPurchase" priceTypeEnumId="PptCurrent"  fromDate="1265184000000"
             minQuantity="1" price="11119.99" priceUomId="USD"/>
-    <mantle.product.category.ProductCategoryMember productCategoryId="PopcAllProducts" productId="DEMO_1_2"
+    <mantle.product.category.ProductCategoryMember productCategoryMemberId="DEMO_PCM_009" productCategoryId="PopcAllProducts" productId="DEMO_1_2"
             fromDate="1265184000000"/>
-    <mantle.product.category.ProductCategoryMember productCategoryId="PopcHome" productId="DEMO_1_2"
+    <mantle.product.category.ProductCategoryMember productCategoryMemberId="DEMO_PCM_010" productCategoryId="PopcHome" productId="DEMO_1_2"
             fromDate="1265184000000" sequenceNum="1"/>
-    <mantle.product.category.ProductCategoryMember productCategoryId="DEMO_ONE" productId="DEMO_1_2"
+    <mantle.product.category.ProductCategoryMember productCategoryMemberId="DEMO_PCM_011" productCategoryId="DEMO_ONE" productId="DEMO_1_2"
             fromDate="1265184000000" sequenceNum="2"/>
     <mantle.product.ProductReview productReviewId="DEMO_REVIEW_1" productId="DEMO_1_2" productStoreId="POPC_DEFAULT" productRating="5"
             postedAnonymous="N" statusId="PrvwApproved" userId="EX_JOHN_DOE" productReview="Amazing product !!"
@@ -149,7 +149,7 @@
             statusId="AstAvailable" productId="DEMO_1_2" facilityId="ZIRET_WH" locationSeqId="01010201" ownerPartyId="ORG_ZIZI_RETAIL"
             hasQuantity="Y" quantityOnHandTotal="0" availableToPromiseTotal="0" assetPoolId="ZIRET_POPC"
             acquireCost="6000.00" acquireCostUomId="USD" receivedDate="1265184000000"/>
-    <mantle.product.asset.AssetDetail assetDetailId="DEMO_1_2_POPC" assetId="DEMO_1_2_POPC" effectiveDate="1265184000000"
+    <mantle.product.asset.AssetDetail assetDetailId="DEMO_1_2_POPC" organizationPartyId="ORG_ZIZI_RETAIL" assetId="DEMO_1_2_POPC" effectiveDate="1265184000000"
             quantityOnHandDiff="5" availableToPromiseDiff="5" productId="DEMO_1_2"/>
 
     <!-- Product DEMO_2_1 -->
@@ -158,11 +158,11 @@
     <mantle.product.ProductPrice productPriceId="DEMO_2_1_C" productId="DEMO_2_1"
             pricePurposeEnumId="PppPurchase" priceTypeEnumId="PptCurrent"  fromDate="1265184000000"
             minQuantity="1" price="12.12" priceUomId="USD"/>
-    <mantle.product.category.ProductCategoryMember productCategoryId="PopcAllProducts" productId="DEMO_2_1"
+    <mantle.product.category.ProductCategoryMember productCategoryMemberId="DEMO_PCM_012" productCategoryId="PopcAllProducts" productId="DEMO_2_1"
             fromDate="1265184000000"/>
-    <mantle.product.category.ProductCategoryMember productCategoryId="PopcHome" productId="DEMO_2_1"
+    <mantle.product.category.ProductCategoryMember productCategoryMemberId="DEMO_PCM_013" productCategoryId="PopcHome" productId="DEMO_2_1"
             fromDate="1265184000000" sequenceNum="2"/>
-    <mantle.product.category.ProductCategoryMember productCategoryId="DEMO_TWO" productId="DEMO_2_1"
+    <mantle.product.category.ProductCategoryMember productCategoryMemberId="DEMO_PCM_014" productCategoryId="DEMO_TWO" productId="DEMO_2_1"
             fromDate="1265184000000" sequenceNum="1"/>
     <mantle.product.ProductDimension productId="DEMO_2_1" dimensionTypeId="ShippingWeight" value="2" valueUomId="WT_lb"/>
     <!-- NOTE: no Asset for this product record so we can test auto-create of Asset, etc -->
@@ -178,21 +178,21 @@
     <mantle.product.ProductPrice productPriceId="DEMO_3_1_CS" productId="DEMO_3_1" vendorPartyId="ZiddlemanInc"
             pricePurposeEnumId="PppPurchase" priceTypeEnumId="PptCurrent"
             fromDate="1265184000000" minQuantity="1" price="4.50" priceUomId="USD"/>
-    <mantle.product.category.ProductCategoryMember productCategoryId="PopcAllProducts" productId="DEMO_3_1" fromDate="1265184000000"/>
-    <mantle.product.category.ProductCategoryMember productCategoryId="DEMO_THREE" productId="DEMO_3_1" fromDate="1265184000000" sequenceNum="1"/>
+    <mantle.product.category.ProductCategoryMember productCategoryMemberId="DEMO_PCM_015" productCategoryId="PopcAllProducts" productId="DEMO_3_1" fromDate="1265184000000"/>
+    <mantle.product.category.ProductCategoryMember productCategoryMemberId="DEMO_PCM_016" productCategoryId="DEMO_THREE" productId="DEMO_3_1" fromDate="1265184000000" sequenceNum="1"/>
     <mantle.product.ProductDimension productId="DEMO_3_1" dimensionTypeId="ShippingWeight" value="0.5" valueUomId="WT_lb"/>
     <mantle.product.asset.Asset assetId="DEMO_3_1A" assetTypeEnumId="AstTpInventory" classEnumId="AsClsInventoryFin"
             statusId="AstAvailable" productId="DEMO_3_1" facilityId="ZIRET_WH" locationSeqId="01010301" ownerPartyId="ORG_ZIZI_RETAIL"
             hasQuantity="Y" quantityOnHandTotal="0" availableToPromiseTotal="0"
             acquireCost="4.00" acquireCostUomId="USD" receivedDate="1265184000000"/>
-    <mantle.product.asset.AssetDetail assetDetailId="DEMO_3_1A" assetId="DEMO_3_1A" effectiveDate="1265184000000"
+    <mantle.product.asset.AssetDetail assetDetailId="DEMO_3_1A" organizationPartyId="ORG_ZIZI_RETAIL" assetId="DEMO_3_1A" effectiveDate="1265184000000"
             quantityOnHandDiff="5" availableToPromiseDiff="5" productId="DEMO_3_1"/>
     <!-- DEMO_3_1 BOM -->
-    <mantle.product.ProductAssoc productId="DEMO_3_1" toProductId="DEMO_SA_1" productAssocTypeEnumId="PatMfgBom"
+    <mantle.product.ProductAssoc productAssocId="DEMO_ASSOC_4" productId="DEMO_3_1" toProductId="DEMO_SA_1" productAssocTypeEnumId="PatMfgBom"
             fromDate="1265184000000" thruDate="" sequenceNum="" quantity="1"/>
-    <mantle.product.ProductAssoc productId="DEMO_3_1" toProductId="DEMO_SA_2" productAssocTypeEnumId="PatMfgBom"
+    <mantle.product.ProductAssoc productAssocId="DEMO_ASSOC_5" productId="DEMO_3_1" toProductId="DEMO_SA_2" productAssocTypeEnumId="PatMfgBom"
             fromDate="1265184000000" thruDate="" sequenceNum="" quantity="1"/>
-    <mantle.product.ProductAssoc productId="DEMO_3_1" toProductId="DEMO_RM_1" productAssocTypeEnumId="PatMfgBom"
+    <mantle.product.ProductAssoc productAssocId="DEMO_ASSOC_6" productId="DEMO_3_1" toProductId="DEMO_RM_1" productAssocTypeEnumId="PatMfgBom"
             fromDate="1265184000000" thruDate="" sequenceNum="" quantity="2"/>
 
     <!-- Demo Pick Assembly Product (with Manufacturing Bill of Materials) -->
@@ -202,11 +202,11 @@
                 minQuantity="1" price="44.99" priceUomId="USD"/>
         <prices productPriceId="DEMO_PA_C" pricePurposeEnumId="PppPurchase" priceTypeEnumId="PptCurrent"  fromDate="1265184000000"
                 minQuantity="1" price="39.99" priceUomId="USD"/>
-        <categories productCategoryId="PopcAllProducts" fromDate="1265184000000"/>
-        <categories productCategoryId="DEMO_ONE" fromDate="1265184000000" sequenceNum="1"/>
+        <categories productCategoryMemberId="DEMO_PCM_017" productCategoryId="PopcAllProducts" fromDate="1265184000000"/>
+        <categories productCategoryMemberId="DEMO_PCM_018" productCategoryId="DEMO_ONE" fromDate="1265184000000" sequenceNum="1"/>
 
-        <assocs toProductId="DEMO_1_1" productAssocTypeEnumId="PatMfgBom" fromDate="1265184000000" sequenceNum="1" quantity="1"/>
-        <assocs toProductId="DEMO_2_1" productAssocTypeEnumId="PatMfgBom" fromDate="1265184000000" sequenceNum="2" quantity="2"/>
+        <assocs productAssocId="DEMO_ASSOC_7" toProductId="DEMO_1_1" productAssocTypeEnumId="PatMfgBom" fromDate="1265184000000" sequenceNum="1" quantity="1"/>
+        <assocs productAssocId="DEMO_ASSOC_8" toProductId="DEMO_2_1" productAssocTypeEnumId="PatMfgBom" fromDate="1265184000000" sequenceNum="2" quantity="2"/>
     </mantle.product.Product>
 
     <!-- A digital subscription product, was used for tenant provisioning but multi-tenant support deprecated, leaving as model for executing instance provisioning -->
@@ -216,9 +216,9 @@
     <mantle.product.ProductPrice productPriceId="DEMO_TNT_C" productId="DEMO_TNT"
             pricePurposeEnumId="PppPurchase" priceTypeEnumId="PptCurrent"  fromDate="1265184000000"
             minQuantity="1" price="9.99" priceUomId="USD"/>
-    <mantle.product.category.ProductCategoryMember productCategoryId="PopcAllProducts" productId="DEMO_TNT"
+    <mantle.product.category.ProductCategoryMember productCategoryMemberId="DEMO_PCM_019" productCategoryId="PopcAllProducts" productId="DEMO_TNT"
             fromDate="1265184000000"/>
-    <mantle.product.category.ProductCategoryMember productCategoryId="PopcHome" productId="DEMO_TNT"
+    <mantle.product.category.ProductCategoryMember productCategoryMemberId="DEMO_PCM_020" productCategoryId="PopcHome" productId="DEMO_TNT"
             fromDate="1265184000000" sequenceNum="5"/>
     <!- - NOTE: could move this to seed data, is used to configure services provided with Mantle - ->
     <mantle.product.subscription.SubscriptionResource subscriptionResourceId="TENANT" description="Tenant System Access"
@@ -229,7 +229,7 @@
             restoreAccessServiceName="mantle.product.TenantSubscriptionServices.restore#TenantAccess"
             destroyTime="90" destroyTimeUomId="TF_day"
             destroyServiceName="mantle.product.TenantSubscriptionServices.destroy#Tenant"/>
-    <mantle.product.subscription.ProductSubscriptionResource productId="DEMO_TNT" subscriptionResourceId="TENANT"
+    <mantle.product.subscription.ProductSubscriptionResource productId="DEMO_TNT" productSubscriptionResourceId="DEMO_TNT_ACCESS" subscriptionResourceId="TENANT"
             fromDate="1265184000000" availableTime="1" availableTimeUomId="TF_mon"/>
     -->
 
@@ -240,15 +240,15 @@
                 minQuantity="1" price="29.99" priceUomId="USD"/>
         <prices productPriceId="DEMO_VAR_CLT" pricePurposeEnumId="PppPurchase" priceTypeEnumId="PptCurrent"  fromDate="1265184000000"
                 minQuantity="1" price="24.99" priceUomId="USD"/>
-        <categories productCategoryId="PopcAllProducts" fromDate="1265184000000"/>
-        <categories productCategoryId="DEMO_ONE" fromDate="1265184000000" sequenceNum="1"/>
-        <features productFeatureId="ColorBlack" sequenceNum="1" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
-        <features productFeatureId="ColorBlue" sequenceNum="2" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
-        <features productFeatureId="ColorRed" sequenceNum="3" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
-        <features productFeatureId="SizeSmall" sequenceNum="1" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
-        <features productFeatureId="SizeMedium" sequenceNum="2" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
-        <features productFeatureId="SizeLarge" sequenceNum="3" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
-        <features productFeatureId="SizeXL" sequenceNum="4" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
+        <categories productCategoryMemberId="DEMO_PCM_021" productCategoryId="PopcAllProducts" fromDate="1265184000000"/>
+        <categories productCategoryMemberId="DEMO_PCM_022" productCategoryId="DEMO_ONE" fromDate="1265184000000" sequenceNum="1"/>
+        <features productFeatureApplId="DemoPfaColorBlack" productFeatureId="ColorBlack" sequenceNum="1" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
+        <features productFeatureApplId="DemoPfaColorBlue" productFeatureId="ColorBlue" sequenceNum="2" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
+        <features productFeatureApplId="DemoPfaColorRed" productFeatureId="ColorRed" sequenceNum="3" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
+        <features productFeatureApplId="DemoPfaSizeSmall" productFeatureId="SizeSmall" sequenceNum="1" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
+        <features productFeatureApplId="DemoPfaSizeMedium" productFeatureId="SizeMedium" sequenceNum="2" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
+        <features productFeatureApplId="DemoPfaSizeLarge" productFeatureId="SizeLarge" sequenceNum="3" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
+        <features productFeatureApplId="DemoPfaSizeXL" productFeatureId="SizeXL" sequenceNum="4" applTypeEnumId="PfatSelectable" fromDate="1265184000000"/>
     </mantle.product.Product>
     <!-- call a service to generate variants -->
     <mantle.product.ProductServices.createVariantProducts productId="DEMO_VAR" productTypeEnumId="PtAsset"
@@ -259,19 +259,19 @@
             assetClassEnumId="AsClsWhEquip" productName="Picker Bot 2000"/>
     <mantle.product.ProductPrice productPriceId="EQUIP_1_P" productId="EQUIP_1" vendorPartyId="ZiddlemanInc" pricePurposeEnumId="PppPurchase"
             priceTypeEnumId="PptCurrent" fromDate="1265184000000" minQuantity="1" price="12,000.00" priceUomId="USD"/>
-    <mantle.product.category.ProductCategoryMember productCategoryId="DEMO_EQUIP" productId="EQUIP_1" fromDate="1265184000000"/>
+    <mantle.product.category.ProductCategoryMember productCategoryMemberId="DEMO_PCM_023" productCategoryId="DEMO_EQUIP" productId="EQUIP_1" fromDate="1265184000000"/>
 
     <mantle.product.Product productId="EQUIP_AB4" productTypeEnumId="PtAsset" assetTypeEnumId="AstTpEquipment"
             assetClassEnumId="AsClsMfgEquip" productName="Assembly Bot 4000">
         <prices productPriceId="EQUIP_AB4_P" vendorPartyId="ZiddlemanInc" pricePurposeEnumId="PppPurchase"
                 priceTypeEnumId="PptCurrent" fromDate="1265184000000" minQuantity="1" price="4,000.00" priceUomId="USD"/>
-        <categories productCategoryId="DEMO_EQUIP" fromDate="1265184000000"/>
+        <categories productCategoryMemberId="DEMO_PCM_024" productCategoryId="DEMO_EQUIP" fromDate="1265184000000"/>
         <assets assetId="EQUIP_AB4_1" assetTypeEnumId="AstTpEquipment" classEnumId="AsClsMfgEquip"
                 assetName="Assembly Bot 4 1234" serialNumber="1234"
                 statusId="AstAvailable" facilityId="ZIRET_WH" ownerPartyId="ORG_ZIZI_RETAIL"
                 hasQuantity="N" acquireCost="4000.00" acquireCostUomId="USD" receivedDate="1577836800000"
                 acquiredDate="1577836800000" depreciationTypeEnumId="DtpStraightLine" expectedEndOfLife="2030-12-31">
-            <mantle.product.asset.AssetDetail assetDetailId="EQUIP_AB4_1_AD" effectiveDate="1577836800000"
+            <mantle.product.asset.AssetDetail assetDetailId="EQUIP_AB4_1_AD" organizationPartyId="ORG_ZIZI_RETAIL" effectiveDate="1577836800000"
                     quantityOnHandDiff="1" availableToPromiseDiff="1"/>
         </assets>
         <assets assetId="EQUIP_AB4_2" assetTypeEnumId="AstTpEquipment" classEnumId="AsClsMfgEquip"
@@ -279,7 +279,7 @@
                 statusId="AstAvailable" facilityId="ZIRET_WH" ownerPartyId="ORG_ZIZI_RETAIL"
                 hasQuantity="N" acquireCost="4000.00" acquireCostUomId="USD" receivedDate="1577836800000"
                 acquiredDate="1577836800000" depreciationTypeEnumId="DtpStraightLine" expectedEndOfLife="2030-12-31">
-            <mantle.product.asset.AssetDetail assetDetailId="EQUIP_AB4_2_AD" effectiveDate="1577836800000"
+            <mantle.product.asset.AssetDetail assetDetailId="EQUIP_AB4_2_AD" organizationPartyId="ORG_ZIZI_RETAIL" effectiveDate="1577836800000"
                     quantityOnHandDiff="1" availableToPromiseDiff="1"/>
         </assets>
     </mantle.product.Product>
@@ -291,7 +291,7 @@
         <assets assetId="DEMO_DIG_SER_1" assetTypeEnumId="AstTpInventory" classEnumId="AsClsInventoryDig"
                 serialNumber="1234567890987654321" statusId="AstAvailable" facilityId="ZIRET_WH" ownerPartyId="ORG_ZIZI_RETAIL"
                 acquireCost="90.00" acquireCostUomId="USD" receivedDate="1265184000000">
-            <mantle.product.asset.AssetDetail assetDetailId="DEMO_DIG_SER_1_AD" effectiveDate="1265184000000"
+            <mantle.product.asset.AssetDetail assetDetailId="DEMO_DIG_SER_1_AD" organizationPartyId="ORG_ZIZI_RETAIL" effectiveDate="1265184000000"
                     quantityOnHandDiff="1" availableToPromiseDiff="1"/>
         </assets>
     </mantle.product.Product>

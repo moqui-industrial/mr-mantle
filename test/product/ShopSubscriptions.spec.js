@@ -152,7 +152,7 @@ function resetCartCreations() {
     const wasDisabled = ec.artifactExecution.disableAuthz()
     try {
         ec.entity
-            .find("moqui.security.public.AccountAttempt")
+            .find("moqui.server.BucketCounter")
             .condition({bucketId: ec.user.singleUseCodeHash("cart-create:" + requester + ":" + window)})
             .deleteAll()
     } finally {
@@ -280,6 +280,11 @@ spec({
                 fromDate: 0,
                 availableTime: 1,
                 availableTimeUomId: "TF_mon"
+            })
+            const productId = prefix + "_SCHEDULED"
+            make("mantle.product.Product", {productId, productTypeEnumId: "PtDigital", ownerPartyId: ids.org})
+            make(S + "ProductStoreProduct", {
+                productStoreId: ids.store, productId, fromDate: 0, publicationKindEnumId: "PspkPublished"
             })
             // the renewal notices (the ledger's transactional sends)
             make("moqui.basic.email.EmailServer", {
@@ -1299,7 +1304,7 @@ feature(
             const removed = asStaff(
                 staffIds.operator,
                 R + "store#ProductSubscriptionResource",
-                Object.assign({fromDate: String(changed.fromDate), ended: "Y"}, P)
+                Object.assign({productSubscriptionResourceId: changed.productSubscriptionResourceId, ended: "Y"}, P)
             )
             return {
                 read,
@@ -1332,6 +1337,8 @@ feature(
             r.rows.length == 2
             r.rows[0].thruDate != null && Number(r.rows[0].thruDate) == Number(r.rows[1].fromDate)
             r.rows[1].availableTime == 2 && r.rows[1].thruDate == null
+            r.rows[0].productSubscriptionResourceId == r.read.terms[0].productSubscriptionResourceId
+            r.rows[1].productSubscriptionResourceId == r.changed.productSubscriptionResourceId
             JSON.stringify(r.subsAfter) == JSON.stringify(r.subsBefore)
             code(r.removed) == "SUBSCRIPTIONS_LIVE"
             String(r.removed.error).match(/\d+ live subscription/) != null
@@ -1585,5 +1592,48 @@ feature("P15 (F148): an in-flight renewal does not hold a newly due contract out
     },
     then(r) {
         r.due == [prefix + "_DUE_NEW"]
+    }
+})
+
+feature("the product term REST services scope edits, preserve omitted values and distinguish cancellation from a successor", {
+    when() {
+        const productId = prefix + "_SCHEDULED"
+        const subscriptionResourceId = ids.resource
+        const rest = (verb, data) => asStaff(staffIds.operator,
+            "mantle.product.SubscriptionServices." + verb + "#ProductSubscriptionResource", {productId, ...data})
+        const at = Number(ec.user.nowTimestamp)
+        const start = at + 3600000
+        const terms = {
+            subscriptionResourceId, fromDate: start, thruDate: start + 3600000,
+            useCountLimit: 4, useTime: 2, useTimeUomId: "TF_hr", useRoleTypeId: "Customer",
+            purchaseFromDate: at - 1000, purchaseThruDate: start, availableTime: 3, availableTimeUomId: "TF_mon"
+        }
+        const scheduled = rest("create", terms)
+        const before = {productSubscriptionResourceId: scheduled.productSubscriptionResourceId}
+        const revised = rest("update", {...before, fromDate: start + 1000, availableTime: 5})
+        const cancelled = rest("delete", before)
+        const stale = rest("update", {...before, availableTime: 8})
+        const cleared = rest("get", before)
+        const current = rest("create", {...terms, fromDate: at - 1000})
+        const key = {productSubscriptionResourceId: current.productSubscriptionResourceId}
+        const wrong = rest("update", {...key, productId: ids.product, availableTime: 6})
+        const early = rest("update", {...key, fromDate: start, availableTime: 7})
+        const next = rest("update", {...key, availableTime: 2})
+        const previous = rest("get", key)
+        const saved = rest("get", {productSubscriptionResourceId: next.productSubscriptionResourceId})
+        return {scheduled, revised, cancelled, cleared, stale, wrong, early, previous, saved, start, at}
+    },
+    then(r) {
+        r.scheduled.productSubscriptionResourceId && r.scheduled.productSubscriptionResourceId == r.revised.productSubscriptionResourceId
+        r.cancelled.productSubscriptionResourceId == r.scheduled.productSubscriptionResourceId
+        Number(r.cleared.fromDate) == r.start + 1000 && Number(r.cleared.thruDate) == r.start + 1000
+        code(r.stale) == "VALUE_INVALID" && code(r.early) == "VALUE_INVALID"
+        code(r.wrong) == "RECORD_UNAVAILABLE"
+        r.previous.productSubscriptionResourceId != r.saved.productSubscriptionResourceId
+        Number(r.previous.thruDate) == Number(r.saved.fromDate)
+        r.previous.availableTime == 3 && r.saved.availableTime == 2 && r.saved.availableTimeUomId == "TF_mon"
+        Number(r.saved.thruDate) == r.start + 3600000
+        Number(r.saved.purchaseFromDate) == r.at - 1000 && Number(r.saved.purchaseThruDate) == r.start
+        r.saved.useTime == 2 && r.saved.useTimeUomId == "TF_hr" && r.saved.useCountLimit == 4 && r.saved.useRoleTypeId == "Customer"
     }
 })

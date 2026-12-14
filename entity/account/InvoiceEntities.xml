@@ -17,17 +17,44 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <!-- mantle.account.invoice -->
     <!-- ========================================================= -->
+    <entity entity-name="InvoiceOrganization" package="mantle.account.invoice" cache="never">
+        <description>One book's receivable or payable on the shared invoice. Its status follows issue and cancellation
+            until a local receipt, approval, payment or write-off supersedes the shared status.</description>
+        <field name="invoiceId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" is-pk="true"/>
+        <field name="direction" type="text-short" is-pk="true"/>
+        <field name="statusId" type="id" enable-audit-log="true"/>
+        <field name="paidDate" type="date-time" enable-audit-log="true"/>
+        <field name="acctgTransResultEnumId" type="id"/>
+        <field name="draftedByUserId" type="id" enable-audit-log="update"/>
+        <field name="approvedByUserId" type="id" enable-audit-log="true"/>
+        <field name="approvedDate" type="date-time" enable-audit-log="true"/>
+        <field name="approvedSourceVersion" type="text-long" enable-audit-log="true"/>
+        <field name="isSelfApproved" type="text-indicator" enable-audit-log="true"/>
+        <field name="draftChangedByUserIds" type="text-long"><description>Each user who changed the draft's header or lines
+            (store#InvoiceDraft, store#InvoiceDraftItem, delete#InvoiceDraftItem), comma separated: none of them approves it
+            unless the organization allows self-approval (SEC-BOS-126)</description></field>
+        <relationship type="one" related="mantle.account.invoice.Invoice" short-alias="invoice"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="Invoice" related="moqui.basic.StatusItem" short-alias="status"/>
+        <relationship type="one" title="AcctgTransResult" related="moqui.basic.Enumeration" short-alias="acctgTransResultEnum">
+            <key-map field-name="acctgTransResultEnumId"/></relationship>
+        <index name="INV_ORG_DIRECTION_STATUS">
+            <index-field name="organizationPartyId"/><index-field name="direction"/><index-field name="statusId"/>
+        </index>
+    </entity>
+
     <entity entity-name="Invoice" package="mantle.account.invoice" short-alias="invoices" cache="never" optimistic-lock="true">
         <field name="invoiceId" type="id" is-pk="true"/>
         <field name="invoiceTypeEnumId" type="id"/>
         <field name="fromPartyId" type="id" enable-audit-log="update"/>
         <field name="toPartyId" type="id" enable-audit-log="update"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
-        <field name="billingAccountId" type="id"/>
+        <field name="billingAccountId" type="id" deprecated="true"/>
         <field name="invoiceDate" type="date-time" enable-audit-log="update"/>
         <field name="dueDate" type="date-time" enable-audit-log="update"/>
         <field name="settlementTermId" type="id"/>
-        <field name="paidDate" type="date-time"/>
         <field name="invoiceMessage" type="text-long"/>
         <field name="referenceNumber" type="text-medium" enable-audit-log="update">
             <description>Vendor or other invoice number.</description></field>
@@ -44,7 +71,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="productStoreId" type="id"><description>For sales invoices processed through a ProductStore, copied from order if applicable</description></field>
         <field name="partyRelationshipId" type="id"><description>For Payroll invoices, points to Employment record</description></field>
         <field name="timePeriodId" type="id"><description>For Payroll invoices, points to Payroll TimePeriod</description></field>
-        <field name="acctgTransResultEnumId" type="id"/>
         <field name="systemMessageRemoteId" type="id"/>
         <field name="externalId" type="text-short"><description>ID for the invoice in the direct upstream system it came from if it came from an external system</description></field>
         <field name="originId" type="text-short"><description>ID for the invoice in the original system it came from if not the direct upstream system</description></field>
@@ -86,8 +112,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="productStore"/>
         <relationship type="one" related="mantle.humanres.employment.Employment" short-alias="employment"/>
         <relationship type="one" related="mantle.party.time.TimePeriod" short-alias="timePeriod"/>
-        <relationship type="one" title="AcctgTransResult" related="moqui.basic.Enumeration" short-alias="acctgTransResultEnum">
-            <key-map field-name="acctgTransResultEnumId"/></relationship>
+        <relationship type="many" related="mantle.account.invoice.InvoiceOrganization" short-alias="organizations">
+            <key-map field-name="invoiceId"/></relationship>
         <relationship type="one" related="moqui.service.message.SystemMessageRemote" short-alias="systemMessageRemote"/>
 
         <relationship type="many" related="mantle.account.invoice.InvoiceItem" short-alias="items">
@@ -105,6 +131,12 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="INVOICE_ORIGIN"><index-field name="originId"/></index>
 
         <seed-data>
+            <!-- Invoice Content Type -->
+            <moqui.basic.EnumerationType description="Invoice Content Type" enumTypeId="InvoiceContentType"/>
+            <moqui.basic.Enumeration enumId="IctInvoiceDocument" description="Invoice Document" enumTypeId="InvoiceContentType"/>
+            <moqui.basic.Enumeration enumId="IctReceipt" description="Receipt" enumTypeId="InvoiceContentType"/>
+            <moqui.basic.Enumeration enumId="IctItemImage" description="Item Image" enumTypeId="InvoiceContentType"/>
+            <moqui.basic.Enumeration enumId="IctNote" description="Note" enumTypeId="InvoiceContentType"/>
             <!-- Invoice Type -->
             <moqui.basic.EnumerationType description="Invoice Type" enumTypeId="InvoiceType"/>
             <moqui.basic.Enumeration description="Sales/Purchase" enumId="InvoiceSales" enumTypeId="InvoiceType"/>
@@ -256,6 +288,14 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- ========== Special (hidden) Invoice StatusFlow ========== -->
             <moqui.basic.StatusFlow statusFlowId="InvoiceSpecial" statusTypeId="Invoice" description="Invoice Special"/>
+            <!-- Shared issue of a supplier's bill, with receiving and approving on the payable row -->
+            <moqui.basic.StatusFlowTransition statusFlowId="InvoiceSpecial" statusId="InvoiceFinalized" toStatusId="InvoicePmtSent" transitionName="Apply supplier credit"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="InvoiceSpecial" statusId="InvoicePmtSent" toStatusId="InvoiceFinalized" transitionName="Unapply supplier credit"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="InvoiceSpecial" statusId="InvoiceIncoming" toStatusId="InvoiceFinalized" transitionName="Record issue"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="InvoiceSpecial" statusId="InvoiceCancelled" toStatusId="InvoiceFinalized" transitionName="Reinstate bill"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="InvoiceSpecial" statusId="InvoicePmtRecvd" toStatusId="InvoiceSent" transitionName="Unpay"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="InvoiceSpecial" statusId="InvoicePmtRecvd" toStatusId="InvoiceAcked" transitionName="Unpay"/>
+
             <!-- for manual un-cancel -->
             <moqui.basic.StatusFlowTransition statusFlowId="InvoiceSpecial" statusId="InvoiceCancelled" toStatusId="InvoiceInProcess" transitionName="Uncancel Receivable"/>
             <moqui.basic.StatusFlowTransition statusFlowId="InvoiceSpecial" statusId="InvoiceCancelled" toStatusId="InvoiceReceived" transitionName="Uncancel Payable"/>
@@ -316,27 +356,6 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.contact.ContactMech"/>
         <relationship type="one-nofk" related="mantle.party.contact.PostalAddress"/>
         <relationship type="one-nofk" related="mantle.party.contact.TelecomNumber"/>
-    </entity>
-
-    <entity entity-name="InvoiceContent" package="mantle.account.invoice" cache="never">
-        <field name="invoiceContentId" type="id" is-pk="true"/>
-        <field name="invoiceId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="contentTypeEnumId" type="id"/>
-        <field name="description" type="text-long"/>
-        <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.account.invoice.Invoice"/>
-        <relationship type="one" title="InvoiceContentType" related="moqui.basic.Enumeration">
-            <key-map field-name="contentTypeEnumId"/></relationship>
-        <seed-data>
-            <!-- Invoice Content Type -->
-            <moqui.basic.EnumerationType description="Invoice Content Type" enumTypeId="InvoiceContentType"/>
-            <moqui.basic.Enumeration enumId="IctInvoiceDocument" description="Invoice Document" enumTypeId="InvoiceContentType"/>
-            <moqui.basic.Enumeration enumId="IctReceipt" description="Receipt" enumTypeId="InvoiceContentType"/>
-            <moqui.basic.Enumeration enumId="IctItemImage" description="Item Image" enumTypeId="InvoiceContentType"/>
-            <moqui.basic.Enumeration enumId="IctNote" description="Note" enumTypeId="InvoiceContentType"/>
-        </seed-data>
     </entity>
 
     <entity entity-name="InvoiceEmailMessage" package="mantle.account.invoice" cache="never">

@@ -14,7 +14,16 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
+    <extend-entity entity-name="PaymentGatewayConfig" package="mantle.account.method">
+        <field name="supportsMultipleCaptures" type="text-indicator" default="'N'">
+            <description>Enable only for a gateway and merchant agreement supporting multiple captures per authorization.</description>
+        </field>
+    </extend-entity>
     <extend-entity entity-name="PaymentGatewayResponse" package="mantle.account.method">
+        <field name="authorizationExpiresDate" type="date-time"/>
+        <field name="captureInvoiceId" type="id"/>
+        <relationship type="one" title="Capture" related="mantle.account.invoice.Invoice">
+            <key-map field-name="captureInvoiceId" related="invoiceId"/></relationship>
         <field name="redirectUrl" type="text-medium">
             <description>Where a hosted gateway takes the payer to pay (its own page), when the authorization is
                 pending there.</description></field>
@@ -82,27 +91,31 @@ along with this software (see the LICENSE.md file). If not, see
             collide; a new method of the same party and gateway reuses it.</description></field>
     </extend-entity>
 
-    <extend-entity entity-name="Payment" package="mantle.account.payment">
+    <extend-entity entity-name="PaymentOrganization" package="mantle.account.payment">
         <field name="exchangeRate" type="text-short" enable-audit-log="update">
             <description>The decimal rate the payment posted at, to exchangeRateToUomId.</description></field>
         <field name="exchangeRateDate" type="date-time" enable-audit-log="update"/>
         <field name="exchangeRateSource" type="text-medium" enable-audit-log="update"/>
         <field name="exchangeRateToUomId" type="id" enable-audit-log="update"/>
+        <relationship type="one" title="ExchangeRateTo" related="moqui.basic.Uom" short-alias="exchangeRateToUom">
+            <key-map field-name="exchangeRateToUomId" related="uomId"/></relationship>
     </extend-entity>
 
-    <extend-entity entity-name="Payment" package="mantle.account.payment">
+    <extend-entity entity-name="PaymentLeg" package="mantle.account.payment">
         <field name="paymentDepositId" type="id" enable-audit-log="update"><description>The deposit slip this receipt was
             deposited with (create#DepositSlip)</description></field>
         <relationship type="one" related="mantle.account.payment.PaymentDeposit" short-alias="deposit"/>
         <index name="PAYMENT_DEPOSIT_ID"><index-field name="paymentDepositId"/></index>
     </extend-entity>
 
-    <extend-entity entity-name="Payment" package="mantle.account.payment">
+    <extend-entity entity-name="PaymentOrganization" package="mantle.account.payment">
         <field name="overrideTypeGlAccountId" type="id"><description>Overrides the GlAccount for the payment type entry of an
             unapplied payment, the other side of the PaymentMethod entry: the expense account of a charge paid without an
             invoice, such as the fee of an internal transfer.</description></field>
         <relationship type="one" title="OverrideType" related="mantle.ledger.account.GlAccount" short-alias="overrideTypeGlAccount">
             <key-map field-name="overrideTypeGlAccountId"/></relationship>
+    </extend-entity>
+    <extend-entity entity-name="Payment" package="mantle.account.payment">
         <field name="feeForPaymentId" type="id"><description>The payment this one pays the fee of: the PtDisbursement
             paying the bank fee of an internal transfer points at its PtInternalTransfer payment.</description></field>
         <relationship type="one" title="FeeFor" related="mantle.account.payment.Payment" short-alias="feeForPayment">

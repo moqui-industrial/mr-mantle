@@ -22,9 +22,10 @@ along with this software (see the LICENSE.md file). If not, see
         request to be confirmed by the recipient (double opt-in) before it is accepted; the purpose is the consent purpose a membership
         records; the evidence text is the wording the offer shows, which a request's evidence repeats. -->
     <entity entity-name="ContactListPolicy" package="mantle.marketing.contact" cache="never">
-        <field name="contactListId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="contactListPolicyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.marketing.contact.ContactListPolicy')"/>
+        <field name="contactListId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="publicOffer" type="text-indicator"><description>Y: offered for subscription on a published page (P7)</description></field>
         <field name="confirmationRequired" type="text-indicator"><description>Y: a request waits for the recipient's confirmation;
             empty is Y</description></field>
@@ -33,6 +34,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="evidenceText" type="text-long"><description>The wording of the offer, repeated in each request's evidence</description></field>
         <field name="confirmEmailTemplateId" type="id"><description>The confirmation message of a pending request (P7)</description></field>
         <field name="noticeEmailTemplateId" type="id"><description>The notice of an accepted subscription</description></field>
+        <field name="unsubscribeConfirmationRequired" type="text-indicator"><description>Y requires confirmation even when
+            the list uses the default verification template.</description></field>
+        <field name="unsubscribeVerifyEmailTemplateId" type="id"/>
+        <field name="unsubscribeNoticeEmailTemplateId" type="id"/>
+        <field name="outgoingEmailTemplateId" type="id"/>
+        <field name="wikiPageCategoryId" type="id"/>
         <field name="changedByUserId" type="id"/>
         <relationship type="one" related="mantle.marketing.contact.ContactList"/>
         <relationship type="one" title="PartyConsentPurpose" related="moqui.basic.Enumeration" short-alias="purpose">
@@ -43,6 +50,23 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="noticeEmailTemplateId" related="emailTemplateId"/></relationship>
         <relationship type="one" title="ChangedBy" related="moqui.security.UserAccount">
             <key-map field-name="changedByUserId" related="userId"/></relationship>
+        <relationship type="one" title="UnsubscribeVerify" related="moqui.basic.email.EmailTemplate">
+            <key-map field-name="unsubscribeVerifyEmailTemplateId" related="emailTemplateId"/></relationship>
+        <relationship type="one" title="UnsubscribeNotice" related="moqui.basic.email.EmailTemplate">
+            <key-map field-name="unsubscribeNoticeEmailTemplateId" related="emailTemplateId"/></relationship>
+        <relationship type="one" title="Outgoing" related="moqui.basic.email.EmailTemplate">
+            <key-map field-name="outgoingEmailTemplateId" related="emailTemplateId"/></relationship>
+        <relationship type="one" related="moqui.resource.wiki.WikiPageCategory" short-alias="wikiPageCategory"/>
+        <relationship type="many" related="moqui.resource.wiki.WikiBlogCategory" short-alias="wikiBlogs"/>
+        <index name="CONTACT_LIST_POLICY_DATE"><index-field name="contactListId"/><index-field name="fromDate"/></index>
+        <seed-data>
+            <!-- Contact List Email Type -->
+            <moqui.basic.EnumerationType description="Contact List Email Type" enumTypeId="ContactListEmailType"/>
+            <moqui.basic.Enumeration description="Subscribe Notification" enumId="CONT_SUB_NOT" enumTypeId="ContactListEmailType"/>
+            <moqui.basic.Enumeration description="Unsubscribe Verify" enumId="CONT_UNSUB_VER" enumTypeId="ContactListEmailType"/>
+            <moqui.basic.Enumeration description="Unsubscribe Notification" enumId="CONT_UNSUB_NOT" enumTypeId="ContactListEmailType"/>
+            <moqui.basic.Enumeration description="Outgoing Email" enumId="CONT_EMAIL_TEMPLATE" enumTypeId="ContactListEmailType"/>
+        </seed-data>
     </entity>
 
     <!-- A request to subscribe a party to a list (design §14.1 SubscriptionRequest; §4 AddMembers, the Sales bulk action): the one
@@ -287,29 +311,6 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-    <entity entity-name="ContactListEmail" package="mantle.marketing.contact">
-        <field name="contactListId" type="id" is-pk="true"/>
-        <field name="emailTypeEnumId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
-        <field name="emailTemplateId" type="id"/>
-        <field name="wikiPageCategoryId" type="id"/>
-        <relationship type="one" related="mantle.marketing.contact.ContactList"/>
-        <relationship type="one" title="ContactListEmailType" related="moqui.basic.Enumeration">
-            <key-map field-name="emailTypeEnumId"/></relationship>
-        <relationship type="one" related="moqui.basic.email.EmailTemplate"/>
-        <relationship type="one" related="moqui.resource.wiki.WikiPageCategory" short-alias="wikiPageCategory"/>
-        <relationship type="many" related="moqui.resource.wiki.WikiBlogCategory" short-alias="wikiBlogs"/>
-        <seed-data>
-            <!-- Contact List Email Type -->
-            <moqui.basic.EnumerationType description="Contact List Email Type" enumTypeId="ContactListEmailType"/>
-            <moqui.basic.Enumeration description="Subscribe Notification" enumId="CONT_SUB_NOT" enumTypeId="ContactListEmailType"/>
-            <moqui.basic.Enumeration description="Unsubscribe Verify" enumId="CONT_UNSUB_VER" enumTypeId="ContactListEmailType"/>
-            <moqui.basic.Enumeration description="Unsubscribe Notification" enumId="CONT_UNSUB_NOT" enumTypeId="ContactListEmailType"/>
-            <moqui.basic.Enumeration description="Outgoing Email" enumId="CONT_EMAIL_TEMPLATE" enumTypeId="ContactListEmailType"/>
-        </seed-data>
-    </entity>
-
     <entity entity-name="ContactListCommStatus" package="mantle.marketing.contact">
         <field name="contactListId" type="id" is-pk="true"/>
         <field name="communicationEventId" type="id" is-pk="true"/>
@@ -325,11 +326,12 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="CNTLSTCST_MSG_ID" unique="true"><index-field name="messageId"/></index>
     </entity>
 
-    <entity entity-name="ContactListParty" package="mantle.marketing.contact">
-        <field name="contactListId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+    <entity entity-name="ContactListParty" package="mantle.marketing.contact" cache="never">
+        <field name="contactListPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.marketing.contact.ContactListParty')"/>
+        <field name="contactListId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" enable-audit-log="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="revision" type="number-integer"><description>Optimistic revision for public membership decisions; legacy rows begin at zero.</description></field>
         <field name="statusId" type="id" enable-audit-log="true"/>
         <field name="preferredContactMechId" type="id"/>
@@ -345,6 +347,9 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.RoleType" short-alias="role"/>
         <relationship type="one" title="ContactListDelivery" related="moqui.basic.Enumeration" short-alias="delivery">
             <key-map field-name="deliveryEnumId"/></relationship>
+        <index name="CLP_PERIOD"><index-field name="contactListId"/><index-field name="partyId"/>
+            <index-field name="fromDate"/><index-field name="thruDate"/></index>
+        <index name="CLP_PARTY"><index-field name="partyId"/><index-field name="contactListId"/></index>
         <seed-data>
             <!-- Contact List Party Role (empty is a member) -->
             <mantle.party.RoleType description="List Owner" roleTypeId="ListOwner"/>
@@ -400,7 +405,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="messageId" type="text-medium"/>
         <field name="purposeEnumId" type="id"><description>PartyConsentPurpose: PcpMarketingEmail, or PcpSms for a list
             of phone numbers</description></field>
-        <field name="createdDate" type="date-time" default="ec.user.nowTimestamp"/>
+        <field name="createdDate" type="date-time"/>
         <field name="usedDate" type="date-time"/>
         <field name="thruDate" type="date-time"/>
         <field name="unsubscribedListIds" type="text-long"><description>The lists this link unsubscribed the party from, which

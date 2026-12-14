@@ -47,7 +47,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="visibilityEnumId" type="id"/>
         <field name="isDefault" type="text-indicator"><description>Y on the user's default personal book, where new
             personal contacts go</description></field>
-        <field name="createdDate" type="date-time" default="ec.user.nowTimestamp"/>
+        <field name="createdDate" type="date-time"/>
         <relationship type="one" title="Owner" related="moqui.security.UserAccount" short-alias="ownerUser">
             <key-map field-name="ownerUserId" related="userId"/></relationship>
         <relationship type="one" title="Owner" related="mantle.party.Party" short-alias="ownerParty">
@@ -94,12 +94,15 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ContactBookParty" package="mantle.party.contact" cache="never">
-        <description>A party in a contact book, from fromDate until thruDate (removing it sets thruDate); isFavorite stars it
-            in that book.</description>
-        <field name="contactBookId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <description>Each period of membership has its own ID and CardDAV identity. A removal and a new
+            membership can occur at the same instant, so the former key is a non-unique lookup.</description>
+        <field name="contactBookPartyId" type="id" is-pk="true"
+                default="ec.entity.sequencedIdPrimary('mantle.party.contact.ContactBookParty')"/>
+        <field name="contactBookId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" audit-identity="true" enable-audit-log="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp"
+                audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="isFavorite" type="text-indicator"/>
         <field name="davName" type="text-medium"><description>The resource name a CardDAV client stored the card under
             (mantle.party.ContactDavServices), when it is not partyId.vcf</description></field>
@@ -107,6 +110,9 @@ along with this software (see the LICENSE.md file). If not, see
             for this book keeps</description></field>
         <relationship type="one" related="mantle.party.contact.ContactBook" short-alias="contactBook"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
+        <index name="CNTBK_PTY_PERIOD">
+            <index-field name="contactBookId"/><index-field name="partyId"/><index-field name="fromDate"/>
+        </index>
         <index name="CNTBK_PTY_PARTY"><index-field name="partyId"/></index>
     </entity>
 
@@ -307,7 +313,7 @@ along with this software (see the LICENSE.md file). If not, see
             <ContactMechPurpose contactMechPurposeId="WebUrlX" contactMechTypeEnumId="CmtWebAddress"
                     description="Website URL - X"/>
 
-            <!-- General 'Other' purpose, mainly needed because PartyContactMech.contactMechPurposeId is a PK field, needs a non-null value -->
+            <!-- General 'Other' purpose, PartyContactMech requires a purpose -->
             <ContactMechPurpose contactMechPurposeId="Other" contactMechTypeEnumId="" description="Other"/>
 
             <ContactMechPurpose contactMechPurposeId="IpAddressClient" contactMechTypeEnumId="CmtIpAddress"
@@ -316,11 +322,12 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="PartyContactMech" package="mantle.party.contact" use="nontransactional" cache="never">
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="contactMechId" type="id" is-pk="true"/>
-        <field name="contactMechPurposeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="partyContactMechId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.party.contact.PartyContactMech')"/>
+        <field name="partyId" type="id" not-null="true" audit-identity="true" enable-audit-log="true"/>
+        <field name="contactMechId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="contactMechPurposeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="extension" type="text-short"/>
         <field name="comments" type="text-medium"/>
         <field name="allowSolicitation" type="text-indicator"/>
@@ -334,6 +341,13 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.contact.ContactMechPurpose" short-alias="purpose"/>
         <relationship type="one-nofk" related="mantle.party.contact.PostalAddress" short-alias="postalAddress" mutable="true"/>
         <relationship type="one-nofk" related="mantle.party.contact.TelecomNumber" short-alias="telecomNumber" mutable="true"/>
+        <index name="PCM_PARTY_PURPOSE">
+            <index-field name="partyId"/><index-field name="contactMechPurposeId"/>
+            <index-field name="contactMechId"/><index-field name="fromDate"/>
+        </index>
+        <index name="PCM_CONTACT_PARTY">
+            <index-field name="contactMechId"/><index-field name="partyId"/><index-field name="fromDate"/>
+        </index>
     </entity>
 
     <entity entity-name="PostalAddress" package="mantle.party.contact" use="nontransactional" cache="never">

@@ -101,11 +101,22 @@ spec({
                 ["Dee", 99, "LEN_cm"]
             ])
                 make("mantle.party.PartyDimension", {
+                    partyDimensionId: prefix + "_HEIGHT_" + name,
                     partyId: party[name],
                     uomDimensionTypeId: "Height",
                     dimensionDate: new Date(Date.now() - 86400000),
                     value,
                     uomId
+                })
+            // A scheduled measurement and an earlier measurement must not replace today's value.
+            for (const days of [-3, 3])
+                make("mantle.party.PartyDimension", {
+                    partyDimensionId: prefix + "_HEIGHT_Ann_" + days,
+                    partyId: party.Ann,
+                    uomDimensionTypeId: "Height",
+                    dimensionDate: new Date(Date.now() + days * 86400000),
+                    value: 50,
+                    uomId: "LEN_cm"
                 })
             // a lead of A whose contact is Eve, seen by a Sales reader of A's whole pipeline
             make("mantle.sales.opportunity.SalesOpportunity", {
@@ -123,6 +134,7 @@ spec({
             })
         })
         segment.parent = made("Gardeners", {}, [{action: "addClassification", partyClassificationId: prefix + "_GARDENER"}])
+        segment.concurrent = made("Concurrent starts", {})
         segment.child = made("Californian gardeners", {parentMarketSegmentId: segment.parent}, [
             {action: "addGeo", geoId: "USA_CA"}
         ])
@@ -367,5 +379,90 @@ feature("an evaluation subscribes no one; another organization's segment is miss
         found.segmentListCount == 2
         Array.from(found.segmentList).find(item => item.marketSegmentId == segment.child).parentName == "Gardeners"
         foundB.segmentListCount == 0
+    }
+})
+
+feature("the member period at the preview date survives a gap and rejoin, and an old ID cannot end the new one", {
+    when() {
+        const marketSegmentId = made("Rejoining members", {segmentKindEnumId: "MskExplicit"})
+        const write = values => as(users.editor, Q + "store#SegmentMember", {marketSegmentId, partyId: party.Ann, ...values})
+        const at = Date.now() - 10000
+        const first = write({fromDate: at, thruDate: at + 2000})
+        const second = write({fromDate: at + 4000})
+        const preview = ms => matched(as(users.editor, Q + "evaluate#Segment", {marketSegmentId, asOf: ms}))
+        const current = row("mantle.marketing.segment.MarketSegmentParty", {marketSegmentPartyId: second.marketSegmentPartyId})
+        const stale = write({action: "end", marketSegmentPartyId: first.marketSegmentPartyId,
+            expectedRevision: entityLib.ms(current.lastUpdatedStamp)})
+        return {first, second, stale, initial: preview(at), gap: preview(at + 2000), rejoined: preview(at + 4000)}
+    },
+    then({first, second, stale, initial, gap, rejoined}) {
+        first.refusal == ""
+        second.refusal == ""
+        !!first.marketSegmentPartyId
+        first.marketSegmentPartyId != second.marketSegmentPartyId
+        stale.refusal.includes("RECORD_UNAVAILABLE")
+        initial == [party.Ann]
+        gap == []
+        rejoined == initial
+    }
+})
+
+feature("a saved filter is replaced by ID and the previous rule still answers an earlier preview", {
+    when() {
+        const marketSegmentId = made("Dated rule", {})
+        const filter = operator => ({match: "all", conditions: [
+            {source: "contact", field: "stateProvince", operator, value: "USA_CA"}
+        ]})
+        const past = Date.now() - 5000
+        system(() => make("mantle.marketing.segment.MarketSegmentFilter", {
+            marketSegmentId, fromDate: past, filterJson: JSON.stringify(filter("equals"))
+        }))
+        const read = () => as(users.editor, Q + "get#Segment", {marketSegmentId})
+        const first = read().filter
+        const replace = () => as(users.editor, Q + "store#SegmentFilter", {
+            marketSegmentId, marketSegmentFilterId: first.marketSegmentFilterId, filterRevision: first.revision,
+            expectedRevision: revision(marketSegmentId), filter: filter("not-equals")
+        })
+        const next = replace()
+        const old = replace()
+        const now = read()
+        const preview = asOf => matched(as(users.editor, Q + "evaluate#Segment", {marketSegmentId, asOf}))
+        return {first, next, old, now, before: preview(past), after: preview(Date.now())}
+    },
+    then({first, next, old, now, before, after}) {
+        next.refusal == ""
+        first.marketSegmentFilterId != next.marketSegmentFilterId
+        next.marketSegmentFilterId == now.filter.marketSegmentFilterId
+        now.filterHistory.length == 2
+        old.refusal.includes("STALE_REVISION")
+        before.includes(party.Ben) && !before.includes(party.Ann)
+        after == []
+    }
+})
+
+feature("overlapping first memberships and rules serialize on their segment", {
+    when() {
+        const outcomes = []
+        for (const [entity, fields] of [
+            ["MarketSegmentFilter", {filterJson: "{}"}],
+            ["MarketSegmentParty", {partyId: party.Fay, roleTypeId: "_NA_"}]
+        ]) {
+            outcomes.push(parallel(2, (i, p) => {
+                ec.artifactExecution.disableAuthz()
+                try {
+                    call("create#mantle.marketing.segment." + p.entity,
+                        Object.assign({marketSegmentId: p.segmentId, fromDate: 1000 + i}, p.fields))
+                    return "written"
+                } catch (error) {
+                    ec.message.clearErrors()
+                    return String(error.message)
+                }
+            }, {entity, fields, segmentId: segment.concurrent}, {transaction: false}))
+        }
+        return {outcomes}
+    },
+    then({outcomes}) {
+        outcomes.every(pair => pair.includes("written"))
+        outcomes.every(pair => pair.some(message => message.includes("DATED_OVERLAP")))
     }
 })

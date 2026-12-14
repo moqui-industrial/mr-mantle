@@ -65,6 +65,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="partyIdListPageRangeHigh" type="Integer"/>
         </out-parameters>
     </service>
+    <service verb="get" noun="PartyNoteDocumentData" authenticate="anonymous-all" allow-remote="false">
+        <description>Only an explicitly public note filed on this party goes to the shared search index.</description>
+        <in-parameters><parameter name="dataDocumentId"/><parameter name="document" type="Map"/></in-parameters>
+        <out-parameters><parameter name="document" type="Map"/></out-parameters>
+        <actions><set field="document" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyNoteSearch.js').documentData(document)"/></actions>
+    </service>
     <service verb="search" noun="Party">
         <in-parameters>
             <parameter name="searchPartyIndexName" default-value="mantle_party"/>
@@ -110,7 +116,12 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- auto prefix with '*:' so that highlighting works -->
             <set field="queryString" from="anyField ? elasticQueryAutoWildcard(anyField, true) : ''"/>
 
-            <if condition="queryString"><set field="queryString" from="'(' + queryString + ')'"/></if>
+            <if condition="queryString">
+                <if condition="documentType === 'MantleParty'">
+                    <set field="queryString" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyNoteSearch.js').query(anyField, queryString)"/>
+                </if>
+                <set field="queryString" from="'(' + queryString + ')'"/>
+            </if>
 
             <if condition="roleTypeId">
                 <set field="queryString" from="(queryString ? queryString + ' AND ' : '' ) + 'roles.roleTypeId:' + roleTypeId"/></if>
@@ -445,7 +456,7 @@ along with this software (see the LICENSE.md file). If not, see
             For the entity ECAs of ShellCounts.eecas.xml: whether a write changed what get#ShellCounts counts and, when it
             did, the counts of the users it touches published (publish#PartyShellCounts). A create or a delete is a change;
             an update is one when a counted field of newValues differs from oldValues, the row before the write (none is a
-            change). The counted fields: WorkEffortParty statusId, thruDate and snoozedThruDate; WorkEffort statusId,
+            change). The counted fields: WorkEffortParty partyId, statusId, fromDate, thruDate and snoozedThruDate; WorkEffort statusId,
             workEffortTypeEnumId, estimatedStartDate, estimatedCompletionDate, allDayStart and allDayEnd;
             NotificationMessageUser viewedDate; CommunicationEventParty readDate, archivedDate and snoozedThruDate;
             EmailMessage isRead, archivedDate, emailFolderId and snoozedThruDate, of an unread message (before or after the
@@ -471,7 +482,7 @@ along with this software (see the LICENSE.md file). If not, see
             changed = false
             publishedUserIds = []
             const counted = {
-                'mantle.work.effort.WorkEffortParty': ['statusId', 'thruDate', 'snoozedThruDate'],
+                'mantle.work.effort.WorkEffortParty': ['partyId', 'fromDate', 'statusId', 'thruDate', 'snoozedThruDate'],
                 'mantle.work.effort.WorkEffort': ['statusId', 'workEffortTypeEnumId', 'estimatedStartDate', 'estimatedCompletionDate',
                     'allDayStart', 'allDayEnd'],
                 'moqui.security.user.NotificationMessageUser': ['viewedDate'],
@@ -507,7 +518,8 @@ along with this software (see the LICENSE.md file). If not, see
                             .condition(ec.entity.conditionFactory.makeConditionDate('fromDate', 'thruDate', ec.user.nowTimestamp))
                             .selectField('partyId').disableAuthz().list()).map((row) => row.partyId)
                 } else {
-                    parameters.partyIdList = [partyId]
+                    parameters.partyIdList = entityName === 'mantle.work.effort.WorkEffortParty' && oldValues?.partyId && oldValues.partyId !== partyId
+                            ? [oldValues.partyId, partyId] : [partyId]
                 }
                 const out = ec.service.sync().name('mantle.party.PartyServices.publish#PartyShellCounts').parameters(parameters).call()
                 publishedUserIds = out?.publishedUserIds ?? []
@@ -965,6 +977,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="(primaryEmailList?.length > 0)"><then>
                     <service-call name="mantle.party.ContactServices.update#PartyContactOther"
                             in-map="{infoString:emailAddress, partyId:partyId, contactMechId:primaryEmailList[0].contactMechId,
+                                partyContactMechId:primaryEmailList[0].partyContactMechId,
                                 contactMechPurposeId:'EmailPrimary'}"/>
                 </then><else>
                     <service-call name="mantle.party.ContactServices.create#EmailAddress" out-map="emailOut"
@@ -1347,19 +1360,19 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="create" noun="PartyNote" allow-remote="false">
         <description>A note on a party the user reads (as remove#PartyRole reads it; PARTY_UNAVAILABLE otherwise), as the user
-            and at the call's time (a note in the same millisecond takes the next one). Refuses an empty note
+            and at the call's time as a communication event. Refuses an empty note
             (NOTE_REQUIRED).</description>
         <in-parameters><parameter name="partyId" required="true"/><parameter name="noteText"/></in-parameters>
-        <out-parameters><parameter name="noteDate" type="Timestamp"/></out-parameters>
+        <out-parameters><parameter name="communicationEventId"/></out-parameters>
         <actions>
-            <set field="noteDate" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('createNote', context).noteDate"/>
+            <set field="communicationEventId" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('createNote', context).communicationEventId"/>
         </actions>
     </service>
     <service verb="update" noun="PartyNote" allow-remote="false">
         <description>Change a party's note: by its author or a holder of RECORD_NOTE_ADMIN, on a party the user reads
             (NOTE_UNAVAILABLE for another's note or a missing one). Refuses an empty note (NOTE_REQUIRED).</description>
         <in-parameters>
-            <parameter name="partyId" required="true"/><parameter name="noteDate" required="true"/><parameter name="noteText"/>
+            <parameter name="partyId" required="true"/><parameter name="communicationEventId" required="true"/><parameter name="noteText"/>
         </in-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('updateNote', context)</script>
@@ -1367,7 +1380,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="delete" noun="PartyNote" allow-remote="false">
         <description>Remove a party's note: by its author or a holder of RECORD_NOTE_ADMIN, as update#PartyNote.</description>
-        <in-parameters><parameter name="partyId" required="true"/><parameter name="noteDate" required="true"/></in-parameters>
+        <in-parameters><parameter name="partyId" required="true"/><parameter name="communicationEventId" required="true"/></in-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').execute('deleteNote', context)</script>
         </actions>
@@ -1398,37 +1411,29 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="set" noun="PartyClassification">
+        <description>Start a classification, ending the previous one of its type at the same instant.
+            Keep a scheduled successor. Repeating a set within the same period returns its ID.</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
             <parameter name="partyClassificationId" required="true"/>
+            <parameter name="fromDate" type="Timestamp"/>
         </in-parameters>
+        <out-parameters><parameter name="partyClassificationApplId"/></out-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.party.PartyClassification" value-field="partyClass" cache="true"/>
-            <set field="classificationTypeEnumId" from="partyClass.classificationTypeEnumId"/>
-            <!-- find/expire classes of the same type for the party -->
-            <entity-find entity-name="mantle.party.PartyClassificationAndAppl" list="pcaaList">
-                <date-filter/><econdition field-name="partyId"/><econdition field-name="classificationTypeEnumId"/></entity-find>
-            <if condition="pcaaList.find((it) =&gt; it.partyClassificationId == partyClassificationId)"><return message="Classification already set on party"/></if>
-            <iterate list="pcaaList" entry="pcaa">
-                <service-call name="update#mantle.party.PartyClassificationAppl" in-map="{partyId:partyId,
-                        partyClassificationId:pcaa.partyClassificationId, fromDate:pcaa.fromDate, thruDate:ec.user.nowTimestamp}"/>
-            </iterate>
-            <!-- create the new PartyClassificationAppl -->
-            <service-call name="create#mantle.party.PartyClassificationAppl" in-map="{partyId:partyId, partyClassificationId:partyClassificationId}"/>
+            <set field="partyClassificationApplId" from="ec.resource.script('component://mr-mantle/service/mantle/party/Classifications.js').assign(context)"/>
         </actions>
     </service>
     <service verb="remove" noun="PartyClassification">
+        <description>End a current period or cancel a future one by ID or the exact former key.
+            With just party and class, select only the current period. Refuse ambiguous matches.</description>
         <in-parameters>
-            <parameter name="partyId" required="true"/>
-            <parameter name="partyClassificationId" required="true"/>
+            <parameter name="partyId"/>
+            <parameter name="partyClassificationId"/>
+            <parameter name="partyClassificationApplId"/>
+            <parameter name="fromDate" type="Timestamp"/>
         </in-parameters>
         <actions>
-            <entity-find entity-name="mantle.party.PartyClassificationAppl" list="pcaaList">
-                <date-filter/><econdition field-name="partyId"/><econdition field-name="partyClassificationId"/></entity-find>
-            <iterate list="pcaaList" entry="pcaa">
-                <service-call name="update#mantle.party.PartyClassificationAppl" in-map="{partyId:partyId,
-                        partyClassificationId:pcaa.partyClassificationId, fromDate:pcaa.fromDate, thruDate:ec.user.nowTimestamp}"/>
-            </iterate>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/party/Classifications.js').remove(context)</script>
         </actions>
     </service>
 
@@ -1483,10 +1488,11 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="scan" noun="PartyBadge">
         <in-parameters>
             <auto-parameters entity-name="mantle.party.PartyBadgeScan" include="nonpk">
+                <exclude field-name="partyBadgeId"/><exclude field-name="scanDate"/>
                 <exclude field-name="scanResultEnumId"/><exclude field-name="timeEntryId"/></auto-parameters>
             <parameter name="scanValue" required="true"/>
             <parameter name="scanPurposeEnumId" default-value="PbspAccess"/>
-            <parameter name="scanDate" default="ec.user.nowTimestamp"/>
+            <parameter name="scanDate" type="Timestamp" default="ec.user.nowTimestamp"/>
 
             <!-- parameters for clock in -->
             <parameter name="rateTypeEnumId" default-value="RatpStandard"/>
@@ -1499,6 +1505,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="partyBadgeId"/>
+            <parameter name="partyBadgeScanId"/>
             <parameter name="partyId"/>
             <parameter name="organizationPartyId"/>
             <parameter name="scanResultEnumId"/>
@@ -1520,7 +1527,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="create#mantle.party.PartyBadgeScan" in-map="context" transaction="force-new"/>
                 <return error="true" message="Badge not yet valid"/>
             </if>
-            <if condition="partyBadge.thruDate &amp;&amp; Number(partyBadge.thruDate) &lt; Number(ec.user.nowTimestamp)">
+            <if condition="partyBadge.thruDate &amp;&amp; Number(partyBadge.thruDate) &lt;= Number(ec.user.nowTimestamp)">
                 <set field="scanResultEnumId" value="PbsrExpired"/>
                 <service-call name="create#mantle.party.PartyBadgeScan" in-map="context" transaction="force-new"/>
                 <return error="true" message="Badge expired"/>
@@ -1528,7 +1535,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- create the PartyBadgeScan record -->
             <set field="scanResultEnumId" value="PbsrSuccess"/>
-            <service-call name="create#mantle.party.PartyBadgeScan" in-map="context"/>
+            <service-call name="create#mantle.party.PartyBadgeScan" in-map="context" out-map="context"/>
 
             <!-- handle TimeEntry for clock in and clock out -->
             <if condition="breakMinutes"><set field="breakHours" from="toDecimal(breakHours ?? 0).add(toDecimal(breakMinutes).divide(60))"/></if>
@@ -1553,7 +1560,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="fromDate" from="scanDate"/>
                 <service-call name="mantle.work.TimeServices.create#TimeEntryClockIn" in-map="context" out-map="context"/>
                 <service-call name="update#mantle.party.PartyBadgeScan"
-                        in-map="{partyBadgeId:partyBadgeId, scanDate:scanDate, timeEntryId:timeEntryId}"/>
+                        in-map="{partyBadgeScanId:partyBadgeScanId, timeEntryId:timeEntryId}"/>
             </then><else-if condition="scanPurposeEnumId == 'PbspClockOut'">
                 <!-- If scanPurposeEnumId=PbspClockOut call mantle.work.TimeServices.store#TimeEntry -->
                 <if condition="openTimeEntry"><then>
@@ -1561,7 +1568,7 @@ along with this software (see the LICENSE.md file). If not, see
                             in-map="Object.assign({}, openTimeEntry, {thruDate:scanDate, breakHours:breakHours, pieceCount:pieceCount})"/>
                     <set field="closedTimeEntryId" from="openTimeEntry.timeEntryId"/>
                     <service-call name="update#mantle.party.PartyBadgeScan"
-                            in-map="{partyBadgeId:partyBadgeId, scanDate:scanDate, timeEntryId:closedTimeEntryId}"/>
+                            in-map="{partyBadgeScanId:partyBadgeScanId, timeEntryId:closedTimeEntryId}"/>
                 </then><else>
                     <return message="Scan succeeded but cannot clock out, no open time entry found"/>
                 </else></if>
@@ -1586,6 +1593,15 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <iterate list="partyContentTypeEnumIdList" entry="partyContentTypeEnumId">
+                <if condition="['PcntInternal','PcntUserDefined'].includes(partyContentTypeEnumId)">
+                    <script><![CDATA[
+                        const row = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js').find('mantle.party.Party', partyId)
+                            .condition('contentTypeEnumId', partyContentTypeEnumId).orderBy('-contentDate').limit(1).list()[0]
+                        if (row) partyContent = {...row.getMap(), partyContentId:row.recordContentId, partyId,
+                            partyContentTypeEnumId, contentLocation:row.contentUseId ? null : row.contentLocation}
+                    ]]></script>
+                    <if condition="partyContent"><break/></if>
+                </if>
                 <entity-find entity-name="mantle.party.PartyContent" list="partyContentList">
                     <econdition field-name="partyId"/><econdition field-name="partyContentTypeEnumId"/>
                     <order-by field-name="-contentDate"/></entity-find>
@@ -1615,23 +1631,50 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="partyContentId"/></out-parameters>
         <actions>
+            <!-- Generic uploads belong to the record. A typed slot, such as an invoice message or photo, keeps its own identity. -->
+            <if condition="!partyContentTypeEnumId || ['PcntInternal','PcntUserDefined'].includes(partyContentTypeEnumId)">
+                <script><![CDATA[
+                    partyContentId = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js').create('mantle.party.Party', partyId,
+                        {contentTypeEnumId:partyContentTypeEnumId || 'PcntUserDefined', contentFile, description, contentDate})
+                ]]></script>
+                <return/>
+            </if>
             <service-call name="create#mantle.party.PartyContent" in-map="context" out-map="context"/>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <service-call name="mantle.party.PartyServices.save#PartyContentFile" in-map="context"/></if>
+                <service-call name="mantle.party.PartyServices.save#PartyContentFile" in-map="Object.assign({}, context, {typedSlotOnly:true})"/></if>
         </actions>
     </service>
     <service verb="update" noun="PartyContent">
         <in-parameters>
-            <parameter name="partyContentId" required="true"/>
+            <parameter name="partyContentId" required="true"/><parameter name="recordContentId"/>
             <auto-parameters entity-name="mantle.party.PartyContent" include="nonpk">
                 <exclude field-name="contentLocation"/></auto-parameters>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <actions>
+            <script><![CDATA[
+                const files = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+                const upload = files.lookup('mantle.party.Party', partyContentId)
+                const slot = ec.entity.find('mantle.party.PartyContent').condition('partyContentId', partyContentId).one()
+                if (recordContentId && (recordContentId !== partyContentId || !upload)) throw new Error('CONTENT_UNAVAILABLE: Invalid attachment')
+                if (!recordContentId && slot && upload && slot.partyId === upload.recordId && !partyContentTypeEnumId)
+                    throw new Error('CONTENT_AMBIGUOUS: Select the attachment or typed slot')
+                isUpload = !!recordContentId || !!upload && (!slot || ['PcntInternal','PcntUserDefined'].includes(partyContentTypeEnumId))
+                if (isUpload) {
+                    if (partyContentTypeEnumId && !['PcntInternal','PcntUserDefined'].includes(partyContentTypeEnumId))
+                        throw new Error('PARTY_SLOT: An upload cannot replace a typed party slot')
+                    if (partyId && partyId !== upload.recordId) throw new Error('CONTENT_UNAVAILABLE: File does not belong to this party')
+                    files.update('mantle.party.Party', upload.recordId, partyContentId, {contentFile, description, contentDate,
+                        contentTypeEnumId:partyContentTypeEnumId || upload.contentTypeEnumId})
+                } else if (!slot || (partyId && slot.partyId !== partyId) || ['PcntInternal','PcntUserDefined'].includes(partyContentTypeEnumId)) {
+                    throw new Error('CONTENT_UNAVAILABLE: Choose the correct typed party slot')
+                }
+            ]]></script>
+            <if condition="isUpload"><return/></if>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
                 <entity-find-one entity-name="mantle.party.PartyContent" value-field="partyContent"/>
                 <service-call name="mantle.party.PartyServices.save#PartyContentFile" out-map="context"
-                        in-map="Object.assign({}, context, {partyId:partyContent.partyId, saveContentLocation:false})"/>
+                        in-map="Object.assign({}, context, {partyId:partyContent.partyId, saveContentLocation:false, typedSlotOnly:true})"/>
             </if>
             <service-call name="update#mantle.party.PartyContent" in-map="context"/>
         </actions>
@@ -1640,11 +1683,21 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="partyContentId" required="true"/>
             <parameter name="partyId" required="true"/>
+            <parameter name="typedSlotOnly" type="Boolean" default="false"/>
             <parameter name="contentFile" type="FileItem" required="true"/>
             <parameter name="saveContentLocation" type="Boolean" default="true"/>
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/></out-parameters>
         <actions>
+            <entity-find-one entity-name="mantle.party.PartyContent" value-field="typedSlot"/>
+            <if condition="!typedSlotOnly &amp;&amp; typedSlot &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js').one('mantle.party.Party',partyId,partyContentId)">
+                <return error="true" message="Ambiguous party file. Choose the attachment or the typed slot."/>
+            </if>
+            <if condition="!typedSlot">
+                <set field="contentLocation" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js').save('mantle.party.Party', partyId, partyContentId, contentFile)"/>
+                <return/>
+            </if>
+            <if condition="typedSlot.partyId !== partyId"><return error="true" message="The slot belongs to another party"/></if>
             <set field="filename" from="contentFile.getName()"/>
             <if condition="ResourceReference.isTextFilename(filename)"><then>
                 <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-root') || 'dbresource://mantle/content'"/>

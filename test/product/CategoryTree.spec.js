@@ -118,3 +118,80 @@ feature("a placement moves with the other parent kept, and a cycle, another orga
         gone == 0
     }
 })
+
+feature("a corrected placement keeps its ID, a return gets a new one, and only simultaneous ancestry cycles", {
+    when() {
+        login(editor)
+        const [child, parent, second] = ["period child", "period parent", "period second"].map(categoryName =>
+            settle().call(T + "store#CatalogMaster", {kind: "category", categoryName, ownerPartyId: f.org}).productCategoryId)
+        const entity = "mantle.product.category.ProductCategoryRollup"
+        const pair = {productCategoryId: child, parentProductCategoryId: parent}
+        const at = Number(ec.user.nowTimestamp)
+        const store = values => settle().call(T + "store#CategoryParent", {...pair, ...values})
+        const first = store({fromDate: at - 5000, thruDate: at - 3000, sequenceNum: 5})
+        const corrected = store({productCategoryRollupId: first.productCategoryRollupId, fromDate: at - 6000})
+        const back = store({fromDate: at - 1000, thruDate: at + 60000})
+        const future = store({fromDate: at + 60000})
+        const late = settle().rejected(T + "move#CategoryParent", {
+            productCategoryId: child, originalParentProductCategoryId: parent, parentProductCategoryId: second,
+            productCategoryRollupId: back.productCategoryRollupId, effectiveDate: at + 60000
+        })
+        const reverse = settle().call(T + "store#CategoryParent", {
+            productCategoryId: parent, parentProductCategoryId: child, fromDate: at - 3000, thruDate: at - 1000
+        })
+        const cycle = settle().rejected("update#" + entity, {productCategoryRollupId: reverse.productCategoryRollupId, thruDate: at})
+        const overlap = settle().rejected("update#" + entity, {productCategoryRollupId: back.productCategoryRollupId, fromDate: at - 4000})
+        const stale = settle().rejected(T + "expire#CategoryParent", {...pair, productCategoryRollupId: first.productCategoryRollupId})
+        const mismatch = settle().rejected(T + "expire#CategoryParent", {
+            ...pair, parentProductCategoryId: second, productCategoryRollupId: back.productCategoryRollupId
+        })
+        const moved = settle().call(T + "move#CategoryParent", {
+            productCategoryId: child, originalParentProductCategoryId: parent, parentProductCategoryId: second,
+            productCategoryRollupId: back.productCategoryRollupId,
+            occurrenceId: occurrence([[parent], [child, back.productCategoryRollupId]])
+        })
+        return {first, corrected, back, cycle, overlap, stale, mismatch, moved, late, at,
+            successor: rows(entity, {productCategoryRollupId: future.productCategoryRollupId})[0],
+            original: rows(entity, {productCategoryRollupId: first.productCategoryRollupId})[0],
+            current: rows("mantle.product.category.ProductCategoryParents", {productCategoryRollupId: moved.productCategoryRollupId})[0], second}
+    },
+    then(r) {
+        r.first.productCategoryRollupId && r.first.productCategoryRollupId === r.corrected.productCategoryRollupId
+        r.back.productCategoryRollupId !== r.first.productCategoryRollupId
+        r.original.sequenceNum == 5
+        Number(r.original.fromDate) === Number(r.corrected.fromDate)
+        r.cycle.includes("CATEGORY_CYCLE")
+        r.overlap.includes("EDGE_OVERLAP")
+        r.stale.includes("EDGE_CHANGED") && r.mismatch.includes("EDGE_CHANGED")
+        r.moved.productCategoryRollupId && r.moved.productCategoryRollupId !== r.back.productCategoryRollupId
+        r.late.includes("EDGE_CHANGED")
+        r.current.parentProductCategoryId == r.second
+        Number(r.current.thruDate) === r.at + 60000
+        Number(r.successor.fromDate) === r.at + 60000 && r.successor.thruDate == null
+    }
+})
+
+feature("opposite concurrent first edges cannot make a category cycle", {
+    when() {
+        login(editor)
+        const ids = ["race A", "race B"].map(categoryName =>
+            settle().call(T + "store#CatalogMaster", {kind: "category", categoryName, ownerPartyId: f.org}).productCategoryId)
+        const results = parallel(2, (i, p) => {
+            ec.artifactExecution.disableAuthz()
+            try {
+                call("create#mantle.product.category.ProductCategoryRollup", {
+                    productCategoryId: p.ids[i], parentProductCategoryId: p.ids[1 - i]
+                })
+                return "written"
+            } catch (e) {
+                ec.message.clearErrors()
+                return String(e.message)
+            }
+        }, {ids}, {transaction: false})
+        return {results}
+    },
+    then(r) {
+        r.results.includes("written")
+        r.results.some(message => message.includes("CATEGORY_CYCLE"))
+    }
+})

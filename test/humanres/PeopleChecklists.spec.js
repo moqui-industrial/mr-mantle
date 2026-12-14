@@ -204,7 +204,7 @@ feature(
                 sequenceNum: 2
             }).error
             const old = step({workEffortName: "Fax the forms", roleTypeId: "Employee"})
-            out.ended = step({workEffortId: old.workEffortId, end: true}).ended
+            out.ended = step({...old.stepSelection, workEffortId: old.workEffortId, end: true}).ended
             out.badKind = code(
                 run(state.hr, P + "store#Checklist", {
                     organizationPartyId: orgA,
@@ -460,7 +460,9 @@ feature(
                 code(run(uHolder, P + "get#ChecklistTask", {workEffortId: taskId}))
             ]
             out.listed = run(state.hr, P + "get#AssignedEquipment", {partyId: holder}).equipmentList[0].returnTaskId === taskId
-            const returning = {assetId, partyId: holder, roleTypeId: "Custodian"}
+            const assetPartyAssignmentId = run(state.hr, P + "get#EquipmentCustody", {assetId}).custodyList[0].assetPartyAssignmentId
+            const returning = {assetId, assetPartyAssignmentId, partyId: holder, roleTypeId: "Custodian"}
+            out.stale = code(run(state.hr, P + "return#Equipment", {...returning, assetPartyAssignmentId: "unknown", newPartyId: state.mgr}))
             out.outside = code(run(state.hr, P + "return#Equipment", Object.assign({newPartyId: state.outsider}, returning)))
             out.readerReturn = code(run(state.reader, P + "return#Equipment", Object.assign({newPartyId: state.mgr}, returning)))
             const returned = run(state.hr, P + "return#Equipment", Object.assign({newPartyId: state.mgr}, returning))
@@ -486,6 +488,7 @@ feature(
             out.hrB === "RECORD_UNAVAILABLE"
             out.readerChecked == ["", true]
             out.listed === true
+            out.stale === "RECORD_UNAVAILABLE"
             out.outside === "CUSTODIAN_INVALID"
             out.readerReturn === "PERMISSION_DENIED"
             out.returned.join("|") === "|true"

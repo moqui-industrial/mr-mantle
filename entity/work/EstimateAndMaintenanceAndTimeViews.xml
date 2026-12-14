@@ -82,6 +82,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="WEFF" name="statusId"/>
         <alias entity-alias="WEFF" name="priority"/>
         <alias entity-alias="WEFF" name="ownerPartyId"/>
+        <alias entity-alias="WEFF" name="organizationPartyId"/>
         <alias entity-alias="WEFF" name="facilityId"/>
         <alias entity-alias="WEFF" name="isTemplate"/>
         <alias entity-alias="WEFF" name="estimatedStartDate"/>
@@ -98,15 +99,9 @@ along with this software (see the LICENSE.md file). If not, see
     record of its own. This view is the scoped list of mantle.work.MaintenanceServices.find#MaintenanceRequests: the scope (the
     organization, or the reporter), the filters, the order and the page are in the query. -->
     <view-entity entity-name="MaintenanceRequestDetail" package="mantle.work.maintenance">
-        <description>A request with its organization (an OrgInternal RequestParty; the query names roleTypeId OrgInternal and a
-            current row), for find#MaintenanceRequests.</description>
+        <description>Maintenance requests with their fixed organizational scope.</description>
         <member-entity entity-alias="REQ" entity-name="mantle.request.Request"/>
-        <member-entity entity-alias="RPTY" entity-name="mantle.request.RequestParty" join-from-alias="REQ">
-            <key-map field-name="requestId"/></member-entity>
         <alias-all entity-alias="REQ"/>
-        <alias entity-alias="RPTY" name="organizationPartyId" field="partyId"/>
-        <alias entity-alias="RPTY" name="organizationRoleTypeId" field="roleTypeId"/>
-        <alias entity-alias="RPTY" name="organizationThruDate" field="thruDate"/>
     </view-entity>
 
     <!-- ========================================================= -->

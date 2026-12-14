@@ -132,7 +132,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters><parameter name="emplPositionClassId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="jobClass" type="Map"/>
-            <parameter name="skills" type="List"><description>The requirements in effect: skillTypeEnumId, skillName,
+            <parameter name="skills" type="List"><description>The latest open requirements: emplPositionClassSkillId, skillTypeEnumId, skillName,
                 minimumLevel and minimumLevelText, qualificationTypeEnumId and qualificationTypeName, requiredFlag and requiredText,
                 fromDateText, revision (P18)</description></parameter>
             <parameter name="workTypes" type="List"><description>workTypeEnumId, workTypeName</description></parameter>
@@ -171,8 +171,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="store" noun="JobRequirement" allow-remote="false">
         <description>A skill a job class requires (EmplPositionClassSkill), added, changed with change (its terms, at the revision
-            read) or removed with remove (ended, never deleted). Each period of a requirement is its own row keyed by its start (the
-            user's call of Nov 12, 2026): a change ends the period in effect and starts a new one from now or fromDate (a period
+            read) or removed with remove (ended, never deleted). Both operations require the latest open period's
+            emplPositionClassSkillId and expectedRevision from get#JobClass. A change ends the period in effect and starts a new one from now or fromDate (a period
             not started yet is changed in place), and a skill required again starts a new period, never before the last one ended.
             P18: a requirement's least level (minimumLevel, a SkillLevel value's number; empty for any), the qualification type a
             verified, valid qualification of which proves it, required or desired (requiredFlag N) and the date it is required
@@ -185,6 +185,7 @@ along with this software (see the LICENSE.md file). If not, see
             new period before the last one ended (DATES_INVALID) and a revision other than the one read
             (REVISION_CHANGED); a class another employer's current position holds, without PEOPLE_ALL_ORGANIZATIONS (CLASS_SHARED).</description>
         <in-parameters>
+            <parameter name="emplPositionClassSkillId"/>
             <parameter name="emplPositionClassId" required="true"/>
             <parameter name="skillTypeEnumId"/>
             <parameter name="minimumLevel"/>
@@ -196,6 +197,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="remove" type="Boolean"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="emplPositionClassSkillId"/>
             <parameter name="emplPositionClassId"/>
             <parameter name="skillTypeEnumId"/>
         </out-parameters>
@@ -203,6 +205,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="stored" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Positions.js').execute('storeJobRequirement', context)"/>
             <set field="emplPositionClassId" from="stored.emplPositionClassId"/>
             <set field="skillTypeEnumId" from="stored.skillTypeEnumId"/>
+            <set field="emplPositionClassSkillId" from="stored.emplPositionClassSkillId"/>
         </actions>
     </service>
 
@@ -269,7 +272,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="position" type="Map"/>
-            <parameter name="holders" type="List"><description>partyId, personName, fromMs, fromDateText, thruDateText, periodText,
+            <parameter name="holders" type="List"><description>emplPositionPartyId (empty for employment), partyId, personName, fromMs, fromDateText, thruDateText, periodText,
                 source, sourceText, partyRelationshipId, comments, state, stateText</description></parameter>
             <parameter name="approval" type="Map"><description>P5: the latest activation request (statusId, statusText, waiting,
                 unresolved, waitingText, requestedByName, requestedDateText, effectiveDateText, justification, steps with their
@@ -327,8 +330,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="store" noun="PositionHolder" allow-remote="false">
         <description>A person holds a position from fromDate (now when empty) to an optional end, as a dated EmplPositionParty row
-            in role Employee (the occupancy a hire and an employment change write), or, with holderFromDate (the holding's start as
-            get#Position gives it, fromMs), that holding ends on thruDate. A holding ends with the position at the latest. Refuses
+            in role Employee (the occupancy a hire and an employment change write). With emplPositionPartyId from get#Position,
+            that holding ends on thruDate. A legacy holderFromDate (fromMs) must match exactly one holding. A holding ends with the position at the latest. Refuses
             a caller without PEOPLE_HR_VIEW and PEOPLE_HR_EDIT (PERMISSION_DENIED), a position outside the scope
             (RECORD_UNAVAILABLE), not in effect on the date (POSITION_NOT_IN_EFFECT) or inactive (POSITION_INACTIVE), no person
             (PERSON_REQUIRED), one the employer does not employ on the date (NOT_EMPLOYED), another holder in the same period
@@ -336,6 +339,7 @@ along with this software (see the LICENSE.md file). If not, see
             (RECORD_UNAVAILABLE), has ended (HOLDER_ENDED), is on or before its start (DATE_STALE) or moves later into another
             holder's period (POSITION_OCCUPIED); a holding ends with the position at the latest.</description>
         <in-parameters>
+            <parameter name="emplPositionPartyId"/>
             <parameter name="emplPositionId" required="true"/>
             <parameter name="partyId"/>
             <parameter name="fromDate" type="Timestamp"/>
@@ -344,6 +348,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="changeReason"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="emplPositionPartyId"/>
             <parameter name="emplPositionId"/>
             <parameter name="partyId"/>
             <parameter name="fromMs"/>
@@ -353,6 +358,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="emplPositionId" from="stored.emplPositionId"/>
             <set field="partyId" from="stored.partyId"/>
             <set field="fromMs" from="stored.fromMs"/>
+            <set field="emplPositionPartyId" from="stored.emplPositionPartyId"/>
         </actions>
     </service>
     <!-- P5: a planned seat's activation (design §5 PositionDetail's Requisition, §12 ApprovalPolicies; impl-people P5) -->

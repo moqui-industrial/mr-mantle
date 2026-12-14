@@ -165,6 +165,7 @@ spec({
         ec.artifactExecution.disableAuthz()
         organization(orgA, "Pay Assignments Spec A")
         organization(orgB, "Pay Assignments Spec B")
+        call("create#mantle.humanres.rate.PayGrade", {payGradeId: prefix + "_BAND", description: "Compensation periods"})
         state.ana = person("ANA")
         state.ben = person("BEN")
         state.cy = person("CY")
@@ -395,10 +396,15 @@ feature(
             const audit = rows("moqui.entity.EntityAuditLog", {
                 changedEntityName: "mantle.humanres.employment.EmploymentSalary",
                 changedFieldName: "thruDate",
-                pkPrimaryValue: state.anaEmp
+                pkPrimaryValue: list[0].employmentSalaryId
             })
+            const applied = rows("mantle.humanres.employment.EmploymentChange", {employmentChangeId: firstAsked.employmentChangeId})[0]
             return {
                 codes,
+                boundSalary:
+                    !firstAsked.employmentSalaryId && !!applied.employmentSalaryId &&
+                    applied.employmentSalaryId === list[0].employmentSalaryId &&
+                    applied.employmentSalaryId !== list[1].employmentSalaryId,
                 first: {applied: firstAsked.applied, whileWaiting, firstKind, approved: firstApproved.applied},
                 amounts: list.map(row => String(row.amount)),
                 endedOnRaise: ms(list[0].thruDate) == dayMs(-20),
@@ -406,7 +412,8 @@ feature(
                 auditReasons: audit.map(row => row.changeReason)
             }
         },
-        then({codes, first, amounts, endedOnRaise, openLast, auditReasons}) {
+        then({codes, boundSalary, first, amounts, endedOnRaise, openLast, auditReasons}) {
+            boundSalary
             first == {applied: false, whileWaiting: 0, firstKind: "EckPayChange", approved: true}
             codes ==
                 {
@@ -793,7 +800,7 @@ feature(
                 audit: rows("moqui.entity.EntityAuditLog", {
                     changedEntityName: "mantle.humanres.employment.EmploymentSalary",
                     changedFieldName: "amount",
-                    pkPrimaryValue: payEmp
+                    pkPrimaryValue: written[0].employmentSalaryId
                 }).map(row => row.changeReason),
                 payChanges: rows("mantle.humanres.employment.EmploymentChange", {
                     partyRelationshipId: payEmp,
@@ -1065,5 +1072,71 @@ feature("a payroll editor changes no pay input of their own employment; a tax pr
         other == {assign: ["ready"], rate: "", profile: ""}
         stored.startsWith("v2:") && !stored.includes("NORTH")
         read.includes("NORTH")
+    }
+})
+
+feature("a replacement benefit keeps its own ID when it starts on a cancelled benefit's date", {
+    when() {
+        const read = partyId => run(state.payroll, G + "get#Compensation", {partyId})
+        const benefit = (values, partyId = state.ben, partyRelationshipId = state.benEmp) =>
+            run(state.payroll, G + "store#PayrollProfile", Object.assign({
+                partyRelationshipId,
+                benefitTypeId: "Health",
+                expectedRevision: read(partyId).benefitRevision
+            }, values))
+        const fromDate = dayText(20)
+        const first = benefit({fromDate})
+        const cancellation = {endBenefit: true, employmentBenefitId: first.employmentBenefitId, thruDate: dayText(10)}
+        const cancelled = benefit(cancellation)
+        const replacement = benefit({fromDate})
+        const wrongOwner = benefit({endBenefit: true, employmentBenefitId: replacement.employmentBenefitId}, state.ana, state.anaEmp)
+        const stale = benefit(cancellation)
+        const ambiguous = benefit({endBenefit: true, benefitFromDate: fromDate})
+        const ended = benefit({endBenefit: true, employmentBenefitId: replacement.employmentBenefitId, thruDate: dayText(30)})
+        return {
+            ids: [first.employmentBenefitId, replacement.employmentBenefitId],
+            ended: [cancelled.employmentBenefitId, ended.employmentBenefitId],
+            errors: [wrongOwner, stale, ambiguous].map(code),
+            history: read(state.ben).benefits.map(row => [row.employmentBenefitId, row.thruDateText, row.state])
+        }
+    },
+    then({ids, ended, errors, history}) {
+        ids.every(Boolean)
+        ids[0] != ids[1]
+        ended == ids
+        errors == ["RECORD_UNAVAILABLE", "BENEFIT_ENDED", "RECORD_UNAVAILABLE"]
+        history.length == 2
+        history.every(row => ids.includes(row[0]) && !!row[1])
+        history.find(row => row[0] === ids[0])[2] == "ended"
+        history.find(row => row[0] === ids[1])[2] == "future"
+    }
+})
+
+feature("concurrent first salaries, bands and benefits serialize by employment or grade", {
+    when() {
+        const results = []
+        const partyRelationshipId = state.miaEmp
+        const payGradeId = prefix + "_BAND"
+        for (const [entity, key] of [
+            ["employment.EmploymentSalary", {partyRelationshipId, amount: "4000"}],
+            ["employment.EmploymentBenefit", {partyRelationshipId, benefitTypeId: "Health"}],
+            ["rate.PayGradeSalary", {payGradeId, amount: "4100"}]
+        ]) {
+            results.push(parallel(2, (i, p) => {
+                ec.artifactExecution.disableAuthz()
+                try {
+                    call("create#mantle.humanres." + p.entity, Object.assign({fromDate: p.date + i}, p.key))
+                    return "written"
+                } catch (error) {
+                    ec.message.clearErrors()
+                    return String(error.message)
+                }
+            }, {entity, key, date: dayMs(1)}, {transaction: false}))
+        }
+        return {results}
+    },
+    then({results}) {
+        results.every(pair => pair.includes("written"))
+        results.every(pair => pair.some(message => message.includes("DATED_OVERLAP")))
     }
 })

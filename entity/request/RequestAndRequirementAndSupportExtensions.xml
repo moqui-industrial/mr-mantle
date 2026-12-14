@@ -18,7 +18,7 @@ along with this software (see the LICENSE.md file). If not, see
     centre (the cost centre is carried to OrderItem.costCenterId when the line is sourced), and the audit log on its product,
     quantity, unit, required date, supplier and cost centre, logged on create and update ("true", F57), so a request's
     revision is the time of the last change to them and a decision made before it is refused
-    (mantle.request.RequestServices, PurchaseRequests.js). The request's organization is its OrgInternal RequestParty. -->
+    (mantle.request.RequestServices, PurchaseRequests.js). The request's organization is its organizationPartyId. -->
     <extend-entity entity-name="RequestItem" package="mantle.request">
         <field name="productId" type="id" enable-audit-log="true"/>
         <field name="quantity" type="number-decimal" enable-audit-log="true"/>
@@ -48,7 +48,7 @@ along with this software (see the LICENSE.md file). If not, see
 
 <!-- Requests for quotation and supplier quotes (design-purchasing §5 QuoteRequests, QuoteRequestDetail, Quotes, QuoteDetail;
     impl-purchasing P11, §4, F19, F35, F41, F57): no RFQ, invitation or quote entity. An RFQ is a Request of type
-    RqtPurchaseRfq, its organization the OrgInternal RequestParty, its items RequestItems; its published PDF is RequestContent
+    RqtPurchaseRfq, its organization its organizationPartyId, its items RequestItems; its published PDF is RequestContent
     (RqCntRfqPublished), stamped with its time. Each invited supplier's quote is a purchase OrderHeader with one part (the
     supplier the vendor, the buying organization the customer) in OrderRequested and then OrderProposed, its lines linked to
     the RFQ items by RequestItemOrder; the channel a quote came by is the order's salesChannelEnumId and its evidence
@@ -69,8 +69,8 @@ along with this software (see the LICENSE.md file). If not, see
 <!-- Support cases (design-customer-service §3, §9; impl-customer-service P2, CS-QUEUE, CS-SETTINGS, CX-REQUEST, F5, F6, F62):
     a case is a Request in a service queue, made so by mantle.request.SupportCaseServices.ensure#CaseProfile (the
     SupportCaseRule rules of entity/Request.eecas.xml, after the commit) or by create#Case. The queue is a RequestCategory
-    with an owner organization and a current ServiceQueue row; the case's organization, customer, contact and assignee are
-    RequestParty rows (OrgInternal, Customer, Reporter, Assignee); a team member is a dated PartyRelationship
+    with an owner organization and a current ServiceQueue row. Request.organizationPartyId holds the case's organization.
+    Customer, Reporter and Assignee are RequestParty rows. A team member is a dated PartyRelationship
     (PrtServiceTeam) from the agent (Agent, or Manager for one who manages the team) to the team (an OrgTeam party owned by
     the organization). Policies and settings are effective-dated rows with their key fields audit-logged: a draft has no
     from date, a save starts a row from its date and ends the row it replaces; a case keeps the policy and workflow it was
@@ -172,8 +172,8 @@ along with this software (see the LICENSE.md file). If not, see
 
 <!-- The shared supply plan (design-crosscut CX-PLANNING, §3.20 and §4.2; design-manufacturing §7 SupplyPlanning;
     impl-manufacturing P13): a planning run's snapshot (PlanningRun), its buy, make and transfer suggestions with their
-    demand provenance (PlanningSuggestion), each on a Requirement of the organization (a RequirementParty in the OrgInternal
-    role, R-SA-15) in the stock unit (Requirement.quantityUomId), the one covered-demand link from a requirement to the
+    demand provenance (PlanningSuggestion), each on a Requirement of the organization (Requirement.organizationPartyId,
+    R-SA-15) in the stock unit (Requirement.quantityUomId), the one covered-demand link from a requirement to the
     supply that covers it (RequirementSupply), and the organization's one plan schedule (PlanSchedule, D20).
     mantle.product.SupplyPlanningServices (SupplyPlanning.js) writes them; nothing else does. -->
     <extend-entity entity-name="Requirement" package="mantle.request.requirement">

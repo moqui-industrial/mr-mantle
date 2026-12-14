@@ -2,10 +2,11 @@
 // dated PurchasePolicy rows of an organization, resolved field by field over the built-in defaults, and whether a supplier
 // may be sent an RFQ or a purchase order (its profile's approval status and purchase block against the policy's Warn or
 // Stop). A change ends the row in effect and starts the next, never earlier than now, so a document evaluated against a
-// row keeps reading it by its time. Reading takes a purchasing permission and writing PURCHASE_POLICY_EDIT, each in the
+// row keeps its ID. An explicit correction updates the selected row in place. Reading takes a purchasing permission and writing PURCHASE_POLICY_EDIT, each in the
 // user's organizations (FacilityScope.js). The purchase rules of later phases (the approval gate's SECA, the order checks)
 // read the policy through effective() and supplierUsable(), which check no permission. Disabled artifact authorization
 // widens nothing here.
+const periods = ec.resource.script("component://mr-mantle/service/mantle/PolicyPeriods.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const {find, one, rows, call, denied, access, ms, map} = lib
@@ -168,6 +169,7 @@ function resolve(p) {
             valueText: valueText(field, resolved.policy[field.name]),
             level: set ? "organization" : "default",
             sourceText: set ? "Organization policy" : "Built-in default",
+            purchasePolicyId: set ? row.purchasePolicyId : null,
             fromDate: set ? row.fromDate : null,
             fromDateText: set ? lib.dateText(row.fromDate) : "",
             changeReason: set ? row.changeReason : null
@@ -178,10 +180,9 @@ function resolve(p) {
         organizationName: partyName(scope.organizationPartyId),
         asOfDate: iso(at),
         policy: resolved.policy,
-        policyFromDate: row ? row.fromDate : null,
+        ...periods.tokens(all, "purchasePolicyId", row),
         traceRows,
         configuredPolicy: row ? map(row) : {},
-        expectedFromDate: row ? row.fromDate : null,
         history: all.map(each => historyRow(each, at)),
         canEdit: scope.canEdit
     }
@@ -225,7 +226,7 @@ function validate(data, organizationPartyId) {
 }
 // store#PurchasePolicy: a dated change. The new row holds the values of the row in effect at its start with the changes (a
 // given empty value takes the default again); the row in effect there ends at its start, and the new one ends where a later
-// row starts. Refuses a stale expectedFromDate (POLICY_CHANGED), a start before now, a second row at the same time and an
+// row starts. Refuses a stale period or schedule (POLICY_CHANGED), a start before now, a second row at the same time and an
 // invalid value (POLICY_INVALID).
 function store(p) {
     requireEdit()
@@ -233,18 +234,8 @@ function store(p) {
     const why = String(p.changeReason || "").trim()
     if (!why) denied("POLICY_INVALID", "Give a reason for the policy change")
     const key = {organizationPartyId: scope.organizationPartyId}
-    find("mantle.party.Party", {partyId: scope.organizationPartyId}).forNoKeyUpdate(true).one()
-    // now is read after the lock, so a change that waited on another starts after it and sees it (POLICY_CHANGED)
-    const now = ms(ec.user.nowTimestamp)
-    const all = rows(POLICY, key).sort((a, b) => ms(a.fromDate) - ms(b.fromDate))
-    const inEffect = all.filter(row => current(row, now)).at(-1)
-    if (ms(p.expectedFromDate) !== (inEffect ? ms(inEffect.fromDate) : null))
-        denied("POLICY_CHANGED", "The buying policy changed; reload before saving")
-    const at = blank(p.fromDate) ? Math.max(now, (inEffect ? ms(inEffect.fromDate) : 0) + 1) : dateOf(p.fromDate, "start")
-    if (at < now) denied("POLICY_INVALID", "Policy changes take effect now or later")
-    if (all.some(row => ms(row.fromDate) === at)) denied("POLICY_INVALID", "A buying policy already starts at this time")
-    const before = all.filter(row => ms(row.fromDate) < at && (row.thruDate == null || ms(row.thruDate) > at)).at(-1),
-        after = all.find(row => ms(row.fromDate) > at)
+    const edit = periods.edit(p, POLICY, "purchasePolicyId", key, "Buying")
+    const before = edit.before
     const data = Object.fromEntries(fieldNames.map(name => [name, before ? (before[name] ?? null) : null]))
     // with a policy group (one PurchasePolicy form) only that group's fields change
     if (!blank(p.policyGroup) && !Object.hasOwn(groupLabels, p.policyGroup)) denied("POLICY_INVALID", "Unknown policy group")
@@ -254,18 +245,8 @@ function store(p) {
     ec.context.putAll(
         Object.fromEntries(["fromDate", "thruDate", ...fieldNames, "changeReason"].map(name => [name + "_changeReason", why]))
     )
-    const fromDate = iso(at)
-    if (before) call("update#" + POLICY, Object.assign({}, key, {fromDate: iso(ms(before.fromDate)), thruDate: fromDate}))
-    call(
-        "create#" + POLICY,
-        Object.assign({}, key, data, {
-            fromDate,
-            thruDate: after ? iso(ms(after.fromDate)) : null,
-            changeReason: why,
-            changedByUserId: ec.user.userId
-        })
-    )
-    return resolve({organizationPartyId: scope.organizationPartyId, asOfDate: fromDate})
+    edit.save({...data, changeReason: why, createdByUserId: ec.user.userId, changedByUserId: ec.user.userId})
+    return resolve({organizationPartyId: scope.organizationPartyId, asOfDate: edit.fromDate})
 }
 
 // ===== the supplier check =====
@@ -292,7 +273,7 @@ function supplierUsable(organizationPartyId, supplierPartyId, at) {
         supplierPartyId,
         approvalStatusId: profile?.approvalStatusId || null,
         supplierProfileId: profile?.supplierProfileId || null,
-        policyFromDate: policyRow ? policyRow.fromDate : null,
+        purchasePolicyId: policyRow?.purchasePolicyId ?? null,
         unapprovedSupplierEnumId: policy.unapprovedSupplierEnumId
     }
     const answer = (result, reasonCode, message) => Object.assign(base, {usable: result !== "STOP", result, reasonCode, message})

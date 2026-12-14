@@ -22,6 +22,7 @@ const carts = () => ec.resource.script("component://mr-mantle/service/mantle/ord
 const settings = () => ec.resource.script("component://mr-mantle/service/mantle/product/StoreCheckout.js")
 const publicApps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
 const {find, one, rows, call, ms} = lib
+const ownership = ec.resource.script("component://mr-mantle/service/mantle/product/StoreOwnership.js")
 const C = "mantle.order.StoreCheckout"
 const ORDER = "mantle.order.OrderHeader"
 const PART = "mantle.order.OrderPart"
@@ -114,10 +115,11 @@ function ownOrder(shop, order, partyId) {
 function claimGuestPurchases(shop, partyId) {
     const account = ec.user.userAccount
     const email = text(account?.emailAddress).toLowerCase()
-    if (!email || !partyId) return {claimed: 0}
+    if (!email || !partyId || !shop.store.organizationPartyId) return {claimed: 0}
     let claimed = 0
     // a guest's email is kept lower case (set#CheckoutContact)
     const guestCheckouts = rows(C, {
+        organizationPartyId: shop.store.organizationPartyId,
         productStoreId: shop.productStoreId,
         statusId: "ScoCompleted",
         accountCheckout: "N",
@@ -172,7 +174,7 @@ function claimGuestPurchases(shop, partyId) {
 // merged with a guest (a customer of the organization's own, another account's, a colleague's) is never claimed by email.
 function anonymousGuest(guestPartyId, checkout) {
     const cart = one("mantle.order.StoreCartAccess", {cartAccessId: checkout.cartAccessId})
-    if (!cart || cart.guestPartyId !== guestPartyId || cart.orderId !== checkout.orderId) return false
+    if (!ownership.matches(cart, checkout) || cart.guestPartyId !== guestPartyId || cart.orderId !== checkout.orderId) return false
     if (find("mantle.order.StoreCartAccess", {guestPartyId}).count() !== 1) return false
     if (find("mantle.order.StoreCartAccess", {customerPartyId: guestPartyId}).count() > 0) return false
     if (find("moqui.security.UserAccount", {partyId: guestPartyId}).count() > 0) return false
@@ -242,7 +244,7 @@ function invoicesOf(shop, order, via) {
     if (!ids.length) return []
     const billing = via === "self" && publicApps().mount(shop.siteId, "billing")
     return Array.from(
-        find("mantle.account.invoice.Invoice")
+        find("mantle.account.invoice.InvoiceAndOrganization", {direction: "receivable", organizationPartyId: shop.store.organizationPartyId})
             .condition("invoiceId", "in", ids)
             .condition("statusId", "in", ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked", "InvoicePmtRecvd"])
             .orderBy("invoiceDate")
@@ -305,7 +307,7 @@ function actionsOf(shop, order, via) {
                 : null,
         cancellationRequested: openCancel,
         canReorder: via === "self",
-        downloadsUrl: rows("mantle.product.store.StoreDownloadGrant", {orderId: order.orderId}).some(row => !row.revokedDate)
+        downloadsUrl: rows("mantle.product.store.StoreDownloadGrant", {orderId: order.orderId}).some(row => !row.revokedDate && ownership.matches(row, shop.store))
             ? shop.base + "/Downloads"
             : null
     }
@@ -331,7 +333,7 @@ function orderView(shop, reached) {
         }
     })
     const sum = filter => items.filter(filter).reduce((total, item) => total.add(amountOf(item)), dec(0))
-    const checkout = one(C, {orderId: order.orderId})
+    const checkout = one(C, {orderId: order.orderId, organizationPartyId: shop.store.organizationPartyId, productStoreId: shop.productStoreId})
     const physical = productLines(order.orderId).some(line =>
         physicalTypes.includes(productOf(line.productId)?.productTypeEnumId)
     )
@@ -400,7 +402,7 @@ function getAccount(p) {
     const grants = rows("mantle.product.store.StoreDownloadGrant", {
         recipientPartyId: partyId,
         productStoreId: shop.productStoreId
-    }).filter(row => !row.revokedDate)
+    }).filter(row => !row.revokedDate && ownership.matches(row, shop.store))
     const invoices = orders.slice(0, limits.recent).flatMap(order => invoicesOf(shop, order, "self"))
     return {
         account: {
@@ -536,8 +538,8 @@ function reorderOrder(p) {
             completedDate: ec.user.nowTimestamp,
             requestHash: lib.hash({orderId: reached.order.orderId, lines: lines.map(line => line.orderItemSeqId)}),
             status: "complete",
-            resultEntityName: ORDER,
-            resultId: reached.order.orderId,
+            resultRecordEntityName: ORDER,
+            resultRecordId: reached.order.orderId,
             resultJson: JSON.stringify({added, unavailableItems: missing})
         })
     return Object.assign(result, token ? {token} : {})
@@ -622,17 +624,19 @@ function storeAddress(p) {
         if (field("expectedRevision") !== String(ms(current.lastUpdatedStamp) ?? 0))
             refuse("Conflict", "STALE_REVISION", "This address changed since you opened it. Reload the page and try again")
         // each current purpose of the address moves to the changed one (Mantle keeps the old one for placed orders)
-        const purposes = rows(PCM, {partyId, contactMechId: field("contactMechId")})
-            .filter(row => lib.active(row))
-            .map(row => row.contactMechPurposeId)
-        let changedId = field("contactMechId")
-        for (const contactMechPurposeId of purposes.length ? purposes : [purpose])
-            changedId =
-                call(
-                    "mantle.party.ContactServices.update#PartyPostalAddress",
-                    Object.assign({partyId, contactMechId: changedId, contactMechPurposeId}, values)
-                ).contactMechId || changedId
-        contactMechId = changedId
+        const contacts = ec.resource.script("component://mr-mantle/service/mantle/party/PartyContacts.js")
+        contacts.lock(partyId)
+        const [first, ...other] = rows(PCM, {partyId, contactMechId: field("contactMechId")}).filter(row => lib.active(row))
+        if (!first) notAvailable()
+        contactMechId = call("mantle.party.ContactServices.update#PartyPostalAddress", {
+            ...values,
+            partyId,
+            partyContactMechId: first.partyContactMechId,
+            contactMechId: first.contactMechId,
+            contactMechPurposeId: first.contactMechPurposeId
+        }).contactMechId
+        if (contactMechId !== first.contactMechId)
+            for (const link of other) contacts.replace({partyId}, link, contactMechId)
     } else {
         if (addressList(partyId).length >= limits.addresses) invalid("address1", "You have the most addresses an account keeps")
         contactMechId = call(
@@ -663,12 +667,10 @@ function endAddress(p) {
     const partyId = requireSelf()
     if (!ownAddress(partyId, p.contactMechId)) notAvailable()
     for (const row of rows(PCM, {partyId, contactMechId: text(p.contactMechId)}).filter(row => lib.active(row)))
-        call("update#" + PCM, {
+        call("mantle.party.ContactServices.delete#PartyContactMech", {
             partyId,
             contactMechId: row.contactMechId,
-            contactMechPurposeId: row.contactMechPurposeId,
-            fromDate: row.fromDate,
-            thruDate: ec.user.nowTimestamp
+            partyContactMechId: row.partyContactMechId
         })
     return {addresses: addressList(partyId)}
 }

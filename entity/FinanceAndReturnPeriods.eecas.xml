@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
+    <eeca id="GlAccountCategoryMemberPeriod" entity="mantle.ledger.account.GlAccountCategoryMember" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/PeriodGuard.js').guard(
+                'mantle.ledger.account.GlAccount', {glAccountId}, 'mantle.ledger.account.GlAccountCategoryMember',
+                {glAccountId, glAccountCategoryId}, 'glAccountCategoryMemberId', {glAccountCategoryMemberId, fromDate, thruDate}, originalValue)</script>
+        </actions>
+    </eeca>
+    <eeca id="TaxAuthorityPartyPeriod" entity="mantle.other.tax.TaxAuthorityParty" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/PeriodGuard.js').guard(
+                'mantle.party.Party', {partyId}, 'mantle.other.tax.TaxAuthorityParty',
+                {partyId, taxAuthorityId}, 'taxAuthorityPartyId', {taxAuthorityPartyId, fromDate, thruDate}, originalValue)</script>
+        </actions>
+    </eeca>
+    <eeca id="ReturnPartyPeriod" entity="mantle.order.return.ReturnParty" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/PeriodGuard.js').guard(
+                'mantle.order.return.ReturnHeader', {returnId}, 'mantle.order.return.ReturnParty',
+                roleTypeId === 'Assignee' ? {returnId, roleTypeId} : {returnId, partyId, roleTypeId}, 'returnPartyId', {returnPartyId, fromDate, thruDate}, originalValue)</script>
+        </actions>
+    </eeca>
+</eecas>

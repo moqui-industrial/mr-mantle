@@ -1356,13 +1356,14 @@ function findLedger(p) {
     Object.assign(legacyTexts, enumTexts(legacy.map(row => row.leaveTypeEnumId)))
     const historical = legacy
         .map(row => ({
+            employmentLeaveId: row.employmentLeaveId,
             fromDay: lib.calendarDateText(row.fromDate),
             thruDay: row.thruDate ? lib.calendarDateText(row.thruDate) : "",
             leaveTypeText: legacyTexts[row.leaveTypeEnumId] || row.leaveTypeEnumId || "",
             approvedText: row.leaveApproved === "Y" ? "Approved" : row.leaveApproved === "N" ? "Not approved" : "",
             label: "Historical (recorded before People; not in the balance)"
         }))
-        .sort((a, b) => a.fromDay.localeCompare(b.fromDay))
+        .sort((a, b) => a.fromDay.localeCompare(b.fromDay) || a.employmentLeaveId.localeCompare(b.employmentLeaveId))
     const persons = people.personNames([access.row.fromPartyId])
     shown.reverse()
     return Object.assign(lib.pageList(shown, p, "entries", {noLimitCap: exportCap}), {

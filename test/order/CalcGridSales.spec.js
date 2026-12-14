@@ -171,7 +171,7 @@ feature("a holder reads the orders of their own organization on a data sheet, an
     },
 })
 
-feature("an entity the profile does not offer, a member no organization filter applies to, SQL and a file are refused; no organization reads no row", {
+feature("an entity the profile does not offer, SQL and a file are refused, an order header reads only the reader's orders, and no organization reads no row", {
     when() {
         const ledger = as("cgs.ann", () => readEntity("mantle.ledger.transaction.AcctgTrans"))
         const header = as("cgs.ann", () => readEntity("mantle.order.OrderHeader"))
@@ -183,8 +183,9 @@ feature("an entity the profile does not offer, a member no organization filter a
     then({ ledger, header, sql, file, nell }) {
         ledger.errors.includes("Not available")
         ledger.texts.length == 0
-        header.errors.includes("Not available")
-        header.texts.length == 0
+        // the order header has an organization filter of its own (D1), so it reads as the reader's orders only
+        header.errors == ""
+        !header.texts.includes("CGS-O2")
         sql.errors.includes("Not available")
         !sql.out.roomId
         file.errors.includes("Not available")

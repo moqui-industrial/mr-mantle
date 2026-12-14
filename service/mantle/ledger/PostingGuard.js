@@ -79,18 +79,10 @@ function fiscal(org, date, lock = false, visited = [], calendarDay = null) {
 function scopes(tx, lines) {
     const scopes = new Set(["all"])
     if (tx.invoiceId) {
-        const invoice = one("mantle.account.invoice.Invoice", {
-            invoiceId: tx.invoiceId
-        })
-        if (invoice?.financeOrganizationPartyId === tx.organizationPartyId && invoice.financeDirection) {
-            scopes.add(invoice.financeDirection === "receivable" ? "sales" : "purchases")
-        } else {
-            const source = invoice?.creditForInvoiceId
-                ? one("mantle.account.invoice.Invoice", {invoiceId: invoice.creditForInvoiceId})
-                : invoice
-            if (source?.fromPartyId === tx.organizationPartyId) scopes.add("sales")
-            if (source?.toPartyId === tx.organizationPartyId) scopes.add("purchases")
-        }
+        const sides = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").forInvoice(tx.invoiceId)
+        for (const side of sides)
+            if (side.organizationPartyId === tx.organizationPartyId)
+                scopes.add(side.direction === "receivable" ? "sales" : "purchases")
     }
     if (
         ["AttTaxDue", "AttTaxInvoice"].includes(tx.acctgTransTypeEnumId) ||
@@ -257,7 +249,7 @@ function validate(p, lock = false) {
             lock && enabled ? find(entity, {[key]: tx[field]}).forUpdate(true) : find(entity, {[key]: tx[field]})
         ).one()
         sourceEvidence[field] = map(source)
-        if (enabled && (!source || ![source.fromPartyId, source.toPartyId].includes(tx.organizationPartyId)))
+        if (enabled && (!source || !find(entity + "Organization", {[key]: tx[field], organizationPartyId: tx.organizationPartyId}).count()))
             fail("SOURCE_SCOPE", "The posting source does not belong to this organization")
     }
     const applicationSource = tx.paymentApplicationId
@@ -291,7 +283,8 @@ function validate(p, lock = false) {
         }
         const domain = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
         const orgs =
-            domain.systemAdmin() || domain.has("ACCOUNTING_ALL_ORGANIZATIONS") || portalPayment(tx)
+            domain.systemAdmin() || domain.has("ACCOUNTING_ALL_ORGANIZATIONS") || portalPayment(tx) ||
+            ec.resource.script("component://mr-mantle/service/mantle/account/GroupPayment.js").shipmentPosting(tx)
                 ? null
                 : lib.call("mantle.party.PartyServices.get#PartyOrganizationInfo").userOrgIds || []
         if (orgs && !orgs.includes(tx.organizationPartyId)) fail("ORGANIZATION", "Posting organization is not available")
@@ -578,8 +571,8 @@ function completed(acctgTransId) {
                 lines: rows(E, {acctgTransId}).map(map)
             }),
             status: "complete",
-            resultEntityName: T,
-            resultId: acctgTransId,
+            resultRecordEntityName: T,
+            resultRecordId: acctgTransId,
             completedDate: ec.user.nowTimestamp
         })
 }

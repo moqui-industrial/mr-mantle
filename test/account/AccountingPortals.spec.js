@@ -20,6 +20,15 @@ function portal(name, input) {
         return {errorKind: error.moquiErrorKind || "Error", errorMessage: String(error.message)}
     }
 }
+// Advance the effective clock to observe an existing attempt. Its creation stamp stays fixed.
+function laterInvoice(token, elapsed) {
+    ec.user.setEffectiveTime(Date.now() + elapsed)
+    try {
+        return portal("get#Invoice", {siteId: site, token})
+    } finally {
+        ec.user.setEffectiveTime(null)
+    }
+}
 const access = (name, p) => settlement().call("mantle.party.ExternalAccessServices." + name, p)
 const rejected = (name, p) => settlement().rejected("mantle.party.ExternalAccessServices." + name, p)
 const invoice = (amount = "100") => settlement().invoice(f, amount)
@@ -257,7 +266,7 @@ feature("when the gateway approves, the result is paid and the payment is applie
         const retry = portal("get#Invoice", {siteId: site, token: declinedToken})
         login("john.doe")
         ec.artifactExecution.disableAuthz()
-        return {started, result, afterPaid, again, declined, retry, paid: one("mantle.account.invoice.Invoice", {invoiceId: paidId})}
+        return {started, result, afterPaid, again, declined, retry, paid: one("mantle.account.invoice.InvoiceAndOrganization", {direction: "receivable", invoiceId: paidId})}
     },
     then({started, result, afterPaid, again, declined, retry, paid}) {
         started.attempt.state == "pending"
@@ -518,17 +527,13 @@ feature("pending attempts resolve: the invoice page asks the gateway, the job se
         ec.artifactExecution.disableAuthz()
         // the gateway gave neither a reference to ask about nor a page to go to, and the start-up grace has passed
         settlement().call("update#mantle.account.payment.Payment", {paymentId: stuckStart.attempt.attemptId, paymentRefNum: null})
-        settlement().call("update#mantle.account.payment.PortalPaymentAttempt", {
-            paymentId: stuckStart.attempt.attemptId,
-            createdDate: new Date(Date.now() - 10 * 60000)
-        })
         for (const row of settlement().lib.rows("mantle.account.method.PaymentGatewayResponse", {paymentId: stuckStart.attempt.attemptId}))
             settlement().call("update#mantle.account.method.PaymentGatewayResponse", {
                 paymentGatewayResponseId: row.paymentGatewayResponseId,
                 redirectUrl: null
             })
         logout()
-        const stuckView = portal("get#Invoice", {siteId: site, token: stuckToken})
+        const stuckView = laterInvoice(stuckToken, 10 * 60000)
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         const status = paymentId => one("mantle.account.payment.Payment", {paymentId}).statusId
@@ -701,12 +706,8 @@ feature("the return's reference reads for a day after its attempt settles and on
         ec.artifactExecution.disableAuthz()
         // pending at the gateway for eight days: abandoned
         c("update#mantle.account.payment.Payment", {paymentId: young.attempt.attemptId, paymentRefNum: "TEST-HOSTED-OLD"})
-        c("update#mantle.account.payment.PortalPaymentAttempt", {
-            paymentId: young.attempt.attemptId,
-            createdDate: new Date(Date.now() - 8 * 86400000)
-        })
         logout()
-        const abandonedView = portal("get#Invoice", {siteId: site, token: youngToken})
+        const abandonedView = laterInvoice(youngToken, 8 * 86400000)
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         return {
@@ -773,13 +774,13 @@ feature("Billing's and the bill upload's posts count against the requester first
         logout()
         // a requester of this feature's own, its posts' bucket filled to the limit for this window (record#Attempt's, Account.js)
         const requester = "spec:billing-post-throttle"
+        const timeMillis = ec.user.timestampMillis(ec.user.nowTimestamp)
         const bucketId = ec.user.singleUseCodeHash(
-            "billing-post:" + requester + ":" + Math.floor(ec.user.timestampMillis(ec.user.nowTimestamp) / 600000)
+            "billing-post:" + requester + ":" + Math.floor(timeMillis / 600000)
         )
-        settlement().call("create#moqui.security.public.AccountAttempt", {
-            bucketId,
-            attemptCount: 60,
-            expiresAt: new Date(Date.now() + 1200000)
+        settlement().call("org.moqui.CounterServices.adjust#BucketCounter", {
+            counterScope: "PublicAccount", counterKey: bucketId,
+            timeMillis, windowMillis: 600000, delta: 60
         })
         const as = (who, name, input) => {
             ec.user.context.passRequester = who
@@ -799,7 +800,7 @@ feature("Billing's and the bill upload's posts count against the requester first
         }
         login("john.doe")
         ec.artifactExecution.disableAuthz()
-        ec.entity.find("moqui.security.public.AccountAttempt").condition("bucketId", bucketId).deleteAll()
+        ec.entity.find("moqui.server.BucketCounter").condition("bucketId", bucketId).deleteAll()
         return result
     },
     then({payment, bill, share, other}) {
@@ -836,7 +837,7 @@ feature("token lookups count before the lookup: past the limit even a good token
     cleanup() {
         const old = ec.artifactExecution.disableAuthz()
         try {
-            ec.entity.find("moqui.security.public.AccountAttempt").condition("attemptCount", "greater", 100).deleteAll()
+            ec.entity.find("moqui.server.BucketCounter").condition("counterScope", "PublicAccount").condition("countValue", "greater", 100).deleteAll()
         } finally {
             if (!old) ec.artifactExecution.enableAuthz()
         }

@@ -401,10 +401,11 @@ feature("validate Shipment Invoice", {
         return { dataCheckErrors: check(`<entity-facade-xml>
             <!-- Invoice created and Finalized (status set by action in SECA rule), then Payment Received (status set by Payment application) -->
 
-            <invoices invoiceId="55500" invoiceTypeEnumId="InvoiceSales" statusId="InvoicePmtRecvd" toPartyId="CustJqp" fromPartyId="ORG_ZIZI_RETAIL" 
+            <invoices invoiceId="55500" invoiceTypeEnumId="InvoiceSales" statusId="InvoiceFinalized" toPartyId="CustJqp" fromPartyId="ORG_ZIZI_RETAIL"
                     description="For Order ${cartOrderId} part 01 and Shipment ${shipResult.shipmentId}" productStoreId="POPC_DEFAULT" 
-                    settlementTermId="Net30" acctgTransResultEnumId="AtrSuccess" invoiceDate="${effectiveTime}" 
+                    settlementTermId="Net30" invoiceDate="${effectiveTime}"
                     currencyUomId="USD" invoiceTotal="170.61" unpaidTotal="0" appliedPaymentsTotal="170.61">
+                <organizations organizationPartyId="ORG_ZIZI_RETAIL" direction="receivable" statusId="InvoicePmtRecvd" acctgTransResultEnumId="AtrSuccess"/>
                 <paymentApplications amountApplied="170.61" appliedDate="${effectiveTime}" acctgTransResultEnumId="AtrSuccess" paymentApplicationId="55500" paymentId="55500"/>
 
                 <items invoiceItemSeqId="01" amount="16.99" quantity="1" productId="DEMO_1_1" description="Demo Product One-One" itemTypeEnumId="ItemProduct" assetId="55400">
@@ -450,7 +451,7 @@ feature("validate Shipment Invoice", {
                 <items amount="6.77" quantity="1" description="Standard Shipping" invoiceItemSeqId="10" itemTypeEnumId="ItemShipping">
                     <orderItemBillings orderItemSeqId="10" amount="6.77" quantity="1" orderId="${cartOrderId}" shipmentId="${shipResult.shipmentId}" orderItemBillingId="55509"/>
                 </items>
-                <status lastUpdatedStamp="1547839589298" statusId="InvoicePmtRecvd" sequenceNum="5" statusTypeId="Invoice" description="Payment Received"/>
+                <status statusId="InvoiceFinalized"/>
             </invoices>
         </entity-facade-xml>`) }
     },
@@ -592,13 +593,17 @@ feature("create Customer Credit Memo Invoice", {
         // add single item for ItemChargebackAdjust
         call("mantle.account.InvoiceServices.create#InvoiceItem", { invoiceId: b2bCredMemoId,
                 itemTypeEnumId: "ItemChargebackAdjust", description: "Test Chargeback", quantity: 1.0, amount: 250.0 })
-        // approve invoice (posts to GL)
-        call("update#mantle.account.invoice.Invoice", { invoiceId: b2bCredMemoId, statusId: "InvoiceApproved" })
+        // The customer credit reduces our receivable even though the invoice parties are reversed.
+        call("update#mantle.account.invoice.Invoice", {
+            invoiceId: b2bCredMemoId,
+            lastUpdatedStamp: ec.entity.fastFindOne("mantle.account.invoice.Invoice", false, false, b2bCredMemoId).lastUpdatedStamp,
+            statusId: "InvoiceFinalized"
+        })
 
         const dataCheckErrors = check(`<entity-facade-xml>
             <mantle.account.invoice.Invoice invoiceId="${b2bCredMemoId}" invoiceTypeEnumId="InvoiceCreditMemo"
-                fromPartyId="JoeDist" toPartyId="ORG_ZIZI_RETAIL" statusId="InvoiceApproved" invoiceDate="${effectiveTime}"
-                currencyUomId="USD" invoiceTotal="250" appliedPaymentsTotal="0" unpaidTotal="250"/>
+                fromPartyId="JoeDist" toPartyId="ORG_ZIZI_RETAIL" statusId="InvoiceFinalized" invoiceDate="${effectiveTime}"
+                currencyUomId="USD" invoiceTotal="250" appliedPaymentsTotal="0" unpaidTotal="250"><organizations organizationPartyId="ORG_ZIZI_RETAIL" direction="receivable" statusId="InvoiceFinalized"/></mantle.account.invoice.Invoice>
 
             <mantle.ledger.transaction.AcctgTrans acctgTransId="55510" acctgTransTypeEnumId="AttCreditMemo"
                     organizationPartyId="ORG_ZIZI_RETAIL" transactionDate="${effectiveTime}" isPosted="Y"
@@ -628,8 +633,8 @@ feature("apply Customer Credit Memo Invoice", {
             <mantle.account.payment.PaymentApplication paymentApplicationId="${paymentApplicationId}"
                 invoiceId="${b2bCredMemoId}" toInvoiceId="${b2bInvoiceId}" amountApplied="250" appliedDate="${effectiveTime}"/>
             <mantle.account.invoice.Invoice invoiceId="${b2bCredMemoId}" invoiceTypeEnumId="InvoiceCreditMemo"
-                fromPartyId="JoeDist" toPartyId="ORG_ZIZI_RETAIL" statusId="InvoicePmtSent" invoiceDate="${effectiveTime}"
-                currencyUomId="USD" invoiceTotal="250" appliedPaymentsTotal="250" unpaidTotal="0"/>
+                fromPartyId="JoeDist" toPartyId="ORG_ZIZI_RETAIL" statusId="InvoiceFinalized" invoiceDate="${effectiveTime}"
+                currencyUomId="USD" invoiceTotal="250" appliedPaymentsTotal="250" unpaidTotal="0"><organizations organizationPartyId="ORG_ZIZI_RETAIL" direction="receivable" statusId="InvoicePmtRecvd"/></mantle.account.invoice.Invoice>
             <mantle.account.invoice.Invoice invoiceId="${b2bInvoiceId}" invoiceTypeEnumId="InvoiceSales"
                 fromPartyId="ORG_ZIZI_RETAIL" toPartyId="JoeDist" statusId="InvoiceFinalized" invoiceDate="${effectiveTime}"
                 currencyUomId="USD" invoiceTotal="1610.0" appliedPaymentsTotal="250" unpaidTotal="1360.0"/>

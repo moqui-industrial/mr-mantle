@@ -1,6 +1,6 @@
 // Which records a user may see through the record link services (mantle.party.CommunicationServices get#RecordLinkInfo
 // with checkRecord or checkOnly, and so get#RecordTimeline, get#RecordFollowers and follow#Record): a request, a work effort,
-// a communication event and an order have no entity filter of their own, so under an organization filter they follow
+// a communication event and an order under an organization filter also follow
 // per-user rules (IronStone R4, R5); ADMIN and an explicit entity authorization see them all; without an organization filter
 // they are seen as found, except a post of a mailbox the user may not read. A wiki page follows the wiki's own view rule for
 // every user (org.moqui.resource.WikiServices.get#WikiPageAccess and get#WikiViewScope: a member of a restricted space with view
@@ -117,7 +117,7 @@ feature("two organizations, a store, a request, a project and tasks, messages an
         call("create#mantle.request.Request", { requestId: "RV-R1", requestName: "Visibility request", requestTypeEnumId: "RqtSupport",
                 statusId: "ReqSubmitted", requestDate: ec.user.nowTimestamp, productStoreId: "RV_STORE" })
         call("create#mantle.request.RequestParty", { requestId: "RV-R1", partyId: parties.Pat, roleTypeId: "Customer", fromDate: past })
-        call("create#mantle.request.RequestContent", { requestId: "RV-R1", contentLocation: "dbresource://mantle/content/Request/RV-R1/log.txt",
+        call("create#mantle.record.RecordContent", { recordEntityName: "mantle.request.Request", recordId: "RV-R1", contentLocation: "dbresource://mantle/content/Request/RV-R1/log.txt",
                 description: "Log", contentDate: ec.user.nowTimestamp })
         // a task of RV_ORG Pat is assigned to; a project Oz is a party to, and a task in it of nobody's here
         call("mantle.work.TaskServices.create#Task", { workEffortId: "RV-T1", workEffortName: "Visibility task", ownerPartyId: "RV_ORG",
@@ -197,7 +197,7 @@ feature("a user who may not see a request reads none of its timeline and cannot 
     when() {
         const oz = as("rv.oz", () => ({ timeline: errorOf(`${COMM}.get#RecordTimeline`, { recordEntityName: REQUEST, recordId: "RV-R1" }),
             follow: errorOf(`${COMM}.follow#Record`, { recordEntityName: REQUEST, recordId: "RV-R1" }) }))
-        const followers = ec.entity.find("mantle.party.communication.RecordFollower").condition({ recordId: "RV-R1", userId: users.Oz }).count()
+        const followers = ec.entity.find("mantle.record.RecordFollower").condition({ recordId: "RV-R1", userId: users.Oz }).count()
         return { oz, followers }
     },
     then({ oz, followers }) {
@@ -299,13 +299,13 @@ feature("a registered type's own rule: a production stop is its organization's, 
     when() {
         // the registrations a component declares (RecordLinkType): Mantle's production stop by its organization; one of this spec's, a
         // store's feed, by its parent store
-        if (!ec.entity.find("mantle.party.communication.RecordLinkType").condition("recordEntityName", "mantle.product.store.ProductStoreFeed").one())
-            call("create#mantle.party.communication.RecordLinkType", { recordEntityName: "mantle.product.store.ProductStoreFeed", ownerText: "Spec: a feed",
+        if (!ec.entity.find("mantle.record.RecordLinkType").condition("recordEntityName", "mantle.product.store.ProductStoreFeed").one())
+            call("create#mantle.record.RecordLinkType", { recordEntityName: "mantle.product.store.ProductStoreFeed", ownerText: "Spec: a feed",
                 parentEntityName: "mantle.product.store.ProductStore", parentField: "productStoreId" })
         // the store by its organization, for this feature (an app's registration, BOSS's by Commerce's own check, is put back after)
-        const storeType = ec.entity.find("mantle.party.communication.RecordLinkType").condition("recordEntityName", "mantle.product.store.ProductStore").one()
+        const storeType = ec.entity.find("mantle.record.RecordLinkType").condition("recordEntityName", "mantle.product.store.ProductStore").one()
         const before = storeType ? storeType.getMap() : null
-        call("store#mantle.party.communication.RecordLinkType", { recordEntityName: "mantle.product.store.ProductStore", ownerText: "Spec: a store",
+        call("store#mantle.record.RecordLinkType", { recordEntityName: "mantle.product.store.ProductStore", ownerText: "Spec: a store",
             organizationField: "organizationPartyId", visibleService: null, parentEntityName: null, parentField: null })
         try {
             call("create#mantle.work.production.ProductionDowntime", { productionDowntimeId: "RV-STOP", organizationPartyId: "RV_ORG" })
@@ -317,8 +317,8 @@ feature("a registered type's own rule: a production stop is its organization's, 
                 moFeed: seen("rv.mo", "mantle.product.store.ProductStoreFeed", "RV-FEED"),
                 ozFeed: seen("rv.oz", "mantle.product.store.ProductStoreFeed", "RV-FEED") }
         } finally {
-            if (before) call("store#mantle.party.communication.RecordLinkType", before)
-            else call("delete#mantle.party.communication.RecordLinkType", { recordEntityName: "mantle.product.store.ProductStore" })
+            if (before) call("store#mantle.record.RecordLinkType", before)
+            else call("delete#mantle.record.RecordLinkType", { recordEntityName: "mantle.product.store.ProductStore" })
         }
     },
     then({ moStop, ozStop, moFeed, ozFeed }) {
@@ -359,6 +359,68 @@ feature("with no active organization, another organization's shipment, facility,
     },
 })
 
+feature("a row that names its own parent follows that exact record, and cycles and incomplete links are closed", {
+    when() {
+        const type = "mantle.party.FormInvitation"
+        const registration = {recordEntityName: type, parentEntityField: "recordEntityName", parentField: "recordId"}
+        call("create#mantle.record.RecordLinkType", registration)
+        try {
+            const rows = {
+                tagged: [REQUEST, "RV-R1"],
+                other: [WORK, "RV-R1"],
+                unregistered: ["moqui.basic.email.EmailMessage", "RV-R1"],
+                missing: [REQUEST, null],
+                cycle: [type, "RV-cycle"]
+            }
+            const probes = {}
+            for (const [kind, [recordEntityName, recordId]] of Object.entries(rows)) {
+                const invitationId = "RV-" + kind
+                call("create#" + type, {invitationId, invitationKey: invitationId, recordEntityName, recordId})
+                probes[kind] = [type, invitationId]
+            }
+            return {mo: as("rv.mo", () => sees(probes)), oz: as("rv.oz", () => sees(probes)), admin: sees(probes)}
+        } finally {
+            call("delete#mantle.record.RecordLinkType", {recordEntityName: type})
+        }
+    },
+    then({mo, oz, admin}) {
+        mo.tagged == true
+        oz.tagged == false
+        admin.tagged == true
+        JSON.stringify([mo.other, mo.unregistered, mo.missing, mo.cycle]) == "[false,false,false,false]"
+        JSON.stringify([oz.other, oz.unregistered, oz.missing, oz.cycle]) == "[false,false,false,false]"
+        JSON.stringify([admin.other, admin.unregistered, admin.missing, admin.cycle]) == "[false,false,false,false]"
+    },
+})
+
+feature("a site-scoped registration requires the current membership of that published site", {
+    when() {
+        const recordEntityName = "mantle.public.PublicSiteRedirect"
+        const seen = name => as(name, () => sees({first: [recordEntityName, "RV-A"], second: [recordEntityName, "RV-B"]}))
+        call("create#mantle.record.RecordLinkType", {recordEntityName, siteField: "siteId"})
+        try {
+            for (const siteId of ["RV-A", "RV-B"]) {
+                call("create#mantle.public.PublicSite", {siteId, state: "published"})
+                call("create#" + recordEntityName, {redirectId: siteId, siteId})
+            }
+            const key = {siteId: "RV-A", partyId: parties.Mo}
+            call("create#mantle.public.PublicSiteParty", {...key, state: "active", fromDate: 0})
+            const member = seen("rv.mo")
+            const outsider = seen("rv.oz")
+            call("update#mantle.public.PublicSiteParty", {...key, thruDate: ec.user.nowTimestamp})
+            return {member, outsider, expired: seen("rv.mo")}
+        } finally {
+            call("delete#mantle.record.RecordLinkType", {recordEntityName})
+        }
+    },
+    then({member, outsider, expired}) {
+        member.first == true
+        member.second == false
+        outsider.first == false
+        expired.first == false
+    },
+})
+
 feature("a registration with no rule is a system administrator's, unless it says it is public content (SEC-BOS-87)", {
     when() {
         const TYPE = "mantle.facility.FacilityGroup"
@@ -366,15 +428,15 @@ feature("a registration with no rule is a system administrator's, unless it says
         const seen = (username) => as(username, () => ec.service.sync().name(`${COMM}.get#RecordLinkInfo`)
                 .parameters({ recordEntityName: TYPE, recordId: "RV-GROUP", checkOnly: true }).call()?.recordVisible)
         try {
-            call("store#mantle.party.communication.RecordLinkType", { recordEntityName: TYPE, ownerText: "Spec: no rule" })
+            call("store#mantle.record.RecordLinkType", { recordEntityName: TYPE, ownerText: "Spec: no rule" })
             const ruleless = { mo: seen("rv.mo"), admin: seen("john.doe") }
             // codeRule holds only for the types get#RecordLinkInfo rules itself, not this one
-            call("store#mantle.party.communication.RecordLinkType", { recordEntityName: TYPE, codeRule: "Y" })
+            call("store#mantle.record.RecordLinkType", { recordEntityName: TYPE, codeRule: "Y" })
             const claimed = seen("rv.mo")
-            call("store#mantle.party.communication.RecordLinkType", { recordEntityName: TYPE, codeRule: null, publicRead: "Y" })
+            call("store#mantle.record.RecordLinkType", { recordEntityName: TYPE, codeRule: null, publicRead: "Y" })
             return { ruleless, claimed, open: seen("rv.mo") }
         } finally {
-            call("delete#mantle.party.communication.RecordLinkType", { recordEntityName: TYPE })
+            call("delete#mantle.record.RecordLinkType", { recordEntityName: TYPE })
         }
     },
     then({ ruleless, claimed, open }) {
@@ -396,8 +458,8 @@ feature("the timeline cursor pages through entries of one date with no entry ski
                     toPartyId: "ORG_ZIZI_RETAIL" }).communicationEventId
             call(`${COMM}.link#CommunicationEventRecord`, { communicationEventId, recordEntityName: REQUEST, recordId: "RV-R3" })
         }
-        call("create#mantle.request.RequestNote", { requestId: "RV-R3", noteDate: ec.user.nowTimestamp, noteText: "Same minute note", userId: "EX_JOHN_DOE" })
-        call("create#mantle.request.RequestContent", { requestId: "RV-R3", contentLocation: "dbresource://mantle/content/Request/RV-R3/same.txt",
+        ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create(REQUEST, "RV-R3", {body:"Same minute note"})
+        call("create#mantle.record.RecordContent", { recordEntityName: "mantle.request.Request", recordId: "RV-R3", contentLocation: "dbresource://mantle/content/Request/RV-R3/same.txt",
                 contentDate: ec.user.nowTimestamp })
         fileOn("Same minute one")
         fileOn("Same minute two")
@@ -480,7 +542,7 @@ feature("orders of two organizations with a bill-to party, a customer and an ent
     },
 })
 
-feature("an order is seen by its organizations' members, its parties and its enterer, a wiki page by the wiki's rule, ADMIN included", {
+feature("staff order panels require the seller or buyer organization, while the wiki uses its own rule", {
     when() {
         at(31)
         const run = () => sees(moreRecords())
@@ -489,13 +551,14 @@ feature("an order is seen by its organizations' members, its parties and its ent
             axel: as("rv.axel", run), opal: as("rv.opal", run), admin: as("john.doe", run), internal }
     },
     then({ pat, mo, oz, stan, ace, axel, opal, admin, internal }) {
-        // Pat: RV-O1 as its bill-to party and so its message, RV-O2 as its customer; the open page and the page Pat may view
-        pat == { O1: true, O2: true, ceOrder: true, WP1: true, WP2: false, WP3: true, ceWiki: false }
+        // Pat is a bill-to party and a customer. Neither role grants staff panels or the staff message.
+        // The separate signed-in customer and token paths are covered by SalesPortal.spec.js.
+        pat == { O1: false, O2: false, ceOrder: false, WP1: true, WP2: false, WP3: true, ceWiki: false }
         // Mo: RV-O1 by its vendor organization; the restricted space as a member, and the comment on its page
         mo == { O1: true, O2: false, ceOrder: true, WP1: true, WP2: true, WP3: false, ceWiki: true }
-        // Oz: RV-O2 as its enterer; the restricted space as its administrator (a row with allowAdmin, without allowView), and
-        // so the comment on its page
-        oz == { O1: false, O2: true, ceOrder: false, WP1: true, WP2: true, WP3: false, ceWiki: true }
+        // Oz entered RV-O2 outside their organization. They administer the restricted space and can see
+        // the comment on its page.
+        oz == { O1: false, O2: false, ceOrder: false, WP1: true, WP2: true, WP3: false, ceWiki: true }
         // Stan: request staff only
         stan == { O1: false, O2: false, ceOrder: false, WP1: true, WP2: false, WP3: false, ceWiki: false }
         // the active organization filter with no active organization: all of Ace's organizations, none of Axel's
@@ -514,17 +577,17 @@ feature("an order is seen by its organizations' members, its parties and its ent
 feature("a registration naming a rule for a type get#RecordLinkInfo rules itself is ignored, and Mantle's rule applies (SEC-BOS-87)", {
     when() {
         const ORDER = "mantle.order.OrderHeader"
-        const row = ec.entity.find("mantle.party.communication.RecordLinkType").condition("recordEntityName", ORDER).one()
+        const row = ec.entity.find("mantle.record.RecordLinkType").condition("recordEntityName", ORDER).one()
         const before = row ? row.getMap() : null
-        const seen = () => as("rv.pat", () => ec.service.sync().name(`${COMM}.get#RecordLinkInfo`)
+        const seen = () => as("rv.mo", () => ec.service.sync().name(`${COMM}.get#RecordLinkInfo`)
                 .parameters({ recordEntityName: ORDER, recordId: "RV-O1", checkOnly: true }).call()?.recordVisible)
         const plain = seen()
         try {
             // an organization field no order's value is an organization of: it would refuse every user
-            call("store#mantle.party.communication.RecordLinkType", { recordEntityName: ORDER, organizationField: "orderId" })
+            call("store#mantle.record.RecordLinkType", { recordEntityName: ORDER, organizationField: "orderId" })
             return { plain, overridden: seen() }
         } finally {
-            if (before) call("store#mantle.party.communication.RecordLinkType", Object.assign({}, before, { organizationField: null }))
+            if (before) call("store#mantle.record.RecordLinkType", Object.assign({}, before, { organizationField: null }))
         }
     },
     then({ plain, overridden }) {

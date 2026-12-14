@@ -1,6 +1,6 @@
 // Requests for quotation and supplier quotes (design-purchasing §5 QuoteRequests, QuoteRequestDetail, Quotes, QuoteDetail;
 // impl-purchasing P11, §4, R-PUR-13, R-PUR-21, F19, F35, F41): no RFQ, invitation or quote entity (entity/request/RequestAndRequirementAndSupportExtensions.xml).
-// An RFQ is a Request of type RqtPurchaseRfq whose organization is its OrgInternal RequestParty, one of the user's; its items
+// An RFQ is a Request of type RqtPurchaseRfq whose organization is its organizationPartyId, one of the user's; its items
 // are RequestItems, and an item made from an approved purchase request line is linked to it by RequestItemAssoc. Its
 // revision is the time of the last change to its audit-logged material fields (an item's product, quantity, unit, required
 // date, description or cancel; the response date, specification text, facility and currency). Each invited supplier's quote is a purchase
@@ -119,15 +119,14 @@ function productUsable(productId, quantity, facilityId, supplierPartyId, organiz
 }
 
 // ===== the RFQ =====
-// An RFQ of one of the user's organizations (its OrgInternal RequestParty); a missing request, one of another type and one
+// An RFQ of one of the user's organizations (its organizationPartyId); a missing request, one of another type and one
 // outside the user's organizations are refused alike (RECORD_UNAVAILABLE).
 function rfqOf(requestId, lock = false) {
     const unavailable = () => denied("RECORD_UNAVAILABLE", "RFQ " + (requestId || "") + " is not available")
     if (blank(requestId)) unavailable()
     const request = lock ? find(REQUEST, {requestId}).forUpdate(true).one() : one(REQUEST, {requestId})
     if (!request || request.requestTypeEnumId !== rfqType) unavailable()
-    const organizationPartyId =
-        rows(REQUEST_PARTY, {requestId}).find(row => row.roleTypeId === "OrgInternal" && lib.active(row))?.partyId || null
+    const organizationPartyId = request.organizationPartyId
     if (!organizationPartyId || !facilityScope.owns(facilityScope.scope(), organizationPartyId)) unavailable()
     return {request, requestId: String(requestId), organizationPartyId}
 }
@@ -187,7 +186,7 @@ function sentAtOf(orderId) {
 // The latest published RFQ PDF (RequestContent), or null.
 function publishedOf(requestId) {
     return (
-        rows("mantle.request.RequestContent", {requestId, contentTypeEnumId: "RqCntRfqPublished"}).sort(
+        Array.from(ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js").find("mantle.request.Request", requestId).condition("contentTypeEnumId", "RqCntRfqPublished").list()).sort(
             (a, b) => ms(b.contentDate) - ms(a.contentDate)
         )[0] || null
     )
@@ -207,6 +206,7 @@ function create(p) {
         ? new Date(Number(ec.user.nowTimestamp) + responseDays * dayMs)
         : p.responseRequiredDate
     const created = call("mantle.request.RequestServices.create#Request", {
+        organizationPartyId,
         requestTypeEnumId: rfqType,
         statusId: "ReqDraft",
         requestName,
@@ -214,12 +214,6 @@ function create(p) {
         facilityId,
         currencyUomId,
         responseRequiredDate
-    })
-    call("create#" + REQUEST_PARTY, {
-        requestId: created.requestId,
-        partyId: organizationPartyId,
-        roleTypeId: "OrgInternal",
-        fromDate: ec.user.nowTimestamp
     })
     const requestItemSeqIds = []
     for (const key of keyList(p.sourceRequestItemKeys)) requestItemSeqIds.push(itemFromSource(rfqOf(created.requestId), key))
@@ -459,12 +453,9 @@ function invite(p) {
         const reason = text(p.reason)
         if (!reason) denied("REASON_REQUIRED", "Give the supplier's reason")
         call("mantle.order.OrderServices.update#OrderStatus", {orderId: invitation.orderId, statusId: "OrderRejected"})
-        call("create#mantle.order.OrderNote", {
-            orderId: invitation.orderId,
-            noteDate: ec.user.nowTimestamp,
-            noteText: "Declined: " + reason,
-            internalNote: "Y",
-            userId: ec.user.userId
+        ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create("mantle.order.OrderHeader", invitation.orderId, {
+            audienceEnumId: "RecInternal",
+            body: "Declined: " + reason
         })
         return {requestId: rfq.requestId, orderId: invitation.orderId, statusId: "OrderRejected"}
     }
@@ -649,21 +640,21 @@ function send(p) {
     const printed = printOf(rfq, null, null)
     const key = printed.contentHash.replace(/[^A-Za-z0-9]/g, "").slice(0, 24)
     const location = "dbresource://mantle/content/rfq-published/" + rfq.requestId + "/" + key + "/" + printed.fileName
-    const pdfBytes = ec.resource.xslFoTransform(printed.printHtml, null, null, "application/pdf")
-    let requestContentId = rows("mantle.request.RequestContent", {requestId: rfq.requestId}).find(
-        row => row.contentLocation === location
-    )?.requestContentId
+    const attachments = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
+    let requestContentId = attachments.find("mantle.request.Request", rfq.requestId)
+        .condition("contentTypeEnumId", "RqCntRfqPublished").condition("contentLocation", location).list()[0]?.recordContentId
     if (!requestContentId) {
-        ec.resource.getLocationReference(location).putBytes(pdfBytes)
-        requestContentId = call("create#mantle.request.RequestContent", {
-            requestId: rfq.requestId,
+        const rendered = ec.resource.xslFoTransform(printed.printHtml, null, null, "application/pdf")
+        requestContentId = attachments.retain("mantle.request.Request", rfq.requestId, {
             contentTypeEnumId: "RqCntRfqPublished",
             contentLocation: location,
             contentDate: ec.user.nowTimestamp,
             userId: ec.user.userId,
             description: "RFQ " + rfq.requestId + " as published " + dateText(ec.user.nowTimestamp)
-        }).requestContentId
+        }, rendered)
     }
+    // A retry mails the same PDF, even if a working copy changed after publication.
+    const pdfBytes = attachments.bytes("mantle.request.Request", rfq.requestId, requestContentId)
 
     // P16: each supplier's copy carries its own quote's link (QuoteResponse), when the organization has a Supplier site
     const bodyFor = linkUrl =>
@@ -731,7 +722,7 @@ function send(p) {
         failedCount,
         statusId: one(REQUEST, {requestId: rfq.requestId}).statusId
     }
-    lib.complete(operation, "mantle.request.RequestContent", requestContentId, result)
+    lib.complete(operation, "mantle.record.RecordContent", requestContentId, result)
     return Object.assign(result, {alreadyApplied: false})
 }
 // One recipient's email of the RFQ, in its own transaction: sent, queued or failed; a message that went is the quote

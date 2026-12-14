@@ -131,7 +131,7 @@ feature("soft locks refuse posting and named expiring exceptions permit it", {
         const lock = native("CloseServices.store#Lock", {
             organizationPartyId: org,
             lockScope: "all",
-            lockThroughDate: ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd"),
+            lockThroughDate: lib().todayOf(org),
             changeReason: "Month review",
         })
         const blocked = native("JournalServices.preview#Entry", {
@@ -168,9 +168,11 @@ feature(
             })
             const first = native("JournalServices.post#Entry", params)
             const again = native("JournalServices.post#Entry", params)
-            return { first, again, params }
+            const receipt = lib().one("moqui.service.OperationReceipt", {operationKey: "@posting:" + params.operationKey})
+            return { first, again, receipt: receipt.getMap() }
         },
-        then({ first, again }) {
+        then({ first, again, receipt }) {
+            receipt.resultRecordId == txId && receipt.completedDate != null && receipt.expireDate == null
             first.acctgTransId == txId
             again.alreadyPosted == true
         },
@@ -655,9 +657,9 @@ feature(
                 ),
             })
             const content = lib().one(
-                "mantle.ledger.transaction.AcctgTransContent",
+                "mantle.record.RecordContent",
                 {
-                    acctgTransContentId: file.acctgTransContentId,
+                    recordContentId: file.acctgTransContentId,
                 },
             )
             login("FIN_NATIVE_READ")
@@ -783,10 +785,7 @@ feature(
             const lock = native("CloseServices.store#Lock", {
                 organizationPartyId: org,
                 lockScope: "sales",
-                lockThroughDate: ec.l10n.format(
-                    ec.user.nowTimestamp,
-                    "yyyy-MM-dd",
-                ),
+                lockThroughDate: lib().todayOf(org),
                 changeReason: "Sales source review",
             }).accountingLockId
             const before = native("JournalServices.preview#Entry", {
@@ -823,10 +822,7 @@ feature(
             const purchaseLock = native("CloseServices.store#Lock", {
                 organizationPartyId: org,
                 lockScope: "purchases",
-                lockThroughDate: ec.l10n.format(
-                    ec.user.nowTimestamp,
-                    "yyyy-MM-dd",
-                ),
+                lockThroughDate: lib().todayOf(org),
                 changeReason: "Purchase review",
             })
             const purchaseBlocked = native("JournalServices.preview#Entry", {
@@ -856,10 +852,7 @@ feature(
             native("CloseServices.store#Lock", {
                 organizationPartyId: org,
                 lockScope: "tax",
-                lockThroughDate: ec.l10n.format(
-                    ec.user.nowTimestamp,
-                    "yyyy-MM-dd",
-                ),
+                lockThroughDate: lib().todayOf(org),
                 changeReason: "Tax review",
             })
             const taxBlocked = native("JournalServices.preview#Entry", {
@@ -1229,8 +1222,7 @@ feature("opt-in issuance adjustments preserve posted history and retry once", {
         native("CloseServices.store#Lock", {
             organizationPartyId: org,
             lockScope: "all",
-            // the day in the user's zone; toISOString's UTC day is already today from evening on
-            lockThroughDate: ec.l10n.format(new Date(Number(ec.user.nowTimestamp) - 86400000), "yyyy-MM-dd"),
+            lockThroughDate: lib().bookDay(null, new Date(Number(ec.user.nowTimestamp) - 86400000), org),
             isHard: "Y",
             changeReason: "Protect issuance history",
         })
@@ -1328,6 +1320,7 @@ feature(
             })
             lib().call("update#mantle.account.invoice.Invoice", {
                 invoiceId,
+                lastUpdatedStamp: ec.entity.fastFindOne("mantle.account.invoice.Invoice", false, false, invoiceId).lastUpdatedStamp,
                 statusId: "InvoiceInProcess",
             })
             return { refused, rows }
@@ -1623,6 +1616,8 @@ feature("chart accounts, assignments, classifications and periods are kept throu
         backwards.includes("end must follow start")
         neither.includes("Choose a category or group")
         classes.categoryRows.length == 2
+        classes.categoryRows.every(row => !!row.glAccountCategoryMemberId)
+        classes.categoryRows[0].glAccountCategoryMemberId != classes.categoryRows[1].glAccountCategoryMemberId
         classes.categoryRows.filter((row) => !row.thruDate).length == 1
         classes.groupRows.map((row) => row.glAccountGroupId) == ["FIN_SPEC_GROUP"]
         periods.complete == true
@@ -1879,7 +1874,7 @@ feature("a posting lock holds while the posting guard is off", {
         const lock = native("CloseServices.store#Lock", {
             organizationPartyId: off,
             lockScope: "all",
-            lockThroughDate: ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd"),
+            lockThroughDate: lib().todayOf(off),
             changeReason: "Year end",
         })
         const refused = rejected("LedgerServices.post#AcctgTrans", {acctgTransId: tx})
@@ -1891,7 +1886,7 @@ feature("a posting lock holds while the posting guard is off", {
         native("CloseServices.store#Lock", {
             organizationPartyId: off,
             lockScope: "all",
-            lockThroughDate: ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd"),
+            lockThroughDate: lib().todayOf(off),
             changeReason: "Year end again",
         })
         const unpost = rejected("LedgerServices.unpost#AcctgTrans", {acctgTransId: tx})

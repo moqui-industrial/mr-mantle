@@ -40,14 +40,18 @@ function call(name, parameters) {
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 const isPurchasePart = part => isInternal(part.customerPartyId) && !!part.vendorPartyId && !isInternal(part.vendorPartyId)
 
-// The edit permissions of a part by its direction: a sales part's SALES_ORDER_EDIT, a purchase part's PURCHASE_ORDER_EDIT, either
-// on a part between two internal organizations.
+// A permission for one side does not authorize an actor who works for the other side only.
 function editPermissions(part) {
     const vendorInternal = isInternal(part.vendorPartyId),
         customerInternal = isInternal(part.customerPartyId)
     if (vendorInternal && !customerInternal) return ["SALES_ORDER_EDIT"]
     if (customerInternal && !vendorInternal) return ["PURCHASE_ORDER_EDIT"]
-    return ["SALES_ORDER_EDIT", "PURCHASE_ORDER_EDIT"]
+    const scope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+    const user = scope.requestScope()
+    const permissions = []
+    if (scope.owns(user,part.vendorPartyId)) permissions.push("SALES_ORDER_EDIT")
+    if (scope.owns(user,part.customerPartyId)) permissions.push("PURCHASE_ORDER_EDIT")
+    return permissions
 }
 function requireEdit(orderId, parts) {
     for (const part of parts) {

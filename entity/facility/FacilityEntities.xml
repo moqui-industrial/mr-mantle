@@ -76,8 +76,9 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="facilityId"/></relationship>
         <relationship type="many" related="mantle.facility.FacilityContactMech" short-alias="contactMechs">
             <key-map field-name="facilityId"/></relationship>
-        <relationship type="many" related="mantle.facility.FacilityContent" short-alias="contents">
-            <key-map field-name="facilityId"/></relationship>
+        <relationship type="many" related="mantle.record.RecordContent" short-alias="contents">
+            <key-map field-name="facilityId" related="recordId"/>
+            <key-value related="recordEntityName" value="mantle.facility.Facility"/></relationship>
         <relationship type="many" related="mantle.facility.FacilityGlAppl" short-alias="glAppls">
             <key-map field-name="facilityId"/></relationship>
         <relationship type="many" related="mantle.facility.FacilityGroupMember" short-alias="groups">
@@ -85,8 +86,6 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="many" related="mantle.facility.FacilityLocation" short-alias="locations">
             <key-map field-name="facilityId"/></relationship>
         <relationship type="many" related="mantle.facility.FacilityLocationType" short-alias="locationTypes">
-            <key-map field-name="facilityId"/></relationship>
-        <relationship type="many" related="mantle.facility.FacilityNote" short-alias="notes">
             <key-map field-name="facilityId"/></relationship>
         <relationship type="many" related="mantle.facility.FacilityParty" short-alias="parties">
             <key-map field-name="facilityId"/></relationship>
@@ -129,7 +128,6 @@ along with this software (see the LICENSE.md file). If not, see
             <detail relationship="contents"/>
             <detail relationship="groups"><detail relationship="group"/></detail>
             <!-- NOTE: could be lots of these, leave out to get separately: <detail relationship="locations"/> -->
-            <detail relationship="notes"/>
             <detail relationship="parties">
                 <detail relationship="party" use-master="basic"/>
                 <detail relationship="role"/>
@@ -149,14 +147,20 @@ along with this software (see the LICENSE.md file). If not, see
         conference system, step-free access. Ended by its thruDate, never deleted, so a room's features on a past day stay
         readable. Written by FacilityServices.store#FacilityFeature under FACILITY_EDIT. -->
     <entity entity-name="FacilityFeature" package="mantle.facility" cache="never">
-        <field name="facilityId" type="id" is-pk="true"/>
-        <field name="featureEnumId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time" enable-audit-log="update"/>
+        <field name="facilityFeatureId" type="id" is-pk="true"
+                default="ec.entity.sequencedIdPrimary('mantle.facility.FacilityFeature')"/>
+        <field name="facilityId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="featureEnumId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp"
+                enable-audit-log="true" audit-identity="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="comments" type="text-medium"/>
         <relationship type="one" related="mantle.facility.Facility"/>
         <relationship type="one" title="Feature" related="moqui.basic.Enumeration">
             <key-map field-name="featureEnumId"/></relationship>
+        <index name="FACILITY_FEATURE_PERIOD">
+            <index-field name="facilityId"/><index-field name="featureEnumId"/><index-field name="fromDate"/>
+        </index>
         <seed-data>
             <moqui.basic.EnumerationType description="Room Feature" enumTypeId="RoomFeature"/>
             <moqui.basic.Enumeration description="Projector" enumId="RfProjector" enumTypeId="RoomFeature" sequenceNum="1"/>
@@ -199,11 +203,14 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="FacilityContactMech" package="mantle.facility" cache="never">
-        <field name="facilityId" type="id" is-pk="true"/>
-        <field name="contactMechId" type="id" is-pk="true"/>
-        <field name="contactMechPurposeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="facilityContactMechId" type="id" is-pk="true"
+                default="ec.entity.sequencedIdPrimary('mantle.facility.FacilityContactMech')"/>
+        <field name="facilityId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="contactMechId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="contactMechPurposeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp"
+                audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="extension" type="text-short"/>
         <field name="comments" type="text-medium"/>
         <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
@@ -211,17 +218,19 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.contact.ContactMechPurpose" short-alias="purpose"/>
         <relationship type="one-nofk" related="mantle.party.contact.PostalAddress" short-alias="postalAddress"/>
         <relationship type="one-nofk" related="mantle.party.contact.TelecomNumber" short-alias="telecomNumber"/>
+        <index name="FAC_CONTACT_PERIOD">
+            <index-field name="facilityId"/><index-field name="contactMechId"/>
+            <index-field name="contactMechPurposeId"/><index-field name="fromDate"/>
+        </index>
+        <index name="FAC_CONTACT_PURPOSE">
+            <index-field name="facilityId"/><index-field name="contactMechPurposeId"/><index-field name="fromDate"/>
+        </index>
+        <index name="FAC_CONTACT_BY_MECH">
+            <index-field name="contactMechId"/><index-field name="fromDate"/><index-field name="thruDate"/>
+        </index>
     </entity>
 
-    <entity entity-name="FacilityContent" package="mantle.facility" cache="never">
-        <field name="facilityContentId" type="id" is-pk="true"/>
-        <field name="facilityId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="facilityContentTypeEnumId" type="id"/>
-        <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
-        <relationship type="one" related="mantle.facility.Facility"/>
-        <relationship type="one" title="FacilityContentType" related="moqui.basic.Enumeration">
-            <key-map field-name="facilityContentTypeEnumId"/></relationship>
+    <extend-entity entity-name="RecordContent" package="mantle.record">
         <seed-data>
             <!-- Facility Content Type -->
             <moqui.basic.EnumerationType description="Facility Content Type" enumTypeId="FacilityContentType"/>
@@ -229,7 +238,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="User Defined Content"  enumId="FcntUserDefined" enumTypeId="FacilityContentType"/>
             <moqui.basic.Enumeration description="Image URL"  enumId="FcntImageUrl" enumTypeId="FacilityContentType"/>
         </seed-data>
-    </entity>
+    </extend-entity>
 
     <entity entity-name="FacilityGlAppl" package="mantle.facility" cache="never">
         <description>Used to specify relevant GL Accounts for a Facility (expense, revenue, etc); not related to posting conf</description>
@@ -248,6 +257,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="parentGroupId" related="facilityGroupId"/></relationship>
         <relationship type="one" title="FacilityGroupType" related="moqui.basic.Enumeration">
             <key-map field-name="facilityGroupTypeEnumId"/></relationship>
+        <relationship type="many" related="mantle.facility.FacilityGroupMember" short-alias="members">
+            <key-map field-name="facilityGroupId"/></relationship>
         <seed-data>
             <!-- Facility Group Type -->
             <moqui.basic.EnumerationType description="Facility Group Type" enumTypeId="FacilityGroupType"/>
@@ -256,14 +267,23 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-    <entity entity-name="FacilityGroupMember" package="mantle.facility">
-        <field name="facilityId" type="id" is-pk="true"/>
-        <field name="facilityGroupId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+    <entity entity-name="FacilityGroupMember" package="mantle.facility" cache="never">
+        <field name="facilityGroupMemberId" type="id" is-pk="true"
+                default="ec.entity.sequencedIdPrimary('mantle.facility.FacilityGroupMember')"/>
+        <field name="facilityId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="facilityGroupId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp"
+                audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer"/>
         <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
         <relationship type="one" related="mantle.facility.FacilityGroup" short-alias="group"/>
+        <index name="FAC_GROUP_MEMBER_PERIOD">
+            <index-field name="facilityId"/><index-field name="facilityGroupId"/><index-field name="fromDate"/>
+        </index>
+        <index name="FAC_GROUP_MEMBER_BY_GROUP">
+            <index-field name="facilityGroupId"/><index-field name="fromDate"/><index-field name="thruDate"/>
+        </index>
     </entity>
 
     <entity entity-name="FacilityGroupParty" package="mantle.facility">
@@ -325,24 +345,25 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="autoStatusId"/></relationship>
     </entity>
 
-    <entity entity-name="FacilityNote" package="mantle.facility" cache="never">
-        <field name="facilityId" type="id" is-pk="true"/>
-        <field name="noteDate" type="date-time" is-pk="true"/>
-        <field name="userId" type="id"/>
-        <field name="noteText" type="text-very-long"/>
-        <relationship type="one" related="mantle.facility.Facility"/>
-        <relationship type="one" related="moqui.security.UserAccount"/>
-    </entity>
-
     <entity entity-name="FacilityParty" package="mantle.facility" cache="never">
-        <field name="facilityId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="roleTypeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <description>One period per assignment. Different parties or roles can hold simultaneous assignments.</description>
+        <field name="facilityPartyId" type="id" is-pk="true"
+                default="ec.entity.sequencedIdPrimary('mantle.facility.FacilityParty')"/>
+        <field name="facilityId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" audit-identity="true" enable-audit-log="true"/>
+        <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp"
+                audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.RoleType" short-alias="role"/>
+        <index name="FAC_PARTY_ROLE_PERIOD">
+            <index-field name="facilityId"/><index-field name="roleTypeId"/><index-field name="partyId"/><index-field name="fromDate"/>
+        </index>
+        <index name="FAC_PARTY_BY_PARTY">
+            <index-field name="partyId"/><index-field name="roleTypeId"/><index-field name="fromDate"/><index-field name="thruDate"/>
+        </index>
     </entity>
 
     <entity entity-name="FacilityPrinter" package="mantle.facility">
@@ -499,17 +520,18 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="PUTAWAY_RULE_FAC"><index-field name="facilityId"/><index-field name="thruDate"/></index>
     </entity>
 
-    <entity entity-name="WarehousePolicy" package="mantle.facility">
+    <entity entity-name="WarehousePolicy" package="mantle.facility" cache="never">
         <description>Dated Warehouse policy by organization and optional facility/product scope. _NA_ is the all-scope key.
             The policy families (policyType): tracking (organization, facility and product scope), operation (receipt and
             delivery steps, default locations, tolerances, the backorder choice, blind counts and auto-print; organization
-            and facility scope) and reservation (the facility reservation default where a store leaves it unset). Each change
-            ends the row in effect and starts the next, with its fields audit-logged.</description>
-        <field name="organizationPartyId" type="id" is-pk="true"/>
-        <field name="policyType" type="text-short" is-pk="true" default="'tracking'"/>
-        <field name="facilityId" type="id" is-pk="true" default="'_NA_'"/>
-        <field name="productId" type="id" is-pk="true" default="'_NA_'"/>
-        <field name="fromDate" type="date-time" is-pk="true" enable-audit-log="true"/>
+            and facility scope) and reservation (the facility reservation default where a store leaves it unset). A dated change
+            starts a period. An audited correction retains the selected ID.</description>
+        <field name="warehousePolicyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.facility.WarehousePolicy')"/>
+        <field name="organizationPartyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="policyType" type="text-short" not-null="true" create-only="true" audit-identity="true" default="'tracking'"/>
+        <field name="facilityId" type="id" not-null="true" create-only="true" audit-identity="true" default="'_NA_'"/>
+        <field name="productId" type="id" not-null="true" create-only="true" audit-identity="true" default="'_NA_'"/>
+        <field name="fromDate" type="date-time" not-null="true" audit-identity="true" default="ec.user.nowTimestamp" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="lotRequired" type="text-indicator" enable-audit-log="true"/>
         <field name="serialRequired" type="text-indicator" enable-audit-log="true"/>
@@ -537,6 +559,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="reservationOrderEnumId" type="id" enable-audit-log="true"/>
         <field name="reservationAutoEnumId" type="id" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" related="mantle.party.Party"><key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" related="mantle.facility.Facility"/>
         <relationship type="one-nofk" related="mantle.product.Product"/>
@@ -548,6 +571,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="AssetReservationAuto" related="moqui.basic.Enumeration"
                 short-alias="reservationAutoEnum">
             <key-map field-name="reservationAutoEnumId"/></relationship>
+        <index name="WH_POLICY_PERIOD"><index-field name="organizationPartyId"/><index-field name="policyType"/><index-field name="facilityId"/><index-field name="productId"/>
+            <index-field name="fromDate"/><index-field name="thruDate"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Warehouse Backorder Choice" enumTypeId="WarehouseBackorder"/>
             <moqui.basic.Enumeration enumId="WhBoBackorder" description="Keep the remainder on backorder" sequenceNum="1"

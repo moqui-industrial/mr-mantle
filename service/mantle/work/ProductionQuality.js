@@ -22,12 +22,12 @@
 // - A scrap disposition of an open run's output (dispose#Inspection) takes impl-manufacturing P7's loss path: an approved
 //   PltOutputScrap loss that issues the held asset back to the run.
 // - The quality-block notice: a production inspection verified with a rejection notifies the run's supervisors.
+const standards = ec.resource.script("component://mr-mantle/service/mantle/work/RoutingStandards.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const {find, one, rows, denied, call, access, ms} = lib
 
 const WORK = "mantle.work.effort.WorkEffort",
-    ASSOC = "mantle.work.effort.WorkEffortAssoc",
     GATE = "mantle.work.production.ProductionQualityGate",
     LINE = "mantle.work.production.ProductionRunLine",
     LOSS = "mantle.work.production.ProductionLoss",
@@ -397,16 +397,10 @@ function precedingOf(run) {
     const methodDate = run.productionMethodDate || ec.user.nowTimestamp
     const direct = new Map()
     for (const routingId of production().routingsOf(run, production().linesOf(run.workEffortId)))
-        for (const assoc of rows(ASSOC, {workEffortId: routingId, workEffortAssocTypeEnumId: "WeatRoutingComp"}).filter(row =>
-            lib.active(row, methodDate)
-        )) {
-            const child = byRouting.get(assoc.toWorkEffortId)
+        for (const standard of standards.forRouting(routingId, methodDate)) {
+            const child = byRouting.get(standard.routingOperationWorkEffortId)
             if (!child) continue
-            const ids = String(assoc.predecessorWorkEffortIds || "")
-                .split(/[\s,]+/)
-                .filter(Boolean)
-                .map(id => byRouting.get(id))
-                .filter(Boolean)
+            const ids = standard.predecessorIds.map(id => byRouting.get(id)).filter(Boolean)
             direct.set(child, ids)
         }
     const named = Array.from(direct.values()).some(ids => ids.length)
@@ -624,14 +618,14 @@ function afterVerify(inspection) {
         return payables().execute("notify", {
             topic: "ProductionQualityBlock",
             permission: "PRODUCTION_SUPERVISE",
-            organizationPartyId: run.ownerPartyId,
+            organizationPartyId: run.organizationPartyId,
             recordEntityName: WORK,
             recordId: run.workEffortId,
             message: {
                 workEffortId: run.workEffortId,
                 workEffortName: run.workEffortName || run.workEffortId,
                 qualityInspectionId: current.qualityInspectionId,
-                organizationPartyId: run.ownerPartyId,
+                organizationPartyId: run.organizationPartyId,
                 quantityRejected: text(current.quantityRejected),
                 decision: "rejected " + text(current.quantityRejected) + ": it holds " + holds
             }
@@ -655,7 +649,7 @@ function scrapToRun(userScope, inspection, asset, quantity, p) {
     const line = one(LINE, {productionRunLineId: receipt.productionOutputLineId})
     const reason = str(p.reason)
     const loss = call("create#" + LOSS, {
-        organizationPartyId: run.ownerPartyId,
+        organizationPartyId: run.organizationPartyId,
         workEffortId: run.workEffortId,
         operationWorkEffortId: inspection.operationWorkEffortId || receipt.operationWorkEffortId || null,
         productionRunLineId: line.productionRunLineId,

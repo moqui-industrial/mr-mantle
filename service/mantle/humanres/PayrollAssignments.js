@@ -143,18 +143,17 @@ const salaryRevision = partyRelationshipId => revisionOf(rows(SALARY, {partyRela
 // checked (create#EmploymentSalary for PAYROLL_EDIT, the pay change by its request and approval). Never the caller's own
 // employment (SEC-BOS-114: a repair, the employees import's first salary, a pay change applied): notOwnPay.
 function writeSalary(partyRelationshipId, values, reason) {
-    notOwnPay(one(RELATIONSHIP, {partyRelationshipId})?.fromPartyId || null)
+    notOwnPay(lockEmployment(partyRelationshipId)?.fromPartyId || null)
     const fromMs = values.fromMs
     checkSalaryDate(partyRelationshipId, fromMs)
     const inEffect = salariesOf(partyRelationshipId).find(row => openAt(row, fromMs))
     if (inEffect)
         call("update#" + SALARY, {
-            partyRelationshipId,
-            fromDate: inEffect.fromDate,
+            employmentSalaryId: inEffect.employmentSalaryId,
             thruDate: stamp(fromMs),
             thruDate_changeReason: reason || null
         })
-    call("create#" + SALARY, {
+    const created = call("create#" + SALARY, {
         partyRelationshipId,
         fromDate: stamp(fromMs),
         thruDate: stamp(values.thruMs ?? null),
@@ -165,7 +164,12 @@ function writeSalary(partyRelationshipId, values, reason) {
         payGradeId: values.payGradeId || null,
         comments: values.comments || null
     })
-    return {fromDate: stamp(fromMs), endedFromDate: inEffect ? inEffect.fromDate : null}
+    return {
+        employmentSalaryId: created.employmentSalaryId,
+        endedEmploymentSalaryId: inEffect?.employmentSalaryId || null,
+        fromDate: stamp(fromMs),
+        endedFromDate: inEffect ? inEffect.fromDate : null
+    }
 }
 // create#EmploymentSalary (extended in P23, F4; its review, the user's call of Nov 12, 2026): PAYROLL_EDIT is checked, the employer
 // is one of a payroll reader's (another is a missing employment), and only an employment's first salary is asked here: a salary in
@@ -307,6 +311,7 @@ function gradeNames(payGradeIds) {
 function salaryRow(row, at, grades) {
     return Object.assign(
         {
+            employmentSalaryId: row.employmentSalaryId,
             fromDateText: dateText(row.fromDate),
             thruDateText: dateText(row.thruDate),
             amount: row.amount,
@@ -935,24 +940,32 @@ const benefitRevision = partyRelationshipId => revisionOf(rows(BENEFIT, {partyRe
 function storeBenefit(employment, p) {
     const benefitTypeId = text(p.benefitTypeId)
     const partyRelationshipId = employment.partyRelationshipId
+    const employmentBenefitId = text(p.employmentBenefitId)
+    lockEmployment(partyRelationshipId)
     // P23 review: a benefit added or ended names the revision of the employment's benefits read (get#Compensation's benefitRevision)
     const revision = benefitRevision(partyRelationshipId)
     if (text(p.expectedRevision) !== revision)
         denied("REVISION_CHANGED", "The benefits changed since you read them; open them again (revision " + revision + ")")
     if (truthy(p.endBenefit)) {
+        // Before the period ID the caller supplied the exact start. A cancellation and its replacement can share it.
+        const hasDate = !blank(p.benefitFromDate)
         const wanted = /^\d+$/.test(text(p.benefitFromDate)) ? Number(text(p.benefitFromDate)) : when(p.benefitFromDate)
-        const row = rows(BENEFIT, {partyRelationshipId, benefitTypeId}).find(item => ms(item.fromDate) === wanted)
-        if (!row) denied("RECORD_UNAVAILABLE", "That benefit is not this employment's")
+        const selected = rows(BENEFIT, {partyRelationshipId, benefitTypeId}).filter(
+            row => (employmentBenefitId ? row.employmentBenefitId === employmentBenefitId : hasDate) &&
+                (!hasDate || ms(row.fromDate) === wanted)
+        )
+        if (selected.length !== 1) denied("RECORD_UNAVAILABLE", "Choose one benefit of this employment")
+        const row = selected[0]
         const thruMs = effective(p.thruDate)
-        if (row.thruDate != null && ms(row.thruDate) <= thruMs) denied("BENEFIT_ENDED", "The benefit has ended by then")
+        if (voided(row) || (row.thruDate != null && ms(row.thruDate) <= thruMs))
+            denied("BENEFIT_ENDED", "The benefit has ended by then")
         call("update#" + BENEFIT, {
-            partyRelationshipId,
-            benefitTypeId,
-            fromDate: row.fromDate,
+            employmentBenefitId: row.employmentBenefitId,
             thruDate: stamp(Math.max(thruMs, ms(row.fromDate) ?? -Infinity))
         })
-        return {revision: benefitRevision(partyRelationshipId)}
+        return {employmentBenefitId: row.employmentBenefitId, revision: benefitRevision(partyRelationshipId)}
     }
+    if (employmentBenefitId) denied("VALUE_INVALID", "Add a new benefit without a period ID")
     if (!one("mantle.humanres.employment.BenefitType", {benefitTypeId})) denied("VALUE_INVALID", "Choose a benefit")
     const fromMs = effective(p.fromDate)
     const thruMs = when(p.thruDate)
@@ -976,7 +989,7 @@ function storeBenefit(employment, p) {
         if (!Number.isFinite(share) || share < 0 || share > 100)
             denied("PERCENT_INVALID", "The employer's share is a percentage from 0 to 100")
     }
-    call("create#" + BENEFIT, {
+    const created = call("create#" + BENEFIT, {
         partyRelationshipId,
         benefitTypeId,
         fromDate: stamp(fromMs),
@@ -984,7 +997,7 @@ function storeBenefit(employment, p) {
         cost,
         actualEmployerPaidPercent: share
     })
-    return {revision: benefitRevision(partyRelationshipId)}
+    return {employmentBenefitId: created.employmentBenefitId, revision: benefitRevision(partyRelationshipId)}
 }
 // store#PayrollProfile: an employment's tax profile for a localization from a date (the one in effect ends then; one from the same
 // moment is replaced, a later one refused), at its revision; or a benefit added or ended.
@@ -992,7 +1005,8 @@ function storePayrollProfile(p) {
     const userScope = editorScope()
     const employment = employmentIn(userScope, p.partyRelationshipId)
     notOwnPay(employment.partyId)
-    if (!blank(p.benefitTypeId)) return Object.assign({payrollTaxProfileId: null}, storeBenefit(employment, p))
+    if (!blank(p.benefitTypeId) || !blank(p.employmentBenefitId) || truthy(p.endBenefit))
+        return Object.assign({payrollTaxProfileId: null}, storeBenefit(employment, p))
     const payrollLocalizationId = text(p.payrollLocalizationId)
     const localization = payrollLocalizationId ? one(LOCALIZATION, {payrollLocalizationId}) : null
     if (!localization) denied("LOCALIZATION_INVALID", "Choose a registered localization")
@@ -1056,7 +1070,8 @@ function payrollBankWriter(userScope, employment) {
     if (employers.some(organizationPartyId => !userScope.organizationPartyIds.includes(organizationPartyId)))
         denied("EMPLOYED_ELSEWHERE", "The person works for another employer, whose payroll keeps their bank account")
     if (openAt({fromDate: employment.fromMs, thruDate: employment.thruMs}, now)) return
-    const owed = find("mantle.account.invoice.Invoice", {
+    const owed = find("mantle.account.invoice.InvoiceAndOrganization", {
+        direction: "payable",
         partyRelationshipId: employment.partyRelationshipId,
         invoiceTypeEnumId: "InvoicePayroll",
         fromPartyId: employment.partyId
@@ -1223,6 +1238,7 @@ function benefitRows(partyRelationshipId, at) {
         Object.assign(
             {
                 benefitTypeId: row.benefitTypeId,
+                employmentBenefitId: row.employmentBenefitId,
                 benefitText: types[row.benefitTypeId]?.description || row.benefitTypeId,
                 fromDate: ms(row.fromDate),
                 fromDateText: dateText(row.fromDate),
@@ -1230,7 +1246,7 @@ function benefitRows(partyRelationshipId, at) {
                 costText: row.cost == null ? "" : String(row.cost),
                 employerPaidText: row.actualEmployerPaidPercent == null ? "" : row.actualEmployerPaidPercent + "%"
             },
-            stateAt(row, at)
+            voided(row) ? {state: "ended", stateText: "Never in effect"} : stateAt(row, at)
         )
     )
 }

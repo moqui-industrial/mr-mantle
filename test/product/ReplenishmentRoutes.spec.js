@@ -138,7 +138,7 @@ const suggestionOf = (planned, productId) =>
 const convert = (username, ids, extra = {}) =>
     run(username, S + "convert#PlanningSuggestions", Object.assign({operationKey: key(), planningSuggestionIds: ids}, extra))
 const setPolicy = fields =>
-    call("update#mantle.order.purchase.PurchasePolicy", Object.assign({organizationPartyId: org, fromDate: since}, fields))
+    call("update#mantle.order.purchase.PurchasePolicy", Object.assign({purchasePolicyId: state.purchasePolicyId}, fields))
 const supplyOf = requirementId => rows("mantle.request.requirement.RequirementSupply", {requirementId})
 
 spec({
@@ -188,13 +188,13 @@ spec({
         })
         // the approval gate on, so a drop-ship purchase order waits at Placed (no send); plan buys to orders until a feature
         // turns the request route on
-        call("create#mantle.order.purchase.PurchasePolicy", {
+        state.purchasePolicyId = call("create#mantle.order.purchase.PurchasePolicy", {
             organizationPartyId: org,
             fromDate: since,
             approvalGateEnabled: "Y",
             planBuyToRequest: "N",
             changeReason: "Spec"
-        })
+        }).purchasePolicyId
         state.buyer = user("BUYER", ["PURCHASE_ORDER_EDIT", "SUPPLIER_PRICE_VIEW"])
         state.buyer2 = user("BUYER2", ["PURCHASE_ORDER_EDIT", "SUPPLIER_PRICE_VIEW"])
         state.planner = user("PLANNER", ["SUPPLY_PLAN_RUN"])

@@ -79,22 +79,20 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-    <entity entity-name="MarketingCampaignNote" package="mantle.marketing.campaign">
-        <field name="marketingCampaignId" type="id" is-pk="true"/>
-        <field name="noteDate" type="date-time" is-pk="true"/>
-        <field name="noteText" type="text-very-long"/>
-        <relationship type="one" related="mantle.marketing.campaign.MarketingCampaign"/>
-    </entity>
 
-    <entity entity-name="MarketingCampaignParty" package="mantle.marketing.campaign">
-        <field name="marketingCampaignId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="roleTypeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+    <entity entity-name="MarketingCampaignParty" package="mantle.marketing.campaign" cache="never">
+        <field name="marketingCampaignPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.marketing.campaign.MarketingCampaignParty')"/>
+        <field name="marketingCampaignId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" enable-audit-log="true" audit-identity="true"/>
+        <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.marketing.campaign.MarketingCampaign"/>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.party.RoleType"/>
+        <index name="MKCP_PERIOD"><index-field name="marketingCampaignId"/><index-field name="roleTypeId"/><index-field name="partyId"/>
+            <index-field name="fromDate"/><index-field name="thruDate"/></index>
+        <index name="MKCP_PARTY"><index-field name="partyId"/><index-field name="marketingCampaignId"/></index>
     </entity>
 
     <!-- ===== Marketing P2: campaigns and approvals (impl-marketing P2; design-marketing §3, §12, §14.1) ===== -->
@@ -251,25 +249,14 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- A campaign's files (design §14.3 CampaignAsset): the RecordFiles host association of MarketingCampaign, named apart from
         CampaignContent (P14, the campaign's planned content). -->
-    <entity entity-name="CampaignAsset" package="mantle.marketing.campaign" cache="never">
-        <field name="campaignAssetId" type="id" is-pk="true"/>
-        <field name="marketingCampaignId" type="id"/>
-        <field name="contentTypeEnumId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="description" type="text-long"/>
-        <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.marketing.campaign.MarketingCampaign"/>
-        <relationship type="one" title="CampaignAssetType" related="moqui.basic.Enumeration">
-            <key-map field-name="contentTypeEnumId"/></relationship>
-        <relationship type="one" related="moqui.security.UserAccount"/>
+    <extend-entity entity-name="RecordContent" package="mantle.record">
         <seed-data>
             <moqui.basic.EnumerationType description="Campaign Asset Type" enumTypeId="CampaignAssetType"/>
             <moqui.basic.Enumeration description="Brief" enumId="CatBrief" enumTypeId="CampaignAssetType" sequenceNum="1"/>
             <moqui.basic.Enumeration description="Creative" enumId="CatCreative" enumTypeId="CampaignAssetType" sequenceNum="2"/>
             <moqui.basic.Enumeration description="Document" enumId="CatDocument" enumTypeId="CampaignAssetType" sequenceNum="3"/>
         </seed-data>
-    </entity>
+    </extend-entity>
 
     <!-- One prepared promotional delivery intent of a campaign (design §5 SendDetail, §14.1 CampaignSend): its topic list (a Marketing
         list of the campaign's organization: the subscription the recipients hold), its audience (the lists and segments that find
@@ -409,25 +396,11 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- A send's files (design §14.3 CampaignSendContent): the RecordFiles host association of CampaignSend, and the message's assets:
         a file of the send or of its campaign named for use in the message (usage attachment), with its label; dated, ended never
         deleted (mantle.marketing.CampaignSendServices store#SendAssets). -->
-    <entity entity-name="CampaignSendContent" package="mantle.marketing.campaign" cache="never">
-        <field name="campaignSendContentId" type="id" is-pk="true"/>
-        <field name="campaignSendId" type="id"/>
-        <field name="contentTypeEnumId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="description" type="text-long"/>
-        <field name="assetUsageEnumId" type="id"><description>How the message uses the file (empty: a file of the send, not in the
-            message)</description></field>
+    <extend-entity entity-name="RecordContent" package="mantle.record">
+        <field name="assetUsageEnumId" type="id"/>
         <field name="assetLabel" type="text-medium"/>
-        <field name="fromDate" type="date-time"/>
-        <field name="thruDate" type="date-time"/>
-        <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.marketing.campaign.CampaignSend"/>
-        <relationship type="one" title="CampaignSendContentType" related="moqui.basic.Enumeration">
-            <key-map field-name="contentTypeEnumId"/></relationship>
         <relationship type="one" title="CampaignSendAssetUsage" related="moqui.basic.Enumeration">
             <key-map field-name="assetUsageEnumId"/></relationship>
-        <relationship type="one" related="moqui.security.UserAccount"/>
         <seed-data>
             <moqui.basic.EnumerationType description="Campaign Send Content Type" enumTypeId="CampaignSendContentType"/>
             <moqui.basic.Enumeration description="Creative" enumId="CscCreative" enumTypeId="CampaignSendContentType" sequenceNum="1"/>
@@ -435,7 +408,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.EnumerationType description="Campaign Send Asset Usage" enumTypeId="CampaignSendAssetUsage"/>
             <moqui.basic.Enumeration description="Attachment" enumId="CsaAttachment" enumTypeId="CampaignSendAssetUsage" sequenceNum="1"/>
         </seed-data>
-    </entity>
+    </extend-entity>
 
     <!-- ===== end of Marketing P9 ===== -->
     <!-- ===== Marketing P10: experiments (impl-marketing P10; design-marketing §5 ExperimentDetail, §14.1 CampaignExperiment) ===== -->
@@ -526,7 +499,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="wikiBlogId" type="id"/>
         <field name="sitePageId" type="id"/>
         <field name="wikiPageId" type="id"><description>A wiki page (CckWikiPage); for a blog post its page when linked</description></field>
-        <field name="campaignAssetId" type="id"/>
+        <field name="recordContentId" type="id"/>
         <field name="useText" type="text-medium" enable-audit-log="update"><description>What the campaign uses it for (a landing page,
             a newsletter article)</description></field>
         <field name="intendedDate" type="date-time" enable-audit-log="update"><description>When the campaign means to use it: a plan,
@@ -540,7 +513,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="moqui.resource.wiki.WikiBlog"/>
         <relationship type="one-nofk" related="mantle.public.PublicSitePage"/>
         <relationship type="one-nofk" related="moqui.resource.wiki.WikiPage"/>
-        <relationship type="one-nofk" related="mantle.marketing.campaign.CampaignAsset"/>
+        <relationship type="one-nofk" related="mantle.record.RecordContent"/>
         <index name="CMP_CONTENT_CAMPAIGN"><index-field name="marketingCampaignId"/></index>
         <index name="CMP_CONTENT_BLOG"><index-field name="wikiBlogId"/></index>
         <index name="CMP_CONTENT_PAGE"><index-field name="sitePageId"/></index>

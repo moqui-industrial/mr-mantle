@@ -153,10 +153,7 @@ function setRequirementSupplier(requirementId, supplierPartyId) {
     if (current.length === 1 && current[0].partyId === supplierPartyId) return
     for (const row of current)
         call("update#" + REQUIREMENT_PARTY, {
-            requirementId,
-            partyId: row.partyId,
-            roleTypeId: "Supplier",
-            fromDate: row.fromDate,
+            requirementPartyId: row.requirementPartyId,
             thruDate: ec.user.nowTimestamp
         })
     if (supplierPartyId)
@@ -170,7 +167,7 @@ function setRequirementSupplier(requirementId, supplierPartyId) {
 const planning = () => ec.resource.script("component://mr-mantle/service/mantle/product/SupplyPlanning.js")
 
 // ===== request#SubcontractService =====
-// The operation's outside processing asked for: the subcontract, its requirement (the organization's OrgInternal party, the
+// The operation's outside processing asked for: the subcontract, its requirement (the same organization, the
 // supplier's Supplier party), the demand link to the operation, and its suggestion in the current supply plans.
 function request(p) {
     const userScope = facilityScope.scope()
@@ -197,6 +194,7 @@ function request(p) {
     const requiredByDate =
         p.requiredByDate || operation.estimatedCompletionDate || run.estimatedCompletionDate || ec.user.nowTimestamp
     const requirementId = call("create#" + REQUIREMENT, {
+        organizationPartyId: run.organizationPartyId,
         requirementTypeEnumId: "RqTpProduct",
         statusId: "RqmtStProposed",
         facilityId: run.facilityId || null,
@@ -211,12 +209,6 @@ function request(p) {
             " for work order " +
             run.workEffortId
     }).requirementId
-    call("create#" + REQUIREMENT_PARTY, {
-        requirementId,
-        partyId: run.ownerPartyId,
-        roleTypeId: "OrgInternal",
-        fromDate: ec.user.nowTimestamp
-    })
     setRequirementSupplier(requirementId, supplierPartyId)
     call("create#" + SUPPLY, {
         requirementId,
@@ -229,7 +221,7 @@ function request(p) {
         createdByUserId: ec.user.userId
     })
     const productionSubcontractId = call("create#" + SUBCONTRACT, {
-        organizationPartyId: run.ownerPartyId,
+        organizationPartyId: run.organizationPartyId,
         workEffortId: run.workEffortId,
         operationWorkEffortId: operation.workEffortId,
         requirementId,
@@ -253,7 +245,7 @@ function request(p) {
         resultCode: "REQUESTED",
         productionSubcontractId,
         requirementId,
-        organizationPartyId: run.ownerPartyId,
+        organizationPartyId: run.organizationPartyId,
         workEffortId: run.workEffortId,
         operationWorkEffortId: operation.workEffortId,
         planningRunIds
@@ -523,7 +515,7 @@ function materials(p) {
     return {
         workEffortId: run.workEffortId,
         operationWorkEffortId: operation.workEffortId,
-        organizationPartyId: run.ownerPartyId,
+        organizationPartyId: run.organizationPartyId,
         vendorFacilityId,
         vendorFacilityName: facilityName(vendorFacility),
         custodianName: partyName(vendorFacilityId ? transfers().custodianOf(vendorFacilityId) : null),
@@ -616,7 +608,7 @@ function status(p) {
             statusText: runText(run.statusId),
             facilityId: run.facilityId || null,
             facilityName: facilityName(facility),
-            organizationPartyId: run.ownerPartyId,
+            organizationPartyId: run.organizationPartyId,
             organizationName: partyName(run.ownerPartyId)
         },
         operation: {
@@ -708,7 +700,7 @@ function findOperations(p) {
         runQuery = runQuery.condition("facilityId", "in", tree)
     }
     const runs = Array.from(runQuery.orderBy("-createdDate").orderBy("-workEffortId").limit(listLimit).list()).filter(run =>
-        facilityScope.owns(userScope, run.ownerPartyId)
+        facilityScope.owns(userScope, run.organizationPartyId)
     )
     if (!runs.length) return Object.assign({canRequest: access.has("PRODUCTION_PLAN")}, lib.pageList([], p, "operationList"))
     const runById = new Map(runs.map(run => [run.workEffortId, run]))
@@ -974,8 +966,8 @@ function acceptanceEvent(serviceAcceptanceId) {
         quantity,
         quantityUomId: acceptance.quantityUomId || item?.quantityUomId || null,
         rateAmount: price,
-        rateEntityName: price == null ? null : ITEM,
-        rateId: null,
+        rateRecordEntityName: price == null ? null : HEADER,
+        rateRecordId: price == null ? null : item.orderId,
         amount: price == null ? null : quantity.multiply(price),
         amountUomId: header?.currencyUomId || null,
         valuationStatusEnumId: price == null ? "PcvUnvalued" : "PcvValued",
@@ -990,14 +982,13 @@ function acceptanceEvent(serviceAcceptanceId) {
 }
 // The price variance of a matched bill line of a subcontract's service: the bill's price less the order's, times the
 // quantity matched, added to the run's WIP (negative when the bill is lower), awaiting the cost close. The source is the
-// match line, "invoiceMatchId|invoiceMatchLineSeqId".
-function billVarianceEvent(sourceId) {
-    const [invoiceMatchId, invoiceMatchLineSeqId] = String(sourceId).split("|")
+// invoice match and the typed line number within it.
+function billVarianceEvent(invoiceMatchId, invoiceMatchLineSeqId) {
     const line = invoiceMatchId && invoiceMatchLineSeqId ? one(MATCH_LINE, {invoiceMatchId, invoiceMatchLineSeqId}) : null
-    if (!line || !line.orderId) denied("SOURCE_INVALID", "Match line " + sourceId + " is not available")
+    if (!line || !line.orderId) denied("SOURCE_INVALID", "Match line " + invoiceMatchLineSeqId + " is not available")
     const item = one(ITEM, {orderId: line.orderId, orderItemSeqId: line.orderItemSeqId})
     const link = rows(OIWE, {orderId: line.orderId, orderItemSeqId: line.orderItemSeqId})[0]
-    const {run, operationWorkEffortId} = runOfWork(link?.workEffortId, "Match line " + sourceId)
+    const {run, operationWorkEffortId} = runOfWork(link?.workEffortId, "Match line " + invoiceMatchLineSeqId)
     const quantity = dec(line.quantity)
     const variance = dec(line.invoiceUnitAmount).subtract(dec(line.orderUnitAmount))
     return {
@@ -1009,8 +1000,8 @@ function billVarianceEvent(sourceId) {
         quantity,
         quantityUomId: item?.quantityUomId || null,
         rateAmount: variance,
-        rateEntityName: MATCH_LINE,
-        rateId: null,
+        rateRecordEntityName: "mantle.account.invoice.InvoiceMatch",
+        rateRecordId: invoiceMatchId,
         amount: quantity.multiply(variance),
         amountUomId: line.currencyUomId || null,
         valuationStatusEnumId: "PcvValued",
@@ -1036,8 +1027,9 @@ function recordBillVariances(invoiceMatchId) {
         const parent = work?.parentWorkEffortId ? one(WORK, {workEffortId: work.parentWorkEffortId}) : null
         if (work?.purposeEnumId !== runPurpose && parent?.purposeEnumId !== runPurpose) continue
         const out = call("mantle.work.ProductionServices.record#ProductionCostEvent", {
-            sourceEntityName: MATCH_LINE,
-            sourceId: line.invoiceMatchId + "|" + line.invoiceMatchLineSeqId
+            sourceRecordEntityName: "mantle.account.invoice.InvoiceMatch",
+            sourceRecordId: line.invoiceMatchId,
+            invoiceMatchLineSeqId: line.invoiceMatchLineSeqId
         })
         ids.push(out.productionCostEventId)
     }

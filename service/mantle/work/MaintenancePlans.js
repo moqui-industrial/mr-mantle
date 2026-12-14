@@ -46,6 +46,7 @@
 //   was there. The work order's lifecycle credits its obligation once (complete or close) or opens it again (cancel), and a
 //   meter plan's work records its reading before it completes (F187). get#MaintenanceCompliance has obligations as its
 //   denominator: on time, late, outstanding, skipped and unknown apart.
+const periods = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenancePeriods.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
 const resources = ec.resource.script("component://mr-mantle/service/mantle/product/MaintenanceResources.js")
@@ -214,16 +215,14 @@ const numericTermFields = ["intervalQuantity", "baselineValue", "maxReadingAgeDa
 function termsOf(maintenanceScheduleId) {
     return rows(TERM, {maintenanceScheduleId}).sort((a, b) => ms(b.fromDate) - ms(a.fromDate))
 }
-// The term in effect at a time: the latest begun and not ended; for a plan not yet begun (a draft, a term from later), its first.
-function termAt(maintenanceScheduleId, at = nowMs()) {
-    const terms = termsOf(maintenanceScheduleId)
-    return (
-        terms.find(row => ms(row.fromDate) <= at && (row.thruDate == null || ms(row.thruDate) > at)) ||
-        terms.find(row => row.thruDate == null) ||
-        terms[0] ||
-        null
-    )
+// Before the first term begins a draft shows that first term. A gap has no terms.
+function termFor(all, at) {
+    const terms = all.filter(row => lib.active(row, row.fromDate))
+    const first = terms.at(-1)
+    if (first && at < ms(first.fromDate)) return first
+    return terms.find(row => lib.active(row, at)) || null
 }
+const termAt = (maintenanceScheduleId, at = nowMs()) => termFor(termsOf(maintenanceScheduleId), at)
 // The term's values with the model default's where it leaves one empty, and the origin of each ("plan", "model default" or none).
 function resolve(schedule, term) {
     const defaults = schedule.productMaintenanceId
@@ -561,6 +560,7 @@ function dueOf(schedule, at = nowMs()) {
     due.lastCompletionWorkEffortId = last?.workEffortId || null
     due.completionCount = completions.length
     try {
+        if (!term) unprojected("TERMS_MISSING", "No terms apply at this time")
         if (r.meter) meterDue(due, schedule, r, target, completions, at)
         else calendarDue(due, schedule, r, target, completions, at)
     } catch (error) {
@@ -588,10 +588,10 @@ const calendarTerms = r =>
 // A fixed cadence's obligations through a time and a few after it, each under the term it falls in (impl-maintenance F186): a
 // term's obligations step from its own first due date and fall from its start (the first projectable term's from its first due
 // date) until the next term starts or the plan ends, so a later change of the interval leaves the earlier obligations where they
-// fell. Each {key (the local "yyyy-MM-dd HH:mm"), day, time, at, termFromDate, anchorDay, uomId}; window: the obligation one
+// fell. Each {key (the local "yyyy-MM-dd HH:mm"), day, time, at, maintenanceScheduleTermId, anchorDay, uomId}; window: the obligation one
 // interval before the first, before which a completion covers nothing.
 function obligationsOf(schedule, zone, through, extra = 2) {
-    const terms = termsOf(schedule.maintenanceScheduleId).slice().reverse()
+    const terms = termsOf(schedule.maintenanceScheduleId).filter(row => lib.active(row, row.fromDate)).reverse()
     const found = []
     const seen = new Set()
     let window = null
@@ -618,7 +618,7 @@ function obligationsOf(schedule, zone, through, extra = 2) {
             const key = day + " " + time
             if (!seen.has(key)) {
                 seen.add(key)
-                found.push({key, day, time, at, termFromDate: term.fromDate, anchorDay, uomId: r.intervalUomId})
+                found.push({key, day, time, at, maintenanceScheduleTermId: term.maintenanceScheduleTermId, anchorDay, uomId: r.intervalUomId})
             }
             if (at > through && ++after >= extra) break
         }
@@ -713,14 +713,14 @@ function calendarDue(due, schedule, r, target, completions, at) {
         time = next.time
         clampAnchorDay = next.anchorDay
         clampUomId = next.uomId
-        due.termFromDate = next.termFromDate
+        due.maintenanceScheduleTermId = next.maintenanceScheduleTermId
         const missed = open.filter(row => row.at <= at)
         overdueCount = missed.length
         due.missed = missed.map(row => ({
             obligationKey: row.key,
             dueText: row.key + " " + zone,
             dueDate: new Date(row.at),
-            termFromDate: row.termFromDate,
+            maintenanceScheduleTermId: row.maintenanceScheduleTermId,
             occurrenceStatusId: row.occurrence?.statusId || null
         }))
         due.explanation.push(everyText + " from " + r.firstDueLocal + " (" + zone + "), on fixed dates")
@@ -905,6 +905,7 @@ function termRow(term, schedule) {
     const r = resolve(schedule, term)
     const fromMs = ms(term.fromDate)
     return {
+        maintenanceScheduleTermId: term.maintenanceScheduleTermId,
         fromDate: term.fromDate,
         fromText: lib.dateText(term.fromDate),
         thruText: term.thruDate ? lib.dateText(term.thruDate) : "",
@@ -1005,7 +1006,8 @@ function getSchedule(p) {
     const userScope = readScope()
     const schedule = scheduleOf(userScope, p.maintenanceScheduleId)
     const at = blank(p.asOfDate) ? nowMs() : ms(p.asOfDate)
-    const term = termAt(schedule.maintenanceScheduleId, at)
+    const terms = termsOf(schedule.maintenanceScheduleId)
+    const term = termFor(terms, at)
     const target = scheduleTarget(schedule)
     const r = resolve(schedule, term)
     const writer = canWrite(userScope)
@@ -1040,7 +1042,7 @@ function getSchedule(p) {
         typeOrigin: r.origin.maintenanceTypeEnumId
     }
     // the term as stored (empty where the model default applies), for the edit form
-    const stored = {}
+    const stored = periods.selection(terms, "maintenanceScheduleTermId", term, "termRevision")
     for (const field of termFields) stored[field] = term ? (term[field] ?? null) : null
     return {
         schedule: Object.assign(rowOf(schedule, at), {
@@ -1051,7 +1053,7 @@ function getSchedule(p) {
         }),
         term: values,
         storedTerm: stored,
-        terms: termsOf(schedule.maintenanceScheduleId).map(row => termRow(row, schedule)),
+        terms: terms.map(row => termRow(row, schedule)),
         due: dueOf(schedule, at),
         findings,
         canEdit: writer && schedule.statusId !== "MschEnded",
@@ -1078,9 +1080,12 @@ function storeSchedule(p) {
     const target = action === "end" ? null : scheduleTarget(schedule)
     if (target && target.organizationPartyId !== schedule.organizationPartyId)
         denied("TARGET_MOVED", target.name + " now belongs to another organization; end this plan and make one there")
+    const terms = termsOf(id)
+    const current = termFor(terms, ms(now))
+    periods.check(p, terms, "maintenanceScheduleTermId", current, false, "termRevision")
     if (action === "activate") {
         if (schedule.statusId !== "MschDraft") denied("PLAN_NOT_DRAFT", "Plan " + id + " is already active")
-        const findings = findingsOf(schedule, termAt(id), target)
+        const findings = findingsOf(schedule, current, target)
         if (findings.length) denied(findings[0].code, findings.map(row => row.text).join("; "))
         call("update#" + SCHEDULE, {maintenanceScheduleId: id, statusId: "MschActive", fromDate: now, revision})
         return {maintenanceScheduleId: id, statusId: "MschActive", revision}
@@ -1088,8 +1093,11 @@ function storeSchedule(p) {
     if (action === "end") {
         const reason = text(p.changeReason)
         if (!reason) denied("REASON_REQUIRED", "Give the reason the plan ends")
-        for (const row of termsOf(id))
-            if (row.thruDate == null) call("update#" + TERM, {maintenanceScheduleId: id, fromDate: row.fromDate, thruDate: now})
+        periods.check(p, terms, "maintenanceScheduleTermId", current, true, "termRevision")
+        for (const row of terms)
+            if (lib.active(row, row.fromDate) && (row.thruDate == null || ms(row.thruDate) > ms(now)))
+                call("update#" + TERM, {maintenanceScheduleTermId: row.maintenanceScheduleTermId,
+                    thruDate: ms(row.fromDate) > ms(now) ? row.fromDate : now})
         call("update#" + SCHEDULE, {
             maintenanceScheduleId: id,
             statusId: "MschEnded",
@@ -1104,19 +1112,18 @@ function storeSchedule(p) {
     // a change of the name and the terms; a call that names no term field changes the name alone
     const termGiven = termFields.some(field => !blank(p[field]))
     const wanted = termGiven ? termFrom(p, target) : null
-    const current = termAt(id)
     const name = text(p.scheduleName)
     let changed = false
     if (name && name !== schedule.scheduleName) changed = true
     if (termGiven && !sameTerm(wanted, current)) {
         changed = true
         if (schedule.statusId === "MschDraft" && current) {
+            periods.check(p, terms, "maintenanceScheduleTermId", current, true, "termRevision")
             call(
                 "update#" + TERM,
                 Object.assign(
                     {
-                        maintenanceScheduleId: id,
-                        fromDate: current.fromDate,
+                        maintenanceScheduleTermId: current.maintenanceScheduleTermId,
                         changedByUserId: ec.user.userId,
                         changeReason: text(p.changeReason)
                     },
@@ -1134,16 +1141,16 @@ function storeSchedule(p) {
                 )
             if (effective < nowMs() - 60000) denied("DATE_INVALID", "A change takes effect now or later")
             // a term already planned from a later time is never cut short before it begins
-            const planned = termsOf(id).find(row => ms(row.fromDate) >= effective)
+            const planned = terms.find(row => lib.active(row, row.fromDate) && ms(row.fromDate) >= effective)
             if (planned)
                 denied(
                     "DATE_INVALID",
                     "A change is already planned from " + lib.dateText(planned.fromDate) + "; take effect after it"
                 )
             const from = new Date(effective)
-            for (const row of termsOf(id))
-                if (row.thruDate == null || ms(row.thruDate) > effective)
-                    call("update#" + TERM, {maintenanceScheduleId: id, fromDate: row.fromDate, thruDate: from})
+            for (const row of terms)
+                if (lib.active(row, effective))
+                    call("update#" + TERM, {maintenanceScheduleTermId: row.maintenanceScheduleTermId, thruDate: from})
             call(
                 "create#" + TERM,
                 Object.assign(
@@ -1306,7 +1313,7 @@ function obligationOf(due, schedule, at) {
             dueDate: null,
             dueLocal: null,
             dueThreshold: due.nextThreshold,
-            termFromDate: termAt(schedule.maintenanceScheduleId, at)?.fromDate || null,
+            maintenanceScheduleTermId: termAt(schedule.maintenanceScheduleId, at)?.maintenanceScheduleTermId || null,
             text: "the threshold " + due.nextThresholdText
         }
     return {
@@ -1314,7 +1321,7 @@ function obligationOf(due, schedule, at) {
         dueDate: due.dueDate,
         dueLocal: due.obligationKey,
         dueThreshold: null,
-        termFromDate: due.termFromDate || termAt(schedule.maintenanceScheduleId, at)?.fromDate || null,
+        maintenanceScheduleTermId: due.maintenanceScheduleTermId || termAt(schedule.maintenanceScheduleId, at)?.maintenanceScheduleTermId || null,
         text: due.dueDateText
     }
 }
@@ -1392,7 +1399,7 @@ function makeWork(userScope, schedule, planned, at, options = {}) {
         dueDate: obligation.dueDate || null,
         dueLocal: obligation.dueLocal || null,
         dueThreshold: obligation.dueThreshold ?? null,
-        termFromDate: obligation.termFromDate || null
+        maintenanceScheduleTermId: obligation.maintenanceScheduleTermId || null
     }
     if (!occurrence) {
         const created = call(
@@ -1426,7 +1433,7 @@ function makeWork(userScope, schedule, planned, at, options = {}) {
     )
     updateOccurrence(
         occurrence,
-        Object.assign(fields, {
+        {
             statusId: "MocGenerated",
             workEffortId: made.workEffortId,
             completedDate: null,
@@ -1434,7 +1441,7 @@ function makeWork(userScope, schedule, planned, at, options = {}) {
             generatedByUserId: userScope.system ? null : ec.user.userId,
             operationKey: options.operationKey || null,
             catchUp: options.catchUp ? "Y" : null
-        })
+        }
     )
     return {workEffortId: made.workEffortId, maintenanceOccurrenceId: occurrence.maintenanceOccurrenceId}
 }
@@ -1723,7 +1730,7 @@ function reconcile(p) {
             obligationKey: due.obligationKey,
             dueText: due.dueDateText,
             dueDate: due.dueDate,
-            termFromDate: due.termFromDate
+            maintenanceScheduleTermId: due.maintenanceScheduleTermId
         })
     const named = idList(p.obligationKeys)
     const missedKeys = due.missed.map(row => row.obligationKey)
@@ -1736,12 +1743,12 @@ function reconcile(p) {
         const found = one(OCCURRENCE, {maintenanceScheduleId, obligationKey: key})
         const choice = rowFor(key)
         const fields = Object.assign(
-            {dueDate: choice.dueDate, dueLocal: key, termFromDate: choice.termFromDate || null},
+            {dueDate: choice.dueDate, dueLocal: key, maintenanceScheduleTermId: choice.maintenanceScheduleTermId || null},
             decided,
             extra
         )
         if (found) {
-            updateOccurrence(found, fields)
+            updateOccurrence(found, Object.assign({}, decided, extra))
             return found.maintenanceOccurrenceId
         }
         return call("create#" + OCCURRENCE, Object.assign({maintenanceScheduleId, obligationKey: key, revision: 1}, fields))
@@ -1783,7 +1790,7 @@ function reconcile(p) {
             dueDate: choice.dueDate,
             dueLocal: catchUpKey,
             dueThreshold: null,
-            termFromDate: choice.termFromDate || null,
+            maintenanceScheduleTermId: choice.maintenanceScheduleTermId || null,
             text: choice.dueText
         }
         const made = makeWork(userScope, schedule, {due, obligation, r, target}, at, {

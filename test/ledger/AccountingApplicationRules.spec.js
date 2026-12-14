@@ -64,7 +64,7 @@ feature("apply#InvoicePayment keeps the reviewed day and paid date, and refuses 
             refused,
             application: h.lib.one(A, {paymentApplicationId: applied.paymentApplicationId}),
             posting: h.lib.one(T, {paymentApplicationId: applied.paymentApplicationId}),
-            invoice: h.lib.one(h.lib.invoiceEntity, {invoiceId})
+            invoice: h.lib.one("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: f.org, invoiceId})
         }
     },
     then({earlier, subCent, refused, application, posting, invoice}) {
@@ -105,7 +105,7 @@ feature("an evening application in the Americas is not before its same-day invoi
             const paymentId = h.payment(f, "7", "receivable", {effectiveDate: ec.user.nowTimestamp})
             const applied = h.call(services + "apply#InvoicePayment", {paymentId, invoiceId})
             return {
-                invoice: h.lib.one(h.lib.invoiceEntity, {invoiceId}),
+                invoice: h.lib.one("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: f.org, invoiceId}),
                 cash: sourcePosting(h, "paymentId", paymentId),
                 application: h.lib.one(A, {paymentApplicationId: applied.paymentApplicationId}),
                 posting: h.lib.one(T, {paymentApplicationId: applied.paymentApplicationId})
@@ -161,7 +161,7 @@ feature("a source posting and an application's own posting are not reversed unti
             own,
             reversal,
             applicationPosting: h.lib.one(T, {acctgTransId: applicationPosting.acctgTransId}),
-            invoice: h.lib.one(h.lib.invoiceEntity, {invoiceId})
+            invoice: h.lib.one("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: f.org, invoiceId})
         }
     },
     then({source, own, reversal, applicationPosting, invoice}) {
@@ -217,7 +217,7 @@ feature("unapplying a directly posted payment with two applications reposts it u
             between,
             active,
             applications: [first, second].map(id => h.lib.one(A, {paymentApplicationId: id})),
-            invoice: h.lib.one(h.lib.invoiceEntity, {invoiceId})
+            invoice: h.lib.one("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: f.org, invoiceId})
         }
     },
     then({settled, directPosting, between, active, applications, invoice}) {

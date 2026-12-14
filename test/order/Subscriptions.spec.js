@@ -22,26 +22,36 @@ function sixMonthsAfter(millis) {
     return Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), Math.min(from.getUTCDate(), lastDay), from.getUTCHours(), from.getUTCMinutes(), from.getUTCSeconds(), from.getUTCMilliseconds())
 }
 const subscriptions = () => Array.from(ec.entity.find("mantle.product.subscription.Subscription").condition("subscriberPartyId", customerId).condition("productId", productId).orderBy("fromDate").list())
-function approvedOrder(quantity) {
+function approvedOrder(quantity, delay = 0) {
     const created = call("mantle.order.OrderServices.create#Order", { vendorPartyId: vendorId, customerPartyId: customerId, facilityId })
     call("mantle.order.OrderServices.add#OrderProductQuantity", { orderId: created.orderId, orderPartSeqId: created.orderPartSeqId, productId, quantity, unitAmount: 20, requireInventory: false })
     call("mantle.order.OrderServices.set#OrderBillingShippingInfo", { orderId: created.orderId, orderPartSeqId: created.orderPartSeqId, shippingPostalContactMechId: "JoeDistAddr", carrierPartyId: "_NA_", shipmentMethodEnumId: "ShMthGround" })
     call("mantle.order.OrderServices.place#Order", { orderId: created.orderId, requireInventory: false })
+    if (delay) ec.user.setEffectiveTime(effectiveTime + delay)
     call("mantle.order.OrderServices.approve#Order", { orderId: created.orderId })
+    if (delay) ec.user.setEffectiveTime(effectiveTime)
     return created.orderId
 }
 
 feature("a product with a subscription resource: approving an order starts a subscription for the quantity", {
     when() {
         call("create#mantle.product.subscription.SubscriptionResource", { subscriptionResourceId: "SUBTEST1", description: "Test resource" })
+        // Both a predecessor and a scheduled successor must be ignored at purchase, even if approval comes later.
+        for (const [fromDate, thruDate] of [[effectiveTime - 172800000, effectiveTime - 86400000], [effectiveTime + 1000, null]])
+            call("create#mantle.product.subscription.ProductSubscriptionResource", { productId, subscriptionResourceId: "SUBTEST1",
+                fromDate, thruDate, availableTime: 7, availableTimeUomId: "TF_mon" })
         call("create#mantle.product.subscription.ProductSubscriptionResource", { productId, subscriptionResourceId: "SUBTEST1", fromDate: effectiveTime - 86400000,
-                availableTime: 3, availableTimeUomId: "TF_mon" })
+                thruDate: effectiveTime + 1000, availableTime: 3, availableTimeUomId: "TF_mon" })
+        // A legacy term without a known trading organization cannot delay a new vendor's access.
+        call("create#mantle.product.subscription.Subscription", {subscriptionResourceId: "SUBTEST1", subscriberPartyId: customerId,
+            fromDate: effectiveTime - 86400000, thruDate: sixMonthsAfter(effectiveTime)})
         first = approvedOrder(2)
         return { list: subscriptions() }
     },
     then({ list }) {
         list.length == 1
         list[0].orderId == first
+        list[0].organizationPartyId == vendorId
         list[0].subscriptionResourceId == "SUBTEST1"
         list[0].subscriptionTypeEnumId == "StProduct"
         // the subscription starts when the order is approved (the product resource's from date is when the product began
@@ -53,7 +63,7 @@ feature("a product with a subscription resource: approving an order starts a sub
 
 feature("a second order makes a second subscription that starts where the first ends", {
     when() {
-        second = approvedOrder(1)
+        second = approvedOrder(1, 2000)
         return { list: subscriptions() }
     },
     then({ list }) {
@@ -61,6 +71,7 @@ feature("a second order makes a second subscription that starts where the first 
         // a renewal starts where the earlier subscription ends
         String(list[1].fromDate) == String(list[0].thruDate)
         list[1].orderId == second
+        Number(list[1].availableTime) == 3
         list[1].thruDate != null
     },
 })
@@ -72,7 +83,9 @@ feature("an order for a product with no subscription resource makes none", {
         call("mantle.order.OrderServices.add#OrderProductQuantity", { orderId: created.orderId, orderPartSeqId: created.orderPartSeqId, productId: "DEMO_1_1", quantity: 1, unitAmount: 5, requireInventory: false })
         call("mantle.order.OrderServices.set#OrderBillingShippingInfo", { orderId: created.orderId, orderPartSeqId: created.orderPartSeqId, shippingPostalContactMechId: "JoeDistAddr", carrierPartyId: "_NA_", shipmentMethodEnumId: "ShMthGround" })
         call("mantle.order.OrderServices.place#Order", { orderId: created.orderId, requireInventory: false })
-        call("mantle.order.OrderServices.approve#Order", { orderId: created.orderId })
+        if (delay) ec.user.setEffectiveTime(effectiveTime + delay)
+    call("mantle.order.OrderServices.approve#Order", { orderId: created.orderId })
+    if (delay) ec.user.setEffectiveTime(effectiveTime)
         return { before, after: ec.entity.find("mantle.product.subscription.Subscription").count() }
     },
     then({ before, after }) { after == before },

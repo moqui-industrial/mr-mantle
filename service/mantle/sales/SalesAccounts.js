@@ -497,9 +497,10 @@ function ordersOf(customerPartyId, vendors) {
 function invoicesOf(customerPartyId, vendors) {
     if (!vendors.length) return []
     return Array.from(
-        find("mantle.account.invoice.Invoice")
+        find("mantle.account.invoice.InvoiceAndOrganization", {direction: "receivable"})
             .condition("toPartyId", customerPartyId)
             .condition("fromPartyId", "in", vendors)
+            .condition("organizationPartyId", "in", vendors)
             .condition("statusId", "not-equals", "InvoiceCancelled")
             .orderBy("-invoiceDate")
             .limit(listCap)

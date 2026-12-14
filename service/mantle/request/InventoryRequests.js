@@ -39,7 +39,7 @@ function checkOn(userScope, facility) {
 }
 // create#Request (and update#Request switching to RqtInventory or another facility) of a stock request: with the policy's
 // inventoryRequestCheck, the facility the stock is for, one of the user's organizations' (FACILITY_REQUIRED,
-// RECORD_UNAVAILABLE), whose owner becomes the OrgInternal party; with the check off, Mantle's default (nothing refused).
+// RECORD_UNAVAILABLE), whose owner becomes the request's organization; with the check off, Mantle's default (nothing refused).
 function validate(p) {
     const userScope = facilityScope.scope()
     const facility = blank(p.facilityId) ? null : one(FACILITY, {facilityId: p.facilityId})
@@ -55,7 +55,7 @@ function requestOf(requestId, lock = false) {
     const facility = request?.facilityId ? one(FACILITY, {facilityId: request.facilityId}) : null
     if (!request || request.requestTypeEnumId !== "RqtInventory" || !facility)
         denied("RECORD_UNAVAILABLE", "Stock request " + (requestId || "") + " is not available")
-    if (!facilityScope.owns(facilityScope.scope(), facility.ownerPartyId))
+    if (request.organizationPartyId !== facility.ownerPartyId || !facilityScope.owns(facilityScope.scope(), request.organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Stock request " + requestId + " is not available")
     return {request, facility}
 }
@@ -113,6 +113,7 @@ function approve(userScope, p) {
             continue
         }
         const created = call("create#mantle.request.requirement.Requirement", {
+            organizationPartyId: request.organizationPartyId,
             requirementTypeEnumId: "RqTpInventory",
             statusId: "RqmtStApproved",
             facilityId: facility.facilityId,

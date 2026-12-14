@@ -155,7 +155,7 @@ const STARTING_MS = 5 * 60000,
 // Whether a pending attempt has failed without asking the gateway: nothing to ask and no page after its start-up grace,
 // or pending past the abandonment cutoff.
 function failedWithoutAnswer(payment, attempt) {
-    const age = Date.now() - (lib.ms(attempt?.createdDate) ?? 0)
+    const age = lib.ms(ec.user.nowTimestamp) - (lib.ms(attempt?.createdDate) ?? 0)
     if (unknownOpen(payment.paymentId)) return false
     if (age > ABANDONED_MS) return true
     return !payment.paymentRefNum && !redirectOf(payment.paymentId) && age > STARTING_MS
@@ -222,7 +222,7 @@ function findInvoices(p) {
         .filter((partyId, index, all) => all.indexOf(partyId) === index)
     if (!parties.length) return {invoiceList: []}
     const list = Array.from(
-        find(I)
+        find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId, direction: "receivable"})
             .condition("fromPartyId", organizationPartyId)
             .condition("toPartyId", "in", parties)
             .condition("statusId", "in", issued)
@@ -271,9 +271,9 @@ function issueInvoiceAccess(p) {
 // due and its PortalPaymentAttempt, with the reference the gateway's return will carry (returnKey, shown once).
 function beginPayment(p) {
     const invoice = find(I, {invoiceId: p.invoiceId}).forUpdate(true).one()
-    const operation = lib.entityLib.operation({operationKey: p.operationId}, "InvoicePayStart", p.organizationPartyId, {
-        invoiceId: invoice.invoiceId
-    })
+    const operation = lib.entityLib.operation(
+        {operationKey: p.operationId}, "InvoicePayStart", p.organizationPartyId, {invoiceId: invoice.invoiceId}, false
+    )
     if (operation.old) return Object.assign(lib.previous(operation), {alreadyApplied: true})
     // an attempt still pending is resumed; start#InvoicePayment asks its gateway after this transaction, not under the
     // invoice's lock. One that failed without an answer is cancelled here, which needs no gateway.
@@ -285,6 +285,7 @@ function beginPayment(p) {
     }
     const due = lib.totals(invoice).unpaidTotal
     if (due.compare(0) <= 0) fail("Conflict", "Nothing is due on this invoice")
+    lib.entityLib.beginPosting(operation)
     const paymentId = call("mantle.account.PaymentServices.create#Payment", {
         fromPartyId: invoice.toPartyId,
         toPartyId: invoice.fromPartyId,
@@ -469,7 +470,7 @@ function orderView(orderId, checked) {
     }
 }
 function submissionView(row) {
-    const invoice = row.invoiceId && one(I, {invoiceId: row.invoiceId})
+    const invoice = row.invoiceId && one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: row.invoiceId, organizationPartyId: row.organizationPartyId, direction: "payable"})
     const state = !invoice
         ? "Received"
         : invoice.statusId === "InvoiceCancelled"
@@ -522,7 +523,7 @@ function openBillCount(scope, orderId) {
     const invoiceIds = rows(SUB, {...scope, orderId}).map(row => row.invoiceId)
     const billed = invoiceIds.filter(Boolean)
     const waiting = billed.length
-        ? Number(find(I, {}).condition("invoiceId", "in", billed).condition("statusId", "in", openBillStatuses).count())
+        ? Number(find("mantle.account.invoice.InvoiceAndOrganization", {direction: "payable", organizationPartyId: scope.organizationPartyId}).condition("invoiceId", "in", billed).condition("statusId", "in", openBillStatuses).count())
         : 0
     return invoiceIds.length - billed.length + waiting
 }

@@ -209,19 +209,5 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="QUAL_INSP_DISP_RESULT"><index-field name="resultAssetId"/></index>
     </entity>
 
-    <entity entity-name="QualityInspectionContent" package="mantle.product.quality" cache="never">
-        <description>A file of an inspection: a photo, a measurement printout or a certificate (the record files of
-            get#RecordLinkInfo). Written through mantle.product.QualityServices.create#InspectionContent.</description>
-        <field name="qualityInspectionContentId" type="id" is-pk="true"/>
-        <field name="qualityInspectionId" type="id"/>
-        <field name="contentTypeEnumId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="description" type="text-long"/>
-        <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.product.quality.QualityInspection"/>
-        <relationship type="one" title="QualityInspectionContentType" related="moqui.basic.Enumeration">
-            <key-map field-name="contentTypeEnumId"/></relationship>
-        <relationship type="one" related="moqui.security.UserAccount"/>
-    </entity>
+
 </entities>

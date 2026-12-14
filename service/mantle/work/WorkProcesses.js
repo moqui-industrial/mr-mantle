@@ -23,6 +23,7 @@
 // state, approval, effectivity and applicability, then this module's storeStep and instantiate, then the requirements copied
 // after the clone, impl-maintenance F58), and the step fields its policy reads (stepFields: carried by storeStep and copied by
 // instantiate, empty for People's checklists). People's path is as it was.
+const periods = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenancePeriods.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, denied, call} = lib
 
@@ -86,12 +87,18 @@ const text = value => String(value ?? "").trim()
 const stamp = millis => (millis == null ? null : new Date(millis))
 const truthy = value => value === true || value === "true" || value === "Y"
 const openAt = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
-const inEffect = (entity, workEffortId, at) =>
-    rows(entity, {workEffortId})
-        .filter(row => openAt(row, at))
-        .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0] || null
-const processPolicyOf = (workEffortId, at = nowMs()) => inEffect(PROCESS, workEffortId, at)
-const stepPolicyOf = (workEffortId, at = nowMs()) => inEffect(STEP, workEffortId, at)
+const processPolicyOf = (workEffortId, at = nowMs()) => {
+    const policy = one(PROCESS, {workEffortId})
+    return policy && openAt(policy, at) ? policy : null
+}
+const stepPolicyOf = (workEffortId, at = nowMs()) =>
+    rows(STEP, {workEffortId}).find(row => openAt(row, at)) || null
+
+// The same snapshot supplies the values and edit token, including a gap before a scheduled policy.
+function stepPeriod(workEffortId, all = rows(STEP, {workEffortId}), at = nowMs()) {
+    const policy = all.find(row => openAt(row, at)) || null
+    return {policy, selection: periods.selection(all, "workEffortStepPolicyId", policy)}
+}
 
 // ===== the services' check =====
 // The caller holds the permission of the policy using the template (PROCESS_UNAVAILABLE for a template with none in effect).
@@ -117,14 +124,18 @@ function storeStep(p) {
     const root = template(text(p.rootWorkEffortId))
     if (root.rootWorkEffortId && root.rootWorkEffortId !== root.workEffortId)
         denied("PROCESS_UNAVAILABLE", "Steps are added to a template's root")
+    find(WORK, {workEffortId: root.workEffortId}).forNoKeyUpdate(true).one()
     const at = nowMs()
     const treeIds = new Set(rows(WORK, {rootWorkEffortId: root.workEffortId}).map(row => row.workEffortId))
     let stepId = text(p.workEffortId)
     if (stepId) {
-        if (!treeIds.has(stepId)) denied("RECORD_UNAVAILABLE", "Step " + stepId + " is not a step of this process")
-        const before = stepPolicyOf(stepId, at)
+        if (stepId === root.workEffortId || !treeIds.has(stepId)) denied("RECORD_UNAVAILABLE", "Step " + stepId + " is not a step of this process")
+        find(WORK, {workEffortId: stepId}).forNoKeyUpdate(true).one()
+        const all = rows(STEP, {workEffortId: stepId})
+        const before = all.find(row => openAt(row, at))
+        periods.check(p, all, "workEffortStepPolicyId", before, true)
         if (truthy(p.end)) {
-            if (before) call("update#" + STEP, {workEffortId: stepId, fromDate: before.fromDate, thruDate: stamp(at)})
+            if (before) call("update#" + STEP, {workEffortStepPolicyId: before.workEffortStepPolicyId, thruDate: stamp(at)})
             return {workEffortId: stepId, ended: true}
         }
         const fields = {workEffortId: stepId}
@@ -146,11 +157,13 @@ function storeStep(p) {
             (before.dueOffsetDays ?? null) === (next.dueOffsetDays ?? null) &&
             stepFields.every(field => sameValue(before[field], next[field]))
         if (!same) {
-            if (before && ms(before.fromDate) < at)
-                call("update#" + STEP, {workEffortId: stepId, fromDate: before.fromDate, thruDate: stamp(at)})
-            if (before && ms(before.fromDate) >= at)
-                call("update#" + STEP, Object.assign({workEffortId: stepId, fromDate: before.fromDate}, next))
-            else call("create#" + STEP, Object.assign({workEffortId: stepId, fromDate: stamp(at)}, next))
+            const scheduled = all.filter(row => ms(row.fromDate) > at && openAt(row, ms(row.fromDate)))
+                .sort((a, b) => ms(a.fromDate) - ms(b.fromDate))[0]
+            if (before) call("update#" + STEP, {workEffortStepPolicyId: before.workEffortStepPolicyId, thruDate: stamp(at)})
+            call("create#" + STEP, {
+                workEffortId: stepId, fromDate: stamp(at), thruDate: before?.thruDate || scheduled?.fromDate || null,
+                changeReason: text(p.changeReason) || null, ...next
+            })
         }
     } else {
         const name = text(p.workEffortName)
@@ -173,6 +186,7 @@ function storeStep(p) {
         }).workEffortId
         const created = {
             workEffortId: stepId,
+            changeReason: text(p.changeReason) || null,
             fromDate: stamp(at),
             isRequired: p.isRequired != null ? (truthy(p.isRequired) ? "Y" : "N") : "Y",
             roleTypeId: text(p.roleTypeId) || null,
@@ -196,13 +210,7 @@ function storeStep(p) {
         )
         for (const row of current)
             if (!wanted.includes(row.toWorkEffortId))
-                call("update#" + ASSOC, {
-                    workEffortId: row.workEffortId,
-                    toWorkEffortId: row.toWorkEffortId,
-                    workEffortAssocTypeEnumId: row.workEffortAssocTypeEnumId,
-                    fromDate: row.fromDate,
-                    thruDate: stamp(at)
-                })
+                call("update#" + ASSOC, {workEffortAssocId: row.workEffortAssocId, thruDate: stamp(at)})
         for (const id of wanted)
             if (!current.some(row => row.toWorkEffortId === id))
                 call("create#" + ASSOC, {
@@ -212,7 +220,7 @@ function storeStep(p) {
                     fromDate: stamp(at)
                 })
     }
-    return {workEffortId: stepId, ended: false}
+    return {workEffortId: stepId, ended: false, stepSelection: stepPeriod(stepId).selection}
 }
 // whether fromId waits for toId, at any remove, within the tree
 function dependsOn(fromId, toId, treeIds, seen = new Set()) {
@@ -491,6 +499,7 @@ const operations = {storeProcessStep, instantiateWorkProcess, checkManagedWork}
     treeOf,
     dependsOn,
     stepPolicyOf,
+    stepPeriod,
     managedReason,
     managedIds,
     // impl-maintenance P7: an owner's call of a guarded generic service on its own managed work, and the roots it passes now

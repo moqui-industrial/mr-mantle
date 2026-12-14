@@ -66,12 +66,14 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="paymentMethodId"/>
 
                 <econdition field-name="paymentInstrumentEnumId"/>
-                <econdition field-name="paymentMethodFileId" from="null"/>
                 <econdition field-name="paymentId" operator="in" from="paymentIdList" ignore-if-empty="true"/>
                 <econdition field-name="effectiveDate" operator="greater-equals" from="fromDate" ignore-if-empty="true"/>
                 <econdition field-name="effectiveDate" operator="less-equals" from="thruDate"/>
                 <order-by field-name="paymentRefNum"/>
             </entity-find>
+            <!-- The parent locks serialize file assignment and cancellation. Only the selected bank's leg is eligible. -->
+            <set field="originalPaymentList" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js')
+                .pendingFile(originalPaymentList,paymentMethod.ownerPartyId,paymentMethodId)"/>
 
             <if condition="!formatServiceName">
                 <set field="supportedFormats" from="['PmftBankOfAmericaAr', 'PmftCityBankCnb', 'PmftSunTrustCpr',

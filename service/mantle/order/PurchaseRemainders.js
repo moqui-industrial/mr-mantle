@@ -6,7 +6,7 @@
 // already net of quantityCancelled, which cancel#OrderItem adds to as it lowers quantity). It is recorded through
 // cancel#OrderItem with that explicit cancelQuantity (never its default, which measures outbound issuances and would cancel
 // a received purchase line in full), the Requirement allocation (RequirementOrderItem) is lowered by it, the reason is kept
-// as an internal OrderNote, a part with nothing open is completed, and a completed or cancelled order releases what is
+// as an internal comment on the order, a part with nothing open is completed, and a completed or cancelled order releases what is
 // left of its budget commitments (release#ClosedSourceCommitments). Each refusal is denied(reason, message).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
@@ -139,11 +139,9 @@ function remainders(p) {
         })
     }
     if (closedItems.length)
-        call("create#mantle.order.OrderNote", {
-            orderId: p.orderId,
-            noteDate: ec.user.nowTimestamp,
-            internalNote: "Y",
-            noteText: (
+        ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create("mantle.order.OrderHeader", p.orderId, {
+            audienceEnumId: "RecInternal",
+            body: (
                 "Remainder closed" +
                 (p.shipmentId ? " at receipt " + p.shipmentId : "") +
                 ": " +
@@ -166,8 +164,8 @@ function remainders(p) {
     let releasedCommitments = 0
     if (["OrderCompleted", "OrderCancelled"].includes(after.statusId)) {
         const open = find("mantle.other.budget.BudgetCommitment", {
-            sourceEntityName: ORDER,
-            sourceId: p.orderId,
+            recordEntityName: ORDER,
+            recordId: p.orderId,
             statusId: "BcReserved"
         }).count()
         if (open)

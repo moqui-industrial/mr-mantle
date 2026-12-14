@@ -235,7 +235,7 @@ spec({
         salary(state.OTHEREmp, "48000")
         salary(state.APREmp, "36000")
         // the legacy pay history of Sal's employment, read by its own key (F71: no demo data makes one)
-        call("create#mantle.humanres.employment.EmploymentPayHistory", {
+        const record = call("create#mantle.humanres.employment.EmploymentPayHistory", {
             partyRelationshipId: state.SALEmp,
             payDate: "2025-12-31",
             payAmount: "4500",
@@ -243,9 +243,9 @@ spec({
             taxableYtdIncome: "54000",
             currencyUomId: "USD"
         })
+        state.historyId = record.employmentPayHistoryId
         call("create#mantle.humanres.employment.EmploymentPayDetail", {
-            partyRelationshipId: state.SALEmp,
-            payDate: "2025-12-31",
+            employmentPayHistoryId: state.historyId,
             amount: "4500",
             quantity: "1"
         })
@@ -413,8 +413,7 @@ feature("a correction is a new slip linked to the original, which stays, with th
         // Sal's salary was recorded wrong: 72,000 a year (a data fix here; a pay change's approval is its own spec's)
         const salaryRow = rows("mantle.humanres.employment.EmploymentSalary", {partyRelationshipId: state.SALEmp})[0]
         call("update#mantle.humanres.employment.EmploymentSalary", {
-            partyRelationshipId: state.SALEmp,
-            fromDate: salaryRow.fromDate,
+            employmentSalaryId: salaryRow.employmentSalaryId,
             amount: "72000"
         })
         const originalBefore = rows(ITEM, {payslipId: state.slipA})
@@ -653,6 +652,7 @@ feature("the person reads their own issued slips alone, told with no amount; the
         code(payrollAsSelf) == "RECORD_UNAVAILABLE"
         history.payslips.some(row => row.historical && row.netText.includes("3,600.00"))
         legacy.payslip.historical == true
+        legacy.payslip.legacyKey == state.historyId
         legacy.totalsText.taxableYearToDate.includes("54,000.00")
         legacyAsSelf.payslip.historical == true
         legacyAsSelf.totalsText.net.includes("3,600.00")
@@ -688,5 +688,25 @@ feature("an issued correction shows the person its issued slips alone, not an or
         own.corrections.originalNetText == ""
         !JSON.stringify(own.corrections).includes("294.00")
         asPayroll.corrections.chain.length == 2
+    }
+})
+
+feature("a second payment on one day has its own lines and makes the old pay-date link ambiguous", {
+    when() {
+        const self = legacyKey => run(state.employee, P + "get#MyPayslip", {legacyKey})
+        const oldKey = state.SALEmp + "|2025-12-31"
+        const prior = self(oldKey)
+        const {employmentPayHistoryId} = run("john.doe", "create#mantle.humanres.employment.EmploymentPayHistory", {
+            partyRelationshipId: state.SALEmp, payDate: "2025-12-31", payAmount: "75", netPayAmount: "75", currencyUomId: "USD"
+        })
+        run("john.doe", "create#mantle.humanres.employment.EmploymentPayDetail", {employmentPayHistoryId, amount: "75"})
+        return {prior, ambiguous: self(oldKey), first: self(state.historyId), second: self(employmentPayHistoryId)}
+    },
+    then({prior, ambiguous, first, second}) {
+        prior.payslip.legacyKey == state.historyId
+        code(ambiguous) == "RECORD_UNAVAILABLE"
+        first.payslip.legacyKey != second.payslip.legacyKey
+        first.items.length == 1 && first.items[0].amountText.includes("4,500.00")
+        second.items.length == 1 && second.items[0].amountText.includes("75.00")
     }
 })

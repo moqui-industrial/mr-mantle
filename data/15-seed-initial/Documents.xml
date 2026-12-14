@@ -17,7 +17,8 @@
 
     <!-- ========== Party ========== -->
     <dataDocuments dataDocumentId="MantleParty" indexName="mantle" documentName="Party"
-            primaryEntityName="mantle.party.Party" documentTitle="PartyNameTemplate">
+            primaryEntityName="mantle.party.Party" documentTitle="PartyNameTemplate"
+            manualDataServiceName="mantle.party.PartyServices.get#PartyNoteDocumentData">
         <fields fieldSeqId="01" fieldPath="partyId"/>
         <fields fieldSeqId="02" fieldPath="pseudoId" searchRole="code" searchWeight="A"/>
         <fields fieldSeqId="03" fieldPath="disabled"/>
@@ -79,10 +80,9 @@
         <fields fieldSeqId="56" fieldPath="settings:settingValue"/>
 
         <fields fieldSeqId="60" fieldPath="shippingInstructions"/>
-        <fields fieldSeqId="61" fieldPath="notes:noteDate"/>
-        <fields fieldSeqId="62" fieldPath="notes:noteText"/>
-        <fields fieldSeqId="63" fieldPath="notes:internalNote"/>
-        <fields fieldSeqId="64" fieldPath="notes:userId" fieldNameAlias="noteUserId"/>
+        <!-- Index on changes to note links and events. Only the manual service adds text, and only for public notes. -->
+        <fields fieldSeqId="61" fieldPath="notes:communicationEvent:communicationEventId" fieldNameAlias="noteEventId"/>
+        <fields fieldSeqId="62" fieldPath="(publicNotes)" fieldNameAlias="publicNotes" fieldType="text"/>
         <!-- other Party fields, included here because no seq room lower -->
         <fields fieldSeqId="90" fieldPath="ownerPartyId"/>
         <fields fieldSeqId="91" fieldPath="dataSourceId"/>
@@ -119,6 +119,9 @@
         <fields fieldSeqId="27" fieldPath="reasonEnumId"/>
         <fields fieldSeqId="28" fieldPath="contactListId"/>
         <fields fieldSeqId="29" fieldPath="emailMessageId"/>
+        <fields fieldSeqId="42" fieldPath="isRecordNote"/>
+        <!-- Record notes are searched through their parent. An event party alone is no permission to see the record. -->
+        <!-- The manual service marks them as excluded. -->
 
         <fields fieldSeqId="30" fieldPath="parties:partyId"/>
         <fields fieldSeqId="31" fieldPath="parties:roleTypeId"/>
@@ -288,6 +291,7 @@
     </dataDocuments>
     <dataDocuments dataDocumentId="MantleInvoice" indexName="mantle" documentName="Invoice"
             primaryEntityName="mantle.account.invoice.Invoice" documentTitle="${invoiceId}">
+        <fields fieldSeqId="23" fieldPath="overrideOrgPartyId"/>
         <fields fieldSeqId="01" fieldPath="invoiceId" searchRole="code" searchWeight="A"/>
         <fields fieldSeqId="02" fieldPath="description"/>
         <fields fieldSeqId="03" fieldPath="(description || referenceNumber || ('Invoice ' + invoiceId))" fieldNameAlias="displayName"

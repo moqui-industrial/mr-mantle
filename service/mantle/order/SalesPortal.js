@@ -576,7 +576,7 @@ function orderInvoices(o, siteId) {
     const billingMount = o.via === "account" && !isCancelled(o.order) ? apps().mount(siteId, "billing") : null
     const billing = billingMount?.targetId === o.organizationPartyId
     return Array.from(
-        find("mantle.account.invoice.Invoice")
+        find("mantle.account.invoice.InvoiceAndOrganization", {direction: "receivable", organizationPartyId: o.organizationPartyId})
             .condition("invoiceId", "in", ids)
             .condition("statusId", "in", issuedInvoices)
             .condition("fromPartyId", o.organizationPartyId)

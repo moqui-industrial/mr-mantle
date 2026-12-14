@@ -376,8 +376,8 @@ along with this software (see the LICENSE.md file). If not, see
             call of Nov 12, 2026); another file is not until a recruiter shares it (share#ApplicationContent). A recruiter of the employer with PEOPLE_RECRUIT_EDIT (check#ApplicationAccess:
             RECORD_UNAVAILABLE outside, PERMISSION_DENIED for a reader).</description>
         <in-parameters>
-            <auto-parameters entity-name="mantle.humanres.employment.EmploymentApplicationContent" include="nonpk">
-                <exclude field-name="contentLocation"/><exclude field-name="userId"/></auto-parameters>
+            <parameter name="contentTypeEnumId"/><parameter name="description"/>
+            <parameter name="contentDate" type="Timestamp"/><parameter name="panelShared"/>
             <parameter name="employmentApplicationId" required="true"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
@@ -390,9 +390,14 @@ along with this software (see the LICENSE.md file). If not, see
                 file only when a recruiter shares it -->
             <if condition="!panelShared"><set field="panelShared" from="contentTypeEnumId == 'EactResume' ? 'Y' : 'N'"/></if>
             <if condition="!description &amp;&amp; contentFile != null"><set field="description" from="contentFile.getName()"/></if>
-            <service-call name="create#mantle.humanres.employment.EmploymentApplicationContent" in-map="context" out-map="context" disable-authz="true"/>
-            <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <service-call name="mantle.humanres.RecruitingServices.save#ApplicationContentFile" in-map="context" disable-authz="true"/></if>
+            <script>
+                applicationContentId = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+                    .create('mantle.humanres.employment.EmploymentApplication', employmentApplicationId, {
+                    contentTypeEnumId, description, contentDate:contentDate || ec.user.nowTimestamp, userId:userId || ec.user.userId,
+                    contentFile:contentFile?.size > 0 ? contentFile : null,
+                    audienceEnumId:panelShared == 'Y' ? 'RecExternal' : 'RecInternal'
+                })
+            </script>
         </actions>
     </service>
     <service verb="save" noun="ApplicationContentFile" allow-remote="false">
@@ -405,21 +410,11 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/></out-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.humanres.employment.EmploymentApplicationContent" value-field="contentRow" disable-authz="true"/>
-            <if condition="contentRow == null || contentRow.employmentApplicationId != employmentApplicationId">
-                <return error="true" message="RECORD_UNAVAILABLE: File ${applicationContentId} is not of application ${employmentApplicationId}"/></if>
-            <set field="filename" from="contentFile.getName()"/>
-            <set field="rootSetting" from="ResourceReference.isTextFilename(filename) ? 'mantle@content-root'
-                    : 'mantle@content-large-root'"/>
-            <set field="contentRoot" from="ec.factory.getConfValue(rootSetting) || 'dbresource://mantle/content'"/>
-            <set field="contentLocation" value="${contentRoot}/employmentApplication/${employmentApplicationId}/content_${applicationContentId}/${filename}"/>
-            <set field="docRr" from="ec.resource.getLocationReference(contentLocation)"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/Recruiting.js').execute('contentAccess', context)</script>
             <script>
-                const fileStream = contentFile.getInputStream()
-                try { docRr.putStream(fileStream) } finally { fileStream.close() }
+                contentLocation = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
+                    .save('mantle.humanres.employment.EmploymentApplication', employmentApplicationId, applicationContentId, contentFile)
             </script>
-            <service-call name="update#mantle.humanres.employment.EmploymentApplicationContent" disable-authz="true"
-                    in-map="{applicationContentId:applicationContentId, contentLocation:contentLocation}"/>
         </actions>
     </service>
 

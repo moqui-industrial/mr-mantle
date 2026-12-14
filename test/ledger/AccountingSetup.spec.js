@@ -184,7 +184,7 @@ feature("open items: a bad row is named and the rest kept; importing again makes
         const denied = refused("import#OpenItems", {organizationPartyId: org, csvText})
         items = Object.fromEntries(first.rowResults.filter(row => row.invoiceId).map(row => [row.documentNumber, row.invoiceId]))
         const invoice = one("mantle.account.invoice.Invoice", {invoiceId: items["OLD-INV-1"]})
-        const bill = one("mantle.account.invoice.Invoice", {invoiceId: items["OLD-BILL-1"]})
+        const bill = one("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: org, invoiceId: items["OLD-BILL-1"]})
         const posting = helper()
             .lib.find("mantle.ledger.transaction.AcctgTrans", {invoiceId: items["OLD-INV-1"], organizationPartyId: org})
             .one()
@@ -275,6 +275,8 @@ feature("readiness names the untied open items and blocks activation, which post
             first,
             retry,
             second,
+            unused: ["SETUP-BLOCKED", "SETUP-STALE", "SETUP-TWO"]
+                .every(key => !one("moqui.service.OperationReceipt", {operationKey: "@posting:" + key})),
             changed,
             late,
             migration,
@@ -312,6 +314,7 @@ feature("readiness names the untied open items and blocks activation, which post
         r.retry.alreadyActivated == true
         r.retry.acctgTransId == r.first.acctgTransId
         r.second.alreadyActivated == true
+        r.unused == true
         r.second.acctgTransId == r.first.acctgTransId
         r.openings.length == 1
         r.openings[0].isPosted == "Y"
@@ -373,12 +376,13 @@ feature("aging, dunning and a payment run work on the imported items", {
         login(users.ar)
         const dunning = svc("mantle.account.CollectionServices.preview#Dunning", {organizationPartyId: org})
         login(users.ap)
+        const today = policy().todayOf(org)
         const run = svc("mantle.account.PaymentRunServices.create#Run", {
             organizationPartyId: org,
             paymentMethodId: bankId,
             paymentInstrumentEnumId: "PiAch",
-            dueThroughDate: day(0),
-            payDate: day(0)
+            dueThroughDate: today,
+            payDate: today
         })
         return {
             aging,

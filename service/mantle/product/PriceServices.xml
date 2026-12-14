@@ -430,6 +430,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="asOfDate" type="Timestamp"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="productPricingSettingId"/>
+            <parameter name="expectedRevision" type="Long"/>
+            <parameter name="scheduleRevision"/>
             <parameter name="organizationPartyId"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="settings" type="Map"/>
@@ -442,9 +445,13 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="PricingSettings" allow-remote="false">
         <in-parameters>
             <auto-parameters entity-name="mantle.product.ProductPricingSetting" include="all"/>
-            <parameter name="expectedFromDate" type="Timestamp"/>
+            <parameter name="expectedRevision" type="Long"/>
+            <parameter name="scheduleRevision"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="productPricingSettingId"/>
+            <parameter name="expectedRevision" type="Long"/>
+            <parameter name="scheduleRevision"/>
             <parameter name="organizationPartyId"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="settings" type="Map"/>

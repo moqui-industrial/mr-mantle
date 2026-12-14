@@ -31,14 +31,8 @@ function withoutSender(partyId, fn) {
     const ended = rows("mantle.party.contact.PartyContactMech", {partyId}).filter(
         row => ["EmailPrimary", "EmailOrder"].includes(row.contactMechPurposeId) && !row.thruDate
     )
-    const keyOf = row => ({
-        partyId,
-        contactMechId: row.contactMechId,
-        contactMechPurposeId: row.contactMechPurposeId,
-        fromDate: row.fromDate
-    })
     const end = thruDate =>
-        ended.forEach(row => call("update#mantle.party.contact.PartyContactMech", Object.assign({thruDate}, keyOf(row))))
+        ended.forEach(({partyContactMechId}) => call("update#mantle.party.contact.PartyContactMech", {partyContactMechId, thruDate}))
     end(Number(ec.user.nowTimestamp) - 1000)
     try {
         return fn()
@@ -118,7 +112,7 @@ function policy(values) {
     // the organization's buying policy from a moment ago, ending the one in effect (the spec's own rows)
     const now = Number(ec.user.nowTimestamp)
     for (const row of rows("mantle.order.purchase.PurchasePolicy", {organizationPartyId: org}).filter(row => !row.thruDate))
-        call("update#mantle.order.purchase.PurchasePolicy", {organizationPartyId: org, fromDate: row.fromDate, thruDate: now - 1})
+        call("update#mantle.order.purchase.PurchasePolicy", {purchasePolicyId: row.purchasePolicyId, thruDate: now - 1})
     call(
         "create#mantle.order.purchase.PurchasePolicy",
         Object.assign({organizationPartyId: org, fromDate: now - 1, changeReason: "Spec"}, values)
@@ -480,10 +474,10 @@ feature(
         when() {
             const orderId = state.approvedId
             const before = revisionOf(orderId)
-            call("create#mantle.order.OrderNote", {orderId, noteDate: ec.user.nowTimestamp, noteText: "Flag on"})
+            ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create("mantle.order.OrderHeader", orderId, {body: "Flag on", audienceEnumId: "RecInternal"})
             const flagOn = revisionOf(orderId)
             policy({approvalGateEnabled: "N", commercialRevisionOnly: "N"})
-            call("create#mantle.order.OrderNote", {orderId, noteDate: Number(ec.user.nowTimestamp) + 1, noteText: "Flag off"})
+            ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create("mantle.order.OrderHeader", orderId, {body: "Flag off", audienceEnumId: "RecInternal"})
             const flagOff = revisionOf(orderId)
             // with the flag off, the send's own writes still do not count: the issued PDF, and Approved to Sent after an
             // un-send (which, a status change, counts)

@@ -443,19 +443,15 @@ function readiness(p) {
                 // documents in another currency post at the rate of their day; each currency open on the opening day
                 // needs a rate to the base currency then, and a settled difference needs the exchange accounts
                 const open = ["InvoiceInProcess", "InvoiceIncoming", "InvoiceReceived", "InvoiceFinalized", "InvoiceSent", "InvoiceApproved"]
-                const cf = ec.entity.conditionFactory
-                const sides = cf.makeCondition([cf.makeCondition("fromPartyId", "equals", org), cf.makeCondition("toPartyId", "equals", org)], "or")
                 const used = new Set()
-                for (const row of find(INVOICE)
-                    .condition(sides)
+                for (const row of find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: org})
                     .condition("statusId", "in", open)
                     .condition("currencyUomId", "not-equals", base)
                     .selectField("currencyUomId")
                     .distinct(true)
                     .list())
                     used.add(row.currencyUomId)
-                for (const row of find("mantle.account.payment.Payment")
-                    .condition(sides)
+                for (const row of find("mantle.account.payment.PaymentAndOrganization", {organizationPartyId: org})
                     .condition("statusId", "in", ["PmntProposed", "PmntPromised", "PmntAuthorized"])
                     .condition("amountUomId", "not-equals", base)
                     .selectField("amountUomId")

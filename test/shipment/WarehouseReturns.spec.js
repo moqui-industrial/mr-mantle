@@ -296,7 +296,7 @@ feature("an approved RMA's label request prepares its package once, and the retu
         retry.result.alreadyApplied == true
         packages.length == 1
         !!file.returnContentId
-        info.contentEntity.entityName == "mantle.order.return.ReturnContent"
+        info.contentEntity.entityName == "mantle.record.RecordContent"
     }
 })
 

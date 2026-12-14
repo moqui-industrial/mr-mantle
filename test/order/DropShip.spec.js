@@ -99,7 +99,7 @@ function product(productId, price, canDropShip) {
 }
 // a sales order of the organization to the customer: its lines as [productId, quantity, facilityId], one part per facility,
 // placed and approved by john.doe in its own transaction
-function salesOrder(organizationPartyId, lines, approve = true) {
+function salesOrder(organizationPartyId, lines, approve = true, withNotes = false) {
     login("john.doe")
     const created = call(O + "create#Order", {
         vendorPartyId: organizationPartyId,
@@ -129,6 +129,10 @@ function salesOrder(organizationPartyId, lines, approve = true) {
             })
         }
         call(O + "add#OrderProductQuantity", {orderId, orderPartSeqId: parts[facilityId], productId, quantity, unitAmount: 20})
+    }
+    if (withNotes) {
+        call(O + "create#OrderNote", {orderId, noteText: "Internal margin"})
+        call(O + "create#OrderNote", {orderId, noteText: "Use side entrance", internalNote: "N"})
     }
     const placed = run("john.doe", O + "place#Order", {orderId})
     const approved = approve ? run("john.doe", O + "approve#Order", {orderId}) : {error: ""}
@@ -311,7 +315,7 @@ feature(
             const sales = salesOrder(org, [
                 [dropProduct, 2, facility],
                 [stockProduct, 3, "ZIRET_WH"]
-            ])
+            ], true, true)
             state.sales = sales
             const purchaseOrders = purchaseOrdersAfter(sales.orderId)
             const po = purchaseOrders[0]
@@ -332,6 +336,11 @@ feature(
             sales.error == ""
             purchaseOrders.length == 1
             po.parentOrderId == sales.orderId
+            const notes = ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js")
+            const supplierNotes = notes.list(po.orderId)
+            supplierNotes.length == 1 && supplierNotes[0].noteText == "Use side entrance"
+            supplierNotes[0].audienceEnumId == "RecExternal"
+            notes.list(sales.orderId).every(row => row.communicationEventId !== supplierNotes[0].communicationEventId)
             part.vendorPartyId == supplier
             part.customerPartyId == org
             part.facilityId == facility
@@ -420,6 +429,11 @@ feature(
             r.otherOrg.error.includes("RECORD_UNAVAILABLE")
             r.done.error == ""
             r.done.alreadyApplied == false
+            r.delivery.shipmentId != r.salesShipment.shipmentId
+            r.deliverySources[0].vendorPartyId == supplier
+            r.deliverySources[0].receiptOrganizationPartyId == org
+            r.deliverySources[0].dispatchOrganizationPartyId == null
+            r.issuances[0].organizationPartyId == org
             r.delivery.shipmentTypeEnumId == "ShpTpPurchase"
             r.delivery.statusId == "ShipShipped"
             r.deliverySources.length == 1 && n(r.deliverySources[0].quantity) == 2

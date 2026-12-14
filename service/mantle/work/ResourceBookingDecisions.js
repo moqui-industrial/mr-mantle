@@ -61,16 +61,12 @@ function keyOf(p) {
         denied("RESOURCE_REQUIRED", "Name the room (facilityId) or the equipment (assetId), one of them")
     return facilityId ? {facilityId, assetId: null, kind: "facility"} : {facilityId: null, assetId, kind: "asset"}
 }
-// The booking of the resource for the event: a room's one row; equipment's current row (not denied, not ended), else its latest.
+// The current booking of this resource. A denied or ended assignment cannot stand for its successor.
 function bookingOf(key, workEffortId, lock = false) {
     if (key.kind === "facility") return find(ROOM_BOOKING, {workEffortId, facilityId: key.facilityId}).forUpdate(lock).one()
-    const now = nowMs()
-    const rows = Array.from(find(ASSET_BOOKING, {workEffortId, assetId: key.assetId}).orderBy("-fromDate").forUpdate(lock).list())
-    return (
-        rows.find(row => row.statusId !== statuses.asset.denied && (row.thruDate == null || ms(row.thruDate) > now)) ||
-        rows[0] ||
-        null
-    )
+    const rows = find(ASSET_BOOKING, {workEffortId, assetId: key.assetId})
+        .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp).forUpdate(lock).list()
+    return Array.from(rows).find(row => row.statusId !== statuses.asset.denied) || null
 }
 // The event's span now: [startMs, endMs] (an hour when it has no end), or null without a time.
 function spanOf(workEffortId) {
@@ -166,6 +162,7 @@ function notifyRequested(p) {
                 workEffortId,
                 facilityId: key.facilityId,
                 assetId: key.assetId,
+                workEffortAssetAssignId: p.workEffortAssetAssignId || null,
                 resourceName: resource.name,
                 fromMs: span ? span[0] : null,
                 thruMs: span ? span[1] : null,
@@ -259,18 +256,13 @@ function keptEventCancelled(workEffortId) {
 }
 // The event's current bookings, requested or assigned: [{facilityId} or {assetId}].
 function currentBookings(workEffortId) {
-    const now = nowMs()
     const rooms = Array.from(find(ROOM_BOOKING, {workEffortId}).list())
         .filter(row => [statuses.facility.requested, statuses.facility.assigned].includes(row.statusId))
         .map(row => ({facilityId: row.facilityId}))
-    const assets = Array.from(find(ASSET_BOOKING, {workEffortId}).list())
-        .filter(
-            row =>
-                [statuses.asset.requested, statuses.asset.assigned].includes(row.statusId) &&
-                (row.thruDate == null || ms(row.thruDate) > now)
-        )
-        .map(row => row.assetId)
-    return rooms.concat(Array.from(new Set(assets)).map(assetId => ({assetId})))
+    const assets = Array.from(find(ASSET_BOOKING, {workEffortId}).conditionDate("fromDate", "thruDate", ec.user.nowTimestamp).list())
+        .filter(row => [statuses.asset.requested, statuses.asset.assigned].includes(row.statusId))
+        .map(row => ({assetId: row.assetId, workEffortAssetAssignId: row.workEffortAssetAssignId}))
+    return rooms.concat(assets)
 }
 const hasBookings = workEffortId => currentBookings(workEffortId).length > 0
 
@@ -299,6 +291,8 @@ function decide(p) {
     const row = bookingOf(key, workEffortId, true)
     const event = one(WORK, {workEffortId})
     if (!row || !event) denied("RECORD_UNAVAILABLE", "There is no booking of " + resource.name + " for that event")
+    if (key.kind === "asset" && row.workEffortAssetAssignId !== text(p.workEffortAssetAssignId))
+        denied("STATE_CHANGED", "The equipment request changed. Refresh the booking requests.")
     const wanted = statuses[key.kind]
     const expectedStatusId = text(p.expectedStatusId)
     if (
@@ -329,13 +323,8 @@ function decide(p) {
     } else {
         // the availability again, under the lock: blocks, the managed rules and the assigned bookings over the span (a request
         // waiting holds nothing against this one); the series' meetings for a recurring event
-        const link = Array.from(
-            find("mantle.work.effort.WorkEffortAssoc", {
-                toWorkEffortId: workEffortId,
-                workEffortAssocTypeEnumId: "WeatRecurrenceInstance"
-            }).list()
-        )[0]
-        const own = new Set([workEffortId, link?.workEffortId].filter(Boolean))
+        const link = find("mantle.work.effort.WorkEffortRecurrenceInstance", { workEffortId }).one()
+        const own = new Set([workEffortId, link?.seriesWorkEffortId].filter(Boolean))
         const conflicts = policies()
             .bookingsOver(resource, span[0], span[1])
             .filter(other => !own.has(other.workEffortId) && !own.has(other.recurringEventId))
@@ -402,6 +391,7 @@ function decideNotice(p, decision) {
         workEffortId,
         facilityId: p.facilityId || message.facilityId || null,
         assetId: p.assetId || message.assetId || null,
+        workEffortAssetAssignId: message.workEffortAssetAssignId || null,
         decision,
         reason: p.reason,
         expectedStatusId: message.bookingStatusId || null,
@@ -416,12 +406,13 @@ function decideMany(p) {
     const items = (Array.isArray(p.bookingList) ? p.bookingList : String(p.bookingList || "").split(","))
         .map(item => {
             if (item && typeof item === "object") return item
-            const [kind, id, workEffortId, from, thru] = String(item).trim().split("|")
+            const [kind, id, workEffortId, from, thru, workEffortAssetAssignId] = String(item).trim().split("|")
             if (!kind || !id || !workEffortId) return null
             return {
                 workEffortId,
                 facilityId: kind === "facility" ? id : null,
                 assetId: kind === "asset" ? id : null,
+                workEffortAssetAssignId: workEffortAssetAssignId || null,
                 expectedFromDate: from || null,
                 expectedThruDate: thru || null
             }
@@ -553,15 +544,7 @@ function findRequests(p) {
     if (!wantFacility) {
         let query = base(
             find("mantle.work.effort.WorkEffortAndAssetBooking", {bookingStatusId: statuses.asset[status]})
-        ).condition(
-            f.makeCondition(
-                [
-                    f.makeCondition("bookingThruDate", "is-null", null),
-                    f.makeCondition("bookingThruDate", "greater", ec.user.nowTimestamp)
-                ],
-                "or"
-            )
-        )
+        ).conditionDate("bookingFromDate", "bookingThruDate", ec.user.nowTimestamp)
         if (wantAsset) query = query.condition("assetId", wantAsset)
         else if (!broad) query = query.condition("assetId", "in", approvedAssets.size ? Array.from(approvedAssets) : ["_NA_"])
         for (const row of Array.from(query.list()))
@@ -609,9 +592,9 @@ function findRequests(p) {
             !!caps.bookingApprove &&
             (item.kind === "facility" ? approvedFacilities.has(item.facilityId) : approvedAssets.has(item.assetId))
         return {
-            key: [item.kind, item.facilityId || item.assetId, row.workEffortId, span ? span[0] : "", span ? span[1] : ""].join(
-                "|"
-            ),
+            key: [item.kind, item.facilityId || item.assetId, row.workEffortId, span ? span[0] : "", span ? span[1] : ""]
+                .concat(item.kind === "asset" ? [row.workEffortAssetAssignId] : []).join("|"),
+            workEffortAssetAssignId: row.workEffortAssetAssignId || null,
             resourceType: item.kind,
             facilityId: item.facilityId,
             assetId: item.assetId,

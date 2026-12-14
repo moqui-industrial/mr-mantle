@@ -673,8 +673,8 @@ feature("a recurring event: without the ICalendar tool the series' first instanc
                 .condition("workEffortId", series).one().getMap()], rangeStart: at(0), rangeEnd: at(14 * 24) })
         // this week's instance moved to 16:00
         const moved = as("Ada", () => event("Weekly one on one (moved)", { estimatedStartDate: at(16), estimatedCompletionDate: at(16.5) }))
-        call("create#mantle.work.effort.WorkEffortAssoc", { workEffortId: series, toWorkEffortId: moved, workEffortAssocTypeEnumId: "WeatRecurrenceInstance",
-                fromDate: at(15) })
+        call("create#mantle.work.effort.WorkEffortRecurrenceInstance", { seriesWorkEffortId: series, workEffortId: moved,
+                recurrenceDate: at(15) })
         const after = twoWeeks()
         const recurrence = ec.entity.find("mantle.work.effort.WorkEffortRecurrence").condition("workEffortId", series).one()
         return { toolAvailable, before, instances, moved, after, recurrence }
@@ -735,6 +735,9 @@ feature("feeds: a subscription is recorded, parsed events are stored, the feed's
         setTime(14.1)
         const restored = call(`${CAL}.store#CalendarFeedEvents`, { calendarId: cal.feed, eventList: feedEvents.slice(0, 2), replaceAll: true })
         const holiday = ec.entity.find("mantle.work.effort.WorkEffort").condition("universalId", "feed-2@example.com").one()
+        // The source drops the override for one refresh, then sends it again.
+        const dropped = call(`${CAL}.store#CalendarFeedEvents`, { calendarId: cal.feed, eventList: [feedEvents[0]], replaceAll: true })
+        const returned = call(`${CAL}.store#CalendarFeedEvents`, { calendarId: cal.feed, eventList: feedEvents.slice(0, 2), replaceAll: true })
         // the fetch's read of what the URL answered, with the text given here instead of a GET: the same two events, matched
         // by UID and RECURRENCE-ID, so updated rather than made again
         setTime(14.2)
@@ -748,10 +751,10 @@ feature("feeds: a subscription is recorded, parsed events are stored, the feed's
         setTime(14.3)
         const notDue = call(`${CAL}.fetch#CalendarSubscriptions`, { calendarId: cal.feed })
         const afterJob = ec.entity.find("mantle.work.calendar.CalendarSubscription").condition("calendarId", cal.feed).one()
-        return { out, subscription, stored, shown, restored, holiday, fromText, fetchedSubscription, feedRows, seriesRow, laterRow,
+        return { out, subscription, stored, shown, restored, dropped, returned, holiday, fromText, fetchedSubscription, feedRows, seriesRow, laterRow,
             seriesRecurrence, notDue, afterJob }
     },
-    then({ out, subscription, stored, shown, restored, holiday, fromText, fetchedSubscription, feedRows, seriesRow, laterRow,
+    then({ out, subscription, stored, shown, restored, dropped, returned, holiday, fromText, fetchedSubscription, feedRows, seriesRow, laterRow,
             seriesRecurrence, notDue, afterJob }) {
         out.addToFeed.includes("come from its feed")
         out.list.find((entry) => entry.calendarId === cal.feed).group == "subscription"
@@ -768,6 +771,9 @@ feature("feeds: a subscription is recorded, parsed events are stored, the feed's
         shown.find((item) => item.title.startsWith("Feed holiday")).end == "2027-05-14"
         shown.every((item) => item.color == "#757575")
         restored.updatedCount == 2
+        dropped.removedCount == 1
+        returned.createdCount == 1
+        returned.failedCount == 0
         restored.removedCount == 1
         holiday.statusId == "WeCancelled"
         fromText.createdCount == 0
@@ -871,8 +877,8 @@ feature("export#Calendar writes an iCalendar file that reads back through the IC
             const moved = rows.find((row) => row.workEffortName === "Imported planning (afternoon)")
             const days = rows.find((row) => row.universalId === "import-days@example.com")
             const recurrence = ec.entity.find("mantle.work.effort.WorkEffortRecurrence").condition("workEffortId", series?.workEffortId).one()
-            const link = ec.entity.find("mantle.work.effort.WorkEffortAssoc").condition("workEffortId", series?.workEffortId)
-                    .condition("toWorkEffortId", moved?.workEffortId).condition("workEffortAssocTypeEnumId", "WeatRecurrenceInstance").one()
+            const link = ec.entity.find("mantle.work.effort.WorkEffortRecurrenceInstance").condition("seriesWorkEffortId", series?.workEffortId)
+                    .condition("workEffortId", moved?.workEffortId).one()
             const shown = call(`${EV}.get#FullCalendarData`, { start: "2027-05-09", end: "2027-05-22", calendarIdList: [cal.imported], partyId: "_NA_" })
                     .eventList.map((item) => [item.title.replace(/ \[.*\]$/, ""), item.start])
             // the same file again updates the events it made
@@ -911,7 +917,7 @@ feature("export#Calendar writes an iCalendar file that reads back through the IC
         recurrence.timeZone == "America/Chicago"
         millis(moved.estimatedStartDate) == at(7 * 24 + 48 + 14).getTime()
         moved.universalId == "import-weekly@example.com"
-        millis(link.fromDate) == at(7 * 24 + 48 + 9).getTime()
+        millis(link.recurrenceDate) == at(7 * 24 + 48 + 9).getTime()
         dayText(days.allDayStart) == "2027-05-13"
         dayText(days.allDayEnd) == "2027-05-14"
         days.estimatedStartDate == null
@@ -1231,8 +1237,8 @@ feature("a restricted changed occurrence of an open series is Busy in Ben's cale
                     assignToPartyId: party.Ada, visibilityEnumId: "WevRestricted", location: "Room 9" })
             return { series, moved }
         })
-        call("create#mantle.work.effort.WorkEffortAssoc", { workEffortId: ids.series, toWorkEffortId: ids.moved,
-                workEffortAssocTypeEnumId: "WeatRecurrenceInstance", fromDate: at(4 * 24 + 9) })
+        call("create#mantle.work.effort.WorkEffortRecurrenceInstance", { seriesWorkEffortId: ids.series, workEffortId: ids.moved,
+                recurrenceDate: at(4 * 24 + 9) })
         call("create#moqui.security.UserGroup", { userGroupId: "CS_RECORD_CALLER", description: "Spec record callers" })
         call("create#moqui.security.UserGroupMember", { userGroupId: "CS_RECORD_CALLER", userId: user.Ben, fromDate: 0 })
         call("create#moqui.security.ArtifactGroup", { artifactGroupId: "CS_RECORD_SERVICES", description: "Spec record services" })

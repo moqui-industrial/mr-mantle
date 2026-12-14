@@ -121,8 +121,8 @@ function issuanceEvent(assetIssuanceId) {
         quantity,
         quantityUomId: stockUomOf(line, issuance.productId),
         rateAmount: cost,
-        rateEntityName: cost ? ASSET : null,
-        rateId: cost ? asset.assetId : null,
+        rateRecordEntityName: cost ? ASSET : null,
+        rateRecordId: cost ? asset.assetId : null,
         valuationStatusEnumId: cost ? "PcvValued" : "PcvUnvalued",
         assetId: issuance.assetId,
         assetIssuanceId,
@@ -159,8 +159,8 @@ function receiptEvent(assetReceiptId) {
         quantity,
         quantityUomId: stockUomOf(line, receipt.productId),
         rateAmount: cost,
-        rateEntityName: standard ? STANDARD : ASSET,
-        rateId: standard ? run.productStandardCostId : asset.assetId,
+        rateRecordEntityName: standard ? STANDARD : ASSET,
+        rateRecordId: standard ? run.productStandardCostId : asset.assetId,
         valuationStatusEnumId: "PcvValued",
         assetId: receipt.assetId,
         assetIssuanceId: receipt.sourceAssetIssuanceId || null,
@@ -180,22 +180,23 @@ const sources = {
 // variance, both awaiting the cost close
 const subcontracts = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionSubcontracts.js")
 sources["mantle.order.purchase.ServiceAcceptance"] = id => subcontracts().acceptanceEvent(id)
-sources["mantle.account.invoice.InvoiceMatchLine"] = (id, removed, revision) =>
-    revision > 1 ? matchReversal(id, revision) : subcontracts().billVarianceEvent(id)
+const MATCH = "mantle.account.invoice.InvoiceMatch"
+sources[MATCH] = (id, removed, revision, lineId) =>
+    revision > 1 ? matchReversal(id, lineId, revision) : subcontracts().billVarianceEvent(id, lineId)
 // impl-manufacturing P15 (F115): a later revision of a bill match line's variance is its reversal once the match was
 // unapplied (the cost close records it): the first revision's amount negated, linked to it
-function matchReversal(id, revision) {
-    const event = subcontracts().billVarianceEvent(id)
-    const invoiceMatchId = String(id).split("|")[0]
+function matchReversal(invoiceMatchId, invoiceMatchLineSeqId, revision) {
+    const event = subcontracts().billVarianceEvent(invoiceMatchId, invoiceMatchLineSeqId)
     if (one("mantle.account.invoice.InvoiceMatch", {invoiceMatchId})?.statusId !== "ImUnapplied")
         denied("SOURCE_INVALID", "Match " + invoiceMatchId + " is not unapplied")
     const original = find(EVENT, {
-        sourceEntityName: "mantle.account.invoice.InvoiceMatchLine",
-        sourceId: String(id),
+        sourceRecordEntityName: MATCH,
+        sourceRecordId: invoiceMatchId,
+        invoiceMatchLineSeqId,
         costComponentEnumId: event.costComponentEnumId,
         sourceRevision: revision - 1
     }).one()
-    if (!original) denied("SOURCE_INVALID", "Match line " + id + " has no variance to reverse")
+    if (!original) denied("SOURCE_INVALID", "Match line " + invoiceMatchLineSeqId + " has no variance to reverse")
     return Object.assign(event, {
         amount: zero().subtract(dec(original.amount)),
         originalCostEventId: original.productionCostEventId,
@@ -210,17 +211,22 @@ sources["mantle.work.production.MachineRuntimeEvent"] = id => shopFloor().machin
 
 // Writes the event of a source revision once, inside the caller's transaction; a second call answers the first event.
 function record(p) {
-    if (!Object.hasOwn(sources, p.sourceEntityName)) throw new Error("Unknown production cost source " + p.sourceEntityName)
-    const sourceId = String(p.sourceId ?? "")
+    if (!Object.hasOwn(sources, p.sourceRecordEntityName)) throw new Error("Unknown production cost source " + p.sourceRecordEntityName)
+    const sourceRecordId = String(p.sourceRecordId ?? "")
     const sourceRevision = blank(p.sourceRevision) ? 1 : Number(p.sourceRevision)
-    const event = sources[p.sourceEntityName](sourceId, p.sourceRemoved === true || p.sourceRemoved === "true", sourceRevision)
+    const invoiceMatchLineSeqId = p.sourceRecordEntityName === MATCH ? p.invoiceMatchLineSeqId : "_NA_"
+    if (p.sourceRecordEntityName === MATCH && (!invoiceMatchLineSeqId || invoiceMatchLineSeqId === "_NA_"))
+        denied("SOURCE_INVALID", "Choose a line of the invoice match")
+    const event = sources[p.sourceRecordEntityName](sourceRecordId, p.sourceRemoved === true || p.sourceRemoved === "true",
+        sourceRevision, invoiceMatchLineSeqId)
     // a source whose events already say what it should (a labor delta of nothing) records none
     if (!event) return {productionCostEventId: null, existing: false}
     const run = event.run
     delete event.run
     const existing = find(EVENT, {
-        sourceEntityName: p.sourceEntityName,
-        sourceId,
+        sourceRecordEntityName: p.sourceRecordEntityName,
+        sourceRecordId,
+        invoiceMatchLineSeqId,
         costComponentEnumId: event.costComponentEnumId,
         sourceRevision
     }).one()
@@ -228,10 +234,11 @@ function record(p) {
     const created = call(
         "create#" + EVENT,
         Object.assign(event, {
-            organizationPartyId: run.ownerPartyId,
+            organizationPartyId: run.organizationPartyId,
             workEffortId: run.workEffortId,
-            sourceEntityName: p.sourceEntityName,
-            sourceId,
+            sourceRecordEntityName: p.sourceRecordEntityName,
+            sourceRecordId,
+            invoiceMatchLineSeqId,
             sourceRevision,
             // an event after the run's close is an adjustment the cost close previews apart (R-SA-11)
             afterClose: run.statusId === "WeClosed" ? "Y" : "N",
@@ -242,10 +249,10 @@ function record(p) {
     return {productionCostEventId: created.productionCostEventId, existing: false}
 }
 // The events of several sources of one kind (a guard's movements), each once; their ids.
-function recordAll(sourceEntityName, sourceIds) {
+function recordAll(sourceRecordEntityName, sourceIds) {
     return sourceIds
         .filter(Boolean)
-        .map(sourceId => call("mantle.work.ProductionServices.record#ProductionCostEvent", {sourceEntityName, sourceId}))
+        .map(sourceRecordId => call("mantle.work.ProductionServices.record#ProductionCostEvent", {sourceRecordEntityName, sourceRecordId}))
         .map(out => out.productionCostEventId)
 }
 // A receipt into WIP's relief must carry a cost (F13): the asset it goes into, refused before anything posts.
@@ -303,8 +310,9 @@ function eventRows(events, financial) {
             quantityUomId: event.quantityUomId || null,
             operationWorkEffortId: event.operationWorkEffortId || null,
             productionRunLineId: event.productionRunLineId || null,
-            sourceEntityName: event.sourceEntityName,
-            sourceId: event.sourceId,
+            sourceRecordEntityName: event.sourceRecordEntityName,
+            sourceRecordId: event.sourceRecordId,
+            invoiceMatchLineSeqId: event.sourceRecordEntityName === MATCH ? event.invoiceMatchLineSeqId : null,
             sourceRevision: event.sourceRevision == null ? null : Number(event.sourceRevision),
             assetIssuanceId: event.assetIssuanceId || null,
             assetReceiptId: event.assetReceiptId || null,
@@ -510,13 +518,13 @@ function review(run, p) {
     const notice = ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js").execute("notify", {
         topic: "ProductionCostReview",
         permission: "PRODUCTION_COST_POST",
-        organizationPartyId: run.ownerPartyId,
+        organizationPartyId: run.organizationPartyId,
         recordEntityName: WORK,
         recordId: run.workEffortId,
         message: {
             workEffortId: run.workEffortId,
             workEffortLabel: run.workEffortName ? run.workEffortName + " (" + run.workEffortId + ")" : run.workEffortId,
-            organizationPartyId: run.ownerPartyId,
+            organizationPartyId: run.organizationPartyId,
             sourceRevision: revision,
             accountingDate,
             note,

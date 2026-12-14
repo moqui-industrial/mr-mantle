@@ -74,7 +74,14 @@ function run(username, service, parameters = {}) {
     }
 }
 const code = out => (/([A-Z][A-Z0-9_]+):/.exec(out.error || "") || [])[1] || (out.error ? "ERROR" : "")
-const manager = (service, parameters) => run(users.manager, A + service, Object.assign({productStoreId: ids.store}, parameters))
+function manager(service, parameters) {
+    const args = {productStoreId: ids.store}
+    if (service === "store#CheckoutPolicy" || service === "store#StoreTax") {
+        const detail = run(users.manager, A + "get#CheckoutSettings", args)
+        args.scheduleRevision = (service === "store#CheckoutPolicy" ? detail.policy : detail.tax).scheduleRevision
+    }
+    return run(users.manager, A + service, Object.assign(args, parameters))
+}
 const finding = (key, user = users.reader) =>
     run(user, A + "check#StoreReadiness", {productStoreId: ids.store}).findings.find(row => row.key == key) || null
 const history = () => run(users.reader, A + "get#Store", {productStoreId: ids.store, include: ["history"]}).history || []

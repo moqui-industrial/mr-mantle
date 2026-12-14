@@ -359,7 +359,10 @@ feature(
                     accountPartyId: crossed,
                     organizationPartyId: orgB
                 })
-                return {keep, gone, crossed}
+                const {salesOpportunityPartyId} = make("mantle.sales.opportunity.SalesOpportunityParty", {
+                    salesOpportunityId: prefix + "_OPP_GONE", partyId: gone, roleTypeId: "Contact", fromDate: 0
+                })
+                return {keep, gone, crossed, salesOpportunityPartyId}
             })
             const pair = {toPartyId: ids.keep, fromPartyId: ids.gone}
             const acrossOrganizations = system(() =>
@@ -379,16 +382,18 @@ feature(
                 dependency,
                 gone: one("mantle.party.Party", {partyId: ids.gone}),
                 crossed: one("mantle.party.Party", {partyId: ids.crossed}),
+                party: one("mantle.sales.opportunity.SalesOpportunityParty", {salesOpportunityPartyId: ids.salesOpportunityPartyId}),
                 opportunity: one("mantle.sales.opportunity.SalesOpportunity", {salesOpportunityId: prefix + "_OPP_GONE"})
             }
         },
-        then({acrossOrganizations, representative, checked, manager, dependency, gone, crossed, opportunity}) {
+        then({acrossOrganizations, representative, checked, manager, dependency, gone, crossed, opportunity, party}) {
             acrossOrganizations.includes("ORGANIZATION_MISMATCH")
             representative.includes("PERMISSION_DENIED")
             checked.allowed == true && checked.admittedBy == "sales"
             manager == ""
             gone.mergedToPartyId == prefix + "_MERGE_KEEP"
             opportunity.accountPartyId == prefix + "_MERGE_KEEP"
+            party.partyId == prefix + "_MERGE_KEEP"
             dependency.includes("DEPENDENCY_OTHER_ORGANIZATION")
             crossed.mergedToPartyId == null
         }
@@ -451,3 +456,35 @@ feature(
         }
     }
 )
+
+feature("contacts serve together, a merge folds a duplicate's current contact role, and two owners are refused", {
+    when() {
+        const role = "mantle.sales.opportunity.SalesOpportunityParty"
+        const salesOpportunityId = prefix + "_SHARED"
+        const pair = system(() => {
+            const toPartyId = account(prefix + "_BOTH_1", "Both", orgA)
+            const fromPartyId = account(prefix + "_BOTH_2", "Both LLC", orgA)
+            make("mantle.sales.opportunity.SalesOpportunity", {salesOpportunityId, opportunityName: "Shared", organizationPartyId: orgA})
+            for (const partyId of [toPartyId, fromPartyId])
+                make(role, {salesOpportunityId, partyId, roleTypeId: "Contact", fromDate: 0})
+            make(role, {salesOpportunityId, partyId: users.rep, roleTypeId: "SalesRepresentative", fromDate: 0})
+            return {toPartyId, fromPartyId}
+        })
+        const checked = as(users.manager, () => call(duplicates + "check#PartyMerge", pair))
+        const refused = as(users.manager, () => refusal(duplicates + "merge#Parties", pair))
+        const overlap = system(() => refusal("create#" + role, {
+            salesOpportunityId, partyId: users.manager, roleTypeId: "SalesRepresentative", fromDate: 1
+        }))
+        const contacts = system(() => Array.from(ec.entity.find(role).condition({salesOpportunityId, roleTypeId: "Contact"}).list()))
+        return {checked, refused, overlap, contacts, pair, source: one("mantle.party.Party", {partyId: pair.fromPartyId})}
+    },
+    then({checked, refused, overlap, contacts, pair, source}) {
+        checked.allowed
+        !refused
+        source.mergedToPartyId == pair.toPartyId
+        // both periods are the survivor's; the duplicate's ends at the merge
+        contacts.length == 2 && contacts.every(c => c.partyId == pair.toPartyId)
+        contacts.filter(c => c.thruDate == null).length == 1
+        overlap.includes("DATED_OVERLAP")
+    }
+})

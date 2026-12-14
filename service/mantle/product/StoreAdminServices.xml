@@ -161,10 +161,12 @@ along with this software (see the LICENSE.md file). If not, see
             starts later (DATED_OVERLAP).</description>
         <implements service="mantle.product.StoreAdminServices.define#DatedParameters"/>
         <in-parameters>
+            <parameter name="productStoreFacilityId"/>
             <parameter name="facilityId" required="true"/>
             <parameter name="sequenceNum"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="productStoreFacilityId"/>
             <parameter name="productStoreId"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="ended" type="Boolean"/>
@@ -172,6 +174,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="saved" from="ec.resource.script('component://mr-mantle/service/mantle/product/StoreAdmin.js').execute('storeStoreFacility', context)"/>
             <set field="fromDate" from="saved.fromDate"/>
+            <set field="productStoreFacilityId" from="saved.productStoreFacilityId"/>
             <set field="ended" from="saved.ended"/>
         </actions>
     </service>
@@ -182,10 +185,12 @@ along with this software (see the LICENSE.md file). If not, see
             organization (PARTY_UNAVAILABLE) and a store-limited staff member, whose own limit these rows are (STORE_LIMITED).</description>
         <implements service="mantle.product.StoreAdminServices.define#DatedParameters"/>
         <in-parameters>
+            <parameter name="productStorePartyId"/>
             <parameter name="partyId" required="true"/>
             <parameter name="roleTypeId" default-value="StoreStaff"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="productStorePartyId"/>
             <parameter name="productStoreId"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="ended" type="Boolean"/>
@@ -193,6 +198,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="saved" from="ec.resource.script('component://mr-mantle/service/mantle/product/StoreAdmin.js').execute('storeStoreParty', context)"/>
             <set field="fromDate" from="saved.fromDate"/>
+            <set field="productStorePartyId" from="saved.productStorePartyId"/>
             <set field="ended" from="saved.ended"/>
         </actions>
     </service>
@@ -202,6 +208,9 @@ along with this software (see the LICENSE.md file). If not, see
             unregistered template and a link that is not a site path.</description>
         <implements service="mantle.product.StoreAdminServices.define#DatedParameters"/>
         <in-parameters>
+            <parameter name="productStoreEmailId"/>
+            <parameter name="expectedRevision" type="Long"/>
+            <parameter name="scheduleRevision"/>
             <parameter name="emailTypeEnumId" required="true"/>
             <parameter name="emailTemplateId"/>
             <parameter name="headerImagePath"/>
@@ -209,12 +218,14 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="webOrderBcc"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="productStoreEmailId"/>
             <parameter name="productStoreId"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="ended" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="saved" from="ec.resource.script('component://mr-mantle/service/mantle/product/StoreAdmin.js').execute('storeStoreEmail', context)"/>
+            <set field="productStoreEmailId" from="saved.productStoreEmailId"/>
             <set field="fromDate" from="saved.fromDate"/>
             <set field="ended" from="saved.ended"/>
         </actions>
@@ -276,16 +287,21 @@ along with this software (see the LICENSE.md file). If not, see
             template types are refused (SETTING_NOT_EDITABLE).</description>
         <implements service="mantle.product.StoreAdminServices.define#DatedParameters"/>
         <in-parameters>
+            <parameter name="productStoreSettingId"/>
+            <parameter name="expectedRevision" type="Long"/>
+            <parameter name="scheduleRevision"/>
             <parameter name="settingTypeEnumId" required="true"/>
             <parameter name="settingValue"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="productStoreSettingId"/>
             <parameter name="productStoreId"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="ended" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="saved" from="ec.resource.script('component://mr-mantle/service/mantle/product/StoreAdmin.js').execute('storeStoreSetting', context)"/>
+            <set field="productStoreSettingId" from="saved.productStoreSettingId"/>
             <set field="fromDate" from="saved.fromDate"/>
             <set field="ended" from="saved.ended"/>
         </actions>
@@ -320,6 +336,8 @@ along with this software (see the LICENSE.md file). If not, see
             the organization (partyId, roleTypeId). Groups select stores for reports and bulk work; they share no settings. A
             store-limited staff member changes only a group whose members are all theirs.</description>
         <in-parameters>
+            <parameter name="productStoreGroupMemberId"/>
+            <parameter name="productStoreGroupPartyId"/>
             <parameter name="productStoreGroupId"/>
             <parameter name="expectedLastUpdatedStamp" type="Timestamp"/>
             <parameter name="organizationPartyId"/>
@@ -334,6 +352,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="end" type="Boolean" default="false"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="productStoreGroupMemberId"/>
+            <parameter name="productStoreGroupPartyId"/>
             <parameter name="productStoreGroupId"/>
             <parameter name="created" type="Boolean"/>
             <parameter name="ended" type="Boolean"/>
@@ -342,6 +362,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="saved" from="ec.resource.script('component://mr-mantle/service/mantle/product/StoreAdmin.js').execute('storeStoreGroup', context)"/>
             <set field="productStoreGroupId" from="saved.productStoreGroupId"/>
             <set field="created" from="saved.created"/>
+            <set field="productStoreGroupMemberId" from="saved.productStoreGroupMemberId"/>
+            <set field="productStoreGroupPartyId" from="saved.productStoreGroupPartyId"/>
             <set field="ended" from="saved.ended"/>
         </actions>
     </service>
@@ -476,6 +498,7 @@ along with this software (see the LICENSE.md file). If not, see
             changed field is a dated setting ending the one it replaces; an empty one ends its setting (its default applies).
             A change needs its reason.</description>
         <in-parameters>
+            <parameter name="scheduleRevision"/>
             <parameter name="productStoreId" required="true"/>
             <parameter name="accountMode"/>
             <parameter name="destinations"/>
@@ -652,6 +675,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The store's tax: its gateway (one that calculates sales tax; store#Store's policy field, with its reason
             and revision), and from a date its display (exclusive, inclusive) and origin (one of its current facilities).</description>
         <in-parameters>
+            <parameter name="scheduleRevision"/>
             <parameter name="productStoreId" required="true"/>
             <parameter name="taxGatewayConfigId"/>
             <parameter name="taxDisplay"/>
@@ -747,6 +771,7 @@ along with this software (see the LICENSE.md file). If not, see
             field is a dated setting ending the one it replaces; an empty one ends its setting (its default applies); a field
             not given is left. A change needs its reason. COMMERCE_STORE_EDIT and the store scope.</description>
         <in-parameters>
+            <parameter name="scheduleRevision"/>
             <parameter name="productStoreId" required="true"/>
             <parameter name="enabled"/>
             <parameter name="delayMinutes"/>
@@ -763,7 +788,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script><![CDATA[
                 // a field not given (null) is left as it is; an empty one ends its setting
                 const given = {}
-                for (const name of ['productStoreId', 'enabled', 'delayMinutes', 'sender', 'maxSends', 'retentionDays',
+                for (const name of ['productStoreId', 'scheduleRevision', 'enabled', 'delayMinutes', 'sender', 'maxSends', 'retentionDays',
                         'checkoutOptIns', 'newsListId', 'fromDate', 'changeReason'])
                     if (context[name] != null) given[name] = context[name]
                 changed = ec.resource.script('component://mr-mantle/service/mantle/order/CartRecovery.js').execute('storeRecoveryPolicy', given).changed

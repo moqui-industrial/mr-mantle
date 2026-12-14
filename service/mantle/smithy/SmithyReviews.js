@@ -530,6 +530,7 @@ kit => {
         create(E + "CommunicationEvent", {
             communicationEventId: postId,
             communicationEventTypeId: "Message",
+            audienceEnumId: "RecInternal",
             // a record's post has no category of its own: its topic names the scope
             contactListId: null,
             fromPartyId: partyId,
@@ -701,6 +702,7 @@ kit => {
         create(E + "CommunicationEvent", {
             communicationEventId: postId,
             communicationEventTypeId: "Message",
+            audienceEnumId: "RecInternal",
             contactListId: null,
             fromPartyId: partyId || null,
             rootCommEventId: row.rootCommEventId,

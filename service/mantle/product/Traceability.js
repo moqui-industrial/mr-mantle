@@ -91,9 +91,9 @@ const sourceConditions = {
         ["otherAssetId", "is-null"]
     ]
 }
+const history = (userScope, entity, conditions = {}) => stock.history(userScope, find(entity, conditions))
 function movementQuery(userScope, p) {
-    const factory = ec.entity.conditionFactory
-    let query = find(DETAIL_VIEW)
+    let query = history(userScope, DETAIL_VIEW)
     const fields = ["assetId", "productId", "lotId", "facilityId", "varianceReasonEnumId", "assetReceiptId", "shipmentId"]
     for (const field of fields) if (p[field]) query = query.condition(field, p[field])
     if (p.fromDate) query = query.condition("effectiveDate", "greater-equals", p.fromDate)
@@ -103,17 +103,6 @@ function movementQuery(userScope, p) {
         if (!conditions) throw new Error("Unknown movement source type " + p.sourceType)
         for (const [field, operator] of conditions) query = query.condition(field, operator, null)
     }
-    const orgFacilityIds = stock.facilityIds(userScope)
-    if (orgFacilityIds != null)
-        query = query.condition(
-            factory.makeCondition(
-                [
-                    factory.makeCondition("facilityId", "in", orgFacilityIds),
-                    factory.makeCondition("ownerPartyId", "in", userScope.organizationIds)
-                ],
-                "or"
-            )
-        )
     const facilityIds = callerFacilityIds(p)
     if (facilityIds != null) query = query.condition("facilityId", "in", facilityIds)
     return query
@@ -169,7 +158,7 @@ function describeMovements(details, userScope) {
     ]) {
         if (!ids.length) continue
         const chainRows = Array.from(
-            find(DETAIL).condition(field, "in", ids).orderBy("effectiveDate").orderBy("assetDetailId").list()
+            history(userScope, DETAIL).condition(field, "in", ids).orderBy("effectiveDate").orderBy("assetDetailId").list()
         )
         for (const row of chainRows) {
             const key = field + ":" + row[field]
@@ -177,6 +166,7 @@ function describeMovements(details, userScope) {
             chains.get(key).push(row.assetDetailId)
         }
     }
+    const currentFacilities = stock.facilityIds(userScope)
     return details.map(row => {
         const receipt = row.assetReceiptId ? receipts.get(row.assetReceiptId) : null
         const issuance = row.assetIssuanceId ? issuances.get(row.assetIssuanceId) : null
@@ -250,6 +240,7 @@ function describeMovements(details, userScope) {
             lotId: row.lotId,
             lotNumber: lots.get(row.lotId) || row.lotId || "",
             ownerPartyId: row.ownerPartyId,
+            organizationPartyId: row.organizationPartyId,
             quantityOnHandDiff: number(row.quantityOnHandDiff),
             availableToPromiseDiff: number(row.availableToPromiseDiff),
             sourceType,
@@ -268,8 +259,12 @@ function describeMovements(details, userScope) {
             correctsDetailId,
             correctionText
         }
-        if (userScope.financeRead) {
-            out.unitCost = number(row.unitCost)
+        // The movement survives transfer. Location and acquisition values describe the current master.
+        if (userScope.financeRead) out.unitCost = number(row.unitCost)
+        if (currentFacilities != null && !currentFacilities.includes(row.facilityId) && !stock.ownerAllowed(userScope, row.ownerPartyId)) {
+            for (const field of ["facilityId", "facilityName", "locationSeqId", "lotId", "lotNumber", "ownerPartyId"])
+                delete out[field]
+        } else if (userScope.financeRead) {
             out.acquireCost = number(row.acquireCost)
             out.acquireCostUomId = row.acquireCostUomId
         }
@@ -280,7 +275,8 @@ function movements(p) {
     const userScope = stock.scope()
     if (p.assetId) {
         const asset = one(ASSET, {assetId: p.assetId})
-        if (!stock.assetAllowed(userScope, asset)) denied("RECORD_UNAVAILABLE", "Asset " + p.assetId + " is not available")
+        if (!stock.assetAllowed(userScope, asset) && !movementQuery(userScope, {assetId: p.assetId, facilityIds: p.facilityIds}).count())
+            denied("RECORD_UNAVAILABLE", "Asset " + p.assetId + " is not available")
     }
     const count = movementQuery(userScope, p).count()
     const ordered = movementQuery(userScope, p).orderBy("-effectiveDate").orderBy("-assetDetailId")
@@ -326,12 +322,24 @@ function traceability(p) {
         if (!assets.has(assetId)) assets.set(assetId, one(ASSET, {assetId}))
         return assets.get(assetId)
     }
-    const assetVisible = asset =>
+    const masterVisible = asset =>
         !!asset &&
         stock.assetAllowed(userScope, asset) &&
         (facilityIds == null ||
             facilityIds.includes(asset.facilityId) ||
             (!asset.facilityId && stock.ownerAllowed(userScope, asset.ownerPartyId)))
+
+    const visible = new Map()
+    const assetVisible = asset => {
+        if (!asset || masterVisible(asset)) return !!asset
+        if (facilityIds != null && asset.facilityId && !facilityIds.includes(asset.facilityId)) return false
+        if (!visible.has(asset.assetId)) {
+            const owned = [DETAIL, RECEIPT, ISSUANCE].some(entity =>
+                history(userScope, entity, {assetId: asset.assetId}).limit(1).list().length > 0)
+            visible.set(asset.assetId, owned)
+        }
+        return visible.get(asset.assetId)
+    }
 
     // the roots: an asset, a lot's assets, or the assets a shipment or work effort received and issued
     const unavailable = () => denied("RECORD_UNAVAILABLE", "The trace root " + p.rootId + " is not available")
@@ -351,12 +359,12 @@ function traceability(p) {
         const field = documentKinds[rootType].field
         const touched = unique([
             ...Array.from(
-                find(RECEIPT, {[field]: p.rootId})
+                history(userScope, RECEIPT, {[field]: p.rootId})
                     .selectField("assetId")
                     .list()
             ).map(row => row.assetId),
             ...Array.from(
-                find(ISSUANCE, {[field]: p.rootId})
+                history(userScope, ISSUANCE, {[field]: p.rootId})
                     .selectField("assetId")
                     .list()
             ).map(row => row.assetId)
@@ -386,9 +394,11 @@ function traceability(p) {
         const [kind, ...rest] = key.split(":")
         const id = rest.join(":")
         let out
-        if (kind === "asset") {
+        if (kind === "restricted") out = restrictedNode
+        else if (kind === "asset") {
             const asset = assetOf(id)
             if (!assetVisible(asset)) out = restrictedNode
+            else if (!masterVisible(asset)) out = {nodeKey: key, kind, recordId: id}
             else {
                 out = {
                     nodeKey: key,
@@ -493,10 +503,10 @@ function traceability(p) {
         const found = []
         if (kind === "asset") {
             if (!assetVisible(assetOf(id))) return found
-            const splits = capped(find(DETAIL, {assetId: id}).condition("otherAssetId", "is-not-null", null))
+            const splits = capped(history(userScope, DETAIL, {assetId: id}).condition("otherAssetId", "is-not-null", null))
             const revaluations = revaluationPairs(splits.flatMap(row => [row.assetId, row.otherAssetId]))
             if (dir === "up") {
-                const receipts = capped(find(RECEIPT, {assetId: id}).orderBy("receivedDate"))
+                const receipts = capped(history(userScope, RECEIPT, {assetId: id}).orderBy("receivedDate"))
                 for (const receipt of receipts) {
                     const e = receiptEdge(receipt)
                     found.push([e, e.fromKey])
@@ -508,7 +518,7 @@ function traceability(p) {
                 }
                 if (!receipts.length && !incoming.length) {
                     // a gap: the asset's first known movement, from Unknown provenance
-                    const first = find(DETAIL, {assetId: id}).orderBy("effectiveDate").orderBy("assetDetailId").limit(1).one()
+                    const first = history(userScope, DETAIL, {assetId: id}).orderBy("effectiveDate").orderBy("assetDetailId").limit(1).one()
                     const e = edge("unknown:" + id, "unknown:" + id, key, {
                         event: "unknown",
                         eventId: first?.assetDetailId || null,
@@ -519,7 +529,7 @@ function traceability(p) {
                     found.push([e, e.fromKey])
                 }
             } else {
-                for (const issuance of capped(find(ISSUANCE, {assetId: id}).orderBy("issuedDate"))) {
+                for (const issuance of capped(history(userScope, ISSUANCE, {assetId: id}).orderBy("issuedDate"))) {
                     const e = issuanceEdge(issuance)
                     found.push([e, e.toKey])
                 }
@@ -528,7 +538,7 @@ function traceability(p) {
                     found.push([e, e.toKey])
                 }
                 const adjustments = capped(
-                    find(DETAIL, {assetId: id}).condition("physicalInventoryId", "is-not-null", null).orderBy("effectiveDate")
+                    history(userScope, DETAIL, {assetId: id}).condition("physicalInventoryId", "is-not-null", null).orderBy("effectiveDate")
                 )
                 for (const detail of adjustments) {
                     const e = edge("adjustment:" + detail.assetDetailId, key, "count:" + detail.physicalInventoryId, {
@@ -544,19 +554,24 @@ function traceability(p) {
             }
         } else if (documentKinds[kind]) {
             const field = documentKinds[kind].field
-            // a document's own receipts and issuances: those whose first document is this one
-            if (dir === "down") {
-                for (const receipt of capped(find(RECEIPT, {[field]: id}).orderBy("receivedDate")))
-                    if (docKey(receipt) === key) {
-                        const e = receiptEdge(receipt)
-                        found.push([e, e.toKey])
-                    }
-            } else {
-                for (const issuance of capped(find(ISSUANCE, {[field]: id}).orderBy("issuedDate")))
-                    if (docKey(issuance) === key) {
-                        const e = issuanceEdge(issuance)
-                        found.push([e, e.fromKey])
-                    }
+            // A visible document can span organizations. Collapse every foreign movement into one
+            // anonymous boundary, even when its asset currently belongs to this organization.
+            const down = dir === "down"
+            const source = down ? RECEIPT : ISSUANCE
+            let restricted = false
+            for (const movement of capped(find(source, {[field]: id}).orderBy(down ? "receivedDate" : "issuedDate"))) {
+                if (docKey(movement) !== key) continue
+                if (!stock.ownerAllowed(userScope, movement.organizationPartyId)) {
+                    restricted = true
+                    continue
+                }
+                const e = down ? receiptEdge(movement) : issuanceEdge(movement)
+                found.push([e, down ? e.toKey : e.fromKey])
+            }
+            if (restricted) {
+                const hidden = restrictedNode.nodeKey
+                const e = edge(dir + ":" + key, down ? key : hidden, down ? hidden : key, {})
+                found.push([e, hidden])
             }
         }
         return found

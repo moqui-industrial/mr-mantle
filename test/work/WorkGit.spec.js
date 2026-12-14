@@ -162,3 +162,28 @@ feature("the members of a project may use its repositories", {
         del == "AUTHZT_NONE"
     },
 })
+
+feature("unlinking then relinking a repository or ref preserves both periods", {
+    when() {
+        const project = {workEffortId: PROJECT, repositoryId}
+        const git = "mantle.work.GitServices."
+        const first = call(git + "add#ProjectRepository", project)
+        call(git + "remove#ProjectRepository", {...project, workEffortGitRepositoryId: first.workEffortGitRepositoryId})
+        const gap = countOf("mantle.work.effort.WorkEffortGitRepository", {...project, thruDate: null})
+        const second = call(git + "add#ProjectRepository", project)
+        const branch = {workEffortId: taskOne, repositoryId, refName: "refs/heads/recreated"}
+        const refs = () => Array.from(ec.entity.find("mantle.work.effort.WorkEffortGitRef").condition(branch).list())
+        call(git + "store#WorkEffortRef", {...branch, objectId: "old"})
+        call(git + "remove#WorkEffortRef", {...branch, workEffortGitRefId: refs()[0].workEffortGitRefId})
+        call(git + "store#WorkEffortRef", {...branch, objectId: "new"})
+        return {first, second, gap, links: countOf("mantle.work.effort.WorkEffortGitRepository", project), history: refs()}
+    },
+    then({first, second, gap, links, history}) {
+        first.workEffortGitRepositoryId != second.workEffortGitRepositoryId
+        gap == 0
+        links == 2
+        history.length == 2
+        history.find(link => link.objectId == "old").thruDate != null
+        history.find(link => link.objectId == "new").thruDate == null
+    },
+})

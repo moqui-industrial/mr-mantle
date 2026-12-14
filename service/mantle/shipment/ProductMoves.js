@@ -12,7 +12,7 @@ const {find, denied} = lib
 const blank = value => value == null || String(value).trim() === ""
 
 function moveProduct(p) {
-    const begun = posting.begin(p, "StockProductMove", "STOCK_MOVE", [
+    const begun = posting.preflight(p, "StockProductMove", "STOCK_MOVE", [
         "facilityId",
         "productId",
         "quantity",

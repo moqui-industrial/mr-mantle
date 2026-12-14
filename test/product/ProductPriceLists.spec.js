@@ -350,7 +350,15 @@ feature("list scope combines dated counterparty roles classifications and a geog
         const id = list("Scoped list", {customerPartyId: "P5B_CUSTOMER", partyClassificationId: "P5B_CLASS", geoId: "P5B_GROUP"})
         rule(id, {productId: "P5B_SCOPE", baseType: "fixed", fixedPrice: 5, percentChange: 0, amountChange: 0})
         publish(id)
+        const successor = list("Next scoped list", {priceListId: id, fromDate: future})
+        publish(successor)
+        const scoped = {customerPartyId: "P5B_CUSTOMER", shipToCountryGeoId: "USA", validDate: future}
+        const version = priceListId => call(S + "find#ProductPriceRules", {priceListId, asOfDate: future}).priceList
         return {
+            prior: version(id),
+            next: version(successor),
+            futurePrice: resolve("P5B_SCOPE", {...scoped, priceListId: successor}),
+            expired: invoke(S + "get#ProductPrice", {...scoped, productId: "P5B_SCOPE", vendorPartyId: "ORG_ZIZI_SERVICES", priceListId: id}),
             match: resolve("P5B_SCOPE", {customerPartyId: "P5B_CUSTOMER", shipToCountryGeoId: "USA", priceListId: id}),
             wrong: invoke(S + "get#ProductPrice", {
                 productId: "P5B_SCOPE",
@@ -362,18 +370,51 @@ feature("list scope combines dated counterparty roles classifications and a geog
             roles: call(S + "find#ProductPriceRules", {priceListId: id}).priceList.parties
         }
     },
-    then({match, wrong, roles}) {
+    then({match, wrong, roles, prior, next, futurePrice, expired}) {
         match.price == 5
         wrong.error.includes("not effective")
         roles.length == 1
         roles[0].roleTypeId == "Customer"
         roles[0].partyId == "P5B_CUSTOMER"
-        roles[0].fromDate != null
+        roles[0].fromDate == null && roles[0].thruDate == null
+        !prior.effective && next.effective
+        prior.parties[0].partyId == "P5B_CUSTOMER"
+        next.parties.length == 1 && next.parties[0].partyId == "P5B_CUSTOMER"
+        next.parties[0].roleTypeId == "Customer"
+        futurePrice.price == 5
+        expired.error.includes("not effective")
+    }
+})
+feature("a returning customer classification prices each quote at its own date", {
+    when() {
+        product("P5B_CLASS_PRICE")
+        price("P5B_CLASS_PRICE", {price: 100})
+        const partyId = "P5B_DATED_BUYER"
+        create("mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization", ownerPartyId: "ORG_ZIZI_SERVICES"})
+        create("mantle.party.PartyRole", {partyId, roleTypeId: "Customer"})
+        const id = list("Preferred price", {partyClassificationId: "CustDistributor"})
+        rule(id, {productId: "P5B_CLASS_PRICE", baseType: "fixed", fixedPrice: 90, percentChange: 0, amountChange: 0})
+        publish(id)
+        for (const [partyClassificationId, fromDate] of [
+            ["CustDistributor", time - 3000],
+            ["CustConsumer", time - 2000],
+            ["CustDistributor", time - 1000]
+        ])
+            call("mantle.party.PartyServices.set#PartyClassification", {partyId, partyClassificationId, fromDate})
+        const at = validDate => resolve("P5B_CLASS_PRICE", {customerPartyId: partyId, validDate}).price
+        return {first: at(time - 3000), between: at(time - 2000), again: at(time - 1000)}
+    },
+    then(r) {
+        r.first == 90
+        r.between == 100
+        r.again == 90
     }
 })
 feature("pricing defaults are audited dated rows with optimistic checks and do not change an existing price", {
     when() {
+        const initial = call(S + "get#PricingSettings", {organizationPartyId: "ORG_ZIZI_SERVICES"})
         const first = call(S + "store#PricingSettings", {
+            productPricingSettingId: initial.productPricingSettingId, expectedRevision: initial.expectedRevision, scheduleRevision: initial.scheduleRevision,
             organizationPartyId: "ORG_ZIZI_SERVICES",
             defaultCurrencyUomId: "USD",
             defaultPurposeEnumId: "PppPurchase",
@@ -384,13 +425,13 @@ feature("pricing defaults are audited dated rows with optimistic checks and do n
         ec.user.setEffectiveTime(time + 1000)
         const next = call(S + "store#PricingSettings", {
                 organizationPartyId: "ORG_ZIZI_SERVICES",
-                expectedFromDate: first.fromDate,
+                productPricingSettingId: first.productPricingSettingId, expectedRevision: first.expectedRevision, scheduleRevision: first.scheduleRevision,
                 defaultCurrencyUomId: "EUR",
                 changeReason: "Future pricing currency"
             }),
             stale = invoke(S + "store#PricingSettings", {
                 organizationPartyId: "ORG_ZIZI_SERVICES",
-                expectedFromDate: first.fromDate,
+                productPricingSettingId: first.productPricingSettingId, expectedRevision: first.expectedRevision, scheduleRevision: first.scheduleRevision,
                 defaultCurrencyUomId: "USD",
                 changeReason: "Stale edit"
             })
@@ -443,7 +484,7 @@ feature("nested list currency is converted once and selected virtual extras appl
         call("update#" + P + "Product", {productId: "P5B_VIRTUAL", productTypeEnumId: "PtVirtual"})
         product("P5B_VARIANT")
         price("P5B_VIRTUAL", {price: 10})
-        create(P + "ProductAssoc", {
+        const association = create(P + "ProductAssoc", {
             productId: "P5B_VIRTUAL",
             toProductId: "P5B_VARIANT",
             productAssocTypeEnumId: "PatVariant",
@@ -454,12 +495,20 @@ feature("nested list currency is converted once and selected virtual extras appl
             description: "Paid option",
             ownerPartyId: "ORG_ZIZI_SERVICES"
         })
-        create(P + "feature.ProductFeatureAppl", {
+        const first = create(P + "feature.ProductFeatureAppl", {
             productId: "P5B_VIRTUAL",
             productFeatureId: "P5B_EXTRA",
             applTypeEnumId: "PfatSelectable",
             fromDate: start,
+            thruDate: future,
             amount: 3
+        })
+        const next = create(P + "feature.ProductFeatureAppl", {
+            productId: "P5B_VIRTUAL",
+            productFeatureId: "P5B_EXTRA",
+            applTypeEnumId: "PfatSelectable",
+            fromDate: future,
+            amount: 5
         })
         create(P + "feature.ProductFeatureAppl", {
             productId: "P5B_VARIANT",
@@ -470,13 +519,49 @@ feature("nested list currency is converted once and selected virtual extras appl
         const id = list("Variant policy")
         rule(id, {productId: "P5B_VARIANT", percentChange: 0, amountChange: 0})
         publish(id)
-        return {nested: resolve("P5B_NESTED", {priceListId: outer}), variant: resolve("P5B_VARIANT", {priceListId: id})}
+        return {
+            nested: resolve("P5B_NESTED", {priceListId: outer}),
+            variant: resolve("P5B_VARIANT", {priceListId: id}),
+            later: resolve("P5B_VARIANT", {priceListId: id, validDate: future}),
+            first,
+            next,
+            association
+        }
     },
-    then({nested, variant}) {
+    then({nested, variant, later, first, next, association}) {
         nested.price == 10
         nested.priceTrace.some(r => r.kind === "currency-conversion" && r.sourceId === "P5B_EUR_RATE" && r.validDate != null)
         variant.price == 13
-        variant.priceTrace.filter(r => r.kind === "feature-extra").length == 2
+        variant.priceTrace.some(r => r.kind === "virtual-fallback" && r.sourceId === association.productAssocId)
+        variant.priceTrace.filter(r => r.kind === "feature-extra" && r.sourceId === first.productFeatureApplId).length == 2
+        later.price == 15
+        later.priceTrace.some(r => r.kind === "feature-extra" && r.sourceId === next.productFeatureApplId)
         variant.priceTrace.filter(r => r.kind === "rule-base").length == 1
+    }
+})
+feature("a category price follows membership at the requested instant across a gap and return", {
+    when() {
+        const productId = "PCM_PRICE_PRODUCT"
+        const productCategoryId = "PCM_PRICE_CATEGORY"
+        product(productId)
+        price(productId)
+        create(P + "category.ProductCategory", {
+            productCategoryId,
+            categoryName: "Price period test",
+            ownerPartyId: "ORG_ZIZI_SERVICES",
+            productCategoryTypeEnumId: "PctCatalog"
+        })
+        const link = P + "category.ProductCategoryMember"
+        create(link, {productId, productCategoryId, fromDate: time - 1000, thruDate: time})
+        create(link, {productId, productCategoryId, fromDate: time + 1000})
+        const priceListId = list("Membership rule")
+        const priceRuleId = rule(priceListId, {selector: "category", productCategoryId, productId: null})
+        rule(priceListId, {selector: "all", productId: null, sequenceNum: 20, percentChange: 0})
+        publish(priceListId)
+        const applies = validDate => resolve(productId, {priceListId, validDate}).priceRuleId === priceRuleId
+        return {matches: [time - 1, time, time + 999, time + 1000].map(applies)}
+    },
+    then(r) {
+        r.matches == [true, false, false, true]
     }
 })

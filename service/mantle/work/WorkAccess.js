@@ -164,6 +164,7 @@ function requireOtherKind(row) {
             ec.entity
                 .find("mantle.work.effort.WorkEffortParty")
                 .condition({workEffortId: row.workEffortId, partyId: self})
+                .conditionDate("fromDate", "thruDate", null)
                 .disableAuthz()
                 .count() > 0)
     if (onIt || ec.user.isInGroup("ADMIN")) return true

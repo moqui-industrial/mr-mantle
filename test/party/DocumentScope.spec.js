@@ -1,0 +1,462 @@
+// Organization filters must reach direct reads and joined views. Use ordinary and active grants.
+const prefix = "D1S"
+const orgA = prefix + "_ORG_A",
+    orgB = prefix + "_ORG_B"
+// the artifact a find runs under, authorized by the spec's grants with their filter sets
+const artifact = "mantle.spec.DocumentScope"
+
+
+function system(action) {
+    login("john.doe")
+    const was = ec.artifactExecution.disableAuthz()
+    try {
+        return action()
+    } finally {
+        if (!was) ec.artifactExecution.enableAuthz()
+    }
+}
+const make = (entity, values) => call("create#" + entity, values)
+function organization(partyId, name) {
+    make("mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization"})
+    make("mantle.party.Organization", {partyId, organizationName: name})
+    make("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+}
+// a user, agent of the organizations, in a spec group holding the permissions and, when named, the grant
+function user(kind, organizationPartyIds, permissions, grantGroupId) {
+    const id = prefix + "_" + kind.toUpperCase()
+    make("mantle.party.Party", {partyId: id, partyTypeEnumId: "PtyPerson"})
+    make("mantle.party.Person", {partyId: id, firstName: "Document scope", lastName: kind})
+    for (const toPartyId of organizationPartyIds)
+        make("mantle.party.PartyRelationship", {
+            fromPartyId: id,
+            toPartyId,
+            relationshipTypeEnumId: "PrtAgent",
+            toRoleTypeId: "OrgInternal",
+            fromDate: 0
+        })
+    make("moqui.security.UserGroup", {userGroupId: id, description: "Document scope " + kind})
+    for (const userPermissionId of permissions)
+        make("moqui.security.UserGroupPermission", {userGroupId: id, userPermissionId, fromDate: 0})
+    make("moqui.security.UserAccount", {
+        userId: id,
+        username: id,
+        partyId: id,
+        currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+        passwordHashType: "SHA"
+    })
+    make("moqui.security.UserGroupMember", {userId: id, userGroupId: id, fromDate: 0})
+    if (grantGroupId) make("moqui.security.UserGroupMember", {userId: id, userGroupId: grantGroupId, fromDate: 0})
+    return id
+}
+// a grant of the spec's artifact to a group, with its type and filter set
+function grant(groupId, authzTypeEnumId, entityFilterSetId) {
+    make("moqui.security.UserGroup", {userGroupId: groupId, description: "Document scope grant " + groupId})
+    make("moqui.security.ArtifactAuthz", {
+        artifactAuthzId: groupId,
+        userGroupId: groupId,
+        artifactGroupId: prefix + "_ARTIFACT",
+        authzTypeEnumId,
+        authzActionEnumId: "AUTHZA_ALL"
+    })
+    make("moqui.security.ArtifactAuthzFilter", {artifactAuthzId: groupId, entityFilterSetId})
+}
+const users = {}
+// The ids of each record kind the user finds under the spec's artifact, with authorization on and the user's
+// organizations in the user context (as an app root's setup#UserOrganizationInfo puts them), the active organization set
+// for the find.
+function found(username, activeOrganizationPartyId = null, read = null) {
+    login(username)
+    ec.user.setPreference("ACTIVE_ORGANIZATION", activeOrganizationPartyId)
+    const was = ec.artifactExecution.disableAuthz()
+    call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
+    ec.artifactExecution.enableAuthz()
+    ec.artifactExecution.push(artifact, "AT_OTHER", "AUTHZA_VIEW", true)
+    try {
+        const ids = (entity, field) =>
+            Array.from(
+                ec.entity
+                    .find(entity)
+                    .condition(field, "like", prefix + "%")
+                    .orderBy(field)
+                    .list()
+            ).map(row => row[field])
+        if (read) return read(ids)
+        return {
+            requirements: ids("mantle.request.requirement.Requirement", "requirementId"),
+            attachments: ids("mantle.record.RecordContent", "recordId"),
+            invoiceLines: ids("mantle.account.invoice.InvoiceItem", "invoiceId"),
+            invoices: ids("mantle.account.invoice.Invoice", "invoiceId"),
+            payments: ids("mantle.account.payment.Payment", "paymentId"),
+            budgets: ids("mantle.other.budget.Budget", "budgetId"),
+            lines: ids("mantle.other.budget.BudgetItem", "budgetId"),
+            periods: ids("mantle.other.budget.BudgetAndTimePeriod", "budgetId"),
+            statements: ids("mantle.other.tax.TaxStatement", "taxStatementId"),
+            returns: ids("mantle.order.return.ReturnHeader", "returnId"),
+            items: ids("mantle.order.return.ReturnItem", "returnId")
+        }
+    } finally {
+        ec.artifactExecution.pop()
+        if (was) ec.artifactExecution.disableAuthz()
+        else ec.artifactExecution.enableAuthz()
+        ec.user.setPreference("ACTIVE_ORGANIZATION", null)
+        for (const name of ["userOrgIds", "filterOrgIds", "activeOrgId"]) ec.user.context.remove(name)
+        login("john.doe")
+    }
+}
+spec({
+    setupSpec() {
+        system(() => {
+            organization(orgA, "Document scope A")
+            organization(orgB, "Document scope B")
+            make("moqui.security.ArtifactGroup", {artifactGroupId: prefix + "_ARTIFACT", description: "Document scope spec"})
+            make("moqui.security.ArtifactGroupMember", {
+                artifactGroupId: prefix + "_ARTIFACT",
+                artifactName: artifact,
+                artifactTypeEnumId: "AT_OTHER",
+                nameIsPattern: "N",
+                inheritAuthz: "Y"
+            })
+            grant(prefix + "_USER_GRANT", "AUTHZT_ALLOW", "MANTLE_USER_ORG")
+            grant(prefix + "_ADMIN_GRANT", "AUTHZT_ALWAYS", "MANTLE_ACTIVE_ORG")
+
+            for (const [role, orgs] of [["one", [orgA]], ["other", [orgB]], ["both", [orgA, orgB]], ["none", []]])
+                users[role] = user(role, orgs, [], prefix + "_USER_GRANT")
+            users.admin = user("admin", [orgA, orgB], [], prefix + "_ADMIN_GRANT")
+            make("mantle.order.return.ReturnHeader", {returnId: prefix + "_SHARED", vendorPartyId: orgA, customerPartyId: orgB})
+            make("mantle.order.return.ReturnItem", {returnId: prefix + "_SHARED", returnItemSeqId: "01"})
+            const external = prefix + "_EXTERNAL"
+            make("mantle.party.Party", {partyId: external, partyTypeEnumId: "PtyOrganization"})
+            make("mantle.party.Organization", {partyId: external, organizationName: "External participant"})
+            for (const partyId of [orgA, orgB]) {
+                const id = partyId + "_DOC"
+                make("mantle.request.requirement.Requirement", {requirementId: id, organizationPartyId: partyId})
+                make("mantle.party.time.TimePeriod", {timePeriodId: id, partyId, timePeriodTypeId: "FiscalYear",
+                    fromDate: "2026-01-01", thruDate: "2026-12-31"})
+                make("mantle.other.budget.Budget", {budgetId: id, timePeriodId: id, statusId: "BudgetDraft"})
+                make("mantle.other.budget.BudgetItem", {budgetId: id, budgetItemSeqId: "01", amount: 12})
+                make("mantle.other.tax.TaxStatement", {taxStatementId: id, timePeriodId: id, partyId: users.none})
+                make("mantle.order.return.ReturnHeader", {returnId: id, vendorPartyId: partyId, customerPartyId: external,
+                    statusId: "ReturnCreated"})
+                make("mantle.order.return.ReturnItem", {returnId: id, returnItemSeqId: "01"})
+                const parties = {fromPartyId: users.none, toPartyId: users.one, overrideOrgPartyId: partyId}
+                make("mantle.account.invoice.Invoice", {invoiceId: id, ...parties, statusId: "InvoiceInProcess"})
+                make("mantle.account.invoice.InvoiceItem", {invoiceId: id, invoiceItemSeqId: "01", amount: 100, quantity: 1,
+                    invoiceOverrideOrgPartyId: partyId === orgA ? orgB : orgA})
+                make("mantle.record.RecordContent", {recordEntityName: "mantle.account.invoice.Invoice", recordId: id,
+                    scopeToPartyId: partyId === orgA ? orgB : orgA, organizationPartyId: partyId === orgA ? orgB : orgA})
+                make("mantle.account.payment.Payment", {paymentId: id, ...parties, statusId: "PmntProposed", amount: 100})
+            }
+            // A new role must not give a former customer access to earlier returns.
+            make("mantle.party.PartyRole", {partyId: external, roleTypeId: "OrgInternal"})
+            users.later = user("later", [external], [], prefix + "_USER_GRANT")
+        })
+    }
+})
+
+feature("exactly the authorized documents are visible directly, through a view and on child rows", {
+    when() {
+        const mismatches = []
+        for (const [user, active, orgs] of [["one", null, [orgA]], ["other", null, [orgB]], ["both", null, [orgA, orgB]],
+                ["none", null, []], ["later", null, []], ["admin", orgB, [orgB]]]) {
+            for (const [kind, ids] of Object.entries(found(users[user], active))) {
+                const shared = orgs.length && ["returns", "items"].includes(kind) ? [prefix + "_SHARED"] : []
+                const expected = orgs.map(org => org + "_DOC").concat(shared).join()
+                if (ids.join() !== expected) mismatches.push([user, kind, ids.join(), expected])
+            }
+        }
+        return {mismatches}
+    },
+    then({mismatches}) {
+        JSON.stringify(mismatches) == "[]"
+    }
+})
+
+feature("a period and its budget determine the owner regardless of supplied values", {
+    when() {
+        return system(() => {
+            const attempt = (entity, params) => {
+                try {
+                    make(entity, params)
+                    return ""
+                } catch (error) {
+                    ec.message.clearErrors()
+                    return String(error.message)
+                }
+            }
+            const header = attempt("mantle.other.budget.Budget", {
+                budgetId: prefix + "_BAD", timePeriodId: orgA + "_DOC", organizationPartyId: orgB
+            })
+            const child = attempt("mantle.other.budget.BudgetItem", {
+                budgetId: orgA + "_DOC", budgetItemSeqId: "02", organizationPartyId: orgB
+            })
+            return {header, child}
+        })
+    },
+    then({header, child}) {
+        header.includes("OWNER_MISMATCH")
+        child.includes("OWNER_MISMATCH")
+    }
+})
+
+feature("stock documents and their views stay in the posting organization after a transfer", {
+    when() {
+        system(() => {
+            const productId = prefix + "_PROD"
+            make("mantle.product.Product", {productId, productTypeEnumId: "PtAsset", ownerPartyId: "_NA_"})
+            for (const partyId of [orgA, orgB]) {
+                const id = partyId + "_STOCK"
+                const stock = {assetId: id, productId}
+                const facilityId = id
+                make("mantle.facility.Facility", {facilityId, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: partyId})
+                make("mantle.product.asset.Asset", {...stock, facilityId, ownerPartyId: partyId, assetTypeEnumId: "AstTpInventory"})
+                make("mantle.product.receipt.AssetReceipt", {...stock, assetReceiptId: id, quantityAccepted: 1})
+                make("mantle.product.issuance.AssetIssuance", {...stock, assetIssuanceId: id, quantity: 1})
+                make("mantle.product.asset.AssetDetail", {...stock, assetDetailId: id, effectiveDate: ec.user.nowTimestamp,
+                    assetReceiptId: id, quantityOnHandDiff: 1, availableToPromiseDiff: 1})
+                make("mantle.product.asset.PhysicalInventory", {physicalInventoryId: id, facilityId, partyId: users.none})
+                make("mantle.product.asset.PhysicalInventoryCount", {physicalInventoryId: id, physicalInventoryCountId: id, facilityId})
+                call("update#mantle.product.asset.Asset", {assetId: id, ownerPartyId: partyId === orgA ? orgB : orgA})
+            }
+        })
+        const read = ids => ({
+            details: ids("mantle.product.asset.AssetDetail", "assetDetailId"),
+            joined: ids("mantle.product.asset.AssetAndDetail", "assetDetailId"),
+            // This detail came from a receipt. Its optional issuance join must not hide the row.
+            onHand: ids("mantle.product.asset.AssetOnHandDetail", "assetDetailId"),
+            summary: ids("mantle.product.asset.AssetAndDetailSummary", "assetId"),
+            valuation: ids("mantle.product.asset.AssetValuationSummary", "assetId"),
+            receiptSummary: ids("mantle.product.receipt.AssetReceiptValuation", "assetReceiptId"),
+            issueSummary: ids("mantle.product.issuance.AssetIssuanceValuation", "assetIssuanceId"),
+            receipts: ids("mantle.product.receipt.AssetReceipt", "assetReceiptId"),
+            issues: ids("mantle.product.issuance.AssetIssuance", "assetIssuanceId"),
+            counts: ids("mantle.product.asset.PhysicalInventory", "physicalInventoryId"),
+            lines: ids("mantle.product.asset.PhysicalInventoryCount", "physicalInventoryCountId")
+        })
+        const mismatches = []
+        for (const [user, active, expected] of [["one", null, orgA + "_STOCK"], ["none", null, ""], ["admin", orgB, orgB + "_STOCK"]]) {
+            for (const [kind, ids] of Object.entries(found(users[user], active, read)))
+                if (ids.join() !== expected) mismatches.push([user, kind, ids.join(), expected])
+        }
+        return {mismatches}
+    },
+    then({mismatches}) {
+        JSON.stringify(mismatches) == "[]"
+    }
+})
+
+feature("a shared invoice exposes the line to either book and the approval only to the buyer", {
+    when() {
+        const invoiceId = "BILL_" + prefix
+        const invoice = "mantle.account.invoice.Invoice"
+        system(() => {
+            make(invoice, {invoiceId, fromPartyId: orgA, toPartyId: orgB, statusId: "InvoiceInProcess"})
+            make(invoice + "Item", {invoiceId, invoiceItemSeqId: "01", quantity: 1, amount: 100})
+            make("mantle.record.RecordContent", {recordEntityName: invoice, recordId: invoiceId, contentTypeEnumId: "IctReceipt"})
+            ec.entity.find(invoice).condition("invoiceId", invoiceId).one().set("statusId", "InvoiceSent").update()
+            ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+                .restore({invoiceId, organizationPartyId: orgB, direction: "payable", statusId: "InvoiceApproved", approvedByUserId: users.other})
+        })
+        const failures = []
+        for (const [who, active, allowance] of [["one", null, [orgA]], ["other", null, [orgB]], ["both", null, [orgA, orgB]],
+            ["none", null, []], ["admin", orgA, [orgA]], ["admin", orgB, [orgB]]]) {
+            found(users[who], active, () => {
+                const byId = suffix => ec.entity.find(invoice + suffix).condition("invoiceId", invoiceId)
+                if (byId("").count() !== Number(!!allowance.length) || byId("Item").count() !== Number(!!allowance.length))
+                    failures.push([who, "shared"])
+                const content = ec.entity.find("mantle.record.RecordContent").condition("recordEntityName", invoice).condition("recordId", invoiceId)
+                if (content.count() !== Number(!!allowance.length)) failures.push([who, "content"])
+                for (const suffix of ["Organization", "AndOrganization", "Finance"]) {
+                    const rows = Array.from(byId(suffix).orderBy("organizationPartyId").list())
+                    if (rows.map(row => row.organizationPartyId).join() !== allowance.join()) failures.push([who, suffix, "visibility"])
+                    for (const row of rows) {
+                        const buyer = row.organizationPartyId === orgB
+                        if ((row.approvedByUserId || null) !== (buyer ? users.other : null) ||
+                            row.statusId !== (buyer ? "InvoiceApproved" : "InvoiceSent")) failures.push([who, suffix, "state"])
+                    }
+                }
+            })
+        }
+        return {failures}
+    },
+    then({failures}) {
+        JSON.stringify(failures) == "[]"
+    }
+})
+
+feature("one shared payment and two applications expose only the reader's own books and bank legs", {
+    when() {
+        const paymentId = "PAY_" + prefix
+        const payment = "mantle.account.payment.Payment"
+        const invoiceId = "SALE_" + prefix
+        system(() => {
+            make("mantle.account.invoice.Invoice", {invoiceId, fromPartyId: orgA, toPartyId: orgB, statusId: "InvoiceInProcess"})
+            make("mantle.account.invoice.InvoiceItem", {invoiceId, invoiceItemSeqId: "01", quantity: 1, amount: 100})
+            make(payment, {paymentId, fromPartyId: orgB, toPartyId: orgA, statusId: "PmntProposed",
+                paymentTypeEnumId: "PtInvoicePayment", amount: 100, amountUomId: "USD"})
+            for (const amountApplied of [12, 28])
+                make(payment + "Application", {paymentId, invoiceId, amountApplied, scopeFromPartyId: users.none})
+        })
+        const failures = []
+        for (const [who, active, allowed] of [["one", null, [orgA]], ["other", null, [orgB]], ["both", null, [orgA, orgB]],
+            ["none", null, []], ["admin", orgA, [orgA]], ["admin", orgB, [orgB]]]) {
+            found(users[who], active, () => {
+                const byId = suffix => ec.entity.find(payment + suffix).condition("paymentId", paymentId)
+                for (const suffix of ["Organization", "Leg", "AndOrganization", "Finance", "OrgFindView"]) {
+                    const rows = Array.from(byId(suffix).orderBy("organizationPartyId").list())
+                    if (rows.map(row => row.organizationPartyId).join() !== allowed.join()) failures.push([who, suffix, rows.length])
+                }
+                if (byId("").count() !== Number(!!allowed.length) || byId("Application").count() !== (allowed.length ? 2 : 0))
+                    failures.push([who, "shared"])
+                const summary = Array.from(byId("OrgAndApplicationSummary")
+                    .selectField("organizationPartyId,paymentId,amountApplied,toAmountApplied").orderBy("organizationPartyId").list())
+                if (summary.map(row => row.organizationPartyId).join() !== allowed.join() ||
+                    summary.some(row => !row.amountApplied?.eq(40))) failures.push([who, "summary", summary.length])
+                const sum = Array.from(ec.entity.find("mantle.account.payment.SettlementAppliedPaymentId")
+                    .condition("paymentId", paymentId).selectField("consumed").list())
+                if (allowed.length ? sum.length !== 1 || !sum[0].consumed?.eq(40) : sum.some(r => r.consumed != null))
+                    failures.push([who, "total", sum.length, String(sum[0]?.consumed)])
+            })
+        }
+        return {failures}
+    },
+    then({failures}) {
+        JSON.stringify(failures) == "[]"
+    }
+})
+
+feature("a shared payment edit by one book updates the other leg without exposing it", {
+    when() {
+        const paymentId = "EDIT_" + prefix
+        const payment = "mantle.account.payment.Payment"
+        system(() => make(payment, {paymentId, fromPartyId: orgB, toPartyId: orgA, statusId: "PmntProposed",
+            paymentTypeEnumId: "PtInvoicePayment", amount: 10, amountUomId: "USD"}))
+        const change = () => ec.entity.find(payment).condition("paymentId", paymentId).one().set("amount", 24).update()
+        const read = () => Array.from(ec.entity.find(payment + "Leg").condition("paymentId", paymentId).list())
+        const visible = found(users.one, null, () => {
+            ec.transaction.runUseOrBegin(null, "Change payment amount", change)
+            return read()
+        })
+        const other = found(users.other, null, read)
+        return {visible, other}
+    },
+    then({visible, other}) {
+        visible.length == 1 && visible[0].organizationPartyId == orgA && visible[0].amount.eq(24)
+        other.length == 1 && other[0].organizationPartyId == orgB && other[0].amount.eq(24)
+    }
+})
+
+feature("an issuer's shared status reaches the other book without granting access to it", {
+    when() {
+        const invoiceId = "ISSUE_" + prefix
+        const invoice = "mantle.account.invoice.Invoice"
+        system(() => make(invoice, {invoiceId, fromPartyId: orgA, toPartyId: orgB, statusId: "InvoiceInProcess"}))
+        const read = () => Array.from(ec.entity.find(invoice + "Organization").condition("invoiceId", invoiceId).list())
+        const seller = found(users.one, null, () => {
+            ec.transaction.runUseOrBegin(null, "Change invoice status", () =>
+                ec.entity.find(invoice).condition("invoiceId", invoiceId).one().set("statusId", "InvoiceSent").update())
+            return read()
+        })
+        const buyer = found(users.other, null, read)
+        return {seller, buyer}
+    },
+    then({seller, buyer}) {
+        seller.length == 1 && seller[0].organizationPartyId == orgA && seller[0].statusId == "InvoiceSent"
+        buyer.length == 1 && buyer[0].organizationPartyId == orgB && buyer[0].statusId == "InvoiceSent"
+    }
+})
+
+feature("each seller sees only its order and the same customer number and shared balance", {
+    when() {
+        const service = "mantle.order.OrderServices."
+        const {lead, sibling, trade} = system(() => {
+            const lead = call(service + "create#Order", {vendorPartyId:orgA, customerPartyId:users.none, displayId:"D1S_PUBLIC"})
+            const sibling = call(service + "create#OrderPart", {orderId:lead.orderId, vendorPartyId:orgB, customerPartyId:users.none})
+            const trade = call(service + "create#Order", {vendorPartyId:orgA, customerPartyId:orgB})
+            for (const order of [lead,sibling,trade]) {
+                const {orderId, orderPartSeqId} = order
+                make("mantle.order.OrderItem", {orderId, orderPartSeqId, orderItemSeqId:"01", itemTypeEnumId:"ItemProduct",
+                    quantity:1, unitAmount:orderId===sibling.orderId ? 40 : 60})
+                ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").create("mantle.order.OrderHeader", orderId, {body: "Private " + orderId, audienceEnumId: "RecInternal"})
+                make("mantle.order.OrderContent", {orderId, description:"File " + orderId})
+                make("mantle.order.OrderHoldReason", {orderId, orderPartSeqId, holdTypeEnumId:"OhtManual", holdComment:"Hold " + orderId})
+            }
+            make("mantle.account.payment.Payment", {orderId:lead.orderId, amount:30, amountUomId:"USD", statusId:"PmntPromised",
+                isGroupPayment:"Y", fromPartyId:users.none, toPartyId:orgA, paymentTypeEnumId:"PtInvoicePayment"})
+            return {lead, sibling, trade}
+        })
+        const failures = []
+        const ids = [lead.orderId, sibling.orderId, trade.orderId]
+        for (const [who, active, visible] of [["one",null,[0,2]], ["other",null,[1,2]], ["both",null,[0,1,2]],
+                ["none",null,[]], ["admin",orgA,[0,2]], ["admin",orgB,[1,2]]]) {
+            found(users[who], active, () => {
+                const expected = visible.map(index=>ids[index]).sort().join()
+                for (const suffix of ["Header","Part","Item","Content","HoldReason","CommunicationEvent","HeaderAndPart","ItemAndPart"]) {
+                    const records = ec.entity.find("mantle.order.Order"+suffix).condition("orderId","in",ids).list()
+                    if (Array.from(records, r=>r.orderId).sort().join() !== expected)
+                        failures.push([who,active,suffix,Array.from(records,r=>r.orderId),expected])
+                }
+                const notes = ec.entity.find("mantle.party.communication.CommunicationEvent").condition("noteOrderId","in",ids).list()
+                if (Array.from(notes, r => r.noteOrderId).sort().join() !== expected) failures.push(who + " order note bodies")
+                const groups = ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js")
+                for (const [index,{orderId}] of [lead,sibling].entries()) {
+                    let data
+                    try {
+                        data = groups.info(orderId)
+                    } catch (error) {
+                        if (!String(error.message).includes("ORDER_UNAVAILABLE")) throw error
+                        ec.message.clearErrors()
+                    }
+                    if (visible.includes(index) !== !!data || (data &&
+                        (data.displayId !== "D1S_PUBLIC" || !data.remainingAmount.eq(30) || data.orderId || data.grandTotal)))
+                        failures.push([who,active,index,data])
+                }
+            })
+        }
+        return {failures}
+    },
+    then({failures}) {
+        JSON.stringify(failures) == "[]"
+    }
+})
+
+feature("a seller holding a book of another organization's shared payment lists that book but not the header", {
+    when() {
+        const paymentId = prefix + "_GROUP"
+        system(() => {
+            const service = "mantle.order.OrderServices."
+            const lead = call(service + "create#Order", {vendorPartyId: orgA, customerPartyId: users.none})
+            const sibling = call(service + "create#OrderPart", {orderId: lead.orderId, vendorPartyId: orgB,
+                customerPartyId: users.none})
+            for (const [{orderId, orderPartSeqId}, unitAmount] of [[lead, 10], [sibling, 20]])
+                make("mantle.order.OrderItem", {orderId, orderPartSeqId, orderItemSeqId: "01", itemTypeEnumId: "ItemProduct",
+                    quantity: 1, unitAmount})
+            make("mantle.account.payment.Payment", {paymentId, orderId: lead.orderId, amount: 30, amountUomId: "USD",
+                statusId: "PmntPromised", isGroupPayment: "Y", fromPartyId: users.none, toPartyId: orgA,
+                paymentTypeEnumId: "PtInvoicePayment"})
+            const books = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js")
+            ec.transaction.runUseOrBegin(null, "Add a seller book", () => books.addSeller(paymentId, orgB))
+        })
+        const read = ids => ({
+            headers: ids("mantle.account.payment.Payment", "paymentId").filter(id => id === paymentId),
+            books: Array.from(
+                ec.entity.find("mantle.account.payment.PaymentAndOrganization").condition("paymentId", paymentId)
+                    .orderBy("organizationPartyId").list()
+            ).map(row => row.organizationPartyId)
+        })
+        const seen = {}
+        for (const role of ["one", "other", "both", "none"]) seen[role] = found(users[role], null, read)
+        const seller = system(() => user("seller", [orgB], ["RECEIVABLE_VIEW"], prefix + "_USER_GRANT"))
+        const detail = found(seller, null, () => {
+            const workflow = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentWorkflow.js")
+            return workflow.paymentScope({paymentId, organizationPartyId: orgB}).record.organizationPartyId
+        })
+        return {seen, detail}
+    },
+    then({seen, detail}) {
+        detail == orgB
+        seen.one.headers.length == 1 && seen.one.books.join() == orgA
+        seen.other.headers.length == 0 && seen.other.books.join() == orgB
+        seen.both.books.join() == [orgA, orgB].join()
+        seen.none.headers.length == 0 && seen.none.books.length == 0
+    }
+})

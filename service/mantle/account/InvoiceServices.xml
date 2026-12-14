@@ -33,8 +33,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="isFromPartyOrgInternal" type="Boolean"/>
             <parameter name="isToPartyOrgInternal" type="Boolean"/>
             <parameter name="organizationPartyId"><description>Org considered primary for this invoice to determine payable or
-                receivable; based on activeOrgId if specified, otherwise defaults to whichever party has role OrgInternal and
-                defaulting to fromPartyId</description></parameter>
+                receivable. The active organization selects the book when specified, otherwise the user's available book</description></parameter>
             <parameter name="isPayableInvoice" type="Boolean">
                 <description>If true invoice is payable for activeOrgId or default logic, otherwise is receivable</description></parameter>
             <parameter name="statusFlowId"/>
@@ -50,13 +49,6 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- calc invoice totals -->
             <service-call name="mantle.account.InvoiceServices.get#InvoiceTotal" in-map="{invoiceId:invoiceId}" out-map="context"/>
 
-            <set field="editableStatusIds" from="['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived']"/>
-            <!-- a draft with no posting that stands (a posted invoice is corrected with a linked credit) -->
-            <set field="invoiceEditable" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js')
-                .execute('editable', {invoiceId:invoiceId, statusId:invoice.statusId})"/>
-            <set field="recordPaymentStatusIds" from="['InvoiceInProcess', 'InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked', 'InvoiceWriteOff', 'InvoiceReceived', 'InvoiceApproved']"/>
-            <set field="canRecordPayments" from="recordPaymentStatusIds.includes(invoice.statusId) &amp;&amp; toDecimal(unpaidTotal ?? 0).compare(0) > 0"/>
-
             <!-- see if from/to parties are internal orgs -->
             <entity-find-count entity-name="mantle.party.PartyRole" count-field="fromOrgInternalCount">
                 <econdition field-name="partyId" from="invoice.fromPartyId"/>
@@ -67,20 +59,18 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="roleTypeId" value="OrgInternal"/></entity-find-count>
             <set field="isToPartyOrgInternal" from="toOrgInternalCount &gt; 0"/>
 
-            <!-- for context sensitive selection of the OrgInternal to use if both from and to parties are OrgInternal start with activeOrgId -->
-            <!-- also consider userOrgIds if no activeOrdId; better default in some cases for particular users even if forget to set active org -->
-            <service-call name="mantle.party.PartyServices.get#PartyOrganizationInfo" out-map="context"/>
-            <if condition="activeOrgId &amp;&amp; ((isFromPartyOrgInternal &amp;&amp; activeOrgId == invoice.fromPartyId) ||
-                    (isToPartyOrgInternal &amp;&amp; activeOrgId == invoice.toPartyId))"><then>
-                <set field="organizationPartyId" from="activeOrgId"/>
-            </then><else-if condition="isToPartyOrgInternal &amp;&amp; (userOrgIds ?? []).includes(invoice.toPartyId)">
-                <set field="organizationPartyId" from="invoice.toPartyId"/>
-            </else-if><else-if condition="isFromPartyOrgInternal &amp;&amp; (userOrgIds ?? []).includes(invoice.fromPartyId)">
-                <set field="organizationPartyId" from="invoice.fromPartyId"/>
-            </else-if><else>
-                <set field="organizationPartyId" from="isFromPartyOrgInternal ? invoice.fromPartyId : invoice.toPartyId"/>
-            </else></if>
-            <set field="isPayableInvoice" from="organizationPartyId == invoice.toPartyId"/>
+            <set field="scope" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js')
+                .invoice({invoiceId:invoiceId, organizationPartyId:activeOrgId})"/>
+            <set field="invoice" from="scope.record"/>
+            <set field="organizationPartyId" from="scope.organizationPartyId"/>
+            <set field="isPayableInvoice" from="!scope.receivable"/>
+            <set field="editableStatusIds" from="['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived']"/>
+            <!-- a draft with no posting that stands (a posted invoice is corrected with a linked credit) -->
+            <set field="invoiceEditable" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js')
+                .execute('editable', {invoiceId:invoiceId, statusId:invoice.statusId})"/>
+            <set field="recordPaymentStatusIds" from="['InvoiceInProcess', 'InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked', 'InvoiceWriteOff', 'InvoiceReceived', 'InvoiceApproved']"/>
+            <set field="canRecordPayments" from="recordPaymentStatusIds.includes(invoice.statusId) &amp;&amp; toDecimal(unpaidTotal ?? 0).compare(0) > 0"/>
+
             <!-- statusFlowId used in StatusChangeSection, see entity/account/InvoiceEntities.xml -->
             <set field="statusFlowId" from="isPayableInvoice ? 'InvoicePayable' : 'InvoiceReceivable'"/>
             <!-- check the statusFlowId to make sure it has transitions, for backward compatibility from before these had seed data! -->
@@ -104,8 +94,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="isFromPartyOrgInternal" type="Boolean"/>
             <parameter name="isToPartyOrgInternal" type="Boolean"/>
             <parameter name="organizationPartyId"><description>Org considered primary for this invoice to determine payable or
-                receivable; based on activeOrgId if specified, otherwise defaults to whichever party has role OrgInternal and
-                defaulting to fromPartyId</description></parameter>
+                receivable. The active organization selects the book when specified, otherwise the user's available book</description></parameter>
             <parameter name="isPayableInvoice" type="Boolean">
                 <description>If true invoice is payable for activeOrgId or default logic, otherwise is receivable</description></parameter>
             <parameter name="statusFlowId"/>
@@ -188,7 +177,8 @@ along with this software (see the LICENSE.md file). If not, see
                         allowApply:(!toDecimal(maxApplicableAmount ?? 0).isZero() &amp;&amp; ['PmntDelivered','PmntConfirmed'].includes(unappliedPayment.statusId))}))</script>
             </iterate>
             <!-- get invoices with reverse from/to parties that this payment might be applied to -->
-            <entity-find entity-name="mantle.account.invoice.Invoice" list="unpaidInvoiceList" limit="50">
+            <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="unpaidInvoiceList" limit="50">
+                <econdition field-name="organizationPartyId"/>
                 <econdition field-name="fromPartyId" from="invoice.toPartyId"/>
                 <econdition field-name="toPartyId" from="invoice.fromPartyId"/>
                 <econdition field-name="statusId" operator="in"
@@ -208,7 +198,9 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- get status history -->
             <entity-find entity-name="moqui.entity.EntityAuditLog" list="statusHistoryList">
-                <econdition field-name="changedEntityName" value="mantle.account.invoice.Invoice"/>
+                <econdition field-name="changedEntityName" value="mantle.account.invoice.InvoiceOrganization"/>
+                <econdition field-name="pkSecondaryValue" from="organizationPartyId"/>
+                <econdition field-name="pkRestCombinedValue" from="&quot;direction:'&quot; + invoice.direction + &quot;'&quot;"/>
                 <econdition field-name="changedFieldName" value="statusId"/>
                 <econdition field-name="pkPrimaryValue" from="invoiceId"/>
                 <order-by field-name="changedDate"/>
@@ -239,6 +231,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- get associated accounting transactions -->
             <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="acctgTransList">
+                <econdition field-name="organizationPartyId"/>
                 <econdition field-name="invoiceId"/></entity-find>
             <set field="acctgTransIdSet" from="Array.from(new Set(Array.from(acctgTransList).map((it) => it.acctgTransId))).sort()"/>
         </actions>
@@ -294,13 +287,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="invoice.unpaidTotal" from="totalOut.unpaidTotal"/>
             <entity-update value-field="invoice"/>
 
-            <!-- If Invoice Finalized or Approved and total is zero set to Payment Received or Sent -->
-            <if condition="invoice.statusId == 'InvoiceFinalized' || invoice.statusId == 'InvoiceApproved'">
-                <if condition="totalOut.unpaidTotal != null &amp;&amp; totalOut.unpaidTotal.isZero()">
-                    <service-call name="update#mantle.account.invoice.Invoice"
-                            in-map="{invoiceId:invoiceId, statusId:(invoice.statusId == 'InvoiceFinalized' ? 'InvoicePmtRecvd' : 'InvoicePmtSent')}"/>
-                </if>
-            </if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
+                .paid(invoiceId, totalOut.unpaidTotal)</script>
         </actions>
     </service>
     <service verb="calculate" noun="MissingInvoiceTotals" transaction-timeout="600">
@@ -602,12 +590,22 @@ along with this software (see the LICENSE.md file). If not, see
                 applied to one) is on a statement for a reader of payroll alone (its payrollOrigin mark, PayrollOrigin.js) -->
             <set field="payrollReader" from="ec.user.hasPermission('PAYROLL_VIEW')"/>
             <!-- all Invoices -->
-            <entity-find entity-name="mantle.account.invoice.Invoice" list="allInvoiceList">
+            <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="allInvoiceList">
                 <econdition field-name="payrollOrigin" operator="not-equals" value="Y" or-null="true" ignore="payrollReader"/>
                 <econdition field-name="statusId" operator="in" value="InvoiceFinalized,InvoiceSent,InvoiceAcked"/>
                 <econdition field-name="unpaidTotal" operator="not-equals" from="toDecimal(0)"/>
-                <econdition field-name="toPartyId"/>
-                <econdition field-name="fromPartyId" ignore-if-empty="true"/>
+                <econdition field-name="organizationPartyId" from="fromPartyId" ignore-if-empty="true"/>
+                <econdition field-name="direction" value="receivable"/>
+                <econditions combine="or">
+                    <econditions>
+                        <econdition field-name="invoiceTypeEnumId" value="InvoiceCreditMemo"/>
+                        <econdition field-name="fromPartyId" from="toPartyId"/>
+                    </econditions>
+                    <econditions>
+                        <econdition field-name="invoiceTypeEnumId" operator="not-equals" value="InvoiceCreditMemo" or-null="true"/>
+                        <econdition field-name="toPartyId"/>
+                    </econditions>
+                </econditions>
                 <econdition field-name="currencyUomId" ignore-if-empty="true"/>
                 <order-by field-name="invoiceDate"/>
             </entity-find>
@@ -620,7 +618,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="statusId" operator="in" value="PmntDelivered,PmntConfirmed"/>
                 <econdition field-name="amountUomId" from="currencyUomId" ignore-if-empty="true"/>
             </entity-find>
-            <set field="fromPartyIds" from="Array.from(new Set(Array.from(allInvoiceList).map((it) => it.fromPartyId).concat(Array.from(allUnappliedPaymentList).map((it) => it.toPartyId)))).sort()"/>
+            <set field="fromPartyIds" from="Array.from(new Set(Array.from(allInvoiceList).map((it) => it.organizationPartyId).concat(Array.from(allUnappliedPaymentList).map((it) => it.toPartyId)))).sort()"/>
 
             <set field="receivableInfoList" from="[]"/>
             <iterate list="fromPartyIds" entry="fromPartyId">
@@ -630,11 +628,17 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="receivableAgingList" from="[0, 1, 2, 3, 4, 5].map(() => toDecimal(0))"/>
                 <set field="receivableDueAgingList" from="[0, 1, 2, 3, 4, 5].map(() => toDecimal(0))"/>
                 <iterate list="allInvoiceList" entry="invoice">
-                    <if condition="invoice.fromPartyId != fromPartyId"><continue/></if>
+                    <if condition="invoice.organizationPartyId != fromPartyId"><continue/></if>
                     <script><![CDATA[
-                        invoiceList.push(invoice)
-                        invoiceTotal = invoiceTotal.add(invoice.invoiceTotal ?? 0)
-                        unpaidTotal = unpaidTotal.add(invoice.unpaidTotal ?? 0)
+                        const balances = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
+                        const line = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+                            .pick(invoice, ["invoiceId", "invoiceTypeEnumId", "invoiceDate", "dueDate", "currencyUomId",
+                                "description", "referenceNumber", "otherPartyOrderId", "fromPartyId", "toPartyId", "statusId"])
+                        for (const field of ["invoiceTotal", "appliedPaymentsTotal", "unpaidTotal"])
+                            line[field] = balances.signed(invoice, invoice[field])
+                        invoiceList.push(line)
+                        invoiceTotal = invoiceTotal.add(line.invoiceTotal)
+                        unpaidTotal = unpaidTotal.add(line.unpaidTotal)
                         if (invoice.currencyUomId) currencyUomId = invoice.currencyUomId
 
                         // whole days from the date to the as-of moment, then the period index (0 is not yet, 5 is the last)
@@ -646,8 +650,8 @@ along with this software (see the LICENSE.md file). If not, see
                         const invoiceDateIdx = agingIndex(invoice.invoiceDate)
                         const dueDateIdx = agingIndex(invoice.dueDate)
 
-                        if (invoiceDateIdx != null) receivableAgingList[invoiceDateIdx] = receivableAgingList[invoiceDateIdx].add(invoice.unpaidTotal ?? 0)
-                        if (dueDateIdx != null) receivableDueAgingList[dueDateIdx] = receivableDueAgingList[dueDateIdx].add(invoice.unpaidTotal ?? 0)
+                        if (invoiceDateIdx != null) receivableAgingList[invoiceDateIdx] = receivableAgingList[invoiceDateIdx].add(line.unpaidTotal)
+                        if (dueDateIdx != null) receivableDueAgingList[dueDateIdx] = receivableDueAgingList[dueDateIdx].add(line.unpaidTotal)
                     ]]></script>
                 </iterate>
                 <script>
@@ -693,22 +697,30 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========== Invoice Create/Update Services ========== -->
     <!-- ==================================================== -->
 
+    <service verb="update" noun="InvoiceOrganization" allow-remote="false">
+        <description>Internal side update. Business callers go through the invoice workflow.</description>
+        <in-parameters>
+            <parameter name="invoiceId" required="true"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="direction"/>
+            <auto-parameters entity-name="mantle.account.invoice.InvoiceOrganization" include="nonpk"/>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').update(context)</script></actions>
+    </service>
     <service verb="create" noun="Invoice">
         <description>Create an invoice manually (also used for an order part, shipment, project/work, etc). Initial
-            status is InvoiceIncoming unless fromPartyId is has the OrgInternal role, then it is InvoiceInProcess.</description>
+            status is InvoiceInProcess for an outgoing invoice or customer credit and InvoiceIncoming for a supplier bill.
+            An explicit organization and direction identify the book for a return or an override.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.account.invoice.Invoice" include="nonpk">
                 <exclude field-name="statusId"/>
                 <exclude field-name="accountingDate"/>
-                <exclude field-name="draftedByUserId"/>
-                <exclude field-name="approvedByUserId"/>
-                <exclude field-name="approvedDate"/>
-                <exclude field-name="approvedSourceVersion"/>
-                <exclude field-name="isSelfApproved"/>
             </auto-parameters>
             <parameter name="fromPartyId" required="true"/>
             <parameter name="toPartyId" required="true"/>
             <parameter name="invoiceTypeEnumId" default-value="InvoiceSales"/>
+            <parameter name="financeOrganizationPartyId"/>
+            <parameter name="financeDirection"/>
             <parameter name="invoiceDate" type="Timestamp" default="ec.user.nowTimestamp"/>
             <parameter name="currencyUomId"><description>Defaults to PartyAcctgPreference.baseCurrencyUomId for whichever
                 Party (from or to) is an internal organization with an accounting preference record.</description></parameter>
@@ -718,8 +730,9 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="invoiceId"/><parameter name="alreadyApplied" type="Boolean"/></out-parameters>
         <actions>
             <set field="createOperation" from="operationKey ? ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
-                    .operation(context, 'InvoiceCreate', null, {fromPartyId:fromPartyId, toPartyId:toPartyId, invoiceTypeEnumId:invoiceTypeEnumId}) : null"/>
-            <if condition="createOperation?.old"><set field="invoiceId" from="createOperation.old.resultId"/>
+                    .operation(context, 'InvoiceCreate', null, {fromPartyId:fromPartyId, toPartyId:toPartyId, invoiceTypeEnumId:invoiceTypeEnumId,
+                        financeOrganizationPartyId:financeOrganizationPartyId, financeDirection:financeDirection, overrideOrgPartyId:overrideOrgPartyId}) : null"/>
+            <if condition="createOperation?.old"><set field="invoiceId" from="createOperation.old.resultRecordId"/>
                 <set field="alreadyApplied" from="true"/><return/></if>
             <entity-find-count entity-name="mantle.party.PartyRole" count-field="fromOrgInternalCount">
                 <econdition field-name="partyId" from="fromPartyId"/><econdition field-name="roleTypeId" value="OrgInternal"/></entity-find-count>
@@ -741,6 +754,15 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="statusId" value="InvoiceInProcess"/>
             </else></if>
 
+            <if condition="invoiceTypeEnumId == 'InvoiceCreditMemo'">
+                <set field="statusId" from="isFromPartyOrgInternal &amp;&amp; !isToPartyOrgInternal ? 'InvoiceIncoming' : 'InvoiceInProcess'"/>
+            </if>
+            <if condition="financeDirection || financeOrganizationPartyId">
+                <if condition="!financeOrganizationPartyId || !['payable','receivable'].includes(financeDirection)">
+                    <return error="true" message="Choose both the invoice organization and direction"/></if>
+                <set field="organizationPartyId" from="financeOrganizationPartyId"/>
+                <set field="statusId" from="financeDirection == 'payable' ? 'InvoiceIncoming' : 'InvoiceInProcess'"/>
+            </if>
             <!-- get configured currency for org if none specified -->
             <if condition="!currencyUomId">
                 <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="context"
@@ -750,7 +772,6 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!currencyUomId"><set field="currencyUomId" value="USD"/></if>
 
             <!-- the book day of the invoice, in the organization's zone, and who drafted it -->
-            <set field="draftedByUserId" from="ec.user.userId"/>
             <set field="accountingDate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                 .bookDay(null, invoiceDate, organizationPartyId)"/>
             <!-- an organization's own invoice takes its invoice prefix (PartyAcctgPreference.invoiceIdPrefix) on the standard
@@ -765,6 +786,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </if>
             <service-call name="create#mantle.account.invoice.Invoice" in-map="context" out-map="context"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').draft(invoiceId, financeOrganizationPartyId, financeDirection)</script>
             <if condition="createOperation"><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                 .complete(createOperation, 'mantle.account.invoice.Invoice', invoiceId, {invoiceId:invoiceId})</script></if>
         </actions>
@@ -780,11 +802,6 @@ along with this software (see the LICENSE.md file). If not, see
             <auto-parameters entity-name="mantle.account.invoice.Invoice" include="nonpk">
                 <exclude field-name="statusId"/>
                 <exclude field-name="accountingDate"/>
-                <exclude field-name="draftedByUserId"/>
-                <exclude field-name="approvedByUserId"/>
-                <exclude field-name="approvedDate"/>
-                <exclude field-name="approvedSourceVersion"/>
-                <exclude field-name="isSelfApproved"/>
             </auto-parameters>
             <parameter name="lastUpdatedStamp" type="Timestamp"/>
             <parameter name="organizationPartyId"><description>The organization the user works for, of the invoice's two</description></parameter>
@@ -794,7 +811,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="invoice == null"><return error="true" message="INVOICE_UNAVAILABLE: Invoice ${invoiceId} not found"/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('legacyEdit',
                 {invoiceId:invoiceId, organizationPartyId:organizationPartyId, lastUpdatedStamp:lastUpdatedStamp})</script>
-            <if condition="!(['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived'].includes(invoice.statusId))">
+            <if condition="!(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').editable(invoice))">
                 <return error="true" message="Invoice ${invoiceId} is not in a status that allows change"/></if>
 
             <!-- the book day in the zone of the organization (the one the user works for, else the invoice's internal one) -->
@@ -838,6 +855,8 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('legacyEdit',
                 {invoiceId:invoiceId, organizationPartyId:organizationPartyId, lastUpdatedStamp:lastUpdatedStamp, closed:true})</script>
             <service-call name="update#mantle.account.invoice.Invoice" in-map="context" out-map="context"/>
+            <if condition="paidDate != null"><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js')
+                .set({invoiceId,organizationPartyId,paidDate})</script></if>
         </actions>
     </service>
     <service verb="checkSet" noun="InvoiceDueDate">
@@ -951,7 +970,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="invoice == null"><return error="true" message="INVOICE_UNAVAILABLE: Invoice ${invoiceId} not found"/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('legacyEdit',
                 {invoiceId:invoiceId, organizationPartyId:organizationPartyId, personOnly:true})</script>
-            <if condition="!(['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived'].includes(invoice.statusId))">
+            <if condition="!(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').editable(invoice))">
                 <return error="true" message="Invoice ${invoiceId} is not in a status that allows change (In Process for receivables, Incoming or Received for payables)"/></if>
 
             <service-call name="create#mantle.account.invoice.InvoiceItem" in-map="context" out-map="context"/>
@@ -979,7 +998,9 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- the person's permission and organization; a draft's line only with no posting that stands -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('legacyEdit',
                 {invoiceId:invoiceId, organizationPartyId:organizationPartyId,
-                    closed:invoiceItem.isAdjustment == 'Y' || !['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived'].includes(invoice.statusId)})</script>
+                    closed:invoiceItem.isAdjustment == 'Y' || ((amount == null || toDecimal(amount).compare(invoiceItem.amount ?? 0) == 0) &amp;&amp;
+                        (quantity == null || toDecimal(quantity).compare(invoiceItem.quantity ?? 0) == 0) &amp;&amp;
+                        !ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').editable(invoice))})</script>
             <if condition="lastUpdatedStamp != null">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js').revision(invoiceItem, lastUpdatedStamp)</script></if>
 
@@ -987,7 +1008,7 @@ along with this software (see the LICENSE.md file). If not, see
                 constraints (rather than just returning an error) -->
             <if condition="invoiceItem.isAdjustment == 'Y'"><then>
                 <service-call name="mantle.account.InvoiceServices.update#InvoiceItemAdjustment" in-map="context" out-map="context"/>
-            </then><else-if condition="['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived'].includes(invoice.statusId)">
+            </then><else-if condition="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').editable(invoice)">
                 <service-call name="update#mantle.account.invoice.InvoiceItem" in-map="context" out-map="context"/>
             </else-if><else>
                 <service-call name="mantle.account.InvoiceServices.update#InvoiceItemClosed" in-map="context" out-map="context"/>
@@ -1059,7 +1080,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="invoice == null"><return error="true" message="INVOICE_UNAVAILABLE: Invoice ${invoiceId} not found"/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('legacyEdit',
                 {invoiceId:invoiceId, organizationPartyId:organizationPartyId, personOnly:true})</script>
-            <if condition="!(['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived'].includes(invoice.statusId))">
+            <if condition="!(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').editable(invoice))">
                 <return error="true" message="Invoice ${invoiceId} is not in a status that allows change"/></if>
 
             <!-- make sure not associated with ShipmentItem -->
@@ -1259,8 +1280,7 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
 
             <!-- update Invoice status to statusId passed in -->
-            <if condition="statusId"><service-call name="update#mantle.account.invoice.Invoice"
-                    in-map="{invoiceId:invoiceId, statusId:statusId}"/></if>
+            <if condition="statusId"><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').change({invoiceId,statusId})</script></if>
 
             <!-- try to apply order payments to new invoices -->
             <service-call name="mantle.account.PaymentServices.apply#OrderPaymentsToInvoice"
@@ -1292,9 +1312,8 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="invoiceIdByOrderPartIdMap" from="{}"/>
             <set field="invoiceDate" from="invoiceDate || shipment.packedDate || ec.user.nowTimestamp"/>
-            <!-- the invoice's day in the zone of the shipping organization, which an issuance is moved to -->
+            <!-- The source seller determines the book day for each invoice and issuance. -->
             <set field="entityLib" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')"/>
-            <set field="invoiceDay" from="entityLib.bookDay(null, invoiceDate, shipment.fromPartyId)"/>
 
             <entity-find entity-name="moqui.basic.EnumGroupMember" list="productItemTypeEgms" cache="true">
                 <econdition field-name="enumGroupEnumId" value="EngItemsProduct"/></entity-find>
@@ -1329,6 +1348,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="quantityToBill" from="toDecimal(shipmentItemSource.quantity).compare(shippedNotBilled) &gt; 0 ? shippedNotBilled : shipmentItemSource.quantity"/>
                 <if condition="toDecimal(quantityToBill).isZero()"><continue/></if>
 
+                <set field="sourceVendorPartyId" from="shipmentItemSource.vendorPartyId || orderItem['mantle.order.OrderPart']?.vendorPartyId"/>
+                <set field="invoiceDay" from="entityLib.bookDay(null, invoiceDate, sourceVendorPartyId)"/>
                 <set field="orderHeader" from="orderHeaderMap[shipmentItemSource.orderId]"/>
                 <if condition="orderHeader == null">
                     <set field="orderHeader" from="shipmentItemSource['mantle.order.OrderHeader']"/>
@@ -1380,7 +1401,12 @@ along with this software (see the LICENSE.md file). If not, see
                             <econdition field-name="orderId" from="orderItem.orderId"/>
                             <econdition field-name="orderItemSeqId" from="orderItem.orderItemSeqId"/>
                             <econdition field-name="shipmentId"/>
-                            <order-by field-name="orderItemSeqId"/>
+                            <econdition field-name="invoiceId" operator="is-null"/>
+                            <econditions combine="or">
+                                <econdition field-name="shipmentItemSourceId" from="shipmentItemSource.shipmentItemSourceId"/>
+                                <econdition field-name="shipmentItemSourceId" operator="is-null"/>
+                            </econditions>
+                            <order-by field-name="assetIssuanceId"/>
                         </entity-find>
                         <iterate list="assetIssuanceList" entry="assetIssuance">
                             <set field="issuanceQuantityToBill" from="quantityNotBilled.compare(assetIssuance.quantity ?? 0) &gt; 0 ?
@@ -1405,35 +1431,36 @@ along with this software (see the LICENSE.md file). If not, see
                             <!-- set invoiceId and invoiceItemSeqId on AssetIssuance -->
                             <set field="assetIssuance.invoiceId" from="invoiceId"/>
                             <set field="assetIssuance.invoiceItemSeqId" from="iiOut.invoiceItemSeqId"/>
-                            <entity-update value-field="assetIssuance"/>
-                            <!-- if invoiceDate not on same day (in the organization's zone) as issuedDate items were packed/issued
-                                and then shipment packed much later so set issuedDate to invoiceDate so that COGS/etc are on same
-                                day as receivable invoice -->
-                            <set field="issuedDay" from="entityLib.bookDay(null, assetIssuance.issuedDate, shipment.fromPartyId)"/>
-                            <if condition="invoiceDay != issuedDay">
-                                <log message="AssetIssuance ${assetIssuance.assetIssuanceId} issuedDate ${issuedDay} on different day from invoiceDate ${invoiceDay}, updating to invoiceDate"/>
-                                <service-call name="mantle.product.AssetServices.update#AssetIssuedDate"
-                                        in-map="{assetIssuanceId:assetIssuance.assetIssuanceId, issuedDate:invoiceDate}"/>
-                            </if>
-
                             <!-- update ShipmentItemSource -->
                             <if condition="shipmentItemSource.invoiceItemSeqId"><then>
-                                <!-- TODO: SIS split causes issues with AssetIssuance.shipmentItemSourceId reference, quantities no longer line up; also split corresponding AssetIssuance records? -->
-                                <!-- will have to split the ShipmentItemSource -->
+                                <!-- Each invoiced issuance keeps its matching source and quantity. -->
                                 <set field="newShipmentItemSource" from="shipmentItemSource.cloneValue()"/>
                                 <set field="newShipmentItemSource.shipmentItemSourceId" from="null"/>
                                 <entity-sequenced-id-primary value-field="newShipmentItemSource"/>
                                 <set field="newShipmentItemSource.invoiceItemSeqId" from="iiOut.invoiceItemSeqId"/>
                                 <set field="newShipmentItemSource.quantity" from="issuanceQuantityToBill"/>
                                 <entity-create value-field="newShipmentItemSource"/>
+                                <set field="assetIssuance.shipmentItemSourceId" from="newShipmentItemSource.shipmentItemSourceId"/>
 
                                 <set field="shipmentItemSource.quantity" from="toDecimal(shipmentItemSource.quantity).subtract(issuanceQuantityToBill)"/>
                                 <entity-update value-field="shipmentItemSource"/>
                             </then><else>
                                 <set field="shipmentItemSource.invoiceId" from="invoiceId"/>
                                 <set field="shipmentItemSource.invoiceItemSeqId" from="iiOut.invoiceItemSeqId"/>
+                                <set field="assetIssuance.shipmentItemSourceId" from="shipmentItemSource.shipmentItemSourceId"/>
                                 <entity-update value-field="shipmentItemSource"/>
                             </else></if>
+                            <entity-update value-field="assetIssuance"/>
+
+                            <!-- if invoiceDate not on same day (in the organization's zone) as issuedDate items were packed/issued
+                                and then shipment packed much later so set issuedDate to invoiceDate so that COGS/etc are on same
+                                day as receivable invoice -->
+                            <set field="issuedDay" from="entityLib.bookDay(null, assetIssuance.issuedDate, sourceVendorPartyId)"/>
+                            <if condition="invoiceDay != issuedDay">
+                                <log message="AssetIssuance ${assetIssuance.assetIssuanceId} issuedDate ${issuedDay} on different day from invoiceDate ${invoiceDay}, updating to invoiceDate"/>
+                                <service-call name="mantle.product.AssetServices.update#AssetIssuedDate"
+                                        in-map="{assetIssuanceId:assetIssuance.assetIssuanceId, issuedDate:invoiceDate}"/>
+                            </if>
 
                             <set field="quantityNotBilled" from="quantityNotBilled.subtract(issuanceQuantityToBill)"/>
                         </iterate>
@@ -1444,7 +1471,12 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="handleReceipts">
                         <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="assetReceiptList" for-update="true">
                             <econdition-object field="{orderId:orderItem.orderId, orderItemSeqId:orderItem.orderItemSeqId, shipmentId:shipmentId}"/>
-                            <order-by field-name="orderItemSeqId"/>
+                            <econdition field-name="invoiceId" operator="is-null"/>
+                            <econditions combine="or">
+                                <econdition field-name="shipmentItemSourceId" from="shipmentItemSource.shipmentItemSourceId"/>
+                                <econdition field-name="shipmentItemSourceId" operator="is-null"/>
+                            </econditions>
+                            <order-by field-name="assetReceiptId"/>
                         </entity-find>
                         <iterate list="assetReceiptList" entry="assetReceipt">
                             <set field="receiptQuantityToBill" from="quantityNotBilled.compare(assetReceipt.quantityAccepted ?? 0) &gt; 0 ?
@@ -1468,7 +1500,6 @@ along with this software (see the LICENSE.md file). If not, see
                             <!-- set invoiceId and invoiceItemSeqId on AssetReceipt -->
                             <set field="assetReceipt.invoiceId" from="invoiceId"/>
                             <set field="assetReceipt.invoiceItemSeqId" from="iiOut.invoiceItemSeqId"/>
-                            <entity-update value-field="assetReceipt"/>
                             <!-- update ShipmentItemSource -->
                             <if condition="shipmentItemSource.invoiceItemSeqId"><then>
                                 <!-- will have to split the ShipmentItemSource -->
@@ -1478,15 +1509,18 @@ along with this software (see the LICENSE.md file). If not, see
                                 <set field="newShipmentItemSource.invoiceItemSeqId" from="iiOut.invoiceItemSeqId"/>
                                 <set field="newShipmentItemSource.quantity" from="receiptQuantityToBill"/>
                                 <entity-create value-field="newShipmentItemSource"/>
+                                <set field="assetReceipt.shipmentItemSourceId" from="newShipmentItemSource.shipmentItemSourceId"/>
 
                                 <set field="shipmentItemSource.quantity" from="toDecimal(shipmentItemSource.quantity).subtract(receiptQuantityToBill)"/>
                                 <entity-update value-field="shipmentItemSource"/>
                             </then><else>
+                                <set field="assetReceipt.shipmentItemSourceId" from="shipmentItemSource.shipmentItemSourceId"/>
                                 <set field="shipmentItemSource.invoiceId" from="invoiceId"/>
                                 <set field="shipmentItemSource.invoiceItemSeqId" from="iiOut.invoiceItemSeqId"/>
                                 <entity-update value-field="shipmentItemSource"/>
                             </else></if>
 
+                            <entity-update value-field="assetReceipt"/>
                             <set field="quantityNotBilled" from="quantityNotBilled.subtract(receiptQuantityToBill)"/>
                         </iterate>
                     </if>
@@ -1505,6 +1539,11 @@ along with this software (see the LICENSE.md file). If not, see
                                     productId:orderItem.productId, otherPartyProductId:orderItem.otherPartyProductId,
                                     finAccountId:orderItem.finAccountId, finAccountTransId:orderItem.finAccountTransId}"/>
                         <if condition="!parentInvoiceItemSeqId"><set field="parentInvoiceItemSeqId" from="mainIiOut.invoiceItemSeqId"/></if>
+                        <!-- A line with no stock movement is still billed once against its own order and shipment. -->
+                        <service-call name="create#mantle.order.OrderItemBilling"
+                                in-map="{orderId:orderItem.orderId, orderItemSeqId:orderItem.orderItemSeqId,
+                                    invoiceId:invoiceId, invoiceItemSeqId:mainIiOut.invoiceItemSeqId,
+                                    shipmentId:shipmentId, amount:orderItem.unitAmount, quantity:quantityNotBilled}"/>
                         <!-- update ShipmentItemSource -->
                         <if condition="shipmentItemSource.invoiceItemSeqId"><then>
                             <!-- will have to split the ShipmentItemSource -->
@@ -1697,7 +1736,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- set invoice status -->
             <if condition="statusId &amp;&amp; statusId != 'InvoiceInProcess'"><iterate list="Object.values(invoiceIdByOrderPartIdMap)" entry="invoiceId">
-                <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:statusId}"/>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').change({invoiceId,statusId})</script>
             </iterate></if>
             
             <!-- apply order payments to new invoices -->
@@ -1750,6 +1789,7 @@ along with this software (see the LICENSE.md file). If not, see
                             <iterate list="markedPaymentList" entry="markedPayment">
                                 <service-call name="update#mantle.account.payment.Payment"
                                         in-map="{paymentId:markedPayment.paymentId, forInvoiceId:null}"/></iterate>
+                            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').removeDraft(madeInvoiceId)</script>
                             <service-call name="delete#mantle.account.invoice.Invoice" in-map="{invoiceId:madeInvoiceId}"/>
                         </if>
                     </iterate>
@@ -1918,8 +1958,10 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- add items for all expense invoice items for project that are not yet billed through -->
             <if condition="ratePurposeEnumId == 'RaprClient' &amp;&amp; includeExpenses">
-                <entity-find entity-name="mantle.work.effort.WorkEffortInvoiceDetail" list="weidList">
+                <entity-find entity-name="mantle.account.invoice.WorkEffortInvoiceBook" list="weidList">
                     <econdition field-name="workEffortId" ignore-if-empty="true"/>
+                    <econdition field-name="organizationPartyId" from="billFromWep.partyId"/>
+                    <econdition field-name="direction" value="payable"/>
                     <econdition field-name="statusId" value="InvoicePmtSent"/>
                     <econdition field-name="invoiceDate" operator="less-equals" from="thruDate"/>
                     <!-- don't include invoices to project CustomerBillTo partyId -->
@@ -1935,8 +1977,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <service-call name="mantle.account.InvoiceServices.create#InvoiceBillThroughItems"
                             in-map="{originalInvoiceId:weid.invoiceId, newInvoiceId:invoiceId}" out-map="createResult"/>
                     <set field="invoiceItemCreatedCount" from="invoiceItemCreatedCount + createResult.invoiceItemCreatedCount"/>
-                    <service-call name="update#mantle.account.invoice.Invoice"
-                            in-map="{invoiceId:weid.invoiceId, statusId:'InvoiceBilledThrough'}"/>
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js')
+                        .set({invoiceId:weid.invoiceId,organizationPartyId:billFromWep.partyId,direction:'payable',statusId:'InvoiceBilledThrough'})</script>
                 </iterate>
             </if>
 
@@ -2188,7 +2230,7 @@ along with this software (see the LICENSE.md file). If not, see
                 parameters, as an entry already on a worker invoice is -->
             <if condition="ratePurposeEnumId == 'RaprVendor' &amp;&amp; Array.from(timeEntryList).length">
                 <service-call name="mantle.humanres.PayrollInputServices.check#SourceUse" out-map="payUse" disable-authz="true"
-                        in-map="{sourceEntityName:'mantle.work.time.TimeEntry', sourceIdList:Array.from(timeEntryList).map((te) => te.timeEntryId)}"/>
+                        in-map="{recordEntityName:'mantle.work.time.TimeEntry', recordIdList:Array.from(timeEntryList).map((te) => te.timeEntryId)}"/>
                 <if condition="payUse.consumedIdList?.length">
                     <if condition="timeEntryIdsGiven">
                         <return error="true" message="PAY_SOURCE_CONSUMED: Payroll pays time entry ${Array.from(payUse.consumedIdList).join(', ')}: a worker invoice cannot take it"/>
@@ -2507,12 +2549,10 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="linkToOriginal">
                 <!-- the credit is on its original's side: a customer credit (from the customer) is a receivable draft -->
                 <service-call name="update#mantle.account.invoice.Invoice" disable-authz="true"
-                        in-map="{invoiceId:invoiceId, creditForInvoiceId:originalInvoiceId, draftedByUserId:ec.user.userId,
+                        in-map="{invoiceId:invoiceId, creditForInvoiceId:originalInvoiceId,
                             accountingDate:ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                                 .bookDay(null, invoiceDate, scope.organizationPartyId),
                             description:description || ('Credit for ' + originalInvoiceId),
-                            financeOrganizationPartyId:scope.organizationPartyId,
-                            financeDirection:(scope.receivable ? 'receivable' : 'payable'),
                             statusId:(scope.receivable || promptDiscount ? 'InvoiceInProcess' : 'InvoiceIncoming')}"/>
             </if>
             <if condition="allocation"><then>
@@ -2558,7 +2598,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
 
             <!-- check status -->
-            <if condition="!(['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived'].includes(invoice.statusId))">
+            <if condition="!(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').editable(invoice))">
                 <return type="danger" message="Cannot reverse invoice ${invoiceId} in status ${invoice.status?.description}, must be In Process, Incoming, or Received"/></if>
 
             <!-- check applications - should never happen given status but just in case -->
@@ -2651,7 +2691,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="cancel" noun="InvoiceAndPayments">
-        <description>Cancel the Invoice and any Payment(s) applied to the Invoice and any Payments with matching forInvoiceId even if not applied.</description>
+        <description>Cancel the Invoice and any Payment(s) applied to the Invoice and any Payments with matching forInvoiceId even if not applied. A seller group's shared payment (isGroupPayment) is only unapplied from this invoice.</description>
         <in-parameters><parameter name="invoiceId" required="true"/></in-parameters>
         <actions>
             <!-- get related invoices -->
@@ -2670,6 +2710,8 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoiceCancelled'}"/>
             <iterate list="paymentIdSet" entry="paymentId">
                 <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
+                <!-- a seller group's shared payment stays; the cancel rule has unapplied it from this invoice -->
+                <if condition="payment.isGroupPayment == 'Y'"><continue/></if>
                 <set field="targetStatusId" from="['PmntProposed', 'PmntPromised'].includes(payment.statusId) ? 'PmntCancelled' : 'PmntVoid'"/>
                 <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:targetStatusId}"/>
             </iterate>
@@ -2683,13 +2725,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- check/update the status -->
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
-            <if condition="!statusId">
-                <if condition="invoice.statusId == 'InvoicePmtRecvd'"><set field="statusId" value="InvoiceFinalized"/></if>
-                <if condition="invoice.statusId == 'InvoicePmtSent'"><set field="statusId" value="InvoiceApproved"/></if>
-            </if>
-            <if condition="statusId &amp;&amp; invoice.statusId != statusId">
-                <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:statusId}"/></if>
-
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').unpay(invoiceId, statusId)</script>
             <!-- unapply payment applications -->
             <entity-find entity-name="mantle.account.payment.PaymentApplication" list="paymentApplicationList">
                 <econdition field-name="invoiceId"/></entity-find>
@@ -3102,22 +3138,18 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="check" noun="InvoicesPaid" transaction-timeout="600">
         <description>Very simple service to find all invoices (receivable) in Finalized and Sent statuses and if unpaid amount is 0 change to Payment Received</description>
         <actions>
-            <entity-find entity-name="mantle.account.invoice.Invoice" list="invoiceList">
+            <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="invoiceList">
+                <econdition field-name="direction" value="receivable"/>
                 <econdition field-name="statusId" operator="in" value="InvoiceFinalized,InvoiceSent,InvoiceAcked"/>
             </entity-find>
             <set field="updatedCount" from="0"/>
             <iterate list="invoiceList" entry="invoice">
-                <if condition="invoice.unpaidTotal == null">
-                    <service-call name="mantle.account.InvoiceServices.get#InvoiceTotal" in-map="{invoiceId:invoice.invoiceId}" out-map="totalOut"/>
-                    <set field="invoice.invoiceTotal" from="totalOut.invoiceTotal"/>
-                    <set field="invoice.appliedPaymentsTotal" from="totalOut.appliedPaymentsTotal"/>
-                    <set field="invoice.unpaidTotal" from="totalOut.unpaidTotal"/>
-                    <entity-update value-field="invoice"/>
-                </if>
-                <if condition="invoice.unpaidTotal != null &amp;&amp; toDecimal(invoice.unpaidTotal).isZero()">
-                    <set field="invoice.statusId" value="InvoicePmtRecvd"/>
-                    <entity-update value-field="invoice"/>
-                    <set field="updatedCount" from="updatedCount + 1"/>
+                <if condition="invoice.unpaidTotal == null || toDecimal(invoice.unpaidTotal).isZero()">
+                    <service-call name="mantle.account.InvoiceServices.update#InvoiceTotals" in-map="{invoiceId:invoice.invoiceId}"/>
+                    <if condition="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js')
+                            .requireSide(invoice.invoiceId, invoice.organizationPartyId, 'receivable').statusId == 'InvoicePmtRecvd'">
+                        <set field="updatedCount" from="updatedCount + 1"/>
+                    </if>
                 </if>
             </iterate>
             <log level="warn" message="Found ${invoiceList.length} invoices in Finalized and Sent statuses, ${updatedCount} had zero unpaid and updated to Payment Received"/>
@@ -3295,7 +3327,9 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- do a query for each organizationPartyId to simplify and handle larger data a bit better -->
             <iterate list="organizationPartyIdList" entry="organizationPartyId">
-                <entity-find entity-name="mantle.account.invoice.Invoice" list="invoiceToPtyList" distinct="true">
+                <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="invoiceToPtyList" distinct="true">
+                    <econdition field-name="organizationPartyId"/>
+                    <econdition field-name="direction" value="receivable"/>
                     <econdition field-name="fromPartyId" from="organizationPartyId"/>
                     <econdition field-name="toPartyId" operator="is-not-null"/>
                     <econdition field-name="unpaidTotal" operator="greater" from="toDecimal(0)"/>
@@ -3357,7 +3391,9 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- unpaid invoices past due -->
-            <entity-find entity-name="mantle.account.invoice.Invoice" list="invoiceList">
+            <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="invoiceList">
+                <econdition field-name="organizationPartyId" from="fromPartyId"/>
+                <econdition field-name="direction" value="receivable"/>
                 <econdition field-name="fromPartyId" from="fromPartyId"/>
                 <econdition field-name="toPartyId" from="toPartyId"/>
                 <econdition field-name="unpaidTotal" operator="greater" from="toDecimal(0)"/>
@@ -3385,12 +3421,14 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="unappliedPaymentTotal" from="Array.from(paymentList ?? []).reduce((total, it) => total.add(it.unappliedTotal ?? 0), toDecimal(0))"/>
 
             <!-- unapplied reverse (credit memo, etc) invoices, will they cover unpaid invoices past due? -->
-            <entity-find entity-name="mantle.account.invoice.Invoice" list="creditInvoiceList">
+            <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="creditInvoiceList">
+                <econdition field-name="organizationPartyId" from="fromPartyId"/>
+                <econdition field-name="direction" value="receivable"/>
                 <!-- credit invoices with reverse parties from invoice -->
                 <econdition field-name="fromPartyId" from="toPartyId"/>
                 <econdition field-name="toPartyId" from="fromPartyId"/>
                 <econdition field-name="unpaidTotal" operator="greater" from="toDecimal(0)"/>
-                <econdition field-name="statusId" operator="not-in" value="InvoiceIncoming,InvoiceReceived,InvoiceCancelled"/>
+                <econdition field-name="statusId" operator="in" value="InvoiceFinalized,InvoiceSent,InvoiceAcked"/>
                 <order-by field-name="invoiceDate"/>
             </entity-find>
             <set field="creditInvoiceTotal" from="Array.from(creditInvoiceList ?? []).reduce((total, it) => total.add(it.unpaidTotal ?? 0), toDecimal(0))"/>
@@ -3483,8 +3521,12 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <iterate list="contentTypeEnumIdList" entry="contentTypeEnumId">
-                <entity-find entity-name="mantle.account.invoice.InvoiceContent" list="invoiceContentList">
-                    <econdition field-name="invoiceId"/><econdition field-name="contentTypeEnumId"/>
+                <if condition="contentTypeEnumId === 'IctReceipt' &amp;&amp; ec.entity.find('mantle.humanres.expense.ExpenseClaim').condition('invoiceId', invoiceId).disableAuthz().one()"><continue/></if>
+                <entity-find entity-name="mantle.record.RecordContent" list="invoiceContentList">
+                    <econdition field-name="recordEntityName" value="mantle.account.invoice.Invoice"/>
+                    <econdition field-name="recordId" from="invoiceId"/><econdition field-name="contentTypeEnumId"/>
+                    <econdition field-name="importedEvidenceStatus" value="verified" or-null="true"/>
+                    <date-filter/>
                     <order-by field-name="-contentDate"/></entity-find>
                 <if condition="(invoiceContentList?.length > 0)">
                     <set field="invoiceContent" from="invoiceContentList[0]"/>
@@ -3497,34 +3539,45 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="create" noun="InvoiceContent">
         <in-parameters>
-            <auto-parameters entity-name="mantle.account.invoice.InvoiceContent" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
+            <parameter name="contentTypeEnumId"/>
+            <parameter name="description"/>
+            <parameter name="contentDate" type="Timestamp"/>
+            <parameter name="userId"/>
             <parameter name="invoiceId" required="true"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <out-parameters><parameter name="invoiceContentId"/></out-parameters>
         <actions>
-            <service-call name="create#mantle.account.invoice.InvoiceContent" in-map="context" out-map="context"/>
+            <service-call name="create#mantle.record.RecordContent" out-map="created" in-map="{
+                recordEntityName:'mantle.account.invoice.Invoice', recordId:invoiceId, description:description,
+                contentTypeEnumId:contentTypeEnumId, userId:userId || ec.user.userId, contentDate:contentDate || ec.user.nowTimestamp}"/>
+            <set field="invoiceContentId" from="created.recordContentId"/>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
                 <service-call name="mantle.account.InvoiceServices.save#InvoiceContentFile" in-map="context"/></if>
         </actions>
     </service>
     <service verb="update" noun="InvoiceContent">
         <in-parameters>
+            <parameter name="invoiceId"/>
             <parameter name="invoiceContentId" required="true"/>
-            <auto-parameters entity-name="mantle.account.invoice.InvoiceContent" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
+            <parameter name="contentTypeEnumId"/>
+            <parameter name="description"/>
+            <parameter name="contentDate" type="Timestamp"/>
+            <parameter name="userId"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <actions>
+            <set field="attachments" value="component://mr-mantle/service/mantle/account/InvoiceAttachments.js"/>
+            <set field="original" from="ec.resource.script(attachments).execute('assertMutable',{invoiceContentId:invoiceContentId,invoiceId:invoiceId})"/>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <set field="attachments" value="component://mr-mantle/service/mantle/account/InvoiceAttachments.js"/>
-                <script>ec.resource.script(attachments).execute('assertMutable', {invoiceContentId:invoiceContentId})</script>
-                <entity-find-one entity-name="mantle.account.invoice.InvoiceContent" value-field="invoiceContent"/>
-                <service-call name="mantle.account.InvoiceServices.save#InvoiceContentFile" out-map="context"
-                        in-map="Object.assign({}, context, {invoiceId:invoiceContent.invoiceId, saveContentLocation:false})"/>
+                <service-call name="mantle.account.InvoiceServices.save#InvoiceContentFile"
+                        in-map="{invoiceId:original.invoiceId, invoiceContentId:invoiceContentId, contentFile:contentFile}"/>
             </if>
-            <service-call name="update#mantle.account.invoice.InvoiceContent" in-map="context"/>
+            <set field="metadata" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                .pick(context,['contentTypeEnumId','description','contentDate','userId'])"/>
+            <if condition="Object.keys(metadata).length">
+                <service-call name="update#mantle.record.RecordContent" in-map="Object.assign(metadata, {recordContentId:invoiceContentId})"/>
+            </if>
         </actions>
     </service>
     <service verb="save" noun="InvoiceContentFile">
@@ -3537,7 +3590,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="contentLocation"/></out-parameters>
         <actions>
             <set field="attachments" value="component://mr-mantle/service/mantle/account/InvoiceAttachments.js"/>
-            <script>ec.resource.script(attachments).execute('assertMutable', {invoiceContentId:invoiceContentId})</script>
+            <script>ec.resource.script(attachments).execute('assertMutable', {invoiceContentId:invoiceContentId,invoiceId:invoiceId})</script>
             <set field="filename" from="contentFile.getName()"/>
             <if condition="ResourceReference.isTextFilename(filename)"><then>
                 <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-root') || 'dbresource://mantle/content'"/>
@@ -3552,8 +3605,26 @@ along with this software (see the LICENSE.md file). If not, see
                 try { docRr.putStream(fileStream) } finally { fileStream.close() }
             </script>
 
-            <if condition="saveContentLocation"><service-call name="update#mantle.account.invoice.InvoiceContent"
-                    in-map="{invoiceContentId:invoiceContentId, contentLocation:contentLocation}"/></if>
+            <service-call name="update#mantle.record.RecordContent" in-map="{recordContentId:invoiceContentId,
+                    contentLocation:contentLocation, contentHash:ec.resource.digest(contentLocation,'sha256')}"/>
+        </actions>
+    </service>
+
+    <service verb="get" noun="IssuedInvoiceFile" allow-remote="false">
+        <description>Verified PDF or supporting bytes of an issued invoice the caller may read.</description>
+        <in-parameters>
+            <parameter name="invoiceId" required="true"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="invoiceContentId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="contentBytes" type="Object"/>
+            <parameter name="fileName"/>
+            <parameter name="contentType"/>
+        </out-parameters>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceAttachments.js')
+                .execute('file',context))</script>
         </actions>
     </service>
 
@@ -3573,7 +3644,7 @@ along with this software (see the LICENSE.md file). If not, see
             Sent) is approved from there, as the InvoicePayable flow allows (never received, which would put a posted
             invoice back in a draft status): the approval checks the buying organization's posting, the approver (not its
             drafter or a changer) and an open hold, and records the buyer's approval in its own fields
-            (payableApprovedByUserId, payableApprovedDate, payableIsSelfApproved), leaving the seller's. It refuses a
+            in InvoiceOrganization, leaving the seller's approval intact. It refuses a
             stale revision (lastUpdatedStamp, or the sourceVersion reviewed), a closed period or an accounting lock on the
             invoice date, and a user without the side's edit permission (INVOICE_APPROVE to approve). The same operationKey
             and request answers the first result.</description>
@@ -3738,8 +3809,6 @@ along with this software (see the LICENSE.md file). If not, see
                         disable-authz="true"/>
                 <set field="invoiceItemSeqId" from="created.invoiceItemSeqId"/>
             </else></if>
-            <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, approvedSourceVersion:null}"
-                    disable-authz="true"/>
             <script>ec.resource.script(workflow).execute('recordChange', {invoiceId:invoiceId})</script>
             <script>ec.resource.script(workflow).execute('check', {check:'creditCap', invoiceId:invoiceId})</script>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="saved" disable-authz="true"/>
@@ -3771,8 +3840,6 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="STALE_REVISION: Invoice changed; reload before saving"/></if>
             <service-call name="mantle.account.InvoiceServices.delete#InvoiceItem" disable-authz="true"
                     in-map="{invoiceId:invoiceId, invoiceItemSeqId:invoiceItemSeqId}"/>
-            <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, approvedSourceVersion:null}"
-                    disable-authz="true"/>
             <script>ec.resource.script(workflow).execute('recordChange', {invoiceId:invoiceId})</script>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="saved" disable-authz="true"/>
             <set field="lastUpdatedStamp" from="saved.lastUpdatedStamp"/>
@@ -3871,7 +3938,18 @@ along with this software (see the LICENSE.md file). If not, see
                 </entity-find>
             </if>
             <entity-find entity-name="moqui.entity.EntityAuditLog" list="auditRows" limit="200" disable-authz="true">
-                <econdition field-name="changedEntityName" value="mantle.account.invoice.Invoice"/>
+                <econditions combine="or">
+                    <econditions>
+                        <econdition field-name="changedEntityName" value="mantle.account.invoice.InvoiceOrganization"/>
+                        <econdition field-name="pkSecondaryValue" from="scope.organizationPartyId"/>
+                        <econdition field-name="pkRestCombinedValue" from="&quot;direction:'&quot; + scope.invoice.direction + &quot;'&quot;"/>
+                    </econditions>
+                    <econditions>
+                        <econdition field-name="changedEntityName" value="mantle.account.invoice.Invoice"/>
+                        <econdition field-name="changedFieldName" operator="in"
+                                value="fromPartyId,toPartyId,invoiceTypeEnumId,invoiceDate,dueDate,description,referenceNumber,invoiceTotal,appliedPaymentsTotal,unpaidTotal,currencyUomId"/>
+                    </econditions>
+                </econditions>
                 <econdition field-name="pkPrimaryValue" from="invoiceId"/>
                 <order-by field-name="-changedDate"/>
             </entity-find>
@@ -3902,7 +3980,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="sendTo" from="Array.from(new Set(Array.from(billingContacts.emailAddressList ?? [])
                 .map((row) => row.emailAddress).filter((address) => address))).join(', ')"/>
 
-            <entity-find entity-name="mantle.account.invoice.Invoice" list="creditRows" limit="50" disable-authz="true">
+            <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="creditRows" limit="50" disable-authz="true">
+                <econdition field-name="organizationPartyId" from="scope.organizationPartyId"/>
+                <econdition field-name="direction" from="scope.invoice.direction"/>
                 <econdition field-name="creditForInvoiceId" from="invoiceId"/>
                 <econdition field-name="statusId" operator="in" value="InvoiceFinalized,InvoiceSent,InvoiceAcked"/>
                 <econdition field-name="unpaidTotal" operator="greater" from="toDecimal(0)"/>
@@ -3985,6 +4065,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="organizationPartyId"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="invoice" type="Map"/>
             <parameter name="organizationPartyId"/>
             <parameter name="receivable" type="Boolean"/>
             <parameter name="statusId"/>
@@ -3999,6 +4080,7 @@ along with this software (see the LICENSE.md file). If not, see
                 {invoiceId:invoiceId, organizationPartyId:organizationPartyId, version:true, capabilities:true})"/>
             <set field="organizationPartyId" from="scope.organizationPartyId"/>
             <set field="receivable" from="!!scope.receivable"/>
+            <set field="invoice" from="scope.invoice"/>
             <set field="statusId" from="scope.invoice.statusId"/>
             <set field="lastUpdatedStamp" from="scope.invoice.lastUpdatedStamp"/>
             <set field="sourceVersion" from="scope.sourceVersion"/>
@@ -4050,8 +4132,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.account.InvoiceServices.reverse#Invoice" in-map="{invoiceId:invoiceId}"
                     disable-authz="true"/>
             <service-call name="update#mantle.account.invoice.Invoice" disable-authz="true"
-                    in-map="{invoiceId:invoiceId, invoiceTypeEnumId:'InvoiceCreditMemo', statusId:'InvoiceInProcess',
-                        financeOrganizationPartyId:scope.organizationPartyId, financeDirection:'receivable'}"/>
+                    in-map="{invoiceId:invoiceId, invoiceTypeEnumId:'InvoiceCreditMemo', statusId:'InvoiceInProcess'}"/>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="saved" disable-authz="true"/>
             <set field="lastUpdatedStamp" from="saved.lastUpdatedStamp"/>
         </actions>
@@ -4193,17 +4274,10 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.account.InvoiceServices.create#Invoice" out-map="created" disable-authz="true"
                     in-map="{fromPartyId:(isCredit ? customerPartyId : organizationPartyId),
                         toPartyId:(isCredit ? organizationPartyId : customerPartyId), invoiceTypeEnumId:invoiceTypeEnumId,
+                        financeOrganizationPartyId:organizationPartyId, financeDirection:'receivable',
                         currencyUomId:currencyUomId, invoiceDate:invoiceDate, dueDate:dueDate, settlementTermId:settlementTermId,
                         referenceNumber:referenceNumber, description:description}"/>
             <set field="invoiceId" from="created.invoiceId"/>
-            <set field="draftFields" from="{invoiceId:invoiceId, draftedByUserId:ec.user.userId,
-                accountingDate:ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
-                    .bookDay(null, invoiceDate, organizationPartyId),
-                financeOrganizationPartyId:organizationPartyId,
-                financeDirection:'receivable'}"/>
-            <!-- a customer credit is created Incoming (from the customer); it is a receivable draft, like a linked credit -->
-            <if condition="isCredit"><set field="draftFields.statusId" value="InvoiceInProcess"/></if>
-            <service-call name="update#mantle.account.invoice.Invoice" in-map="draftFields" disable-authz="true"/>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="saved" disable-authz="true"/>
             <set field="lastUpdatedStamp" from="saved.lastUpdatedStamp"/>
         </actions>
@@ -4307,7 +4381,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="send" noun="Invoice" allow-remote="false">
         <description>Send a customer invoice by email, as send#InvoiceStoreEmail does for a store's: a draft is finalized
-            first (change#InvoiceState); its print (get#InvoiceOutput) is frozen as an immutable PDF InvoiceContent, with
+            first (change#InvoiceState); its print (get#InvoiceOutput) is frozen as an immutable PDF RecordContent, with
             copies of the supporting files the sender reviewed (by their versions); each recipient (toAddresses, else the
             customer's billing addresses) gets it through send#EmailTemplate (emailTemplateId, MANTLE_INVOICE_EMAIL by
             default), recorded in InvoiceEmailMessage; a finalized invoice sent to anyone becomes Sent. A bad address is named
@@ -4437,45 +4511,24 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="pdfFileName" from="'Invoice-' + invoiceId + '.pdf'"/>
             <set field="pdfLocation" from="'dbresource://mantle/content/invoice-issued/' + invoiceId + '/' + issueKey + '/' +
                 pdfFileName"/>
-            <entity-find entity-name="mantle.account.invoice.InvoiceContent" list="issuedList" limit="1" disable-authz="true">
-                <econdition field-name="invoiceId"/>
+            <entity-find entity-name="mantle.record.RecordContent" list="issuedList" limit="1" disable-authz="true">
+                <econdition field-name="recordEntityName" value="mantle.account.invoice.Invoice"/>
+                <econdition field-name="recordId" from="invoiceId"/>
                 <econdition field-name="contentLocation" from="pdfLocation" ignore="copyOnly"/>
                 <econdition field-name="isImmutable" value="Y" ignore="!copyOnly"/>
                 <econdition field-name="contentTypeEnumId" value="IctInvoiceDocument" ignore="!copyOnly"/>
                 <econdition field-name="description" from="'Issued invoice ' + invoiceId" ignore="!copyOnly"/>
                 <econdition field-name="contentLocation" operator="like"
                         from="'dbresource://mantle/content/invoice-issued/' + invoiceId + '/%/' + pdfFileName" ignore="!copyOnly"/>
-                <order-by field-name="-contentDate"/><order-by field-name="-invoiceContentId"/>
+                <order-by field-name="-contentDate"/><order-by field-name="-recordContentId"/>
             </entity-find>
-            <if condition="copyOnly &amp;&amp; issuedList.length"><then>
-                <set field="invoiceContentId" from="issuedList[0].invoiceContentId"/>
-                <script>
-                    const stream = ec.resource.getLocationReference(issuedList[0].contentLocation).getInputStream()
-                    try { pdfBytes = stream.readAllBytes() } finally { stream.close() }
-                </script>
-                <!-- The print fingerprint belongs to the actual preserved issue, which may predate settlement. -->
-                <entity-find entity-name="mantle.ledger.transaction.PostingOperation" list="issueOperations" limit="1" disable-authz="true">
-                    <econdition field-name="operationType" value="InvoiceSend"/>
-                    <econdition field-name="organizationPartyId" from="scope.organizationPartyId"/>
-                    <econdition field-name="resultEntityName" value="mantle.account.invoice.InvoiceContent"/>
-                    <econdition field-name="resultId" from="invoiceContentId"/>
-                    <order-by field-name="completedDate"/>
-                </entity-find>
-                <set field="contentHash" from="issueOperations.length ? JSON.parse(issueOperations[0].resultJson).contentHash
-                    : ec.user.singleUseCodeHash(StringUtilities.base64Encode(pdfBytes))"/>
-            </then><else>
-                <set field="pdfBytes" from="ec.resource.xslFoTransform(printHtml, null, null, 'application/pdf')"/>
-                <if condition="issuedList.length"><then>
-                    <set field="invoiceContentId" from="issuedList[0].invoiceContentId"/>
-                </then><else>
-                    <script>ec.resource.getLocationReference(pdfLocation).putBytes(pdfBytes)</script>
-                    <service-call name="create#mantle.account.invoice.InvoiceContent" out-map="issuedContent" disable-authz="true"
-                            in-map="{invoiceId:invoiceId, contentLocation:pdfLocation, contentTypeEnumId:'IctInvoiceDocument',
-                                description:'Issued invoice ' + invoiceId, isImmutable:'Y'}"/>
-                    <set field="invoiceContentId" from="issuedContent.invoiceContentId"/>
-                </else></if>
-            </else></if>
             <set field="attachments" value="component://mr-mantle/service/mantle/account/InvoiceAttachments.js"/>
+            <!-- The print fingerprint identifies a rendering. The archived PDF hash identifies the bytes actually sent. -->
+            <set field="issue" from="ec.resource.script(attachments).execute('issue', {invoiceId,copyOnly,previous:issuedList[0],
+                printHtml,pdfLocation,contentHash})"/>
+            <set field="invoiceContentId" from="issue.invoiceContentId"/>
+            <set field="pdfBytes" from="issue.pdfBytes"/>
+            <set field="contentHash" from="issue.contentHash"/>
             <set field="frozen" from="ec.resource.script(attachments).execute('freeze', {invoiceId:invoiceId, issueKey:issueKey,
                 attachmentContentIdList:attachmentContentIdList, attachmentVersions:attachmentVersions})"/>
             <set field="attachmentRows" from="frozen.attachmentRows"/>
@@ -4534,7 +4587,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="successCount" from="recipientResults.filter((row) => row.status != 'failed').length"/>
             <set field="failureCount" from="recipientResults.length - successCount"/>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="sent" disable-authz="true"/>
-            <set field="statusId" from="sent.statusId"/>
+            <set field="statusId" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js')
+                .requireSide(invoiceId,scope.organizationPartyId,scope.invoice.direction).statusId"/>
             <if condition="!copyOnly &amp;&amp; successCount &amp;&amp; statusId == 'InvoiceFinalized'">
                 <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoiceSent'}"
                         disable-authz="true"/>
@@ -4543,13 +4597,13 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="alreadyApplied" from="false"/>
             <script>ec.resource.script(workflow).execute('record', {operationKey:operationKey, operationType:'InvoiceSend',
                 organizationPartyId:scope.organizationPartyId, requestHash:replay.requestHash,
-                resultEntityName:'mantle.account.invoice.InvoiceContent', resultId:invoiceContentId,
-                result:{invoiceId, invoiceContentId, sourceVersion, contentHash, recipientResults, attachmentRows, successCount,
+                resultEntityName:'mantle.record.RecordContent', resultId:invoiceContentId,
+                result:{invoiceId, invoiceContentId, sourceVersion, contentHash, pdfHash:issue.pdfHash, contentUseId:issue.contentUseId, recipientResults, attachmentRows, successCount,
                     failureCount, statusId}})</script>
         </actions>
     </service>
     <service verb="process" noun="InvoiceBatch" allow-remote="false" transaction="ignore">
-        <description>Send, finalize or print (a PDF of) each selected customer invoice on its own, each in its own transaction:
+        <description>Send, finalize or print (a PDF of) each selected customer invoice in a separate transaction:
             one that fails is named with its reason and the others are done. Each invoice but for print needs the
             lastUpdatedStamp reviewed (sourceVersions by invoice ID). The result is kept under operationKey and answered
             again for the same request (get#InvoiceBatchResult reads it). Needs RECEIVABLE_EDIT.</description>
@@ -4905,12 +4959,12 @@ along with this software (see the LICENSE.md file). If not, see
                         lastUpdatedStamp:lastUpdatedStamp, operationKey:operationKey, changeReason:changeReason,
                         budgetOverrideReason:budgetOverrideReason}"/>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="approved" disable-authz="true"/>
-            <set field="statusId" from="approved.statusId"/>
+            <set field="decision" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js')
+                .requireSide(invoiceId,scope.organizationPartyId,'payable')"/>
+            <set field="statusId" from="decision.statusId"/>
             <set field="payables" value="component://mr-mantle/service/mantle/account/Payables.js"/>
             <script>ec.resource.script(payables).execute('clearNotices', {topic:'BillApproval', invoiceId:invoiceId})</script>
-            <!-- an intercompany bill's own approval (its payable approval fields), else the bill's -->
-            <set field="isSelfApproved" from="approved.toPartyId == scope.organizationPartyId &amp;&amp; approved.payableApprovedByUserId
-                ? approved.payableIsSelfApproved : approved.isSelfApproved"/>
+            <set field="isSelfApproved" from="decision.isSelfApproved"/>
             <set field="lastUpdatedStamp" from="approved.lastUpdatedStamp"/>
         </actions>
     </service>

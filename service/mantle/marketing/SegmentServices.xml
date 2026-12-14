@@ -158,6 +158,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="SegmentFilter" allow-remote="false">
         <description>A rule segment's saved filter (design §4 SavedFilter) at the segment's revision, as a new dated row, the one in effect ended: action replace (filter: {match: all|any, conditions: [{source, field, operator, value} or a nested group]}, empty to clear), addCondition (fieldKey source.field, operator, value), removeCondition (index of a top-level condition), setMatch (match all or any) or clear. Only the registered sources and fields (MarketingSegments.js sources), their operators and typed values, at most three levels and twenty conditions; no entity name, SQL or script. Every source named must be readable by the caller in the organization (SOURCE_UNAVAILABLE: Sales' leads, opportunities and accounts need the caller's own Sales read of the organization, purchases COMMERCE_VIEW and COMMERCE_ORDER_VIEW over a store of the organization in Commerce's store scope, store orders only). The definition's revision rises. Needs MARKETING_AUDIENCE_EDIT (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE, SEGMENT_ARCHIVED, KIND_INVALID, FILTER_INVALID, VALUE_INVALID, SOURCE_UNAVAILABLE, REVISION_REQUIRED and STALE_REVISION.</description>
         <in-parameters>
+            <parameter name="marketSegmentFilterId"/>
+            <parameter name="filterRevision"/>
             <parameter name="marketSegmentId" required="true"/>
             <parameter name="expectedRevision"/>
             <parameter name="action"/>
@@ -171,18 +173,21 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="match"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="marketSegmentFilterId"/>
             <parameter name="marketSegmentId"/>
             <parameter name="filterText"/>
         </out-parameters>
         <actions>
             <set field="found" from="ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingSegments.js').execute('storeSegmentFilter', context)"/>
+            <set field="marketSegmentFilterId" from="found.marketSegmentFilterId"/>
             <set field="marketSegmentId" from="found.marketSegmentId"/>
             <set field="filterText" from="found.filterText"/>
         </actions>
     </service>
     <service verb="store" noun="SegmentMember" allow-remote="false">
-        <description>An explicit member of a segment (design §4 ExplicitMembers; MarketSegmentParty, dated): action add (the default) includes (MspInclude, the default) or excludes (MspExclude, which wins over every match) a party from fromDate (now) until thruDate (none), in a role (none: _NA_); end ends the member's row now. A row is never deleted; a party added again after its end takes the same row with new dates, the audit log keeping the earlier ones. The party exists, is not disabled or merged and is not another user's personal contact. The member row's revision (expectedRevision) is named when the row exists. An explicit member subscribes no one. Needs MARKETING_AUDIENCE_EDIT (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE, SEGMENT_ARCHIVED, KIND_INVALID, DATE_INVALID, REVISION_REQUIRED and STALE_REVISION.</description>
+        <description>An explicit member of a segment (design §4 ExplicitMembers; MarketSegmentParty, dated): action add (the default) includes (MspInclude, the default) or excludes (MspExclude, which wins over every match) a party from fromDate (now) until thruDate (none), in a role (none: _NA_); end ends the member's row now. A row is never deleted; a party added again gets a new period. Select the current period by marketSegmentPartyId. The party exists, is not disabled or merged and is not another user's personal contact. The member row's revision (expectedRevision) is named when the row exists. An explicit member subscribes no one. Needs MARKETING_AUDIENCE_EDIT (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE, SEGMENT_ARCHIVED, KIND_INVALID, DATE_INVALID, REVISION_REQUIRED and STALE_REVISION.</description>
         <in-parameters>
+            <parameter name="marketSegmentPartyId"/>
             <parameter name="marketSegmentId" required="true"/>
             <parameter name="partyId" required="true"/>
             <parameter name="roleTypeId"/>
@@ -194,10 +199,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="expectedRevision"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="marketSegmentPartyId"/>
             <parameter name="ended" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="found" from="ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingSegments.js').execute('storeSegmentMember', context)"/>
+            <set field="marketSegmentPartyId" from="found.marketSegmentPartyId"/>
             <set field="ended" from="found.ended"/>
         </actions>
     </service>

@@ -297,6 +297,7 @@ feature("the policy and template bindings are dated; a single-use list is held b
     when() {
         const first = as(users.editor, L + "store#SubscriptionPolicy", {
             contactListId: listId,
+            expectedScheduleRevision: as(users.editor, L + "get#List", {contactListId: listId}).scheduleRevision,
             publicOffer: "Y",
             confirmationRequired: "Y",
             evidenceText: "Yes, send me the spring newsletter"
@@ -305,7 +306,10 @@ feature("the policy and template bindings are dated; a single-use list is held b
         const detail = as(users.editor, L + "get#List", {contactListId: listId})
         const second = as(users.editor, L + "store#SubscriptionPolicy", {
             contactListId: listId,
+            contactListPolicyId: detail.policy.contactListPolicyId,
             expectedRevision: detail.policy.revision,
+            expectedScheduleRevision: detail.scheduleRevision,
+            unsubscribeConfirmationRequired: "Y",
             publicOffer: "N"
         })
         system(() =>
@@ -315,12 +319,23 @@ feature("the policy and template bindings are dated; a single-use list is held b
                 fromAddress: "a@example.com"
             })
         )
-        for (let index = 0; index < 2; index++)
-            as(users.editor, L + "store#ContactListEmail", {
+        const binding = changes => {
+            const {policy, scheduleRevision} = as(users.editor, L + "get#List", {contactListId: listId})
+            return as(users.editor, L + "store#ContactListEmail", {
                 contactListId: listId,
+                contactListPolicyId: policy.contactListPolicyId,
+                expectedRevision: policy.revision,
+                expectedScheduleRevision: scheduleRevision,
                 emailTypeEnumId: "CONT_SUB_NOT",
-                emailTemplateId: prefix + "_TPL"
+                emailTemplateId: prefix + "_TPL",
+                ...changes
             })
+        }
+        const notice = binding({})
+        const staleId = binding({action: "end", contactListPolicyId: second.contactListPolicyId})
+        const staleStamp = binding({action: "end", expectedRevision: 1})
+        const outgoing = binding({emailTypeEnumId: "CONT_EMAIL_TEMPLATE"})
+        const end = binding({action: "end"})
         const reserve = (sendId, parameters = {}) =>
             system(() => lib.run(L + "reserve#SingleUseList", Object.assign({contactListId: listId, sendId}, parameters)))
         const notSingle = reserve("S0")
@@ -338,7 +353,7 @@ feature("the policy and template bindings are dated; a single-use list is held b
         return {
             first,
             stale,
-            second,
+            second, notice, staleId, staleStamp, outgoing, end,
             after: as(users.editor, L + "get#List", {contactListId: listId}),
             notSingle,
             s1: single("reserve#SingleUseList", "S1"),
@@ -350,18 +365,59 @@ feature("the policy and template bindings are dated; a single-use list is held b
             s3: single("reserve#SingleUseList", "S3")
         }
     },
-    then({first, stale, second, after, notSingle, s1, s2, s1Again, released, s2After, consumed, s3}) {
+    then({first, stale, second, notice, staleId, staleStamp, outgoing, end, after, notSingle, s1, s2, s1Again, released, s2After, consumed, s3}) {
         first.refusal == "" && second.refusal == ""
         stale.refusal.includes("REVISION_REQUIRED")
-        Array.from(after.policyHistory).length == 2
+        !!first.contactListPolicyId && first.contactListPolicyId !== second.contactListPolicyId
+        !!notice.contactListPolicyId && outgoing.contactListPolicyId !== notice.contactListPolicyId
+        staleId.refusal.includes("STALE_REVISION") && staleStamp.refusal.includes("STALE_REVISION")
+        end.ended && end.contactListPolicyId === after.policy.contactListPolicyId
+        Array.from(after.policyHistory).length == 5
         Array.from(after.policyHistory).filter(policy => policy.current).length == 1
         after.policy.publicOffer == "N"
         Array.from(after.templates).filter(template => template.current).length == 1
-        Array.from(after.templates).length == 2
+        Array.from(after.templates).find(row => row.current).emailTypeEnumId === "CONT_EMAIL_TEMPLATE"
+        after.policy.unsubscribeConfirmationRequired === "Y"
+        Array.from(after.templates).length == 4
         notSingle.reasonCode == "NOT_SINGLE_USE"
         s1.reserved && !s2.reserved && s2.reasonCode == "LIST_RESERVED" && s1Again.reserved
         released.released && s2After.reserved
         consumed.consumed && !s3.reserved && s3.reasonCode == "LIST_USED"
+    }
+})
+
+feature("a future insert invalidates the gap editor and the active binding remains editable beyond the history window", {
+    when() {
+        const contactListId = prefix + "_SCHEDULE"
+        const tomorrow = Date.now() + dayMs
+        const policies = "mantle.marketing.contact.ContactListPolicy"
+        system(() => make("mantle.marketing.contact.ContactList", {
+            contactListId, ownerPartyId: orgA, contactListTypeEnumId: "MARKETING", contactListName: "Scheduled"
+        }))
+        const detail = () => as(users.editor, L + "get#List", {contactListId})
+        const bind = read => as(users.editor, L + "store#ContactListEmail", {
+            contactListId, expectedScheduleRevision: read.scheduleRevision, contactListPolicyId: read.policy?.contactListPolicyId,
+            expectedRevision: read.policy?.revision, emailTypeEnumId: "CONT_UNSUB_VER", emailTemplateId: "MANTLE_UNSUBSCRIBE_VERIFY"
+        })
+        const gap = detail()
+        system(() => {
+            for (let i = 0; i < 51; i++)
+                make(policies, {contactListId, fromDate: tomorrow + i * dayMs, thruDate: tomorrow + (i + 1) * dayMs})
+        })
+        const stale = bind(gap)
+        const fresh = bind(detail())
+        const current = detail()
+        const saved = row(policies, {contactListPolicyId: fresh.contactListPolicyId})
+        const edited = bind(current)
+        return {stale, fresh, saved, current, edited, tomorrow}
+    },
+    then({stale, fresh, saved, current, edited, tomorrow}) {
+        stale.refusal.includes("STALE_REVISION")
+        fresh.refusal === "" && edited.refusal === ""
+        Number(saved.thruDate) === tomorrow
+        Array.from(current.templates).some(t => t.current && t.contactListPolicyId === fresh.contactListPolicyId)
+        current.policy.unsubscribeConfirmationRequired === "N"
+        edited.contactListPolicyId !== fresh.contactListPolicyId
     }
 })
 

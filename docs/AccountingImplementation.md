@@ -54,11 +54,14 @@ P4 and P5 use Mantle's existing services and extend them with parameters; the re
   `invoiceTotal` and `unpaidTotal`, and leave out parties another user keeps private.
 - **Print and send.** `get#InvoiceOutput` renders `template/account/Invoice.print.html.fancy` over
   `get#InvoicePrintInfo`, or the template a store or party setting names; Mantle never takes HTML from its caller.
-  `send#Invoice` finalizes a draft, freezes the print as an immutable PDF `InvoiceContent` with copies of the
+  `send#Invoice` finalizes a draft, freezes the print as an immutable PDF `RecordContent` with copies of the
   supporting files the sender chose by version (`get#InvoiceDeliveryAttachments`), and sends through
   `send#EmailTemplate` (`MANTLE_INVOICE_EMAIL`, body `InvoiceEmail.html.fancy`); the messages are recorded in
   `InvoiceEmailMessage`. A caller with its own print names it with `printLocation` (Projects, for its time detail).
-  The `IssuedInvoiceContentImmutable` EECA keeps issued files as sent, and the `InvoiceFinalizedSendEmail` SECA skips
+  The HTML fingerprint identifies the print. Each issued PDF and supporting file has a protected use
+  and SHA-256 of its raw bytes. `get#IssuedInvoiceFile` checks the invoice reader and returns those verified
+  bytes. Sending the same print again uses the original PDF even after the working copy is purged.
+  The `IssuedInvoiceContentImmutable` EECA guards the issued path. The `InvoiceFinalizedSendEmail` SECA skips
   an invoice `send#Invoice` issued. `process#InvoiceBatch` sends, finalizes or prints each selected invoice in its own
   transaction; `get#InvoiceBatchResult` reads the result.
 - **Credits.** `create#InvoiceCreditMemo` with `linkToOriginal` makes a credit linked to its original
@@ -120,7 +123,9 @@ along `StatusFlowTransition`, so the Payment SECAs post, void, unapply and clear
 (`PctPaymentDocument`) and, with a check number, check (`PctCheckImage`), each a PDF of
 `template/account/PaymentDocument.html.fancy` under the `mantle@content-large-root` setting; a transfer gets its detail only.
 `get#PaymentDocumentInfo` gives the template's values and `get#PaymentOutput` reads an issued document; a check needs
-treasury authority. `save#PaymentContentFile` refuses to replace a file once the payment is posted.
+treasury authority. The issued PDFs are retained as immutable RecordContent. Payment lifecycle events keep their
+reviewed evidence separately, identified by the event and original attachment IDs. A check image may never become
+ordinary payment evidence. `save#PaymentContentFile` refuses to replace a file once the payment is posted.
 
 **Gateway.** `authorize#`, `capture#`, `release#` and `refund#SinglePayment` take an optional `operationKey`, lock the
 payment, and answer a retry with the first `PaymentGatewayResponse` without calling the gateway; the response records
@@ -675,7 +680,7 @@ landed costs and repairs cost data. Every read checks Accounting's report read i
 
 `mantle.other.BudgetServices` and `BudgetReportServices`, with `other/Budgets.js`; the records are Mantle's `Budget`,
 `BudgetItem`, `BudgetRevision`, `BudgetRevisionImpact`, `BudgetReview` and `BudgetParty`, with `BudgetControlPolicy`,
-`BudgetCommitment` and `BudgetContent` (`entity/other/BudgetAndTaxEntities.xml`). A budget's organization is its period's
+`BudgetCommitment` (`entity/other/BudgetAndTaxEntities.xml`). A budget's organization is its period's
 party (`TimePeriod.partyId`); its other parties are `BudgetParty` rows (`store#BudgetParty`, `BUDGET_EDIT`).
 
 - **States.** Draft, Approved, Closed and Cancelled (`StatusFlowTransition`). `create#Budget` makes a draft and records
@@ -690,8 +695,8 @@ party (`TimePeriod.partyId`); its other parties are `BudgetParty` rows (`store#B
   and sub period, or the matrix form `glAccountId` with `amountMain` and `amountPer1`–`12`) as the next revision with its
   reason; `BudgetItem.amount` is audit-logged with the reason. `get#BudgetAmounts` and `run#BudgetVariance` read the
   amounts as of a revision (the latest impact of each item at or before it), or of the revision in effect at
-  `asOfDate`. Each approval and revision stores its PDF (`template/other/Budget.print.html.fancy`) as `BudgetContent`;
-  a PDF that cannot be made is logged and the revision stands.
+  `asOfDate`. Each approval and revision stores its PDF (`template/other/Budget.print.html.fancy`) as immutable `RecordContent` with the revision number in `recordRevision`.
+  A PDF that cannot be made is logged and the revision stands.
 - **Control.** `BudgetControlPolicy` rows are effective-dated with audit-logged key fields (`store#Policy`,
   `ACCOUNTING_ADMIN`, the `store#Rate` pattern): the organization, optionally a budget, an account and a stage (request,
   purchase order, expense), the action (Ignore, Warn, Stop) and a threshold percent. Spending of an account on a day

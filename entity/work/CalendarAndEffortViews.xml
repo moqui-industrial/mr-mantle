@@ -315,6 +315,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="WEFF" entity-name="mantle.work.effort.WorkEffort"/>
         <member-entity entity-alias="WEAA" entity-name="mantle.work.effort.WorkEffortAssetAssign" join-from-alias="WEFF">
             <key-map field-name="workEffortId"/></member-entity>
+        <alias name="workEffortAssetAssignId" entity-alias="WEAA"/>
         <alias name="assetId" entity-alias="WEAA"/>
         <alias name="bookingStatusId" entity-alias="WEAA" field="statusId"/>
         <alias name="bookingFromDate" entity-alias="WEAA" field="fromDate"/>
@@ -417,9 +418,13 @@ along with this software (see the LICENSE.md file). If not, see
     <view-entity entity-name="WorkEffortProductionRunFind" package="mantle.work.effort">
         <member-entity entity-alias="WEFF" entity-name="mantle.work.effort.WorkEffort"/>
         <member-entity entity-alias="WEPC" entity-name="mantle.work.effort.WorkEffortProduct" join-from-alias="WEFF" join-optional="true">
-            <key-map field-name="workEffortId"/></member-entity>
+            <key-map field-name="workEffortId"/>
+            <entity-condition><date-filter/><econdition field-name="typeEnumId" value="WeptConsume"/></entity-condition>
+        </member-entity>
         <member-entity entity-alias="WEPP" entity-name="mantle.work.effort.WorkEffortProduct" join-from-alias="WEFF" join-optional="true">
-            <key-map field-name="workEffortId"/></member-entity>
+            <key-map field-name="workEffortId"/>
+            <entity-condition><date-filter/><econdition field-name="typeEnumId" value="WeptProduce"/></entity-condition>
+        </member-entity>
         <member-entity entity-alias="WEFA" entity-name="mantle.work.effort.WorkEffortFacility" join-from-alias="WEFF" join-optional="true">
             <key-map field-name="workEffortId"/></member-entity>
         <alias-all entity-alias="WEFF"/>
@@ -433,11 +438,15 @@ along with this software (see the LICENSE.md file). If not, see
     <view-entity entity-name="WorkEffortProductionRunDetailFind" package="mantle.work.effort">
         <member-entity entity-alias="WEFF" entity-name="mantle.work.effort.WorkEffort"/>
         <member-entity entity-alias="WEPC" entity-name="mantle.work.effort.WorkEffortProduct" join-from-alias="WEFF" join-optional="true">
-            <key-map field-name="workEffortId"/></member-entity>
+            <key-map field-name="workEffortId"/>
+            <entity-condition><date-filter/><econdition field-name="typeEnumId" value="WeptConsume"/></entity-condition>
+        </member-entity>
         <member-entity entity-alias="PRODC" entity-name="mantle.product.Product" join-from-alias="WEPC" join-optional="true">
             <key-map field-name="productId"/></member-entity>
         <member-entity entity-alias="WEPP" entity-name="mantle.work.effort.WorkEffortProduct" join-from-alias="WEFF" join-optional="true">
-            <key-map field-name="workEffortId"/></member-entity>
+            <key-map field-name="workEffortId"/>
+            <entity-condition><date-filter/><econdition field-name="typeEnumId" value="WeptProduce"/></entity-condition>
+        </member-entity>
         <member-entity entity-alias="PRODP" entity-name="mantle.product.Product" join-from-alias="WEPP" join-optional="true">
             <key-map field-name="productId"/></member-entity>
         <member-entity entity-alias="WEFFFAC" entity-name="mantle.facility.Facility" join-from-alias="WEFF">

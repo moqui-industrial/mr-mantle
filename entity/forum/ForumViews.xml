@@ -47,6 +47,7 @@ along with this software (see the LICENSE.md file). If not, see
     <member-entity entity-alias="G" entity-name="moqui.security.UserGroupMember" join-from-alias="U">
       <key-map field-name="userId"/>
     </member-entity>
+    <alias entity-alias="M" name="contactListPartyId"/>
     <alias entity-alias="M" name="contactListId"/>
     <alias entity-alias="M" name="partyId"/>
     <alias entity-alias="M" name="statusId"/>
@@ -70,6 +71,9 @@ along with this software (see the LICENSE.md file). If not, see
     <member-entity entity-alias="T" entity-name="mantle.forum.ForumTopic" join-from-alias="P">
       <key-map field-name="rootCommEventId"/>
     </member-entity>
+    <alias entity-alias="E" name="noteOrderId"/>
+    <alias entity-alias="E" name="noteOrganizationPartyId"/>
+    <alias entity-alias="E" name="noteBuyerOrganizationPartyId"/>
     <alias-all entity-alias="P"/>
     <alias entity-alias="E" name="subject"/>
     <alias entity-alias="E" name="body"/>
@@ -118,6 +122,9 @@ along with this software (see the LICENSE.md file). If not, see
     <member-entity entity-alias="L" entity-name="mantle.marketing.contact.ContactList" join-from-alias="E">
       <key-map field-name="contactListId"/>
     </member-entity>
+    <alias entity-alias="E" name="noteOrderId"/>
+    <alias entity-alias="E" name="noteOrganizationPartyId"/>
+    <alias entity-alias="E" name="noteBuyerOrganizationPartyId"/>
     <alias entity-alias="R" name="partyId"/>
     <alias entity-alias="E" name="communicationEventId"/>
     <alias entity-alias="E" name="rootCommEventId"/>

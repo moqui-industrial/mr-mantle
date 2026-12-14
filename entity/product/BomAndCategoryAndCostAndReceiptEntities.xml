@@ -68,19 +68,6 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Quantity" related="moqui.basic.Uom"><key-map field-name="quantityUomId" related="uomId"/></relationship>
     </entity>
 
-    <entity entity-name="ProductBomContent" package="mantle.product.bom">
-        <field name="productBomContentId" type="id" is-pk="true"/>
-        <field name="productBomId" type="id" enable-audit-log="true"/>
-        <field name="productBomContentTypeEnumId" type="id" enable-audit-log="true"/>
-        <field name="description" type="text-medium" enable-audit-log="true"/>
-        <field name="contentLocation" type="text-long" enable-audit-log="true"/>
-        <field name="locale" type="text-short" enable-audit-log="true"/>
-        <field name="fromDate" type="date-time" enable-audit-log="true"/>
-        <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <field name="userId" type="id" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.product.bom.ProductBom"/>
-    </entity>
-
     <!-- ========================================================= -->
     <!-- mantle.product.category -->
     <!-- ========================================================= -->
@@ -98,8 +85,6 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="ownerPartyId"/></relationship>
 
         <relationship type="many" related="mantle.product.category.ProductCategoryContent" short-alias="contents">
-            <key-map field-name="productCategoryId"/></relationship>
-        <relationship type="many" related="mantle.product.category.ProductCategoryParty" short-alias="parties">
             <key-map field-name="productCategoryId"/></relationship>
         <relationship type="many" related="mantle.product.category.ProductCategoryIdent" short-alias="identifications">
             <key-map field-name="productCategoryId"/></relationship>
@@ -137,7 +122,6 @@ along with this software (see the LICENSE.md file). If not, see
         <master>
             <detail relationship="type"/>
             <detail relationship="contents"/>
-            <detail relationship="parties"><detail relationship="party" use-master="basic"/><detail relationship="role"/></detail>
             <detail relationship="products"><detail relationship="product"/></detail>
             <detail relationship="parents"><detail relationship="parent"/></detail>
             <detail relationship="children"><detail relationship="category"/></detail>
@@ -180,6 +164,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <!-- Retired under Data-Model-Review K1 and R2. Keep the Java table in the source snapshot.
     <entity entity-name="ProductCategoryParty" package="mantle.product.category">
         <field name="productCategoryId" type="id" is-pk="true"/>
         <field name="partyId" type="id" is-pk="true"/>
@@ -191,6 +176,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.RoleType" short-alias="role"/>
     </entity>
+    -->
 
     <entity entity-name="ProductCategoryIdent" package="mantle.product.category">
         <description>Based on mantle.product.ProductOtherIdentification to be a one ProductCategory to many ProductCategoryIdent.</description>
@@ -215,10 +201,11 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ProductCategoryMember" package="mantle.product.category">
-        <field name="productCategoryId" type="id" is-pk="true"/>
-        <field name="productId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="productCategoryMemberId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.category.ProductCategoryMember')"/>
+        <field name="productCategoryId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="productId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="comments" type="text-medium"/>
         <field name="sequenceNum" type="number-integer"/>
         <field name="quantity" type="number-decimal"/>
@@ -226,19 +213,30 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.category.ProductCategory" short-alias="category"/>
         <relationship type="many" related="mantle.product.store.ProductStoreCategory" short-alias="stores">
             <key-map field-name="productCategoryId"/></relationship>
-        <index name="PRD_CMBR_PCT"><index-field name="productCategoryId"/></index>
+        <index name="PRD_CMBR_PCT">
+            <index-field name="productCategoryId"/><index-field name="productId"/><index-field name="fromDate"/>
+        </index>
+        <index name="PRD_CMBR_PRD"><index-field name="productId"/><index-field name="fromDate"/></index>
     </entity>
 
-    <entity entity-name="ProductCategoryRollup" package="mantle.product.category">
-        <field name="productCategoryId" type="id" is-pk="true"/>
-        <field name="parentProductCategoryId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+    <entity entity-name="ProductCategoryRollup" package="mantle.product.category" cache="never">
+        <field name="productCategoryRollupId" type="id" is-pk="true"
+                default="ec.entity.sequencedIdPrimary('mantle.product.category.ProductCategoryRollup')"/>
+        <field name="productCategoryId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="parentProductCategoryId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp"
+                audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer"/>
         <relationship type="one" related="mantle.product.category.ProductCategory" short-alias="category"/>
         <relationship type="one" title="Parent" related="mantle.product.category.ProductCategory" short-alias="parent">
             <key-map field-name="parentProductCategoryId"/></relationship>
-        <index name="PRDCR_PARPC"><index-field name="parentProductCategoryId"/></index>
+        <index name="PRDCR_PARPC">
+            <index-field name="parentProductCategoryId"/><index-field name="fromDate"/><index-field name="thruDate"/>
+        </index>
+        <index name="PRDCR_PERIOD">
+            <index-field name="productCategoryId"/><index-field name="parentProductCategoryId"/><index-field name="fromDate"/>
+        </index>
     </entity>
 
     <entity entity-name="ProductStandardCost" package="mantle.product.cost" cache="never">
@@ -309,9 +307,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="rateAmount" type="currency-precise" enable-audit-log="true"/>
         <field name="amount" type="currency-precise" enable-audit-log="true"/>
         <field name="priceUomId" type="id" enable-audit-log="true"/>
-        <field name="sourceEntityName" type="text-medium" enable-audit-log="true"/>
-        <field name="sourceId" type="text-long" enable-audit-log="true"/>
-        <field name="sourceFromDate" type="date-time" enable-audit-log="true"/>
+        <field name="sourceRecordEntityName" type="text-medium" enable-audit-log="true"/>
+        <field name="sourceRecordId" type="id" enable-audit-log="true"/>
         <field name="sourceFingerprint" type="text-long" enable-audit-log="true"/>
         <field name="costAllocationFactor" type="number-decimal" enable-audit-log="true"/>
         <field name="sourceRequiredCapability" type="text-short" enable-audit-log="true"/>
@@ -348,7 +345,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <entity entity-name="AssetReceipt" package="mantle.product.receipt" cache="never">
         <field name="assetReceiptId" type="id" is-pk="true"/>
-        <field name="assetId" type="id"/>
+        <field name="organizationPartyId" type="id" create-only="true" not-null="true" audit-identity="true"/>
+        <field name="assetId" type="id" create-only="true"/>
         <field name="productId" type="id"/>
         <field name="orderId" type="id"/>
         <field name="orderItemSeqId" type="id"/>
@@ -367,6 +365,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="quantityRejected" type="number-decimal"/>
         <field name="rejectionReasonEnumId" type="id"/>
         <field name="acctgTransResultEnumId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.product.asset.Asset" short-alias="asset"/>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
         <relationship type="one" related="mantle.order.OrderItem" short-alias="orderItem"/>
@@ -388,6 +388,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="AcctgTransResult" related="moqui.basic.Enumeration" short-alias="acctgTransResult">
             <key-map field-name="acctgTransResultEnumId"/></relationship>
 
+        <index name="AST_REC_ORG_DATE"><index-field name="organizationPartyId"/><index-field name="receivedDate"/></index>
         <index name="ASSET_REC_ORDID"><index-field name="orderId"/></index>
         <index name="ASSET_REC_SHPPRD"><index-field name="shipmentId"/><index-field name="productId"/></index>
 
@@ -400,4 +401,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="ArjNotToSpec" description="Not to Specification" enumTypeId="RejectionReason"/>
         </seed-data>
     </entity>
+    <extend-entity entity-name="RecordContent" package="mantle.record">
+        <field name="locale" type="text-short" enable-audit-log="true"/>
+    </extend-entity>
 </entities>

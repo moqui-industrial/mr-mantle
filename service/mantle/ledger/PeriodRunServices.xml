@@ -20,7 +20,7 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="define" noun="RunCalculation" type="interface">
         <description>A kind's calculation: for an organization, its open period and the run's book day (effectiveDate),
-            optionally limited to some sources, one result per source: sourceEntityName, sourceId, description, amount,
+            optionally limited to some sources, one result per source: recordEntityName, recordId, description, amount,
             debitGlAccountId, creditGlAccountId, or failureCode and failureMessage when that source cannot be computed. It
             changes nothing.</description>
         <in-parameters>

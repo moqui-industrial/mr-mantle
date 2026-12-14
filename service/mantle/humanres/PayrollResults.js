@@ -18,7 +18,7 @@
 //   nothing): the person's slips of the employer in the same year (the employer's fiscal year holding the pay date, else the
 //   calendar year) up to the slip's pay date, by line, with this slip added. Nothing is stored.
 // - The legacy pay history (EmploymentPayHistory and EmploymentPayDetail, design §8.4, §5 Q8) is read only, by its own key
-//   (partyRelationshipId and payDate), labelled historical and never recalculated: payroll's, and the person's own (P26 review, the
+//   (employmentPayHistoryId), labelled historical and never recalculated: payroll's, and the person's own (P26 review, the
 //   user's call of Nov 12, 2026: their own employments' records in SelfService's payslips).
 // - No answer to the person names where a statement is stored (P26 review, the user's call): get#MyPayslip, the Assistant's tool,
 //   says whether one is stored and its name; the screen's download asks get#MyPayslipStatement, which is no tool.
@@ -30,7 +30,6 @@ const obligations = () => ec.resource.script("component://mr-mantle/service/mant
 
 const SLIP = "mantle.humanres.payroll.Payslip"
 const ITEM = "mantle.humanres.payroll.PayslipItem"
-const CONTENT = "mantle.humanres.payroll.PayslipContent"
 const RUN = "mantle.humanres.payroll.PayrollRun"
 const UNIT = "mantle.humanres.payroll.PayrollRunEmployment"
 const RESULT = "mantle.humanres.payroll.PayrollRunResult"
@@ -382,7 +381,7 @@ function legacyRows(scope, p, self = false) {
         if (!own.length) return []
         query.condition("partyRelationshipId", "in", own)
     } else if (text(p.partyRelationshipId)) query.condition("partyRelationshipId", text(p.partyRelationshipId))
-    const histories = Array.from(query.orderBy("-payDate").limit(listCap).list())
+    const histories = Array.from(query.orderBy(["-payDate", "-employmentPayHistoryId"]).limit(listCap).list())
     if (!histories.length) return []
     const relationships = Object.fromEntries(
         rowsIn(RELATIONSHIP, "partyRelationshipId", unique(histories.map(row => row.partyRelationshipId))).map(row => [
@@ -405,7 +404,7 @@ function legacyRows(scope, p, self = false) {
         const payDay = calendarDateText(row.payDate)
         return {
             payslipId: null,
-            legacyKey: row.partyRelationshipId + "|" + payDay,
+            legacyKey: row.employmentPayHistoryId,
             historical: true,
             organizationPartyId: relationship.toPartyId,
             organizationName: orgNames[relationship.toPartyId] || relationship.toPartyId,
@@ -533,7 +532,7 @@ function inputsOf(slip) {
                     ? moneyText(input.amount, input.currencyUomId)
                     : String(input.quantity ?? "") + " " + (input.quantityUomId || ""),
             sourceText: (sources[input.payrollInputId] || [])
-                .map(row => (sourceNames[row.sourceEntityName] || "source") + " " + row.sourceId)
+                .map(row => (sourceNames[row.recordEntityName] || "source") + " " + row.recordId)
                 .join(", "),
             reason: input.reason || input.description || ""
         }))
@@ -750,11 +749,20 @@ function getMyPayslipStatement(p) {
     if (!slip.contentLocation) denied("RECORD_UNAVAILABLE", "This payslip has no statement")
     return {location: slip.contentLocation, fileName: slip.fileName, contentType: slip.contentType}
 }
-// A legacy pay record by its own key (partyRelationshipId|payDate), as recorded: its details and the year-to-date figures it
+// A legacy pay record by its own ID, as recorded: its details and the year-to-date figures it
 // stored, never recalculated. Read by a payroll reader of its employer, or by its own person (P26 review, the user's call of Nov 12,
 // 2026): who "self" (get#MyPayslip) the person alone, "any" (get#Payslip) either.
 function legacyView(scope, legacyKey, who) {
-    const [partyRelationshipId, payDay] = legacyKey.split("|")
+    // Old bookmarks are safe only when exactly one payment matches the complete former key.
+    let history
+    if (legacyKey.includes("|")) {
+        const parts = legacyKey.split("|")
+        if (parts.length === 2 && parts[0] && /^\d{4}-\d{2}-\d{2}$/.test(parts[1])) {
+            const candidates = rows(HISTORY, {partyRelationshipId: parts[0]}).filter(row => calendarDateText(row.payDate) === parts[1])
+            if (candidates.length === 1) history = candidates[0]
+        }
+    } else history = one(HISTORY, {employmentPayHistoryId: legacyKey})
+    const partyRelationshipId = history?.partyRelationshipId
     const relationship = partyRelationshipId ? one(RELATIONSHIP, {partyRelationshipId}) : null
     const payroll = who !== "self" && scope.payroll && !!relationship && inScope(scope, relationship.toPartyId)
     const own =
@@ -762,12 +770,11 @@ function legacyView(scope, legacyKey, who) {
         !!relationship &&
         relationship.relationshipTypeEnumId === "PrtEmployee" &&
         relationship.fromPartyId === scope.partyId
-    if (!relationship || !payDay || !(payroll || own))
+    if (!relationship || !(payroll || own))
         denied("RECORD_UNAVAILABLE", "Pay record " + legacyKey + " is not available")
-    const history = rows(HISTORY, {partyRelationshipId}).find(row => calendarDateText(row.payDate) === payDay)
-    if (!history) denied("RECORD_UNAVAILABLE", "Pay record " + legacyKey + " is not available")
+    const payDay = calendarDateText(history.payDate)
     const currencyUomId = history.currencyUomId
-    const details = rows(HISTORY_DETAIL, {partyRelationshipId}).filter(row => calendarDateText(row.payDate) === payDay)
+    const details = rows(HISTORY_DETAIL, {employmentPayHistoryId: history.employmentPayHistoryId})
     const typeNames = Object.fromEntries(
         rowsIn("moqui.basic.Enumeration", "enumId", unique(details.map(row => row.itemTypeEnumId).filter(Boolean))).map(row => [
             row.enumId,
@@ -779,7 +786,7 @@ function legacyView(scope, legacyKey, who) {
     return {
         payslip: {
             payslipId: null,
-            legacyKey,
+            legacyKey: history.employmentPayHistoryId,
             historical: true,
             organizationPartyId: relationship.toPartyId,
             organizationName: orgNames[relationship.toPartyId] || relationship.toPartyId,

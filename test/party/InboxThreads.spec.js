@@ -505,7 +505,7 @@ feature("the search operators apply to the internal threads as they do to the ma
         const lunch = send("Cy", { toPartyId: party.Ada, subject: "IBX lunch", body: "Zeppelins at noon" })
         at(302)
         const budget = send("Ada", { toPartyId: party.Ben, subject: "IBX budget", body: "The numbers are attached" })
-        call("create#mantle.party.communication.CommunicationEventContent", { communicationEventId: budget.communicationEventId,
+        call("create#mantle.record.RecordContent", { recordEntityName: "mantle.party.communication.CommunicationEvent", recordId: budget.communicationEventId,
             contentLocation: "dbresource://ibx/budget.xlsx", description: "budget.xlsx" })
         at(303)
         send("Ben", { toPartyId: party.Ada, communicationEventTypeId: "Comment", subject: "IBX note on the request", body: "See the request" })

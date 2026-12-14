@@ -66,15 +66,15 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="titleText"/>
             <parameter name="introText"/>
             <parameter name="completionMessage"/>
-            <parameter name="contextEntityName"/>
-            <parameter name="contextId"/>
+            <parameter name="contextRecordEntityName"/>
+            <parameter name="contextRecordId"/>
         </in-parameters>
         <out-parameters><parameter name="publicationId"/><parameter name="created" type="Boolean"/></out-parameters>
         <actions>
             <script><![CDATA[
                 const input = {}
                 for (const name of ['publicationId', 'formId', 'expectedRevision', 'accessEnumId', 'repeatEnumId', 'siteId', 'fromDate',
-                        'thruDate', 'description', 'titleText', 'introText', 'completionMessage', 'contextEntityName', 'contextId'])
+                        'thruDate', 'description', 'titleText', 'introText', 'completionMessage', 'contextRecordEntityName', 'contextRecordId'])
                     if (context.containsKey(name) && context[name] !== undefined) input[name] = context[name]
                 const out = ec.resource.script('component://mr-mantle/service/mantle/party/FormPublication.js').execute('storePublication', input)
                 publicationId = out.publicationId

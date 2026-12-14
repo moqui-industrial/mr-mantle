@@ -13,6 +13,7 @@
 // mount's offers, the priority, assignee and SLA are the queue's, and the template values are checked for the customer
 // audience. Refusals are PASS error kinds (NotFound, AuthenticationRequired, Unprocessable, Conflict, Tarpit), saying nothing
 // of a record the asker may not reach. CC0 1.0 Universal plus Grant of Patent License.
+const caseAudience = ec.resource.script("component://mr-mantle/service/mantle/request/CaseAudience.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const cases = ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")
 const templates = () => ec.resource.script("component://mr-mantle/service/mantle/request/CaseTemplates.js")
@@ -26,7 +27,7 @@ const {find, one, rows, call, ms} = lib
 
 const REQUEST = "mantle.request.Request",
     PROFILE = "mantle.request.support.CaseProfile",
-    CONTENT = "mantle.request.RequestContent",
+    attachments = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js"),
     COMM = "mantle.party.communication.CommunicationEvent",
     SETTING = "mantle.request.support.SupportAppSetting",
     PAGE = "moqui.resource.wiki.WikiPage",
@@ -44,7 +45,6 @@ const customerTexts = {
     ReqCancelled: "Cancelled"
 }
 // message kinds that are never the customer's: a note, an internal message, a status update
-const internalTypes = ["Comment", "Message", "StatusUpdate"]
 // RATE_SITE_LIMIT: a site's article ratings an hour, whoever sends them (SEC-PSS-25), as Marketing's anonymous writes are
 // CODE_LIMIT, CODE_ORDER_LIMIT: an order link's emailed codes (SEC-PSS-23), a requester's in ten minutes and an order's an hour
 const POST_LIMIT = 30,
@@ -307,24 +307,18 @@ function customerSide(requestId, customerPartyId) {
 // counts once it is sent. A staff sender shows as the organization.
 function outwardMessages(theCase) {
     const side = customerSide(theCase.requestId, theCase.customerPartyId)
+    const viewer = theCase.checked && theCase.checked.via !== "token" ? ec.user.userAccount?.partyId : theCase.customerPartyId
     const orgName = cases.partyName(theCase.organizationPartyId)
     const out = []
     for (const link of rows("mantle.request.RequestCommEvent", {requestId: theCase.requestId})) {
         const event = one(COMM, {communicationEventId: link.communicationEventId})
-        if (!event || internalTypes.includes(event.communicationEventTypeId)) continue
+        if (!caseAudience.allows(event, viewer, theCase.requestId)) continue
         if (["CeCancelled", "CeBounced", "CeInProgress", "CeReady"].includes(event.statusId)) continue
-        if (
-            one("mantle.party.communication.CommunicationEventPurpose", {
-                communicationEventId: event.communicationEventId,
-                purposeEnumId: "CpServiceInternal"
-            })
-        )
-            continue
         const fromCustomer = side.has(event.fromPartyId)
         if (!fromCustomer && !side.has(event.toPartyId)) continue
         if (!fromCustomer && event.emailMessageId) {
             const mail = one("moqui.basic.email.EmailMessage", {emailMessageId: event.emailMessageId})
-            if (mail && mail.statusId !== "ES_SENT") continue
+            if (mail?.statusId !== "ES_SENT") continue
         }
         const html = String(event.contentType || "").includes("html")
         out.push({
@@ -340,11 +334,11 @@ function outwardMessages(theCase) {
     return out.sort((a, b) => a.atMs - b.atMs).map(row => (delete row.atMs, row))
 }
 const sharedFiles = requestId =>
-    rows(CONTENT, {requestId})
-        .filter(row => row.contentTypeEnumId === SHARED && row.contentLocation)
+    Array.from(attachments.find("mantle.request.Request", requestId).list())
+        .filter(row => row.contentTypeEnumId === SHARED && row.audienceEnumId === "RecExternal" && row.contentLocation)
         .sort((a, b) => Number(ms(a.contentDate) || 0) - Number(ms(b.contentDate) || 0))
         .map(row => ({
-            fileId: row.requestContentId,
+            fileId: row.recordContentId,
             filename: String(row.contentLocation).split("/").pop(),
             description: row.description || "",
             dateText: dateText(row.contentDate)
@@ -430,7 +424,7 @@ function caseView(theCase) {
 // acting for no customer) only the public ones.
 function helpSources(organizationPartyId, customer) {
     const spaces = cases.listOf(settingOf(organizationPartyId)?.wikiSpaceIds)
-    const audiences = customer ? knowledge().customerAudiences : ["SkaPublic"]
+    const audiences = customer ? knowledge().customerAudiences : ["RecPublic"]
     return knowledge()
         .currentSources([organizationPartyId])
         .filter(source => audiences.includes(source.audienceEnumId) && (!spaces.length || spaces.includes(source.wikiSpaceId)))
@@ -656,7 +650,7 @@ function findCustomerCases(p) {
             const profile = one(PROFILE, {requestId: request.requestId})
             if (!profile) continue
             const parties = cases.partiesOf(request.requestId)
-            if (cases.roleParty(parties, "OrgInternal") !== organizationPartyId) continue
+            if (request.organizationPartyId !== organizationPartyId) continue
             // a public form's case waits for its address to confirm it (SEC-PSS-87, caseFor)
             if (request.senderVerified === "N") continue
             const customer = customerOf.get(request.requestId)
@@ -814,18 +808,15 @@ function getCaseIntake(p) {
 // A staged file kept as a case's file of the customer-shared type (or another, contentTypeEnumId).
 function keepCaseFile(requestId, staged, description, contentTypeEnumId = SHARED) {
     if (!staged) return null
-    const content = call("create#" + CONTENT, {
-        requestId,
-        contentTypeEnumId,
-        description: description || staged.filename,
-        contentDate: now()
+    const recordContentId = attachments.create("mantle.request.Request", requestId, {
+        contentTypeEnumId, description: description || staged.filename, contentDate: now(),
+        contentFile: {
+            getName: () => staged.filename,
+            getInputStream: () => ec.resource.getLocationReference(staged.location).openStream()
+        }
     })
-    const location =
-        media().contentRoot() + "/request/" + requestId + "/content_" + content.requestContentId + "/" + staged.filename
-    media().keep(staged, location)
-    call("update#" + CONTENT, {requestContentId: content.requestContentId, contentLocation: location})
     media().unstage(staged)
-    return content.requestContentId
+    return recordContentId
 }
 // create#CustomerCase: a signed-in customer's case in one of the mount's queues and types (the queue's priority, assignment
 // and service level; P7's template values for the customer audience; the selected order and the article read linked), or
@@ -979,6 +970,7 @@ function contactCase(p, organizationPartyId, key, stage) {
         }
     const type = cases.typeOf(organizationPartyId, requestTypeEnumId)
     const userPartyId = ec.user.userAccount?.partyId || null
+    // The queue supplies the serving organization. The customer is outside it.
     const requestId = call("mantle.request.RequestServices.create#Request", {
         requestName: text(p.requestName).substring(0, 255),
         description: (
@@ -993,12 +985,6 @@ function contactCase(p, organizationPartyId, key, stage) {
         productStoreId,
         filedByPartyId: asked.via === "orderLink" ? null : userPartyId
     }).requestId
-    call("create#mantle.request.RequestParty", {
-        requestId,
-        partyId: organizationPartyId,
-        roleTypeId: "OrgInternal",
-        fromDate: now()
-    })
     if (orderId)
         call("create#mantle.request.RequestRecord", {
             requestId,
@@ -1045,6 +1031,7 @@ function postMessage(theCase, body, subject) {
         theCase.checked.via === "token" ? theCase.customerPartyId : ec.user.userAccount?.partyId || theCase.customerPartyId
     const communicationEventId = call("create#" + COMM, {
         communicationEventTypeId: "WebSite",
+        audienceEnumId: "RecExternal",
         statusId: "CeReceived",
         fromPartyId,
         toPartyId: theCase.organizationPartyId,
@@ -1150,10 +1137,11 @@ function cancelCustomerCase(p) {
 function getCaseFile(p) {
     const organizationPartyId = served(p.siteId)
     const theCase = caseFor(p, organizationPartyId)
-    const row = blank(p.fileId) ? null : one(CONTENT, {requestContentId: p.fileId})
-    if (!row || row.requestId !== theCase.requestId || row.contentTypeEnumId !== SHARED || !row.contentLocation) unavailable()
+    const row = blank(p.fileId) ? null : attachments.one("mantle.request.Request", theCase.requestId, p.fileId)
+    if (!row || row.audienceEnumId !== "RecExternal" || row.contentTypeEnumId !== SHARED || !row.contentLocation) unavailable()
     const filename = String(row.contentLocation).split("/").pop()
-    return {file: {mimeType: media().typeOf(filename), filename}, location: row.contentLocation}
+    const file = {mimeType: media().typeOf(filename), filename}
+    return {file, contentBytes: attachments.bytes("mantle.request.Request", theCase.requestId, row.recordContentId)}
 }
 
 // ===== the Support mount's settings (BOSS ServiceDefaults) =====

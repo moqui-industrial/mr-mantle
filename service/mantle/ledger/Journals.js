@@ -183,7 +183,7 @@ function post(p) {
         )
             throw new Error("Operation key was used for a different request")
         return {
-            acctgTransId: operation.resultId,
+            acctgTransId: operation.resultRecordId,
             alreadyPosted: true,
             valid: true
         }
@@ -192,17 +192,26 @@ function post(p) {
     if (
         !reviewed ||
         reviewed.acctgTransId !== tx.acctgTransId ||
-        reviewed.userId !== ec.user.userId ||
-        ms(reviewed.expiresDate) <= ms(ec.user.nowTimestamp)
+        reviewed.userId !== ec.user.userId
     )
         throw new Error("Review a current posting preview")
-    const current = guard.validate({acctgTransId: tx.acctgTransId}, true)
-    if (
-        current.tx.isPosted === "Y" ||
-        p.inputFingerprint !== reviewed.inputFingerprint ||
-        current.inputFingerprint !== reviewed.inputFingerprint
+    let current
+    const operations = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+    return operations.confirmPosting(
+        {
+            operationType: "JournalPost", operationKey: p.operationKey, organizationPartyId: tx.organizationPartyId,
+            requestHash, fingerprint: p.inputFingerprint
+        },
+        reviewed,
+        () => {
+            current = guard.validate({acctgTransId: tx.acctgTransId}, true)
+            return current.tx.isPosted === "Y" ? null : current.inputFingerprint
+        },
+        () => postReviewed(p, tx, why, requestHash, current),
+        {expired: "Review a current posting preview", changed: "Posting inputs changed; preview again"}
     )
-        throw new Error("Posting inputs changed; preview again")
+}
+function postReviewed(p, tx, why, requestHash, current) {
     if (!current.valid) throw new Error(current.findings[0].code + ": " + current.findings.map(r => r.message).join("; "))
     call("create#" + O, {
         operationKey: p.operationKey,
@@ -228,8 +237,8 @@ function post(p) {
     call("update#" + O, {
         operationKey: p.operationKey,
         status: "complete",
-        resultEntityName: T,
-        resultId: tx.acctgTransId,
+        resultRecordEntityName: T,
+        resultRecordId: tx.acctgTransId,
         completedDate: ec.user.nowTimestamp
     })
     return {acctgTransId: tx.acctgTransId, valid: true, alreadyPosted: false}
@@ -262,7 +271,7 @@ function reverse(p) {
             old.requestHash !== requestHash
         )
             throw new Error("Operation key was used for a different request")
-        return {acctgTransId: old.resultId, alreadyPosted: true}
+        return {acctgTransId: old.resultRecordId, alreadyPosted: true}
     }
     const result = call("mantle.ledger.LedgerServices.post#ReverseAcctgTrans", {
         acctgTransId: tx.acctgTransId,
@@ -278,8 +287,8 @@ function reverse(p) {
         submittedDate: ec.user.nowTimestamp,
         requestHash,
         status: "complete",
-        resultEntityName: T,
-        resultId: result.acctgTransId,
+        resultRecordEntityName: T,
+        resultRecordId: result.acctgTransId,
         completedDate: ec.user.nowTimestamp
     })
     return result

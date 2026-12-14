@@ -257,7 +257,72 @@ function pageList(list, p, field, options = {}) {
 // Operation keys (PostingOperation): begin checks the key is the caller's for the same request, finish records the
 // result, and previous answers a retry with the first result.
 const operationEntity = "mantle.ledger.transaction.PostingOperation"
-function operation(p, type, organizationPartyId, request) {
+const receipts = ec.resource.script("component://framework/service/org/moqui/OperationReceipt.js")
+// Posting keys are global within Mantle. StockPosting first derives its key from the user, type and
+// client key. It learns the owning organization only after locking the stock, and records it on the posting.
+function postingRequest(op) {
+    return {
+        receiptKind: "posting",
+        globalKey: "@posting:" + op.operationKey,
+        operationType: op.operationType,
+        callerKey: op.clientKey || op.operationKey,
+        scopeKey: op.clientKey ? null : op.organizationPartyId,
+        requestHash: op.requestHash
+    }
+}
+// Authorization and the historical posting lookup precede this call. Keep each preview, its domain
+// locks, its first-use checks and its result shape. A committed projection still serves older readers.
+function confirmPosting(op, preview, recalculate, post, errors) {
+    const outcome = receipts.confirm(
+        {...postingRequest(op), previewId: preview.previewId, fingerprint: op.fingerprint},
+        {
+            authorized: () => preview.userId === ec.user.userId && preview.organizationPartyId === op.organizationPartyId,
+            lockPreview: () => ({
+                expireDate: preview.expiresDate,
+                fingerprint: preview.inputFingerprint,
+                inclusiveEnd: errors.inclusiveEnd
+            }),
+            recalculate,
+            apply() {
+                const answer = post()
+                return {applied: true, resultEntityName: "mantle.ledger.transaction.AcctgTrans", resultId: answer.acctgTransId, answer}
+            }
+        }
+    )
+    if (!outcome.applied) throw new Error(outcome.reasonCode === "PREVIEW_EXPIRED" ? errors.expired : errors.changed)
+    return outcome.repeated ? {...outcome.answer, alreadyPosted: true} : outcome.answer
+}
+// Bearer links have a verified capability instead of a user account. Keep their existing posting
+// and its request hash (including the capability) until a named capability is a receipt principal.
+// The caller has already checked the capability and the subject before any operation lookup.
+function capabilityPosting(op) {
+    return !ec.user.userId && [
+        "SalesQuotePortalRespond", "SupportCaseIntake", "SupportCaseCreate", "SupportCaseReply", "SupportCaseReopen",
+        "CustomerReturnSubmit", "SupportReturnEvidence", "OrderChangeSave", "InvoicePayStart"
+    ].includes(op.operationType)
+}
+function beginPosting(op) {
+    if (capabilityPosting(op)) return op
+    const request = postingRequest(op)
+    try {
+        // Before conversion a completed posting had no separate receipt. Never redo one of those.
+        if (op.old) receipts.previous(request)
+        else {
+            const {row, duplicate} = receipts.claim(request)
+            // A payment run can commit supplier payments and resume the same request later. Its own
+            // executeOperationKey and supplier locks protect those independent transactions.
+            if (duplicate && (row.completedDate || op.operationType !== "PaymentRunExecute"))
+                denied("OPERATION_KEY_CONFLICT", "The operation was already claimed")
+        }
+        return op
+    } catch (error) {
+        if (!error.receiptConflict) throw error
+        denied("OPERATION_KEY_CONFLICT", "Operation key was used for another request")
+    }
+}
+// A preflight that can return without doing work only checks a prior key. Call beginPosting before
+// writing a new result. This keeps skipped imports and already-pending payment attempts unclaimed.
+function operation(p, type, organizationPartyId, request, reserve = true) {
     const operationKey = String(p.operationKey || "")
     if (!operationKey || operationKey.length > 40)
         denied("OPERATION_KEY_REQUIRED", "An operation key of at most 40 characters is required")
@@ -271,9 +336,18 @@ function operation(p, type, organizationPartyId, request) {
             old.requestHash !== requestHash)
     )
         denied("OPERATION_KEY_CONFLICT", "Operation key was used for another request")
-    return {operationKey, requestHash, old, operationType: type, organizationPartyId}
+    const op = {operationKey, requestHash, old, operationType: type, organizationPartyId}
+    return old || reserve ? beginPosting(op) : op
 }
 function complete(op, resultEntityName, resultId, result) {
+    // A batch with no representative record publishes only its replay result.
+    if (!resultId) resultEntityName = resultId = null
+    if (resultId && !resultEntityName) denied("RECORD_REQUIRED", "Name the type of the operation result")
+    // Some callers build their own operation after checking a domain-specific key and locking the
+    // source. They still claim before publishing the durable audit record and the replay answer together.
+    const receipt = capabilityPosting(op) ? null : receipts.claim(postingRequest(op)).row
+    if (receipt?.completedDate) denied("OPERATION_KEY_CONFLICT", "Operation was already completed")
+    const resultJson = JSON.stringify(result)
     call("create#" + operationEntity, {
         operationKey: op.operationKey,
         operationType: op.operationType,
@@ -283,10 +357,11 @@ function complete(op, resultEntityName, resultId, result) {
         completedDate: ec.user.nowTimestamp,
         requestHash: op.requestHash,
         status: "complete",
-        resultEntityName,
-        resultId,
-        resultJson: JSON.stringify(result)
+        resultRecordEntityName: resultEntityName,
+        resultRecordId: resultId,
+        resultJson
     })
+    if (receipt) receipts.complete(receipt, resultJson, resultEntityName, resultId)
 }
 // A link a customer's page writes to an href (a tracking link, an event's join link): an https address with no quote, space
 // or angle bracket, else null (SEC-PSF-84).
@@ -325,6 +400,8 @@ function previous(op) {
     page,
     pageList,
     operationEntity,
+    beginPosting,
+    confirmPosting,
     operation,
     complete,
     previous,

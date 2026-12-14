@@ -106,7 +106,7 @@ function soldSerial(key) {
         assetTypeEnumId: "AstTpInventory",
         serialNumber: prefix + "-" + key,
         statusId: "AstDelivered",
-        ownerPartyId: customer
+        ownerPartyId: org
     })
     call("create#mantle.product.issuance.AssetIssuance", {
         assetId,
@@ -116,6 +116,7 @@ function soldSerial(key) {
         issuedDate: new Date(nowMs() - 10 * dayMs),
         quantity: 1
     })
+    call("update#mantle.product.asset.Asset", {assetId, ownerPartyId: customer})
     return assetId
 }
 const claim = (key, name) =>
@@ -381,7 +382,7 @@ feature(
                 )
             const beforeStore = send(state.agent, {toAddress: "someone@example.com", key: "1"})
             // R6 (the user's call of Nov 12): a part at a cost of 45 issued, 2 of 3 kept, and 1.5 hours of the technician's
-            const write = (entity, fields) => ec.entity.makeValue(entity).setAll(fields).create()
+            const write = (entity, fields) => ec.transaction.runUseOrBegin(null, "Write maintenance fixture", () => ec.entity.makeValue(entity).setAll(fields).create())
             write("mantle.product.asset.Asset", {
                 assetId: prefix + "_PART",
                 assetTypeEnumId: "AstTpInventory",

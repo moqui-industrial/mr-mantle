@@ -39,7 +39,7 @@ const as = (first, run) => {
 }
 const STORE = "mantle.humanres.ExpenseServices.store#ExpenseInvoice",
     STORE_LINE = "mantle.humanres.ExpenseServices.store#ExpenseInvoiceItem"
-const statusOf = invoiceId => ec.entity.find("mantle.account.invoice.Invoice").condition("invoiceId", invoiceId).one().statusId
+const statusOf = invoiceId => ec.entity.find("mantle.account.invoice.InvoiceAndOrganization").condition("invoiceId", invoiceId).condition("direction", "payable").one().statusId
 
 feature("a contractor's own expense invoice: empty refused, submitted, then locked; another's not available; a draft cancelled", {
     when() {
@@ -138,8 +138,8 @@ feature(
             const sentLocked = as("Cora", () =>
                 errorOf(STORE, {
                     invoiceId: ec.entity
-                        .find("mantle.account.invoice.Invoice")
-                        .condition({fromPartyId: parties.Cora, statusId: "InvoiceReceived"})
+                        .find("mantle.account.invoice.InvoiceAndOrganization")
+                        .condition({direction: "payable", fromPartyId: parties.Cora, statusId: "InvoiceReceived"})
                         .one().invoiceId,
                     description: "After"
                 })

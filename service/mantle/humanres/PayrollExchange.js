@@ -8,7 +8,7 @@
 //   Exports lists it) and stored with its manifest (the rows, employees, totals and the file's hash);
 // - history: pay records of a former system before the cutover day, each a legacy pay record (EmploymentPayHistory, internal payroll
 //   N: shown as recorded, never recalculated, never an obligation); a day People paid the employment (a final or issued slip) or a
-//   record of the day with other amounts is refused, one with the same amounts is known, so no amount counts twice;
+//   changed record is refused. An external record ID identifies one payment when several fall on the same day.
 // - results: an external processor's lines (worker, component, amount) for a group in external processing, as a pay run of the
 //   period whose employments carry them (PayrollRun.exchangeBatchId): it is approved and finalized as any run, so the same slips,
 //   obligations and Accounting handoff follow (PayrollObligations.js); the group must be live and Accounting's payroll-origin
@@ -387,10 +387,15 @@ function paidFrom(partyRelationshipId) {
     }
     return first
 }
-// what a history row would make now: a day People's own pay covers (PAID_HERE: on or after the start of the first period People paid
-// the employment, so a former system's pay of a period People paid never counts beside it), the day's record with other amounts
-// (CONFLICT), the same record (known), or ready
-function historyState(row) {
+// Verify the original employee and employer again before reconciling or recording historical pay.
+function checkedHistoryState(batch, row) {
+    const current = historyEmployment(row.partyId, batch.organizationPartyId, calendarDateText(row.payDate))
+    if (current.employment?.partyRelationshipId !== row.partyRelationshipId)
+        return {outcome: "refused", reasonCode: "EMPLOYMENT_CHANGED", message: "The employment changed. Preview the file again."}
+    return historyState(row, batch.sourceSystem)
+}
+// A period already paid here cannot also count towards prior pay.
+function historyState(row, sourceSystem) {
     const day = calendarDateText(row.payDate)
     const from = paidFrom(row.partyRelationshipId)
     if (from && day >= from)
@@ -399,21 +404,27 @@ function historyState(row) {
             reasonCode: "PAID_HERE",
             message: "People pays this employment from " + from + ": history is the pay before it, so no period counts twice"
         }
-    const record = rows(HISTORY, {partyRelationshipId: row.partyRelationshipId}).find(
-        found => calendarDateText(found.payDate) === day
-    )
+    // The source's identifier is stable when an amount or pay date is corrected. A day alone
+    // cannot identify a payment among several. Keep unnumbered history separate from numbered imports.
+    const partyRelationshipId = row.partyRelationshipId
+    const externalRecordId = text(row.externalRecordId)
+    const dated = rows(HISTORY, {partyRelationshipId, payDate: day})
+    const ambiguous = {
+        outcome: "refused",
+        reasonCode: "AMBIGUOUS_HISTORY",
+        message: "Check the payments on " + day + " and supply a distinct external record ID for each"
+    }
+    if (externalRecordId ? dated.some(r => !r.externalRecordId) : dated.length > 1) return ambiguous
+    const record = externalRecordId ? one(HISTORY, {partyRelationshipId, sourceSystem, externalRecordId}) : dated[0]
     if (!record) return {outcome: "ready", reasonCode: null, message: null}
     const same =
+        calendarDateText(record.payDate) === day &&
         decimalOf(record.payAmount).eq(decimalOf(row.grossAmount)) &&
         decimalOf(record.netPayAmount).eq(decimalOf(row.netAmount)) &&
         text(record.currencyUomId) === text(row.currencyUomId)
     return same
         ? {outcome: "known", reasonCode: null, message: "Recorded already with the same amounts"}
-        : {
-              outcome: "refused",
-              reasonCode: "CONFLICT",
-              message: "A pay record of this employment on " + day + " has other amounts"
-          }
+        : {outcome: "refused", reasonCode: "CONFLICT", message: "This payment already has a different date, currency or amount"}
 }
 function previewHistory(userScope, p) {
     const organizationPartyId = text(p.organizationPartyId)
@@ -433,10 +444,12 @@ function previewHistory(userScope, p) {
         payDate: {names: ["payDate", "date", "paid"], required: true},
         gross: {names: ["gross", "grossPay"], required: true},
         net: {names: ["net", "netPay"], required: true},
-        currency: {names: ["currency"]}
+        currency: {names: ["currency"]},
+        externalRecordId: {names: ["externalRecordId", "recordId"]}
     })
     const resolve = workerOf(workerIdKind, organizationPartyId)
-    const seen = new Set()
+    const seen = new Map()
+    const byDay = new Map()
     const rowList = parsed.rows.map(found => {
         const cell = field => (columns[field] ? text(found.sourceValues[columns[field]]) : "")
         const row = {lineNumber: found.rowNumber, workerText: cell("worker").slice(0, 200), outcome: "ready"}
@@ -444,6 +457,7 @@ function previewHistory(userScope, p) {
         try {
             const partyId = resolve(row.workerText)
             const day = dayValue(cell("payDate"))
+            const externalRecordId = cell("externalRecordId")
             const gross = amountOf(cell("gross"))
             const net = amountOf(cell("net"))
             const currencyUomId = cell("currency") || defaultCurrency
@@ -454,6 +468,7 @@ function previewHistory(userScope, p) {
                 currencyUomId: currencyUomId || null
             })
             if (found.sourceError) refuse("ROW_INVALID", found.sourceError)
+            else if (externalRecordId.length > 255) refuse("RECORD_ID_INVALID", "External record IDs may contain up to 255 characters")
             else if (!partyId) refuse("WORKER_UNKNOWN", "No person is " + (row.workerText || "named"))
             else if (partyId === "_AMBIGUOUS_") refuse("WORKER_AMBIGUOUS", "More than one person has that work email")
             else if (!day) refuse("DATE_INVALID", "The pay date is read as yyyy-MM-dd")
@@ -467,11 +482,23 @@ function previewHistory(userScope, p) {
                 Object.assign(row, {partyId})
                 if (employed.problem) refuse(employed.problem[0], employed.problem[1])
                 else {
-                    const key = employed.employment.partyRelationshipId + "|" + day
-                    Object.assign(row, {partyRelationshipId: employed.employment.partyRelationshipId, sourceKey: key})
-                    if (seen.has(key)) Object.assign(row, {outcome: "duplicate", message: "Repeated in the file"})
-                    else Object.assign(row, historyState(row))
-                    seen.add(key)
+                    const partyRelationshipId = employed.employment.partyRelationshipId
+                    const dayKey = partyRelationshipId + "|" + day
+                    const key = JSON.stringify([partyRelationshipId, externalRecordId || null, externalRecordId ? null : day])
+                    Object.assign(row, {partyRelationshipId, externalRecordId: externalRecordId || null, sourceKey: externalRecordId || dayKey})
+                    if (!byDay.has(dayKey)) byDay.set(dayKey, [])
+                    byDay.get(dayKey).push(row)
+                    const previous = seen.get(key)
+                    if (!previous) {
+                        seen.set(key, row)
+                        Object.assign(row, historyState(row, sourceSystem))
+                    } else if (previous.payDate === day && previous.currencyUomId === currencyUomId &&
+                        decimalOf(previous.grossAmount).eq(gross) && decimalOf(previous.netAmount).eq(net)) {
+                        Object.assign(row, {outcome: "duplicate", message: "Repeated in the file"})
+                    } else {
+                        refuse("CONFLICT", "The same payment appears with different dates, currencies or amounts")
+                        Object.assign(previous, {outcome: row.outcome, reasonCode: row.reasonCode, message: row.message})
+                    }
                 }
             }
         } catch (error) {
@@ -480,7 +507,13 @@ function previewHistory(userScope, p) {
         }
         return row
     })
+    for (const records of byDay.values()) {
+        if (records.some(row => row.externalRecordId) && records.some(row => !row.externalRecordId))
+            for (const row of records)
+                Object.assign(row, {outcome: "refused", reasonCode: "AMBIGUOUS_HISTORY", message: "Give every payment on this day an external record ID"})
+    }
     const hash = transferLib().sha(source)
+    const batchHash = columns.externalRecordId ? revisionOf([sourceSystem, hash]) : hash
     return newBatch(
         Object.assign(
             {
@@ -491,7 +524,7 @@ function previewHistory(userScope, p) {
                 sourceSystem,
                 fileName: fileName || "payroll-history.csv",
                 fileHash: hash,
-                batchKey: ["PxkHistory", organizationPartyId, cutover, hash].join(":").slice(0, 255)
+                batchKey: ["PxkHistory", organizationPartyId, cutover, batchHash].join(":").slice(0, 255)
             },
             signoff
         ),
@@ -762,7 +795,7 @@ function reconciled(batch, write) {
             )
         }
     } else if (batch.exchangeKindEnumId === "PxkHistory") {
-        for (const row of list.filter(live)) update(row, historyState(row))
+        for (const row of list.filter(live)) update(row, checkedHistoryState(batch, row))
     } else {
         const byEmployment = {}
         for (const row of list.filter(live)) (byEmployment[row.partyRelationshipId] ||= []).push(row)
@@ -905,6 +938,9 @@ function reconciled(batch, write) {
     }
     const revision = revisionOf({
         rows: list.map(row => row.rowSeqId + ":" + row.outcome + ":" + (row.reasonCode || "")),
+        ...(batch.exchangeKindEnumId === "PxkHistory" && list.some(row => row.externalRecordId)
+            ? {sourceSystem: batch.sourceSystem, payments: list.map(row => [row.partyRelationshipId, calendarDateText(row.payDate), row.externalRecordId])}
+            : {}),
         totals: summary.totals.map(total => total.what + "=" + total.value),
         expected: [batch.expectedCount, batch.expectedGross, batch.expectedNet].map(value => (value == null ? "" : String(value)))
     })
@@ -1042,9 +1078,11 @@ function executeHistory(batch) {
     for (const row of rows(ROW, {payrollExchangeBatchId: batch.payrollExchangeBatchId, outcome: "ready"})) {
         const outcome = apart("Payroll history row " + row.rowSeqId + " of exchange " + batch.payrollExchangeBatchId, () => {
             find(RELATIONSHIP, {partyRelationshipId: row.partyRelationshipId}).forUpdate(true).one()
-            const state = historyState(row)
+            const state = checkedHistoryState(batch, row)
             if (state.outcome !== "ready") return state
-            call("create#" + HISTORY, {
+            const {employmentPayHistoryId} = call("create#" + HISTORY, {
+                sourceSystem: batch.sourceSystem,
+                externalRecordId: row.externalRecordId || null,
                 partyRelationshipId: row.partyRelationshipId,
                 payDate: calendarDateText(row.payDate),
                 internalPayroll: "N",
@@ -1052,7 +1090,7 @@ function executeHistory(batch) {
                 netPayAmount: row.netAmount,
                 currencyUomId: row.currencyUomId
             })
-            return {outcome: "applied", resultRef: row.sourceKey}
+            return {outcome: "applied", resultRef: employmentPayHistoryId}
         })
         markRow(row, outcome)
     }
@@ -1305,7 +1343,7 @@ function getBatch(p) {
             lineNumber: found.lineNumber ?? null,
             workerText: found.workerText || "",
             personName: found.partyId ? names[found.partyId] || "" : "",
-            componentText: found.componentText || "",
+            componentText: found.componentText || found.externalRecordId || "",
             payDateText: found.payDate ? calendarDateText(found.payDate) : "",
             amountText:
                 batch.exchangeKindEnumId === "PxkHistory"

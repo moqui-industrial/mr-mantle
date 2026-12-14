@@ -23,6 +23,7 @@
  *   line paid for (ShopSubscriptions.js revokeLine), never an independent grant.
  * Reads and writes are the authority's own (authorization disabled), after these checks.
  */
+const ownership = ec.resource.script("component://mr-mantle/service/mantle/product/StoreOwnership.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const externalAccess = () => ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js")
 const catalog = () => ec.resource.script("component://mr-mantle/service/mantle/product/ShopCatalog.js")
@@ -83,27 +84,29 @@ const firstLine = value =>
 
 // ===== which lines =====
 // The order's Shop checkout, when Shop placed it (the rules here act only on what Shop makes).
-const checkoutOf = orderId => (orderId ? one(C, {orderId, statusId: "ScoCompleted"}) : null)
+function checkoutOf(orderId) {
+    const row = orderId ? one(C, {orderId, statusId: "ScoCompleted"}) : null
+    return ownership.owned(row) ? row : null
+}
 const productLines = orderId =>
     rows("mantle.order.OrderItem", {orderId})
         .filter(item => item.productId && !item.parentItemSeqId && item.isPromo !== "Y" && item.itemTypeEnumId === "ItemProduct")
         .sort((a, b) => String(a.orderItemSeqId).localeCompare(String(b.orderItemSeqId)))
-// A plain downloadable product: digital, with no subscription resource (paid access is P7's).
-function plainDigital(productId) {
-    const product = one("mantle.product.Product", {productId})
-    if (!product || product.productTypeEnumId !== "PtDigital") return false
-    return !rows("mantle.product.subscription.ProductSubscriptionResource", {productId}).some(row => lib.active(row))
+// A digital line is paid access or a download according to the terms when the order was
+// placed. A later change to the product cannot change fulfillment or revocation of that line.
+const purchased = orderId => one("mantle.order.OrderHeader", {orderId})?.placedDate ?? ec.user.nowTimestamp
+const digital = productId => one("mantle.product.Product", {productId})?.productTypeEnumId === "PtDigital"
+const hasAccess = (productId, at) =>
+    rows("mantle.product.subscription.ProductSubscriptionResource", {productId}).some(row => lib.active(row, at))
+const plainDigital = (productId, at) => digital(productId) && !hasAccess(productId, at)
+const paidAccess = (productId, at) => digital(productId) && hasAccess(productId, at)
+function ofKind(orderId, kind) {
+    const at = purchased(orderId)
+    return productLines(orderId).filter(item => kind(item.productId, at))
 }
-const digitalLines = orderId => productLines(orderId).filter(item => plainDigital(item.productId))
-// Shop P7: a paid-access product: digital, with a subscription resource in effect.
-function paidAccess(productId) {
-    const product = one("mantle.product.Product", {productId})
-    if (!product || product.productTypeEnumId !== "PtDigital") return false
-    return rows("mantle.product.subscription.ProductSubscriptionResource", {productId}).some(row => lib.active(row))
-}
-const accessLines = orderId => productLines(orderId).filter(item => paidAccess(item.productId))
-// The lines Shop's fulfillment settles: the downloads and the paid access.
-const fulfilledLines = orderId => productLines(orderId).filter(item => plainDigital(item.productId) || paidAccess(item.productId))
+const digitalLines = orderId => ofKind(orderId, plainDigital)
+const accessLines = orderId => ofKind(orderId, paidAccess)
+const fulfilledLines = orderId => productLines(orderId).filter(item => digital(item.productId))
 // What the rows take from the order's Shop source: its completed checkout, else (Shop P7) its renewal occurrence's contract.
 const sourceOf = orderId => checkoutOf(orderId) || subscriptions().renewalSourceOf(orderId)
 // Whether every product line of a Shop order is plain digital (OrderApprovedSendEmail does not run for it: its payment's
@@ -111,7 +114,7 @@ const sourceOf = orderId => checkoutOf(orderId) || subscriptions().renewalSource
 function allDigitalShopOrder(orderId) {
     if (!sourceOf(orderId)) return false
     const lines = productLines(orderId)
-    return lines.length > 0 && lines.every(item => plainDigital(item.productId) || paidAccess(item.productId))
+    return lines.length > 0 && lines.every(item => digital(item.productId))
 }
 // A download's file is served only from the product's own folder under the content root, where an upload puts it
 // (Content.js owned: no other scheme or store, no step out with ..); a row naming any other location is not delivered.
@@ -270,9 +273,10 @@ function completeStep(p) {
     if (!list.length) return {}
     for (const partSeqId of new Set(list.map(row => row.orderPartSeqId)))
         call("mantle.order.OrderServices.checkComplete#OrderPart", {orderId: p.orderId, orderPartSeqId: partSeqId})
+    const placed = purchased(p.orderId)
     for (const row of list) {
         // Shop P7: a paid-access line's term activated on its contract (once: its Subscription keyed by the line)
-        const activated = paidAccess(row.productId)
+        const activated = paidAccess(row.productId, placed)
             ? subscriptions().activate({orderId: row.orderId, orderItemSeqId: row.orderItemSeqId})
             : null
         for (const content of activated ? [] : downloadContents(row.productId))
@@ -514,7 +518,7 @@ function grantsReached(reached) {
         ? rows(G, {orderId: reached.orderId})
         : rows(G, {recipientPartyId: reached.partyId, productStoreId: reached.shop.productStoreId})
     return found
-        .filter(row => row.productStoreId === reached.shop.productStoreId && row.recipientPartyId === reached.partyId)
+        .filter(row => ownership.matches(row, reached.shop.store) && row.recipientPartyId === reached.partyId)
         .sort((a, b) => (ms(b.createdDate) ?? 0) - (ms(a.createdDate) ?? 0))
 }
 // A file's public facts: its name, type and size (from the resource), never its location.
@@ -569,7 +573,7 @@ function grantOf(reached, downloadGrantId) {
     const row = text(downloadGrantId) ? one(G, {downloadGrantId: text(downloadGrantId)}) : null
     if (!row || !grantsReached(reached).some(grant => grant.downloadGrantId === row.downloadGrantId)) notAvailable()
     const fulfillment = row.fulfillmentId ? one(F, {fulfillmentId: row.fulfillmentId}) : null
-    if (!activeGrant(row) || !fulfillment || fulfillment.stepEnumId !== "SifCompleted") notAvailable()
+    if (!activeGrant(row) || !ownership.matches(fulfillment, reached.shop.store) || fulfillment.stepEnumId !== "SifCompleted") notAvailable()
     return row
 }
 // issue#Download (DownloadAction): a capability of ten minutes for one reached grant (SalesOrder, DownloadFile, the grant's
@@ -692,7 +696,7 @@ function reconcileRefunded(p) {
                 revoked++
             }
         // Shop P7: the paid-access term the line paid for (its source's grant only)
-        if (paidAccess(one(F, target)?.productId))
+        if (paidAccess(one(F, target)?.productId, purchased(target.orderId)))
             revoked += subscriptions().revokeLine(target.orderId, target.orderItemSeqId).revoked
         const row = one(F, target)
         if (row && row.stepEnumId !== "SifRevoked")

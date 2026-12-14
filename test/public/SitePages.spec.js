@@ -269,6 +269,7 @@ feature(
                 space,
                 grantLeft,
                 wikiPage,
+                binding,
                 saved,
                 taken,
                 roleTaken,
@@ -287,6 +288,7 @@ feature(
             r.space.restrictUpdate == "Y"
             r.grantLeft == null
             r.wikiPage.createdByUserId == users.designer
+            r.binding.createdByUserId == users.designer
             r.saved.userId == users.designer
             code(r.taken) == "ROUTE_TAKEN"
             code(r.roleTaken) == "ROLE_TAKEN"
@@ -384,11 +386,12 @@ feature(
             const activated = live({pageRole: "returns"})
             // a second schedule by a publisher who then loses COMMERCE_PUBLISH
             const lost = publish(users.publisher, state.pageId, {versionName: state.versionTwo, fromDate: later})
+            const {userGroupPermissionId} = one("moqui.security.UserGroupPermission", {
+                userGroupId: users.publisher, userPermissionId: "COMMERCE_PUBLISH", thruDate: null
+            })
             system(() =>
                 call("update#moqui.security.UserGroupPermission", {
-                    userGroupId: users.publisher,
-                    userPermissionId: "COMMERCE_PUBLISH",
-                    fromDate: 0,
+                    userGroupPermissionId,
                     thruDate: Date.now() - 1000
                 })
             )
@@ -401,9 +404,7 @@ feature(
             })
             system(() =>
                 call("update#moqui.security.UserGroupPermission", {
-                    userGroupId: users.publisher,
-                    userPermissionId: "COMMERCE_PUBLISH",
-                    fromDate: 0,
+                    userGroupPermissionId,
                     thruDate: null
                 })
             )
@@ -546,6 +547,14 @@ feature(
                 expectedRevision: 4,
                 operationKey: key()
             })
+            const stale = run(users.publisher, T + "publish#SiteNavigation", {
+                siteId: ids.site,
+                navigationId: state.navigationId,
+                expectedRevision: 4,
+                publicationRevision: "0",
+                publishAction: "withdraw",
+                operationKey: key()
+            })
             const navigation = run(null, SS + "get#SiteNavigation", {input: {siteId: ids.site, locale: "en-US"}})
             const redirect = run(users.publisher, T + "publish#SiteNavigation", {
                 siteId: ids.site,
@@ -563,6 +572,7 @@ feature(
                 notLive,
                 republished,
                 menu,
+                stale,
                 navigation,
                 redirect,
                 resolved,
@@ -576,6 +586,8 @@ feature(
             code(r.merchandiserPublishes) == "PERMISSION_DENIED"
             r.notLive.result.navigation == []
             r.menu.state == "published"
+            !!r.menu.publicSiteNavigationVersionId
+            code(r.stale) == "REVISION_STALE"
             r.navigation.result.navigation.map(i => i.label) == ["Public product", "Returns", "Partner", "Shelf"]
             r.navigation.result.navigation[0].url.startsWith("/products/" + ids.product + "/")
             r.navigation.result.navigation[1].url == "/pages/returns"
@@ -635,7 +647,7 @@ feature(
     {
         when() {
             const past = Date.now() - 60000
-            const version = (fromDate, thruDate) =>
+            const version = (fromDate, thruDate, publicationStateEnumId = "SpsScheduled") =>
                 system(() =>
                     make("mantle.public.PublicSiteNavigationVersion", {
                         navigationId: state.navigationId,
@@ -643,13 +655,21 @@ feature(
                         thruDate,
                         draftRevision: 4,
                         snapshotText: "[]",
-                        publicationStateEnumId: "SpsScheduled",
+                        publicationStateEnumId,
                         publishedByUserId: users.publisher,
                         publishedDate: past
                     })
                 )
-            version(past, past + 1000)
-            version(past + 2000, null)
+            const expired = version(past, past + 1000)
+            const at = Date.now()
+            const replaced = version(at, null, "SpsWithdrawn")
+            const pending = version(at, null)
+            const retry = run("john.doe", T + "run#ScheduledSitePublication", {
+                kind: "menu", id: state.navigationId, publicSiteNavigationVersionId: replaced.publicSiteNavigationVersionId, fromDate: at
+            })
+            const ambiguous = run("john.doe", T + "run#ScheduledSitePublication", {
+                kind: "menu", id: state.navigationId, fromDate: at
+            })
             const saved = nav(users.merchandiser, {
                 redirect: {oldPath: "/old-e", destinationTypeEnumId: "SdtPath", destinationValue: "/old-b"}
             })
@@ -668,16 +688,16 @@ feature(
                 })
             )
             const job = run("john.doe", T + "run#ScheduledSitePublications", {})
-            const versionAt = at =>
-                one("mantle.public.PublicSiteNavigationVersion", {
-                    navigationId: state.navigationId,
-                    fromDate: new Date(at).toISOString()
-                })
+            const savedVersion = row => one("mantle.public.PublicSiteNavigationVersion",
+                {publicSiteNavigationVersionId: row.publicSiteNavigationVersionId})
             const redirect = one("mantle.public.PublicSiteRedirect", {redirectId: saved.redirectId})
-            return {job, passed: versionAt(past), due: versionAt(past + 2000), redirect}
+            return {job, passed: savedVersion(expired), due: savedVersion(pending), old: savedVersion(replaced), retry, ambiguous, redirect}
         },
         then(r) {
             r.job.error == ""
+            r.retry.result.skipped
+            r.ambiguous.result.skipped
+            r.old.publicationStateEnumId == "SpsWithdrawn"
             r.passed.publicationStateEnumId == "SpsFailed"
             r.passed.failureCode == "WINDOW_PASSED"
             r.due.publicationStateEnumId == "SpsActive"
@@ -768,6 +788,7 @@ feature(
             r.created.error == ""
             r.binding.appMountId == "marketing"
             r.orgSpace.wikiSpaceId == r.space.wikiSpaceId
+            !!r.orgSpace.marketingPageSpaceId
             r.space.restrictUpdate == "Y"
             code(r.template) == "TEMPLATE_UNKNOWN"
             code(r.otherMount) == "RECORD_UNAVAILABLE"

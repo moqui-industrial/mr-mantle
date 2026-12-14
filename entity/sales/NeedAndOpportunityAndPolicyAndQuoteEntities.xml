@@ -120,36 +120,30 @@ along with this software (see the LICENSE.md file). If not, see
         pattern; get#RecordLinkInfo and RecordFiles admit it to a Sales reader of the opportunity
         (mantle.sales.OpportunityServices check#OpportunityAccess), and it is written through create#OpportunityContent, which
         needs its editor. -->
-    <entity entity-name="SalesOpportunityContent" package="mantle.sales.opportunity" cache="never">
-        <field name="salesOpportunityContentId" type="id" is-pk="true"/>
-        <field name="salesOpportunityId" type="id"/>
-        <field name="contentTypeEnumId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="description" type="text-long"/>
-        <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.sales.opportunity.SalesOpportunity"/>
-        <relationship type="one" title="SalesOpportunityContentType" related="moqui.basic.Enumeration">
-            <key-map field-name="contentTypeEnumId"/></relationship>
-        <relationship type="one" related="moqui.security.UserAccount"/>
+    <extend-entity entity-name="RecordContent" package="mantle.record">
         <seed-data>
             <moqui.basic.EnumerationType description="Sales Opportunity Content Type" enumTypeId="SalesOpportunityContentType"/>
             <moqui.basic.Enumeration description="Document" enumId="SocDocument" enumTypeId="SalesOpportunityContentType" sequenceNum="1"/>
             <moqui.basic.Enumeration description="Proposal" enumId="SocProposal" enumTypeId="SalesOpportunityContentType" sequenceNum="2"/>
             <moqui.basic.Enumeration description="Requirements" enumId="SocRequirements" enumTypeId="SalesOpportunityContentType" sequenceNum="3"/>
         </seed-data>
-    </entity>
+    </extend-entity>
 
     <entity entity-name="SalesOpportunityParty" package="mantle.sales.opportunity">
-        <field name="salesOpportunityId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="roleTypeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="salesOpportunityPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.sales.opportunity.SalesOpportunityParty')"/>
+        <field name="salesOpportunityId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" enable-audit-log="true" audit-identity="true"/>
+        <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.sales.opportunity.SalesOpportunity">
             <key-map field-name="salesOpportunityId"/></relationship>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.party.RoleType"/>
+        <index name="SALES_DEAL_ROLE_DATE"><index-field name="salesOpportunityId"/>
+            <index-field name="roleTypeId"/><index-field name="fromDate"/></index>
+        <index name="SALES_PARTY_DEAL_DATE"><index-field name="partyId"/><index-field name="roleTypeId"/>
+            <index-field name="fromDate"/><index-field name="salesOpportunityId"/></index>
     </entity>
 
     <!-- impl-sales P2 (design-sales §9 Stages): a pipeline scopes its stages. organizationPartyId empty is the instance's
@@ -189,13 +183,16 @@ along with this software (see the LICENSE.md file). If not, see
         the instance (Marketing mounts the same editor); this dated binding offers it to an organization, and ending it stops
         the offer without touching the source or the records that name it. -->
     <entity entity-name="SalesLeadSourceBinding" package="mantle.sales.opportunity">
-        <field name="dataSourceId" type="id" is-pk="true"/>
-        <field name="organizationPartyId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="salesLeadSourceBindingId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.sales.opportunity.SalesLeadSourceBinding')"/>
+        <field name="dataSourceId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="organizationPartyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="moqui.basic.DataSource"/>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId"/></relationship>
+        <index name="SALES_SOURCE_ORG_DATE"><index-field name="dataSourceId"/>
+            <index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
     </entity>
 
     <entity entity-name="SalesOpportunityWorkEffort" package="mantle.sales.opportunity">
@@ -448,6 +445,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="orderContentId" type="id"/>
         <field name="contentLocation" type="text-medium"><description>The stored PDF's location (read through ec.resource, never
             its storage entities)</description></field>
+        <field name="contentUseId" type="id"><description>The protected use of the PDF's exact bytes as issued, which every send
+            reads (#53); empty on an issue made before it was kept.</description></field>
+        <field name="contentHash" type="text-medium"><description>SHA-256 of the issued PDF, lowercase hex.</description></field>
         <field name="endedDate" type="date-time"/>
         <field name="endReasonEnumId" type="id"/>
         <field name="endedByUserId" type="id"/>

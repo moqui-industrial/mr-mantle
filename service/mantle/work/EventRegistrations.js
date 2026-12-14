@@ -687,6 +687,8 @@ function storeRegistrationEvent(p) {
         marketingAccess.requireOrganization(userScope, organizationPartyId)
         if (!marketingAccess.internalOrganization(organizationPartyId))
             denied("ORGANIZATION_DENIED", "An internal organization offers registration")
+        if (workEffort.organizationPartyId && workEffort.organizationPartyId !== organizationPartyId)
+            denied("ORGANIZATION_FIXED", "The event belongs to another organization")
         call("create#" + EVENT, {
             workEffortId,
             organizationPartyId,
@@ -882,7 +884,7 @@ function ticketProductOf(productId, organizationPartyId) {
 }
 function linkProduct(workEffortId, productId) {
     if (!productId) return
-    const linked = rows("mantle.work.effort.WorkEffortProduct", {workEffortId, productId}).some(row => lib.active(row))
+    const linked = rows("mantle.work.effort.WorkEffortProduct", {workEffortId, productId, typeEnumId: "WeptSales"}).some(row => lib.active(row))
     if (!linked)
         call("create#mantle.work.effort.WorkEffortProduct", {
             workEffortId,
@@ -897,11 +899,9 @@ function unlinkProduct(workEffortId, productId) {
     const policyIds = rows(POLICY, {workEffortId}).map(row => row.registrationPolicyId)
     const stillUsed = policyIds.some(id => currentTickets(id).some(ticket => ticket.productId === productId))
     if (stillUsed) return
-    for (const link of rows("mantle.work.effort.WorkEffortProduct", {workEffortId, productId}).filter(row => lib.active(row)))
+    for (const link of rows("mantle.work.effort.WorkEffortProduct", {workEffortId, productId, typeEnumId: "WeptSales"}).filter(row => lib.active(row)))
         call("update#mantle.work.effort.WorkEffortProduct", {
-            workEffortId,
-            productId,
-            fromDate: link.fromDate,
+            workEffortProductId: link.workEffortProductId,
             thruDate: ec.user.nowTimestamp
         })
 }
@@ -1030,8 +1030,8 @@ function storeRegistrationForm(p) {
                 accessEnumId: "FpaAnonymous",
                 repeatEnumId: "FprMany",
                 siteId: policy.siteId || null,
-                contextEntityName: POLICY,
-                contextId: policy.registrationPolicyId,
+                contextRecordEntityName: POLICY,
+                contextRecordId: policy.registrationPolicyId,
                 description: "Registration questions of offer " + policy.registrationPolicyId,
                 titleText: policy.publicTitle || null,
                 createdDate: ec.user.nowTimestamp,

@@ -33,6 +33,12 @@ function createOrgParty(id, name, roleTypeId, countryGeoId) {
     }
 }
 
+// the approval of a bill belongs to the buyer's book of the invoice, and posts it
+const approve = invoiceId =>
+    ec.resource
+        .script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+        .set({invoiceId, organizationPartyId: f.org, direction: "payable", statusId: "InvoiceApproved"})
+
 function glBalance(glAccountId) {
     const entries = rows("mantle.ledger.transaction.AcctgTransEntry", {glAccountId}).filter(e => {
         const tx = one("mantle.ledger.transaction.AcctgTrans", {acctgTransId: e.acctgTransId})
@@ -223,10 +229,7 @@ feature("purchase invoice with 50% non-deductible VAT capitalizes half to expens
             taxAuthorityId: vatAuthorityId,
             description: "VAT 22%"
         })
-        helper().call("update#mantle.account.invoice.Invoice", {
-            invoiceId: inv.invoiceId,
-            statusId: "InvoiceApproved"
-        })
+        approve(inv.invoiceId)
         const tx = txSummary(inv.invoiceId)
         return {
             tx,
@@ -264,10 +267,7 @@ feature("purchase invoice with zero VAT items does not capitalize non-deductible
             nonDeductiblePercentage: "50.0",
             description: "Exempt/no-VAT purchase of product with non-deductible flag"
         })
-        helper().call("update#mantle.account.invoice.Invoice", {
-            invoiceId: inv.invoiceId,
-            statusId: "InvoiceApproved"
-        })
+        approve(inv.invoiceId)
         const tx = txSummary(inv.invoiceId)
         return {
             tx,
@@ -310,10 +310,7 @@ feature("purchase VAT routes to TaxAuthorityGlAccount when taxAuthorityId is spe
             taxAuthorityId: customAuthId,
             description: "Custom Authority VAT"
         })
-        helper().call("update#mantle.account.invoice.Invoice", {
-            invoiceId: inv.invoiceId,
-            statusId: "InvoiceApproved"
-        })
+        approve(inv.invoiceId)
         const tx = txSummary(inv.invoiceId)
         return {
             tx,
@@ -357,10 +354,7 @@ feature("customs declaration posts to 212600000 and is cleared by broker ItemCus
             amount: "220.00",
             description: "Customs VAT advance Art. 15 MRN 26IT000000000001A1"
         })
-        helper().call("update#mantle.account.invoice.Invoice", {
-            invoiceId: brokerInv.invoiceId,
-            statusId: "InvoiceApproved"
-        })
+        approve(brokerInv.invoiceId)
         const brokerTx = txSummary(brokerInv.invoiceId)
         const afterBrokerDelta = glBalance("212600000").subtract(before2126)
         return {decl, declTx, afterDeclDelta, brokerTx, afterBrokerDelta}
@@ -428,10 +422,7 @@ feature("reverse charge purchase (TD17 InvoiceTerm) posts integrated VAT to 1440
             amount: "100.00",
             description: "Foreign SaaS service under TD17 reverse charge"
         })
-        helper().call("update#mantle.account.invoice.Invoice", {
-            invoiceId: inv.invoiceId,
-            statusId: "InvoiceApproved"
-        })
+        approve(inv.invoiceId)
         const tx = txSummary(inv.invoiceId)
         return {
             tx,
@@ -473,10 +464,7 @@ feature("reverse charge purchase with 50% non-deductible VAT splits 144000000 D 
             amount: "100.00",
             description: "Reverse charge with 50% non-deductible VAT"
         })
-        helper().call("update#mantle.account.invoice.Invoice", {
-            invoiceId: inv.invoiceId,
-            statusId: "InvoiceApproved"
-        })
+        approve(inv.invoiceId)
         const tx = txSummary(inv.invoiceId)
         return {
             tx,
@@ -567,10 +555,7 @@ feature("split payment purchase invoice (TtVatSplitPayment) posts AP for net and
             taxAuthorityId: vatAuthorityId,
             description: "Split payment VAT 22%"
         })
-        helper().call("update#mantle.account.invoice.Invoice", {
-            invoiceId: inv.invoiceId,
-            statusId: "InvoiceApproved"
-        })
+        approve(inv.invoiceId)
         const tx = txSummary(inv.invoiceId)
         return {
             tx,
@@ -625,10 +610,7 @@ feature("VAT register excludes cancelled invoices, uses referenceNumber, exclude
             quantity: 1,
             amount: "10.00"
         })
-        helper().call("update#mantle.account.invoice.Invoice", {
-            invoiceId: refInv.invoiceId,
-            statusId: "InvoiceApproved"
-        })
+        approve(refInv.invoiceId)
 
         const nowMs = Number(ec.user.nowTimestamp)
         const regPurchases = helper().call("mantle.ledger.FiscalRegisterServices.get#VatRegisterData", {
@@ -681,10 +663,7 @@ feature("CU/770 and F24 exports populate recipient fiscalCode, paymentReason, an
             withholdingPaymentReason: "Q",
             description: "Agent commission"
         })
-        helper().call("update#mantle.account.invoice.Invoice", {
-            invoiceId: inv.invoiceId,
-            statusId: "InvoiceApproved"
-        })
+        approve(inv.invoiceId)
 
         const yr = ec.l10n.format(ec.user.nowTimestamp, "yyyy")
         const cu = helper().call("mantle.ledger.FiscalRegisterServices.generate#Cu770Export", {

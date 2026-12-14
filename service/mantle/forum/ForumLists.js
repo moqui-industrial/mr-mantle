@@ -766,6 +766,7 @@
         create(E + "CommunicationEvent", {
             communicationEventId: postId,
             communicationEventTypeId: "Message",
+            audienceEnumId: "RecInternal",
             contactListId: fields.contactListId,
             fromPartyId: fields.author,
             rootCommEventId: fields.root || null,

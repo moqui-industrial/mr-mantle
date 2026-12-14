@@ -15,7 +15,7 @@
 // - Every write of an existing deal names the revision it read (expectedRevision: the latest stamp of the deal and its party and
 //   competitor rows, REVISION_CHANGED naming the current one); qualification carries an operation key, so a retry answers the first result
 //   (PostingOperation, EntityLib.js operation); a batch runs each deal on its own and names each failure.
-// - Collaboration: files are SalesOpportunityContent rows (create#OpportunityContent); activities are Commons tasks linked by
+// - Collaboration: files are RecordContent rows (create#OpportunityContent); activities are Commons tasks linked by
 //   link#WorkEffortRecord, which writes SalesOpportunityWorkEffort, the opportunity's own join (get#RecordLinkInfo).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
@@ -261,26 +261,21 @@ function dateOf(value, label) {
 // ===== party rows =====
 const partyRowsOf = salesOpportunityId => rows(OPPORTUNITY_PARTY, {salesOpportunityId})
 function startParty(salesOpportunityId, partyId, roleTypeId, fromDate = ec.user.nowTimestamp) {
-    call("create#" + OPPORTUNITY_PARTY, {salesOpportunityId, partyId, roleTypeId, fromDate})
+    return call("create#" + OPPORTUNITY_PARTY, {salesOpportunityId, partyId, roleTypeId, fromDate}).salesOpportunityPartyId
 }
 function endParty(row, thruDate = ec.user.nowTimestamp) {
-    call("update#" + OPPORTUNITY_PARTY, {
-        salesOpportunityId: row.salesOpportunityId,
-        partyId: row.partyId,
-        roleTypeId: row.roleTypeId,
-        fromDate: row.fromDate,
-        thruDate
-    })
+    call("update#" + OPPORTUNITY_PARTY, {salesOpportunityPartyId: row.salesOpportunityPartyId, thruDate})
 }
 // One current row of a role (the owner, the team): the others of that role end, the party's starts when it has none.
 function setOnly(salesOpportunityId, roleTypeId, partyId) {
     const found = partyRowsOf(salesOpportunityId).filter(row => row.roleTypeId === roleTypeId && current(row))
     for (const row of found) if (row.partyId !== partyId) endParty(row)
-    if (partyId && !found.some(row => row.partyId === partyId)) startParty(salesOpportunityId, partyId, roleTypeId)
+    if (partyId) return found.find(row => row.partyId === partyId)?.salesOpportunityPartyId ||
+        startParty(salesOpportunityId, partyId, roleTypeId)
 }
 function addContactRow(salesOpportunityId, partyId) {
-    if (!partyRowsOf(salesOpportunityId).some(row => row.roleTypeId === roles.contact && row.partyId === partyId && current(row)))
-        startParty(salesOpportunityId, partyId, roles.contact)
+    const contact = partyRowsOf(salesOpportunityId).find(row => row.roleTypeId === roles.contact && row.partyId === partyId && current(row))
+    return contact?.salesOpportunityPartyId || startParty(salesOpportunityId, partyId, roles.contact)
 }
 
 // ===== create#Opportunity =====
@@ -583,7 +578,7 @@ function qualifyLead(p) {
 
 // ===== store#OpportunityParty =====
 // A person or team on the deal: the owner (one current primary: the previous one ends), its team (one current team), a contact
-// (several); or a current row of one of them ended (end with partyId, roleTypeId and the row's fromDate). The organization's row is
+// (several); or a current row of one of them ended (end with partyId, roleTypeId and salesOpportunityPartyId). The organization's row is
 // the services' own. At the deal's revision.
 function storeOpportunityParty(p) {
     const userScope = signedIn()
@@ -593,27 +588,28 @@ function storeOpportunityParty(p) {
     if (!editableRoles.includes(roleTypeId)) denied("ROLE_INVALID", "Choose the owner, the team or a contact")
     const salesOpportunityId = opportunity.salesOpportunityId
     if (flag(p.end)) {
-        const row = partyRowsOf(salesOpportunityId).find(
-            found =>
-                found.partyId === text(p.partyId) &&
-                found.roleTypeId === roleTypeId &&
-                current(found) &&
-                (blank(p.fromDate) || ms(found.fromDate) === ms(p.fromDate))
+        const id = text(p.salesOpportunityPartyId)
+        const matches = partyRowsOf(salesOpportunityId).filter(row =>
+            row.partyId === text(p.partyId) && row.roleTypeId === roleTypeId &&
+            (id ? row.salesOpportunityPartyId === id : !blank(p.fromDate) && ms(row.fromDate) === ms(p.fromDate))
         )
-        if (!row) denied("RECORD_UNAVAILABLE", "This person is not on the deal")
+        const row = matches[0]
+        if (matches.length !== 1 || !current(row)) denied("RECORD_UNAVAILABLE", "This person is not on the deal")
         if (roleTypeId === roles.owner) denied("OWNER_REQUIRED", "Choose the new owner instead; a deal keeps its owner")
         endParty(row)
-        return {salesOpportunityId}
+        return {salesOpportunityId, salesOpportunityPartyId: row.salesOpportunityPartyId}
     }
+    if (text(p.salesOpportunityPartyId)) denied("ROLE_INVALID", "End the selected role before assigning another")
+    let salesOpportunityPartyId
     if (roleTypeId === roles.owner) {
         if (blank(p.partyId)) denied("OWNER_INVALID", "Choose the owner")
-        setOnly(salesOpportunityId, roles.owner, ownerFor(userScope, organizationPartyId, p.partyId))
+        salesOpportunityPartyId = setOnly(salesOpportunityId, roles.owner, ownerFor(userScope, organizationPartyId, p.partyId))
     } else if (roleTypeId === roles.team) {
         const teamPartyId = teamFor(userScope, organizationPartyId, p.partyId, null)
         if (!teamPartyId) denied("TEAM_UNAVAILABLE", "Choose a current team of the deal's organization")
-        setOnly(salesOpportunityId, roles.team, teamPartyId)
-    } else addContactRow(salesOpportunityId, personFor(userScope, p.partyId).partyId)
-    return {salesOpportunityId}
+        salesOpportunityPartyId = setOnly(salesOpportunityId, roles.team, teamPartyId)
+    } else salesOpportunityPartyId = addContactRow(salesOpportunityId, personFor(userScope, p.partyId).partyId)
+    return {salesOpportunityId, salesOpportunityPartyId}
 }
 
 // ===== store#Competitor =====
@@ -1025,6 +1021,7 @@ function getOpportunity(p) {
         .filter(partyRow => partyRow.roleTypeId !== roles.organization)
         .sort((a, b) => (ms(b.fromDate) ?? 0) - (ms(a.fromDate) ?? 0))
         .map(partyRow => ({
+            salesOpportunityPartyId: partyRow.salesOpportunityPartyId,
             partyId: partyRow.partyId,
             name: names[partyRow.partyId] || partyRow.partyId,
             roleTypeId: partyRow.roleTypeId,

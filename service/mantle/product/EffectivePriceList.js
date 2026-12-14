@@ -36,7 +36,7 @@ function report(p) {
         validDate: asOfDate,
         quantity
     }
-    for (const role of policy().parties(list.priceListId, asOfDate))
+    for (const role of policy().parties(list.priceListId))
         params[role.roleTypeId === "Vendor" ? "vendorPartyId" : "customerPartyId"] = role.partyId
     for (const key of ["vendorPartyId", "customerPartyId"])
         if (p[key]) {

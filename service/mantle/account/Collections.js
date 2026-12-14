@@ -52,10 +52,10 @@ function customerScope(p, permission) {
 function customerInvoices(scope, ids) {
     const list = idList(ids)
     if (!list.length) return []
-    const found = Array.from(find(I).condition("invoiceId", "in", list).list())
+    const found = Array.from(find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: scope.organizationPartyId, direction: "receivable"}).condition("invoiceId", "in", list).list())
     if (
         found.length !== list.length ||
-        found.some(row => row.fromPartyId !== scope.organizationPartyId || row.toPartyId !== scope.customerPartyId)
+        found.some(row => row.invoiceTypeEnumId === "InvoiceCreditMemo" || row.toPartyId !== scope.customerPartyId)
     )
         denied("INVOICE_UNAVAILABLE", "An invoice is not one of the customer's")
     return found
@@ -278,7 +278,7 @@ function customerCollections(p) {
             .list()
     )
     const disputed = Array.from(
-        find(I, {fromPartyId: scope.organizationPartyId, toPartyId: scope.customerPartyId})
+        find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: scope.organizationPartyId, direction: "receivable", toPartyId: scope.customerPartyId})
             .condition("disputedDate", "is-not-null", null)
             .condition("statusId", "in", OPEN_STATUSES)
             .list()
@@ -423,7 +423,12 @@ function previewDunning(p) {
     if (!levels.length) denied("LEVELS_REQUIRED", "Set up the dunning levels first")
     // People P27 review (AC-23): a receivable from a person a pay run made is dunned by a reader of payroll alone (PayrollOrigin.js)
     const origin = ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js")
-    let invoiceFind = find(I, {fromPartyId: organizationPartyId})
+    // Credits reduce what the customer owes. Never send a collection notice to the issuer of a credit.
+    let invoiceFind = find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId, direction: "receivable"})
+        .condition(cf().makeCondition([
+            cf().makeCondition("invoiceTypeEnumId", "not-equals", "InvoiceCreditMemo"),
+            cf().makeCondition("invoiceTypeEnumId", "is-null", null)
+        ], "or"))
     if (origin.invoiceCondition()) invoiceFind = invoiceFind.condition(origin.invoiceCondition())
     const found = Array.from(
         invoiceFind
@@ -698,7 +703,7 @@ function prepareNotice(p) {
         call("update#" + NOTICE, Object.assign({dunningRunId: p.dunningRunId, noticeSeqId: p.noticeSeqId}, values))
     const ids = idList(notice.invoiceIds)
     const level = one(LEVEL, {dunningLevelId: notice.dunningLevelId})
-    const open = Array.from(find(I).condition("invoiceId", "in", ids).orderBy("invoiceDate,invoiceId").list()).filter(
+    const open = Array.from(find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: run.organizationPartyId, direction: "receivable"}).condition("invoiceId", "in", ids).orderBy("invoiceDate,invoiceId").list()).filter(
         row => OPEN_STATUSES.includes(row.statusId) && toDecimal(row.unpaidTotal ?? 0).compare(0) > 0
     )
     // an invoice disputed since the preview is left out, unless the level includes disputed invoices

@@ -269,13 +269,14 @@ feature(
             // Ana adds a note on her case
             const note = run(state.filer, R + "add#RequestComment", {requestId: state.requestId, body: "Case spec: my note"})
             const eventId = note.communicationEventId
-            const content = call("create#mantle.request.RequestContent", {
-                requestId: state.requestId,
+            const content = call("create#mantle.record.RecordContent", {
+                recordEntityName: "mantle.request.Request",
+                recordId: state.requestId,
                 description: "Case spec file"
             })
             const event = users.map(username => sees(username, "mantle.party.communication.CommunicationEvent", eventId))
             const file = [state.handler, state.hr].map(username =>
-                sees(username, "mantle.request.RequestContent", content.requestContentId)
+                sees(username, "mantle.record.RecordContent", content.recordContentId)
             )
             const notified = run(state.filer, C + "notify#RecordFollowers", {
                 recordEntityName: R0,
@@ -294,7 +295,7 @@ feature(
             })
             const followers = Array.from(
                 ec.entity
-                    .find("mantle.party.communication.RecordFollower")
+                    .find("mantle.record.RecordFollower")
                     .condition({recordEntityName: R0, recordId: state.requestId})
                     .list()
             )
@@ -561,7 +562,7 @@ feature(
             ).map(row => row.partyId)
             const followers = Array.from(
                 ec.entity
-                    .find("mantle.party.communication.RecordFollower")
+                    .find("mantle.record.RecordFollower")
                     .condition({recordEntityName: "mantle.request.Request", recordId: requestId})
                     .list()
             )

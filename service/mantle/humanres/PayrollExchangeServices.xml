@@ -26,8 +26,10 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A payroll exchange read and each row resolved, nothing made (PayrollExchange's Exchange step). exchangeKind export
             (PAYROLL_VIEW and PAYROLL_EDIT): a pay group's prepared period's approved inputs, each with its source key (NOTHING_TO_EXPORT,
             TOO_MANY_ROWS past 2000; an input of an employment the group does not pay then is refused NOT_IN_GROUP); history (PEOPLE_IMPORT,
-            PAYROLL_VIEW, PAYROLL_EDIT): an employer's file of pay records (worker, payDate, gross, net, currency) before the cutover day,
-            each resolved to the employment of that day and refused WORKER_UNKNOWN, WORKER_AMBIGUOUS, DATE_INVALID, AFTER_CUTOVER,
+            PAYROLL_VIEW, PAYROLL_EDIT): an employer's file of pay records (worker, payDate, gross, net, optional currency and
+            externalRecordId) before the cutover day. Use a distinct ID per payment within a source system and employment for
+            multiple payments on one day. Unclear day matches are refused AMBIGUOUS_HISTORY. Each record is
+            resolved to the employment of that day and refused WORKER_UNKNOWN, WORKER_AMBIGUOUS, DATE_INVALID, AFTER_CUTOVER,
             AMOUNT_INVALID, CURRENCY_INVALID, NOT_EMPLOYED, EMPLOYMENT_AMBIGUOUS, PAID_HERE (a day People paid) or CONFLICT (the day's
             record has other amounts), or known (recorded already) or duplicate; results (the same permissions): a group in external
             processing's period's lines (worker, component, amount), with the employees, net and gross the processor signed off

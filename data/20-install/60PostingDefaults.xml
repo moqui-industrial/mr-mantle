@@ -13,6 +13,8 @@
     <mantle.ledger.config.GlAccountTypeDefault glAccountId="797000000" glAccountTypeEnumId="GatForExLoss"
             organizationPartyId="DefaultSettings"/>
 
+    <mantle.ledger.config.GlAccountTypeDefault glAccountId="127000000" glAccountTypeEnumId="GatDueFromOrg" organizationPartyId="DefaultSettings"/>
+    <mantle.ledger.config.GlAccountTypeDefault glAccountId="217000000" glAccountTypeEnumId="GatDueToOrg" organizationPartyId="DefaultSettings"/>
     <mantle.ledger.config.GlAccountTypeDefault glAccountId="121000000" glAccountTypeEnumId="GatAccountsReceivable" organizationPartyId="DefaultSettings"/>
     <mantle.ledger.config.GlAccountTypeDefault glAccountId="121500000" glAccountTypeEnumId="GatInterestIncomeRec" organizationPartyId="DefaultSettings"/>
     <mantle.ledger.config.GlAccountTypeDefault glAccountId="125000000" glAccountTypeEnumId="GatRecInventoryTranOut" organizationPartyId="DefaultSettings"/>

@@ -445,6 +445,7 @@
             <parameter name="navigationId"/>
             <parameter name="redirectId"/>
             <parameter name="publishAction"/>
+            <parameter name="publicationRevision"/>
             <parameter name="fromDate"/>
             <parameter name="thruDate"/>
             <parameter name="expectedRevision" type="Integer"/>
@@ -456,6 +457,7 @@
             <parameter name="kind"/>
             <parameter name="navigationId"/>
             <parameter name="redirectId"/>
+            <parameter name="publicSiteNavigationVersionId"/>
             <parameter name="state"/>
             <parameter name="url"/>
             <parameter name="generation" type="Integer"/>
@@ -471,6 +473,7 @@
             <set field="kind" from="out.kind"/>
             <set field="navigationId" from="out.navigationId"/>
             <set field="redirectId" from="out.redirectId"/>
+            <set field="publicSiteNavigationVersionId" from="out.publicSiteNavigationVersionId"/>
             <set field="state" from="out.state"/>
             <set field="url" from="out.url"/>
             <set field="generation" from="out.generation"/>
@@ -504,13 +507,14 @@
         </actions>
     </service>
     <service verb="run" noun="ScheduledSitePublication" authenticate="false" allow-remote="false">
-        <description>One scheduled page (kind page, id its sitePageId), menu version (menu, the navigationId and fromDate) or
+        <description>One scheduled page (kind page, id its sitePageId), menu version (menu, the navigationId and publicSiteNavigationVersionId) or
             redirect (redirect, its redirectId), revalidated as the user who scheduled it (COMMERCE_PUBLISH and the store still
             theirs, the version or destinations still valid) and activated with the site's generation; a refusal is recorded on
             it, which the store's readiness lists, and what is live stays as it was. The job's step.</description>
         <in-parameters>
             <parameter name="kind" required="true"/>
             <parameter name="id" required="true"/>
+            <parameter name="publicSiteNavigationVersionId"/>
             <parameter name="fromDate" type="Long"/>
         </in-parameters>
         <out-parameters>

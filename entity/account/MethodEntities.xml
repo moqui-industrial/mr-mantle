@@ -130,17 +130,7 @@ along with this software (see the LICENSE.md file). If not, see
         </master>
     </entity>
 
-    <entity entity-name="PaymentMethodContent" package="mantle.account.method" cache="never">
-        <field name="paymentMethodContentId" type="id" is-pk="true"/>
-        <field name="paymentMethodId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="contentTypeEnumId" type="id"/>
-        <field name="description" type="text-long"/>
-        <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.account.method.PaymentMethod"/>
-        <relationship type="one" title="PaymentMethodContentType" related="moqui.basic.Enumeration">
-            <key-map field-name="contentTypeEnumId"/></relationship>
+    <extend-entity entity-name="RecordContent" package="mantle.record">
         <seed-data>
             <!-- Payment Method Content Type -->
             <moqui.basic.EnumerationType description="Payment Method Content Type" enumTypeId="PaymentMethodContentType"/>
@@ -148,7 +138,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="PmctSignatureSecondary" description="Signature Secondary" enumTypeId="PaymentMethodContentType"/>
             <moqui.basic.Enumeration enumId="PmctImage" description="Image" enumTypeId="PaymentMethodContentType"/>
         </seed-data>
-    </entity>
+    </extend-entity>
 
     <entity entity-name="PaymentMethodFile" package="mantle.account.method" cache="never">
         <field name="paymentMethodFileId" type="id" is-pk="true"/>
@@ -209,6 +199,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="checkNumber" type="text-short"><description>Check number, rarely included but very useful for reconciliation (OFX STMTTRN.CHECKNUM)</description></field>
         <field name="refNumber" type="text-short"><description>Reference number (OFX STMTTRN.REFNUM)</description></field>
         <!-- for reconciliation these refer to the records the PaymentMethodTrans matches -->
+        <field name="organizationPartyId" type="id" not-null="true"/>
+        <field name="paymentLegId" type="id"/>
         <field name="paymentId" type="id"/>
         <field name="acctgTransId" type="id"/>
         <field name="acctgTransEntrySeqId" type="id"/>
@@ -218,8 +210,14 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" title="PaymentMethodTransType" related="moqui.basic.Enumeration" short-alias="transTypeEnum">
             <key-map field-name="transType"/></relationship>
         <relationship type="one" related="mantle.account.payment.Payment"/>
+        <relationship type="one" related="mantle.account.payment.PaymentLeg"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.ledger.transaction.AcctgTransEntry">
             <key-map field-name="acctgTransId"/><key-map field-name="acctgTransEntrySeqId"/></relationship>
+
+        <index name="PMT_TRANS_LEG"><index-field name="paymentLegId"/></index>
+        <index name="PMT_TRANS_ORG"><index-field name="organizationPartyId"/><index-field name="postedDate"/></index>
 
         <seed-data>
             <!-- Payment Method Trans Type from OFX STMTTRN.TRNTYPE (transType) possible values -->

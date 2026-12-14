@@ -118,6 +118,14 @@ spec({
             meterName: "Hours",
             isCumulative: "Y"
         })
+        state.backupMeter = prefix + "_BACKUP"
+        call("create#mantle.product.maintenance.ProductMeter", {
+            productMeterId: state.backupMeter,
+            productId: state.model,
+            productMeterTypeId: "PdMtrMotorTime",
+            meterName: "Backup hours",
+            isCumulative: "Y"
+        })
         // A's compressor (of the model) with a motor under it, B's pump
         state.compressor = asset("COMP", orgA, state.room, {productId: state.model})
         state.motor = asset("MOTOR", orgA, state.room, {parentAssetId: state.compressor})
@@ -166,7 +174,7 @@ spec({
     }
 })
 
-feature("a counting meter refuses a lower reading but takes a reset with its reason; one time holds one reading; a correction changes one", {
+feature("a counting meter refuses a lower reading but takes a reset with its reason; one meter holds one reading at a time; a correction changes one", {
     when() {
         const record = parameters =>
             attempt(state.resources, services + "record#MaintenanceMeter", Object.assign({assetId: state.compressor, productMeterId: state.meter}, parameters))
@@ -179,7 +187,7 @@ feature("a counting meter refuses a lower reading but takes a reset with its rea
         const kept = reading(state.compressor, stamp("2026-04-01 08:00"))?.meterValue
         const audit = ec.entity
             .find("moqui.entity.EntityAuditLog")
-            .condition({changedEntityName: "mantle.product.maintenance.AssetMeter", changedFieldName: "meterValue", pkPrimaryValue: state.compressor})
+            .condition({changedEntityName: "mantle.product.maintenance.AssetMeter", changedFieldName: "meterValue", pkPrimaryValue: reset.assetMeterId})
             .list()
         const resetReason = Array.from(audit).some(row => String(row.newValueText) === "3" && row.changeReason === "Hour meter replaced")
         const correction = record({
@@ -206,6 +214,31 @@ feature("a counting meter refuses a lower reading but takes a reset with its rea
         r.corrected.readingReasonEnumId == "AmrCorrection"
         r.future.refused.includes("DATE_FUTURE")
         r.otherMeter.refused.includes("METER_UNAVAILABLE")
+    }
+})
+
+feature("two meters of the same type can be read together and a correction stays with its reading", {
+    when() {
+        const readingDate = stamp("2026-06-01 08:00")
+        const record = p => attempt(state.resources, services + "record#MaintenanceMeter", {assetId: state.compressor, ...p})
+        const first = record({productMeterId: state.meter, meterValue: 8, readingDate})
+        const other = record({productMeterId: state.backupMeter, meterValue: 80, readingDate})
+        const correction = {
+            readingReasonEnumId: "AmrCorrection", changeReason: "Misread", assetMeterId: first.assetMeterId, meterValue: 9
+        }
+        const wrong = record({...correction, productMeterId: state.backupMeter})
+        const stale = record({...correction, productMeterId: state.meter, correctReadingDate: stamp("2026-04-01 08:00")})
+        const corrected = record({...correction, productMeterId: state.meter})
+        const saved = id => ec.entity.find("mantle.product.maintenance.AssetMeter").condition("assetMeterId", id).one()
+        return {first, other, corrected, wrong, stale, values: [first, other].map(r => String(saved(r.assetMeterId).meterValue))}
+    },
+    then({first, other, corrected, wrong, stale, values}) {
+        !!first.assetMeterId && !!other.assetMeterId
+        first.assetMeterId != other.assetMeterId
+        wrong.refused.includes("RECORD_UNAVAILABLE")
+        stale.refused.includes("RECORD_UNAVAILABLE")
+        corrected.assetMeterId == first.assetMeterId
+        values.join(",") == "9,80"
     }
 })
 
@@ -324,6 +357,29 @@ feature("a custody change takes effect at its date, ending the earlier holding t
     }
 })
 
+feature("a returning custodian has a new holding and an earlier selection cannot end it", {
+    when() {
+        const byHolder = partyId => Array.from(ec.entity.find("mantle.product.asset.AssetPartyAssignment")
+            .condition({assetId: state.compressor, roleTypeId: "Custodian", partyId}).orderBy("fromDate").list())
+        const current = byHolder(state.newHolder)[0]
+        const old = byHolder(state.holder)[0]
+        const transfer = (assetPartyAssignmentId, newPartyId) =>
+            attempt(state.resources, services + "change#MaintenanceCustody", {
+                assetId: state.compressor, roleTypeId: "Custodian", assetPartyAssignmentId, newPartyId
+            })
+        const replacement = transfer(current.assetPartyAssignmentId, state.holder)
+        const stale = transfer(old.assetPartyAssignmentId, state.newHolder)
+        return {replacement, stale, holdings: byHolder(state.holder)}
+    },
+    then({replacement, stale, holdings}) {
+        holdings.length == 2
+        holdings[0].assetPartyAssignmentId != holdings[1].assetPartyAssignmentId
+        replacement.assetPartyAssignmentId == holdings[1].assetPartyAssignmentId
+        stale.refused.includes("RECORD_UNAVAILABLE")
+        holdings[0].thruDate != null && holdings[1].thruDate == null
+    }
+})
+
 feature("an equipment move needs stock move authority and both facilities, takes equipment only, and is audit-logged out of its container", {
     when() {
         const move = (username, parameters) =>
@@ -367,8 +423,18 @@ feature("a facility keeps its capacity, booking and zone, a room inherits the zo
         const twice = feature({})
         const ended = feature({end: true})
         const rows = Array.from(ec.entity.find("mantle.facility.FacilityFeature").condition({facilityId: state.room}).list())
+        const start = Date.now() + 86400000
+        const future = feature({fromDate: start + 60000})
+        const gap = feature({fromDate: start, thruDate: start + 30000})
+        const corrected = feature({facilityFeatureId: gap.facilityFeatureId, fromDate: start + 5000, thruDate: start + 60000})
+        const overlap = feature({facilityFeatureId: gap.facilityFeatureId, thruDate: start + 61000})
+        const stale = feature({facilityFeatureId: added.facilityFeatureId, end: true})
+        const missing = feature({end: true})
+        const cancelled = feature({facilityFeatureId: future.facilityFeatureId, end: true})
+        const reopen = feature({facilityFeatureId: future.facilityFeatureId, end: true, thruDate: start + 120000})
+        const scheduled = ec.entity.find("mantle.facility.FacilityFeature").condition("facilityFeatureId", future.facilityFeatureId).one()
         const listed = attempt(state.resources, services + "find#MaintenanceFacilities", {bookable: true})
-        return {stored, badZone, room, zone, added, twice, ended, rows, listed}
+        return {stored, badZone, room, zone, added, twice, ended, rows, listed, future, gap, corrected, overlap, stale, missing, cancelled, reopen, scheduled}
     },
     then(r) {
         !r.stored.refused
@@ -379,6 +445,15 @@ feature("a facility keeps its capacity, booking and zone, a room inherits the zo
         r.twice.refused.includes("FEATURE_EXISTS")
         !r.ended.refused
         r.rows.length == 1 && r.rows[0].thruDate != null
+        r.added.facilityFeatureId && r.ended.facilityFeatureId == r.added.facilityFeatureId
+        r.gap.facilityFeatureId && r.future.facilityFeatureId && r.future.facilityFeatureId != r.gap.facilityFeatureId
+        r.corrected.facilityFeatureId == r.gap.facilityFeatureId
+        r.overlap.refused.includes("FEATURE_EXISTS")
+        r.stale.refused.includes("RECORD_UNAVAILABLE")
+        r.missing.refused.includes("RECORD_UNAVAILABLE")
+        r.cancelled.facilityFeatureId == r.future.facilityFeatureId
+        r.reopen.refused.includes("RECORD_UNAVAILABLE")
+        Number(r.scheduled.fromDate) == Number(r.scheduled.thruDate)
         r.listed.facilityList.some(row => row.facilityId == state.room && row.timeZoneText == "America/Chicago (inherited)")
     }
 })

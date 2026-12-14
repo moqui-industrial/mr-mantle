@@ -80,6 +80,19 @@ function rules(to, from, admitted, options = {}) {
                 "Party " + from.partyId + " has opportunities or agreements of another organization and is not merged"
             )
     }
+    // An owning organization has history of its own. Moving roles cannot transfer those records.
+    for (const entity of ["mantle.request.Request", "mantle.request.requirement.Requirement", "mantle.work.effort.WorkEffort"])
+        if (lib.find(entity, {organizationPartyId: from.partyId}).limit(1).list().length)
+            denied("DEPENDENCY_ORGANIZATION", "A party owning requests, requirements or work cannot be merged")
+    ec.resource.script("component://mr-mantle/service/mantle/party/Classifications.js").checkMerge(to.partyId, from.partyId)
+    ec.resource.script("component://mr-mantle/service/mantle/party/PartyPoints.js").checkMerge(to, from)
+    if (!options.skipContactMechs)
+        ec.resource.script("component://mr-mantle/service/mantle/party/PartyContactMerge.js").merge(to.partyId, from.partyId)
+    ec.resource.script("component://mr-mantle/service/mantle/party/BookMemberships.js").merge(to.partyId, from.partyId)
+    ec.resource.script("component://mr-mantle/service/mantle/request/RequestPartyPeriods.js").checkMerge(to.partyId, from.partyId)
+    ec.resource.script("component://mr-mantle/service/mantle/sales/SalesPeriods.js").checkMerge(to.partyId, from.partyId)
+    ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityParties.js")
+        .checkMerge(to.partyId, from.partyId, admitted.by === "system")
     // Marketing P19 (impl-marketing F82; design-marketing §10): an active enrollment, a live registration of an occurrence not ended
     // and a recipient still waiting in a send refuse the merge, naming the record (MarketingPartyMerge.js)
     marketingMerge().refusals(from.partyId, to.partyId, {

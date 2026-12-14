@@ -96,6 +96,7 @@ General Order Placement and eCommerce Usage
             <!-- MAYBE: get this from configuration somewhere, needed beyond PartyAcctgPreference? -->
             <if condition="!currencyUomId"><set field="currencyUomId" value="USD"/></if>
 
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').scope(context))</script>
             <service-call name="create#mantle.order.OrderHeader" in-map="context" out-map="context"/>
 
             <if condition="customerPartyId">
@@ -129,6 +130,27 @@ General Order Placement and eCommerce Usage
                     in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, partyId:billToPartyId, roleTypeId:'CustomerBillTo'}"/></if>
         </actions>
     </service>
+    <service verb="get" noun="OrderGroupInfo" allow-remote="false">
+        <description>Customer number and the shared balance and captures, with no sibling order details.</description>
+        <in-parameters><parameter name="orderId" required="true"/></in-parameters>
+        <out-parameters>
+            <parameter name="displayId"/><parameter name="remainingAmount" type="BigDecimal"/>
+            <parameter name="capturedAmount" type="BigDecimal"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/order/OrderGroups.js').info(orderId))</script></actions>
+    </service>
+
+    <service verb="add" noun="OrderGroupAdjustment" allow-remote="false">
+        <description>Allocate one unassigned charge or discount over the eligible lines of all sellers.
+            Use create#OrderItem for a charge already assigned to a specific line.</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/><parameter name="itemTypeEnumId" required="true"/>
+            <parameter name="amount" required="true" type="BigDecimal"/><parameter name="itemDescription"/>
+        </in-parameters>
+        <out-parameters><parameter name="allocationCount" type="Integer"/></out-parameters>
+        <actions><set field="allocationCount" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderGroups.js').adjust(context)"/></actions>
+    </service>
+
     <service verb="update" noun="OrderHeader">
         <in-parameters>
             <parameter name="orderId" required="true"/>
@@ -145,15 +167,20 @@ General Order Placement and eCommerce Usage
         </actions>
     </service>
     <service verb="create" noun="OrderPart">
+        <description>Add a part to this seller's draft. For another internal seller of the same customer,
+            use the returned orderId with the new part and its lines.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <auto-parameters entity-name="mantle.order.OrderPart" include="nonpk"/>
             <parameter name="statusId" default-value="OrderOpen"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId" required="true"/>
         </out-parameters>
         <actions>
+            <set field="orderId" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').orderForPart(context)"/>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').scope(context))</script>
             <!-- If customer is internal org and there is a facility get default ship dest contact info -->
             <entity-find-one entity-name="mantle.party.PartyRole" value-field="customerOrgRole">
                 <field-map field-name="partyId" from="customerPartyId"/><field-map field-name="roleTypeId" value="OrgInternal"/></entity-find-one>
@@ -1056,8 +1083,7 @@ General Order Placement and eCommerce Usage
     <service verb="add" noun="OrderPartPayment">
         <in-parameters>
             <auto-parameters entity-name="mantle.account.payment.Payment" include="nonpk"><exclude field-name="amountUomId"/>
-                <exclude field-name="fromPartyId"/><exclude field-name="toPartyId"/><exclude field-name="acctgTransResultEnumId"/>
-                <exclude field-name="reconcileStatusId"/><exclude field-name="paymentMethodFileId"/></auto-parameters>
+                <exclude field-name="fromPartyId"/><exclude field-name="toPartyId"/></auto-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId" required="true"/>
             <parameter name="paymentTypeEnumId" default-value="PtInvoicePayment"/>
@@ -1112,9 +1138,7 @@ General Order Placement and eCommerce Usage
 
     <service verb="create" noun="OrderPayments50Split">
         <in-parameters>
-            <auto-parameters entity-name="mantle.account.payment.Payment" include="nonpk"><exclude field-name="amountUomId"/>
-                <exclude field-name="acctgTransResultEnumId"/><exclude field-name="reconcileStatusId"/>
-                <exclude field-name="paymentMethodFileId"/></auto-parameters>
+            <auto-parameters entity-name="mantle.account.payment.Payment" include="nonpk"><exclude field-name="amountUomId"/></auto-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId"/>
             <parameter name="dueDate" type="Timestamp"/>
@@ -1603,7 +1627,7 @@ General Order Placement and eCommerce Usage
             cancel#Order for the whole order). The permissions are the operation's, as apply#SalesOrderBatch's verbs check
             theirs: approve and hold as their services check them, release as the hold type names it, and place, unapprove,
             send, complete and close the order's edit permission by direction (SALES_ORDER_EDIT on a sales part,
-            PURCHASE_ORDER_EDIT on a purchase part, either on a part between two internal organizations). Refuses an unknown
+            PURCHASE_ORDER_EDIT on a purchase part, the caller’s own side on an intercompany part). Refuses an unknown
             operation (OPERATION_INVALID), no operation key (OPERATION_KEY_REQUIRED), no order (SELECTION_REQUIRED), a hold
             without its type or comment (HOLD_TYPE_REQUIRED, HOLD_TYPE_INVALID, COMMENT_REQUIRED) and a release without its
             comment (COMMENT_REQUIRED). The same operation key answers the first result (alreadyApplied).</description>
@@ -1670,12 +1694,13 @@ General Order Placement and eCommerce Usage
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="noteText"/>
-            <parameter name="internalNote"><description>Y for a note the customer never sees; N when not given</description></parameter>
+            <parameter name="internalNote"><description>Internal unless N explicitly shares it with outside parties</description></parameter>
         </in-parameters>
-        <out-parameters><parameter name="noteDate" type="Timestamp"/></out-parameters>
+        <out-parameters><parameter name="noteDate" type="Timestamp"/><parameter name="communicationEventId"/></out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').execute('createNote', context)"/>
             <set field="noteDate" from="out.noteDate"/>
+            <set field="communicationEventId" from="out.communicationEventId"/>
         </actions>
     </service>
     <service verb="update" noun="OrderNote" allow-remote="false">
@@ -1683,7 +1708,7 @@ General Order Placement and eCommerce Usage
             (NOTE_UNAVAILABLE otherwise, as for a missing note), with the order's checks of create#OrderNote.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
-            <parameter name="noteDate" type="Timestamp" required="true"/>
+            <parameter name="communicationEventId" required="true"/>
             <parameter name="noteText"/>
             <parameter name="internalNote"/>
         </in-parameters>
@@ -1696,7 +1721,7 @@ General Order Placement and eCommerce Usage
             create#OrderNote.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
-            <parameter name="noteDate" type="Timestamp" required="true"/>
+            <parameter name="communicationEventId" required="true"/>
         </in-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').execute('deleteNote', context)</script>
@@ -1795,10 +1820,8 @@ General Order Placement and eCommerce Usage
                 <return/>
             </if>
 
-            <entity-find entity-name="mantle.account.payment.Payment" list="paymentList">
-                <econdition field-name="orderId"/>
-                <econdition field-name="statusId" operator="in" from="['PmntAuthorized', 'PmntDelivered', 'PmntConfirmed']"/>
-            </entity-find>
+            <set field="paymentList" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderGroups.js')
+                    .displayPayments(orderId).filter(row =&gt; ['PmntAuthorized', 'PmntDelivered', 'PmntConfirmed'].includes(row.statusId))"/>
             <set field="totalAuthorized" from="toDecimal(0)"/>
             <iterate list="paymentList" entry="payment"><set field="totalAuthorized" from="totalAuthorized.add(payment.amount ?? 0)"/></iterate>
 
@@ -1900,8 +1923,9 @@ General Order Placement and eCommerce Usage
                         <entity-find entity-name="mantle.product.subscription.Subscription" list="orderSubscriptionList">
                             <econdition field-name="orderId"/><econdition field-name="orderItemSeqId"/></entity-find>
                     </if>
-                    <entity-find entity-name="mantle.product.subscription.ProductSubscriptionResource"
-                            list="productSubscriptionResourceList" cache="true">
+                    <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
+                    <entity-find entity-name="mantle.product.subscription.ProductSubscriptionResource" list="productSubscriptionResourceList">
+                        <date-filter valid-date="orderHeader.placedDate ?? ec.user.nowTimestamp"/>
                         <econdition field-name="productId" from="product.productId"/></entity-find>
                     <iterate list="productSubscriptionResourceList" entry="productSubscriptionResource">
                         <filter-map-list list="orderSubscriptionList" to-list="currentSubscriptionList">
@@ -2749,6 +2773,7 @@ General Order Placement and eCommerce Usage
 
             <!-- set or clear fields related to order cloning and recurrence -->
             <set field="orderHeader.parentOrderId" from="baseOrderId"/>
+            <set field="orderHeader.leadOrderId" from="null"/>
             <set field="orderHeader.recurCronExpression" from="null"/>
             <set field="orderHeader.lastOrderedDate" from="null"/>
             <set field="orderHeader.recurAutoInvoice" from="null"/>
@@ -2829,9 +2854,7 @@ General Order Placement and eCommerce Usage
                 </iterate>
             </if>
             <if condition="copyNote">
-                <entity-find entity-name="mantle.order.OrderNote" list="valueList">
-                    <econdition field-name="orderId" from="baseOrderId"/></entity-find>
-                <iterate list="valueList" entry="value"><set field="value.orderId" from="orderId"/><entity-create value-field="value"/></iterate>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').copy(baseOrderId, orderId)</script>
             </if>
             <if condition="copyPartParty">
                 <entity-find entity-name="mantle.order.OrderPartParty" list="valueList">
@@ -2854,6 +2877,7 @@ General Order Placement and eCommerce Usage
                     <econdition field-name="orderId" from="baseOrderId"/></entity-find>
                 <iterate list="valueList" entry="value">
                     <set field="value.orderId" from="orderId"/>
+                    <if condition="value.isGroupPayment == 'Y'"><continue/></if>
                     <set field="value.statusId" from="paymentStatusId"/>
                     <set field="value.paymentAuthCode" from="null"/><set field="value.paymentRefNum" from="null"/>
                     <set field="value.presentFlag" from="null"/><set field="value.swipedFlag" from="null"/>
@@ -3609,7 +3633,7 @@ General Order Placement and eCommerce Usage
             ordered quantity less what was received, accepted and rejected (OrderItem.quantity is already net of what was
             cancelled), recorded through cancel#OrderItem with that explicit cancelQuantity (never its default, which
             measures issuances and would cancel a received purchase line in full), lowering the line's Requirement
-            allocation (RequirementOrderItem) by it, and keeping the reason as an internal OrderNote. A part with nothing
+            allocation (RequirementOrderItem) by it, and keeping the reason as an internal comment on the order. A part with nothing
             open is completed, and a completed or cancelled order releases what is left of its budget commitments
             (mantle.other.BudgetServices.release#ClosedSourceCommitments). A line in another unit than its product's stock
             unit compares the received stock quantity in the line's unit. Requires PURCHASE_ORDER_EDIT (PERMISSION_DENIED)

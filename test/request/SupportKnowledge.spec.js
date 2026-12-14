@@ -84,18 +84,18 @@ function page(wikiSpaceId, parentPath, pageName, pageText, publish = true) {
 // a case of the organization for the customer and its contact, as create#Case leaves it (the profile made directly: the case
 // rule is SupportCases' spec)
 function supportCase(requestId, organizationPartyId, requestName) {
-    call("create#mantle.request.Request", {requestId, requestName, requestTypeEnumId: "RqtSupport", statusId: "ReqSubmitted"})
+    call("create#mantle.request.Request", {requestId, organizationPartyId, requestName, requestTypeEnumId: "RqtSupport", statusId: "ReqSubmitted"})
     for (const [partyId, roleTypeId] of [
-        [organizationPartyId, "OrgInternal"],
         [customer, "Customer"],
         [contact, "Reporter"]
     ])
         call("create#mantle.request.RequestParty", {requestId, partyId, roleTypeId, fromDate: since})
     call("create#mantle.request.support.CaseProfile", {requestId, caseWorkflowId: "CwfDefault", intakeDate: since})
 }
-function message(requestId, typeId, fromPartyId, body) {
+function message(requestId, typeId, fromPartyId, body, audience = "RecExternal") {
     const out = call("create#mantle.party.communication.CommunicationEvent", {
         communicationEventTypeId: typeId,
+        audienceEnumId: typeId === "Comment" ? "RecInternal" : audience,
         fromPartyId,
         toPartyId: fromPartyId === customer ? org : customer,
         subject: "Re: pairing",
@@ -160,6 +160,7 @@ spec({
             "<p>Hello Ana Spec, hold the pair button for five seconds. Thanks, Ana!</p><p>Write to ana@example.com or call 555-123-4567 about order KNSORD77.</p>"
         )
         state.note = message("KNS_CASE", "Comment", state.agent, "<p>Internal: the customer was rude.</p>")
+        state.privateMail = message("KNS_CASE", "Email", state.agent, "Internal estimate", "RecInternal")
         // an email among staff is internal too
         state.staffEmail = call("create#mantle.party.communication.CommunicationEvent", {
             communicationEventTypeId: "Email",
@@ -186,7 +187,7 @@ feature("the knowledge sources: a dated save of each part of a space, and its re
         const english = save(state.admin, {
             wikiSpaceId: "KNSHELP",
             pagePathPrefix: "help",
-            audienceEnumId: "SkaCustomer",
+            audienceEnumId: "RecExternal",
             localeLanguage: "en",
             reviewTeamPartyId: state.team,
             draftWikiSpaceId: "KNSDRFT",
@@ -197,12 +198,12 @@ feature("the knowledge sources: a dated save of each part of a space, and its re
         const spanish = save(state.admin, {
             wikiSpaceId: "KNSHELP",
             pagePathPrefix: "help/es",
-            audienceEnumId: "SkaCustomer",
+            audienceEnumId: "RecExternal",
             localeLanguage: "es"
         })
         const internal = save(state.admin, {
             wikiSpaceId: "KNSINT",
-            audienceEnumId: "SkaInternal",
+            audienceEnumId: "RecInternal",
             localeLanguage: "en",
             sequenceNum: 5
         })
@@ -211,7 +212,7 @@ feature("the knowledge sources: a dated save of each part of a space, and its re
             organizationPartyId: otherOrg,
             wikiSpaceId: "KNSINT",
             pagePathPrefix: "Other organization note",
-            audienceEnumId: "SkaInternal",
+            audienceEnumId: "RecInternal",
             localeLanguage: "en"
         })
         // a second save of the English source ends its first row, so history stays
@@ -226,12 +227,12 @@ feature("the knowledge sources: a dated save of each part of a space, and its re
             byAgent: save(state.agent, {wikiSpaceId: "KNSHELP", localeLanguage: "en"}),
             otherOrganization: save(state.otherAdmin, {wikiSpaceId: "KNSHELP", localeLanguage: "en"}),
             badAudience: save(state.admin, {wikiSpaceId: "KNSHELP", audienceEnumId: "SkaEveryone", localeLanguage: "en"}),
-            noLanguage: save(state.admin, {wikiSpaceId: "KNSHELP", audienceEnumId: "SkaCustomer"}),
+            noLanguage: save(state.admin, {wikiSpaceId: "KNSHELP", audienceEnumId: "RecExternal"}),
             noSpace: save(state.admin, {wikiSpaceId: "KNSNONE", localeLanguage: "en"}),
-            internalPublic: save(state.admin, {wikiSpaceId: "KNSHELP", audienceEnumId: "SkaInternal", localeLanguage: "en"}),
+            internalPublic: save(state.admin, {wikiSpaceId: "KNSHELP", audienceEnumId: "RecInternal", localeLanguage: "en"}),
             otherTeam: save(state.admin, {
                 wikiSpaceId: "KNSHELP",
-                audienceEnumId: "SkaCustomer",
+                audienceEnumId: "RecExternal",
                 localeLanguage: "en",
                 reviewTeamPartyId: state.otherTeam
             }),
@@ -482,6 +483,7 @@ feature("an article from a case: redacted, unpublished, in the source's draft sp
                 : null,
             again: create(state.author, {title: "Pairing a Z100 thermostat", communicationEventIds: [state.outward]}),
             internalNote: create(state.author, {title: "Notes", communicationEventIds: [state.note]}),
+            privateMail: create(state.author, {title: "Estimate", communicationEventIds: [state.privateMail], preview: true}),
             staffEmail: create(state.author, {title: "Costs", communicationEventIds: [state.staffEmail], preview: true}),
             byAgent: create(state.agent, {title: "By an agent", body: "text"}),
             otherOrganization: create(state.otherAdmin, {title: "Theirs", body: "text"}),
@@ -512,6 +514,7 @@ feature("an article from a case: redacted, unpublished, in the source's draft sp
         code(r.again) == "PAGE_EXISTS"
         code(r.internalNote) == "INTERNAL_MESSAGE"
         code(r.staffEmail) == "INTERNAL_MESSAGE"
+        code(r.privateMail) == "INTERNAL_MESSAGE"
         code(r.byAgent) == "PERMISSION_DENIED"
         code(r.otherOrganization) == "RECORD_UNAVAILABLE"
         code(r.notDraftSpace) == "SPACE_UNAVAILABLE"
@@ -532,8 +535,8 @@ feature("a part of a space kept internal is never suggested to customers, even w
                 K + "save#ServiceKnowledgeSource",
                 Object.assign({organizationPartyId: org, localeLanguage: "en"}, values)
             )
-        save({wikiSpaceId: "KNSKB", audienceEnumId: "SkaCustomer"})
-        save({wikiSpaceId: "KNSKB", pagePathPrefix: "staff", audienceEnumId: "SkaInternal", allowSuggestions: "N"})
+        save({wikiSpaceId: "KNSKB", audienceEnumId: "RecExternal"})
+        save({wikiSpaceId: "KNSKB", pagePathPrefix: "staff", audienceEnumId: "RecInternal", allowSuggestions: "N"})
         const ids = out => (out.articleList || []).map(row => row.wikiPageId)
         return {
             faq,

@@ -94,8 +94,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="formId" type="id"/>
         <field name="purposeEnumId" type="id"/>
         <field name="organizationPartyId" type="id"/>
-        <field name="contextEntityName" type="text-medium"/>
-        <field name="contextId" type="id"/>
+        <field name="contextRecordEntityName" type="text-medium"/>
+        <field name="contextRecordId" type="id"/>
         <field name="siteId" type="id"/>
         <field name="accessEnumId" type="id"/>
         <field name="repeatEnumId" type="id"/>
@@ -163,7 +163,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="accessEnumIds" type="text-medium"/>
         <field name="formNoun" type="text-short"/>
         <field name="fieldAudienceEnumId" type="id"><description>impl-marketing P12: the audience every field of the purpose takes
-            (CfaCustomer for a public purpose, whose every question a visitor answers); empty: the one each field is given,
+            (RecExternal for a public purpose, whose every question a visitor answers); empty: the one each field is given,
             internal by default</description></field>
         <field name="ownServices" type="text-indicator"><description>Y: its forms are built only through its app's own services,
             which add the app's rules (Customer Service's case templates and case feedback: CaseTemplateServices and
@@ -225,8 +225,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="FormInvitation" package="mantle.party" cache="never">
         <description>One recipient's invitation to answer a publication once: the recipient (partyId, the party the answer is
-            of: a case's customer) and who it is sent to (contactPartyId, emailAddress), its context record (contextEntityName
-            and contextId: for case feedback the case's resolution CaseSlaEpisode, else the Request) and the record that holds
+            of: a case's customer) and who it is sent to (contactPartyId, emailAddress), its context record (contextRecordEntityName
+            and contextRecordId: for case feedback the case's resolution CaseSlaEpisode, else the Request) and the record that holds
             it (recordEntityName and recordId: the Request), the app's policy row it was made under (policyId) and the key
             that makes it once (invitationKey: one per case, or per resolution); when it is sent (scheduledDate), until when
             its link works (expireDate), its delivery (statusEnumId, the sends, reminders and the last error) and its one
@@ -239,8 +239,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyId" type="id"/>
         <field name="contactPartyId" type="id"/>
         <field name="emailAddress" type="text-medium"/>
-        <field name="contextEntityName" type="text-medium"/>
-        <field name="contextId" type="id"/>
+        <field name="contextRecordEntityName" type="text-medium"/>
+        <field name="contextRecordId" type="id"/>
         <field name="recordEntityName" type="text-medium"/>
         <field name="recordId" type="id"/>
         <field name="policyId" type="id"><description>The app's delivery policy row (case feedback:
@@ -427,6 +427,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="lastAttemptDate" type="date-time"/>
         <field name="lastAttemptByUserId" type="id"/>
         <field name="completedDate" type="date-time"/>
+        <field name="membershipEndsJson" type="text-very-long"><description>For a scheduled separation, the IDs and original
+            dates of the memberships this step shortened. Withdrawal can restore only those periods.</description></field>
         <relationship type="one" related="mantle.party.UserLifecycleOperation"/>
         <relationship type="one" related="moqui.basic.StatusItem"/>
         <relationship type="one" title="NewOwner" related="moqui.security.UserAccount">
@@ -827,7 +829,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="partyId"/></relationship>
         <relationship type="many" related="mantle.party.PartyIdentification" short-alias="identifications">
             <key-map field-name="partyId"/></relationship>
-        <relationship type="many" related="mantle.party.PartyNote" short-alias="notes">
+        <relationship type="many" title="Note" related="mantle.party.communication.CommunicationEventParty" short-alias="notes">
             <key-map field-name="partyId"/></relationship>
         <relationship type="many" related="mantle.party.PartyRole" short-alias="roles">
             <key-map field-name="partyId"/></relationship>
@@ -1002,8 +1004,10 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="PartyBadgeScan" package="mantle.party">
-        <field name="partyBadgeId" type="id" is-pk="true"/>
-        <field name="scanDate" type="date-time" is-pk="true"/>
+        <field name="partyBadgeScanId" type="id" is-pk="true"
+                default="ec.entity.sequencedIdPrimary('mantle.party.PartyBadgeScan')"/>
+        <field name="partyBadgeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="scanDate" type="date-time" not-null="true" create-only="true" audit-identity="true"/>
         <field name="scanValue" type="text-short"/>
         <field name="scanPurposeEnumId" type="id"/>
         <field name="scanResultEnumId" type="id"/>
@@ -1016,6 +1020,9 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="scanResultEnumId"/></relationship>
         <relationship type="one" related="mantle.facility.Facility"/>
         <relationship type="one" related="mantle.work.time.TimeEntry"/>
+        <index name="PARTY_BADGE_SCAN_AT">
+            <index-field name="partyBadgeId"/><index-field name="scanDate"/>
+        </index>
         <seed-data>
             <moqui.basic.EnumerationType description="Party Badge Scan Purpose" enumTypeId="PartyBadgeScanPurpose"/>
             <moqui.basic.Enumeration description="Access" enumId="PbspAccess" enumTypeId="PartyBadgeScanPurpose"/>
@@ -1031,7 +1038,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <entity entity-name="PartyClassification" package="mantle.party" cache="true">
         <field name="partyClassificationId" type="id" is-pk="true"/>
-        <field name="classificationTypeEnumId" type="id"/>
+        <!-- Retyping a shared class could move every historical period into a conflicting schedule. -->
+        <field name="classificationTypeEnumId" type="id" create-only="true"/>
         <field name="parentClassificationId" type="id"/>
         <field name="description" type="text-medium"/>
         <field name="standardCode" type="text-medium"/>
@@ -1064,12 +1072,23 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="PartyClassificationAppl" package="mantle.party">
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="partyClassificationId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <description>A classification period belongs to one party, with at most one active class of each type.
+            A correction retains the period ID. A return after a gap starts a new period.</description>
+        <field name="partyClassificationApplId" type="id" is-pk="true"
+                default="ec.entity.sequencedIdPrimary('mantle.party.PartyClassificationAppl')"/>
+        <field name="partyId" type="id" not-null="true" audit-identity="true" enable-audit-log="true"/>
+        <field name="partyClassificationId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp"
+                audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.PartyClassification" short-alias="classification"/>
+        <index name="PCA_PARTY_PERIOD" unique="true">
+            <index-field name="partyId"/><index-field name="partyClassificationId"/><index-field name="fromDate"/>
+        </index>
+        <index name="PCA_CLASS_PERIOD">
+            <index-field name="partyClassificationId"/><index-field name="fromDate"/><index-field name="thruDate"/>
+        </index>
     </entity>
 
     <!-- in general PartyClassificationAppl is better, enforce single through service while retaining history
@@ -1092,14 +1111,19 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     -->
     <entity entity-name="PartyDimension" package="mantle.party">
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="uomDimensionTypeId" type="id" is-pk="true"/>
-        <field name="dimensionDate" type="date-time" is-pk="true" default="ec.user.nowTimestamp"/>
+        <field name="partyDimensionId" type="id" is-pk="true"
+                default="ec.entity.sequencedIdPrimary('mantle.party.PartyDimension')"/>
+        <field name="partyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="uomDimensionTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="dimensionDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true" default="ec.user.nowTimestamp"/>
         <field name="value" type="number-decimal"/>
         <field name="uomId" type="id"/>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="moqui.basic.UomDimensionType" short-alias="type"/>
         <relationship type="one" related="moqui.basic.Uom" short-alias="uom"/>
+        <index name="PARTY_DIMENSION_AT" unique="true">
+            <index-field name="partyId"/><index-field name="uomDimensionTypeId"/><index-field name="dimensionDate"/>
+        </index>
     </entity>
 
     <entity entity-name="PartyConsent" package="mantle.party" cache="never">
@@ -1208,12 +1232,23 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="PartyGeoPoint" package="mantle.party">
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="geoPointId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <description>Each location period retains its ID, including a return to the same point.
+            When legacy points coexist the map displays the most recent effective one.</description>
+        <field name="partyGeoPointId" type="id" is-pk="true"
+                default="ec.entity.sequencedIdPrimary('mantle.party.PartyGeoPoint')"/>
+        <field name="partyId" type="id" not-null="true" audit-identity="true" enable-audit-log="true"/>
+        <field name="geoPointId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp"
+                audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="moqui.basic.GeoPoint"/>
+        <index name="PGP_PARTY_POINT_PERIOD" unique="true">
+            <index-field name="partyId"/><index-field name="geoPointId"/><index-field name="fromDate"/>
+        </index>
+        <index name="PGP_PARTY_PERIOD">
+            <index-field name="partyId"/><index-field name="fromDate"/><index-field name="thruDate"/>
+        </index>
     </entity>
 
     <entity entity-name="PartyIdentification" package="mantle.party">
@@ -1258,15 +1293,6 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-    <entity entity-name="PartyNote" package="mantle.party">
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="noteDate" type="date-time" is-pk="true" default="ec.user.nowTimestamp"/>
-        <field name="noteText" type="text-long" enable-audit-log="true"/>
-        <field name="internalNote" type="text-indicator"/>
-        <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.party.Party"/>
-        <relationship type="one" related="moqui.security.UserAccount"/>
-    </entity>
 
     <entity entity-name="PartyNotDuplicate" package="mantle.party" cache="never">
         <description>A decision that two parties are not duplicates (mantle.party.DuplicateServices mark#PartyNotDuplicate and

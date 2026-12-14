@@ -100,10 +100,8 @@ Grant of Patent License.
                 vatProtocolDate: declarationDate,
                 vatRegisterSeries: vatRegisterSeries
             }"/>
-            <service-call name="update#mantle.account.invoice.Invoice" in-map="{
-                invoiceId: vatRegisterInvoiceId,
-                statusId: 'InvoiceApproved'
-            }"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js')
+                .set({invoiceId: vatRegisterInvoiceId, organizationPartyId, direction: 'payable', statusId: 'InvoiceApproved'})</script>
 
             <service-call name="update#mantle.shipment.customs.CustomsDeclaration" in-map="{
                 customsDeclarationId: customsDeclarationId,

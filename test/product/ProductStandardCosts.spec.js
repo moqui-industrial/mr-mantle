@@ -926,7 +926,7 @@ feature("dated self-approval is explicit and historical cost readers cannot open
             const current = call("mantle.product.ProductServices.get#CatalogSettings", {organizationPartyId: "CST_ORG"})
             return invoke("mantle.product.ProductServices.store#CatalogSettings", {
                 organizationPartyId: "CST_ORG",
-                expectedVersion: current.versionSeqId,
+                productCatalogSettingId: current.productCatalogSettingId, expectedRevision: current.expectedRevision, scheduleRevision: current.scheduleRevision,
                 changeReason: "Let me approve my own",
                 settings: {allowCostSelfApproval: true}
             })
@@ -1387,11 +1387,12 @@ feature("a custom role with shared permissions estimates costs without any appli
                     userPermissionId: permission,
                     fromDate: "2000-01-01T00:00:00Z"
                 })
-            call("delete#moqui.security.UserGroupMember", {
+            const member = one("moqui.security.UserGroupMember", {
                 userId: "CST_WRITER",
                 userGroupId: "NATIVE_COST_ESTIMATE",
                 fromDate: "2000-01-01T00:00:00Z"
             })
+            call("delete#moqui.security.UserGroupMember", {userGroupMemberId: member.userGroupMemberId})
             call("create#moqui.security.UserGroupMember", {
                 userId: "CST_WRITER",
                 userGroupId: "CST_PERMISSION_ONLY",
@@ -1664,7 +1665,7 @@ feature("an unpriced non-phantom subassembly is rolled first with its own routin
         complete.complete == true
         complete.standardCost.totalCost == 51
         complete.componentRows.length == 1
-        complete.componentRows[0].sourceEntityName == "mantle.product.bom.ProductBom"
+        complete.componentRows[0].sourceRecordEntityName == "mantle.product.bom.ProductBom"
         complete.componentRows[0].amount == 51
         missing.complete == false
         missing.standardCost.unitCost == null

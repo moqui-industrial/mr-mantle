@@ -1085,7 +1085,7 @@ function decide(p) {
         decisionResultEnumId: resultEnumId,
         approved: after.every(row => row.state === "approved")
     }
-    if (operation) lib.complete(operation, DECISION, quote.order.orderId, result)
+    if (operation) lib.complete(operation, ORDER, quote.order.orderId, result)
     return Object.assign(result, {alreadyApplied: false})
 }
 // A list of rule keys (a List parameter or a message's array), or null.

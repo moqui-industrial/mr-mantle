@@ -514,7 +514,7 @@ const days = Array.from(dayList || []).map(String)
                         const entryIds = Array.from(ec.entity.find('mantle.work.time.TimeEntry').condition('timesheetId', timesheetId)
                                 .selectField('timeEntryId').list()).map((row) => row.timeEntryId)
                         payrollPaid = entryIds.length > 0 && Array.from(ec.service.sync().name('mantle.humanres.PayrollInputServices.check#SourceUse')
-                                .parameters({sourceEntityName: 'mantle.work.time.TimeEntry', sourceIdList: entryIds}).call()?.finalizedIdList || []).length > 0
+                                .parameters({recordEntityName: 'mantle.work.time.TimeEntry', recordIdList: entryIds}).call()?.finalizedIdList || []).length > 0
                     }
                 } else {
                     if (!person) return
@@ -679,7 +679,7 @@ const days = Array.from(dayList || []).map(String)
             const reopenedEntryIds = Array.from(ec.entity.find('mantle.work.time.TimeEntry').condition('timesheetId', timesheetId)
                     .selectField('timeEntryId').disableAuthz().list()).map((row) => row.timeEntryId)
             if (reopenedEntryIds.length) ec.service.sync().name('mantle.humanres.PayrollInputServices.release#Sources')
-                    .parameters({sourceEntityName: 'mantle.work.time.TimeEntry', sourceIdList: reopenedEntryIds, reason: L('Its week was reopened')})
+                    .parameters({recordEntityName: 'mantle.work.time.TimeEntry', recordIdList: reopenedEntryIds, reason: L('Its week was reopened')})
                     .disableAuthz().call()
             if (ec.message.hasError()) return
             ec.service.sync().name('mantle.work.TimesheetServices.note#TimesheetDecision').parameters({timesheetId: timesheetId, subject: L('Reopened'), body: text}).call()

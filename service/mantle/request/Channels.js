@@ -406,7 +406,7 @@ function senderOf(address, organizationPartyId) {
 // referenced message was from or to (To, Cc), the request's customer, reporter or a contact of its customer, or staff of the
 // queue's organization. A Message-ID is no secret (every recipient has it), so a stranger naming one in forged headers
 // joins nothing: the message goes on as a new one of its own sender. Only a request of the queue's organization is joined
-// (its OrgInternal party, or its queue's owner): another organization's case is never one, whoever writes (SEC-BAP-97).
+// (its recorded organization): another organization's case is never one, whoever writes (SEC-BAP-97).
 const addressesOf = (...values) =>
     new Set(
         values
@@ -429,10 +429,7 @@ function senderOnRequest(requestId, referencedIds, message, sender, organization
 }
 const ofOrganization = (requestId, organizationPartyId) => {
     if (!organizationPartyId) return false
-    if (cases.currentRows(PARTY, {requestId, roleTypeId: "OrgInternal"}).some(row => row.partyId === organizationPartyId))
-        return true
-    const categoryId = one(REQUEST, {requestId})?.requestCategoryId
-    return !!categoryId && one(CATEGORY, {requestCategoryId: categoryId})?.ownerPartyId === organizationPartyId
+    return one(REQUEST, {requestId})?.organizationPartyId === organizationPartyId
 }
 function referencedRequest(message, sender, organizationPartyId) {
     const ids = new Set(
@@ -467,8 +464,7 @@ function referencedRequest(message, sender, organizationPartyId) {
 // other request by its references alone (SEC-BAP-97).
 function mayJoinByReference(message, requestId, referencedIds) {
     if (!one(PROFILE, {requestId})) return true
-    const organizationPartyId =
-        cases.currentRows(PARTY, {requestId, roleTypeId: "OrgInternal"}).map(row => row.partyId)[0] || null
+    const organizationPartyId = one(REQUEST, {requestId})?.organizationPartyId || null
     const sender = senderOf(message.fromAddress, organizationPartyId)
     return senderOnRequest(requestId, referencedIds, message, sender, organizationPartyId)
 }
@@ -480,7 +476,7 @@ function tokenCase(subject, sender, organizationPartyId) {
     const requestId = match[1]
     if (!one(PROFILE, {requestId})) return null
     const parties = cases.currentRows(PARTY, {requestId})
-    if (!parties.some(row => row.roleTypeId === "OrgInternal" && row.partyId === organizationPartyId)) return null
+    if (!ofOrganization(requestId, organizationPartyId)) return null
     const customerPartyId = parties.find(row => row.roleTypeId === "Customer")?.partyId
     const verified =
         parties.some(row => ["Customer", "Reporter"].includes(row.roleTypeId) && row.partyId === sender.partyId) ||
@@ -588,7 +584,11 @@ function reviewPerson(message) {
     return {partyId, contactMechId}
 }
 function noteHeld(requestId, reason) {
-    call("create#mantle.request.RequestNote", {requestId, noteDate: now(), noteText: L("Held for review") + ": " + L(reason)})
+    const {communicationEventId} = call("mantle.request.RequestServices.add#RequestComment", {
+        requestId,
+        body: L("Held for review") + ": " + L(reason)
+    })
+    call("create#mantle.party.communication.CommunicationEventPurpose", {communicationEventId, purposeEnumId: "CpServiceHoldReason"})
 }
 function recordRouteError(route, error) {
     if (!route) return
@@ -957,7 +957,7 @@ function forumIntake(p) {
 // ===== calls (design ChannelSessions LogCall) =====
 // log#CaseCall: a call on a case, as a Phone communication event filed on it: in from or out to the case's contact (its
 // Reporter, else its customer, or the one given: the customer or a contact of it), when, how long, the summary and the
-// outcome; an internal call is not customer-visible (CpServiceInternal) and, with one that reached no one, never a response.
+// outcome; an internal call is not customer-visible (RecInternal) and, with one that reached no one, never a response.
 function logCall(p) {
     cases.requirePermission("SUPPORT_CASE_EDIT")
     const theCase = cases.caseOf(p.requestId)
@@ -990,6 +990,7 @@ function logCall(p) {
     const body = "<p>" + escape(summary).replace(/\n/g, "<br>") + "</p>"
     const communicationEventId = call("create#" + COMM, {
         communicationEventTypeId: "Phone",
+        audienceEnumId: truthy(p.internal) ? "RecInternal" : "RecExternal",
         contactMechTypeEnumId: "CmtTelecomNumber",
         statusId: out ? "CeSent" : "CeReceived",
         fromPartyId: out ? agentPartyId : contactPartyId,
@@ -1006,11 +1007,6 @@ function logCall(p) {
         communicationEventId,
         purposeEnumId: "CpCustomerService"
     })
-    if (truthy(p.internal))
-        call("create#mantle.party.communication.CommunicationEventPurpose", {
-            communicationEventId,
-            purposeEnumId: "CpServiceInternal"
-        })
     // filed on the case last, so its rules (the customer's reply, the first response) see the purposes
     call("create#mantle.request.RequestCommEvent", {requestId: theCase.requestId, communicationEventId})
     return {communicationEventId}
@@ -1054,10 +1050,9 @@ function reviewHeld(p) {
         request.set("statusId", "ReqCancelled")
         request.set("requestResolutionEnumId", "RrRejected")
         request.update()
-        call("create#mantle.request.RequestNote", {
+        call("mantle.request.RequestServices.add#RequestComment", {
             requestId: request.requestId,
-            noteDate: now(),
-            noteText: L("Dismissed in review") + (text(p.reason) ? ": " + text(p.reason) : "")
+            body: L("Dismissed in review") + (text(p.reason) ? ": " + text(p.reason) : "")
         })
         return {requestId: request.requestId, isCase: false, statusId: "ReqCancelled"}
     }

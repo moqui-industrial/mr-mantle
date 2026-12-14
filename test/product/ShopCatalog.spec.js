@@ -610,12 +610,12 @@ feature("shop searches are counted against the requester (SEC-PSS-08)", {
         const window = Math.floor(ec.user.timestampMillis(ec.user.nowTimestamp) / 600000)
         const bucketId = ec.user.singleUseCodeHash("shop-search:" + requester + ":" + window)
         const bucket = () =>
-            ec.entity.find("moqui.security.public.AccountAttempt").condition({bucketId}).disableAuthz()
+            ec.entity.find("moqui.server.BucketCounter").condition({bucketId}).disableAuthz()
         const before = read("search#Shop", {query: "Catalog"})
         // the requester's window already holds 120 searches
         system(() => {
             const row = bucket().one()
-            row.set("attemptCount", 120)
+            row.set("countValue", 120)
             row.update()
         })
         const past = read("search#Shop", {query: "Catalog"})

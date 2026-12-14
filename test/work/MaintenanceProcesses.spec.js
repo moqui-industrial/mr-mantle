@@ -72,8 +72,14 @@ const tree = rootId => find("mantle.work.effort.WorkEffort", {rootWorkEffortId: 
 const basedOn = workEffortId =>
     find("mantle.work.effort.WorkEffortAssoc", {workEffortId, workEffortAssocTypeEnumId: "WeatBasedOn"})
 const stepPolicy = workEffortId => find("mantle.work.effort.WorkEffortStepPolicy", {workEffortId})[0]
-const step = (rootId, parameters) =>
-    as(state.author, W + "store#ProcessStep", Object.assign({rootWorkEffortId: rootId}, parameters))
+const step = (rootId, parameters) => {
+    const selected = parameters.workEffortId && as(state.author, W + "get#WorkProcess", {workEffortId: rootId})
+        .stepList.find(row => row.workEffortId === parameters.workEffortId)
+    return as(state.author, W + "store#ProcessStep", {
+        rootWorkEffortId: rootId, workEffortStepPolicyId: selected?.workEffortStepPolicyId,
+        expectedRevision: selected?.expectedRevision, scheduleRevision: selected?.scheduleRevision, ...parameters
+    })
+}
 const instruction = (rootId, workEffortId, contentText) =>
     as(state.author, W + "store#ProcessInstruction", {rootWorkEffortId: rootId, workEffortId, contentText})
 // a procedure put for approval by the author and approved by the approver, effective from effectiveDate (now when empty)

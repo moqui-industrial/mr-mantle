@@ -19,6 +19,11 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters><parameter name="invoiceId" required="true"/></in-parameters>
         <out-parameters><parameter name="fromAcctgTransId"/><parameter name="toAcctgTransId"/></out-parameters>
         <actions>
+            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
+            <if condition="invoice == null"><return error="true" message="Could not find Invoice with ID ${invoiceId}"/></if>
+            <if condition="!['InvoiceFinalized','InvoiceSent','InvoiceAcked','InvoiceApproved','InvoicePmtRecvd','InvoicePmtSent','InvoiceWriteOff','InvoiceBilledThrough'].includes(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js').status(invoiceId))">
+                <return message="Invoice ${invoiceId} cannot be posted in status ${invoice.statusId}"/></if>
+
             <!-- make sure there is no AcctgTrans for this invoiceId -->
             <set field="allInvoiceTxTypes" from="['AttSalesInvoice', 'AttVendRtnInvoice', 'AttPurchaseInvoice', 'AttCustRtnInvoice',
                     'AttCreditMemo', 'AttVendCreditMemo', 'AttPayrollInvoice', 'AttTaxInvoice', 'AttGarnishmentInvoice', 'AttCommissionInvoice']"/>
@@ -34,11 +39,6 @@ along with this software (see the LICENSE.md file). If not, see
                 <return message="Invoice ${invoiceId} has already been posted in accounting transaction [${existingTransList.map((trans) =&gt; trans.acctgTransId).join(', ')}]"/>
             </if>
 
-            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
-            <if condition="invoice == null"><return error="true" message="Could not find Invoice with ID ${invoiceId}"/></if>
-            <if condition="['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived', 'InvoiceCancelled'].includes(invoice.statusId)">
-                <return message="Invoice ${invoiceId} cannot be posted in status ${invoice.statusId}"/></if>
-
             <!-- get all InvoiceItems, including sub-items and all types as we'll post them flat; in item order, so the
                 entries are numbered as the items are (unordered, Postgres returns them in row-storage order: F429) -->
             <entity-find entity-name="mantle.account.invoice.InvoiceItem" list="invoiceItemList">
@@ -51,8 +51,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- if no preferences for from or to, we shouldn't post anything -->
             <if condition="!fromPartyAcctgPreference &amp;&amp; !toPartyAcctgPreference">
                 <log level="trace" message="Not posting invoice [${invoiceId}], could not find PartyAcctgPreference for From Party [${invoice.fromPartyId}], To Party [${invoice.toPartyId}], or Invoice Override Party [${invoice.overrideOrgPartyId}]"/>
-                <set field="invoice.acctgTransResultEnumId" value="AtrNoAcctgPreference"/>
-                <entity-update value-field="invoice"/>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoicePosting.js').result(invoiceId, null, null)</script>
                 <return/>
             </if>
 
@@ -66,27 +65,24 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="fromPartyAcctgPreference?.baseCurrencyUomId &amp;&amp;
                     invoice.currencyUomId != fromPartyAcctgPreference.baseCurrencyUomId">
                 <set field="fromRate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/Currencies.js')
-                        .documentRate('invoice', invoiceId, invoice.fromPartyId)"/>
+                        .documentRate('invoice', invoiceId, fromBookId)"/>
             </if>
             <if condition="toPartyAcctgPreference?.baseCurrencyUomId &amp;&amp;
                     invoice.currencyUomId != toPartyAcctgPreference.baseCurrencyUomId">
                 <set field="toRate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/Currencies.js')
-                        .documentRate('invoice', invoiceId, invoice.toPartyId)"/>
-            </if>
-            <if condition="fromRate || toRate">
-                <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
+                        .documentRate('invoice', invoiceId, toBookId)"/>
             </if>
 
             <!-- ==== create the main tx record(s) ==== -->
             <if condition="fromPartyAcctgPreference != null">
                 <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceTypeTransType" out-map="fromInvoiceTypeTransTypeOut"
-                        in-map="{invoiceTypeEnumId:invoice.invoiceTypeEnumId, organizationPartyId:invoice.fromPartyId, isPayable:'N'}"/>
+                        in-map="{invoiceTypeEnumId:invoice.invoiceTypeEnumId, organizationPartyId:fromBookId, isPayable:'N'}"/>
                 <if condition="!fromInvoiceTypeTransTypeOut.acctgTransTypeEnumId">
                     <return error="true" message="Cannot post invoice [${invoiceId}], no accounting transaction type for invoice type ${invoice.invoiceTypeEnumId}"/></if>
 
                 <service-call name="mantle.ledger.LedgerServices.create#AcctgTrans" out-map="context"
                         in-map="{acctgTransTypeEnumId:fromInvoiceTypeTransTypeOut.acctgTransTypeEnumId,
-                            organizationPartyId:invoice.fromPartyId, otherPartyId:invoice.toPartyId,
+                            organizationPartyId:fromBookId, otherPartyId:invoice.toPartyId,
                             amountUomId:invoice.currencyUomId, invoiceId:invoice.invoiceId, transactionDate:invoice.invoiceDate,
                             exchangeRate:fromRate?.exchangeRate, exchangeRateDate:fromRate?.exchangeRateDate,
                             exchangeRateSource:fromRate?.exchangeRateSource}"/>
@@ -94,13 +90,13 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="toPartyAcctgPreference != null">
                 <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceTypeTransType" out-map="toInvoiceTypeTransTypeOut"
-                        in-map="{invoiceTypeEnumId:invoice.invoiceTypeEnumId, organizationPartyId:invoice.toPartyId, isPayable:'Y'}"/>
+                        in-map="{invoiceTypeEnumId:invoice.invoiceTypeEnumId, organizationPartyId:toBookId, isPayable:'Y'}"/>
                 <if condition="!toInvoiceTypeTransTypeOut.acctgTransTypeEnumId">
                     <return error="true" message="Cannot post invoice [${invoiceId}], no accounting transaction type for invoice type ${invoice.invoiceTypeEnumId}"/></if>
 
                 <service-call name="mantle.ledger.LedgerServices.create#AcctgTrans" out-map="context"
                         in-map="{acctgTransTypeEnumId:toInvoiceTypeTransTypeOut.acctgTransTypeEnumId,
-                            organizationPartyId:invoice.toPartyId, otherPartyId:invoice.fromPartyId,
+                            organizationPartyId:toBookId, otherPartyId:invoice.fromPartyId,
                             amountUomId:invoice.currencyUomId, invoiceId:invoice.invoiceId, transactionDate:invoice.invoiceDate,
                             exchangeRate:toRate?.exchangeRate, exchangeRateDate:toRate?.exchangeRateDate,
                             exchangeRateSource:toRate?.exchangeRateSource}"/>
@@ -543,9 +539,8 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </else></if>
 
-            <!-- set acctg trans result to Success -->
-            <set field="invoice.acctgTransResultEnumId" value="AtrSuccess"/>
-            <entity-update value-field="invoice"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoicePosting.js').result(invoiceId,
+                fromPartyAcctgPreference ? fromBookId : null, toPartyAcctgPreference ? toBookId : null)</script>
 
             <set field="fromAcctgTransId" from="fromAcctgTrans?.acctgTransId"/>
             <set field="toAcctgTransId" from="toAcctgTrans?.acctgTransId"/>
@@ -581,32 +576,14 @@ along with this software (see the LICENSE.md file). If not, see
                 <return message="Invoice Adjustment Item ${invoiceId}:${invoiceItemSeqId} has already been posted in accounting transaction [${existingTransList.map((trans) =&gt; trans.acctgTransId).join(', ')}]"/>
             </if>
 
-            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
+            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
             <if condition="invoice == null"><return error="true" message="Could not find Invoice with ID ${invoiceId}"/></if>
             <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="invoiceItem"/>
             <if condition="invoiceItem == null"><return error="true" message="Could not find Invoice Item with ID ${invoiceId}:${invoiceItemSeqId}"/></if>
             <if condition="invoiceItem.isAdjustment != 'Y'"><return error="true" message="Invoice Item with ID ${invoiceId}:${invoiceItemSeqId} is not an Adjustment item, cannot post separately to GL"/></if>
 
-            <!-- is there a OrgInternal PartyRole for from/to parties, and PartyAcctgPreference for the from/to parties or parent orgs of them? -->
-            <entity-find-one entity-name="mantle.party.PartyRole" value-field="fromPartyRole">
-                <field-map field-name="partyId" from="invoice.overrideOrgPartyId || invoice.fromPartyId"/>
-                <field-map field-name="roleTypeId" value="OrgInternal"/>
-            </entity-find-one>
-            <if condition="fromPartyRole">
-                <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="fromPapOut"
-                        in-map="{organizationPartyId:fromPartyRole.partyId}"/>
-                <set field="fromPartyAcctgPreference" from="fromPapOut.partyAcctgPreference"/>
-            </if>
-
-            <entity-find-one entity-name="mantle.party.PartyRole" value-field="toPartyRole">
-                <field-map field-name="partyId" from="invoice.overrideOrgPartyId || invoice.toPartyId"/>
-                <field-map field-name="roleTypeId" value="OrgInternal"/>
-            </entity-find-one>
-            <if condition="toPartyRole">
-                <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="toPapOut"
-                        in-map="{organizationPartyId:toPartyRole.partyId}"/>
-                <set field="toPartyAcctgPreference" from="toPapOut.partyAcctgPreference"/>
-            </if>
+            <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoicePartyAcctgPreferences"
+                    in-map="{invoice:invoice}" out-map="context"/>
 
             <!-- if no preferences for from or to, we shouldn't post anything -->
             <if condition="!fromPartyAcctgPreference &amp;&amp; !toPartyAcctgPreference">
@@ -626,19 +603,19 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="fromPartyAcctgPreference?.baseCurrencyUomId &amp;&amp;
                     invoice.currencyUomId != fromPartyAcctgPreference.baseCurrencyUomId">
                 <set field="fromRate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/Currencies.js')
-                        .documentRate('invoice', invoiceId, invoice.fromPartyId)"/>
+                        .documentRate('invoice', invoiceId, fromBookId)"/>
             </if>
             <if condition="toPartyAcctgPreference?.baseCurrencyUomId &amp;&amp;
                     invoice.currencyUomId != toPartyAcctgPreference.baseCurrencyUomId">
                 <set field="toRate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/Currencies.js')
-                        .documentRate('invoice', invoiceId, invoice.toPartyId)"/>
+                        .documentRate('invoice', invoiceId, toBookId)"/>
             </if>
             <if condition="fromPartyAcctgPreference">
                 <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceTypeTransType" out-map="fromInvoiceTypeTransTypeOut"
-                        in-map="{invoiceTypeEnumId:invoice.invoiceTypeEnumId, organizationPartyId:invoice.fromPartyId, isPayable:'N'}"/>
+                        in-map="{invoiceTypeEnumId:invoice.invoiceTypeEnumId, organizationPartyId:fromBookId, isPayable:'N'}"/>
                 <service-call name="mantle.ledger.LedgerServices.create#AcctgTrans" out-map="context"
                         in-map="{acctgTransTypeEnumId:'AttInvoiceAdjust',
-                            organizationPartyId:invoice.fromPartyId, otherPartyId:invoice.toPartyId,
+                            organizationPartyId:fromBookId, otherPartyId:invoice.toPartyId,
                             amountUomId:invoice.currencyUomId, invoiceId:invoiceId, transactionDate:transactionDate,
                             exchangeRate:fromRate?.exchangeRate, exchangeRateDate:fromRate?.exchangeRateDate,
                             exchangeRateSource:fromRate?.exchangeRateSource}"/>
@@ -646,10 +623,10 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="toPartyAcctgPreference">
                 <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceTypeTransType" out-map="toInvoiceTypeTransTypeOut"
-                        in-map="{invoiceTypeEnumId:invoice.invoiceTypeEnumId, organizationPartyId:invoice.toPartyId, isPayable:'Y'}"/>
+                        in-map="{invoiceTypeEnumId:invoice.invoiceTypeEnumId, organizationPartyId:toBookId, isPayable:'Y'}"/>
                 <service-call name="mantle.ledger.LedgerServices.create#AcctgTrans" out-map="context"
                         in-map="{acctgTransTypeEnumId:'AttInvoiceAdjust',
-                            organizationPartyId:invoice.toPartyId, otherPartyId:invoice.fromPartyId,
+                            organizationPartyId:toBookId, otherPartyId:invoice.fromPartyId,
                             amountUomId:invoice.currencyUomId, invoiceId:invoiceId, transactionDate:transactionDate,
                             exchangeRate:toRate?.exchangeRate, exchangeRateDate:toRate?.exchangeRateDate,
                             exchangeRateSource:toRate?.exchangeRateSource}"/>
@@ -821,9 +798,8 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </else></if>
 
-            <!-- set acctg trans result to Success -->
-            <set field="invoice.acctgTransResultEnumId" value="AtrSuccess"/>
-            <entity-update value-field="invoice"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoicePosting.js').result(invoiceId,
+                fromPartyAcctgPreference ? fromBookId : null, toPartyAcctgPreference ? toBookId : null)</script>
 
             <set field="fromAcctgTransId" from="fromAcctgTrans?.acctgTransId"/>
             <set field="toAcctgTransId" from="toAcctgTrans?.acctgTransId"/>
@@ -833,28 +809,22 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="InvoicePartyAcctgPreferences">
         <in-parameters><parameter name="invoice" type="EntityValue" required="true"/></in-parameters>
         <out-parameters>
+            <parameter name="fromBookId"/><parameter name="toBookId"/>
             <parameter name="fromPartyAcctgPreference" type="EntityValue"/>
             <parameter name="toPartyAcctgPreference" type="EntityValue"/>
         </out-parameters>
         <actions>
-            <!-- is there a OrgInternal PartyRole for from/to parties, and PartyAcctgPreference for the from/to parties or parent orgs of them? -->
-            <entity-find-one entity-name="mantle.party.PartyRole" value-field="fromPartyRole">
-                <field-map field-name="partyId" from="invoice.overrideOrgPartyId || invoice.fromPartyId"/>
-                <field-map field-name="roleTypeId" value="OrgInternal"/>
-            </entity-find-one>
-            <if condition="fromPartyRole">
+            <set field="books" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoicePosting.js').books(invoice)"/>
+            <set field="fromBookId" from="books.from"/>
+            <set field="toBookId" from="books.to"/>
+            <if condition="fromBookId">
                 <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="fromPapOut"
-                        in-map="{organizationPartyId:fromPartyRole.partyId}"/>
+                        in-map="{organizationPartyId:fromBookId}"/>
                 <set field="fromPartyAcctgPreference" from="fromPapOut.partyAcctgPreference"/>
             </if>
-
-            <entity-find-one entity-name="mantle.party.PartyRole" value-field="toPartyRole">
-                <field-map field-name="partyId" from="invoice.overrideOrgPartyId || invoice.toPartyId"/>
-                <field-map field-name="roleTypeId" value="OrgInternal"/>
-            </entity-find-one>
-            <if condition="toPartyRole">
+            <if condition="toBookId">
                 <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="toPapOut"
-                        in-map="{organizationPartyId:toPartyRole.partyId}"/>
+                        in-map="{organizationPartyId:toBookId}"/>
                 <set field="toPartyAcctgPreference" from="toPapOut.partyAcctgPreference"/>
             </if>
         </actions>
@@ -1018,7 +988,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePostedEdit('Re-posting an invoice')</script>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
             <if condition="invoice == null"><return error="true" message="Could not find Invoice with ID ${invoiceId}"/></if>
-            <if condition="['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived', 'InvoiceCancelled'].includes(invoice.statusId)">
+            <if condition="!['InvoiceFinalized','InvoiceSent','InvoiceAcked','InvoiceApproved','InvoicePmtRecvd','InvoicePmtSent','InvoiceWriteOff','InvoiceBilledThrough'].includes(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js').status(invoiceId))">
                 <return error="true" message="Invoice ${invoiceId} cannot be posted in status ${invoice.statusId}"/></if>
 
             <!-- find existing AcctgTrans for this invoiceId -->
@@ -1052,7 +1022,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
             <if condition="invoice == null"><return error="true" message="Could not find Invoice with ID ${invoiceId}"/></if>
-            <if condition="['InvoiceInProcess', 'InvoiceIncoming', 'InvoiceReceived', 'InvoiceCancelled'].includes(invoice.statusId)">
+            <if condition="!['InvoiceFinalized','InvoiceSent','InvoiceAcked','InvoiceApproved','InvoicePmtRecvd','InvoicePmtSent','InvoiceWriteOff','InvoiceBilledThrough'].includes(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js').status(invoiceId))">
                 <return error="true" message="Invoice ${invoiceId} cannot be posted in status ${invoice.statusId}"/></if>
 
             <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="invoiceItem"/>

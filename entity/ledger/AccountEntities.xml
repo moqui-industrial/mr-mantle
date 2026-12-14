@@ -94,13 +94,15 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="GlAccountCategoryMember" package="mantle.ledger.account">
-        <field name="glAccountId" type="id" is-pk="true"/>
-        <field name="glAccountCategoryId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="glAccountCategoryMemberId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.ledger.account.GlAccountCategoryMember')"/>
+        <field name="glAccountId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="glAccountCategoryId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="amountPercentage" type="number-decimal"/>
         <relationship type="one" related="mantle.ledger.account.GlAccount"/>
         <relationship type="one" related="mantle.ledger.account.GlAccountCategory"/>
+        <index name="GL_ACCOUNT_CATEGORY_DATE"><index-field name="glAccountId"/><index-field name="glAccountCategoryId"/><index-field name="fromDate"/></index>
     </entity>
 
     <entity entity-name="GlAccountGroup" package="mantle.ledger.account">
@@ -150,6 +152,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.time.TimePeriod"/>
     </entity>
 
+    <!-- Retired under Data-Model-Review K1 and R2. Keep the Java table in the source snapshot.
     <entity entity-name="GlAccountParty" package="mantle.ledger.account">
         <field name="glAccountId" type="id" is-pk="true"/>
         <field name="partyId" type="id" is-pk="true"/>
@@ -160,7 +163,9 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.party.RoleType"/>
     </entity>
+    -->
 
+    <!-- Retired under Data-Model-Review K1 and R2. Keep the Java table in the source snapshot.
     <entity entity-name="GlBudgetXref" package="mantle.ledger.account">
         <field name="glAccountId" type="id" is-pk="true"/>
         <field name="budgetItemTypeEnumId" type="id" is-pk="true"/>
@@ -173,6 +178,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="budgetItemTypeEnumId"/>
         </relationship>
     </entity>
+    -->
 
     <entity entity-name="GlAccountEnumAppl" package="mantle.ledger.account">
         <description>Used to specify relevant GL Accounts for an Enumeration (expense, revenue, etc); not related to posting conf</description>

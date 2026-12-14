@@ -263,6 +263,7 @@ feature(
             // the draft procedure does not qualify; the approved room inspection does
             const store = templateWorkEffortId =>
                 as(state.planner, S + "store#MaintenanceSchedule", {
+                    ...as(state.planner, S + "get#MaintenanceSchedule", {maintenanceScheduleId: id}).storedTerm,
                     maintenanceScheduleId: id,
                     intervalQuantity: 1,
                     intervalUomId: "TF_mon",
@@ -544,21 +545,28 @@ feature(
             })
             const renamedTerms = termsOf(id)
             // a change planned for later is not cut short by one before it
-            const later = Object.assign({}, change, {expectedRevision: null, changeReason: "Season ahead"})
+            const later = () => ({
+                ...as(state.planner, S + "get#MaintenanceSchedule", {maintenanceScheduleId: id}).storedTerm,
+                maintenanceScheduleId: id, changeReason: "Season ahead"
+            })
+            const original = later()
             const planned = as(
                 state.planner,
                 S + "store#MaintenanceSchedule",
-                Object.assign({}, later, {intervalQuantity: 400, effectiveDate: new Date(Date.now() + 10 * dayMs)})
+                Object.assign({}, original, {intervalQuantity: 400, effectiveDate: new Date(Date.now() + 10 * dayMs)})
             )
+            const stalePlan = as(state.planner, S + "store#MaintenanceSchedule", {
+                ...original, intervalQuantity: 450, effectiveDate: new Date(Date.now() + 12 * dayMs)
+            })
             const between = as(
                 state.planner,
                 S + "store#MaintenanceSchedule",
-                Object.assign({}, later, {intervalQuantity: 350, effectiveDate: new Date(Date.now() + 5 * dayMs)})
+                Object.assign({}, later(), {intervalQuantity: 350, effectiveDate: new Date(Date.now() + 5 * dayMs)})
             )
             const ended = as(state.planner, S + "store#MaintenanceSchedule", {maintenanceScheduleId: id, action: "end"})
-            return {noReason, stale, changed, terms, work, after, ended, history, renamed, renamedTerms, planned, between}
+            return {noReason, stale, changed, terms, work, after, ended, history, renamed, renamedTerms, planned, stalePlan, between}
         },
-        then({noReason, stale, changed, terms, work, after, ended, history, renamed, renamedTerms, planned, between}) {
+        then({noReason, stale, changed, terms, work, after, ended, history, renamed, renamedTerms, planned, stalePlan, between}) {
             noReason == "REASON_REQUIRED"
             stale == "RECORD_CHANGED"
             changed.statusId == "MschActive"
@@ -576,6 +584,7 @@ feature(
             renamedTerms.length == 2
             schedule(state.meterPlan).scheduleName == "Due compressor oil"
             planned.statusId == "MschActive"
+            stalePlan == "RECORD_CHANGED"
             between == "DATE_INVALID"
             ended == "REASON_REQUIRED"
         }
@@ -609,6 +618,7 @@ feature("a plan whose target moved to another organization is not changed or act
             firstDueLocal: "2027-03-01 08:00"
         })
         const ended = as(state.planner, S + "store#MaintenanceSchedule", {
+            ...as(state.planner, S + "get#MaintenanceSchedule", {maintenanceScheduleId: id}).storedTerm,
             maintenanceScheduleId: id,
             action: "end",
             changeReason: "Sold to Retail"

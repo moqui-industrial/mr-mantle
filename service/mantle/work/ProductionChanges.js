@@ -109,7 +109,7 @@ function notify(topic, permission, run, recordId, message) {
         return payables().execute("notify", {
             topic,
             permission,
-            organizationPartyId: run.ownerPartyId,
+            organizationPartyId: run.organizationPartyId,
             recordEntityName: CHANGE,
             recordId,
             message: Object.assign(
@@ -322,7 +322,7 @@ function substitute(p) {
             releasedStatuses.includes(run.statusId) || productionPolicy().runPolicy(run).substituteApproval !== "N"
         const change = call("create#" + CHANGE, {
             workEffortId: run.workEffortId,
-            organizationPartyId: run.ownerPartyId,
+            organizationPartyId: run.organizationPartyId,
             changeTypeEnumId: "PchtSubstitution",
             statusId: "PchRequested",
             runRevision: revisionOf(run),
@@ -883,7 +883,7 @@ function amend(p) {
             denied("PREVIEW_CHANGED", "The amendment changed since it was previewed; review it again")
         const change = call("create#" + CHANGE, {
             workEffortId: run.workEffortId,
-            organizationPartyId: run.ownerPartyId,
+            organizationPartyId: run.organizationPartyId,
             changeTypeEnumId: "PchtAmendment",
             statusId: "PchRequested",
             runRevision: revisionOf(run),
@@ -1582,7 +1582,7 @@ function clone(p) {
     if (!output) denied("LINES_REQUIRED", "Work order " + run.workEffortId + " has no output line")
     const created = call("mantle.work.ProductionServices.create#ProductionOrder", {
         operationKey: begun.op.clientKey + "/create",
-        organizationPartyId: run.ownerPartyId,
+        organizationPartyId: run.organizationPartyId,
         productId: output.productId,
         quantity: blank(p.quantity) ? dec(output.quantity) : dec(p.quantity),
         quantityUomId: output.quantityUomId || null,

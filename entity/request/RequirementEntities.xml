@@ -18,6 +18,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- mantle.request.requirement -->
     <!-- ========================================================= -->
     <entity entity-name="Requirement" package="mantle.request.requirement" cache="never">
+        <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="requirementId" type="id" is-pk="true"/>
         <field name="requirementTypeEnumId" type="id"/>
         <field name="statusId" type="id" enable-audit-log="true"/>
@@ -38,6 +39,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="quantity" type="number-decimal"/>
         <field name="useCase" type="text-very-long"/>
         <field name="reason" type="text-long"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="RequirementType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="requirementTypeEnumId"/></relationship>
         <relationship type="one" title="Requirement" related="moqui.basic.StatusItem" short-alias="status"/>
@@ -50,6 +53,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="agreementId"/><key-map field-name="agreementItemSeqId"/></relationship>
         <index name="REQUIREMENT_AGR_ITEM"><index-field name="agreementId"/><index-field name="agreementItemSeqId"/></index>
 
+        <index name="REQMT_ORG_STATUS"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
         <seed-data>
             <!-- Requirement Type -->
             <moqui.basic.EnumerationType description="Requirement Type" enumTypeId="RequirementType"/>
@@ -100,14 +104,18 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="RequirementParty" package="mantle.request.requirement" cache="never">
-        <field name="requirementId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="roleTypeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="requirementPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.request.requirement.RequirementParty')"/>
+        <field name="requirementId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.request.requirement.Requirement" short-alias="requirement"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.RoleType" short-alias="role"/>
+        <index name="RQMT_PTY_PERIOD"><index-field name="requirementId"/><index-field name="roleTypeId"/>
+            <index-field name="fromDate"/><index-field name="thruDate"/><index-field name="partyId"/></index>
+        <index name="RQMT_PTY_MEMBER"><index-field name="partyId"/><index-field name="roleTypeId"/><index-field name="requirementId"/></index>
         <seed-data>
             <moqui.basic.Enumeration description="Requirement" enumId="RgpRequirement" enumTypeId="RoleGroup"/>
             <mantle.party.RoleGroupMember roleGroupEnumId="RgpRequirement" roleTypeId="Assignee"/>

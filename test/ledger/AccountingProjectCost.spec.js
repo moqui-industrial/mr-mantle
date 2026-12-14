@@ -153,7 +153,7 @@ feature("approving the week posts its project time at cost from labor clearing, 
         lines.find(l => l.glAccountId == "550000000").amount == 120
         lines.find(l => l.glAccountId == "631100000").debitCreditFlag == "C"
         lines[0].workEffortId == "P11_PROJECT"
-        operation.organizationPartyId == f.org && operation.resultId == "P11_E1"
+        operation.organizationPartyId == f.org && operation.resultRecordId == "P11_E1"
         others[0] == null && others[1] == null
     }
 })
@@ -232,7 +232,7 @@ feature(
             Array.from(checklist.checkRows).find(r => r.checkEnumId == "PccProjectCost").items[0].recordId == "P11_E1"
             Array.from(checklist.checkRows).find(r => r.checkEnumId == "PccProjectCost").status == "warning"
             preview.resultCount == 1 && preview.failedCount == 0 && preview.totalAmount == 150
-            reviewed.results[0].sourceId == "P11_E1" && reviewed.run.canPost == true && reviewed.run.kindText == "Project cost"
+            reviewed.results[0].recordId == "P11_E1" && reviewed.run.canPost == true && reviewed.run.kindText == "Project cost"
             stale.includes("RUN_CHANGED")
             posted.statusId == "PrnPosted" && posted.postedCount == 1
             after.results[0].statusId == "PrrPosted" && !!after.results[0].acctgTransId

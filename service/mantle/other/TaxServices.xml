@@ -372,10 +372,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="glAccountId"/>
             <parameter name="isNexus"/>
             <parameter name="partyTaxId"/>
+            <parameter name="taxAuthorityPartyId"/>
+            <parameter name="registrationRevision"/>
             <parameter name="changeReason"/>
         </in-parameters>
         <out-parameters>
             <parameter name="taxAuthorityId"/>
+            <parameter name="taxAuthorityPartyId"/>
         </out-parameters>
         <actions>
             <set field="policy" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js')"/>
@@ -436,13 +439,19 @@ along with this software (see the LICENSE.md file). If not, see
                         in-map="{taxAuthorityId:taxAuthorityId, organizationPartyId:organizationPartyId}"/>
             </if>
             <if condition="isNexus || 'partyTaxId' in context">
+                <script>ec.entity.find('mantle.party.Party').condition('partyId', organizationPartyId).disableAuthz().forNoKeyUpdate(true).one()</script>
                 <entity-find entity-name="mantle.other.tax.TaxAuthorityParty" list="registrations" for-update="true"
                         disable-authz="true">
                     <date-filter/>
                     <econdition field-name="partyId" from="organizationPartyId"/>
                     <econdition field-name="taxAuthorityId"/>
                 </entity-find>
-                <set field="registration" from="Array.from(registrations)[0]"/>
+                <set field="registration" from="registrations[0]"/>
+                <if condition="registrations.length &gt; 1 ||
+                        (taxAuthorityPartyId &amp;&amp; registration?.taxAuthorityPartyId !== taxAuthorityPartyId) ||
+                        (registrationRevision != null &amp;&amp; String(registration?.lastUpdatedStamp ?? 0) !== String(registrationRevision))">
+                    <return error="true" message="STALE_REVISION: The registration changed. Reload before saving"/></if>
+                <set field="taxAuthorityPartyId" from="registration?.taxAuthorityPartyId || null"/>
                 <set field="registrationFields" from="{isNexus:isNexus || registration?.isNexus || 'N',
                         partyTaxId:('partyTaxId' in context ? partyTaxId : registration?.partyTaxId) || null}"/>
                 <set field="registrationChanged" from="!registration ||
@@ -454,12 +463,13 @@ along with this software (see the LICENSE.md file). If not, see
                     <script>policy.audit(['thruDate'], changeReason)</script>
                     <if condition="registration">
                         <service-call name="update#mantle.other.tax.TaxAuthorityParty" disable-authz="true"
-                                in-map="{partyId:organizationPartyId, taxAuthorityId:taxAuthorityId,
-                                    fromDate:registration.fromDate, thruDate:changedAt}"/>
+                                in-map="{taxAuthorityPartyId:registration.taxAuthorityPartyId, thruDate:changedAt}"/>
                     </if>
-                    <service-call name="create#mantle.other.tax.TaxAuthorityParty" disable-authz="true"
+                    <service-call name="create#mantle.other.tax.TaxAuthorityParty" disable-authz="true" out-map="newRegistration"
                             in-map="Object.assign({partyId:organizationPartyId, taxAuthorityId:taxAuthorityId,
-                                fromDate:changedAt}, registrationFields)"/>
+                                fromDate:changedAt, thruDate:registration?.thruDate || null,
+                                isExempt:registration?.isExempt || null}, registrationFields)"/>
+                    <set field="taxAuthorityPartyId" from="newRegistration.taxAuthorityPartyId"/>
                 </if>
             </if>
         </actions>
@@ -741,9 +751,11 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="fromTimestamp" from="periodInfo.fromTimestamp"/>
             <set field="thruTimestamp" from="periodInfo.thruTimestamp"/>
 
-            <entity-find entity-name="mantle.account.invoice.InvoiceSummary" list="invoiceSummaryList">
+            <entity-find entity-name="mantle.account.invoice.InvoiceOrgSummary" list="invoiceSummaryList">
                 <econdition field-name="toPartyId" from="timePeriod.partyId"/>
                 <!-- NOTE: should ever include InvoiceBilledThrough? -->
+                <econdition field-name="organizationPartyId" from="timePeriod.partyId"/>
+                <econdition field-name="direction" value="payable"/>
                 <econdition field-name="statusId" operator="in" value="InvoiceApproved,InvoicePmtSent"/>
                 <!-- Payroll invoices are handled elsewhere, Tax invoices don't need 1099s -->
                 <econdition field-name="invoiceTypeEnumId" operator="not-in" value="InvoicePayroll,InvoiceTax"/>
@@ -793,10 +805,12 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="invoiceItemSummaryList" from="itemTypeTotals"/>
             <if condition="itemTypeTotals == null">
-                <entity-find entity-name="mantle.account.invoice.InvoiceItemSummary" list="invoiceItemSummaryList">
+                <entity-find entity-name="mantle.account.invoice.InvoiceOrgItemSummary" list="invoiceItemSummaryList">
                     <econdition field-name="fromPartyId" from="partyId"/>
                     <econdition field-name="toPartyId" from="timePeriod.partyId"/>
                     <!-- NOTE: should ever include InvoiceBilledThrough? -->
+                    <econdition field-name="organizationPartyId" from="timePeriod.partyId"/>
+                    <econdition field-name="direction" value="payable"/>
                     <econdition field-name="statusId" operator="in" value="InvoiceApproved,InvoicePmtSent"/>
                     <!-- Payroll invoices are handled elsewhere, Tax invoices don't need 1099s -->
                     <econdition field-name="invoiceTypeEnumId" operator="not-in" value="InvoicePayroll,InvoiceTax"/>

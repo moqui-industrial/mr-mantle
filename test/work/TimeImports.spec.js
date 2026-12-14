@@ -80,6 +80,10 @@ feature("store a bulk time entry work effort and time entries from it", {
         const effort = ec.entity.find("mantle.work.effort.WorkEffort").condition("workEffortId", bulkEffortId).one()
         const breakEffort = ec.entity.find("mantle.work.effort.WorkEffort").condition("workEffortId", "TIW-BREAK").one()
         const client = Array.from(ec.entity.find("mantle.work.effort.WorkEffortParty").condition("workEffortId", bulkEffortId).condition("roleTypeId", "Customer").list())
+        const worker = { workEffortId: bulkEffortId, partyId: workerA, roleTypeId: "Worker" }
+        const next = day(2026, 11, 20)
+        call("create#mantle.work.effort.WorkEffortParty", {...worker, fromDate: day(2026, 11, 1), thruDate: next, workTypeEnumId: "WktpDesign"})
+        call("create#mantle.work.effort.WorkEffortParty", {...worker, fromDate: next, workTypeEnumId: "WktpTesting"})
         const before = entriesOf(workerA).length
         call("mantle.work.TimeServices.store#WorkEffortPartyTime", { workEffortId: bulkEffortId, partyId: workerA, childTimeEntryId: "TIW-CHILD", paidBreakHours: 0.5 })
         const none = call("mantle.work.TimeServices.store#WorkEffortPartyTime", { workEffortId: bulkEffortId })
@@ -96,6 +100,8 @@ feature("store a bulk time entry work effort and time entries from it", {
         // the main entry takes the hours of the work effort; the paid break is a child of it
         entries.length == 2
         n(entries.find(e => e.timeEntryId != "TIW-CHILD").hours) == 7
+        entries.find(e => e.timeEntryId != "TIW-CHILD").workTypeEnumId == "WktpDesign"
+        entries.find(e => e.timeEntryId != "TIW-CHILD").clientPartyId == clientId
         entries.find(e => e.timeEntryId == "TIW-CHILD").workTypeEnumId == "WktpPaidBreak"
     },
 })

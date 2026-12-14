@@ -30,8 +30,8 @@ const records = {
         // Shop P6 (design-shop §9 AccountOverview, R-SHP-W06): the customer's own verified account reaches its invoice
         self: true,
         resolve(recordId) {
-            const invoice = one("mantle.account.invoice.Invoice", {invoiceId: recordId})
-            if (!invoice || !issuedInvoice.includes(invoice.statusId) || !internal(invoice.fromPartyId)) return null
+            const invoice = one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: recordId, direction: "receivable"})
+            if (!invoice || !issuedInvoice.includes(invoice.statusId) || invoice.organizationPartyId !== invoice.fromPartyId || !internal(invoice.fromPartyId)) return null
             if (internal(invoice.toPartyId)) return null
             return {organizationPartyId: invoice.fromPartyId, partyId: invoice.toPartyId}
         }
@@ -102,7 +102,7 @@ const records = {
         resolve(recordId) {
             if (!recordId || !one("mantle.request.support.CaseProfile", {requestId: recordId})) return null
             const parties = rows("mantle.request.RequestParty", {requestId: recordId}).filter(row => lib.entityLib.active(row))
-            const organizationPartyId = parties.find(row => row.roleTypeId === "OrgInternal")?.partyId
+            const organizationPartyId = one("mantle.request.Request", {requestId: recordId})?.organizationPartyId
             const partyId = parties.find(row => row.roleTypeId === "Customer")?.partyId
             if (!internal(organizationPartyId) || !partyId || internal(partyId)) return null
             return {organizationPartyId, partyId}

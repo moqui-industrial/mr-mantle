@@ -152,9 +152,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find entity-name="mantle.facility.FacilityContactMech" list="phoneFcmList"><date-filter/>
                     <econdition field-name="facilityId"/><econdition field-name="contactMechPurposeId" value="PhonePrimary"/>
                 </entity-find>
+                <if condition="phoneFcmList.length > 1"><return error="true" message="Choose which phone contact to update."/></if>
                 <if condition="(phoneFcmList?.length > 0)"><then>
                     <service-call name="mantle.facility.ContactServices.update#FacilityTelecomNumber" out-map="phoneOut"
-                            in-map="Object.assign({}, context, {contactMechId:phoneFcmList[0].contactMechId, contactMechPurposeId:'PhonePrimary'})"/>
+                            in-map="Object.assign({}, context, {contactMechId:phoneFcmList[0].contactMechId,
+                                facilityContactMechId:phoneFcmList[0].facilityContactMechId, contactMechPurposeId:'PhonePrimary'})"/>
                 </then><else>
                     <service-call name="mantle.party.ContactServices.create#TelecomNumber" out-map="phoneOut"
                             in-map="Object.assign({}, context, {contactMechPurposeId:'PhonePrimary'})"/>
@@ -165,9 +167,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find entity-name="mantle.facility.FacilityContactMech" list="emailFcmList"><date-filter/>
                     <econdition field-name="facilityId"/><econdition field-name="contactMechPurposeId" value="EmailPrimary"/>
                 </entity-find>
+                <if condition="emailFcmList.length > 1"><return error="true" message="Choose which email contact to update."/></if>
                 <if condition="(emailFcmList?.length > 0)"><then>
                     <service-call name="mantle.facility.ContactServices.update#FacilityContactOther" out-map="emOut"
-                            in-map="{facilityId:facilityId, contactMechId:emailFcmList[0].contactMechId, infoString:emailAddress, contactMechPurposeId:'EmailPrimary'}"/>
+                            in-map="{facilityId:facilityId, contactMechId:emailFcmList[0].contactMechId,
+                                facilityContactMechId:emailFcmList[0].facilityContactMechId, infoString:emailAddress, contactMechPurposeId:'EmailPrimary'}"/>
                 </then><else>
                     <service-call name="mantle.party.ContactServices.create#EmailAddress" out-map="emOut"
                             in-map="{facilityId:facilityId, emailAddress:emailAddress, contactMechPurposeId:'EmailPrimary'}"/>
@@ -180,9 +184,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find entity-name="mantle.facility.FacilityContactMech" list="addressFcmList"><date-filter/>
                     <econdition field-name="facilityId"/><econdition field-name="contactMechPurposeId" value="PostalPrimary"/>
                 </entity-find>
+                <if condition="addressFcmList.length > 1"><return error="true" message="Choose which address contact to update."/></if>
                 <if condition="(addressFcmList?.length > 0)"><then>
                     <service-call name="mantle.facility.ContactServices.update#FacilityPostalAddress" out-map="paOut"
-                            in-map="Object.assign({}, context, {contactMechId:addressFcmList[0].contactMechId, contactMechPurposeId:'PostalPrimary'})"/>
+                            in-map="Object.assign({}, context, {contactMechId:addressFcmList[0].contactMechId,
+                                facilityContactMechId:addressFcmList[0].facilityContactMechId, contactMechPurposeId:'PostalPrimary'})"/>
                 </then><else>
                     <service-call name="mantle.party.ContactServices.create#PostalAddress" out-map="paOut"
                             in-map="Object.assign({}, context, {contactMechPurposeId:'PostalPrimary'})"/>
@@ -239,11 +245,11 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="FacilityNote">
         <in-parameters>
             <parameter name="facilityId" required="true"/>
-            <parameter name="userId" default="ec.user.userId"/>
-            <parameter name="noteDate" default="ec.user.nowTimestamp"/>
             <parameter name="noteText" required="true"/>
         </in-parameters>
-        <actions><service-call name="create#mantle.facility.FacilityNote" in-map="context"/></actions>
+        <out-parameters><parameter name="communicationEventId"/></out-parameters>
+        <actions><service-call name="mantle.party.CommunicationServices.log#RecordNote" out-map="context"
+                in-map="{recordEntityName:'mantle.facility.Facility', recordId:facilityId, body:noteText}"/></actions>
     </service>
 
     <service verb="get" noun="ScannedIdGeneral">
@@ -402,12 +408,14 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="store" noun="FacilityFeature" allow-remote="false">
         <description>A room feature of one of the user's facilities (FACILITY_EDIT; the facility scope of store#Facility): a new
-            one from fromDate (now when not given), or, with end, the end of the one in effect at thruDate (now when not given).
+            one from fromDate (now when not given). Supply facilityFeatureId for a correction. End selects the given
+            period, an exact former key or the single current period. An omitted end date cancels a scheduled period at its start.
             Refuses a feature that is not a RoomFeature (VALUE_INVALID), a second current row of a feature (FEATURE_EXISTS), an
             end with none in effect (RECORD_UNAVAILABLE) and an end before its start (DATES_INVALID). Rows are ended, never
             deleted (impl-maintenance P2).</description>
         <in-parameters>
             <parameter name="facilityId" required="true"/>
+            <parameter name="facilityFeatureId"/>
             <parameter name="featureEnumId" required="true"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="thruDate" type="Timestamp"/>
@@ -416,12 +424,14 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="facilityId"/>
+            <parameter name="facilityFeatureId"/>
             <parameter name="featureEnumId"/>
             <parameter name="fromDate" type="Timestamp"/>
         </out-parameters>
         <actions>
             <set field="saved" from="ec.resource.script('component://mr-mantle/service/mantle/facility/FacilitySetup.js')
                     .execute('storeFeature', context)"/>
+            <set field="facilityFeatureId" from="saved.facilityFeatureId"/>
             <set field="fromDate" from="saved.fromDate"/>
         </actions>
     </service>

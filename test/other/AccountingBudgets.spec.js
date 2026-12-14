@@ -166,7 +166,7 @@ feature("a budget editor drafts a budget that another user approves as revision 
             approved,
             draftEdit,
             budget: one("mantle.other.budget.Budget", {budgetId}),
-            contents: rows("mantle.other.budget.BudgetContent", {budgetId}),
+            contents: rows("mantle.record.RecordContent", {recordEntityName:"mantle.other.budget.Budget",recordId:budgetId}),
             reviews: rows("mantle.other.budget.BudgetReview", {budgetId})
         }
     },
@@ -184,7 +184,8 @@ feature("a budget editor drafts a budget that another user approves as revision 
         reviews.length == 1
         reviews[0].budgetReviewResultEnumId == "BrrApproved"
         contents.length == 1
-        contents[0].revisionSeqId == "000"
+        contents[0].recordRevision == "000"
+        contents[0].isImmutable == "Y" && !!contents[0].contentUseId
         contents[0].contentLocation.endsWith(".pdf")
     }
 })
@@ -319,7 +320,7 @@ feature("a revision keeps the approved numbers: the budget reads as of either re
             audit,
             asApproved: row(report({budgetId, revisionSeqId: "000"}), spreadAccount),
             asRevised: row(report({budgetId}), spreadAccount),
-            contents: rows("mantle.other.budget.BudgetContent", {budgetId}).length,
+            contents: rows("mantle.record.RecordContent", {recordEntityName:"mantle.other.budget.Budget",recordId:budgetId}).length,
             // the history's When (ACC-UI-016)
             revisedTexts: Array.from(latest.revisionList || []).map(row => row.dateRevisedText)
         }
@@ -476,7 +477,7 @@ feature("a purchase order's commitment converts to actual when its bill is appro
             released,
             releasedAgain,
             order: one("mantle.other.budget.BudgetCommitment", {budgetCommitmentId: reserved.budgetCommitmentId}),
-            actuals: rows("mantle.other.budget.BudgetCommitment", {sourceId: billId, statusId: "BcActual"}),
+            actuals: rows("mantle.other.budget.BudgetCommitment", {recordId: billId, statusId: "BcActual"}),
             afterRelease
         }
     },
@@ -534,7 +535,7 @@ feature("an over-budget bill under Stop is refused; only an overrider's reason p
         login(users.approver)
         const stopped = approveBill(overBillId)
         const notOverrider = approveBill(overBillId, {budgetOverrideReason: "Needed"})
-        const blocked = rows("mantle.other.budget.BudgetCommitment", {sourceId: overBillId, statusId: "BcBlocked"})
+        const blocked = rows("mantle.other.budget.BudgetCommitment", {recordId: overBillId, statusId: "BcBlocked"})
         const notices = rows("moqui.security.user.NotificationMessage", {
             topic: "BudgetOverride",
             recordId: blocked[0]?.budgetCommitmentId
@@ -559,8 +560,8 @@ feature("an over-budget bill under Stop is refused; only an overrider's reason p
             blocked,
             recipients: recipients.map(row => row.userId),
             unread,
-            bill: one("mantle.account.invoice.Invoice", {invoiceId: overBillId}),
-            actual: rows("mantle.other.budget.BudgetCommitment", {sourceId: overBillId, statusId: "BcActual"})
+            bill: one("mantle.account.invoice.InvoiceAndOrganization", {direction: "payable", invoiceId: overBillId}),
+            actual: rows("mantle.other.budget.BudgetCommitment", {recordId: overBillId, statusId: "BcActual"})
         }
     },
     then({preview, stopped, notOverrider, noReason, overridden, blocked, recipients, unread, bill, actual}) {
@@ -667,7 +668,7 @@ function openOf(budgetCommitmentId) {
     return {open: n(parent.amount) - used, statusId: parent.statusId}
 }
 const actualSum = invoiceId =>
-    rows("mantle.other.budget.BudgetCommitment", {sourceId: invoiceId, statusId: "BcActual"}).reduce(
+    rows("mantle.other.budget.BudgetCommitment", {recordId: invoiceId, statusId: "BcActual"}).reduce(
         (sum, row) => sum + n(row.amount),
         0
     )
@@ -693,7 +694,7 @@ feature("a bill whose approval is undone reverses its actuals; approved again it
         const afterFirst = {actual: actualSum(billId), order: openOf(reserved.budgetCommitmentId)}
         // Resume Changes: the approval undone, its posting reverted
         login("john.doe")
-        svc("update#mantle.account.invoice.Invoice", {invoiceId: billId, statusId: "InvoiceReceived"})
+        ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({invoiceId: billId, direction: "payable", statusId: "InvoiceReceived"})
         const resumed = {actual: actualSum(billId), order: openOf(reserved.budgetCommitmentId)}
         login(users.approver)
         const second = approveBill(billId)
@@ -745,7 +746,7 @@ feature("two bill lines against one order line use its 1000 once, and the excess
         const stopped = approveBill(billId)
         login(users.overrider)
         const overridden = approveBill(billId, {budgetOverrideReason: "Second repair crew"})
-        const actuals = rows("mantle.other.budget.BudgetCommitment", {sourceId: billId, statusId: "BcActual"})
+        const actuals = rows("mantle.other.budget.BudgetCommitment", {recordId: billId, statusId: "BcActual"})
         return {
             stopped,
             overridden,
@@ -783,7 +784,7 @@ feature("a revised order line reserves its new amount less what it already passe
         })
         const second = reserveLine(line, 1200, spreadAccount, "2")
         const retry = reserveLine(line, 1200, spreadAccount, "2")
-        const open = rows("mantle.other.budget.BudgetCommitment", {sourceId: line.orderId, statusId: "BcReserved"})
+        const open = rows("mantle.other.budget.BudgetCommitment", {recordId: line.orderId, statusId: "BcReserved"})
         const actualBefore = actualSum("BUDGET-REVISED-BILL")
         // the bill reversed: its 400 goes back to the line's current revision
         login("john.doe")
@@ -829,7 +830,7 @@ feature("an order commitment on another account gives up its share; the bill lin
         return {
             stopped,
             overridden,
-            actuals: rows("mantle.other.budget.BudgetCommitment", {sourceId: billId, statusId: "BcActual"}),
+            actuals: rows("mantle.other.budget.BudgetCommitment", {recordId: billId, statusId: "BcActual"}),
             share: rows("mantle.other.budget.BudgetCommitment", {convertedFromId: reserved.budgetCommitmentId}),
             order: openOf(reserved.budgetCommitmentId)
         }

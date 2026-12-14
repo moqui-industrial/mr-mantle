@@ -15,7 +15,7 @@ along with this software (see the LICENSE.md file). If not, see
 <!-- mantle.marketing.AudienceServices (L, IronStone Marketing design §14.2; impl-marketing P3): the lists of an organization with their
     subscription policy (dated ContactListPolicy) and template bindings, their members, the one evidenced path to membership
     (request#Subscriptions, SubscriptionRequest), a member's withdrawal and the single-use reservation, over the native ContactList,
-    ContactListParty, ContactListEmail and PartyConsent and Mantle's list and consent services (MarketingAudiences.js). Each checks
+    ContactListParty and PartyConsent and Mantle's list and consent services (MarketingAudiences.js). Each checks
     MARKETING_AUDIENCE_VIEW, _EDIT or MARKETING_CONSENT_EDIT and the list's organization itself (mantle/marketing/MarketingAccess.js);
     a mailbox is never a Marketing list. Consent is never implied: a request is pending until confirmed or accepted by the audited
     evidence path, and never clears a withdrawal or a suppression. -->
@@ -119,6 +119,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="list" type="Map"/>
             <parameter name="policy" type="Map"/>
             <parameter name="policyHistory" type="List"/>
+            <parameter name="siteOptions" type="List"/>
+            <parameter name="scheduleRevision"/>
             <parameter name="templates" type="List"/>
             <parameter name="counts" type="Map"/>
             <parameter name="capabilities" type="Map"/>
@@ -128,18 +130,24 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="list" from="found.list"/>
             <set field="policy" from="found.policy"/>
             <set field="policyHistory" from="found.policyHistory"/>
+            <set field="siteOptions" from="found.siteOptions"/>
+            <set field="scheduleRevision" from="found.scheduleRevision"/>
             <set field="templates" from="found.templates"/>
             <set field="counts" from="found.counts"/>
             <set field="capabilities" from="found.capabilities"/>
         </actions>
     </service>
     <service verb="store" noun="SubscriptionPolicy" allow-remote="false">
-        <description>A list's subscription policy (design §4 SubscriptionPolicy; F6), dated: the one in effect, named by its revision (expectedRevision, required once one exists), is ended and the new one starts now. Public offer (offered on a published page, P7, apart from the legacy public flag), confirmation required (Y unless N: a request waits for the recipient's confirmation), purpose (a PartyConsentPurpose; empty is the channel's), the evidence text the offer shows, and the confirmation and notice templates. P7: a public offer names its site and opening interval (publicSiteId, offerFromDate, offerThruDate) and is offered only there, while it is open (PASS Subscribe, mantle.marketing.MarketingPortalServices); the confirmation template is the EmailTemplate of a Comms message template of the list's organization. Needs MARKETING_AUDIENCE_EDIT (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE, LIST_ARCHIVED, REVISION_REQUIRED, STALE_REVISION, PURPOSE_INVALID, TEMPLATE_INVALID, SITE_INVALID and OFFER_INTERVAL_INVALID (an offer with no site is offered nowhere).</description>
+        <description>A list's subscription policy (design §4 SubscriptionPolicy; F6), dated: the one in effect, named by contactListPolicyId and expectedRevision (both required once a policy exists), is ended and the new one starts now. Public offer (offered on a published page, P7, apart from the legacy public flag), confirmation required (Y unless N: a request waits for the recipient's confirmation), purpose (a PartyConsentPurpose; empty is the channel's), the evidence text the offer shows, and the confirmation and notice templates. P7: a public offer names its site and opening interval (publicSiteId, offerFromDate, offerThruDate) and is offered only there, while it is open (PASS Subscribe, mantle.marketing.MarketingPortalServices); the confirmation template is the EmailTemplate of a Comms message template of the list's organization. Needs MARKETING_AUDIENCE_EDIT (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE, LIST_ARCHIVED, REVISION_REQUIRED, STALE_REVISION, PURPOSE_INVALID, TEMPLATE_INVALID, SITE_INVALID and OFFER_INTERVAL_INVALID (an offer with no site is offered nowhere).</description>
         <in-parameters>
             <parameter name="contactListId" required="true"/>
+            <parameter name="contactListPolicyId"/>
             <parameter name="expectedRevision"/>
+            <parameter name="expectedScheduleRevision"><description>scheduleRevision from get#List, even in a gap.</description></parameter>
             <parameter name="publicOffer"/>
             <parameter name="confirmationRequired"/>
+            <parameter name="unsubscribeConfirmationRequired"/>
+            <parameter name="wikiPageCategoryId"/>
             <parameter name="purposeEnumId"/>
             <parameter name="evidenceText"/>
             <parameter name="confirmEmailTemplateId"/>
@@ -152,29 +160,36 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="contactListId"/>
+            <parameter name="contactListPolicyId"/>
             <parameter name="fromDate" type="Timestamp"/>
         </out-parameters>
         <actions>
             <set field="found" from="ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingAudiences.js').execute('storeSubscriptionPolicy', context)"/>
             <set field="contactListId" from="found.contactListId"/>
+            <set field="contactListPolicyId" from="found.contactListPolicyId"/>
             <set field="fromDate" from="found.fromDate"/>
         </actions>
     </service>
     <service verb="store" noun="ContactListEmail" allow-remote="false">
-        <description>A list's template binding (design §4 ListTemplates; ContactListEmail), dated: add (the default) ends the current binding of the kind (ContactListEmailType) and starts the new one with its template (or wiki category); end ends the binding of the kind that started at fromDate. Needs MARKETING_AUDIENCE_EDIT (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE, LIST_ARCHIVED, TYPE_INVALID, TEMPLATE_REQUIRED and TEMPLATE_INVALID.</description>
+        <description>Bind or end one message template on a new dated policy. Requires MARKETING_AUDIENCE_EDIT, the
+            current contactListPolicyId and its expectedRevision once a policy exists. Unsubscribe confirmation is set
+            separately on the policy and may use the default verification message.</description>
         <in-parameters>
             <parameter name="contactListId" required="true"/>
             <parameter name="emailTypeEnumId" required="true"/>
             <parameter name="action"/>
             <parameter name="emailTemplateId"/>
-            <parameter name="wikiPageCategoryId"/>
-            <parameter name="fromDate" type="Timestamp"/>
+            <parameter name="contactListPolicyId"/>
+            <parameter name="expectedRevision"/>
+            <parameter name="expectedScheduleRevision"><description>scheduleRevision from get#List, even in a gap.</description></parameter>
         </in-parameters>
         <out-parameters>
+            <parameter name="contactListPolicyId"/>
             <parameter name="ended" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="found" from="ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingAudiences.js').execute('storeContactListEmail', context)"/>
+            <set field="contactListPolicyId" from="found.contactListPolicyId"/>
             <set field="ended" from="found.ended"/>
         </actions>
     </service>

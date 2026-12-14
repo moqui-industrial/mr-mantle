@@ -158,7 +158,7 @@ const token = name => (prefix + name + "0".repeat(48)).slice(0, 48)
 const requester = () => ec.resource.script("component://framework/service/org/moqui/public/Account.js").requesterKey()
 function clearBucket(key, windowMillis) {
     const bucketId = ec.user.singleUseCodeHash(key + ":" + Math.floor(Date.now() / windowMillis))
-    find("moqui.security.public.AccountAttempt", {bucketId}).deleteAll()
+    find("moqui.server.BucketCounter", {bucketId}).deleteAll()
 }
 // The specs of one run share the requester's link lookups (100 in ten minutes, ExternalAccess.js tokenCapability): this
 // spec's many go between a clear of this window's bucket before and after them, as ShopOperations does for cart creations;
@@ -347,14 +347,18 @@ feature("a staged file's type is read from its first eight bytes alone (SEC-PSS-
 feature("a site's article ratings are bounded per hour, whoever sends them (SEC-PSS-25)", {
     when() {
         // the site's bucket filled to the limit for this hour (record#Attempt's, the framework's Account.js)
+        const timeMillis = ec.user.timestampMillis(ec.user.nowTimestamp)
         const bucketId = ec.user.singleUseCodeHash(
-            "article-rating-site:" + siteId + ":" + Math.floor(ec.user.timestampMillis(ec.user.nowTimestamp) / 3600000)
+            "article-rating-site:" + siteId + ":" + Math.floor(timeMillis / 3600000)
         )
-        svc("create#moqui.security.public.AccountAttempt", {bucketId, attemptCount: 500, expiresAt: new Date(Date.now() + 7200000)})
+        svc("org.moqui.CounterServices.adjust#BucketCounter", {
+            counterScope: "PublicAccount", counterKey: bucketId,
+            timeMillis, windowMillis: 3600000, delta: 500
+        })
         const rating = {wikiPageId: "SPP_NO_PAGE", token: "n".repeat(32), helpful: "Y"}
         const full = page(null, "mantle.request.KnowledgeServices.rate#Article", rating)
         ec.artifactExecution.disableAuthz()
-        find("moqui.security.public.AccountAttempt", {bucketId}).deleteAll()
+        find("moqui.server.BucketCounter", {bucketId}).deleteAll()
         // with room left the same rating goes on to the article's own check
         const room = page(null, "mantle.request.KnowledgeServices.rate#Article", rating)
         return {full, room}
@@ -409,6 +413,7 @@ feature("a contact files and sees its own cases, an administrator the customer's
             colleagueAsBoss: page(state.boss, S + "get#CustomerCase", {requestId: colleague}).case?.requestId,
             otherAsBoss: page(state.boss, S + "get#CustomerCase", {requestId: other}).kind,
             visitor: page(null, S + "get#CustomerCase", {requestId: filed.requestId}).kind,
+            organizationPartyId: one("mantle.request.Request", {requestId: filed.requestId}).organizationPartyId,
             parties: rows("mantle.request.RequestParty", {requestId: filed.requestId}).map(
                 row => row.roleTypeId + ":" + row.partyId
             ),
@@ -432,7 +437,7 @@ feature("a contact files and sees its own cases, an administrator the customer's
         r.visitor === "AuthenticationRequired"
         r.parties.includes("Customer:" + customer) &&
             r.parties.includes("Reporter:" + state.contact) &&
-            r.parties.includes("OrgInternal:" + org)
+            r.organizationPartyId == org
         !!r.profile
     }
 })
@@ -503,32 +508,96 @@ feature("a case shows outward messages and shared files only, takes a reply, and
             entryDate: ec.user.nowTimestamp
         }).communicationEventId
         svc("create#mantle.request.RequestCommEvent", {requestId, communicationEventId: note})
-        svc("create#mantle.request.RequestContent", {
-            requestId,
+        // The same channel and parties: only the explicitly outward message may appear.
+        for (const audienceEnumId of [null, "RecInternal", "RecExternal"]) {
+            const {communicationEventId} = svc("create#mantle.party.communication.CommunicationEvent", {
+                communicationEventTypeId: "Phone",
+                audienceEnumId,
+                statusId: "CeSent",
+                fromPartyId: state.agent,
+                toPartyId: customer,
+                body: "Call details " + audienceEnumId,
+                entryDate: ec.user.nowTimestamp
+            })
+            svc("create#mantle.request.RequestCommEvent", {requestId, communicationEventId})
+        }
+        svc("create#mantle.record.RecordContent", {
+            recordEntityName: "mantle.request.Request",
+            recordId: requestId,
             contentTypeEnumId: "RqCntInternal",
             contentLocation: "dbresource://spp/internal.pdf",
             contentDate: ec.user.nowTimestamp
         })
-        svc("create#mantle.request.RequestContent", {
-            requestId,
+        svc("create#mantle.record.RecordContent", {
+            recordEntityName: "mantle.request.Request",
+            recordId: requestId,
             contentTypeEnumId: "RqCntCustomerShared",
             contentLocation: "dbresource://spp/size-chart.pdf",
             contentDate: ec.user.nowTimestamp
         })
         const reply = page(state.contact, S + "reply#CustomerCase", {requestId, body: "It is 2 mm too wide", operationId: opId()})
         const read = page(state.contact, S + "get#CustomerCase", {requestId})
+        // A project and a case may share a message. Access to the case alone cannot reveal it.
+        const workEffortId = prefix + "_SHARED"
+        svc("create#mantle.work.effort.WorkEffort", {workEffortId, workEffortTypeEnumId: "WetProject", ownerPartyId: org})
+        svc("create#mantle.work.effort.WorkEffortSetting", {workEffortId, settingTypeEnumId: "WstClientSignIn", settingValue: "Y"})
+        svc("create#mantle.work.effort.WorkEffortCommEvent", {workEffortId, communicationEventId: reply.messageId})
+        const shown = () => page(state.contact, S + "get#CustomerCase", {requestId}).messageList.some(m => m.messageId === reply.messageId)
+        const userGroupId = prefix + "_CLIENT"
+        svc("create#moqui.security.UserGroup", {userGroupId, description: "Case and project"})
+        svc("create#moqui.security.UserGroupPermission", {userGroupId, userPermissionId: "PROJECT_CLIENT", fromDate: since})
+        svc("create#moqui.security.UserGroupMember", {userGroupId, userId: state.contact, fromDate: since})
+        const caseOnly = shown()
+        svc("create#mantle.work.effort.WorkEffortParty", {
+            workEffortId,
+            partyId: state.contact,
+            roleTypeId: "Customer",
+            fromDate: since
+        })
+        const both = shown()
+        const event = one("mantle.party.communication.CommunicationEvent", {communicationEventId: reply.messageId})
+        const shared = ec.resource.script("component://mr-mantle/service/mantle/request/CaseAudience.js")
+        svc("create#moqui.security.UserGroupMember", {userGroupId, userId: state.outsider, fromDate: since})
+        svc("create#mantle.work.effort.WorkEffortParty", {workEffortId, partyId: state.outsider, roleTypeId: "ClientManager", fromDate: since})
+        login(state.outsider)
+        const projectOnly = shared.allows(event, state.outsider)
+        login(state.contact)
+        const clientWithCase = shared.allows(event, state.contact)
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        const taskId = prefix + "_PRIVATE"
+        svc("create#mantle.work.effort.WorkEffort", {
+            workEffortId: taskId,
+            workEffortTypeEnumId: "WetTask",
+            rootWorkEffortId: workEffortId,
+            ownerPartyId: org,
+            visibilityEnumId: "WevRestricted"
+        })
+        svc("create#mantle.work.effort.WorkEffortCommEvent", {workEffortId: taskId, communicationEventId: reply.messageId})
+        const privateTask = shown()
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        // Restore the original case before the customer summary and cancellation checks.
+        for (const id of [taskId, workEffortId])
+            svc("delete#mantle.work.effort.WorkEffortCommEvent", {workEffortId: id, communicationEventId: reply.messageId})
         const stale = page(state.contact, S + "cancel#CustomerCase", {requestId, expectedRevision: 1, reason: "Fixed it"})
         const cancelled = page(state.contact, S + "cancel#CustomerCase", {
             requestId,
             expectedRevision: read.case.revision,
             reason: "Fixed it myself"
         })
-        return {reply, read, stale, cancelled, request: one("mantle.request.Request", {requestId})}
+        return {reply, read, stale, cancelled, caseOnly, both, projectOnly, clientWithCase, privateTask, request: one("mantle.request.Request", {requestId})}
     },
-    then({reply, read, stale, cancelled, request}) {
+    then({reply, read, stale, cancelled, caseOnly, both, projectOnly, clientWithCase, privateTask, request}) {
+        !caseOnly
+        both
+        !projectOnly
+        clientWithCase
+        !privateTask
         !!reply.messageId
         read.messageList.some(m => m.body === "It is 2 mm too wide" && m.fromCustomer)
         !read.messageList.some(m => String(m.body).includes("refund risk"))
+        read.messageList.filter(m => m.body.startsWith("Call details ")).map(m => m.body) == ["Call details RecExternal"]
         read.fileList.length === 1 && read.fileList[0].filename === "size-chart.pdf"
         read.case.statusText === "Received"
         read.capabilities.canCancel === true
@@ -1007,7 +1076,7 @@ feature("an article's rating takes only the nonce the server signed for that vie
             organizationPartyId: org,
             wikiSpaceId: "SPPHELP",
             pagePathPrefix: "help",
-            audienceEnumId: "SkaPublic",
+            audienceEnumId: "RecPublic",
             localeLanguage: "en"
         })
         const read = page(null, K + "get#CustomerArticle", {wikiPageId: pairing})

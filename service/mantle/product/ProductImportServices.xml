@@ -39,6 +39,7 @@
             <parameter name="reportCsv" type="String" />
             <parameter name="dateFormat" type="String" />
             <parameter name="updateMode" type="String" />
+            <parameter name="resultRecordEntityName" type="String" />
             <parameter name="resultRecordId" type="String" />
             <parameter name="resultProductId" type="String" />
             <parameter name="mapping" type="Map" />
@@ -107,6 +108,7 @@
             <parameter name="reportCsv" type="String" />
             <parameter name="dateFormat" type="String" />
             <parameter name="updateMode" type="String" />
+            <parameter name="resultRecordEntityName" type="String" />
             <parameter name="resultRecordId" type="String" />
             <parameter name="resultProductId" type="String" />
             <parameter name="mapping" type="Map" />
@@ -175,6 +177,7 @@
             <parameter name="reportCsv" type="String" />
             <parameter name="dateFormat" type="String" />
             <parameter name="updateMode" type="String" />
+            <parameter name="resultRecordEntityName" type="String" />
             <parameter name="resultRecordId" type="String" />
             <parameter name="resultProductId" type="String" />
             <parameter name="mapping" type="Map" />
@@ -243,6 +246,7 @@
             <parameter name="reportCsv" type="String" />
             <parameter name="dateFormat" type="String" />
             <parameter name="updateMode" type="String" />
+            <parameter name="resultRecordEntityName" type="String" />
             <parameter name="resultRecordId" type="String" />
             <parameter name="resultProductId" type="String" />
             <parameter name="mapping" type="Map" />
@@ -311,6 +315,7 @@
             <parameter name="reportCsv" type="String" />
             <parameter name="dateFormat" type="String" />
             <parameter name="updateMode" type="String" />
+            <parameter name="resultRecordEntityName" type="String" />
             <parameter name="resultRecordId" type="String" />
             <parameter name="resultProductId" type="String" />
             <parameter name="mapping" type="Map" />
@@ -379,6 +384,7 @@
             <parameter name="reportCsv" type="String" />
             <parameter name="dateFormat" type="String" />
             <parameter name="updateMode" type="String" />
+            <parameter name="resultRecordEntityName" type="String" />
             <parameter name="resultRecordId" type="String" />
             <parameter name="resultProductId" type="String" />
             <parameter name="mapping" type="Map" />
@@ -447,6 +453,7 @@
             <parameter name="reportCsv" type="String" />
             <parameter name="dateFormat" type="String" />
             <parameter name="updateMode" type="String" />
+            <parameter name="resultRecordEntityName" type="String" />
             <parameter name="resultRecordId" type="String" />
             <parameter name="resultProductId" type="String" />
             <parameter name="mapping" type="Map" />
@@ -515,6 +522,7 @@
             <parameter name="reportCsv" type="String" />
             <parameter name="dateFormat" type="String" />
             <parameter name="updateMode" type="String" />
+            <parameter name="resultRecordEntityName" type="String" />
             <parameter name="resultRecordId" type="String" />
             <parameter name="resultProductId" type="String" />
             <parameter name="mapping" type="Map" />
@@ -583,6 +591,7 @@
             <parameter name="reportCsv" type="String" />
             <parameter name="dateFormat" type="String" />
             <parameter name="updateMode" type="String" />
+            <parameter name="resultRecordEntityName" type="String" />
             <parameter name="resultRecordId" type="String" />
             <parameter name="resultProductId" type="String" />
             <parameter name="mapping" type="Map" />
@@ -651,6 +660,7 @@
             <parameter name="reportCsv" type="String" />
             <parameter name="dateFormat" type="String" />
             <parameter name="updateMode" type="String" />
+            <parameter name="resultRecordEntityName" type="String" />
             <parameter name="resultRecordId" type="String" />
             <parameter name="resultProductId" type="String" />
             <parameter name="mapping" type="Map" />
@@ -719,6 +729,7 @@
             <parameter name="reportCsv" type="String" />
             <parameter name="dateFormat" type="String" />
             <parameter name="updateMode" type="String" />
+            <parameter name="resultRecordEntityName" type="String" />
             <parameter name="resultRecordId" type="String" />
             <parameter name="resultProductId" type="String" />
             <parameter name="mapping" type="Map" />

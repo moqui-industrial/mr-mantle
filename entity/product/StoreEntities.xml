@@ -178,11 +178,12 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ProductStoreCategory" package="mantle.product.store">
-        <field name="productStoreId" type="id" is-pk="true"/>
-        <field name="productCategoryId" type="id" is-pk="true"/>
-        <field name="storeCategoryTypeEnumId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="productStoreCategoryId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.store.ProductStoreCategory')"/>
+        <field name="productStoreId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="productCategoryId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="storeCategoryTypeEnumId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer"/>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="store"/>
         <relationship type="one" related="mantle.product.category.ProductCategory" short-alias="category"/>
@@ -203,21 +204,29 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Purchase Allow (One)" enumId="PsctPurchaseAllow" enumTypeId="ProductStoreCategoryType"/>
             <moqui.basic.Enumeration description="Admin Allow (One)" enumId="PsctAdminAllow" enumTypeId="ProductStoreCategoryType"/>
         </seed-data>
+        <index name="PSCT_PERIOD"><index-field name="productStoreId"/><index-field name="productCategoryId"/><index-field name="storeCategoryTypeEnumId"/><index-field name="fromDate"/></index>
+        <index name="PSCT_REVERSE"><index-field name="productCategoryId"/><index-field name="productStoreId"/></index>
     </entity>
 
     <entity entity-name="ProductStoreEmail" package="mantle.product.store">
-        <field name="productStoreId" type="id" is-pk="true"/>
-        <field name="emailTypeEnumId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="productStoreEmailId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.store.ProductStoreEmail')"/>
+        <field name="productStoreId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="emailTypeEnumId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="emailTemplateId" type="id"/>
         <field name="headerImagePath" type="text-medium"/>
         <field name="detailLinkPath" type="text-medium"/>
         <field name="webOrderBcc" type="text-medium"/>
+        <field name="changeReason" type="text-medium" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
+        <relationship type="one" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="store"/>
         <relationship type="one" title="ProductStoreEmailType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="emailTypeEnumId"/></relationship>
         <relationship type="one" related="moqui.basic.email.EmailTemplate" short-alias="template"/>
+        <index name="PRD_STORE_EMAIL_DATE"><index-field name="productStoreId"/><index-field name="emailTypeEnumId"/><index-field name="fromDate"/></index>
         <seed-data>
             <!-- Product Store Email Type -->
             <moqui.basic.EnumerationType description="Product Store Email Notification Type" enumTypeId="ProductStoreEmailType"/>
@@ -253,21 +262,25 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ProductStoreFacility" package="mantle.product.store">
-        <field name="productStoreId" type="id" is-pk="true"/>
-        <field name="facilityId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="productStoreFacilityId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.store.ProductStoreFacility')"/>
+        <field name="productStoreId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="facilityId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer"/>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="store"/>
         <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
+        <index name="PSFAC_PERIOD"><index-field name="productStoreId"/><index-field name="facilityId"/><index-field name="fromDate"/></index>
+        <index name="PSFAC_REVERSE"><index-field name="facilityId"/><index-field name="productStoreId"/></index>
     </entity>
 
     <entity entity-name="ProductStoreParty" package="mantle.product.store">
-        <field name="productStoreId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="roleTypeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="productStorePartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.store.ProductStoreParty')"/>
+        <field name="productStoreId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer"/>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="store"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
@@ -278,6 +291,8 @@ along with this software (see the LICENSE.md file). If not, see
                 The row narrows a user's stores and grants no permission. -->
             <mantle.party.RoleType roleTypeId="StoreStaff" description="Store staff"/>
         </seed-data>
+        <index name="PSPRTY_PERIOD"><index-field name="productStoreId"/><index-field name="partyId"/><index-field name="roleTypeId"/><index-field name="fromDate"/></index>
+        <index name="PSPRTY_REVERSE"><index-field name="partyId"/><index-field name="productStoreId"/></index>
     </entity>
 
     <entity entity-name="ProductStorePaymentGateway" package="mantle.product.store">
@@ -292,16 +307,17 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.account.method.PaymentGatewayConfig" short-alias="config"/>
     </entity>
 
-    <entity entity-name="ProductStoreProduct" package="mantle.product.store" use="configuration" cache="true">
+    <entity entity-name="ProductStoreProduct" package="mantle.product.store" use="configuration" cache="never">
         <description>A product's publication in a store (impl-commerce P3, §4; design-commerce §4), effective dated as
             ProductStoreCategory is: publishing starts a row from a date, withdrawal ends it, a change of template, badge or rank
             is a new row. A virtual product's published row covers its saleable variants; a variant is left out by its own
             exclusion row (PspkExcluded). A row with no kind is published (rows made before P3). Read the current row
             (fromDate at or before the time, thruDate after it or empty), never by the store and product alone.
             StoreMerchandisingServices writes it; get#StorePublication answers what is public.</description>
-        <field name="productStoreId" type="id" is-pk="true"/>
-        <field name="productId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true" default="ec.user.nowTimestamp"/>
+        <field name="productStoreProductId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.store.ProductStoreProduct')"/>
+        <field name="productStoreId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="productId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="publicationKindEnumId" type="id" enable-audit-log="true"/>
         <field name="templateKey" type="text-short" enable-audit-log="true"><description>The theme's product template for
@@ -317,6 +333,9 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="signatureRequiredEnumId"/></relationship>
         <relationship type="one" title="PublicationKind" related="moqui.basic.Enumeration" short-alias="publicationKind">
             <key-map field-name="publicationKindEnumId"/></relationship>
+        <index name="PRD_STORE_PRODUCT_PERIOD">
+            <index-field name="productStoreId"/><index-field name="productId"/><index-field name="fromDate"/>
+        </index>
         <seed-data>
             <moqui.basic.EnumerationType description="Store Publication Kind" enumTypeId="StorePublicationKind"/>
             <moqui.basic.Enumeration description="Published" enumId="PspkPublished" enumTypeId="StorePublicationKind" sequenceNum="1"/>
@@ -396,16 +415,21 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ProductStoreSetting" package="mantle.product.store">
-        <field name="productStoreId" type="id" is-pk="true"/>
-        <field name="settingTypeEnumId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
+        <field name="productStoreSettingId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.store.ProductStoreSetting')"/>
+        <field name="productStoreId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="settingTypeEnumId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="settingValue" type="text-medium" enable-audit-log="true"/>
         <field name="changeReason" type="text-medium" enable-audit-log="true"><description>Why the setting was started or
             ended (the checkout policy names its reason, impl-commerce P6; the store's History shows it).</description></field>
+        <field name="createdByUserId" type="id" create-only="true"/>
+        <relationship type="one" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="store"/>
         <relationship type="one" title="ProductStoreSettingType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="settingTypeEnumId"/></relationship>
+        <index name="PRD_STORE_SETTING_DATE"><index-field name="productStoreId"/><index-field name="settingTypeEnumId"/><index-field name="fromDate"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Product Store Setting Type" enumTypeId="ProductStoreSettingType"/>
             <moqui.basic.Enumeration enumCode="restApiLocation" description="REST API Location" enumId="PsstRestApiLocation" enumTypeId="ProductStoreSettingType"/>
@@ -621,24 +645,30 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="ProductStoreGroupMember" package="mantle.product.store">
-        <field name="productStoreGroupId" type="id" is-pk="true"/>
-        <field name="productStoreId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="productStoreGroupMemberId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.store.ProductStoreGroupMember')"/>
+        <field name="productStoreGroupId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="productStoreId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer"/>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="store"/>
         <relationship type="one" related="mantle.product.store.ProductStoreGroup" short-alias="group"/>
+        <index name="PSGM_PERIOD"><index-field name="productStoreGroupId"/><index-field name="productStoreId"/><index-field name="fromDate"/></index>
+        <index name="PSGM_REVERSE"><index-field name="productStoreId"/><index-field name="productStoreGroupId"/></index>
     </entity>
 
     <entity entity-name="ProductStoreGroupParty" package="mantle.product.store">
-        <field name="productStoreGroupId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="roleTypeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="productStoreGroupPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.store.ProductStoreGroupParty')"/>
+        <field name="productStoreGroupId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.product.store.ProductStoreGroup"/>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.party.RoleType"/>
+        <index name="PSGP_PERIOD"><index-field name="productStoreGroupId"/><index-field name="partyId"/><index-field name="roleTypeId"/><index-field name="fromDate"/></index>
+        <index name="PSGP_REVERSE"><index-field name="partyId"/><index-field name="productStoreGroupId"/></index>
     </entity>
 
 <!-- A store's checkout records (impl-commerce P6, COM-CHECKOUT; design-commerce §8 CheckoutSettings): the local shipping rates
@@ -721,11 +751,12 @@ along with this software (see the LICENSE.md file). If not, see
       the grants), the tries and the last safe failure. One row per order line; a retry resumes at the first step not
       done, so no second invoice, capture or grant is made.</description>
     <field name="fulfillmentId" type="id" is-pk="true"/>
-    <field name="orderId" type="id"/>
+    <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
+    <field name="orderId" type="id" create-only="true"/>
     <field name="orderItemSeqId" type="id"/>
     <field name="orderPartSeqId" type="id"/>
     <field name="productId" type="id"/>
-    <field name="productStoreId" type="id"/>
+    <field name="productStoreId" type="id" create-only="true"/>
     <field name="siteId" type="id"/>
     <field name="recipientPartyId" type="id"><description>The order part's customer, who the grant is for.</description></field>
     <field name="stepEnumId" type="id"/>
@@ -741,6 +772,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="failureCode" type="id"/>
     <field name="failureMessage" type="text-medium"/>
     <field name="createdDate" type="date-time"/>
+    <relationship type="one" title="Organization" related="mantle.party.Party">
+        <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     <relationship type="one" related="mantle.order.OrderHeader"/>
     <relationship type="one" related="mantle.order.OrderItem"/>
     <relationship type="one" related="mantle.product.store.ProductStore"/>
@@ -748,6 +781,7 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="StoreItemFulfillmentStep" related="moqui.basic.Enumeration">
       <key-map field-name="stepEnumId" related="enumId"/>
     </relationship>
+    <index name="ST_ITEM_FULFILLMENT_ORG"><index-field name="organizationPartyId"/><index-field name="fulfillmentId"/></index>
     <index name="STORE_FULFILL_ITEM" unique="true">
       <index-field name="orderId"/>
       <index-field name="orderItemSeqId"/>
@@ -774,15 +808,16 @@ along with this software (see the LICENSE.md file). If not, see
       location is read from the ProductContent at each download and never kept or answered here. It follows its
       recipient through merge#Parties.</description>
     <field name="downloadGrantId" type="id" is-pk="true"/>
-    <field name="fulfillmentId" type="id"/>
-    <field name="orderId" type="id"/>
+    <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
+    <field name="fulfillmentId" type="id" create-only="true"/>
+    <field name="orderId" type="id" create-only="true"/>
     <field name="orderItemSeqId" type="id"/>
     <field name="productId" type="id"/>
     <field name="productContentId" type="id"/>
     <field name="versionText" type="text-short"><description>The file's version when granted (the content's
       sequence and date), shown to the buyer.</description></field>
     <field name="recipientPartyId" type="id"/>
-    <field name="productStoreId" type="id"/>
+    <field name="productStoreId" type="id" create-only="true"/>
     <field name="siteId" type="id"/>
     <field name="fromDate" type="date-time"/>
     <field name="thruDate" type="date-time"/>
@@ -791,6 +826,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="downloadCount" type="number-integer"/>
     <field name="lastDownloadDate" type="date-time"/>
     <field name="createdDate" type="date-time"/>
+    <relationship type="one" title="Organization" related="mantle.party.Party">
+        <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     <relationship type="one" related="mantle.product.store.StoreItemFulfillment"/>
     <relationship type="one" related="mantle.order.OrderHeader"/>
     <relationship type="one" related="mantle.product.ProductContent"/>
@@ -800,6 +837,7 @@ along with this software (see the LICENSE.md file). If not, see
     <relationship type="one" title="StoreDownloadRevokeReason" related="moqui.basic.Enumeration">
       <key-map field-name="revokeReasonEnumId" related="enumId"/>
     </relationship>
+    <index name="ST_DOWNLOAD_GRANT_ORG"><index-field name="organizationPartyId"/><index-field name="downloadGrantId"/></index>
     <index name="STORE_GRANT_SOURCE" unique="true">
       <index-field name="orderId"/>
       <index-field name="orderItemSeqId"/>

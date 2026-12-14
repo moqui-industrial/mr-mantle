@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
+    <eeca id="OrderHeaderScope" entity="mantle.order.OrderHeader" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').header(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="OrderPartScope" entity="mantle.order.OrderPart" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').part(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="OrderItemScope" entity="mantle.order.OrderItem" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').child(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="OrderContentScope" entity="mantle.order.OrderContent" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').child(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="OrderCommunicationEventScope" entity="mantle.order.OrderCommunicationEvent" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>
+            ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').child(entityValue, originalValue)
+            ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js').orderScope(
+                entityValue.communicationEventId, entityValue.orderId, entityValue.organizationPartyId, entityValue.buyerOrganizationPartyId)
+        </script></actions>
+    </eeca>
+    <eeca id="OrderHoldReasonScope" entity="mantle.order.OrderHoldReason" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').child(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="OrderLeadPreserved" entity="mantle.order.OrderHeader" on-delete="true" run-before="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').removing(orderId)</script></actions>
+    </eeca>
+    <eeca id="OrderGroupPartPreserved" entity="mantle.order.OrderPart" on-delete="true" run-before="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').removing(orderId,true)</script></actions>
+    </eeca>
+</eecas>

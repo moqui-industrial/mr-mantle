@@ -21,8 +21,14 @@ function vendorInvoice(items) {
     for (const [itemTypeEnumId, amount] of items) {
         call("mantle.account.InvoiceServices.create#InvoiceItem", { invoiceId, itemTypeEnumId, quantity: 1, amount, description: itemTypeEnumId })
     }
-    call("update#mantle.account.invoice.Invoice", { invoiceId, statusId: "InvoiceReceived" })
-    call("update#mantle.account.invoice.Invoice", { invoiceId, statusId: "InvoiceApproved" })
+    ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({
+        invoiceId,
+        direction: "payable", statusId: "InvoiceReceived"
+    })
+    ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({
+        invoiceId,
+        direction: "payable", statusId: "InvoiceApproved"
+    })
     return invoiceId
 }
 

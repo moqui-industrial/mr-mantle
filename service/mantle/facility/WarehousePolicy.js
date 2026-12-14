@@ -5,6 +5,7 @@
 const E = "mantle.facility.",
     P = "mantle.product.",
     W = E + "WarehousePolicy"
+const periods = ec.resource.script("component://mr-mantle/service/mantle/PolicyPeriods.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {denied, access} = lib
 const find = (n, p = {}) => ec.entity.find(n).condition(p).disableAuthz(),
@@ -185,6 +186,7 @@ function layered(type, g, all, at) {
             if (field === "expiryBlock" && policy.expiryBlock === "Y" && row[field] === "N") continue
             policy[field] = row[field]
             sources[field] = {
+                warehousePolicyId: row.warehousePolicyId,
                 policyType: type,
                 field,
                 value: row[field],
@@ -274,6 +276,7 @@ function resolve(p) {
         trackingPolicy: tracking.policy,
         operationPolicy: operation.policy,
         reservationPolicy: reservation.policy,
+        ...periods.tokens(exact, "warehousePolicyId", configuredPolicy),
         configuredPolicy: configuredPolicy ? map(configuredPolicy) : {},
         sources: tracking.sources,
         sourceRows: trackingFields.map(
@@ -338,12 +341,11 @@ const validators = {
     }
 }
 // A dated change of one family at one scope: the row in effect at the new start ends there, and the new row, holding
-// the earlier row's values with the changes, ends where a later row starts. History is never rewritten.
+// the earlier row's values with the changes, ends where a later row starts. An explicit correction retains the period ID.
 function storeDated(p, type) {
     const family = families[type],
         g = guard(p, true),
-        why = reason(p),
-        now = ms(ec.user.nowTimestamp)
+        why = reason(p)
     if (type === "tracking") {
         if (g.productId === "_NA_" && !g.scope.systemAdmin && !ec.user.hasPermission("STOCK_POLICY_MANAGE"))
             throw new Error("Warehouse manager authority is required for tracking defaults")
@@ -351,30 +353,19 @@ function storeDated(p, type) {
         if (!g.canManage) denied("POLICY_MANAGE_REQUIRED", "Warehouse manager authority is required")
         if (g.productId !== "_NA_") denied("POLICY_INVALID", "This policy is set for an organization or a facility")
     }
-    find("mantle.party.Party", {partyId: g.organizationPartyId}).forNoKeyUpdate(true).one()
-    const key = {organizationPartyId: g.organizationPartyId, facilityId: g.facilityId, productId: g.productId, policyType: type},
-        all = rows(W, key).sort((a, b) => ms(a.fromDate) - ms(b.fromDate)),
-        old = all.find(r => current(r, now)),
-        label = family.label[0].toUpperCase() + family.label.substring(1)
-    if (ms(p.expectedFromDate) !== ms(old?.fromDate)) throw new Error(label + " policy changed; reload before saving")
-    const at = p.fromDate == null || p.fromDate === "" ? Math.max(now, (ms(old?.fromDate) || 0) + 1) : ms(p.fromDate)
-    if (!Number.isFinite(at) || at < now) throw new Error(label + " changes must take effect now or later")
-    if (all.some(r => ms(r.fromDate) === at)) throw new Error("A " + family.label + " policy already starts at this time")
-    // the new row holds the values of the row in effect at its start (not now), with the changes
-    const before = all.filter(r => ms(r.fromDate) < at && (r.thruDate == null || ms(r.thruDate) > at)).at(-1),
-        after = all.find(r => ms(r.fromDate) > at),
-        fromDate = iso(at)
+    const key = {organizationPartyId: g.organizationPartyId, facilityId: g.facilityId, productId: g.productId, policyType: type}
+    const edit = periods.edit(p, W, "warehousePolicyId", key, family.label)
+    const before = edit.before
     const data = Object.assign({}, before ? pick(map(before), family.fields) : {}, pick(p, family.fields))
     validators[type](data, g, before ? pick(map(before), family.fields) : {})
     audit(["fromDate", "thruDate", ...family.fields, "changeReason"], why)
-    if (before) call("update#" + W, Object.assign({}, key, {fromDate: iso(before.fromDate), thruDate: fromDate}))
-    call("create#" + W, Object.assign({}, key, data, {fromDate, thruDate: after ? iso(after.fromDate) : null, changeReason: why}))
+    edit.save({...data, changeReason: why, createdByUserId: ec.user.userId})
     return resolve({
         organizationPartyId: g.organizationPartyId,
         facilityId: g.facilityId,
         productId: g.productId,
         policyType: type,
-        asOfDate: fromDate
+        asOfDate: edit.fromDate
     })
 }
 const storeTracking = p => storeDated(p, "tracking"),

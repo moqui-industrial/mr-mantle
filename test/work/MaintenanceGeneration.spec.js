@@ -315,7 +315,7 @@ feature(
             made.length == 1
             made[0].statusId == "MocGenerated"
             made[0].generatedByUserId == null
-            made[0].termFromDate != null
+            made[0].maintenanceScheduleTermId != null
             order.length == 1
             order[0].maintenanceKindEnumId == "MkPreventive"
             order[0].sourceEnumId == "MsrcSchedule"
@@ -668,9 +668,9 @@ feature("a change of a calendar plan's interval leaves the earlier obligations u
         changed.statusId == "MschActive"
         later.overdueCount == 5
         later.obligationKey == localDay(-95) + " 08:00"
-        later.missed.slice(0, 4).every(row => Number(row.termFromDate) == Number(later.missed[0].termFromDate))
+        later.missed.slice(0, 4).every(row => row.maintenanceScheduleTermId == later.missed[0].maintenanceScheduleTermId)
         later.missed[4].obligationKey == localDay(3) + " 08:00"
-        Number(later.missed[4].termFromDate) != Number(later.missed[0].termFromDate)
+        later.missed[4].maintenanceScheduleTermId != later.missed[0].maintenanceScheduleTermId
         report.summary.dueCount == 5
         report.summary.outstandingCount == 5
     }

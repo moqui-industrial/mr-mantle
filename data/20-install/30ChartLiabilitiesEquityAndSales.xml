@@ -32,6 +32,8 @@
         glAccountId="215000000" glAccountTypeEnumId="GatPayInventoryTranIn" glResourceTypeEnumId="GlrtMoney" parentGlAccountId="210000000"/>
     <mantle.ledger.account.GlAccount accountName="Accounts Payable - Unapplied Payments" description="" glAccountClassEnumId="PREPAID_EXPENSE"
         glAccountId="216000000" glAccountTypeEnumId="GatAccPayableUnapplied" glResourceTypeEnumId="GlrtMoney" parentGlAccountId="210000000"/>
+    <mantle.ledger.account.GlAccount accountName="Due to other organizations" glAccountClassEnumId="CURRENT_LIABILITY"
+        glAccountId="217000000" glAccountTypeEnumId="GatDueToOrg" glResourceTypeEnumId="GlrtMoney" parentGlAccountId="210000000"/>
 
     <!-- 220000 LIABILITY - ACCRUED EXPENSES -->
     <mantle.ledger.account.GlAccount accountName="Accrued Expenses" description="" glAccountClassEnumId="ACCRUED_EXPENSES"

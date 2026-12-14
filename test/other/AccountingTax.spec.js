@@ -142,19 +142,27 @@ feature("an authority's shared fields are a system administrator's; a registrati
             description: "Renamed by one organization",
             changeReason: "Spec rename"
         })
-        tax("store#Authority", {
+        const original = rows("mantle.other.tax.TaxAuthorityParty", {taxAuthorityId: authorityId, partyId: f.org})[0]
+        const values = {
             organizationPartyId: f.org,
             taxAuthorityId: authorityId,
+            taxAuthorityPartyId: original.taxAuthorityPartyId,
+            registrationRevision: String(original.lastUpdatedStamp),
             description: "Spec Utah sales tax",
             glAccountId: accountId,
             partyTaxId: "",
             changeReason: "Spec registration cleared"
-        })
+        }
+        const changed = tax("store#Authority", values)
+        const stale = helper().rejected("mantle.other.TaxServices.store#Authority", values)
         const registrations = rows("mantle.other.tax.TaxAuthorityParty", {taxAuthorityId: authorityId, partyId: f.org})
-        return {renamed, registrations}
+        return {renamed, registrations, changed, stale}
     },
-    then({renamed, registrations}) {
+    then({renamed, registrations, changed, stale}) {
         renamed.includes("AUTHORITY_SHARED")
+        stale.includes("STALE_REVISION")
+        !!changed.taxAuthorityPartyId
+        changed.taxAuthorityPartyId == registrations.find(row => row.thruDate == null).taxAuthorityPartyId
         registrations.length == 2
         registrations.filter(row => row.thruDate == null).length == 1
         registrations.find(row => row.thruDate == null).partyTaxId == null
@@ -423,7 +431,7 @@ function paidVendor(id, registered, amount, ssn) {
         quantity: 1,
         amount
     })
-    helper().call("update#mantle.account.invoice.Invoice", {invoiceId, statusId: "InvoiceReceived"})
+    ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").set({invoiceId, direction: "payable", statusId: "InvoiceReceived"})
     // without statusId, as its REST callers do: the payment is delivered (F301)
     const paymentId = helper().call("mantle.account.PaymentServices.create#InvoicePayment", {
         invoiceId,
@@ -484,6 +492,33 @@ feature("a discount of the whole sale is spread over the taxed lines, and tax li
         lines.length == 1
         toDecimal(lines[0].taxableAmount).eq(toDecimal("250"))
         lines[0].taxCalculated == "Y"
+    }
+})
+
+feature("category tax uses the document date across a membership gap and return", {
+    when() {
+        login("john.doe")
+        const productId = "PCM_TAX_PRODUCT"
+        const productCategoryId = "PCM_TAX_CATEGORY"
+        const at = Date.now() + hour
+        helper().call("create#mantle.product.Product", {productId, productName: "Sample", productTypeEnumId: "PtDigital"})
+        helper().call("create#mantle.product.category.ProductCategory", {
+            productCategoryId,
+            categoryName: "Tax period test",
+            productCategoryTypeEnumId: "PctCatalog"
+        })
+        const add = "create#mantle.product.category.ProductCategoryMember"
+        helper().call(add, {productId, productCategoryId, fromDate: at - 1000, thruDate: at})
+        helper().call(add, {productId, productCategoryId, fromDate: at + 1000})
+        login(f.users.financeadmin)
+        const rate = tax("store#Rate", {...rateFields, organizationPartyId: f.org, productCategoryId, fromDate: at - 2000})
+        const applies = taxDate =>
+            tax("simulate#SalesTax", {organizationPartyId: f.org, destinationGeoId: "USA_UT", amount: "50", productId, taxDate})
+                .rows[0]?.taxAuthorityRateId === rate.taxAuthorityRateId
+        return {matches: [at - 1, at, at + 999, at + 1000].map(applies)}
+    },
+    then(r) {
+        r.matches == [true, false, false, true]
     }
 })
 

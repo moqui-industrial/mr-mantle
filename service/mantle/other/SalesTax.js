@@ -241,7 +241,7 @@ function customerAddress(partyId, date) {
 function calculatedLines(invoiceId) {
     return rows(ITEM, {invoiceId, taxCalculated: "Y"})
 }
-const draftStatuses = ["InvoiceInProcess", "InvoiceIncoming", "InvoiceReceived"]
+const editable = invoice => ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js").editable(invoice)
 function lineKey(row) {
     return [
         row.parentItemSeqId,
@@ -264,7 +264,7 @@ function invoice(p) {
     if (!record) denied("INVOICE_UNAVAILABLE", "Invoice " + p.invoiceId + " is not available")
     const existing = calculatedLines(record.invoiceId)
     if (p.clear) {
-        if (!draftStatuses.includes(record.statusId)) denied("INVOICE_NOT_DRAFT", "Tax lines are removed from a draft invoice")
+        if (!editable(record)) denied("INVOICE_NOT_DRAFT", "Tax lines are removed from a draft invoice")
         clearLines(existing)
         return {reasonCode: "CLEARED", taxTotal: toDecimal(0), lineCount: 0, changed: existing.length > 0}
     }
@@ -275,7 +275,7 @@ function invoice(p) {
     if (billed) return skip("ORDER_TAX")
     const config = gateway(record.fromPartyId, record.productStoreId)
     if (!config) return skip("NO_GATEWAY")
-    if (!draftStatuses.includes(record.statusId)) denied("INVOICE_NOT_DRAFT", "Sales tax is calculated on a draft invoice")
+    if (!editable(record)) denied("INVOICE_NOT_DRAFT", "Sales tax is calculated on a draft invoice")
     const date = record.invoiceDate || ec.user.nowTimestamp
     const currency = record.currencyUomId
     // tax lines are not items; a line's own discounts are in its discountTotal, the sale's discounts are items with no parent

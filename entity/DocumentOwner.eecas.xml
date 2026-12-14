@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
+    <eeca id="BudgetOwner" entity="mantle.other.budget.Budget" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true" set-results="true">
+        <actions>
+            <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/DocumentOwner.js').period(entityValue, originalValue)"/>
+        </actions>
+    </eeca>
+    <eeca id="BudgetItemOwner" entity="mantle.other.budget.BudgetItem" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true" set-results="true">
+        <actions>
+            <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/DocumentOwner.js').child(entityValue, originalValue, 'mantle.other.budget.Budget', 'budgetId')"/>
+        </actions>
+    </eeca>
+    <eeca id="BudgetItemDetailOwner" entity="mantle.other.budget.BudgetItemDetail" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true" set-results="true">
+        <actions>
+            <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/DocumentOwner.js').child(entityValue, originalValue, 'mantle.other.budget.Budget', 'budgetId')"/>
+        </actions>
+    </eeca>
+    <eeca id="BudgetReviewOwner" entity="mantle.other.budget.BudgetReview" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true" set-results="true">
+        <actions>
+            <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/DocumentOwner.js').child(entityValue, originalValue, 'mantle.other.budget.Budget', 'budgetId')"/>
+        </actions>
+    </eeca>
+    <eeca id="BudgetRevisionOwner" entity="mantle.other.budget.BudgetRevision" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true" set-results="true">
+        <actions>
+            <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/DocumentOwner.js').child(entityValue, originalValue, 'mantle.other.budget.Budget', 'budgetId')"/>
+        </actions>
+    </eeca>
+    <eeca id="BudgetRevisionImpactOwner" entity="mantle.other.budget.BudgetRevisionImpact" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true" set-results="true">
+        <actions>
+            <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/DocumentOwner.js').child(entityValue, originalValue, 'mantle.other.budget.Budget', 'budgetId')"/>
+        </actions>
+    </eeca>
+    <eeca id="BudgetPartyOwner" entity="mantle.other.budget.BudgetParty" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true" set-results="true">
+        <actions>
+            <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/DocumentOwner.js').child(entityValue, originalValue, 'mantle.other.budget.Budget', 'budgetId')"/>
+        </actions>
+    </eeca>
+    <eeca id="BudgetScenarioApplicationOwner" entity="mantle.other.budget.BudgetScenarioApplication" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true" set-results="true">
+        <actions>
+            <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/DocumentOwner.js').child(entityValue, originalValue, 'mantle.other.budget.Budget', 'budgetId')"/>
+        </actions>
+    </eeca>
+    <eeca id="TaxStatementOwner" entity="mantle.other.tax.TaxStatement" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true" set-results="true">
+        <actions>
+            <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/DocumentOwner.js').period(entityValue, originalValue)"/>
+        </actions>
+    </eeca>
+    <eeca id="ReturnHeaderOwner" entity="mantle.order.return.ReturnHeader" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>entityValue.organizationPartyId = ec.resource.script('component://mr-mantle/service/mantle/DocumentOwner.js').returned(entityValue, originalValue)</script>
+        </actions>
+    </eeca>
+    <eeca id="ReturnItemOwner" entity="mantle.order.return.ReturnItem" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/DocumentOwner.js').returnChild(entityValue, originalValue)</script>
+        </actions>
+    </eeca>
+    <eeca id="ReturnContactMechOwner" entity="mantle.order.return.ReturnContactMech" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/DocumentOwner.js').returnChild(entityValue, originalValue)</script>
+        </actions>
+    </eeca>
+    <eeca id="ReturnSystemMessageOwner" entity="mantle.order.return.ReturnSystemMessage" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/DocumentOwner.js').returnChild(entityValue, originalValue)</script>
+        </actions>
+    </eeca>
+    <eeca id="ReturnItemBillingOwner" entity="mantle.order.return.ReturnItemBilling" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/DocumentOwner.js').returnChild(entityValue, originalValue)</script>
+        </actions>
+    </eeca>
+    <eeca id="ReturnPartyOwner" entity="mantle.order.return.ReturnParty" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/DocumentOwner.js').returnChild(entityValue, originalValue)</script>
+        </actions>
+    </eeca>
+</eecas>

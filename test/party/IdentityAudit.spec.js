@@ -118,11 +118,14 @@ spec({
                 emailAddress_changeReason: "Spec " + key + " married",
                 ipAllowed: "10.9.8.0/24"
             })
-            call("create#moqui.security.UserGroupMember", {
+            const membership = call("create#moqui.security.UserGroupMember", {
                 userGroupId: "IAU_STAFF",
                 userId: users[key],
                 fromDate: effectiveTime - dayMillis
             })
+            // Audit lookup by group and member must outlive the period itself.
+            if (key === "One")
+                call("delete#moqui.security.UserGroupMember", {userGroupMemberId: membership.userGroupMemberId})
             // an organization membership's end as the audit log keeps one, by its relationship, and the organization's own
             // record's change, by the organization
             call("create#moqui.entity.EntityAuditLog", {
@@ -193,6 +196,7 @@ feature("an audit reader reads the changes of its own organization's staff and n
         as("iau.reader", () => {
             out.one = result(A + "find#Changes", {recordKey: users.One})
             out.two = result(A + "find#Changes", {recordKey: users.Two})
+            out.staff = result(A + "find#Changes", {recordKey: "IAU_STAFF"})
             out.identity = result(A + "find#Changes", {category: "identity"})
             out.transfers = result(A + "find#Changes", {category: "transfer"})
             out.left = result(A + "find#Changes", {auditProjectionId: "OrgMembershipThru"})
@@ -246,6 +250,8 @@ feature("an audit reader reads the changes of its own organization's staff and n
         // the membership, by its member
         out.member.recordText ===
             "Group: Spec audited staff · User: iau.two (Two Audited)".replace(/two/g, "one").replace("Two", "One")
+        staffRows(out.staff).some(row => row.recordText === out.member.recordText)
+        !JSON.stringify(out.staff).includes("iau.two")
         // another organization's staff: nothing found, by its key or in the whole category. A key is matched against every
         // registered record, so the instance's own records (F262: every audit reader reads them) whose sequenced id is the
         // same as the account's (a system message another spec made) may be found by it: only the staff records count here

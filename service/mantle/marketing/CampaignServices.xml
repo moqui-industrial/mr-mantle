@@ -175,6 +175,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="marketingCampaignId" required="true"/>
             <parameter name="expectedRevision"/>
+            <parameter name="marketingCampaignPartyId"/>
             <parameter name="roleTypeId" required="true"/>
             <parameter name="partyId" required="true"/>
             <parameter name="action"/>
@@ -292,7 +293,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="get" noun="Campaign" allow-remote="false" read-only="true">
-        <description>A campaign of the caller's scope for its detail and plan print (design §3 CampaignDetail, §18): campaign (the plan, status, organization, parent, dates, budget, actual and expected amounts in its currency, revision, campaignRevision), parties (dated rows of its organization, managers and contributors), associations, children, notes (the native MarketingCampaignNote rows, read only), costs and costSummary (MarketingCosts.js; a source's Accounting details masked without its read permission), decisions (requests and decisions with self-approvals marked and those ended by a later change), pendingWork, approvalProblems, awaitingApproval and capabilities (what the caller may do now). As of a date (asOf) the parties, links, costs, notes and decisions are those in effect then. Refuses a caller who reads nothing of Marketing (PERMISSION_DENIED) and a campaign outside the scope (RECORD_UNAVAILABLE).</description>
+        <description>A campaign of the caller's scope for its detail and plan print (design §3 CampaignDetail, §18): campaign (the plan, status, organization, parent, dates, budget, actual and expected amounts in its currency, revision, campaignRevision), parties (dated rows of its organization, managers and contributors), associations, children, notes (notes filed as comments on the campaign), costs and costSummary (MarketingCosts.js; a source's Accounting details masked without its read permission), decisions (requests and decisions with self-approvals marked and those ended by a later change), pendingWork, approvalProblems, awaitingApproval and capabilities (what the caller may do now). As of a date (asOf) the parties, links, costs, notes and decisions are those in effect then. Refuses a caller who reads nothing of Marketing (PERMISSION_DENIED) and a campaign outside the scope (RECORD_UNAVAILABLE).</description>
         <in-parameters>
             <parameter name="marketingCampaignId" required="true"/>
             <parameter name="asOf" type="Timestamp"/>
@@ -583,7 +584,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- ===== P2: the lifecycle participant marketing.campaigns (Admin's registry; §4, F59) ===== -->
     <service verb="find" noun="OwnedCampaignRoles" allow-remote="false" read-only="true">
-        <description>A user's manager and contributor rows on open campaigns (not completed or cancelled), names only, for Admin's offboarding (resourceId role:campaign). Another user's need MARKETING_OWNER_CHANGE (PERMISSION_DENIED). Approvals go to the holders of the permission and a scheduled send keeps its approval: neither is a person's.</description>
+        <description>A user's manager and contributor rows on open campaigns (not completed or cancelled), names only, for Admin's offboarding (resourceId marketingCampaignPartyId). Another user's need MARKETING_OWNER_CHANGE (PERMISSION_DENIED). Approvals go to the holders of the permission and a scheduled send keeps its approval: neither is a person's.</description>
         <implements service="org.moqui.admin.IdentityServices.define#OwnedResourceLookup"/>
         <out-parameters>
             <parameter name="resourceList" type="List"/>
@@ -594,7 +595,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="transfer" noun="CampaignRole" allow-remote="false">
-        <description>Moves one of fromUserId's campaign rows (campaignResourceId role:campaign) to toUserId from now: the row ended and the successor's started; a manager's move is material on a campaign not yet in progress. Needs MARKETING_OWNER_CHANGE (PERMISSION_DENIED); refuses a row the user does not hold (RECORD_UNAVAILABLE), a closed campaign (CAMPAIGN_CLOSED), a successor who is disabled or no person (OWNER_INVALID) or does not work for the campaign's organization (NOT_EMPLOYED).</description>
+        <description>Moves one of fromUserId's campaign rows (campaignResourceId marketingCampaignPartyId) to toUserId from now: the row ended and the successor's started; a manager's move is material on a campaign not yet in progress. Needs MARKETING_OWNER_CHANGE (PERMISSION_DENIED); refuses a row the user does not hold (RECORD_UNAVAILABLE), a closed campaign (CAMPAIGN_CLOSED), a successor who is disabled or no person (OWNER_INVALID) or does not work for the campaign's organization (NOT_EMPLOYED).</description>
         <implements service="org.moqui.admin.IdentityServices.define#OwnedResourceTransfer"/>
         <in-parameters>
             <parameter name="campaignResourceId" required="true"/>
@@ -631,44 +632,32 @@ along with this software (see the LICENSE.md file). If not, see
             through save#CampaignAssetFile. Needs MARKETING_CAMPAIGN_EDIT on an open campaign the caller sees (RECORD_UNAVAILABLE,
             PERMISSION_DENIED).</description>
         <in-parameters>
-            <auto-parameters entity-name="mantle.marketing.campaign.CampaignAsset" include="nonpk">
-                <exclude field-name="contentLocation"/></auto-parameters>
             <parameter name="marketingCampaignId" required="true"/>
+            <parameter name="contentTypeEnumId"/>
+            <parameter name="description"/>
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <out-parameters><parameter name="campaignAssetId"/></out-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingCampaigns.js').execute('assetAccess', context)</script>
-            <service-call name="create#mantle.marketing.campaign.CampaignAsset" in-map="context" out-map="context" disable-authz="true"/>
-            <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
-                <service-call name="mantle.marketing.CampaignServices.save#CampaignAssetFile" in-map="context" disable-authz="true"/></if>
+            <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
+            <set field="campaignAssetId" from="files.create('mantle.marketing.campaign.MarketingCampaign', marketingCampaignId,
+                    {contentTypeEnumId:contentTypeEnumId, description:description, contentFile:contentFile})"/>
         </actions>
     </service>
     <service verb="save" noun="CampaignAssetFile" allow-remote="false">
         <description>Internal to create#CampaignAsset, which checks the caller: the file of a CampaignAsset row of that
             campaign.</description>
         <in-parameters>
-            <parameter name="campaignAssetId" required="true"/>
             <parameter name="marketingCampaignId" required="true"/>
+            <parameter name="campaignAssetId" required="true"/>
             <parameter name="contentFile" type="FileItem" required="true"/>
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/></out-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.marketing.campaign.CampaignAsset" value-field="assetRow" disable-authz="true"/>
-            <if condition="assetRow == null || assetRow.marketingCampaignId != marketingCampaignId">
-                <return error="true" message="RECORD_UNAVAILABLE: File ${campaignAssetId} is not of campaign ${marketingCampaignId}"/></if>
-            <set field="filename" from="contentFile.getName()"/>
-            <set field="rootSetting" from="ResourceReference.isTextFilename(filename) ? 'mantle@content-root'
-                    : 'mantle@content-large-root'"/>
-            <set field="contentRoot" from="ec.factory.getConfValue(rootSetting) || 'dbresource://mantle/content'"/>
-            <set field="contentLocation" value="${contentRoot}/marketingCampaign/${marketingCampaignId}/asset_${campaignAssetId}/${filename}"/>
-            <set field="docRr" from="ec.resource.getLocationReference(contentLocation)"/>
-            <script>
-                const fileStream = contentFile.getInputStream()
-                try { docRr.putStream(fileStream) } finally { fileStream.close() }
-            </script>
-            <service-call name="update#mantle.marketing.campaign.CampaignAsset" disable-authz="true"
-                    in-map="{campaignAssetId:campaignAssetId, contentLocation:contentLocation}"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingCampaigns.js').execute('assetAccess', context)</script>
+            <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
+            <set field="contentLocation" from="files.save('mantle.marketing.campaign.MarketingCampaign', marketingCampaignId, campaignAssetId, contentFile)"/>
         </actions>
     </service>
 </services>

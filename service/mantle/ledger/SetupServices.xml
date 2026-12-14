@@ -1027,15 +1027,19 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="invoiceId" from="created.invoiceId"/>
             <!-- booked on the opening day, so its posting is dated then; a bill carries its importer's approval -->
             <service-call name="update#mantle.account.invoice.Invoice" disable-authz="true"
-                    in-map="Object.assign({invoiceId:invoiceId, accountingDate:openingDay}, receivable ? {}
-                        : {approvedByUserId:ec.user.userId, approvedDate:ec.user.nowTimestamp, isSelfApproved:'Y'})"/>
+                    in-map="{invoiceId:invoiceId, accountingDate:openingDay}"/>
             <service-call name="mantle.account.InvoiceServices.create#InvoiceItem" disable-authz="true"
                     in-map="{invoiceId:invoiceId, itemTypeEnumId:'ItemOpeningBalance', quantity:1, amount:amount,
                         overrideGlAccountId:setupRun.migrationGlAccountId,
                         description:('Open balance of ' + documentNumber)}"/>
-            <service-call name="update#mantle.account.invoice.Invoice" disable-authz="true"
-                    in-map="{invoiceId:invoiceId, statusId:(receivable ? 'InvoiceFinalized' : 'InvoiceApproved'),
-                        statusId_changeReason:'Open item at accounting setup'}"/>
+            <if condition="receivable"><then>
+                <service-call name="update#mantle.account.invoice.Invoice" disable-authz="true"
+                        in-map="{invoiceId:invoiceId, statusId:'InvoiceFinalized', statusId_changeReason:'Open item at accounting setup'}"/>
+            </then><else>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').set({
+                    invoiceId, organizationPartyId, direction:'payable', statusId:'InvoiceApproved', approvedByUserId:ec.user.userId,
+                    approvedDate:ec.user.nowTimestamp, isSelfApproved:'Y', statusId_changeReason:'Open item at accounting setup'})</script>
+            </else></if>
             <!-- the posting completes, or the row is refused with its reason -->
             <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="postings" disable-authz="true">
                 <econdition field-name="invoiceId"/>
@@ -1119,7 +1123,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="setupRunId" from="setupRun.setupRunId"/>
             <!-- a retry with the same key answers the first result, before any other check -->
             <set field="operation" from="policy.lib.operation(context, 'AccountingActivation', organizationPartyId,
-                    {setupRunId:setupRunId, runVersion:Number(runVersion)})"/>
+                    {setupRunId:setupRunId, runVersion:Number(runVersion)}, false)"/>
             <if condition="operation.old">
                 <script>ec.context.putAll(policy.lib.previous(operation))</script>
                 <set field="alreadyActivated" from="true"/>
@@ -1141,6 +1145,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="refusal" from="blockers.map(row =&gt; row.label + ': ' + row.message).join('; ')"/>
                 <return error="true" message="SETUP_NOT_READY: ${refusal}"/>
             </if>
+            <script>policy.lib.beginPosting(operation)</script>
             <set field="entries"
                     from="ec.resource.script(activation).execute('activationEntries', {setupRunId:setupRunId}).entries"/>
             <set field="openingDay" from="policy.calendarDateText(setupRun.openingDate)"/>

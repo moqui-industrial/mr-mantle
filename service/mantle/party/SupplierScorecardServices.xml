@@ -33,7 +33,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="policy" type="Map"/>
             <parameter name="policyFromDate" type="Timestamp"/>
             <parameter name="policyFromDateText"/>
-            <parameter name="expectedFromDate" type="Timestamp"/>
+            <parameter name="supplierScorecardPolicyId"/>
+            <parameter name="expectedRevision" type="Long"/>
+            <parameter name="scheduleRevision"/>
             <parameter name="configuredPolicy" type="Map"/>
             <parameter name="criterionRows" type="List"/>
             <parameter name="actionRows" type="List"/>
@@ -51,17 +53,22 @@ along with this software (see the LICENSE.md file). If not, see
             and dueDateBasisEnumId (ScorecardDueDateBasis); the row in effect ends where the new one starts, now by default,
             and fields not given carry over. Each field is audit-logged with the reason. Requires PURCHASE_POLICY_EDIT;
             refuses a change without a reason, an invalid value or a start in the past (POLICY_INVALID) and a stale
-            expectedFromDate (POLICY_CHANGED).</description>
+            schedule or period (POLICY_CHANGED).</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="periodDays"/>
             <parameter name="minimumSample"/>
             <parameter name="dueDateBasisEnumId"/>
             <parameter name="fromDate" type="Timestamp"/>
-            <parameter name="expectedFromDate" type="Timestamp"/>
+            <parameter name="supplierScorecardPolicyId"/>
+            <parameter name="expectedRevision" type="Long"/>
+            <parameter name="correct" type="Boolean" default="false"><description>Correct the selected period in place.
+                Otherwise create a successor.</description></parameter>
+            <parameter name="scheduleRevision"/>
             <parameter name="changeReason"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="supplierScorecardPolicyId"/>
             <parameter name="organizationPartyId"/>
             <parameter name="policyFromDate" type="Timestamp"/>
         </out-parameters>
@@ -70,6 +77,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .execute('storePolicy', context)"/>
             <set field="organizationPartyId" from="stored.organizationPartyId"/>
             <set field="policyFromDate" from="stored.policyFromDate"/>
+            <set field="supplierScorecardPolicyId" from="stored.supplierScorecardPolicyId"/>
         </actions>
     </service>
     <service verb="store" noun="ScorecardCriterion" allow-remote="false">
@@ -84,15 +92,22 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="weight"/>
             <parameter name="targetValue"/>
             <parameter name="floorValue"/>
+            <parameter name="supplierScorecardCriterionId"/>
+            <parameter name="expectedRevision" type="Long"/>
+            <parameter name="correct" type="Boolean" default="false"><description>Correct the selected period in place.
+                Otherwise create a successor.</description></parameter>
+            <parameter name="scheduleRevision"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="changeReason"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="supplierScorecardCriterionId"/>
             <parameter name="organizationPartyId"/>
         </out-parameters>
         <actions>
-            <set field="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/party/SupplierScorecards.js')
-                    .execute('storeCriterion', context).organizationPartyId"/>
+            <set field="stored" from="ec.resource.script('component://mr-mantle/service/mantle/party/SupplierScorecards.js')
+                    .execute('storeCriterion', context)"/>
+            <script>ec.context.putAll(stored)</script>
         </actions>
     </service>
     <service verb="store" noun="ScorecardAction" allow-remote="false">

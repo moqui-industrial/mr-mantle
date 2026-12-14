@@ -50,7 +50,7 @@ const contents = () => ec.resource.script("component://mr-mantle/service/mantle/
 
 const SEND = "mantle.marketing.campaign.CampaignSend"
 const RECIPIENT = "mantle.marketing.campaign.CampaignRecipient"
-const SEND_CONTENT = "mantle.marketing.campaign.CampaignSendContent"
+const recordFiles = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
 const CAMPAIGN = "mantle.marketing.campaign.MarketingCampaign"
 const LIST = "mantle.marketing.contact.ContactList"
 const TEMPLATE = "mantle.party.MessageTemplate"
@@ -693,60 +693,47 @@ function storeAssets(p) {
     requireRevision(row, p.expectedRevision)
     const action = text(p.action) || "add"
     if (action === "end") {
-        const asset = one(SEND_CONTENT, {campaignSendContentId: text(p.campaignSendContentId)})
-        if (!asset || asset.campaignSendId !== row.campaignSendId || !asset.assetUsageEnumId || asset.thruDate != null)
+        const asset = recordFiles.one(SEND, row.campaignSendId, text(p.campaignSendContentId), true)
+        if (!asset || !asset.assetUsageEnumId)
             denied("RECORD_UNAVAILABLE", "That file is not in the message")
-        call("update#" + SEND_CONTENT, {campaignSendContentId: asset.campaignSendContentId, thruDate: ec.user.nowTimestamp})
+        recordFiles.end(SEND, row.campaignSendId, asset.recordContentId)
         revise(row, {}, "Attachment removed")
-        return {campaignSendContentId: asset.campaignSendContentId}
+        return {campaignSendContentId: asset.recordContentId}
     }
     if (action !== "add") denied("ACTION_INVALID", "Add or end an attachment")
     const usage = text(p.assetUsageEnumId) || "CsaAttachment"
     if (usage !== "CsaAttachment")
         denied("USAGE_INVALID", "A file goes with the message as an attachment: a staff file is never made publicly retrievable")
     const location = text(p.contentLocation)
-    const ownFile = location
-        ? Array.from(find(SEND_CONTENT, {campaignSendId: row.campaignSendId, contentLocation: location}).list())[0] || null
-        : null
-    const campaignFile = location
-        ? Array.from(
-              find("mantle.marketing.campaign.CampaignAsset", {
-                  marketingCampaignId: row.marketingCampaignId,
-                  contentLocation: location
-              }).list()
-          )[0] || null
-        : null
-    if (!ownFile && !campaignFile)
-        denied("ASSET_UNAVAILABLE", "Choose a file of this send or of its campaign: another file is not yours to send")
-    const assetLabel = text(p.assetLabel).slice(0, 255) || location.split("/").pop()
+    const atLocation = (type, id) => location && id && recordFiles.find(type, id)
+        .condition("contentLocation", location).condition("isImmutable", "is-null", null).limit(1).list()[0]
+    const ownFile = atLocation(SEND, row.campaignSendId)
+    const source = ownFile || atLocation(CAMPAIGN, row.marketingCampaignId)
+    if (!source || !source.contentHash || !recordFiles.validLocation(source))
+        denied("ASSET_UNAVAILABLE", "Choose a verified file of this send or of its campaign")
+    const fileName = location.split("/").pop()
+    const link = {assetUsageEnumId: usage, assetLabel: text(p.assetLabel).slice(0, 255) || fileName, fromDate: ec.user.nowTimestamp}
     let campaignSendContentId
-    if (ownFile && ownFile.assetUsageEnumId == null) {
-        campaignSendContentId = ownFile.campaignSendContentId
-        call("update#" + SEND_CONTENT, {
-            campaignSendContentId,
-            assetUsageEnumId: usage,
-            assetLabel,
-            fromDate: ec.user.nowTimestamp,
-            thruDate: null
+    if (ownFile) {
+        campaignSendContentId = ownFile.recordContentId
+        recordFiles.update(SEND, row.campaignSendId, campaignSendContentId, link)
+    } else {
+        if (Number(ec.resource.getLocationReference(source.contentLocation).getSize()) > attachmentLimitBytes)
+            denied("ATTACHMENT_TOO_LARGE", "The attachment is over 10 MB")
+        // Give the draft its own version. Subsequent edits to the campaign cannot replace it.
+        campaignSendContentId = recordFiles.create(SEND, row.campaignSendId, {
+            ...link, fileName, contentTypeEnumId: "CscCreative", description: source.description,
+            contentBytes: recordFiles.bytes(CAMPAIGN, row.marketingCampaignId, source.recordContentId)
         })
-    } else
-        campaignSendContentId = call("create#" + SEND_CONTENT, {
-            campaignSendId: row.campaignSendId,
-            contentTypeEnumId: ownFile?.contentTypeEnumId || "CscCreative",
-            contentLocation: location,
-            description: campaignFile?.description || ownFile?.description || null,
-            assetUsageEnumId: usage,
-            assetLabel,
-            fromDate: ec.user.nowTimestamp
-        }).campaignSendContentId
+    }
     revise(row, {}, "Attachment added")
     return {campaignSendContentId}
 }
 const assetRows = campaignSendId =>
-    rows(SEND_CONTENT, {campaignSendId})
-        .filter(asset => asset.assetUsageEnumId && asset.thruDate == null)
+    Array.from(recordFiles.find(SEND, campaignSendId).list())
+        .filter(asset => asset.assetUsageEnumId)
         .map(asset => ({
-            campaignSendContentId: asset.campaignSendContentId,
+            campaignSendContentId: asset.recordContentId,
             assetLabel:
                 asset.assetLabel ||
                 String(asset.contentLocation || "")
@@ -1083,7 +1070,7 @@ function prepareSend(p) {
     if (posts) contents().recordPosts(row.campaignSendId, revision, posts, asOf)
     // P9 (P8 review F200): the attachments copied with it, so a campaign's file its editor changes after approval never reaches a
     // message
-    const preparedAttachments = copyAttachments(row.campaignSendId, files.bodyLocation)
+    const preparedAttachments = copyAttachments(row.campaignSendId, revision)
     const request = {
         organizationPartyId: org,
         topicListId: topic.contactListId,
@@ -1154,30 +1141,29 @@ function evaluateAudience(userScope, row, o = {}) {
 }
 
 // ===== Marketing P9: the attachments as prepared (P8 review F200) =====
-// Each attached file of the send (or its campaign) copied beside the prepared body: [{location, fileName, contentType}]. A file that is
-// gone refuses the preparation (ATTACHMENT_UNAVAILABLE), as does a total over attachmentLimitBytes (ATTACHMENT_TOO_LARGE).
+// Keep the exact bytes approved for this revision, even after the working copy is replaced or purged.
 const attachmentLimitBytes = 10 * 1024 * 1024
-function copyAttachments(campaignSendId, preparedBodyLocation) {
-    const folder = preparedBodyLocation.slice(0, preparedBodyLocation.lastIndexOf("/") + 1) + "files/"
+function copyAttachments(campaignSendId, revision) {
     const copies = []
     let total = 0
-    for (const asset of rows(SEND_CONTENT, {campaignSendId}).filter(asset => asset.assetUsageEnumId && asset.thruDate == null)) {
+    for (const asset of recordFiles.find(SEND, campaignSendId).list()) {
+        if (!asset.assetUsageEnumId) continue
+        if (asset.contentUseId || !asset.contentHash || !recordFiles.validLocation(asset))
+            denied("ATTACHMENT_UNAVAILABLE", "A message attachment has no verified version")
         const source = ec.resource.getLocationReference(asset.contentLocation)
-        if (!asset.contentLocation || !source || !source.getExists())
-            denied("ATTACHMENT_UNAVAILABLE", "The attached file " + (asset.assetLabel || asset.contentLocation) + " is gone")
-        total += Number(source.getSize() || 0)
-        if (total > attachmentLimitBytes)
-            denied("ATTACHMENT_TOO_LARGE", "The attachments are over " + attachmentLimitBytes / (1024 * 1024) + " MB together")
-        const fileName =
-            String(asset.assetLabel || source.getFileName() || "attachment")
-                .replace(/[\\/\r\n]+/g, "-")
-                .slice(0, 120) || "attachment"
-        const location =
-            folder + asset.campaignSendContentId + "-" + String(source.getFileName() || "file").replace(/[\\/]+/g, "-")
-        ec.resource.getLocationReference(location).copyFrom(source)
+        if (!source.getExists()) denied("ATTACHMENT_UNAVAILABLE", "The attached file " + asset.assetLabel + " is gone")
+        if (total + Number(source.getSize() || 0) > attachmentLimitBytes)
+            denied("ATTACHMENT_TOO_LARGE", "The attachments are over 10 MB together")
+        const bytes = recordFiles.bytes(SEND, campaignSendId, asset.recordContentId)
+        total += bytes.length
+        if (total > attachmentLimitBytes) denied("ATTACHMENT_TOO_LARGE", "The attachments are over 10 MB together")
+        const fileName = String(asset.assetLabel || source.getFileName() || "attachment")
+            .replace(/[\\/\r\n]+/g, "-").slice(0, 120) || "attachment"
+        const recordContentId = recordFiles.retain(SEND, campaignSendId, {
+            fileName, contentTypeEnumId: asset.contentTypeEnumId, description: fileName, recordRevision: String(revision)
+        }, bytes, "prepared-attachment")
         copies.push({
-            location,
-            fileName,
+            recordContentId, contentHash: asset.contentHash, fileName,
             contentType: ec.resource.getContentType(String(source.getFileName() || "")) || "application/octet-stream"
         })
     }
@@ -1396,8 +1382,8 @@ function access(p) {
 // create#CampaignSendContent's check: the send's editor while its content may change.
 function assetAccess(p) {
     const userScope = editScope()
-    const row = sendOf(userScope, p.campaignSendId)
-    requireEditable(row)
+    const row = sendOf(userScope, p.campaignSendId, true)
+    if (row.statusId !== "CsDraft") denied("SEND_RELEASED", "Only a draft send can change its files")
     return {campaignSendId: row.campaignSendId}
 }
 

@@ -9,6 +9,8 @@
 // claim is no source. Standalone: spec-local organizations, teams, users, accounts, products, mail and a claim; the users' services
 // run with artifact authorization on under a spec grant of the services, as an app root's grant gives them.
 // Run: ./moq test mr-mantle --spec SalesQuoteRequests
+const requestNotes = requestId =>
+    ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").list("mantle.request.Request", requestId)
 const prefix = "SQR"
 const orgA = prefix + "_ORG_A",
     orgB = prefix + "_ORG_B"
@@ -309,7 +311,7 @@ feature("a mail to the RFQ address delivered twice makes one request in the team
             second,
             reader,
             request,
-            organization: roleOf("OrgInternal"),
+            organization: request.organizationPartyId,
             team: roleOf("SalesTeam"),
             customer: roleOf("Customer"),
             contact: roleOf("Contact"),
@@ -526,7 +528,7 @@ feature("a declined request tells its requester only at the address the preview 
             declined,
             sent,
             request: one(REQUEST, {requestId}),
-            notes: rowsOf("mantle.request.RequestNote", {requestId}).map(row => row.noteText),
+            notes: requestNotes(requestId).map(row => row.body),
             filed: rowsOf("mantle.request.RequestEmailMessage", {requestId}).map(row => row.emailMessageId),
             again: as(users.rep, "decline#QuoteRequest", {requestId, requestRevision: revision(), reason: "Again"})
         }
@@ -559,13 +561,13 @@ feature("a warranty claim's chargeable line becomes a quote without its diagnosi
                 const requestId = prefix + "_CLAIM_" + kind
                 make(REQUEST, {
                     requestId,
+                    organizationPartyId: orgA,
                     requestTypeEnumId: "RqtWarranty",
                     statusId: "ReqSubmitted",
                     requestName: "Counter display dead: water damage",
                     description: "Diagnosis: liquid ingress, not covered",
                     claimRevision: 1
                 })
-                make("mantle.request.RequestParty", {requestId, partyId: orgA, roleTypeId: "OrgInternal", fromDate: 0})
                 make("mantle.request.RequestParty", {requestId, partyId: ids.account, roleTypeId: "Customer", fromDate: 0})
                 make("mantle.request.RequestParty", {requestId, partyId: users.agent, roleTypeId: "Assignee", fromDate: 0})
                 make("mantle.request.RequestItem", {

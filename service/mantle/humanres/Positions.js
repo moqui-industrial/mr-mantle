@@ -6,7 +6,7 @@
 // The records (design §5; impl-people F10, F35):
 // - a job class is an EmplPositionClass: its title, description, work types (EmplPositionClassWorkType) and required skills
 //   (EmplPositionClassSkill: P18's least level, the qualification type that proves it, required or desired, and its dates, each
-//   period its own row keyed by its start, the user's call of Nov 12, 2026: a change starts a new row, a requirement removed is
+//   period with its own id: a change starts a new row, a requirement removed is
 //   ended, never deleted, and one required again starts a new row). Classes are shared by every employer: a staff
 //   reader reads them, an HR editor (PEOPLE_HR_VIEW and PEOPLE_HR_EDIT) changes them, and a used class is ended (thruDate), never
 //   deleted, so its positions keep it and no new position takes it. A class a current position of an employer outside the
@@ -145,7 +145,7 @@ function visiblePosition(reach, emplPositionId) {
 }
 
 // ===== holders =====
-// The holders of the positions: {emplPositionId: [holder]}, each {partyId, fromMs, thruMs, source, comments}: the dated
+// The holders of the positions: {emplPositionId: [holder]}, each {emplPositionPartyId, partyId, fromMs, thruMs, source, comments}: the dated
 // occupancy rows, and an employment naming the position for a person with no occupancy row of it (source employment). A row that
 // ends on its own start (a withdrawn change's seat, P7) never held it and is left out (P7 review).
 function holdersOf(positionIds) {
@@ -156,6 +156,7 @@ function holdersOf(positionIds) {
         find(HOLDER).condition("emplPositionId", "in", positionIds).condition("roleTypeId", holderRole).list()
     ).filter(row => row.thruDate == null || ms(row.thruDate) > (ms(row.fromDate) ?? -Infinity)))
         listOf(row.emplPositionId).push({
+            emplPositionPartyId: row.emplPositionPartyId,
             partyId: row.partyId,
             fromMs: ms(row.fromDate),
             thruMs: ms(row.thruDate),
@@ -369,6 +370,7 @@ function getPosition(p) {
             const employment = employments.find(row => row.partyId === holder.partyId && overlaps(row, holder))
             return Object.assign(
                 {
+                    emplPositionPartyId: holder.emplPositionPartyId || null,
                     partyId: holder.partyId,
                     personName: names[holder.partyId] || holder.partyId,
                     fromMs: holder.fromMs,
@@ -550,14 +552,16 @@ function storePosition(p) {
 // moves later into another holder's period (POSITION_OCCUPIED). A holding ends with the position at the latest.
 function storePositionHolder(p) {
     const userScope = editorScope("Changing a position's holder")
-    const position = one(POSITION, {emplPositionId: text(p.emplPositionId)})
+    const position = find(POSITION, {emplPositionId: text(p.emplPositionId)}).useCache(false).forNoKeyUpdate(true).one()
     if (!position || !userScope.organizationPartyIds.includes(position.organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Position " + text(p.emplPositionId) + " is not available")
     const partyId = text(p.partyId)
     if (!partyId) denied("PERSON_REQUIRED", "Choose the person")
-    if (text(p.holderFromDate)) {
-        const holderFromMs = /^\d+$/.test(text(p.holderFromDate)) ? Number(text(p.holderFromDate)) : effective(p.holderFromDate)
-        return endHolding(position, partyId, holderFromMs, effective(p.thruDate), text(p.changeReason), true)
+    const id = text(p.emplPositionPartyId)
+    const start = text(p.holderFromDate)
+    if (id || start) {
+        const holderFromMs = !start ? null : /^\d+$/.test(start) ? Number(start) : effective(start)
+        return endHolding(position, partyId, holderFromMs, effective(p.thruDate), text(p.changeReason), true, id)
     }
     return holdSeat(
         position,
@@ -592,7 +596,7 @@ function holdSeat(position, partyId, fromMs, thruMs, reason) {
         )
     const other = otherHolder(holders, partyId, {fromMs, thruMs})
     if (other) occupied(other)
-    call("create#" + HOLDER, {
+    const {emplPositionPartyId} = call("create#" + HOLDER, {
         emplPositionId: position.emplPositionId,
         partyId,
         roleTypeId: holderRole,
@@ -600,36 +604,34 @@ function holdSeat(position, partyId, fromMs, thruMs, reason) {
         thruDate: thruMs == null ? null : new Date(thruMs),
         comments: reason || null
     })
-    return {emplPositionId: position.emplPositionId, partyId, fromMs}
+    return {emplPositionPartyId, emplPositionId: position.emplPositionId, partyId, fromMs}
 }
-// The end of a person's holding of a seat (the row starting holderFromMs) on thruMs, capped at the seat's end and refused when a
+// The end of a person's holding of a seat (by id or a unique legacy start) on thruMs, capped at the seat's end and refused when a
 // later end reaches another holder's period. checkEnded refuses a holding that has ended (store#PositionHolder); P6's changes end
 // the holding in effect, which has not.
-function endHolding(position, partyId, holderFromMs, thruMs, reason, checkEnded = false) {
+function endHolding(position, partyId, holderFromMs, thruMs, reason, checkEnded = false, id = null) {
     const nameOf = () => people.personNames([partyId])[partyId] || partyId
     const holders = holdersOf([position.emplPositionId])[position.emplPositionId] || []
-    const row = rows(HOLDER, {emplPositionId: position.emplPositionId, partyId, roleTypeId: holderRole}).find(
-        found => ms(found.fromDate) === holderFromMs
+    const matches = rows(HOLDER, {emplPositionId: position.emplPositionId, partyId, roleTypeId: holderRole}).filter(
+        row => (!id || row.emplPositionPartyId === id) && (holderFromMs == null || ms(row.fromDate) === holderFromMs)
     )
-    if (!row) denied("RECORD_UNAVAILABLE", "This holding is not available")
-    if (checkEnded && (ms(row.thruDate) ?? Infinity) <= nowMs()) denied("HOLDER_ENDED", nameOf() + "'s holding has ended")
+    if (matches.length !== 1) denied("RECORD_UNAVAILABLE", "This holding is not available")
+    const row = matches[0]
+    holderFromMs = ms(row.fromDate)
+    if ((ms(row.thruDate) ?? Infinity) <= holderFromMs || (checkEnded && (ms(row.thruDate) ?? Infinity) <= nowMs()))
+        denied("HOLDER_ENDED", nameOf() + "'s holding has ended")
     if (thruMs <= holderFromMs) denied("DATE_STALE", "A holding ends after it starts")
     // a holding ends with the position at the latest, and a later end overlaps no other holder
     if (ms(position.thruDate) != null && thruMs > ms(position.thruDate)) thruMs = ms(position.thruDate)
-    const self = holders.find(
-        holder => holder.source === "position" && holder.partyId === partyId && holder.fromMs === holderFromMs
-    )
+    const self = holders.find(holder => holder.emplPositionPartyId === row.emplPositionPartyId)
     const other = otherHolder(holders, partyId, {fromMs: holderFromMs, thruMs}, self)
     if (other) occupied(other)
     call("update#" + HOLDER, {
-        emplPositionId: row.emplPositionId,
-        partyId: row.partyId,
-        roleTypeId: row.roleTypeId,
-        fromDate: row.fromDate,
+        emplPositionPartyId: row.emplPositionPartyId,
         thruDate: new Date(thruMs),
         comments: [row.comments, reason].filter(Boolean).join("; ") || null
     })
-    return {emplPositionId: position.emplPositionId, partyId, fromMs: holderFromMs}
+    return {emplPositionPartyId: row.emplPositionPartyId, emplPositionId: position.emplPositionId, partyId, fromMs: holderFromMs}
 }
 // another holder of the seat in the period (the person's own employment naming the seat is the holding being written, not another)
 const otherHolder = (holders, partyId, holding, except) =>
@@ -804,7 +806,8 @@ function findJobClasses(p) {
     return out
 }
 // A requirement's period not ended (P18: an ended one is kept; one dated later is shown from its date).
-const requirementOpen = row => (ms(row.thruDate) ?? Infinity) > nowMs()
+const notCancelled = row => (ms(row.thruDate) ?? Infinity) > (ms(row.fromDate) ?? -Infinity)
+const requirementOpen = row => notCancelled(row) && (ms(row.thruDate) ?? Infinity) > nowMs()
 // The requirement of each skill that an editor reads and changes: its latest period not ended (the one in effect, or a change
 // that starts later), keyed by skill.
 function openRequirements(skillRows) {
@@ -842,6 +845,7 @@ function getJobClass(p) {
         jobClass: classRows(userScope, [positionClass])[0],
         skills: skillRows
             .map(row => ({
+                emplPositionClassSkillId: row.emplPositionClassSkillId,
                 skillTypeEnumId: row.skillTypeEnumId,
                 skillName: names[row.skillTypeEnumId] || row.skillTypeEnumId,
                 minimumLevel: row.minimumLevel ?? null,
@@ -944,7 +948,7 @@ function storeJobClass(p) {
     return {emplPositionClassId: id, revision: classRevision(id)}
 }
 // store#JobRequirement: a skill a job class requires, added, changed (change: its terms at the revision read) or removed (ended,
-// never deleted). Each period is its own row keyed by its start (the user's call of Nov 12, 2026): a change ends the period in
+// never deleted). Each period has its own id: a change ends the period in
 // effect and starts a new one from now (or the date given), unless the period has not started yet, which is changed in place; a
 // skill required again starts a new period, never before the last one ended. P18: a requirement's least level (a SkillLevel
 // value's number, minimumLevel), the qualification type a verified, valid qualification of which proves it, required or desired
@@ -957,7 +961,7 @@ function storeJobClass(p) {
 function storeJobRequirement(p) {
     const userScope = editorScope("Changing a job class")
     const id = text(p.emplPositionClassId)
-    const positionClass = id ? one(CLASS, {emplPositionClassId: id}) : null
+    const positionClass = id ? find(CLASS, {emplPositionClassId: id}).useCache(false).forNoKeyUpdate(true).one() : null
     if (!positionClass) denied("RECORD_UNAVAILABLE", "Job class " + id + " is not available")
     checkClassReach(userScope, positionClass)
     if ((ms(positionClass.thruDate) ?? Infinity) <= nowMs()) denied("CLASS_ENDED", (positionClass.title || id) + " has ended")
@@ -970,18 +974,23 @@ function storeJobRequirement(p) {
     const existing = openRequirements(periods).get(skillTypeEnumId) || null
     const skillName = skill.description || skillTypeEnumId
     const now = nowMs()
-    const key = row => ({emplPositionClassId: id, skillTypeEnumId, fromDate: row.fromDate})
-    if (p.remove === true || p.remove === "true") {
-        if (!existing) denied("RECORD_UNAVAILABLE", skillName + " is not required")
+    const key = row => ({emplPositionClassSkillId: row.emplPositionClassSkillId})
+    const result = row => ({emplPositionClassId: id, skillTypeEnumId, ...key(row)})
+    const remove = p.remove === true || p.remove === "true"
+    const change = p.change === true || p.change === "true"
+    const selected = text(p.emplPositionClassSkillId)
+    if (change || remove) {
+        if (!existing || selected !== existing.emplPositionClassSkillId)
+            denied("RECORD_UNAVAILABLE", "This requirement is not available")
+        if (text(p.expectedRevision) !== String(stampOf(existing)))
+            denied("REVISION_CHANGED", "This requirement changed since you read it; open the class again")
+    } else if (selected) denied("RECORD_UNAVAILABLE", "Choose a new requirement")
+    if (remove) {
         // each period not ended is ended now (one not started yet ends at its start: it never takes effect)
         for (const row of open)
             call("update#" + CLASS_SKILL, Object.assign(key(row), {thruDate: new Date(Math.max(now, ms(row.fromDate) ?? now))}))
-        return {emplPositionClassId: id, skillTypeEnumId}
+        return result(existing)
     }
-    const change = p.change === true || p.change === "true"
-    if (change && !existing) denied("RECORD_UNAVAILABLE", skillName + " is not required")
-    if (change && text(p.expectedRevision) !== String(stampOf(existing)))
-        denied("REVISION_CHANGED", "This requirement changed since you read it; open the class again")
     if (!change && existing) denied("ALREADY_REQUIRED", skillName + " is required already")
     // an ended skill type (People's lookups, Enumeration.thruDate) is kept where it is held and taken by no new requirement
     if (!change && (ms(skill.thruDate) ?? Infinity) <= now) denied("VALUE_ENDED", skillName + " has ended")
@@ -994,11 +1003,11 @@ function storeJobRequirement(p) {
         if (startMs === startedMs) {
             // a period not started yet (or changed at its own start) is changed in place
             call("update#" + CLASS_SKILL, Object.assign(key(existing), terms))
-            return {emplPositionClassId: id, skillTypeEnumId}
+            return result(existing)
         }
         // the period in effect ends where the change starts, and the changed terms are a new period from then
         call("update#" + CLASS_SKILL, Object.assign(key(existing), {thruDate: new Date(startMs)}))
-        call(
+        const created = call(
             "create#" + CLASS_SKILL,
             Object.assign(
                 {
@@ -1013,19 +1022,18 @@ function storeJobRequirement(p) {
                 terms
             )
         )
-        return {emplPositionClassId: id, skillTypeEnumId}
+        return result(created)
     }
     // a new requirement, or one required again: a new period, from now or the date given, never before an earlier one ended
     const values = Object.assign({emplPositionClassId: id, skillTypeEnumId, thruDate: null}, terms)
     if (!values.fromDate) values.fromDate = new Date(now)
-    const lastEnd = Math.max(-Infinity, ...periods.map(row => ms(row.thruDate) ?? -Infinity))
-    if (values.fromDate.getTime() < lastEnd || periods.some(row => ms(row.fromDate) === values.fromDate.getTime()))
+    const lastEnd = Math.max(-Infinity, ...periods.filter(notCancelled).map(row => ms(row.thruDate) ?? -Infinity))
+    if (values.fromDate.getTime() < lastEnd)
         denied(
             "DATES_INVALID",
             skillName + " is required again from " + (lastEnd > -Infinity ? dateText(lastEnd) : "a later time") + " or later"
         )
-    call("create#" + CLASS_SKILL, values)
-    return {emplPositionClassId: id, skillTypeEnumId}
+    return result(call("create#" + CLASS_SKILL, values))
 }
 // A requirement's terms from the parameters given (P18): the least level, the qualification type, required or desired, and its
 // start; a term not given keeps the requirement's own (a new one: any level, no qualification, required, from now).

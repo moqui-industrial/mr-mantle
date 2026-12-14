@@ -25,8 +25,7 @@ const CAMPAIGN = "mantle.marketing.campaign.MarketingCampaign"
 const PARTY = "mantle.marketing.campaign.MarketingCampaignParty"
 const ASSOCIATION = "mantle.marketing.campaign.CampaignAssociation"
 const COST = "mantle.marketing.campaign.CampaignCost"
-const ASSET = "mantle.marketing.campaign.CampaignAsset"
-const NOTE = "mantle.marketing.campaign.MarketingCampaignNote"
+const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
 const roles = {
     organization: "MarketingOrganization",
     manager: "MarketingCampaignManager",
@@ -412,24 +411,12 @@ function storeParty(p) {
         )
             denied("ORGANIZATION_IN_USE", "Campaign " + id + " has costs, links or related campaigns of its organization")
         for (const current of currentParties(id, roleTypeId))
-            call("update#" + PARTY, {
-                marketingCampaignId: id,
-                partyId: current.partyId,
-                roleTypeId,
-                fromDate: current.fromDate,
-                thruDate: now
-            })
+            call("update#" + PARTY, {marketingCampaignPartyId: current.marketingCampaignPartyId, thruDate: now})
         // the people of the old organization end with it
         for (const role of [roles.manager, roles.contributor])
             for (const current of currentParties(id, role))
                 if (!worksFor(current.partyId, partyId))
-                    call("update#" + PARTY, {
-                        marketingCampaignId: id,
-                        partyId: current.partyId,
-                        roleTypeId: role,
-                        fromDate: current.fromDate,
-                        thruDate: now
-                    })
+                    call("update#" + PARTY, {marketingCampaignPartyId: current.marketingCampaignPartyId, thruDate: now})
         call("create#" + PARTY, {marketingCampaignId: id, partyId, roleTypeId, fromDate: now})
         Object.assign(fields, {organizationPartyId: partyId, organizationPartyId_changeReason: "Organization changed"})
         Object.assign(fields, materialChange(row, "its organization changed"))
@@ -445,18 +432,13 @@ function storeParty(p) {
         call("create#" + PARTY, {marketingCampaignId: row.marketingCampaignId, partyId, roleTypeId, fromDate: now})
     } else if (action === "end") {
         const ending = current.filter(found => found.partyId === partyId)
-        if (!ending.length) denied("RECORD_UNAVAILABLE", "That person has no current role of this kind on the campaign")
+        if (ending.length !== 1 || (p.marketingCampaignPartyId && ending[0].marketingCampaignPartyId !== p.marketingCampaignPartyId))
+            denied("RECORD_UNAVAILABLE", "That person has no matching current role on the campaign")
         const policy = approvals.policyOf(row.organizationPartyId)
         if (roleKey === "manager" && current.length <= ending.length && policy?.managerRequired !== "N")
             denied("MANAGER_REQUIRED", "A campaign keeps a manager; add the next one first")
         for (const found of ending)
-            call("update#" + PARTY, {
-                marketingCampaignId: row.marketingCampaignId,
-                partyId,
-                roleTypeId,
-                fromDate: found.fromDate,
-                thruDate: now
-            })
+            call("update#" + PARTY, {marketingCampaignPartyId: found.marketingCampaignPartyId, thruDate: now})
     } else denied("ACTION_INVALID", "Add or end")
     // a manager is material; a contributor is not
     if (roleKey === "manager") {
@@ -765,6 +747,7 @@ function get(p) {
         .sort((a, b) => (lib.ms(a.fromDate) ?? 0) - (lib.ms(b.fromDate) ?? 0))
     const names = lib.partyNames(partyRows.map(party => party.partyId))
     const parties = partyRows.map(party => ({
+        marketingCampaignPartyId: party.marketingCampaignPartyId,
         partyId: party.partyId,
         partyName: names[party.partyId] || organizationName(party.partyId) || party.partyId,
         roleTypeId: party.roleTypeId,
@@ -800,10 +783,9 @@ function get(p) {
         .filter(child => marketingAccess.covers(userScope, child.organizationPartyId))
         .map(child => listRow(child))
     const parent = row.parentCampaignId ? one(CAMPAIGN, {marketingCampaignId: row.parentCampaignId}) : null
-    const notes = rows(NOTE, {marketingCampaignId: id})
-        .filter(note => (lib.ms(note.noteDate) ?? 0) <= asOfMs)
-        .sort((a, b) => (lib.ms(b.noteDate) ?? 0) - (lib.ms(a.noteDate) ?? 0))
-        .map(note => ({noteDateText: lib.dateText(note.noteDate), noteText: note.noteText || ""}))
+    const notes = recordNotes.list(CAMPAIGN, id)
+        .filter(note => (lib.ms(note.entryDate) ?? 0) <= asOfMs)
+        .map(note => ({communicationEventId: note.communicationEventId, noteDateText: lib.dateText(note.entryDate), noteText: note.body || ""}))
     const costs = ec.resource
         .script("component://mr-mantle/service/mantle/marketing/MarketingCosts.js")
         .summary(userScope, row, asOf)
@@ -909,7 +891,7 @@ function ownedRows(partyId) {
 function findOwnedRoles(p) {
     const account = ownerAccount(text(p.userId))
     const resourceList = ownedRows(account.partyId).map(({row, campaign}) => ({
-        resourceId: row.roleTypeId + ":" + row.marketingCampaignId,
+        resourceId: row.marketingCampaignPartyId,
         resourceName:
             (roleNames[row.roleTypeId] || row.roleTypeId) +
             " of " +
@@ -922,7 +904,7 @@ function findOwnedRoles(p) {
     }))
     return {resourceList}
 }
-// Moves one row (campaignResourceId role:campaign) of fromUserId's to toUserId from now: the old row ended, the new one started;
+// Moves one row (campaignResourceId marketingCampaignPartyId) of fromUserId's to toUserId from now: the old row ended, the new one started;
 // a manager's move is material (the plan's revision rises). Needs MARKETING_OWNER_CHANGE always; refuses a row fromUserId does not
 // hold (RECORD_UNAVAILABLE), a closed campaign (CAMPAIGN_CLOSED), a successor who is disabled or no person (OWNER_INVALID) or does
 // not work for the campaign's organization (NOT_EMPLOYED).
@@ -933,26 +915,20 @@ function transferRole(p) {
     const to = one("moqui.security.UserAccount", {userId: text(p.toUserId)})
     if (!to || to.disabled === "Y" || !to.partyId || !one("mantle.party.Person", {partyId: to.partyId}))
         denied("OWNER_INVALID", "The successor is an enabled user who is a person")
-    const [roleTypeId, marketingCampaignId] = text(p.campaignResourceId).split(":")
-    const owned = ownedRows(from.partyId).find(
-        found => found.row.roleTypeId === roleTypeId && found.row.marketingCampaignId === marketingCampaignId
-    )
-    if (!owned) {
-        const campaign = marketingCampaignId ? one(CAMPAIGN, {marketingCampaignId}) : null
-        if (campaign && !openStatuses.includes(campaign.statusId))
-            denied("CAMPAIGN_CLOSED", "Campaign " + marketingCampaignId + " is closed")
+    const marketingCampaignPartyId = text(p.campaignResourceId)
+    const assignment = one(PARTY, {marketingCampaignPartyId})
+    if (!assignment || assignment.partyId !== from.partyId || ![roles.manager, roles.contributor].includes(assignment.roleTypeId))
         denied("RECORD_UNAVAILABLE", "That campaign role is not the user's")
-    }
+    const {marketingCampaignId, roleTypeId} = assignment
+    const campaign = find(CAMPAIGN, {marketingCampaignId}).forUpdate(true).one()
+    if (campaign && !openStatuses.includes(campaign.statusId))
+        denied("CAMPAIGN_CLOSED", "Campaign " + marketingCampaignId + " is closed")
+    const owned = ownedRows(from.partyId).find(found => found.row.marketingCampaignPartyId === marketingCampaignPartyId)
+    if (!owned) denied("RECORD_UNAVAILABLE", "That campaign role is not the user's")
     if (!worksFor(to.partyId, owned.campaign.organizationPartyId))
         denied("NOT_EMPLOYED", "The successor does not work for the campaign's organization")
     const now = ec.user.nowTimestamp
-    call("update#" + PARTY, {
-        marketingCampaignId,
-        partyId: from.partyId,
-        roleTypeId,
-        fromDate: owned.row.fromDate,
-        thruDate: now
-    })
+    call("update#" + PARTY, {marketingCampaignPartyId: owned.row.marketingCampaignPartyId, thruDate: now})
     if (!currentParties(marketingCampaignId, roleTypeId).some(row => row.partyId === to.partyId)) {
         ensureRole(to.partyId, roleTypeId)
         call("create#" + PARTY, {marketingCampaignId, partyId: to.partyId, roleTypeId, fromDate: now})

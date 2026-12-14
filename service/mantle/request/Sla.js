@@ -12,6 +12,7 @@
 // message, work); only these functions write Request.responseRequiredDate on a case (the current resolution due date, empty while paused), through the
 // Request entity, so update#Request's guard (CASE_MANAGED) holds for every other path. The scan (scan#CaseSla) records
 // warnings and breaches once per episode. Refusals carry reason codes (EntityLib.denied).
+const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const time = ec.resource.script("component://mr-mantle/service/mantle/work/BusinessTime.js")
@@ -116,7 +117,7 @@ function caseOf(requestId) {
     const request = requestId ? one(REQUEST, {requestId}) : null
     const profile = request ? one(PROFILE, {requestId}) : null
     if (!profile) unavailable()
-    const organizationPartyId = roleParty(requestId, "OrgInternal")
+    const organizationPartyId = request?.organizationPartyId
     if (!organizationPartyId || !facilityScope.owns(facilityScope.requestScope(), organizationPartyId)) unavailable()
     return {request, profile, requestId: String(requestId), organizationPartyId}
 }
@@ -283,7 +284,7 @@ function startEpisode(p) {
     if (episodesOf(requestId).length || one(EVENT, {eventKey: "nopolicy:" + requestId}))
         return {started: false, reason: "STARTED"}
     const request = one(REQUEST, {requestId})
-    const organizationPartyId = roleParty(requestId, "OrgInternal")
+    const organizationPartyId = request?.organizationPartyId
     const intakeMs = msOf(profile.intakeDate) ?? msOf(request.requestDate) ?? nowMs()
     const facts = {
         organizationPartyId,
@@ -511,7 +512,7 @@ function recordMessage(p) {
             communicationEventId: event.communicationEventId,
             purposeEnumId
         })
-    if (purpose("CpAcknowledgement") || purpose("CpServiceInternal")) return {}
+    if (!recordNotes.external(event) || purpose("CpAcknowledgement")) return {}
     if (event.communicationEventTypeId === "Phone" && ["CcoNoAnswer", "CcoVoicemail"].includes(event.reasonEnumId)) return {}
     const mail = event.emailMessageId ? one("moqui.basic.email.EmailMessage", {emailMessageId: event.emailMessageId}) : null
     if (staffSide(event.fromPartyId)) {

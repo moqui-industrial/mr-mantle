@@ -601,10 +601,14 @@ function createAdjustment(row, plan, request) {
     if (!row.promptDiscount) {
         // made by an approver of invoices, the write-off is approved by them; made under the tolerance, by no one, so the
         // tolerance counts it (SEC-BOS-127)
+        const organizations = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+        const key = {invoiceId: made.invoiceId, organizationPartyId: request.organizationPartyId, direction: request.direction}
         if (lib.has("INVOICE_APPROVE"))
-            call("update#" + I, {invoiceId: made.invoiceId, approvedByUserId: ec.user.userId || null, approvedDate: ec.user.nowTimestamp})
-        for (const statusId of receivable ? ["InvoiceFinalized"] : ["InvoiceReceived", "InvoiceApproved"])
-            call("update#" + I, {invoiceId: made.invoiceId, statusId, statusId_changeReason: row.reason})
+            organizations.set({...key, approvedByUserId: ec.user.userId || null, approvedDate: ec.user.nowTimestamp})
+        if (receivable)
+            call("update#" + I, {invoiceId: made.invoiceId, statusId: "InvoiceFinalized", statusId_changeReason: row.reason})
+        else for (const statusId of ["InvoiceReceived", "InvoiceApproved"])
+            organizations.set({...key, statusId, statusId_changeReason: row.reason})
     }
     const invoiceIds = verifyPosting(rows(T, {invoiceId: made.invoiceId}), plan.lines, request.organizationPartyId)
     const application = writeApplication(
@@ -676,11 +680,13 @@ function paymentScope(p, write = true) {
     const payment = one(P, {paymentId: p.paymentId})
     if (!payment) denied("PAYMENT_UNAVAILABLE", "Payment is unavailable")
     const org = p.organizationPartyId || workflow.paymentOrganization(payment)
-    const direction = workflow.paymentDirection(payment, org)
+    const movement = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js")
+        .requireLeg(payment.paymentId, org)
+    const direction = movement.direction
     const scope = context(
         {
             organizationPartyId: org,
-            partyId: payment.fromPartyId === org ? payment.toPartyId : payment.fromPartyId,
+            partyId: movement.legRole === "outgoing" ? payment.toPartyId : payment.fromPartyId,
             direction,
             currencyUomId: payment.amountUomId
         },
@@ -816,6 +822,8 @@ function checkApplication(p) {
 // An application that funds a completed refund stays applied: a delivered or confirmed refund applied to the payment it
 // refunds. Voiding the refund first (PaymentCancelledCleanup) unapplies it.
 function checkUnapply(p) {
+    if (p.paymentApplication?.sellerOrderId)
+        ec.resource.script("component://mr-mantle/service/mantle/account/GroupPayment.js").undo(p.paymentApplication)
     const row = p.paymentApplication
     if (!row?.paymentId || !row.toPaymentId || toDecimal(row.amountApplied ?? 0).compare(0) <= 0) return
     const refund = one(P, {paymentId: row.paymentId})
@@ -841,4 +849,36 @@ function execute(op, parameters) {
     return result
 }
 // dateInput and validatePolicy are shared with the payment lifecycle, refund and gateway reviews.
-;({execute, normalized, dateInput, validatePolicy})
+// All payment reviews span a claim and a completion service in the caller's transaction. Keep
+// the domain review locked, including its own consumed status and redaction policy.
+function receipt(action, review, operationKey, result) {
+    const receipts = ec.resource.script("component://framework/service/org/moqui/OperationReceipt.js")
+    const request = {
+        receiptKind: "payment",
+        operationType: review.previewKindEnumId,
+        globalKey: "@payment:" + operationKey,
+        callerKey: operationKey,
+        scopeKey: review.organizationPartyId,
+        requestHash: hash([review.previewId, review.inputFingerprint])
+    }
+    const conflict = () => denied("OPERATION_KEY_CONFLICT", "The operation key was used for another request")
+    try {
+        if (action === "replay") {
+            const old = receipts.previous(request)
+            if (!old) return result // completed before the receipt was introduced
+            if (!old.completedDate || old.resultRecordId !== review.previewId) conflict()
+            return JSON.parse(old.resultJson)
+        }
+        if (action === "claim") {
+            if (receipts.claim(request).duplicate) conflict()
+            return
+        }
+        const row = receipts.previous(request, true)
+        if (!row || row.completedDate || action !== "complete") conflict()
+        receipts.complete(row, JSON.stringify(result), "mantle.account.payment.PaymentReview", review.previewId)
+    } catch (error) {
+        if (!error.receiptConflict) throw error
+        conflict()
+    }
+}
+;({execute, normalized, dateInput, validatePolicy, receipt})

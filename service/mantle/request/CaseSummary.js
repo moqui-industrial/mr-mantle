@@ -9,6 +9,7 @@
 // answers the first. Each service checks SUPPORT_CASE_EDIT or SUPPORT_CASE_MANAGE and the case's organization
 // (SupportCases.caseOf) and reads with artifact authorization off. Refusals carry reason codes (EntityLib.denied).
 // CC0 1.0 Universal plus Grant of Patent License.
+const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const cases = ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")
 const portal = () => ec.resource.script("component://mr-mantle/service/mantle/request/SupportPortal.js")
@@ -16,7 +17,7 @@ const confirmations = () => ec.resource.script("component://mr-mantle/service/ma
 const {one, rows, call, denied, access, ms} = lib
 
 const REQUEST = "mantle.request.Request",
-    CONTENT = "mantle.request.RequestContent",
+    attachments = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js"),
     COMM = "mantle.party.communication.CommunicationEvent"
 const SUMMARY = "RqCntCaseSummary"
 const TEMPLATE = "component://mr-mantle/template/request/CaseSummary.print.html.fancy"
@@ -65,12 +66,7 @@ function allMessages(theCase) {
     for (const link of rows("mantle.request.RequestCommEvent", {requestId: theCase.requestId})) {
         const event = one(COMM, {communicationEventId: link.communicationEventId})
         if (!event) continue
-        const internal =
-            ["Comment", "Message", "StatusUpdate"].includes(event.communicationEventTypeId) ||
-            !!one("mantle.party.communication.CommunicationEventPurpose", {
-                communicationEventId: event.communicationEventId,
-                purposeEnumId: "CpServiceInternal"
-            })
+        const internal = !recordNotes.external(event)
         const html = String(event.contentType || "").includes("html")
         out.push({
             fromText: event.fromPartyId ? cases.partyName(event.fromPartyId) : "",
@@ -93,7 +89,7 @@ function allMessages(theCase) {
 }
 // Every file of the case with its kind (the internal variant); the stored summaries are listed apart.
 const allFiles = requestId =>
-    rows(CONTENT, {requestId})
+    Array.from(attachments.find("mantle.request.Request", requestId).list())
         .filter(row => row.contentLocation && row.contentTypeEnumId !== SUMMARY)
         .sort((a, b) => Number(ms(a.contentDate) || 0) - Number(ms(b.contentDate) || 0))
         .map(row => ({
@@ -189,15 +185,16 @@ function send(p) {
         .replace(/[^A-Za-z0-9]/g, "")
         .slice(0, 24)
     const location = "dbresource://mantle/content/request/" + theCase.requestId + "/summary_" + key + "/" + printed.fileName
-    ec.resource.getLocationReference(location).putBytes(pdf)
-    const requestContentId = call("create#" + CONTENT, {
-        requestId: theCase.requestId,
+    const requestContentId = attachments.retain(REQUEST, theCase.requestId, {
         contentTypeEnumId: SUMMARY,
         contentLocation: location,
         description: L("Case summary sent to") + " " + recipient,
         contentDate: ec.user.nowTimestamp,
         userId: ec.user.userId
-    }).requestContentId
+    }, pdf)
+    // A queued message must read the same retained copy even if the working drive changes.
+    const outbox = "dbresource://mantle/case-mail/" + ec.user.randomString(32) + "/summary.pdf"
+    ec.resource.getLocationReference(outbox).putBytes(attachments.bytes(REQUEST, theCase.requestId, requestContentId))
     const body =
         (p.note ? "<p>" + escapeHtml(p.note).replace(/\n/g, "<br>") + "</p>" : "") +
         "<p>" +
@@ -208,7 +205,7 @@ function send(p) {
         toAddresses: recipient,
         subject: p.subject || L("Case summary") + " " + theCase.requestId,
         body,
-        attachmentList: [{attachmentLocation: location, fileName: printed.fileName, contentType: "application/pdf"}]
+        attachmentList: [{attachmentLocation: outbox, fileName: printed.fileName, contentType: "application/pdf"}]
     })
     const sent = lib.call("mantle.party.CommunicationServices.send#EmailDraft", {
         emailMessageId: draft.emailMessageId,

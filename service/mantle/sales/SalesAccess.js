@@ -394,7 +394,7 @@ function isSalesOrder(order, part) {
     if (orderExcludedPurposes.includes(order.orderPurposeEnumId)) return false
     if (order.orderPurposeEnumId === quotePurpose && !order.placedDate) return false
     if (order.statusId === "OrderOpen" && order.orderPurposeEnumId !== orderPurposes.direct) return false
-    return !!part.vendorPartyId && isInternal(part.vendorPartyId) && !!part.customerPartyId && !isInternal(part.customerPartyId)
+    return !!part.vendorPartyId && order.organizationPartyId === part.vendorPartyId && !!part.customerPartyId
 }
 // The ids of the orders assigned now to the caller or a team of theirs, or null for a reader of the organizations' every one.
 function assignedOrderIds(userScope) {
@@ -411,7 +411,8 @@ function orderOf(userScope, orderId) {
     if (!order) return null
     const parts = Array.from(lib.find("mantle.order.OrderPart").condition("orderId", orderId).orderBy("orderPartSeqId").list())
     const part = parts[0]
-    if (!isSalesOrder(order, part) || !covers(userScope, part.vendorPartyId)) return null
+    if (!isSalesOrder(order, part) || !covers(userScope, order.organizationPartyId) ||
+        !parts.every(row => row.vendorPartyId === order.organizationPartyId)) return null
     let approverOnly = false
     if (!userScope.capabilities.teamRead) {
         const partyIds = assignmentParties(userScope)
@@ -454,7 +455,7 @@ function requireOrder(userScope, orderId, edit = false) {
 }
 
 // ===== P8: requests for quote (impl-sales P8; design-sales §1.1, §5 QuoteRequests) =====
-// A request for quote (RFQ) is a Request of type RqtQuote whose current OrgInternal RequestParty is its selling organization; its
+// A request for quote (RFQ) is a Request of type RqtQuote whose organizationPartyId is its selling organization; its
 // customer and contact are its Customer and Contact rows, its owner and team its SalesRepresentative and SalesTeam rows, as a quote's
 // part has them. Inside an organization of the scope a Sales reader sees the RFQs assigned to them or a team of theirs and a holder
 // of SALES_TEAM_VIEW the organization's every one; a customer link never widens it. A change needs SALES_QUOTE_EDIT. One outside the
@@ -462,7 +463,6 @@ function requireOrder(userScope, orderId, edit = false) {
 // while its current decision is a chargeable repair (repairSourceOf, in SalesQuoteRequests.js): it is never an RFQ here.
 const quoteRequestType = "RqtQuote"
 const quoteRequestRoles = {
-    organization: "OrgInternal",
     customer: "Customer",
     contact: "Contact",
     owner: "SalesRepresentative",
@@ -499,7 +499,7 @@ function quoteRequestOf(userScope, requestId) {
     if (!request || request.requestTypeEnumId !== quoteRequestType) return null
     const parties = requestParties(requestId)
     const partyOf = roleTypeId => parties.find(row => row.roleTypeId === roleTypeId)?.partyId || null
-    const organizationPartyId = partyOf(quoteRequestRoles.organization)
+    const organizationPartyId = request.organizationPartyId
     if (!organizationPartyId || !covers(userScope, organizationPartyId) || !isInternal(organizationPartyId)) return null
     if (!userScope.capabilities.teamRead) {
         const partyIds = assignmentParties(userScope)

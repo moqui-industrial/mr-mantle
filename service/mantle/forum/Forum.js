@@ -1497,6 +1497,7 @@ methods.publishPost = (p) => {
         create(E + 'CommunicationEvent', {
             communicationEventId: postId,
             communicationEventTypeId: 'Message',
+            audienceEnumId: 'RecInternal',
             // A record's post has no category of its own: its topic names the scope.
             contactListId: isRecord ? null : a.category.contactListId,
             fromPartyId: me(),
@@ -3220,20 +3221,14 @@ methods.joinCategory = (p) => {
         a.category.visibility === 'help'
     )
         fail('Unauthorized', 'Joining is not permitted')
-    // a current request or membership is answered as it stands, so asking again adds no row for the moderators
-    const old = Array.from(
-        find('mantle.marketing.contact.ContactListParty', {
-            contactListId: p.contactListId,
-            partyId,
-        })
-            .condition('statusId', 'in', ['CLPT_PENDING', 'CLPT_ACCEPTED'])
-            .conditionDate('fromDate', 'thruDate', now())
-            .orderBy('-fromDate')
-            .limit(1)
-            .list(),
-    )[0]
-    if (old)
+    // Serialize the first request and a return with staff decisions on this category.
+    one(F + 'ForumCategory', { contactListId: p.contactListId }, true)
+    const old = ec.resource
+        .script('component://mr-mantle/service/mantle/marketing/MarketingPartyPeriods.js')
+        .member(p.contactListId, partyId)
+    if (old && ['CLPT_PENDING', 'CLPT_ACCEPTED'].includes(old.statusId))
         return { state: old.statusId === 'CLPT_PENDING' ? 'pending' : 'active' }
+    if (old) update(old, { thruDate: now() })
     const values = {
         contactListId: p.contactListId,
         partyId,
@@ -3275,7 +3270,7 @@ methods.findCategoryMembers = (p) => {
         )
     return {
         memberList: list.slice(0, pg.limit).map((v) => ({
-            ...pick(v, 'partyId roleTypeId statusId fromDate thruDate'),
+            ...pick(v, 'contactListPartyId partyId roleTypeId statusId fromDate thruDate'),
             revision: Number(v.revision || 0),
         })),
         nextCursor:
@@ -3310,6 +3305,8 @@ methods.setCategoryMember = (p) => {
             .limit(1)
             .list(),
     )[0]
+    if (p.contactListPartyId && current?.contactListPartyId !== p.contactListPartyId)
+        fail('Conflict', 'State changed; reload and compare before saving')
     const before = Number(current?.revision || 0)
     revision({ revision: before }, p.expectedRevision)
     const roleChange =
@@ -3335,6 +3332,7 @@ methods.setCategoryMember = (p) => {
         .parameters({
             contactListId: p.contactListId,
             partyId: p.targetPartyId,
+            contactListPartyId: current?.contactListPartyId || null,
             ...(p.state === 'active'
                 ? { roleTypeId: p.roleTypeId || null }
                 : {}),

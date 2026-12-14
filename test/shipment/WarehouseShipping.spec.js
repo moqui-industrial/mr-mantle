@@ -388,6 +388,8 @@ feature("both packages' labels are bought once through the test carrier; a retry
         again.result.packages.every(row => row.state == "skipped" && row.reasonCode == "LABEL_EXISTS")
         // the carrier issued two labels, one a package
         labels.length == 2
+        segs.every(row => row.organizationPartyId == org)
+        requests.every(row => row.organizationPartyId == org)
         segs.every(row => row.trackingCode && pdfText(row.labelImage).startsWith("%PDF-1."))
         n(segs[0].actualAmount) + n(segs[1].actualAmount) == 15
         requests.length == 2
@@ -711,6 +713,8 @@ feature("an open inspection holds dispatch; a label refund before ship reverses 
         )
         refundDirect.result.resultCode == "REFUNDED"
         direct.error == ""
+        directSegments.every(row => row.organizationPartyId == org)
+        relabelledSegments.every(row => row.organizationPartyId == org)
         directSegments.every(
             (row, index) =>
                 row.gatewayRefundStatus == null &&

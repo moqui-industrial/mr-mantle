@@ -361,11 +361,11 @@ function slipObligations(run, group, slip, taken) {
     } else if (wageNet.compare(0) < 0) out.push(...recoveryOf(run, group, slip, lines, wageNet.negate(), what))
     // each claim reimbursed: its own invoice, linked (design §9: no second expense; a combined payment pays both)
     for (const input of reimbursements) {
-        const source = rows(SOURCE, {payrollInputId: input.payrollInputId}).find(row => row.sourceEntityName === CLAIM)
+        const source = rows(SOURCE, {payrollInputId: input.payrollInputId}).find(row => row.recordEntityName === CLAIM)
         if (!source) continue
         out.push(
             obligation({
-                obligationKey: "CLAIM:" + source.sourceId,
+                obligationKey: "CLAIM:" + source.recordId,
                 obligationKindEnumId: "PokClaim",
                 payrollRunId: run.payrollRunId,
                 payslipId: slip.payslipId,
@@ -374,7 +374,7 @@ function slipObligations(run, group, slip, taken) {
                 organizationPartyId: run.organizationPartyId,
                 payeePartyId: slip.partyId,
                 currencyUomId: run.currencyUomId,
-                invoiceId: source.sourceId,
+                invoiceId: source.recordId,
                 amount: decimalOf(input.amount)
             })
         )
@@ -893,8 +893,8 @@ function release(run) {
         if (!row.invoiceId || row.obligationKindEnumId === "PokClaim") continue
         const invoice = one(INVOICE, {invoiceId: row.invoiceId})
         if (invoice?.statusId === "InvoiceIncoming")
-            call("update#" + INVOICE, {
-                invoiceId: row.invoiceId,
+            call("mantle.account.InvoiceServices.update#InvoiceOrganization", {
+                invoiceId: row.invoiceId, direction: "payable",
                 statusId: "InvoiceReceived",
                 statusId_changeReason: "Pay run " + run.payrollRunId + " finalized"
             })
@@ -921,7 +921,7 @@ function getSettlement(p) {
     const run = runIn(userScope, p.payrollRunId)
     const obligations = rows(OBLIGATION, {payrollRunId: run.payrollRunId})
     const invoiceIds = obligations.map(row => row.invoiceId).filter(Boolean)
-    const invoices = Object.fromEntries(rowsIn(INVOICE, "invoiceId", invoiceIds).map(row => [row.invoiceId, row]))
+    const invoices = Object.fromEntries(rowsIn("mantle.account.invoice.InvoiceAndOrganization", "invoiceId", invoiceIds).filter(row => row.organizationPartyId === run.organizationPartyId).map(row => [row.invoiceId, row]))
     const applications = rowsIn(APPLICATION, "invoiceId", invoiceIds).filter(row => row.paymentId)
     const payments = Object.fromEntries(
         rowsIn(
@@ -1028,7 +1028,7 @@ function recoveryState(recovery) {
         const invoice = one(INVOICE, {invoiceId: recovery.invoiceId})
         recovered = decimalOf(recovery.amount).subtract(decimalOf(invoice?.unpaidTotal ?? recovery.amount))
     } else {
-        const inputIds = rows(SOURCE, {sourceEntityName: RECOVERY, sourceId: recovery.payrollRecoveryId}).map(
+        const inputIds = rows(SOURCE, {recordEntityName: RECOVERY, recordId: recovery.payrollRecoveryId}).map(
             row => row.payrollInputId
         )
         recovered = rowsIn(INPUT, "payrollInputId", inputIds)
@@ -1065,7 +1065,7 @@ function getObligation(p) {
     const row = invoiceId ? one(OBLIGATION, {invoiceId}) : null
     if (!row || !userScope.organizationPartyIds.includes(row.organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Invoice " + invoiceId + " is no pay obligation you read")
-    const invoice = one(INVOICE, {invoiceId})
+    const invoice = one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId, organizationPartyId: row.organizationPartyId})
     const currencyUomId = invoice?.currencyUomId || row.currencyUomId
     const status = invoice ? one("moqui.basic.StatusItem", {statusId: invoice.statusId}) : null
     const posted = invoice
@@ -1164,7 +1164,7 @@ function recoveryInputs(member, group, period) {
         if (recovery.currencyUomId !== group.currencyUomId) continue
         const state = recoveryState(recovery)
         if (state.remaining.compare(0) <= 0) continue
-        const sources = rows(SOURCE, {sourceEntityName: RECOVERY, sourceId: recovery.payrollRecoveryId}).filter(
+        const sources = rows(SOURCE, {recordEntityName: RECOVERY, recordId: recovery.payrollRecoveryId}).filter(
             row => row.activeSourceKey
         )
         const elsewhere = rowsIn(
@@ -1189,12 +1189,12 @@ function recoveryInputs(member, group, period) {
             deferred: false,
             sources: [
                 {
-                    sourceEntityName: RECOVERY,
-                    sourceId: recovery.payrollRecoveryId,
-                    sourcePart: period.timePeriodId,
+                    recordEntityName: RECOVERY,
+                    recordId: recovery.payrollRecoveryId,
+                    recordPartCode: period.timePeriodId,
                     sourceKey: key,
                     amount: left,
-                    sourceRevision: String(left)
+                    recordRevision: String(left)
                 }
             ]
         })

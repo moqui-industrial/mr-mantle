@@ -71,6 +71,24 @@ feature("open items show current balances and page metadata without payment meth
         view.paymentRows.every(row => row.paymentMethodId == null && row.paymentGatewayConfigId == null)
     }
 })
+feature("an unapplied customer credit reduces aging and the statement of its original customer", {
+    when() {
+        const h = helper()
+        const aging = h.call("mantle.ledger.LedgerReportServices.run#Aging", {organizationPartyId: f.org, partyId: f.customer})
+        const statement = h.call("mantle.account.InvoiceServices.get#ReceivableStatementInfo", {
+            fromPartyId: f.org, toPartyId: f.customer, currencyUomId: "USD"
+        }).receivableInfoList[0]
+        return {aging, statement}
+    },
+    then({aging, statement}) {
+        aging.agingRows.length == 1
+        aging.agingRows[0].partyId == f.customer
+        aging.agingRows[0].total.eq(75)
+        aging.detailRows.some(row => row.invoiceId === creditId && row.openAmount.eq(-25))
+        statement.unpaidTotal.eq(75)
+        statement.invoiceList.some(row => row.invoiceId === creditId && row.unpaidTotal.eq(-25))
+    }
+})
 feature("a receipt of 60 and a credit of 25 settle an invoice of 100 through the apply services on the reviewed day", {
     when() {
         const h = helper()
@@ -107,11 +125,14 @@ feature("a retry with the review's operation key answers the first result and a 
         const h = helper()
         login(f.users.ar)
         return {
+            receipt: ec.entity.find("moqui.service.OperationReceipt")
+                .condition("operationKey", "@payment:" + reviewed.operationKey).disableAuthz().one()?.getMap(),
             replay: h.confirm(reviewed),
             bad: h.rejected("apply#Settlement", {previewId: reviewed.previewId, inputFingerprint: "changed"})
         }
     },
-    then({replay, bad}) {
+    then({receipt, replay, bad}) {
+        receipt.resultRecordId == reviewed.previewId && receipt.completedDate != null && receipt.expireDate == null
         replay.alreadyApplied == true
         JSON.stringify(replay.applicationIds) == JSON.stringify(result.applicationIds)
         bad.includes("OPERATION_KEY_CONFLICT")
@@ -168,10 +189,10 @@ feature("a write-off and a discount are credit memos on the chosen account that 
         const applied = h.confirm(preview)
         login("john.doe")
         const credits = applied.adjustmentInvoiceIds.map(id => ({
-            invoice: h.lib.one(h.lib.invoiceEntity, {invoiceId: id}),
+            invoice: h.lib.one("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: f.org, invoiceId: id}),
             items: h.lib.rows("mantle.account.invoice.InvoiceItem", {invoiceId: id})
         }))
-        return {clerk, accounts, applied, credits, invoice: h.lib.one(h.lib.invoiceEntity, {invoiceId})}
+        return {clerk, accounts, applied, credits, invoice: h.lib.one("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: f.org, invoiceId})}
     },
     then({clerk, accounts, applied, credits, invoice}) {
         clerk.includes("ADJUSTMENT_APPROVAL_REQUIRED")
@@ -285,7 +306,7 @@ feature("a payables settlement pays a bill, and a receivables user cannot read p
             [],
             "payable"
         )
-        return {denied, applied: h.confirm(preview), invoice: h.lib.one(h.lib.invoiceEntity, {invoiceId: a})}
+        return {denied, applied: h.confirm(preview), invoice: h.lib.one("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: f.org, invoiceId: a})}
     },
     then({denied, applied, invoice}) {
         denied.includes("PERMISSION_DENIED")
@@ -343,7 +364,9 @@ feature("retained posting lines are hidden once the owner loses ledger view, and
         login(user)
         const preview = h.review(f, [{sourceKey: h.key("payment", p), targetKey: h.key("invoice", a), amount: "3"}])
         login("john.doe")
-        h.call("delete#moqui.security.UserGroupPermission", {userGroupId: user, userPermissionId: "ACCOUNTING_VIEW", fromDate: 0})
+        const grant = ec.entity.find("moqui.security.UserGroupPermission")
+            .condition({userGroupId: user, userPermissionId: "ACCOUNTING_VIEW", thruDate: null}).disableAuthz().one()
+        h.call("delete#moqui.security.UserGroupPermission", {userGroupPermissionId: grant.userGroupPermissionId})
         h.call("update#mantle.account.payment.PaymentReview", {
             previewId: preview.previewId,
             expiresDate: Number(ec.user.nowTimestamp) - 1
@@ -419,7 +442,7 @@ feature("a payment posted directly against its invoice settles that invoice with
             applied,
             application: h.lib.one(A, {paymentApplicationId: id}),
             postings: h.lib.rows(T, {paymentApplicationId: id}),
-            invoice: h.lib.one(h.lib.invoiceEntity, {invoiceId: a})
+            invoice: h.lib.one("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: f.org, invoiceId: a})
         }
     },
     then({applied, application, postings, invoice}) {
