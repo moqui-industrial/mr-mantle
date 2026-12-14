@@ -364,13 +364,18 @@ feature("not a duplicate by a Sales manager: of two accounts of their organizati
         }
         const keep = accountOf("CTC_SALES_ACC_1", "Brightmere Holdings")
         const other = accountOf("CTC_SALES_ACC_2", "Brightmere Holdings Inc")
+        // their tax ids and classes differ, so a merge would be refused: a sign that they are not duplicates, not a bar to saying so
+        for (const [partyId, partyTaxId, partyClassificationId] of [[keep, "11-1", "CustConsumer"], [other, "22-2", "CustDistributor"]]) {
+            call("create#mantle.other.tax.TaxAuthorityParty", { partyId, taxAuthorityId: "UsaIrs", partyTaxId, fromDate: 0 })
+            call("create#mantle.party.PartyClassificationAppl", { partyId, partyClassificationId, fromDate: 0 })
+        }
         const pair = { partyId: keep, otherPartyId: other }
         const decided = () => ec.entity.find("mantle.party.PartyNotDuplicate").condition({ partyId: keep, otherPartyId: other }).useCache(false).one()
         const checkOf = () => call("mantle.party.DuplicateServices.check#PartyMerge", { toPartyId: keep, fromPartyId: other })
         const b = { allowed: as("ctc.sales.b", () => checkOf().notDuplicateAllowed) }
         const a = as("ctc.sales.a", () => {
             const checked = checkOf()
-            return { allowed: checked.notDuplicateAllowed, mark: errorOf("mantle.party.DuplicateServices.mark#PartyNotDuplicate",
+            return { allowed: checked.notDuplicateAllowed, mergeable: checked.allowed, mark: errorOf("mantle.party.DuplicateServices.mark#PartyNotDuplicate",
                     Object.assign({ comments: "Two companies of one family" }, pair)) }
         })
         const marked = decided()
@@ -383,6 +388,7 @@ feature("not a duplicate by a Sales manager: of two accounts of their organizati
     },
     then({ managerA, a, b, marked, kept, after }) {
         a.allowed == true
+        a.mergeable == false
         a.mark == null
         marked.decidedByUserId == managerA
         marked.comments == "Two companies of one family"

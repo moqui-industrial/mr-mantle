@@ -122,7 +122,7 @@ function guard(row, original) {
             denied("CLASSIFICATION_PARTY", "Only a party merge can transfer a classification")
     }
     const others = () => periods(row.partyId, typeOf(row.partyClassificationId), row.partyClassificationId).disableAuthz().list()
-    guards.guard(null, null, entity, null, "partyClassificationApplId", row, original, {others, refusals})
+    guards.guard(null, null, entity, {partyId: row.partyId}, "partyClassificationApplId", row, original, {others, refusals})
 }
 
 // Used by the preview as well as merge#Parties, which already holds both party locks: the shared past stands, a

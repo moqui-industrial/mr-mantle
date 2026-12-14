@@ -124,13 +124,21 @@ feature("two duplicates with rows in every table lose none, keep the past they s
                 ends: rows.map(row => millis(row?.thruDate))
             }
         })
-        return {checked, error, merged}
+        // the period kept can still be ended and opened again beside the one folded into it, but takes no time of another
+        const later = tables.map(([entity, key, values], i) => {
+            const change = fields => refused("update#" + entity, {[idOf(entity)]: ids[i][2], ...fields})
+            const ended = change({thruDate: now + 100})
+            const opened = change({thruDate: null})
+            return {entity, errors: ended + opened, earlier: change({fromDate: now - 350})}
+        })
+        return {checked, error, merged, later}
     },
     then(r) {
         r.checked.allowed && r.error === ""
         r.merged.filter(row => !row.parties.every(partyId => partyId === "PMP_KEEP_B")).map(row => row.entity) == []
         r.merged.every(row => JSON.stringify(row.starts) === JSON.stringify([now - 500, now - 400, now - 100, now - 50]))
         r.merged.every(row => JSON.stringify(row.ends) === JSON.stringify([now - 200, now - 300, null, now]))
+        r.later.filter(row => row.errors || !row.earlier.includes("DATED_OVERLAP")) == []
     }
 })
 
@@ -341,14 +349,69 @@ feature("a user who merges may only give the survivor staff authority they could
             fromDate: now - 30,
             thruDate: now - 10
         })
+        // the merged party's login moves too, so it would get what the surviving party may do
+        const holding = (name, isDisabled) => {
+            const parties = pair(name)
+            add("mantle.product.store.ProductStoreParty", {...tables[1][1], partyId: parties.toPartyId, fromDate: now - 10})
+            call("create#moqui.security.UserAccount", {
+                username: parties.fromPartyId,
+                partyId: parties.fromPartyId,
+                disabled: isDisabled
+            })
+            return parties
+        }
+        const enabled = holding("LOGIN", "N"),
+            disabled = holding("CLOSED", "Y")
         return {
-            merger: [staff, seat, past].map(parties => check("PMP_MERGER", parties)),
-            editor: [staff, seat].map(parties => check("PMP_EDITOR", parties))
+            merger: [staff, seat, enabled, past, disabled].map(parties => check("PMP_MERGER", parties)),
+            editor: [staff, seat, enabled].map(parties => check("PMP_EDITOR", parties))
         }
     },
     then(r) {
-        r.merger[0].includes("PERMISSION_DENIED") && r.merger[1].includes("PERMISSION_DENIED")
-        r.merger[2] === "allowed"
-        r.editor == ["allowed", "allowed"]
+        r.merger.slice(0, 3).every(answer => answer.includes("PERMISSION_DENIED"))
+        r.merger.slice(3) == ["allowed", "allowed"]
+        r.editor == ["allowed", "allowed", "allowed"]
+    }
+})
+
+// Rows the guard never saw (imported ones) can overlap on the merged party itself.
+feature("the preview compares the merged party's own periods too", {
+    when() {
+        const {mergePeriods} = ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js")
+        const row = (partyId, from, thru) => ({partyId, fromDate: now + from, thruDate: thru == null ? null : now + thru})
+        const answer = rows => {
+            let refused = false
+            const folds = mergePeriods(
+                rows,
+                "B",
+                "A",
+                () => "one",
+                () => true,
+                () => {
+                    refused = true
+                    throw new Error("refused")
+                }
+            )
+            return refused ? "refused" : folds
+        }
+        const attempt = rows => {
+            try {
+                return answer(rows)
+            } catch (error) {
+                return error.message
+            }
+        }
+        return {
+            current: attempt([row("A", -50), row("A", -10)]),
+            scheduled: attempt([row("A", 10, 50), row("A", 40)]),
+            past: attempt([row("A", -50, -10), row("A", -30, -5)]),
+            apart: attempt([row("A", -50, 10), row("A", 10)]),
+            folded: attempt([row("B", -100), row("A", -50), row("A", -10)])
+        }
+    },
+    then(r) {
+        r.current === "refused" && r.scheduled === "refused"
+        r.past === 0 && r.apart === 0
+        r.folded === 2
     }
 })

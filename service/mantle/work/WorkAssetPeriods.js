@@ -29,6 +29,7 @@ function guard(row, original) {
         original,
         {
             unchanged: ["statusId"],
+            heldBefore: !!original && !free(original),
             others: () => (free(row) ? [] : rows(booking, key).filter(other => !free(other))),
             refusals: {
                 parent: ["RECORD_UNAVAILABLE", "Choose existing equipment"],

@@ -19,8 +19,9 @@ const equal = (fields, indicators) => (kept, theirs) =>
 // - scope: the fields that, with the party, a party holds one period of at a time (the guard's business match)
 // - same: whether two overlapping periods hold the same thing, so one is kept; any two of a scope do when not given
 // - refusal: the code and text of an overlap that is neither past nor the same
-// - authority: for a live row of the merged party, the check of the service that gives a person that authority, which a user who
-//   merges meets too, since the surviving party gains it. It throws the refusal
+// - authority: for a live row, the check of the service that gives a person that authority, which a user who merges meets too.
+//   The surviving party gains it from the merged party's rows, and the merged party's account gains it from the survivor's. It
+//   throws the refusal
 // - move: how a row gets its party, where its guard needs more than the running merge
 const MERGED = [
     {
@@ -122,11 +123,16 @@ function mergeRows(line, rows, toPartyId, fromPartyId, write) {
 // The preview: refuses what the merge could not move, and authority the user (not the system) may not give.
 function check(toPartyId, fromPartyId, system) {
     const now = ms(ec.user.nowTimestamp)
+    // merge#Parties moves the accounts too, so a login of the merged party gets what the surviving party may do
+    const bringsLogin = find("moqui.security.UserAccount", {partyId: fromPartyId})
+        .list()
+        .some(row => row.disabled !== "Y")
     const live = row => (ms(row.thruDate) ?? Infinity) > Math.max(now, ms(row.fromDate) ?? -Infinity)
     for (const line of MERGED) {
         const rows = rowsOf(line.entity, [toPartyId, fromPartyId])
         mergeRows(line, rows, toPartyId, fromPartyId, false)
-        if (!system && line.authority) for (const row of rows) if (row.partyId === fromPartyId && live(row)) line.authority(row)
+        if (!system && line.authority)
+            for (const row of rows) if ((bringsLogin || row.partyId === fromPartyId) && live(row)) line.authority(row)
     }
 }
 // Ends the merged party's periods that the surviving party holds too.

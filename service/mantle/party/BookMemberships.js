@@ -26,7 +26,7 @@ function guard(row, original) {
     if (moved && find("mantle.party.Party", {partyId: original.partyId}).one()?.mergedToPartyId !== row.partyId)
         denied("BOOK_MEMBERSHIP_PARTY", "Only a party merge can transfer a membership")
     const {contactBookId, partyId} = row
-    periods.guard(null, null, entity, {contactBookId, partyId}, "contactBookPartyId", row, original, {shortens: !moved, refusals})
+    periods.guard(null, null, entity, {contactBookId, partyId}, "contactBookPartyId", row, original, {refusals})
 }
 
 function add(contactBookId, partyId, isFavorite, now) {

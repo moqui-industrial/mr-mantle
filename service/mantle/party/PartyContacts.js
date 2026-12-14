@@ -31,7 +31,6 @@ function guard(row, original) {
     // The merge checked the combined schedule under both party locks (PartyContactMerge.js). The guard keeps their shared past.
     periods.guard(null, null, entity, {partyId, contactMechId, contactMechPurposeId}, "partyContactMechId", row, original, {
         unchanged: ["partyId"],
-        shortens: original?.partyId === partyId,
         refusals
     })
 }

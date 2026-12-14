@@ -70,7 +70,7 @@ const refusals = {
 function guard(row, original) {
     const {productCategoryId, parentProductCategoryId, productCategoryRollupId} = row
     const checked = periods.guard("moqui.basic.EnumerationType", {enumTypeId: "ProductCategoryType"}, R,
-        {productCategoryId, parentProductCategoryId}, "productCategoryRollupId", row, original, {shortens: true, refusals})
+        {productCategoryId, parentProductCategoryId}, "productCategoryRollupId", row, original, {refusals})
     // an empty or shorter interval and a sequence change cannot make a cycle
     if (!checked) return
     const thru = ms(row.thruDate) ?? Infinity

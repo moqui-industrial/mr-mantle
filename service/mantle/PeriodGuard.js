@@ -51,6 +51,10 @@ function mergePeriods(rows, toPartyId, fromPartyId, scope, same, refuse, write =
                 refuse()
             folds.push(theirs)
         }
+        // The guard would refuse the second of two overlapping rows of the merged party (imported ones) in the middle of the
+        // merge. A folded one ends now, so it overlaps nothing that is left.
+        const left = group.filter(row => row[partyField] === fromPartyId && live(row) && !folds.includes(row))
+        if (left.some((a, i) => left.some((b, j) => i < j && overlaps(a, b) && !pastOverlap(a, b)))) refuse()
     }
     if (!write) return folds.length
     const endFolds = beginMerge()
@@ -72,16 +76,20 @@ const REFUSALS = {
     overlap: ["DATED_OVERLAP", "This change overlaps another period"]
 }
 const refuse = (options, name) => denied(...(options.refusals?.[name] ?? REFUSALS[name]))
-// The dates of a row and its overlap with the others of its schedule (a list, or a function that reads it). False when
-// the row covers no time, so it was not compared.
-function check(id, row, others, options = {}) {
+// Whether the time a and b share lies in what the row held before: an overlap that was there already.
+const held = (before, a, b, field) =>
+    !!before && Math.max(start(a, field), start(b, field)) >= start(before, field) && Math.min(end(a), end(b)) <= end(before)
+// The dates of a row and its overlap with the others of its schedule (a list, or a function that reads it). before is the
+// row's earlier dates in the same schedule. An overlap within them is not new: two merged duplicates share a past, and an
+// imported overlap is corrected a row at a time. False when the row covers no time it did not before.
+function check(id, row, others, options = {}, before = null) {
     const field = options.startField
     const from = start(row, field)
     if ((from === -Infinity && !options.openStart) || !(from <= end(row))) refuse(options, "dates")
-    if (from === end(row)) return false
+    if (from === end(row) || held(before, row, row, field)) return false
     for (const other of typeof others === "function" ? others() : others) {
         if (other[id] === row[id] || (merging() && pastOverlap(row, other))) continue
-        if (overlaps(row, other, field)) refuse(options, "overlap")
+        if (overlaps(row, other, field) && !held(before, row, other, field)) refuse(options, "overlap")
     }
     return true
 }
@@ -98,13 +106,13 @@ function checkParty(partyId, original, options) {
     if (!party || party.mergedToPartyId) denied("PARTY_UNAVAILABLE", "Choose an available party")
 }
 // Called before a write of row (its id and dates), with the original on an update. key finds the schedule: the rows of
-// entity that must not overlap. False when no overlap was looked for (an empty period, or one shortened with shortens), so
-// a caller's further checks of the same time are not needed either. The options:
+// entity that must not overlap. False when the row covers no time it did not before (an empty or shortened period), so a
+// caller's further checks of the same time are not needed either. The options:
 // - lock: "update" locks the parent FOR UPDATE, the default is FOR NO KEY UPDATE. With no parentEntity the caller holds the lock
 // - startField: the start's field, fromDate by default
 // - openStart: a row with no start is accepted (an undated Java row): it already applied at any earlier time
 // - unchanged: more fields that must still be as the original has them once the lock is held
-// - shortens: a change within the row's earlier dates is not compared, so an imported overlap can be corrected
+// - heldBefore: false when the original did not hold its dates (a denied booking), so all of them are compared
 // - others: a function that reads the schedule, where key alone does not find it
 // - partyId: the row's party, which only a party merge changes (checkParty)
 // - refusals: [code, text] by name in place of REFUSALS
@@ -129,15 +137,10 @@ function guard(parentEntity, parentKey, entity, key, id, row, original, options 
             unchanged.some(name => (saved[name] ?? null) !== (original[name] ?? null))
         )
             refuse(options, "stale")
-        if (
-            options.shortens &&
-            start(row, field) >= start(original, field) &&
-            start(row, field) <= end(row) &&
-            end(row) <= end(original)
-        )
-            return false
     }
-    return check(id, row, options.others ?? (() => find(entity, key).useCache(false).list()), options)
+    const sameSchedule = original && Object.entries(key).every(([name, value]) => (original[name] ?? null) === (value ?? null))
+    const before = sameSchedule && options.heldBefore !== false ? original : null
+    return check(id, row, options.others ?? (() => find(entity, key).useCache(false).list()), options, before)
 }
 // Include scheduled and ended periods. A new row may leave the currently effective row untouched.
 function revision(rows, idField) {

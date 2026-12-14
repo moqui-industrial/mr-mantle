@@ -62,8 +62,8 @@ function admits(to, from, options = {}) {
     }
     denied("PERMISSION_DENIED", "You may not merge these parties")
 }
-// The rules every merge meets, then for a Sales merger the documents it moves.
-function rules(to, from, admitted, options = {}) {
+// Whether two parties could be one at all: of one kind and one owner organization.
+function comparable(to, from) {
     if (isInternal(from.partyId))
         denied("INTERNAL_PARTY", "Party " + from.partyId + " is an internal organization and is not merged")
     if (to.partyTypeEnumId !== from.partyTypeEnumId) denied("PARTY_KIND_MISMATCH", "A person and an organization are not merged")
@@ -71,6 +71,12 @@ function rules(to, from, admitted, options = {}) {
     const fromOwner = ownerOf(from)
     if (toOwner !== sharedOwner && fromOwner !== sharedOwner && toOwner !== fromOwner)
         denied("ORGANIZATION_MISMATCH", "Parties of two organizations are not merged")
+}
+// The rules every merge meets, then for a Sales merger the documents it moves.
+function rules(to, from, admitted, options = {}) {
+    comparable(to, from)
+    const toOwner = ownerOf(to)
+    const fromOwner = ownerOf(from)
     const organizationPartyId = toOwner !== sharedOwner ? toOwner : fromOwner !== sharedOwner ? fromOwner : null
     if (organizationPartyId) {
         const other = dependencyOrganizations(from.partyId).find(partyId => partyId !== organizationPartyId)
@@ -196,14 +202,15 @@ function guardNotDuplicate(partyId, otherPartyId) {
         "Only a contact administrator, or a Sales manager for their organization's accounts, decides that two parties are not duplicates"
     )
 }
-// Whether the merge guards admit the user as Sales for merging fromPartyId into toPartyId and the merge rules pass, as check does
-// but as the user even with authorization disabled.
+// Whether the merge guards admit the user as Sales for merging fromPartyId into toPartyId, as the user even with authorization
+// disabled, and the two are of one kind and organization. What only a merge would meet (conflicting roles, tax registrations or
+// classifications, staff authority, documents it moves) is no bar: such a difference is often why the two are not duplicates.
 function salesDecides(toPartyId, fromPartyId) {
     try {
         const {to, from} = partiesOf(toPartyId, fromPartyId)
         const admitted = admits(to, from, {asUser: true})
         if (admitted.by !== "sales") return false
-        rules(to, from, admitted)
+        comparable(to, from)
         return true
     } catch (error) {
         if (!lib.reasonCode(error)) throw error
