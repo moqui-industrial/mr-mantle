@@ -210,6 +210,8 @@ function purposeOf(row) {
             return "approved-budget"
         case "mantle.marketing.campaign.CampaignSend":
             return "prepared-attachment"
+        case "mantle.shipment.ShipmentPackageLabel":
+            return "shipping-label"
         case "mantle.order.return.ReturnHeader":
             return (
                 {

@@ -8,6 +8,7 @@ const SOURCE = SHIPMENT + "ItemSource"
 const SEGMENT = SHIPMENT + "RouteSegment"
 const PACKAGE = SHIPMENT + "PackageRouteSeg"
 const REQUEST = "mantle.shipment.carrier.ShippingGatewayRequest"
+const LABEL = SHIPMENT + "PackageLabel"
 const PART = "mantle.order.OrderPart"
 const internal = partyId => partyId && one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"}) ? partyId : null
 const unique = list => [...new Set(list.filter(Boolean))]
@@ -151,10 +152,14 @@ function refreshEvidence(row) {
     const shipmentId = row.shipmentId
     if (!shipmentId) return
     const organizationPartyId = common(shipmentId)
-    for (const entity of [PACKAGE, REQUEST]) {
+    for (const entity of [PACKAGE, REQUEST, LABEL]) {
         const list = rows(entity, {shipmentId})
         if (list.some(r => (r.organizationPartyId || null) !== organizationPartyId))
             find(entity, {shipmentId}).updateAll({organizationPartyId})
+        // a label's kept file is read by who reads the label
+        const ids = entity === LABEL ? list.map(r => r.shipmentPackageLabelId) : []
+        if (ids.length)
+            find("mantle.record.RecordContent", {recordEntityName: LABEL}).condition("recordId", "in", ids).updateAll({organizationPartyId})
     }
 }
 function refreshRoute(row, original) {

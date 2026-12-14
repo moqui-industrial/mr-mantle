@@ -15,6 +15,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const {find, one, rows, denied, call, probe} = lib
+const issuedLabels = () => ec.resource.script("component://mr-mantle/service/mantle/shipment/ShipmentLabels.js")
 
 const SHIPMENT = "mantle.shipment.Shipment",
     SEGMENT = "mantle.shipment.ShipmentRouteSegment",
@@ -708,7 +709,7 @@ function returnLabelServed(routeSeg, segment, gateway) {
     )
 }
 // A refunded outgoing label's fields taken off its package, so what replaces it (a label, a code recorded by hand) is not read as
-// refunded; its return label stays.
+// refunded; its return label stays. The label itself is kept (ShipmentLabels.js).
 function clearRefundedLabel(routeSeg) {
     if (blank(routeSeg.gatewayRefundStatus)) return
     call("mantle.shipment.CarrierServices.remove#ShipmentLabelInfo", {
@@ -840,6 +841,10 @@ function sendOne(plan, item) {
             reasonCode: null,
             resultMessage: asked ? "Found at the gateway after an earlier request got no answer" : null
         })
+        if (routeSeg && plan.kind !== "refund")
+            ec.transaction.runRequireNew(null, "Record a label's gateway request", () =>
+                issuedLabels().requested(routeSeg, kind.returnLabels, item.requestId)
+            )
         if (item.dropReturnLabel) dropReturnLabel(routeSeg)
         if (item.elsewhere && plan.kind === "label") returnToRequest(plan, item.requestId)
         return Object.assign(out, {state: "done", recovered: !!asked, trackingCode: value("trackingCode")})

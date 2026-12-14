@@ -110,6 +110,9 @@ along with this software (see the LICENSE.md file). If not, see
             <mantle.record.RecordLinkType recordEntityName="moqui.security.UserAccount" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="moqui.security.UserGroup" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="moqui.entity.EntityAuditLog" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.shipment.ShipmentPackageLabel" contentPath="shipmentLabel"
+                    contentEnumTypeId="ShipmentLabelContentType" ownerText="Mantle: the label's shipment"
+                    parentEntityName="mantle.shipment.Shipment" parentField="shipmentId"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.record.RecordContent" ownerText="Mantle: the attached record"
                     parentEntityField="recordEntityName" parentField="recordId"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.order.OrderContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>

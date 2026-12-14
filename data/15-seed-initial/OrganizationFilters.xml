@@ -125,6 +125,8 @@
             filterMap="({organizationPartyId:(filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_ShippingGateway" entityName="mantle.shipment.carrier.ShippingGatewayRequest"
             filterMap="({organizationPartyId:(filterOrgIds || [])})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_PackageLabel" entityName="mantle.shipment.ShipmentPackageLabel"
+            filterMap="({organizationPartyId:(filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_3R" entityName="mantle.order.return.ReturnHeader"
             filterMap="({_join:'or', _list:[{organizationPartyId:(filterOrgIds || [])}, {intercompany:'Y', vendorPartyId:(filterOrgIds || [])}, {intercompany:'Y', customerPartyId:(filterOrgIds || [])}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_4" entityName="mantle.shipment.Shipment" joinOr="Y"
@@ -301,6 +303,8 @@
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_PickException" entityName="mantle.shipment.ShipmentPickException"
             filterMap="({organizationPartyId:activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_ShippingGateway" entityName="mantle.shipment.carrier.ShippingGatewayRequest"
+            filterMap="({organizationPartyId:activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_PackageLabel" entityName="mantle.shipment.ShipmentPackageLabel"
             filterMap="({organizationPartyId:activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_3R" entityName="mantle.order.return.ReturnHeader"
             filterMap="({_join:'or', _list:[{organizationPartyId:activeOrgId}, {intercompany:'Y', vendorPartyId:activeOrgId}, {intercompany:'Y', customerPartyId:activeOrgId}]})"/>
