@@ -256,12 +256,20 @@ function approveBill(p) {
 // of any bill's approval (a Stop budget refuses the payment); a payment with no user (a job, a gateway's callback) has nobody to record and is
 // refused too.
 function approveByPayer(p) {
-    const record = payable(p)
+    // two payments of a bill delivered at once approve it once: the second waits here and reads what the first left
+    ec.resource.script("component://mr-mantle/service/mantle/account/PaymentSettlement.js")
+        .execute("lockApplication", {invoiceIds: [p.invoiceId]})
+    const key = {invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId, direction: "payable"}
+    const record = books.project(one(I, {invoiceId: p.invoiceId}),
+        find("mantle.account.invoice.InvoiceOrganization", key).useCache(false).forUpdate(true).one())
+    if (["InvoiceApproved", "InvoicePmtSent", "InvoiceBilledThrough"].includes(record.statusId)) return
     const bill = "Bill " + record.invoiceId
     if (lib.policy.preference(record.organizationPartyId).invoiceApprovalRequired === "Y")
         denied("APPROVAL_REQUIRED", bill + " is not approved: a finance approver must approve it before it is paid")
     // a bill still being entered is approved once received; its payment waits for it (apply#PaymentForInvoice)
     if (record.statusId === "InvoiceIncoming") return
+    if (record.statusId === "InvoiceInProcess")
+        denied("APPROVAL_REQUIRED", bill + " is not approved: its seller has not issued it yet")
     if (!ec.user.userId) denied("APPROVAL_REQUIRED", bill + " is not approved: an automatic payment cannot approve it")
     if (!has("INVOICE_APPROVE")) denied("APPROVAL_REQUIRED", bill + " is not approved: a finance approver must approve or pay it")
     const scope = {record, organizationPartyId: record.organizationPartyId, receivable: false}

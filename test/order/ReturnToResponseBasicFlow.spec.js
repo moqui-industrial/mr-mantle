@@ -128,7 +128,15 @@ feature("receive Return Shipment", {
         call("mantle.shipment.ShipmentServices.receive#ShipmentProduct",
                 { shipmentId: returnShipmentId, productId: 'DEMO_3_1', statusId: 'AstOnHold', quantityAccepted: 2.0 })
 
-        call("mantle.shipment.ShipmentServices.deliver#Shipment", { shipmentId: returnShipmentId })
+        // its own credit is approved by the return, where the vendor's bills need an approver too
+        const requireApproval = invoiceApprovalRequired => ec.entity.find("mantle.ledger.config.PartyAcctgPreference")
+            .condition("organizationPartyId", "in", ["ORG_ZIZI_CORP", "ORG_ZIZI_RETAIL"]).updateAll({ invoiceApprovalRequired })
+        requireApproval("Y")
+        try {
+            call("mantle.shipment.ShipmentServices.deliver#Shipment", { shipmentId: returnShipmentId })
+        } finally {
+            requireApproval(null)
+        }
 
         const dataCheckErrors = check(`<entity-facade-xml>
             <shipments shipmentId="55700" fromPartyId="CustJqp" toPartyId="ORG_ZIZI_RETAIL"

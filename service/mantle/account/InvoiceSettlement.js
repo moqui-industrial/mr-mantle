@@ -1,7 +1,7 @@
 // The amount applied is commercial and counted once. Only an issued receivable and an
 // approved payable may settle. A shared finalized header alone never approves a bill.
 const organizations = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
-const {access, call, denied, one} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {access, call, denied, errorsError, one} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const issued = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked"]
 const seller = invoiceId => organizations.forInvoice(invoiceId).some(side => side.direction === "receivable")
 const keys = side => ({invoiceId: side.invoiceId, organizationPartyId: side.organizationPartyId, direction: side.direction})
@@ -17,71 +17,171 @@ function status(invoiceId) {
     return ap && issued.includes(ap.statusId) && !credit(invoiceId) ? "InvoiceReceived" : ap?.statusId
 }
 // ---- The buyer's approval a payment needs (R39) ----
+// Money about to move may be refused; money that has already moved is always recorded.
 // A payable book nobody approved: a supplier's bill, or the buyer's side of a sale between two internal organizations, whose
-// shared status is the seller's issue. An organization's own payable credit needs no approval.
+// shared status is the seller's, a draft too. An organization's own payable credit needs no approval.
 const awaitsApproval = book => book.direction === "payable" &&
-    (["InvoiceIncoming", "InvoiceReceived"].includes(book.statusId) || (issued.includes(book.statusId) && !credit(book.invoiceId)))
+    (["InvoiceIncoming", "InvoiceReceived"].includes(book.statusId) ||
+        (issued.includes(book.statusId) && !credit(book.invoiceId)) ||
+        (book.statusId === "InvoiceInProcess" && seller(book.invoiceId) && !credit(book.invoiceId)))
 // Whether a payment of the book's invoice can be delivered by the user: approved, or approved by paying it (approveByPayer).
 const payable = book => !awaitsApproval(book) || (access.has("INVOICE_APPROVE") &&
     call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId: book.organizationPartyId})
         .partyAcctgPreference?.invoiceApprovalRequired !== "Y")
-// The seller settling its own invoice as it issues it, from money the customer paid or authorized before. Only a service's own
-// code names it, as GroupPayment's steps, so a caller cannot.
-const ISSUE = "InvoiceIssueSettlement"
-function issuing(invoiceId, action) {
+// What a service's own code is doing, while it does it: named in the shared context, as GroupPayment's steps, so a caller
+// cannot name it.
+// - ISSUE: the seller settles its own invoice as it issues it, from money the customer paid or authorized before
+// - RETURN: a return pays out its own credit, which it approves next (respond#ReturnItems)
+// - TAKEN: a payment whose money a gateway has already moved is recorded; CHECKED: its bill's approval was checked before
+// - BILL: the payments of one bill, whose approval was checked, are asked of their gateways
+const ISSUE = "InvoiceIssueSettlement", RETURN = "ReturnCreditSettlement", BILL = "BillApprovalChecked"
+const TAKEN = "PaymentMoneyTaken", CHECKED = "PaymentChargeChecked"
+const doing = (key, id) => ec.context.sharedMap[key] === id
+function within(key, id, action) {
     const context = ec.context.sharedMap
-    const before = context[ISSUE]
-    context[ISSUE] = invoiceId
+    const before = context[key]
+    context[key] = id
     try {
         return action()
     } finally {
-        context[ISSUE] = before
+        context[key] = before
     }
 }
-// The unapproved payable book a payment of the invoice is made in, or null. Between two internal organizations the caller
-// names its side (organizationPartyId or direction), else it is the active organization's; with neither it is refused, so the
-// side that needs no approval is never assumed, and the seller's is named only by one who works there.
+const worksFor = organizationPartyId => !ec.user.userId || access.systemAdmin() || access.has("ACCOUNTING_ALL_ORGANIZATIONS") ||
+    Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo").userOrgIds || []).includes(organizationPartyId)
+// A buyer's user who makes or issues the seller's invoice settles nothing as the seller.
+function issuing(invoiceId, action) {
+    const ar = organizations.forInvoice(invoiceId).find(side => side.direction === "receivable")
+    return ar && worksFor(ar.organizationPartyId) ? within(ISSUE, invoiceId, action) : action()
+}
+const returning = (invoiceId, action) => within(RETURN, invoiceId, action)
+// The side of an invoice between two internal organizations a payment is made in: the caller names it (organizationPartyId or
+// direction), else it is the active organization's; null when neither tells it.
+function sideOf(sides, {organizationPartyId, direction}) {
+    const active = ec.user.getPreference("ACTIVE_ORGANIZATION") || ec.user.context.activeOrgId
+    const named = organizationPartyId || direction
+    const found = sides.filter(side => named
+        ? (!organizationPartyId || side.organizationPartyId === organizationPartyId) && (!direction || side.direction === direction)
+        : side.organizationPartyId === active)
+    return found.length === 1 ? found[0] : null
+}
+// The unapproved payable book a payment of the invoice is made in, or null. Between two internal organizations a payment whose
+// side nothing tells is refused, so the side that needs no approval is never assumed, and the seller's is named only by one
+// who works there.
 function unapproved({invoiceId, organizationPartyId, direction}) {
     const sides = organizations.forInvoice(invoiceId)
     const ap = sides.find(awaitsApproval)
     const ar = sides.find(side => side.direction === "receivable")
     if (!ap || !ar) return ap || null
-    if (ec.context.sharedMap[ISSUE] === invoiceId) return null
-    const active = ec.user.getPreference("ACTIVE_ORGANIZATION") || ec.user.context.activeOrgId
-    const named = organizationPartyId || direction
-    const found = [ap, ar].filter(side => named
-        ? (!organizationPartyId || side.organizationPartyId === organizationPartyId) && (!direction || side.direction === direction)
-        : side.organizationPartyId === active)
-    if (found.length !== 1)
+    if (doing(ISSUE, invoiceId)) return null
+    const found = sideOf([ap, ar], {organizationPartyId, direction})
+    if (!found)
         denied("ORGANIZATION_REQUIRED", "Invoice " + invoiceId + " is between two of your organizations: choose the one this payment is for")
-    if (found[0] === ap) return ap
-    if (ec.user.userId && !access.systemAdmin() && !access.has("ACCOUNTING_ALL_ORGANIZATIONS") &&
-        !Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo").userOrgIds || []).includes(ar.organizationPartyId))
-        denied("ORGANIZATION_DENIED", "The organization is not available")
+    if (found === ap) return ap
+    if (!worksFor(ar.organizationPartyId)) denied("ORGANIZATION_DENIED", "The organization is not available")
     return null
 }
+// Whether a payment's check may finalize a draft it is for: an invoice between two internal organizations is issued by its
+// seller, never by its buyer's payment.
+function finalizes(p) {
+    const sides = organizations.forInvoice(p.invoiceId)
+    const ar = sides.find(side => side.direction === "receivable")
+    return !ar || sides.length < 2 || (sideOf(sides, p) === ar && worksFor(ar.organizationPartyId))
+}
+const approveByPayer = (book, invoiceId) => ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflow.js")
+    .execute("approveByPayer", {invoiceId, organizationPartyId: book.organizationPartyId})
 function approve(p) {
     const book = unapproved(p)
-    if (book) ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflow.js")
-        .execute("approveByPayer", {invoiceId: p.invoiceId, organizationPartyId: book.organizationPartyId})
+    if (book) approveByPayer(book, p.invoiceId)
 }
-// A payment made for a bill (forInvoiceId) as its money moves. A proposed or promised one waits for no approval, one that names
-// no bill is a prepayment, and money coming to the buyer, as a supplier's refund does, pays nothing.
+// Why a payment cannot approve the book now, as an error, or null: its whole approval, with the posting and the budget, run in a
+// transaction of its own that is always rolled back. An invoice this transaction made or changed cannot be read there, so it
+// is approved first; this transaction may hold the payment, whose writes keep a key lock of its invoice, so what an approval
+// locks of an invoice is for no key update.
+function refusal(book, invoiceId) {
+    const version = () => {
+        const row = one("mantle.account.invoice.Invoice", {invoiceId})
+        return row && JSON.stringify([row.statusId, Number(row.lastUpdatedStamp),
+            organizations.side(invoiceId, book.organizationPartyId, "payable")?.statusId])
+    }
+    const current = version()
+    const suspended = ec.transaction.suspend()
+    ec.message.pushErrors()
+    let began = false
+    try {
+        began = ec.transaction.begin(null)
+        if (version() !== current)
+            denied("APPROVAL_REQUIRED", "Bill " + invoiceId + " is not approved: it was just changed, so approve it before it is paid")
+        approveByPayer(book, invoiceId)
+        return null
+    } catch (error) {
+        return error
+    } finally {
+        if (began) ec.transaction.rollback("Checked the approval of bill " + invoiceId, null)
+        ec.message.clearErrors()
+        ec.message.popErrors()
+        if (suspended) ec.transaction.resume()
+    }
+}
+// A payment made for a bill (forInvoiceId) as its money moves, between the bill's own parties. A proposed or promised one waits
+// for no approval, and one that names no bill, or another party's, is a prepayment.
 function billOf(paymentId) {
     const payment = one("mantle.account.payment.Payment", {paymentId})
     const invoice = payment?.forInvoiceId && one("mantle.account.invoice.Invoice", {invoiceId: payment.forInvoiceId})
-    return invoice && payment.toPartyId !== invoice.toPartyId ? invoice.invoiceId : null
+    return invoice && payment.fromPartyId === invoice.toPartyId &&
+        (payment.toPartyId === invoice.fromPartyId || payment.isGroupPayment === "Y") ? invoice.invoiceId : null
 }
+// The payment's delivery. Money already taken is recorded whatever the bill's state: a bill nobody approved keeps its payment
+// waiting, unapplied (waits), and its approval applies it. A charge checked before its gateway was asked (CHECKED) approves
+// its bill, unless something changed since.
 function delivering({paymentId, organizationPartyId, direction}) {
     const invoiceId = billOf(paymentId)
-    if (invoiceId) approve({invoiceId, organizationPartyId, direction})
+    if (!invoiceId || doing(RETURN, invoiceId)) return
+    const bill = {invoiceId, organizationPartyId, direction}
+    if (!doing(TAKEN, paymentId)) return approve(bill)
+    if (!doing(CHECKED, paymentId)) return
+    try {
+        approve(bill)
+    } catch (error) {
+        // a check that refuses has changed nothing; a service that failed has ended this transaction
+        if (ec.message.hasError() || ec.transaction.status !== 0) throw error
+        ec.logger.warn("Payment " + paymentId + " does not approve bill " + invoiceId + ": " + error.message)
+    }
 }
-// The same refusals before a gateway is asked for the money, approving nothing: a charge cannot be undone by a refusal.
-function requireChargeable(paymentId) {
+// Whether a delivered payment stays unapplied until its bill is approved.
+function waits({paymentId, organizationPartyId, direction}) {
     const invoiceId = billOf(paymentId)
-    const book = invoiceId && unapproved({invoiceId})
-    if (book && !payable(book))
-        denied("APPROVAL_REQUIRED", "Bill " + invoiceId + " is not approved: a finance approver must approve it before it is paid")
+    if (!invoiceId || doing(RETURN, invoiceId)) return false
+    if (!doing(TAKEN, paymentId) && !issued.includes(status(invoiceId))) return false
+    try {
+        return !!unapproved({invoiceId, organizationPartyId, direction})
+    } catch (_) {
+        return true
+    }
+}
+// A service that records what a gateway has done with a payment's money: its delivery, and what that applies.
+function taken(service, parameters) {
+    const out = within(TAKEN, parameters.paymentId, () => ec.service.sync().name(service).parameters(parameters).call())
+    if (ec.message.hasError()) throw errorsError()
+    return out
+}
+// The same for the charge a service has just asked for, after requireChargeable.
+const charged = (service, parameters) => within(CHECKED, parameters.paymentId, () => taken(service, parameters))
+// Before a gateway is asked for a bill's money (a payment's own bill, or the invoice named): the side it is paid in and all its
+// approval would refuse, approving nothing, as no refusal undoes a charge.
+function requireSide(p) {
+    const invoiceId = p.invoiceId || billOf(p.paymentId)
+    return invoiceId ? unapproved({...p, invoiceId}) : null
+}
+function requireChargeable(p) {
+    const book = requireSide(p)
+    const refused = book && !doing(BILL, book.invoiceId) && refusal(book, book.invoiceId)
+    if (refused) throw refused
+}
+// An action that asks gateways for several payments of one invoice, which it checks once, before the action locks it.
+function checked(p, action) {
+    requireChargeable(p)
+    return within(BILL, p.invoiceId, action)
 }
 function paid(invoiceId, unpaidTotal, paidDate = null) {
     if (unpaidTotal == null || !toDecimal(unpaidTotal).isZero()) return
@@ -101,4 +201,5 @@ function check(invoiceId) {
     if (toDecimal(totals.invoiceTotal ?? 0).compare(0) < 0) throw new Error("Invoice total cannot be negative (less than zero)")
     paid(invoiceId, totals.unpaidTotal)
 }
-;({seller, issue, issuing, status, payable, approve, delivering, requireChargeable, paid, reopened, check})
+;({seller, issue, issuing, returning, status, payable, finalizes, approve, delivering, waits, taken, charged, requireSide,
+    requireChargeable, checked, paid, reopened, check})

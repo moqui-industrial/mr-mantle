@@ -197,7 +197,26 @@ function applyIssue({orderId, orderPartSeqId, invoiceId}) {
 function applyShipment({shipmentId, orderId, orderPartSeqId, invoiceId}) {
     within({step: "ship", shipmentId, invoiceId}, () => applyIssue({orderId, orderPartSeqId, invoiceId}))
 }
-function applyOrder(orderId, orderPartSeqId, invoiceId) {
+// Whether applying a payment would ask a gateway for its money (capture#SinglePayment's gateway).
+const charges = p =>
+    p.statusId === "PmntAuthorized" ||
+    (p.statusId === "PmntPromised" &&
+        !!(
+            p.paymentGatewayConfigId ||
+            p.paymentInstrumentEnumId === "PiFinancialAccount" ||
+            (p.paymentMethodId &&
+                one("mantle.account.method.PaymentMethod", {paymentMethodId: p.paymentMethodId})?.paymentGatewayConfigId)
+        ))
+// side names the side the payments are made in, for an invoice between two internal organizations. What its approval refuses is
+// found before any gateway is asked and before the documents are locked (InvoiceSettlement.js).
+function applyOrder(orderId, orderPartSeqId, invoiceId, side = {}) {
+    const apply = () => applyOffers(orderId, orderPartSeqId, invoiceId, side)
+    if (!orders.payments(orderId, orderPartSeqId).some(charges)) return apply()
+    return ec.resource
+        .script("component://mr-mantle/service/mantle/account/InvoiceSettlement.js")
+        .checked({invoiceId, ...side}, apply)
+}
+function applyOffers(orderId, orderPartSeqId, invoiceId, side) {
     const result = {}
     const settlement = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentSettlement.js")
     const offers = orders.payments(orderId, orderPartSeqId)
@@ -231,11 +250,11 @@ function applyOrder(orderId, orderPartSeqId, invoiceId) {
             amount = min(amount, call(service + "get#PaymentTotals", {paymentId}).unappliedTotal)
             if (amount.compare(0) <= 0) continue
             if (["PmntPromised", "PmntAuthorized"].includes(offer.statusId))
-                call(service + "capture#SinglePayment", {paymentId, amount: offer.amount})
+                call(service + "capture#SinglePayment", {paymentId, amount: offer.amount, ...side})
             if (!["PmntDelivered", "PmntConfirmed"].includes(one(PAY, {paymentId}).statusId)) continue
         }
         if (amount.compare(0) <= 0) continue
-        const applied = settle(() => call(service + "apply#InvoicePayment", {paymentId, invoiceId, amount}))
+        const applied = settle(() => call(service + "apply#InvoicePayment", {paymentId, invoiceId, amount, ...side}))
         if (applied.paymentApplicationId) result[paymentId] = applied.paymentApplicationId
         remaining = remaining.subtract(applied.amountApplied ?? 0)
     }
