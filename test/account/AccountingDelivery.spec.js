@@ -409,11 +409,15 @@ feature("a batch does each invoice on its own, names the stale one and keeps its
         } finally {
             stream.close()
         }
+        const receipt = ec.entity.find("moqui.service.OperationReceipt")
+            .condition("operationKey", "@posting:" + parameters.operationKey).disableAuthz().one()
         login(f.users.edit)
         const other = native("get#InvoiceBatchResult", {organizationPartyId: f.org, operationKey: parameters.operationKey})
-        return {result, replay, kept, location, pdfKey, invoiceId: good.invoiceId, other}
+        return {result, replay, kept, location, pdfKey, invoiceId: good.invoiceId, other, receipt: receipt.getMap()}
     },
-    then({result, replay, kept, location, pdfKey, invoiceId, other}) {
+    then({result, replay, kept, location, pdfKey, invoiceId, other, receipt}) {
+        receipt.completedDate != null && receipt.expireDate == null
+        JSON.parse(receipt.resultJson).failureCount == 1
         result.successCount == 1
         result.failureCount == 1
         result.results.some(row => !row.success && row.reasonCode == "STALE_REVISION")

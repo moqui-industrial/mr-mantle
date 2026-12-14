@@ -303,12 +303,13 @@ function write(name, parameters) {
 const revisionOf = salesOpportunityId => write("get#Opportunity", {salesOpportunityId}).opportunity?.revision
 function applyRow(p) {
     ec.message.pushErrors()
+    let claimed = false
     try {
         const {organizationPartyId} = importer(p.scopeKey)
         const values = rowValues(p, organizationPartyId)
         const operationKey = operationOf(p.operationKey)
         if (!operationKey) return {applied: false, reasonCode: "OPERATION_KEY_REQUIRED", reason: "The row has no operation key"}
-        const op = lib.operation({operationKey}, operationType, organizationPartyId, values)
+        const op = lib.operation({operationKey}, operationType, organizationPartyId, values, false)
         const previous = lib.previous(op)
         if (previous) return {applied: true, resultRef: previous.salesOpportunityId, resultText: previous.resultText}
         const planned = plan(p)
@@ -316,6 +317,8 @@ function applyRow(p) {
         if (errors.length) return {applied: false, reasonCode: "ROW_INVALID", reason: errors.join("; ")}
         if (existing && strategy === "skip")
             return {applied: false, reasonCode: "SKIPPED", reason: "Deal " + existing.salesOpportunityId + " is already here"}
+        lib.beginPosting(op)
+        claimed = true
         const sourceKey = sourceKeyOf(values)
         let salesOpportunityId
         let resultText
@@ -388,6 +391,9 @@ function applyRow(p) {
         lib.complete(op, OPPORTUNITY, salesOpportunityId, {salesOpportunityId, resultText})
         return {applied: true, resultRef: salesOpportunityId, resultText}
     } catch (error) {
+        // Validation is a normal refusal. Once a claim was taken, throw so the row's transaction
+        // rolls back both the claim and any partial writes. The batch records this row's failure.
+        if (claimed) throw error
         return {applied: false, reasonCode: codeOf(error) || "DEAL_REFUSED", reason: refusal(error.message || error)}
     } finally {
         ec.message.clearErrors()

@@ -954,7 +954,7 @@ function summary(plan, results) {
 // request#PackageLabels and refund#PackageLabels: begin (the permission, the operation key), record in a transaction of its
 // own, send each package, and complete the operation when nothing is left without an answer.
 function gatewayRequest(p, kindName, operationType) {
-    const begun = posting.begin(p, operationType, "SHIPMENT_SHIP", [
+    const begun = posting.preflight(p, operationType, "SHIPMENT_SHIP", [
         "shipmentId",
         "shipmentPackageSeqId",
         "shipmentRouteSegmentSeqId",

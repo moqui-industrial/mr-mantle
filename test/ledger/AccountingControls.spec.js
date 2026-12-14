@@ -168,9 +168,11 @@ feature(
             })
             const first = native("JournalServices.post#Entry", params)
             const again = native("JournalServices.post#Entry", params)
-            return { first, again, params }
+            const receipt = lib().one("moqui.service.OperationReceipt", {operationKey: "@posting:" + params.operationKey})
+            return { first, again, receipt: receipt.getMap() }
         },
-        then({ first, again }) {
+        then({ first, again, receipt }) {
+            receipt.resultId == txId && receipt.completedDate != null && receipt.expireDate == null
             first.acctgTransId == txId
             again.alreadyPosted == true
         },

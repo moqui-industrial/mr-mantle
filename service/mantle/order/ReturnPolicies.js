@@ -1163,7 +1163,7 @@ function authorize(p) {
         sourceRevision: text(p.sourceRevision),
         immediate: flag(p.immediate),
         reason: text(p.reason)
-    })
+    }, false)
     if (operation.old) return lib.previous(operation)
     const header = customerReturn(p.returnId, true)
     if (authorizedStatuses.includes(header.statusId))
@@ -1180,6 +1180,7 @@ function authorize(p) {
         const facts = lineFacts(item.orderId, item.orderItemSeqId, item, true)
         requireLineQuantity(facts, dec(item.returnQuantity))
     }
+    lib.beginPosting(operation)
     const core = evaluateCore({returnId: header.returnId})
     let exception = null
     if (core.exceptions.length) {

@@ -1009,12 +1009,36 @@ function savePreview(p) {
     if (calculation.userId !== ec.user.userId) throw new Error("Review your own calculation before saving")
     const why = policy().reason(p)
     if (calculation.savedProductStandardCostId) return detail({productStandardCostId: calculation.savedProductStandardCostId})
-    if (ms(calculation.expiresDate) < ms(ec.user.nowTimestamp)) throw new Error("Cost preview expired; calculate again")
     if (!p.inputFingerprint || p.inputFingerprint !== calculation.inputFingerprint)
         throw new Error("Review the exact calculation before saving")
-    const result = calculate(JSON.parse(calculation.requestJson))
-    if (result.inputFingerprint !== calculation.inputFingerprint)
-        throw new Error("Cost inputs changed; preview again before saving")
+    // The calculation is the key. A retry may change the reason, and reads today's authorized detail.
+    const receipts = ec.resource.script("component://framework/service/org/moqui/OperationReceipt.js")
+    let result
+    const outcome = receipts.confirm(
+        {
+            receiptKind: "cost", operationType: "ProductCostRollup", scopeKey: calculation.organizationPartyId,
+            callerKey: p.calculationId, previewId: p.calculationId,
+            fingerprint: p.inputFingerprint, requestHash: p.inputFingerprint
+        },
+        {
+            authorized: () => calculation.userId === ec.user.userId,
+            lockPreview: () => ({
+                expireDate: calculation.expiresDate, fingerprint: calculation.inputFingerprint, inclusiveEnd: true
+            }),
+            recalculate() {
+                result = calculate(JSON.parse(calculation.requestJson))
+                return result.inputFingerprint
+            },
+            apply: () => ({applied: true, resultEntityName: H, resultId: saveCalculation(p, result, why)})
+        }
+    )
+    if (!outcome.applied)
+        throw new Error(outcome.reasonCode === "PREVIEW_EXPIRED"
+            ? "Cost preview expired; calculate again"
+            : "Cost inputs changed; preview again before saving")
+    return detail({productStandardCostId: outcome.resultId})
+}
+function saveCalculation(p, result, why) {
     const h = Object.assign(pick(result.standardCost, headerFields), pick(result.standardCost, totalsFields), {
         state: "draft",
         complete: result.complete ? "Y" : "N",
@@ -1043,7 +1067,7 @@ function savePreview(p) {
         )
     }
     call("update#" + P, {calculationId: p.calculationId, savedProductStandardCostId: id})
-    return detail({productStandardCostId: id})
+    return id
 }
 
 function clone(p) {

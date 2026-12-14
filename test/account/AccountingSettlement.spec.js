@@ -107,11 +107,14 @@ feature("a retry with the review's operation key answers the first result and a 
         const h = helper()
         login(f.users.ar)
         return {
+            receipt: ec.entity.find("moqui.service.OperationReceipt")
+                .condition("operationKey", "@payment:" + reviewed.operationKey).disableAuthz().one()?.getMap(),
             replay: h.confirm(reviewed),
             bad: h.rejected("apply#Settlement", {previewId: reviewed.previewId, inputFingerprint: "changed"})
         }
     },
-    then({replay, bad}) {
+    then({receipt, replay, bad}) {
+        receipt.resultId == reviewed.previewId && receipt.completedDate != null && receipt.expireDate == null
         replay.alreadyApplied == true
         JSON.stringify(replay.applicationIds) == JSON.stringify(result.applicationIds)
         bad.includes("OPERATION_KEY_CONFLICT")

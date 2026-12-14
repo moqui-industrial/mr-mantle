@@ -275,6 +275,8 @@ feature("readiness names the untied open items and blocks activation, which post
             first,
             retry,
             second,
+            unused: ["SETUP-BLOCKED", "SETUP-STALE", "SETUP-TWO"]
+                .every(key => !one("moqui.service.OperationReceipt", {operationKey: "@posting:" + key})),
             changed,
             late,
             migration,
@@ -312,6 +314,7 @@ feature("readiness names the untied open items and blocks activation, which post
         r.retry.alreadyActivated == true
         r.retry.acctgTransId == r.first.acctgTransId
         r.second.alreadyActivated == true
+        r.unused == true
         r.second.acctgTransId == r.first.acctgTransId
         r.openings.length == 1
         r.openings[0].isPosted == "Y"

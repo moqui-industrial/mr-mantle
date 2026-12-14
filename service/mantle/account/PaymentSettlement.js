@@ -841,4 +841,36 @@ function execute(op, parameters) {
     return result
 }
 // dateInput and validatePolicy are shared with the payment lifecycle, refund and gateway reviews.
-;({execute, normalized, dateInput, validatePolicy})
+// All payment reviews span a claim and a completion service in the caller's transaction. Keep
+// the domain review locked, including its own consumed status and redaction policy.
+function receipt(action, review, operationKey, result) {
+    const receipts = ec.resource.script("component://framework/service/org/moqui/OperationReceipt.js")
+    const request = {
+        receiptKind: "payment",
+        operationType: review.previewKindEnumId,
+        globalKey: "@payment:" + operationKey,
+        callerKey: operationKey,
+        scopeKey: review.organizationPartyId,
+        requestHash: hash([review.previewId, review.inputFingerprint])
+    }
+    const conflict = () => denied("OPERATION_KEY_CONFLICT", "The operation key was used for another request")
+    try {
+        if (action === "replay") {
+            const old = receipts.previous(request)
+            if (!old) return result // completed before the receipt was introduced
+            if (!old.completedDate || old.resultId !== review.previewId) conflict()
+            return JSON.parse(old.resultJson)
+        }
+        if (action === "claim") {
+            if (receipts.claim(request).duplicate) conflict()
+            return
+        }
+        const row = receipts.previous(request, true)
+        if (!row || row.completedDate || action !== "complete") conflict()
+        receipts.complete(row, JSON.stringify(result), "mantle.account.payment.PaymentReview", review.previewId)
+    } catch (error) {
+        if (!error.receiptConflict) throw error
+        conflict()
+    }
+}
+;({execute, normalized, dateInput, validatePolicy, receipt})

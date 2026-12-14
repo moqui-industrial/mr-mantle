@@ -2896,7 +2896,7 @@ along with this software (see the LICENSE.md file). If not, see
                     paymentId:reviewRow.paymentId, inputFingerprint:reviewRow.inputFingerprint, statusId:reviewRow.statusId,
                     status:status?.statusCode, operationKey:reviewRow.operationKey, expiresDate:reviewRow.expiresDate,
                     canConfirm:reviewRow.statusId == 'PrvReview' &amp;&amp;
-                        Number(reviewRow.expiresDate) &gt; Number(ec.user.nowTimestamp)}"/>
+                        ec.resource.script('component://framework/service/org/moqui/OperationReceipt.js').current(reviewRow.expiresDate)}"/>
             <set field="request" from="reviewRow.requestJson ? JSON.parse(reviewRow.requestJson) : {}"/>
             <set field="payload" from="reviewRow.payloadJson ? JSON.parse(reviewRow.payloadJson) : {}"/>
             <set field="result" from="reviewRow.resultJson ? JSON.parse(reviewRow.resultJson) : null"/>
@@ -2935,6 +2935,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="replay" from="false"/>
             <if condition="review.statusId == 'PrvComplete'">
                 <if condition="review.operationKey == operationKey &amp;&amp; inputFingerprint == review.inputFingerprint">
+                    <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentSettlement.js')
+                            .receipt('replay', review, operationKey, result)"/>
                     <set field="replay" from="true"/>
                     <return/>
                 </if>
@@ -2957,6 +2959,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="keyCount &gt; 0">
                 <return error="true" message="OPERATION_KEY_CONFLICT: The operation key was used for another request"/>
             </if>
+            <script>ec.resource.script("component://mr-mantle/service/mantle/account/PaymentSettlement.js")
+                .receipt("claim", review, operationKey)</script>
         </actions>
     </service>
     <service verb="complete" noun="PaymentReview" allow-remote="false">
@@ -2968,6 +2972,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="result" type="Map" required="true"/>
         </in-parameters>
         <actions>
+            <entity-find-one entity-name="mantle.account.payment.PaymentReview" value-field="review"
+                    for-update="true" disable-authz="true"/>
+            <if condition="!review || review.userId != ec.user.userId || review.statusId != 'PrvReview'">
+                <return error="true" message="PAYMENT_PREVIEW_UNAVAILABLE: The review is unavailable"/>
+            </if>
+            <script>ec.resource.script("component://mr-mantle/service/mantle/account/PaymentSettlement.js")
+                .receipt("complete", review, operationKey, result)</script>
             <service-call name="update#mantle.account.payment.PaymentReview" disable-authz="true"
                     in-map="{previewId:previewId, statusId:'PrvComplete', operationKey:operationKey,
                         resultJson:JSON.stringify(result)}"/>

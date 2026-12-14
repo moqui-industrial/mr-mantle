@@ -271,9 +271,9 @@ function issueInvoiceAccess(p) {
 // due and its PortalPaymentAttempt, with the reference the gateway's return will carry (returnKey, shown once).
 function beginPayment(p) {
     const invoice = find(I, {invoiceId: p.invoiceId}).forUpdate(true).one()
-    const operation = lib.entityLib.operation({operationKey: p.operationId}, "InvoicePayStart", p.organizationPartyId, {
-        invoiceId: invoice.invoiceId
-    })
+    const operation = lib.entityLib.operation(
+        {operationKey: p.operationId}, "InvoicePayStart", p.organizationPartyId, {invoiceId: invoice.invoiceId}, false
+    )
     if (operation.old) return Object.assign(lib.previous(operation), {alreadyApplied: true})
     // an attempt still pending is resumed; start#InvoicePayment asks its gateway after this transaction, not under the
     // invoice's lock. One that failed without an answer is cancelled here, which needs no gateway.
@@ -285,6 +285,7 @@ function beginPayment(p) {
     }
     const due = lib.totals(invoice).unpaidTotal
     if (due.compare(0) <= 0) fail("Conflict", "Nothing is due on this invoice")
+    lib.entityLib.beginPosting(operation)
     const paymentId = call("mantle.account.PaymentServices.create#Payment", {
         fromPartyId: invoice.toPartyId,
         toPartyId: invoice.fromPartyId,

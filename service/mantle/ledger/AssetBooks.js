@@ -271,13 +271,32 @@ function post(p) {
         return {acctgTransId: operation.resultId, alreadyPosted: true}
     }
     if (c.postedAcctgTransId) throw new Error("This preview was already posted with another operation key")
-    if (ms(c.expiresDate) < ms(ec.user.nowTimestamp) || p.inputFingerprint !== c.inputFingerprint)
-        throw new Error("Review the exact current revaluation before posting")
     const args = JSON.parse(c.requestJson)
-    if (p.changeReason && p.changeReason !== args.changeReason) throw new Error("Revaluation reason changed; preview again")
-    find("mantle.product.cost.ProductStandardCost", {productStandardCostId: c.productStandardCostId}).forUpdate(true).one()
-    const out = calculate(args, true)
-    if (out.inputFingerprint !== c.inputFingerprint) throw new Error("Revaluation inputs changed; preview again")
+    let out
+    const operations = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+    return operations.confirmPosting(
+        {
+            operationType: "inventory-revaluation", operationKey: p.operationKey,
+            organizationPartyId: c.organizationPartyId, requestHash, fingerprint: p.inputFingerprint
+        },
+        c,
+        () => {
+            if (p.changeReason && p.changeReason !== args.changeReason) throw new Error("Revaluation reason changed; preview again")
+            find("mantle.product.cost.ProductStandardCost", {productStandardCostId: c.productStandardCostId}).forUpdate(true).one()
+            out = calculate(args, true)
+            return out.inputFingerprint
+        },
+        () => postReviewed(p, c, args, requestHash, out),
+        {
+            inclusiveEnd: true,
+            expired: "Review the exact current revaluation before posting",
+            changed: p.inputFingerprint === c.inputFingerprint
+                ? "Revaluation inputs changed; preview again"
+                : "Review the exact current revaluation before posting"
+        }
+    )
+}
+function postReviewed(p, c, args, requestHash, out) {
     if (!out.complete) throw new Error("An incomplete revaluation cannot be posted")
     if (out.bookRows.every(r => toDecimal(r.newUnitCost).compare(r.previousUnitCost) === 0))
         throw new Error("The reviewed revaluation has no forward cost change")

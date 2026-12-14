@@ -192,17 +192,26 @@ function post(p) {
     if (
         !reviewed ||
         reviewed.acctgTransId !== tx.acctgTransId ||
-        reviewed.userId !== ec.user.userId ||
-        ms(reviewed.expiresDate) <= ms(ec.user.nowTimestamp)
+        reviewed.userId !== ec.user.userId
     )
         throw new Error("Review a current posting preview")
-    const current = guard.validate({acctgTransId: tx.acctgTransId}, true)
-    if (
-        current.tx.isPosted === "Y" ||
-        p.inputFingerprint !== reviewed.inputFingerprint ||
-        current.inputFingerprint !== reviewed.inputFingerprint
+    let current
+    const operations = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+    return operations.confirmPosting(
+        {
+            operationType: "JournalPost", operationKey: p.operationKey, organizationPartyId: tx.organizationPartyId,
+            requestHash, fingerprint: p.inputFingerprint
+        },
+        reviewed,
+        () => {
+            current = guard.validate({acctgTransId: tx.acctgTransId}, true)
+            return current.tx.isPosted === "Y" ? null : current.inputFingerprint
+        },
+        () => postReviewed(p, tx, why, requestHash, current),
+        {expired: "Review a current posting preview", changed: "Posting inputs changed; preview again"}
     )
-        throw new Error("Posting inputs changed; preview again")
+}
+function postReviewed(p, tx, why, requestHash, current) {
     if (!current.valid) throw new Error(current.findings[0].code + ": " + current.findings.map(r => r.message).join("; "))
     call("create#" + O, {
         operationKey: p.operationKey,

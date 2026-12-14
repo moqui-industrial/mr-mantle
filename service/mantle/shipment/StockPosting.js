@@ -55,7 +55,7 @@ function storedKey(operationType, clientKey) {
     const digest = String(hash([ec.user.userId || "", operationType, clientKey])).replace(/[^A-Za-z0-9]/g, "")
     return "WH" + digest.slice(0, 38)
 }
-function operation(p, operationType, request) {
+function operation(p, operationType, request, reserve) {
     const clientKey = String(p.operationKey || "").trim()
     if (!clientKey || clientKey.length > keyLimit)
         denied("OPERATION_KEY_REQUIRED", "An operation key of at most " + keyLimit + " characters is required")
@@ -63,7 +63,7 @@ function operation(p, operationType, request) {
     const requestHash = hash(request)
     const op = {operationKey, clientKey, requestHash, old: null, operationType, organizationPartyId: null}
     op.old = stored(op)
-    return op
+    return op.old || reserve ? lib.beginPosting(op) : op
 }
 // The stored row of the operation, refusing one made for another user, operation type or request.
 function stored(op) {
@@ -78,10 +78,16 @@ function requirePermission(permission) {
     if (!any.some(access.has)) denied("PERMISSION_DENIED", any.join(" or ") + " is required")
 }
 // The permission, then the operation: {op, previous}, previous the first answer when this is a retry.
-function begin(p, operationType, permission, requestFields) {
+function begin(p, operationType, permission, requestFields, reserve = true) {
     requirePermission(permission)
-    const op = operation(p, operationType, requestOf(p, requestFields))
+    const op = operation(p, operationType, requestOf(p, requestFields), reserve)
     return {op, previous: lib.previous(op)}
+}
+// These workflows commit the result in a separate transaction. ProductMoves claims and keeps its plan
+// before the first move. For labels each durable ShippingGatewayRequest claims a dispatch before the
+// remote call. Only a definitive answer claims and completes the operation, in finishRequests.
+function preflight(p, operationType, permission, requestFields) {
+    return begin(p, operationType, permission, requestFields, false)
 }
 // After the records are locked, the operation once more: a concurrent submit of the same operation, which waited on the
 // lock, finds the first one's row now and answers it (alreadyApplied) rather than failing on what that one changed.
@@ -271,6 +277,7 @@ function batch(p, rows, rowKey, serviceName, parametersOf) {
     heldStatuses,
     requirePermission,
     begin,
+    preflight,
     settled,
     scope,
     facility,

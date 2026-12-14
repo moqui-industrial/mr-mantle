@@ -376,13 +376,15 @@ function resolveStuckPlacement(p) {
     if (named && s.storeIds.includes(named.productStoreId) && s.owned(named.orderId)) {
         const store = one("mantle.product.store.ProductStore", {productStoreId: named.productStoreId})
         const first = lib.previous(
-            lib.operation(p, "ShopPlacementResolve", store?.organizationPartyId || null, {orderId: named.orderId, action})
+            lib.operation(p, "ShopPlacementResolve", store?.organizationPartyId || null, {orderId: named.orderId, action}, false)
         )
         if (first) return first
     }
     const order = operations().storeOrder(s, p.orderId, true)
     const store = one("mantle.product.store.ProductStore", {productStoreId: order.productStoreId})
     const op = lib.operation(p, "ShopPlacementResolve", store?.organizationPartyId || null, {orderId: order.orderId, action})
+    // A competing resolver may have completed while we waited for the order lock.
+    if (op.old) return lib.previous(op)
     const reason = reasonOf(p)
     const checkout = stuckCheckout(order.orderId)
     if (!checkout || !checkout.paymentId) denied("NOT_STUCK", "No placement of cart " + order.orderId + " is waiting")

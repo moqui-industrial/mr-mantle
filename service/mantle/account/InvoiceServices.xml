@@ -4436,8 +4436,9 @@ along with this software (see the LICENSE.md file). If not, see
                     failureCount, statusId}})</script>
         </actions>
     </service>
-    <service verb="process" noun="InvoiceBatch" allow-remote="false" transaction="ignore">
-        <description>Send, finalize or print (a PDF of) each selected customer invoice on its own, each in its own transaction:
+    <service verb="process" noun="InvoiceBatch" allow-remote="false" transaction="force-new" transaction-timeout="1800">
+        <description>The batch transaction claims its key and records the result. Send, finalize or print (a PDF of)
+            each selected customer invoice in a separate transaction:
             one that fails is named with its reason and the others are done. Each invoice but for print needs the
             lastUpdatedStamp reviewed (sourceVersions by invoice ID). The result is kept under operationKey and answered
             again for the same request (get#InvoiceBatchResult reads it). Needs RECEIVABLE_EDIT.</description>

@@ -697,7 +697,7 @@ function shipSupplierReturn(p) {
 // and an earlier request that got no answer is asked about before any retry (Shipping.js sendOne).
 function requestReturnLabel(p) {
     const shipping = ec.resource.script("component://mr-mantle/service/mantle/shipment/Shipping.js")
-    const begun = posting.begin(p, "ReturnLabelRequest", ["SHIPMENT_SHIP", "RETURN_AUTHORIZE"], ["returnId"])
+    const begun = posting.preflight(p, "ReturnLabelRequest", ["SHIPMENT_SHIP", "RETURN_AUTHORIZE"], ["returnId"])
     if (begun.previous) return begun.previous
     const recorded = lib.probe("mantle.shipment.WarehouseTaskServices.record#ReturnLabelRequest", p).recorded
     const plan = recorded.plan

@@ -170,3 +170,37 @@ feature("the mark errorsError() throws with makes a sign-in refusal a refusal th
         mark.moquiRefusal === true && mark.moquiErrorKind == "AuthenticationRequired" && mark.moquiDenied == null
     },
 })
+
+feature("posting keys are claimed globally before work and retain the durable posting alongside the receipt", {
+    when() {
+        const request = {operationKey: "M:" + ec.user.randomString(38)}
+        const begin = (org, amount) => lib.operation(request, "ReceiptCheck", org, {amount})
+        return ec.transaction.runUseOrBegin(10, "checking posting receipts", () => {
+            const read = () => lib.one("moqui.service.OperationReceipt", {operationKey: "@posting:" + request.operationKey})
+            const disabled = ec.artifactExecution.authzDisabled()
+            lib.operation(request, "ReceiptCheck", "O1", {amount: 10}, false)
+            const unclaimed = !read()
+            const op = begin("O1", 10)
+            const pending = read().completedDate == null
+            const duplicate = thrown(() => begin("O1", 10))
+            lib.complete(op, "TestEntity", "ID", {value: 10})
+            const again = lib.previous(begin("O1", 10))
+            const changed = thrown(() => begin("O1", 11))
+            const other = thrown(() => begin("O2", 10))
+            const row = read()
+            const restored = disabled === ec.artifactExecution.authzDisabled()
+            const record = lib.one(lib.operationEntity, request).getMap()
+            return {unclaimed, restored, pending, duplicate, again, changed, other, receipt: row.getMap(), record}
+        })
+    },
+    then({unclaimed, restored, pending, duplicate, again, changed, other, receipt, record}) {
+        unclaimed && restored
+        pending && duplicate.reason == "OPERATION_KEY_CONFLICT"
+        again.alreadyApplied && again.value == 10
+        changed.reason == "OPERATION_KEY_CONFLICT" && other.reason == "OPERATION_KEY_CONFLICT"
+        receipt.completedDate != null && receipt.expireDate == null
+        receipt.callerKey == record.operationKey && receipt.scopeKey == record.organizationPartyId
+        receipt.resultJson == record.resultJson && receipt.requestHash == record.requestHash
+        receipt.resultId == record.resultId && receipt.resultEntityName == record.resultEntityName
+    }
+})
