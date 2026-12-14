@@ -447,11 +447,22 @@ feature("the party who triages a project's requests or approves its work is the 
             toPartyId,
             profile: own("mantle.work.effort.ProjectProfile").intakeTriagePartyId,
             approver: own("mantle.work.effort.WorkEffortSetting").settingValue,
-            policy: ec.entity.find("mantle.work.effort.ProjectPolicy").condition({projectPolicyId}).one().intakeTriagePartyId
+            policy: ec.entity.find("mantle.work.effort.ProjectPolicy").condition({projectPolicyId}).one().intakeTriagePartyId,
+            audit: ec.entity
+                .find("moqui.entity.EntityAuditLog")
+                .condition({
+                    changedEntityName: "mantle.work.effort.ProjectPolicy",
+                    changedFieldName: "intakeTriagePartyId",
+                    pkPrimaryValue: projectPolicyId
+                })
+                .list()
+                .map(row => row.oldValueText + " " + row.newValueText),
+            fromPartyId
         }
     },
-    then({refusal, toPartyId, profile, approver, policy}) {
+    then({refusal, fromPartyId, toPartyId, profile, approver, policy, audit}) {
         refusal == "" && profile == toPartyId && approver == toPartyId && policy == toPartyId
+        audit == [fromPartyId + " " + toPartyId]
     }
 })
 

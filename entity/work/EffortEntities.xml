@@ -1070,7 +1070,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="intakeTypesOffered" type="text-long"/>
         <field name="intakeTypesTriaged" type="text-long"/>
         <field name="intakeDefaultType" type="id"/>
-        <field name="intakeTriagePartyId" type="id"/>
+        <field name="intakeTriagePartyId" type="id" enable-audit-log="update"/>
         <!-- ProjPublicForm -->
         <field name="publicFormCaptcha" type="text-indicator"/>
         <field name="publicFormFiles" type="text-indicator"/>
