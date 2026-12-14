@@ -145,7 +145,9 @@ is never taken, and the payment becomes that amount. What a later discount leave
 `legPaymentMethodId`; empty for a seller that has no money of its own in a shared payment). `PaymentLeg` is one movement
 of it, with its posting, bank match, deposit and bank file. A payment has one leg a side, made with it. A shared payment
 its gateway captures (`GroupCapture.js`) has one for each successful capture, made where the capture is posted, with
-the capture's `paymentGatewayResponseId` and amount; before the first it has none. The `Payment` views have a row for
+the capture's `paymentGatewayResponseId` and amount; before the first it has none. A capture with no answer yet is decided
+by `get#SinglePaymentGatewayDetails`, which records it at its own amount; until then the payment is not delivered
+(`GROUP_CAPTURE_PENDING`) and a shipment looks it up instead of asking for another. The `Payment` views have a row for
 each book and no leg fields, so a payment captured twice is listed and summed once. `PaymentLegAndPayment` has a row for
 each movement: bank matching, deposit slips and the period close read it, by the movement's own day and amount, and a
 capture counts while the rest of its payment is not captured.
@@ -178,7 +180,8 @@ difference to its own `GatForExGain` or `GatForExLoss`. A payment that no longer
 (`DUE_CHANGED`), also when it is made another way. What earlier settlements paid counts whatever day is asked for, so the
 same days are not settled twice. `reverse#OrganizationSettlement` voids the payment and reverses both postings, which makes the amount due again;
 a reconciled one is refused. Each service needs payment view and edit authority in both organizations, so a user who has
-made one organization active works in that one alone and is refused. A settlement funds no application and no refund.
+made one organization active works in that one alone and is refused, and reverting its posting by any other service asks
+for the same authority. A settlement funds no application and no refund, and has no unapplied total.
 
 ## Payables (P6)
 
