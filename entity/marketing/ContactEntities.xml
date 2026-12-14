@@ -400,7 +400,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="messageId" type="text-medium"/>
         <field name="purposeEnumId" type="id"><description>PartyConsentPurpose: PcpMarketingEmail, or PcpSms for a list
             of phone numbers</description></field>
-        <field name="createdDate" type="date-time" default="ec.user.nowTimestamp"/>
+        <field name="createdDate" type="date-time"/>
         <field name="usedDate" type="date-time"/>
         <field name="thruDate" type="date-time"/>
         <field name="unsubscribedListIds" type="text-long"><description>The lists this link unsubscribed the party from, which

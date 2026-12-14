@@ -605,7 +605,11 @@ feature("create Worker Time and Expense Invoice and record Payment", {
                 { invoiceId: expInvResult.invoiceId, workerPartyId: workerResult.partyId,
                     ratePurposeEnumId: 'RaprVendor', workEffortId: 'TEST', thruDate: new Date(effectiveTime + 1) })
         // "submit" the expense/time invoice
-        call("update#mantle.account.invoice.Invoice", { invoiceId: expInvResult.invoiceId, statusId: 'InvoiceReceived' })
+        call("update#mantle.account.invoice.Invoice", {
+            invoiceId: expInvResult.invoiceId,
+            lastUpdatedStamp: ec.entity.fastFindOne("mantle.account.invoice.Invoice", false, false, expInvResult.invoiceId).lastUpdatedStamp,
+            statusId: 'InvoiceReceived'
+        })
 
         // pay the invoice (345.67 + 123.45 + (13.5 * 40) = 1009.12)
         const expPmtResult = call("mantle.account.PaymentServices.create#InvoicePayment",
@@ -714,7 +718,11 @@ feature("create Client Time and Expense Invoice and Finalize", {
         clientInvResult = call("mantle.account.InvoiceServices.create#ProjectInvoiceItems",
                 { ratePurposeEnumId: 'RaprClient', workEffortId: 'TEST', thruDate: new Date(effectiveTime + 1), invoiceDate: startYear + '-11-08' })
         // this will trigger the GL posting
-        call("update#mantle.account.invoice.Invoice", { invoiceId: clientInvResult.invoiceId, statusId: 'InvoiceFinalized' })
+        call("update#mantle.account.invoice.Invoice", {
+            invoiceId: clientInvResult.invoiceId,
+            lastUpdatedStamp: ec.entity.fastFindOne("mantle.account.invoice.Invoice", false, false, clientInvResult.invoiceId).lastUpdatedStamp,
+            statusId: 'InvoiceFinalized'
+        })
 
         // NOTE: this has sequenced IDs so is sensitive to run order!
         const dataCheckErrors = check("create Client Time and Expense Invoice and Finalize", `<entity-facade-xml>

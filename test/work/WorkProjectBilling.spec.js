@@ -35,7 +35,11 @@ spec({
         try {
             for (const link of ec.entity.find("mantle.work.effort.WorkEffortInvoice").condition("workEffortId", "TBL").list()) {
                 const invoice = one("mantle.account.invoice.Invoice", { invoiceId: link.invoiceId })
-                if (invoice && invoice.statusId !== "InvoiceCancelled") call("update#mantle.account.invoice.Invoice", { invoiceId: invoice.invoiceId, statusId: "InvoiceCancelled" })
+                if (invoice && invoice.statusId !== "InvoiceCancelled") call("update#mantle.account.invoice.Invoice", {
+                    invoiceId: invoice.invoiceId,
+                    lastUpdatedStamp: invoice.lastUpdatedStamp,
+                    statusId: "InvoiceCancelled"
+                })
             }
             for (const rate of ec.entity.find("mantle.humanres.rate.RateAmount").condition("workEffortId", "TBL").list()) { rate.thruDate = at(1, 1, 0); rate.update() }
             const project = one("mantle.work.effort.WorkEffort", { workEffortId: "TBL" })
@@ -223,7 +227,11 @@ feature("a line removed from the draft frees its time, which is unbilled again",
 feature("Home's unbilled amount counts the project's for john.doe; a cancelled invoice frees its time, unbilled and ready again", {
     when() {
         const counts = call(`${PROJECT}.get#ProjectHomeCounts`, { managers: true }).counts
-        call("update#mantle.account.invoice.Invoice", { invoiceId: made.invoiceId, statusId: "InvoiceCancelled" })
+        call("update#mantle.account.invoice.Invoice", {
+            invoiceId: made.invoiceId,
+            lastUpdatedStamp: one("mantle.account.invoice.Invoice", {invoiceId: made.invoiceId}).lastUpdatedStamp,
+            statusId: "InvoiceCancelled"
+        })
         const freed = [made.joe1, made.joe2, made.bob1, made.joe3].map((timeEntryId) => one("mantle.work.time.TimeEntry", { timeEntryId }).invoiceId || null)
         return { counts, freed, row: summary().projectList[0] }
     },

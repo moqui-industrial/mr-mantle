@@ -85,7 +85,11 @@ function freightBill(amount) {
         amount: String(amount),
         description: "Freight in"
     })
-    call("update#mantle.account.invoice.Invoice", {invoiceId, statusId: "InvoiceApproved"})
+    call("update#mantle.account.invoice.Invoice", {
+        invoiceId,
+        lastUpdatedStamp: one("mantle.account.invoice.Invoice", {invoiceId}).lastUpdatedStamp,
+        statusId: "InvoiceApproved"
+    })
     const line = ec.entity.find("mantle.account.invoice.InvoiceItem").condition({invoiceId}).disableAuthz().one()
     return {invoiceId, invoiceItemSeqId: line.invoiceItemSeqId}
 }
@@ -175,7 +179,11 @@ spec({
             amount: "36",
             description: "Freight in"
         })
-        call("update#mantle.account.invoice.Invoice", {invoiceId: f.billId, statusId: "InvoiceApproved"})
+        call("update#mantle.account.invoice.Invoice", {
+            invoiceId: f.billId,
+            lastUpdatedStamp: one("mantle.account.invoice.Invoice", {invoiceId: f.billId}).lastUpdatedStamp,
+            statusId: "InvoiceApproved"
+        })
         // the revaluation offset account, and one for count variances by reason
         call("create#mantle.ledger.config.GlAccountTypeDefault", {
             organizationPartyId: f.org,

@@ -593,7 +593,11 @@ feature("create Customer Credit Memo Invoice", {
         call("mantle.account.InvoiceServices.create#InvoiceItem", { invoiceId: b2bCredMemoId,
                 itemTypeEnumId: "ItemChargebackAdjust", description: "Test Chargeback", quantity: 1.0, amount: 250.0 })
         // approve invoice (posts to GL)
-        call("update#mantle.account.invoice.Invoice", { invoiceId: b2bCredMemoId, statusId: "InvoiceApproved" })
+        call("update#mantle.account.invoice.Invoice", {
+            invoiceId: b2bCredMemoId,
+            lastUpdatedStamp: ec.entity.fastFindOne("mantle.account.invoice.Invoice", false, false, b2bCredMemoId).lastUpdatedStamp,
+            statusId: "InvoiceApproved"
+        })
 
         const dataCheckErrors = check(`<entity-facade-xml>
             <mantle.account.invoice.Invoice invoiceId="${b2bCredMemoId}" invoiceTypeEnumId="InvoiceCreditMemo"

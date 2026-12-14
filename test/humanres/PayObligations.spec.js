@@ -195,7 +195,11 @@ function bill(invoiceId, partyId, amount, itemTypeEnumId) {
         currencyUomId: "USD"
     })
     call("mantle.account.InvoiceServices.create#InvoiceItem", {invoiceId, itemTypeEnumId, quantity: "1", amount})
-    call("update#mantle.account.invoice.Invoice", {invoiceId, statusId: "InvoiceReceived"})
+    call("update#mantle.account.invoice.Invoice", {
+        invoiceId,
+        lastUpdatedStamp: one("mantle.account.invoice.Invoice", {invoiceId}).lastUpdatedStamp,
+        statusId: "InvoiceReceived"
+    })
 }
 const obligations = payrollRunId => rows(OBLIGATION, {payrollRunId})
 const obligationOf = (payrollRunId, obligationKindEnumId, partyId = null) =>
@@ -335,7 +339,11 @@ spec({
         // Emp's advance of 40, paid out by a delivered payment on its bill
         state.advance = prefix + "_ADVANCE"
         bill(prefix + "_ADVBILL", state.EMP, "40", "ItemAdvancePay")
-        call("update#mantle.account.invoice.Invoice", {invoiceId: prefix + "_ADVBILL", statusId: "InvoiceApproved"})
+        call("update#mantle.account.invoice.Invoice", {
+            invoiceId: prefix + "_ADVBILL",
+            lastUpdatedStamp: one("mantle.account.invoice.Invoice", {invoiceId: prefix + "_ADVBILL"}).lastUpdatedStamp,
+            statusId: "InvoiceApproved"
+        })
         call("create#mantle.humanres.expense.EmployeeAdvance", {
             employeeAdvanceId: state.advance,
             partyRelationshipId: state.EMPEmp,
@@ -786,7 +794,11 @@ feature("a negative correction is recovered: by capped deductions on the next ru
         const receivableInvoice = receivable ? one(INVOICE, {invoiceId: receivable.invoiceId}) : null
         // Accounting finalizes the receivable: it posts (InvoicePayroll's receivable mapping), marked payroll-origin
         if (receivable)
-            call("update#mantle.account.invoice.Invoice", {invoiceId: receivable.invoiceId, statusId: "InvoiceFinalized"})
+            call("update#mantle.account.invoice.Invoice", {
+                invoiceId: receivable.invoiceId,
+                lastUpdatedStamp: one("mantle.account.invoice.Invoice", {invoiceId: receivable.invoiceId}).lastUpdatedStamp,
+                statusId: "InvoiceFinalized"
+            })
         const receivableTrans = receivable ? rows("mantle.ledger.transaction.AcctgTrans", {invoiceId: receivable.invoiceId}) : []
         const receivableDebit = receivableTrans.length
             ? rows("mantle.ledger.transaction.AcctgTransEntry", {acctgTransId: receivableTrans[0].acctgTransId}).find(

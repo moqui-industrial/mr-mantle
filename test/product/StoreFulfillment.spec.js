@@ -84,6 +84,7 @@ function buy(productId, {authorizeOnly = false} = {}) {
         system(() => {
             call("update#mantle.account.payment.Payment", {
                 paymentId: row.paymentId,
+                lastUpdatedStamp: one("mantle.account.payment.Payment", {paymentId: row.paymentId}).lastUpdatedStamp,
                 statusId: "PmntAuthorized",
                 paymentRefNum: "SHFU-AUTH-" + row.paymentId
             })
@@ -476,6 +477,7 @@ feature("a refund or a return ends the grant and its download; another order's g
             const made = list("mantle.account.payment.Payment", {refundForPaymentId: refunded.row.paymentId})[0]
             call("update#mantle.account.payment.Payment", {
                 paymentId: made.paymentId,
+                lastUpdatedStamp: one("mantle.account.payment.Payment", {paymentId: made.paymentId}).lastUpdatedStamp,
                 statusId: "PmntDelivered",
                 effectiveDate: ec.user.nowTimestamp
             })

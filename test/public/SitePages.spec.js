@@ -269,6 +269,7 @@ feature(
                 space,
                 grantLeft,
                 wikiPage,
+                binding,
                 saved,
                 taken,
                 roleTaken,
@@ -287,6 +288,7 @@ feature(
             r.space.restrictUpdate == "Y"
             r.grantLeft == null
             r.wikiPage.createdByUserId == users.designer
+            r.binding.createdByUserId == users.designer
             r.saved.userId == users.designer
             code(r.taken) == "ROUTE_TAKEN"
             code(r.roleTaken) == "ROLE_TAKEN"

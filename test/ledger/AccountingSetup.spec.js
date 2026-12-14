@@ -373,12 +373,13 @@ feature("aging, dunning and a payment run work on the imported items", {
         login(users.ar)
         const dunning = svc("mantle.account.CollectionServices.preview#Dunning", {organizationPartyId: org})
         login(users.ap)
+        const today = policy().todayOf(org)
         const run = svc("mantle.account.PaymentRunServices.create#Run", {
             organizationPartyId: org,
             paymentMethodId: bankId,
             paymentInstrumentEnumId: "PiAch",
-            dueThroughDate: day(0),
-            payDate: day(0)
+            dueThroughDate: today,
+            payDate: today
         })
         return {
             aging,

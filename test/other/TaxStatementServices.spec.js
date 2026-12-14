@@ -21,8 +21,16 @@ function vendorInvoice(items) {
     for (const [itemTypeEnumId, amount] of items) {
         call("mantle.account.InvoiceServices.create#InvoiceItem", { invoiceId, itemTypeEnumId, quantity: 1, amount, description: itemTypeEnumId })
     }
-    call("update#mantle.account.invoice.Invoice", { invoiceId, statusId: "InvoiceReceived" })
-    call("update#mantle.account.invoice.Invoice", { invoiceId, statusId: "InvoiceApproved" })
+    call("update#mantle.account.invoice.Invoice", {
+        invoiceId,
+        lastUpdatedStamp: ec.entity.fastFindOne("mantle.account.invoice.Invoice", false, false, invoiceId).lastUpdatedStamp,
+        statusId: "InvoiceReceived"
+    })
+    call("update#mantle.account.invoice.Invoice", {
+        invoiceId,
+        lastUpdatedStamp: ec.entity.fastFindOne("mantle.account.invoice.Invoice", false, false, invoiceId).lastUpdatedStamp,
+        statusId: "InvoiceApproved"
+    })
     return invoiceId
 }
 

@@ -209,7 +209,11 @@ feature("payment method files: complete and cancel", {
         const payId = call("mantle.account.PaymentServices.create#Payment", { fromPartyId: "ORG_ZIZI_RETAIL", toPartyId: ownerId, amount: 12, amountUomId: "USD", paymentMethodId: bankId, statusId: "PmntAuthorized",
                 paymentInstrumentEnumId: "PiAch", effectiveDate: effectiveTime }).paymentId
         fileId = call("create#mantle.account.method.PaymentMethodFile", { paymentMethodId: bankId, fileTypeEnumId: "PmftNacha", fileDate: effectiveTime }).paymentMethodFileId
-        call("update#mantle.account.payment.Payment", { paymentId: payId, paymentMethodFileId: fileId })
+        call("update#mantle.account.payment.Payment", {
+            paymentId: payId,
+            lastUpdatedStamp: ec.entity.fastFindOne("mantle.account.payment.Payment", false, false, payId).lastUpdatedStamp,
+            paymentMethodFileId: fileId
+        })
         call("mantle.account.PaymentMethodServices.update#PaymentMethodFileComplete", { paymentMethodFileId: fileId, fileText: "FILE", paymentList: [{ paymentId: payId }] })
         const completed = ec.entity.find("mantle.account.method.PaymentMethodFile").condition("paymentMethodFileId", fileId).one()
         const delivered = ec.entity.find("mantle.account.payment.Payment").condition("paymentId", payId).one()

@@ -1220,7 +1220,6 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
     <service verb="process" noun="UnsubscribeEmail" authenticate="anonymous-all" allow-remote="false">
-        <implements service="org.moqui.EmailServices.process#EmailEca"/>
         <description>
             The List-Unsubscribe mailto of a list email (create#UnsubscribeToken with mailtoAddress): a received email whose
             subject is "unsubscribe" and a token unsubscribes the token's party from the token's list at once, as the
@@ -1232,6 +1231,7 @@ along with this software (see the LICENSE.md file). If not, see
             ended or refused is logged and the email is taken as handled, so the poll does not keep it; unsubscribed
             tells whether it unsubscribed.
         </description>
+        <implements service="org.moqui.EmailServices.process#EmailEca"/>
         <out-parameters><parameter name="unsubscribed" type="Boolean"/></out-parameters>
         <actions><script><![CDATA[
             unsubscribed = false
@@ -1357,13 +1357,19 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.message.addError(`Contact information ${contactMechId} is not party ${partyId}'s`); return }
             if (!purposeEnumId) purposeEnumId = list.contactMechTypeEnumId === 'CmtTelecomNumber' ? 'PcpSms' : 'PcpMarketingEmail'
             // a link expires: the days asked, else the list's linkValidDays, else a year (SEC-PSS-44)
-            if (!thruDate) thruDate = new Date(toMillis(ec.user.nowTimestamp) + Number(validDays ||
+            const issued = ec.user.nowTimestamp
+            if (!thruDate) thruDate = new Date(toMillis(issued) + Number(validDays ||
                     ec.resource.script('component://mr-mantle/service/mantle/party/ListLinks.js').linkDays(list)) * 86400000)
             token = ec.user.randomString(32)
-            contactListTokenId = ec.service.sync().name('create#mantle.marketing.contact.ContactListToken').parameters({
+            const record = ec.entity.makeValue('mantle.marketing.contact.ContactListToken')
+            record.setAll({
                 tokenHash: ec.user.singleUseCodeHash(token), contactListId: contactListId, partyId: partyId, contactMechId: contactMechId,
                 communicationEventId: communicationEventId || null, messageId: messageId || null, purposeEnumId: purposeEnumId,
-                createdDate: ec.user.nowTimestamp, thruDate: thruDate || null}).call()?.contactListTokenId ?? null
+                thruDate: thruDate || null})
+            record.set('createdDate', issued)
+            record.setSequencedIdPrimary()
+            record.create()
+            contactListTokenId = record.contactListTokenId
             if (ec.message.hasError()) { token = null; return }
             let root = String(baseUrl || '').trim()
             if (!root) { try { root = ec.web ? String(ec.web.getWebappRootUrl(true, null) || '') : '' } catch (err) { root = '' } }

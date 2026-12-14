@@ -148,7 +148,11 @@ feature("repost an invoice and its transactions", {
         const customer = call("mantle.party.PartyServices.create#Organization", { organizationName: "Ledger Customer", roleTypeId: "Customer" }).partyId
         invoiceId = call("mantle.account.InvoiceServices.create#Invoice", { fromPartyId: orgId, toPartyId: customer, invoiceTypeEnumId: "InvoiceSales", invoiceDate: effectiveTime - 3600000, currencyUomId: "USD" }).invoiceId
         call("mantle.account.InvoiceServices.create#InvoiceItem", { invoiceId, itemTypeEnumId: "ItemProduct", quantity: 1, amount: 75, description: "Thing" })
-        call("update#mantle.account.invoice.Invoice", { invoiceId, statusId: "InvoiceFinalized" })
+        call("update#mantle.account.invoice.Invoice", {
+            invoiceId,
+            lastUpdatedStamp: ec.entity.fastFindOne("mantle.account.invoice.Invoice", false, false, invoiceId).lastUpdatedStamp,
+            statusId: "InvoiceFinalized"
+        })
         const before = Array.from(ec.entity.find("mantle.ledger.transaction.AcctgTrans").condition("invoiceId", invoiceId).list()).length
         call("mantle.ledger.InvoiceAutoPostServices.repost#Invoice", { invoiceId })
         const after = Array.from(ec.entity.find("mantle.ledger.transaction.AcctgTrans").condition("invoiceId", invoiceId).condition("isPosted", "Y").list()).length

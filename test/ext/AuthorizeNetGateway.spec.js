@@ -1137,7 +1137,11 @@ feature("Shop P8: a later second approval under a hosted reference is flagged by
             })
             const pending = response(auth.paymentGatewayResponseId)
             // approved on its page, and its last form token issued long ago
-            call("update#mantle.account.payment.Payment", {paymentId, statusId: "PmntAuthorized", paymentRefNum: "6090" + amount})
+            call("update#mantle.account.payment.Payment", {
+                paymentId,
+                lastUpdatedStamp: payment(paymentId).lastUpdatedStamp,
+                statusId: "PmntAuthorized", paymentRefNum: "6090" + amount
+            })
             call("update#mantle.account.method.PaymentGatewayResponse", {
                 paymentGatewayResponseId: pending.paymentGatewayResponseId,
                 transactionDate: new Date(Date.now() - 3600000),

@@ -523,7 +523,7 @@ feature(
                 .condition({invoiceId: state.payrollClaim})
                 .disableAuthz()
                 .updateAll({statusId: "InvoiceApproved"})
-            const today = ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd")
+            const today = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js").todayOf(orgA)
             const made = run(state.finance, "mantle.account.PaymentRunServices.create#Run", {
                 organizationPartyId: orgA,
                 paymentMethodId: state.bank,

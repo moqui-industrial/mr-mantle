@@ -155,7 +155,7 @@ const STARTING_MS = 5 * 60000,
 // Whether a pending attempt has failed without asking the gateway: nothing to ask and no page after its start-up grace,
 // or pending past the abandonment cutoff.
 function failedWithoutAnswer(payment, attempt) {
-    const age = Date.now() - (lib.ms(attempt?.createdDate) ?? 0)
+    const age = lib.ms(ec.user.nowTimestamp) - (lib.ms(attempt?.createdDate) ?? 0)
     if (unknownOpen(payment.paymentId)) return false
     if (age > ABANDONED_MS) return true
     return !payment.paymentRefNum && !redirectOf(payment.paymentId) && age > STARTING_MS

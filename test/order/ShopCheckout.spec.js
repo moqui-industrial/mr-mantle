@@ -405,6 +405,7 @@ feature("an amount mismatch holds the placed order; a signed-in buyer's kept car
         system(() => {
             call("update#mantle.account.payment.Payment", {
                 paymentId: row.paymentId,
+                lastUpdatedStamp: one("mantle.account.payment.Payment", {paymentId: row.paymentId}).lastUpdatedStamp,
                 statusId: "PmntAuthorized",
                 paymentRefNum: "SHCO-MISMATCH"
             })

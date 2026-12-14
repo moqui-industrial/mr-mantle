@@ -567,7 +567,11 @@ feature("an asset sold on a posted invoice line ends its life and is not depreci
             amount: "900",
             description: "Sold asset"
         })
-        call("update#mantle.account.invoice.Invoice", {invoiceId: made.invoiceId, statusId: "InvoiceFinalized"})
+        call("update#mantle.account.invoice.Invoice", {
+            invoiceId: made.invoiceId,
+            lastUpdatedStamp: one("mantle.account.invoice.Invoice", {invoiceId: made.invoiceId}).lastUpdatedStamp,
+            statusId: "InvoiceFinalized"
+        })
         const run = asUser(f.users.gl, () =>
             call(books + "preview#Depreciation", {
                 organizationPartyId: f.org,

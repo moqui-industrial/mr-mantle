@@ -247,10 +247,12 @@ function intakeHandlers(organizationPartyId) {
     }
     return unique(handlers)
 }
-// The current people of a case: {filerPartyId, handlerPartyIds}.
+// Keep handlers in assignment order on both the case list and detail, including ties at intake.
 function peopleOf(requestId) {
     const found = Array.from(
-        currentOf(find(PARTY).condition("requestId", requestId).condition("roleTypeId", "in", ["Reporter", "Assignee"])).list()
+        currentOf(find(PARTY).condition("requestId", requestId).condition("roleTypeId", "in", ["Reporter", "Assignee"]))
+            .orderBy("fromDate,partyId")
+            .list()
     )
     return {
         filerPartyId: found.find(row => row.roleTypeId === "Reporter")?.partyId || null,

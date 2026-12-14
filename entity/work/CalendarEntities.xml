@@ -43,7 +43,7 @@ along with this software (see the LICENSE.md file). If not, see
             use; empty for the user's time zone</description></field>
         <field name="isDefault" type="text-indicator"><description>Y on the owner's default personal calendar, where new
             events go</description></field>
-        <field name="createdDate" type="date-time" default="ec.user.nowTimestamp"/>
+        <field name="createdDate" type="date-time"/>
         <relationship type="one" title="Owner" related="mantle.party.Party" short-alias="owner">
             <key-map field-name="ownerPartyId" related="partyId"/></relationship>
         <relationship type="one" title="CalendarKind" related="moqui.basic.Enumeration" short-alias="kind">

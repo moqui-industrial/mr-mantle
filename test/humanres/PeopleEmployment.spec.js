@@ -331,11 +331,14 @@ feature(
             const applicant = person("APPLICANT")
             employ(applicant, orgB)
             const application = {applyingPartyId: applicant, organizationPartyId: orgA, statusId: "EaReceived", applicationDate: since}
-            const filed = call("create#mantle.humanres.employment.EmploymentApplication",
-                Object.assign({createdByUserId: prefix + "_U_HR"}, application)).employmentApplicationId
+            const fileApplication = "create#mantle.humanres.employment.EmploymentApplication"
+            const staffCopy = run(state.hr, fileApplication, application)
             out.applicantFiledByHr = code(previewHire({partyId: applicant}))
-            call("create#moqui.security.UserAccount", {userId: prefix + "_APPLICANT", username: prefix + "_APPLICANT", partyId: applicant})
-            call("update#mantle.humanres.employment.EmploymentApplication", {employmentApplicationId: filed, createdByUserId: prefix + "_APPLICANT"})
+            const applicantUser = user("APPLICANT", [], [], applicant)
+            const ownCopy = run(applicantUser, fileApplication, application)
+            out.filedBy = [staffCopy, ownCopy].map(copy =>
+                one("mantle.humanres.employment.EmploymentApplication", {employmentApplicationId: copy.employmentApplicationId}).createdByUserId
+            )
             out.applicantOwn = code(previewHire({partyId: applicant}))
             const privateContact = person("PRIVATE")
             call("update#mantle.party.Party", {partyId: privateContact, privateOwnerUserId: prefix + "_U_HR"})
@@ -404,6 +407,7 @@ feature(
             out.duplicate == "PERSON_MATCHES"
             out.byId == "RECORD_UNAVAILABLE"
             out.byEmailElsewhere == "RECORD_UNAVAILABLE" && out.byEmailAccount == "RECORD_UNAVAILABLE" && out.byEmailFree == ""
+            out.filedBy.join() == [state.hr, prefix + "_U_APPLICANT"].join()
             out.contactElsewhere == "RECORD_UNAVAILABLE" && out.applicantFiledByHr == "RECORD_UNAVAILABLE" && out.applicantOwn == ""
             out.privateByEmail == "RECORD_UNAVAILABLE"
             out.hired.join() == ",1,1"

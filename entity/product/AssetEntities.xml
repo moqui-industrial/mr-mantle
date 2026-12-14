@@ -681,7 +681,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="serialNumber" type="id" default="containerId">
             <description>Serial number or license plate for the container.</description></field>
         <field name="containerTypeEnumId" type="id"/>
-        <field name="createdDate" type="date-time" default="ec.user.nowTimestamp"/>
+        <field name="createdDate" type="date-time"/>
         <field name="description" type="text-medium"/>
         <field name="externalId" type="id">
             <description>An identifier for the container in an external system (source, origin, etc).</description></field>

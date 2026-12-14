@@ -214,8 +214,16 @@ feature("expense Invoice", {
             call("mantle.account.InvoiceServices.create#InvoiceItem", { invoiceId, itemTypeEnumId, description, quantity: 1, amount })
         }
 
-        call("update#mantle.account.invoice.Invoice", { invoiceId, statusId: "InvoiceReceived" })
-        call("update#mantle.account.invoice.Invoice", { invoiceId, statusId: "InvoiceApproved" })
+        call("update#mantle.account.invoice.Invoice", {
+            invoiceId,
+            lastUpdatedStamp: ec.entity.fastFindOne("mantle.account.invoice.Invoice", false, false, invoiceId).lastUpdatedStamp,
+            statusId: "InvoiceReceived"
+        })
+        call("update#mantle.account.invoice.Invoice", {
+            invoiceId,
+            lastUpdatedStamp: ec.entity.fastFindOne("mantle.account.invoice.Invoice", false, false, invoiceId).lastUpdatedStamp,
+            statusId: "InvoiceApproved"
+        })
 
         const dataCheckErrors = checkData(`<entity-facade-xml>
             <mantle.account.invoice.Invoice invoiceId="${invoiceId}" invoiceTypeEnumId="InvoiceSales" toPartyId="ORG_ZIZI_RETAIL"

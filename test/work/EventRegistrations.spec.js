@@ -1739,7 +1739,11 @@ feature("SEC-PSS-89: the provider's return looks a payment up at once the first 
         pay(siteA, reserved.token)
         const paymentId = reservationOf(reserved.reference).paymentId
         system(() => {
-            call("update#mantle.account.payment.Payment", {paymentId, paymentGatewayConfigId: prefix + "_PENDING"})
+            call("update#mantle.account.payment.Payment", {
+                paymentId,
+                lastUpdatedStamp: ec.entity.fastFindOne("mantle.account.payment.Payment", false, false, paymentId).lastUpdatedStamp,
+                paymentGatewayConfigId: prefix + "_PENDING"
+            })
             call("update#mantle.account.payment.PortalPaymentAttempt", {paymentId, checkCount: 0, lastCheckDate: null})
         })
         const checks = () => Number(row("mantle.account.payment.PortalPaymentAttempt", {paymentId}).checkCount || 0)

@@ -20,6 +20,15 @@ function portal(name, input) {
         return {errorKind: error.moquiErrorKind || "Error", errorMessage: String(error.message)}
     }
 }
+// Advance the effective clock to observe an existing attempt. Its creation stamp stays fixed.
+function laterInvoice(token, elapsed) {
+    ec.user.setEffectiveTime(Date.now() + elapsed)
+    try {
+        return portal("get#Invoice", {siteId: site, token})
+    } finally {
+        ec.user.setEffectiveTime(null)
+    }
+}
 const access = (name, p) => settlement().call("mantle.party.ExternalAccessServices." + name, p)
 const rejected = (name, p) => settlement().rejected("mantle.party.ExternalAccessServices." + name, p)
 const invoice = (amount = "100") => settlement().invoice(f, amount)
@@ -518,17 +527,13 @@ feature("pending attempts resolve: the invoice page asks the gateway, the job se
         ec.artifactExecution.disableAuthz()
         // the gateway gave neither a reference to ask about nor a page to go to, and the start-up grace has passed
         settlement().call("update#mantle.account.payment.Payment", {paymentId: stuckStart.attempt.attemptId, paymentRefNum: null})
-        settlement().call("update#mantle.account.payment.PortalPaymentAttempt", {
-            paymentId: stuckStart.attempt.attemptId,
-            createdDate: new Date(Date.now() - 10 * 60000)
-        })
         for (const row of settlement().lib.rows("mantle.account.method.PaymentGatewayResponse", {paymentId: stuckStart.attempt.attemptId}))
             settlement().call("update#mantle.account.method.PaymentGatewayResponse", {
                 paymentGatewayResponseId: row.paymentGatewayResponseId,
                 redirectUrl: null
             })
         logout()
-        const stuckView = portal("get#Invoice", {siteId: site, token: stuckToken})
+        const stuckView = laterInvoice(stuckToken, 10 * 60000)
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         const status = paymentId => one("mantle.account.payment.Payment", {paymentId}).statusId
@@ -701,12 +706,8 @@ feature("the return's reference reads for a day after its attempt settles and on
         ec.artifactExecution.disableAuthz()
         // pending at the gateway for eight days: abandoned
         c("update#mantle.account.payment.Payment", {paymentId: young.attempt.attemptId, paymentRefNum: "TEST-HOSTED-OLD"})
-        c("update#mantle.account.payment.PortalPaymentAttempt", {
-            paymentId: young.attempt.attemptId,
-            createdDate: new Date(Date.now() - 8 * 86400000)
-        })
         logout()
-        const abandonedView = portal("get#Invoice", {siteId: site, token: youngToken})
+        const abandonedView = laterInvoice(youngToken, 8 * 86400000)
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         return {

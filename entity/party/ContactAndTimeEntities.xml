@@ -47,7 +47,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="visibilityEnumId" type="id"/>
         <field name="isDefault" type="text-indicator"><description>Y on the user's default personal book, where new
             personal contacts go</description></field>
-        <field name="createdDate" type="date-time" default="ec.user.nowTimestamp"/>
+        <field name="createdDate" type="date-time"/>
         <relationship type="one" title="Owner" related="moqui.security.UserAccount" short-alias="ownerUser">
             <key-map field-name="ownerUserId" related="userId"/></relationship>
         <relationship type="one" title="Owner" related="mantle.party.Party" short-alias="ownerParty">

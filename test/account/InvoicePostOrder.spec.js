@@ -35,7 +35,11 @@ feature("a sales invoice whose first item was changed posts its lines in item or
         customerId = call("mantle.party.PartyServices.create#Organization", { organizationName: "Post Order Customer", roleTypeId: "Customer" }).partyId
         const invoiceId = changedInvoice()
         // finalizing posts the invoice
-        call("update#mantle.account.invoice.Invoice", { invoiceId, statusId: "InvoiceFinalized" })
+        call("update#mantle.account.invoice.Invoice", {
+            invoiceId,
+            lastUpdatedStamp: ec.entity.fastFindOne("mantle.account.invoice.Invoice", false, false, invoiceId).lastUpdatedStamp,
+            statusId: "InvoiceFinalized"
+        })
         const acctgTransId = ec.entity.find("mantle.ledger.transaction.AcctgTrans").condition("invoiceId", invoiceId).one()?.acctgTransId
         const entries = Array.from(ec.entity.find("mantle.ledger.transaction.AcctgTransEntry")
                 .condition("acctgTransId", acctgTransId).orderBy("acctgTransEntrySeqId").list())

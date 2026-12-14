@@ -471,7 +471,11 @@ feature("process Purchase Invoice", {
 feature("approve Purchase Invoice", {
     when() {
         // approve Invoice from Vendor (will trigger GL posting)
-        call("update#mantle.account.invoice.Invoice", { invoiceId: "55400", statusId: "InvoiceApproved" })
+        call("update#mantle.account.invoice.Invoice", {
+            invoiceId: "55400",
+            lastUpdatedStamp: ec.entity.fastFindOne("mantle.account.invoice.Invoice", false, false, "55400").lastUpdatedStamp,
+            statusId: "InvoiceApproved"
+        })
 
         const dataCheckErrors = check(`<entity-facade-xml>
             <mantle.account.invoice.Invoice invoiceId="55400" statusId="InvoiceApproved"/>
@@ -564,7 +568,10 @@ feature("send Purchase Invoice Payment", {
     when() {
         // Authorize payment
         // intentional overpay to test refund and payment to payment application; invoice amt is 23,830.00, pay 24,000.00 for 170.00 overpay
-        call("update#mantle.account.payment.Payment", { paymentId: setInfoOut.paymentId, statusId: "PmntAuthorized",
+        call("update#mantle.account.payment.Payment", {
+            paymentId: setInfoOut.paymentId,
+            lastUpdatedStamp: ec.entity.fastFindOne("mantle.account.payment.Payment", false, false, setInfoOut.paymentId).lastUpdatedStamp,
+            statusId: "PmntAuthorized",
             effectiveDate: new Date(effectiveTime), amount: 24000.0 })
 
         // generate NACHA file, mark payment delivered (done automatically when file generated)

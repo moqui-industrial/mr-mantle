@@ -77,7 +77,6 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="fromForeign || toForeign">
                 <set field="isFullSinglePa" from="false"/>
-                <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
             </if>
 
             <!-- ==== create the main tx record(s) ==== -->
@@ -243,7 +242,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <service-call name="mantle.ledger.LedgerServices.post#AcctgTrans" in-map="{acctgTransId:toAcctgTrans.acctgTransId}"/></if>
             </else></if>
 
-            <!-- set acctg trans result to Success -->
+            <!-- Posting can set the source's exchange rate. Read its new version under the lock taken above. -->
+            <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
             <set field="payment.acctgTransResultEnumId" value="AtrSuccess"/>
             <entity-update value-field="payment"/>
         </actions>

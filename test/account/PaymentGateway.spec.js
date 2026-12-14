@@ -164,7 +164,11 @@ feature("direct release and refund test gateway services", {
 
 feature("gateway details for a payment without a details service, and the polling job", {
     when() {
-        call("update#mantle.account.payment.Payment", { paymentId, paymentRefNum: "TESTREF" })
+        call("update#mantle.account.payment.Payment", {
+            paymentId,
+            lastUpdatedStamp: payment(paymentId).lastUpdatedStamp,
+            paymentRefNum: "TESTREF"
+        })
         const details = call("mantle.account.PaymentServices.get#SinglePaymentGatewayDetails", { paymentId })
         const noRef = call("mantle.account.PaymentServices.get#SinglePaymentGatewayDetails", { paymentId: secondPaymentId })
         const missing = call("mantle.account.PaymentServices.get#SinglePaymentGatewayDetails", { paymentId: "NO_SUCH_PAYMENT" })
@@ -181,7 +185,11 @@ feature("send a promised payment to an invoice, then capture it through the depr
         invoiceId = call("mantle.account.InvoiceServices.create#Invoice", { fromPartyId: vendorId, toPartyId: customerId, invoiceTypeEnumId: "InvoiceSales",
                 invoiceDate: effectiveTime - 7200000, currencyUomId: "USD" }).invoiceId
         call("mantle.account.InvoiceServices.create#InvoiceItem", { invoiceId, itemTypeEnumId: "ItemProduct", description: "Gateway item", quantity: 1, amount: 60 })
-        call("update#mantle.account.invoice.Invoice", { invoiceId, statusId: "InvoiceFinalized" })
+        call("update#mantle.account.invoice.Invoice", {
+            invoiceId,
+            lastUpdatedStamp: ec.entity.fastFindOne("mantle.account.invoice.Invoice", false, false, invoiceId).lastUpdatedStamp,
+            statusId: "InvoiceFinalized"
+        })
         promisedId = cardPayment(60)
         call("mantle.account.PaymentServices.authorize#SinglePayment", { paymentId: promisedId, paymentGatewayConfigId: "TEST_APPROVE" })
         const sent = call("mantle.account.PaymentServices.send#PromisedPayment", { paymentId: promisedId, invoiceId, paymentRefNum: "SENT1" })
@@ -205,7 +213,11 @@ feature("cancel a payment and its invoices", {
         const newPayment = cardPayment(15)
         const otherInvoice = call("mantle.account.InvoiceServices.create#Invoice", { fromPartyId: vendorId, toPartyId: customerId, invoiceTypeEnumId: "InvoiceSales",
                 invoiceDate: effectiveTime - 7200000, currencyUomId: "USD" }).invoiceId
-        call("update#mantle.account.payment.Payment", { paymentId: newPayment, forInvoiceId: otherInvoice })
+        call("update#mantle.account.payment.Payment", {
+            paymentId: newPayment,
+            lastUpdatedStamp: payment(newPayment).lastUpdatedStamp,
+            forInvoiceId: otherInvoice
+        })
         call("mantle.account.PaymentServices.cancel#PaymentAndInvoices", { paymentId: newPayment })
         const refused = errorOf("mantle.account.PaymentServices.cancel#PaymentAndInvoices", { paymentId: newPayment })
         // a delivered payment is voided instead

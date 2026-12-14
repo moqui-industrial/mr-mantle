@@ -36,7 +36,11 @@ spec({
         try {
             for (const link of ec.entity.find("mantle.work.effort.WorkEffortInvoice").condition("workEffortId", "TMS").list()) {
                 const invoice = one("mantle.account.invoice.Invoice", { invoiceId: link.invoiceId })
-                if (invoice && invoice.statusId !== "InvoiceCancelled") call("update#mantle.account.invoice.Invoice", { invoiceId: invoice.invoiceId, statusId: "InvoiceCancelled" })
+                if (invoice && invoice.statusId !== "InvoiceCancelled") call("update#mantle.account.invoice.Invoice", {
+                    invoiceId: invoice.invoiceId,
+                    lastUpdatedStamp: invoice.lastUpdatedStamp,
+                    statusId: "InvoiceCancelled"
+                })
             }
             for (const rate of ec.entity.find("mantle.humanres.rate.RateAmount").condition("workEffortId", "TMS").list()) { rate.thruDate = rate.fromDate; rate.update() }
             const project = one("mantle.work.effort.WorkEffort", { workEffortId: "TMS" })
@@ -303,7 +307,11 @@ feature("the project's money: the caps against the actuals, the invoice, the ord
 
 feature("cancelling the invoice makes Design's share due again and frees the time", {
     when() {
-        call("update#mantle.account.invoice.Invoice", { invoiceId: made.invoiceId, statusId: "InvoiceCancelled" })
+        call("update#mantle.account.invoice.Invoice", {
+            invoiceId: made.invoiceId,
+            lastUpdatedStamp: one("mantle.account.invoice.Invoice", {invoiceId: made.invoiceId}).lastUpdatedStamp,
+            statusId: "InvoiceCancelled"
+        })
         return { share: shareOf(made.msDesign), entry: one("mantle.work.time.TimeEntry", { timeEntryId: made.entry }), row: unbilledRow() }
     },
     then({ share, entry, row }) {

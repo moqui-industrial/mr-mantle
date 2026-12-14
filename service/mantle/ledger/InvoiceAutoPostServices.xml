@@ -73,9 +73,6 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="toRate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/Currencies.js')
                         .documentRate('invoice', invoiceId, invoice.toPartyId)"/>
             </if>
-            <if condition="fromRate || toRate">
-                <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
-            </if>
 
             <!-- ==== create the main tx record(s) ==== -->
             <if condition="fromPartyAcctgPreference != null">
@@ -348,7 +345,8 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </else></if>
 
-            <!-- set acctg trans result to Success -->
+            <!-- Posting can set the source's exchange rate. Read its new version under the lock taken above. -->
+            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
             <set field="invoice.acctgTransResultEnumId" value="AtrSuccess"/>
             <entity-update value-field="invoice"/>
 
@@ -386,7 +384,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return message="Invoice Adjustment Item ${invoiceId}:${invoiceItemSeqId} has already been posted in accounting transaction [${existingTransList.map((trans) =&gt; trans.acctgTransId).join(', ')}]"/>
             </if>
 
-            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
+            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
             <if condition="invoice == null"><return error="true" message="Could not find Invoice with ID ${invoiceId}"/></if>
             <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="invoiceItem"/>
             <if condition="invoiceItem == null"><return error="true" message="Could not find Invoice Item with ID ${invoiceId}:${invoiceItemSeqId}"/></if>
@@ -573,7 +571,8 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </else></if>
 
-            <!-- set acctg trans result to Success -->
+            <!-- Posting can set the source's exchange rate. Read its new version under the lock taken above. -->
+            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
             <set field="invoice.acctgTransResultEnumId" value="AtrSuccess"/>
             <entity-update value-field="invoice"/>
 
