@@ -34,7 +34,8 @@ function transfer(row, partyId) {
 // An editor may only select an ID that still belongs to the authorized work effort, party and role.
 function selected({workEffortId, partyId, roleTypeId, workEffortPartyId}) {
     periods.lockWork(workEffortId)
-    const row = ec.entity.find(PARTY).condition({workEffortPartyId, workEffortId, partyId, roleTypeId}).one()
+    const row = ec.entity.find(PARTY).condition("workEffortPartyId", workEffortPartyId)
+        .condition("workEffortId", workEffortId).condition("partyId", partyId).condition("roleTypeId", roleTypeId).one()
     if (!row) denied("ASSIGNMENT_REQUIRED", "Choose an assignment on this work effort")
 }
 

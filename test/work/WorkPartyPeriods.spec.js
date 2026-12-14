@@ -55,7 +55,7 @@ feature("a handoff and immediate return get distinct IDs, and an expired ID cann
     },
     then(r) {
         !!r.old && !!r.current && r.old !== r.current
-        !!r.stale && !!r.mismatch
+        !!r.stale && r.mismatch.includes("ASSIGNMENT_REQUIRED")
         r.before.comments === "before"
         Number(r.before.thruDate) === now
         r.after.comments === "after"

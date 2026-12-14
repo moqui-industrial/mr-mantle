@@ -195,11 +195,8 @@ feature("a client who is the customer is one Customer row; filed mail names the 
         // the filer's own Reporter row ended, an earlier ended reporter, and the one in effect
         for (const row of current("mantle.request.RequestParty", {requestId, roleTypeId: "Reporter"}))
             call("update#mantle.request.RequestParty", {
-                requestId,
-                partyId: row.partyId,
-                roleTypeId: "Reporter",
-                fromDate: row.fromDate,
-                thruDate: new Date(Date.now() - 1000)
+                requestPartyId: row.requestPartyId,
+                thruDate: row.fromDate
             })
         const before = new Date(Date.now() - 86400000)
         call("create#mantle.request.RequestParty", {
@@ -615,13 +612,19 @@ feature("tags on a case: added, replaced (the old one ended), an unknown tag ref
             mode: "replace"
         })
         const unknown = run(state.agent2, S + "set#CaseTags", {requestId: state.case, tagEnumIds: ["RrFixed"]})
-        return {added, replaced, unknown, rows: rows("mantle.request.RequestTag", {requestId: state.case})}
+        const again = run(state.agent2, S + "set#CaseTags", {requestId: state.case, tagEnumIds: ["RtgBilling"]})
+        run(state.agent2, S + "set#CaseTags", {requestId: state.case, tagEnumIds: ["RtgBilling"], mode: "remove"})
+        return {added, replaced, unknown, again, rows: rows("mantle.request.RequestTag", {requestId: state.case})}
     },
     then(r) {
         r.added.tagEnumIds.length == 2
         r.replaced.tagEnumIds.join() == "RtgShipping"
         code(r.unknown) == "TAG_UNKNOWN"
-        r.rows.length == 3
+        r.again.tagEnumIds.length == 2
+        r.rows.length == 4
+        r.rows.every(row => !!row.requestTagId)
+        new Set(r.rows.map(row => row.requestTagId)).size == 4
+        r.rows.filter(row => row.tagEnumId === "RtgBilling" && row.thruDate).length == 2
         r.rows.filter(row => !row.thruDate).length == 1
     }
 })

@@ -396,13 +396,32 @@ feature("tax users maintain dated customer registrations and AR cannot submit th
         login(f.users.ar)
         const refused = helper().rejected("mantle.account.CustomerFinanceServices.store#CustomerTaxRegistration", parameters)
         login(f.users.tax)
-        native("store#CustomerTaxRegistration", parameters)
+        const created = native("store#CustomerTaxRegistration", parameters)
         const detail = native("get#CustomerFinance", {organizationPartyId: f.org, customerPartyId: f.customer})
-        return {refused, detail}
+        const row = detail.taxRegistrations.find(item => item.taxAuthorityPartyId === created.taxAuthorityPartyId)
+        const change = {
+            organizationPartyId: f.org, customerPartyId: f.customer, taxAuthorityId: "UsaIrs",
+            taxAuthorityPartyId: row.taxAuthorityPartyId, lastUpdatedStamp: row.lastUpdatedStamp,
+            thruDate: 100000
+        }
+        const changed = native("store#CustomerTaxRegistration", change)
+        const service = "mantle.account.CustomerFinanceServices.store#CustomerTaxRegistration"
+        const stale = helper().rejected(service, change)
+        const unknown = helper().rejected(service, {...change, taxAuthorityPartyId: "OTHER_REGISTRATION"})
+        const next = native("store#CustomerTaxRegistration", {...parameters, fromDate: 100000})
+        const overlap = helper().rejected(service, {...parameters, fromDate: 50000})
+        const after = native("get#CustomerFinance", {organizationPartyId: f.org, customerPartyId: f.customer})
+        return {refused, created, changed, stale, unknown, next, overlap, detail: after}
     },
-    then({refused, detail}) {
+    then({refused, created, changed, stale, unknown, next, overlap, detail}) {
         refused.includes("PERMISSION_DENIED")
-        detail.taxRegistrations.some(row => row.taxAuthorityId == "UsaIrs" && row.partyTaxId == "12-3456789")
+        !!created.taxAuthorityPartyId
+        changed.taxAuthorityPartyId == created.taxAuthorityPartyId
+        next.taxAuthorityPartyId != created.taxAuthorityPartyId
+        stale.includes("STALE_REVISION")
+        unknown.includes("STALE_REVISION")
+        overlap.includes("DATED_OVERLAP")
+        detail.taxRegistrations.filter(row => row.taxAuthorityId == "UsaIrs" && row.partyTaxId == "12-3456789").length == 2
     }
 })
 feature("customer aging by due date and the latest received payment are by currency", {

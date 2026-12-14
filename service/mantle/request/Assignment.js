@@ -175,7 +175,7 @@ function inHours(ctx, schedule, atMs) {
 }
 const openCaseCount = partyId =>
     find("mantle.request.support.CaseRequestParty", {partyId, roleTypeId: "Assignee"})
-        .condition("thruDate", null)
+        .conditionDate("fromDate", "thruDate", null)
         .condition("statusId", "in", openStatuses)
         .count()
 

@@ -783,18 +783,25 @@ function saveItem(p, nested = false) {
     return {returnId: header.returnId, returnItemSeqId: added.returnItemSeqId}
 }
 // The return's assignee, a dated ReturnParty row: the current one ended, the new one from now.
-function setAssignee(returnId, partyId) {
+function setAssignee(returnId, partyId, selection = {}) {
+    find(HEADER, {returnId}).forNoKeyUpdate(true).one()
     const now = ec.user.nowTimestamp
-    const current = currentRows(PARTY, {returnId, roleTypeId: "Assignee"})
-    if (current.some(row => row.partyId === partyId)) return false
-    for (const row of current)
-        call("update#" + PARTY, {returnId, partyId: row.partyId, roleTypeId: "Assignee", fromDate: row.fromDate, thruDate: now})
+    const active = currentRows(PARTY, {returnId, roleTypeId: "Assignee"}, now)
+    const current = active[0]
+    if (active.length > 1 || (text(selection.returnPartyId) && text(selection.returnPartyId) !== current?.returnPartyId) ||
+        (text(selection.sourceRevision) && (text(selection.sourceRevision) !== revisionOf(returnId) ||
+            !text(selection.returnPartyId) && current)))
+        denied("STALE_REVISION", "The return assignment changed. Reload before assigning")
+    if (current?.partyId === partyId) return current.returnPartyId
+    if (current) call("update#" + PARTY, {returnPartyId: current.returnPartyId, thruDate: now})
     if (partyId) {
         if (!one("mantle.party.PartyRole", {partyId, roleTypeId: "Assignee"}))
             call("create#mantle.party.PartyRole", {partyId, roleTypeId: "Assignee"})
-        call("create#" + PARTY, {returnId, partyId, roleTypeId: "Assignee", fromDate: now})
+        return call("create#" + PARTY, {
+            returnId, partyId, roleTypeId: "Assignee", fromDate: now, thruDate: current?.thruDate || null
+        }).returnPartyId
     }
-    return true
+    return null
 }
 // assign#Return: a staff person of the return's organization follows it.
 function assign(p) {
@@ -807,8 +814,8 @@ function assign(p) {
         )
         if (!works) denied("ASSIGNEE_UNAVAILABLE", partyName(partyId) + " does not work for " + partyName(header.vendorPartyId))
     }
-    setAssignee(header.returnId, partyId)
-    return {returnId: header.returnId, assigneePartyId: partyId}
+    const returnPartyId = setAssignee(header.returnId, partyId, p)
+    return {returnId: header.returnId, assigneePartyId: partyId, returnPartyId}
 }
 // submit#CustomerReturn (over save#ReturnItem and request#Return): a customer's return entered for them, from a sale (a new
 // return) or a draft, its lines saved through the eligibility check, its policy evaluated and kept on the return with the
@@ -1450,7 +1457,8 @@ function returnRow(header, amounts) {
         .reduce((sum, row) => sum.add(dec(row.quantity)), zero())
         .add(items.reduce((sum, item) => sum.add(dec(item.replacedQuantity)), zero()))
     const creditedAmount = billings.reduce((sum, row) => sum.add(dec(row.amount).multiply(dec(row.quantity ?? 1))), zero())
-    const assigneePartyId = assigneeOf(header.returnId)
+    const assignment = currentRows(PARTY, {returnId: header.returnId, roleTypeId: "Assignee"})[0]
+    const assigneePartyId = assignment?.partyId || null
     const orderIds = Array.from(new Set(items.map(item => item.orderId).filter(Boolean)))
     const exceptionAsked = rows(DECISION, {returnId: header.returnId, decisionEnumId: "RdExceptionRequested"}).some(
         row => row.sourceRevision === revisionOf(header.returnId)
@@ -1472,6 +1480,7 @@ function returnRow(header, amounts) {
         expireText: expireMs ? lib.dateText(header.authorizationExpireDate) : "",
         expired: !!expireMs && expireMs < nowMs() && ["ReturnApproved", "ReturnShipped"].includes(header.statusId),
         assigneePartyId,
+        returnPartyId: assignment?.returnPartyId || null,
         assigneeName: partyName(assigneePartyId),
         authorizedQuantity: qty(authorized),
         receivedQuantity: qty(received),

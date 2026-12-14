@@ -21,11 +21,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="costCenterRequired" type="text-indicator" enable-audit-log="update"/>
     </extend-entity>
 
-    <extend-entity entity-name="GlAccountCategoryMember" package="mantle.ledger.account">
-        <field name="fromDate" type="date-time" is-pk="true" enable-audit-log="true"/>
-        <field name="thruDate" type="date-time" enable-audit-log="true"/>
-    </extend-entity>
-
     <extend-entity entity-name="GlAccountGroupMember" package="mantle.ledger.account">
         <field name="glAccountGroupId" type="id" enable-audit-log="update"/>
     </extend-entity>

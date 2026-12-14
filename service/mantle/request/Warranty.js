@@ -1467,7 +1467,12 @@ function findClaims(p) {
     if (p.thruDate) query = query.condition("requestDate", "less", p.thruDate)
     const partyIds = (roleTypeId, ids) =>
         Array.from(
-            find(REQUEST_PARTY, {roleTypeId}).condition("partyId", "in", ids).selectField("requestId").distinct(true).list()
+            find(REQUEST_PARTY, {roleTypeId})
+                .condition("partyId", "in", ids)
+                .conditionDate("fromDate", "thruDate", null)
+                .selectField("requestId")
+                .distinct(true)
+                .list()
         ).map(row => row.requestId)
     const recordIds = (entity, recordId) => rows(RECORD, {recordEntityName: entity, recordId}).map(row => row.requestId)
     let ids = null

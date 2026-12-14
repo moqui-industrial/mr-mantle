@@ -456,3 +456,30 @@ feature("a batch names the stale deal and moves the rest, each on its own", {
         stages.other != "SalesNegotiation"
     }
 })
+
+feature("an ended team role cannot remove the same team when it returns, even at the new deal revision", {
+    when() {
+        const salesOpportunityId = as(users.rep, "create#Opportunity", {
+            organizationPartyId: orgA, opportunityName: "Repeat team", teamPartyId: teams.east
+        }).salesOpportunityId
+        const detail = () => as(users.manager, "get#Opportunity", {salesOpportunityId})
+        const save = params => as(users.manager, "store#OpportunityParty", {
+            salesOpportunityId, expectedRevision: detail().opportunity.revision, roleTypeId: "SalesTeam", partyId: teams.east, ...params
+        })
+        const first = detail().parties.find(row => row.roleTypeId === "SalesTeam").salesOpportunityPartyId
+        const ended = save({end: true, salesOpportunityPartyId: first})
+        const again = save({})
+        const stale = save({end: true, salesOpportunityPartyId: first})
+        const wrong = save({end: true, salesOpportunityPartyId: again.salesOpportunityPartyId, partyId: teams.west})
+        const periods = detail().parties.filter(row => row.roleTypeId === "SalesTeam")
+        return {first, ended, again, stale, wrong, periods}
+    },
+    then({first, ended, again, stale, wrong, periods}) {
+        !!first && ended.salesOpportunityPartyId == first
+        !!again.salesOpportunityPartyId && again.salesOpportunityPartyId !== first
+        stale.refused.includes("RECORD_UNAVAILABLE")
+        wrong.refused.includes("RECORD_UNAVAILABLE")
+        periods.length == 2
+        periods.filter(row => row.current).map(row => row.salesOpportunityPartyId) == [again.salesOpportunityPartyId]
+    }
+})

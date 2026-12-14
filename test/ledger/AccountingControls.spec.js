@@ -1616,6 +1616,8 @@ feature("chart accounts, assignments, classifications and periods are kept throu
         backwards.includes("end must follow start")
         neither.includes("Choose a category or group")
         classes.categoryRows.length == 2
+        classes.categoryRows.every(row => !!row.glAccountCategoryMemberId)
+        classes.categoryRows[0].glAccountCategoryMemberId != classes.categoryRows[1].glAccountCategoryMemberId
         classes.categoryRows.filter((row) => !row.thruDate).length == 1
         classes.groupRows.map((row) => row.glAccountGroupId) == ["FIN_SPEC_GROUP"]
         periods.complete == true

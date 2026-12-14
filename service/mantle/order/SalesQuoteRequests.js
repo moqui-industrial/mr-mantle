@@ -115,10 +115,7 @@ function endParties(requestId, roleTypeId, keepPartyId) {
     for (const row of rows(PARTY, {requestId, roleTypeId}))
         if (lib.active(row) && row.partyId !== keepPartyId)
             call("update#" + PARTY, {
-                requestId,
-                partyId: row.partyId,
-                roleTypeId,
-                fromDate: row.fromDate,
+                requestPartyId: row.requestPartyId,
                 thruDate: ec.user.nowTimestamp
             })
 }
@@ -593,7 +590,7 @@ function buildAcknowledgement(p) {
         : ""
     const request = requestId ? one(REQUEST, {requestId}) : null
     if (!request || request.requestTypeEnumId !== rfqType) return {suppress: "The request for quote is gone"}
-    const organizationPartyId = rows(PARTY, {requestId, roleTypeId: roles.organization})[0]?.partyId || null
+    const organizationPartyId = rows(PARTY, {requestId, roleTypeId: roles.organization}).find(row => lib.active(row))?.partyId || null
     if (!organizationPartyId) return {suppress: "The request for quote has no organization"}
     if (!ackOn(organizationPartyId)) return {suppress: "The organization does not acknowledge requests for quote"}
     const fromAddress = organizationEmail(organizationPartyId)
@@ -1095,7 +1092,7 @@ function findQuoteRequests(p) {
     let query = find("mantle.request.RequestAndParty")
         .condition("requestTypeEnumId", kind === "repair" ? repairType : rfqType)
         .condition("roleTypeId", roles.organization)
-        .condition("thruDate", "is-null", null)
+        .conditionDate("fromDate", "thruDate", null)
     let none = organizations != null && !organizations.length
     if (organizations != null && organizations.length) query = query.condition("partyId", "in", Array.from(organizations))
     if (kind === "rfq") {
@@ -1105,7 +1102,7 @@ function findQuoteRequests(p) {
         }
         const withRole = (roleTypeId, partyId) =>
             Array.from(
-                find(PARTY, {roleTypeId, partyId}).condition("thruDate", "is-null", null).selectField("requestId").list()
+                find(PARTY, {roleTypeId, partyId}).conditionDate("fromDate", "thruDate", null).selectField("requestId").list()
             ).map(row => row.requestId)
         const ownerPartyId = flag(p.mine) ? userScope.partyId : text(p.ownerPartyId)
         if (ownerPartyId) narrow(withRole(roles.owner, ownerPartyId))

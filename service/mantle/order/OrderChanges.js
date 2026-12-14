@@ -1418,7 +1418,12 @@ function findChanges(p) {
     const orgIds = userScope.organizationPartyIds
     const partyFilter = (roleTypeId, partyIds) =>
         Array.from(
-            find(REQUEST_PARTY, {roleTypeId}).condition("partyId", "in", partyIds).selectField("requestId").distinct(true).list()
+            find(REQUEST_PARTY, {roleTypeId})
+                .condition("partyId", "in", partyIds)
+                .conditionDate("fromDate", "thruDate", null)
+                .selectField("requestId")
+                .distinct(true)
+                .list()
         ).map(row => row.requestId)
     let ids = null
     const narrow = list => (ids = ids == null ? list : ids.filter(id => list.includes(id)))

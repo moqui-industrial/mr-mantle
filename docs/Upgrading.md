@@ -4,6 +4,46 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Account categories, tax registrations and return assignments
+
+Use `import-snapshot --set java-business-roles` after accounts, categories, parties and tax
+authorities are loaded. Retain each original key and start date in the ID mapping for audit
+lookups. When rebuilding an existing MR database, assign one ID per period.
+
+- Give each account and category membership a `glAccountCategoryMemberId`. Preserve its
+  percentage, start and end. Resolve overlaps for each account and category.
+- Give each registration a `taxAuthorityPartyId`. Preserve the tax ID, exemption, nexus and
+  dates for each party and authority. Resolve overlaps before recalculating historical tax.
+  Customer and supplier edits use the period ID and the revision read. Older callers may
+  still select a single registration by its exact start.
+- For MR returns or custom source extensions, give each party and role on a return a
+  `returnPartyId`. A return has only one assignee at a time. Keep past assignments when
+  someone takes over and give the original assignee a new ID if they return.
+
+## Request and requirement assignments
+
+Use `import-snapshot --set java-business-roles` after loading requests, requirements,
+parties and role types. When rebuilding an MR database, give each `RequestParty` row a
+`requestPartyId` and each `RequirementParty` row a `requirementPartyId`. Retain the former
+keys including the original start for audit lookups. Resolve overlaps within a request
+or requirement for the same party and role. Preserve gaps, future assignments and
+notification settings. A party returning to a role receives a new ID.
+
+Use that ID for corrections. Pass the request, party and role with the ID to
+`mantle.request.RequestServices.update#RequestParty`. Omitting the end preserves it.
+Use `endNow` for a current assignment or `clearThruDate` to remove its scheduled end.
+A party merge preserves the IDs and refuses overlapping roles or a transfer of
+confidential case access. Compare case assignment counts by start in each reporting
+period, including reassignments to an earlier holder.
+
+## Request tags
+
+Assign a `requestTagId` to each request, tag and original start, including withdrawn
+rows. Keep that ID in the map of audit subjects and for registry references. Preserve
+the original user, dates and global RequestTag enumeration. A tag that returns has a
+new ID even when removal and reapplication share one timestamp. Resolve overlapping
+periods for the same tag on a request before enabling writes.
+
 ## Historical leave and payroll tables
 
 Use `import-snapshot --set java-people` with the employments, geographies, payroll period
@@ -27,6 +67,19 @@ started by that change. Match the employment and exact effective timestamp and v
 amount, currency and frequency against the approved terms. Review missing or ambiguous matches
 and later repairs. Leave pending requests unlinked. End a benefit by its ID. The former
 `benefitFromDate` input works only when it identifies a single period for that employment and type.
+
+## Sales opportunities and lead sources
+
+Use `import-snapshot --set java-business-roles` after the referenced parties, roles and deals
+exist. For each deal, party, role and original start retain the map to `salesOpportunityPartyId`.
+Check the selling organization, representative and team separately. A deal can have only one
+party at a time in each of these roles. Different contacts may serve together. Reconcile
+historical forecasts and pipeline totals at a handover date, and preserve ended roles.
+
+For each existing MR lead source offer map the source, organization and original start to
+`salesLeadSourceBindingId`. Keep all dates, including an offer cancelled at its start.
+End a role or offer by its selected ID. A returning party or source receives a new ID.
+Resolve overlapping periods for the same assignment or offer before switching writers.
 
 ## Employment pay history
 

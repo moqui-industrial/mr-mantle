@@ -411,13 +411,7 @@ function transferAssignment(p) {
         const toPartyId = newOwner(text(p.toUserId), deal.organizationPartyId)
         if (toPartyId === fromPartyId) return {transferred: false}
         for (const row of ownerRows)
-            call("update#" + OPPORTUNITY_PARTY, {
-                salesOpportunityId: id,
-                partyId: row.partyId,
-                roleTypeId: row.roleTypeId,
-                fromDate: row.fromDate,
-                thruDate: now
-            })
+            call("update#" + OPPORTUNITY_PARTY, {salesOpportunityPartyId: row.salesOpportunityPartyId, thruDate: now})
         call("create#" + OPPORTUNITY_PARTY, {salesOpportunityId: id, partyId: toPartyId, roleTypeId: roles.owner, fromDate: now})
         ec.logger.info(
             "Sales deal " +

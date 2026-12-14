@@ -289,6 +289,31 @@ feature("two drafts cannot together return more than was shipped and invoiced", 
     }
 })
 
+feature("an assignee returning to a draft gets a new period and a stale assignment cannot remove it", {
+    when() {
+        const returnId = ids.draftReturn
+        const before = run(users.agent, P + "get#ReturnState", {returnId}).returnRow
+        const assign = (assigneePartyId, returnPartyId, sourceRevision) =>
+            run(users.agent, P + "assign#Return", {returnId, assigneePartyId, returnPartyId, sourceRevision})
+        const moved = assign(users.authorizer, before.returnPartyId, before.revision)
+        const back = assign(users.agent, moved.returnPartyId)
+        const stale = assign(null, before.returnPartyId)
+        const same = assign(users.agent, back.returnPartyId)
+        const periods = rows("mantle.order.return.ReturnParty", {returnId, roleTypeId: "Assignee"})
+        return {before, moved, back, stale, same, periods}
+    },
+    then({before, moved, back, stale, same, periods}) {
+        !!before.returnPartyId
+        moved.error == ""
+        back.error == ""
+        before.returnPartyId != back.returnPartyId
+        code(stale) == "STALE_REVISION"
+        same.returnPartyId == back.returnPartyId
+        periods.length == 3
+        periods.filter(row => !row.thruDate).map(row => row.returnPartyId) == [back.returnPartyId]
+    }
+})
+
 feature(
     "authorize: the return shipment and no credit, responses not immediate without the settlement authority, the RMA stored",
     {

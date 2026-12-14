@@ -44,10 +44,25 @@ along with this software (see the LICENSE.md file). If not, see
         (SupportCases.js guardAssignee, CASE_IN_CUSTOMER_SERVICE); only Assignee rows are read. A party merge carries its
         rows through SupportCases.js withAssigneeWrite. -->
     <eeca id="SupportCaseAssigneeRule" entity="mantle.request.RequestParty" on-create="true" on-update="true" on-delete="true"
-            run-before="true">
-        <condition><expression>roleTypeId == 'Assignee'</expression></condition>
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <condition><expression>(originalValue?.roleTypeId || roleTypeId) == 'Assignee'</expression></condition>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/request/SupportCases.js').execute('guardAssignee',
-                {requestId: requestId})</script></actions>
+                {requestId: originalValue?.requestId || requestId})</script></actions>
+    </eeca>
+    <eeca id="RequestPartyPeriod" entity="mantle.request.RequestParty" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/request/RequestPartyPeriods.js').guard(
+                {requestId, partyId, roleTypeId}, {requestPartyId, fromDate, thruDate}, originalValue)</script>
+        </actions>
+    </eeca>
+    <eeca id="RequirementPartyPeriod" entity="mantle.request.requirement.RequirementParty" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/PeriodGuard.js').guard(
+                'mantle.request.requirement.Requirement', {requirementId}, 'mantle.request.requirement.RequirementParty',
+                {requirementId, partyId, roleTypeId}, 'requirementPartyId', {requirementPartyId, fromDate, thruDate}, originalValue)</script>
+        </actions>
     </eeca>
     <eeca id="SupportCaseCustomerRule" entity="mantle.request.RequestParty" on-create="true">
         <condition><expression>roleTypeId == 'Customer'</expression></condition>

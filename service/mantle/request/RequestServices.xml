@@ -308,12 +308,31 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <service verb="update" noun="RequestParty" allow-remote="false">
+        <description>Change one request role period in the caller's request and party scope. End now applies only to an active row.</description>
+        <in-parameters>
+            <parameter name="requestPartyId" required="true"/>
+            <parameter name="requestId" required="true"/>
+            <parameter name="partyId" required="true"/>
+            <parameter name="roleTypeId" required="true"/>
+            <parameter name="thruDate" type="Timestamp"/>
+            <parameter name="receiveNotifications"/>
+            <parameter name="endNow" type="Boolean"/>
+            <parameter name="clearThruDate" type="Boolean"><description>Remove a scheduled end. An omitted end leaves it unchanged.</description></parameter>
+        </in-parameters>
+        <actions>
+            <set field="changes" from="ec.resource.script('component://mr-mantle/service/mantle/request/RequestPartyPeriods.js').selected(context)"/>
+            <service-call name="update#mantle.request.RequestParty" in-map="changes"/>
+        </actions>
+    </service>
+
     <service verb="replace" noun="RequestParty">
         <in-parameters>
             <parameter name="requestId" required="true"/>
             <parameter name="roleTypeId" required="true"/>
             <parameter name="newPartyId" required="true"/>
         </in-parameters>
+        <out-parameters><parameter name="requestPartyId"/></out-parameters>
         <actions>
             <!-- IronStone People P21 review: a confidential case's people change through its own services alone
                 (assign#PeopleCaseHandler), never here, for anyone -->
@@ -323,14 +342,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="roleTypeId == 'Assignee' &amp;&amp; ec.entity.find('mantle.request.support.CaseProfile').condition('requestId', requestId)
                     .disableAuthz().count() &gt; 0">
                 <return error="true" message="CASE_IN_CUSTOMER_SERVICE: Request ${requestId} is a support case: it is assigned in Customer Service"/></if>
-            <entity-find entity-name="mantle.request.RequestParty" list="rpList">
-                <date-filter/><econdition field-name="requestId"/><econdition field-name="roleTypeId"/></entity-find>
-            <iterate list="rpList" entry="rpValue">
-                <set field="rpValue.thruDate" from="ec.user.nowTimestamp"/>
-                <entity-update value-field="rpValue"/>
-            </iterate>
-            <service-call name="create#mantle.request.RequestParty"
-                    in-map="{requestId:requestId, partyId:newPartyId, roleTypeId:roleTypeId, fromDate:ec.user.nowTimestamp}"/>
+            <set field="requestPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/request/RequestPartyPeriods.js').replace(context)"/>
         </actions>
     </service>
 

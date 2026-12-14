@@ -25,7 +25,7 @@ const update = values =>
 function suspend() {
     return withAuthzOff(() => {
         const nexus = Array.from(ec.entity.find(ENTITY).condition({partyId: "ORG_ZIZI_RETAIL", isNexus: "Y"}).list()).map(
-            row => ({taxAuthorityId: row.taxAuthorityId, partyId: row.partyId, fromDate: row.fromDate})
+            row => ({taxAuthorityPartyId: row.taxAuthorityPartyId})
         )
         for (const key of nexus) update(Object.assign({isNexus: "N"}, key))
         return {nexus}

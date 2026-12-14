@@ -89,14 +89,18 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="RequirementParty" package="mantle.request.requirement" cache="never">
-        <field name="requirementId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="roleTypeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="requirementPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.request.requirement.RequirementParty')"/>
+        <field name="requirementId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.request.requirement.Requirement" short-alias="requirement"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.RoleType" short-alias="role"/>
+        <index name="RQMT_PTY_PERIOD"><index-field name="requirementId"/><index-field name="roleTypeId"/>
+            <index-field name="fromDate"/><index-field name="thruDate"/><index-field name="partyId"/></index>
+        <index name="RQMT_PTY_MEMBER"><index-field name="partyId"/><index-field name="roleTypeId"/><index-field name="requirementId"/></index>
     </entity>
 
     <entity entity-name="RequirementOrderItem" package="mantle.request.requirement" cache="never">

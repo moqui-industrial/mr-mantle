@@ -277,6 +277,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="glAccountId"/>
+            <parameter name="glAccountCategoryMemberId"/>
         </out-parameters>
         <actions>
             <set field="policy" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js')"/>
@@ -293,7 +294,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="category == null">
                     <return error="true" message="Choose an account category"/>
                 </if>
-                <set field="effectiveFrom" from="fromDate || ec.user.nowTimestamp"/>
+                <script>ec.entity.find('mantle.ledger.account.GlAccount').condition('glAccountId', glAccountId).disableAuthz().forNoKeyUpdate(true).one()</script>
+                <set field="effectiveFrom" from="fromDate ?? ec.user.nowTimestamp"/>
+                <if condition="thruDate != null &amp;&amp; policy.ms(thruDate) &lt;= policy.ms(effectiveFrom)">
+                    <return error="true" message="The category end must follow its start"/></if>
                 <entity-find entity-name="mantle.ledger.account.GlAccountCategoryMember" list="currentMembers"
                         disable-authz="true">
                     <econdition field-name="glAccountId"/>
@@ -305,12 +309,12 @@ along with this software (see the LICENSE.md file). If not, see
                         <return error="true" message="Choose a later category effective date"/>
                     </if>
                     <service-call name="update#mantle.ledger.account.GlAccountCategoryMember" disable-authz="true"
-                            in-map="{glAccountId:glAccountId, glAccountCategoryId:glAccountCategoryId,
-                                fromDate:currentMember.fromDate, thruDate:effectiveFrom}"/>
+                            in-map="{glAccountCategoryMemberId:currentMember.glAccountCategoryMemberId, thruDate:effectiveFrom}"/>
                 </iterate>
-                <service-call name="create#mantle.ledger.account.GlAccountCategoryMember" disable-authz="true"
+                <service-call name="create#mantle.ledger.account.GlAccountCategoryMember" disable-authz="true" out-map="newMembership"
                         in-map="{glAccountId:glAccountId, glAccountCategoryId:glAccountCategoryId, fromDate:effectiveFrom,
-                            thruDate:thruDate}"/>
+                            amountPercentage:currentMembers[0]?.amountPercentage ?? null, thruDate:thruDate ?? currentMembers[0]?.thruDate ?? null}"/>
+                <set field="glAccountCategoryMemberId" from="newMembership.glAccountCategoryMemberId"/>
                 <return/>
             </if>
             <if condition="!glAccountGroupId">

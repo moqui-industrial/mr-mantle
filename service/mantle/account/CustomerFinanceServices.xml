@@ -371,14 +371,16 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="store" noun="CustomerTaxRegistration" allow-remote="false">
-        <description>Add or change a customer's dated tax registration with a tax authority; a change needs the
-            lastUpdatedStamp read, and an end follows the start. Only the fields given are written. Needs
+        <description>Add or change a customer's dated tax registration with a tax authority. A change names its
+            taxAuthorityPartyId and lastUpdatedStamp. An exact start also selects a single legacy registration.
+            An end follows the start. Only the fields given are written. Needs
             TAX_STATEMENT_EDIT in the organization.</description>
         <implements service="mantle.account.CustomerFinanceServices.define#CustomerScope"/>
         <in-parameters>
             <parameter name="taxAuthorityId" required="true"/>
+            <parameter name="taxAuthorityPartyId"/>
             <parameter name="lastUpdatedStamp" type="Timestamp"/>
-            <parameter name="fromDate" type="Timestamp" default="ec.user.nowTimestamp"/>
+            <parameter name="fromDate" type="Timestamp"/>
             <parameter name="thruDate" type="Timestamp"/>
             <parameter name="partyTaxId"/>
             <parameter name="isExempt"/>
@@ -387,6 +389,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="customerPartyId"/>
             <parameter name="taxAuthorityId"/>
+            <parameter name="taxAuthorityPartyId"/>
             <parameter name="fromDate" type="Timestamp"/>
         </out-parameters>
         <actions>
@@ -396,22 +399,31 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.other.tax.TaxAuthority" value-field="taxAuthority" disable-authz="true"/>
             <if condition="taxAuthority == null">
                 <return error="true" message="TAX_AUTHORITY_INVALID: Choose a tax authority"/></if>
-            <if condition="thruDate != null &amp;&amp; Number(thruDate) &lt;= Number(fromDate)">
-                <return error="true" message="DATE_RANGE_INVALID: The end date must follow the start"/></if>
-            <entity-find-one entity-name="mantle.other.tax.TaxAuthorityParty" value-field="existing" for-update="true"
-                    disable-authz="true">
-                <field-map field-name="partyId" from="customerPartyId"/>
-                <field-map field-name="taxAuthorityId"/>
-                <field-map field-name="fromDate"/>
-            </entity-find-one>
+            <script>ec.entity.find('mantle.party.Party').condition('partyId', customerPartyId).disableAuthz().forNoKeyUpdate(true).one()</script>
+            <set field="lookupDate" from="fromDate ?? ec.user.nowTimestamp"/>
+            <entity-find entity-name="mantle.other.tax.TaxAuthorityParty" list="matches" for-update="true" disable-authz="true">
+                <econdition field-name="partyId" from="customerPartyId"/>
+                <econdition field-name="taxAuthorityId"/>
+                <econdition field-name="taxAuthorityPartyId" ignore-if-empty="true"/>
+                <econdition field-name="fromDate" from="lookupDate" ignore="!!taxAuthorityPartyId"/>
+            </entity-find>
+            <set field="existing" from="matches[0]"/>
+            <if condition="matches.length &gt; 1 || (!existing &amp;&amp; (taxAuthorityPartyId || lastUpdatedStamp != null))">
+                <return error="true" message="STALE_REVISION: Choose the registration again"/></if>
             <if condition="existing != null &amp;&amp;
                     (lastUpdatedStamp == null || Number(existing.lastUpdatedStamp) != Number(lastUpdatedStamp))">
                 <return error="true" message="STALE_REVISION: The registration changed; reload before saving"/></if>
-            <set field="registrationFields" from="Object.assign({partyId:customerPartyId, taxAuthorityId:taxAuthorityId,
+            <set field="fromDate" from="fromDate ?? existing?.fromDate ?? lookupDate"/>
+            <set field="effectiveEnd" from="'thruDate' in context ? thruDate : existing?.thruDate"/>
+            <if condition="effectiveEnd != null &amp;&amp; Number(effectiveEnd) &lt;= Number(fromDate)">
+                <return error="true" message="DATE_RANGE_INVALID: The end date must follow the start"/></if>
+            <set field="registrationFields" from="Object.assign({taxAuthorityPartyId:existing?.taxAuthorityPartyId || null,
+                partyId:customerPartyId, taxAuthorityId:taxAuthorityId,
                 fromDate:fromDate}, Object.fromEntries(['partyTaxId', 'isExempt', 'isNexus', 'thruDate']
                     .filter((field) => field in context).map((field) => [field, context[field] || null])))"/>
             <service-call name="${existing != null ? 'update' : 'create'}#mantle.other.tax.TaxAuthorityParty"
-                    in-map="registrationFields" disable-authz="true"/>
+                    in-map="registrationFields" disable-authz="true" out-map="stored"/>
+            <set field="taxAuthorityPartyId" from="existing?.taxAuthorityPartyId || stored.taxAuthorityPartyId"/>
         </actions>
     </service>
     <service verb="store" noun="CustomerBankAccount" allow-remote="false">

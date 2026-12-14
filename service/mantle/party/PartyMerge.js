@@ -85,6 +85,8 @@ function rules(to, from, admitted, options = {}) {
     if (!options.skipContactMechs)
         ec.resource.script("component://mr-mantle/service/mantle/party/PartyContactMerge.js").merge(to.partyId, from.partyId)
     ec.resource.script("component://mr-mantle/service/mantle/party/BookMemberships.js").merge(to.partyId, from.partyId)
+    ec.resource.script("component://mr-mantle/service/mantle/request/RequestPartyPeriods.js").checkMerge(to.partyId, from.partyId)
+    ec.resource.script("component://mr-mantle/service/mantle/sales/SalesPeriods.js").checkMerge(to.partyId, from.partyId)
     ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityParties.js")
         .checkMerge(to.partyId, from.partyId, admitted.by === "system")
     // Marketing P19 (impl-marketing F82; design-marketing §10): an active enrollment, a live registration of an occurrence not ended

@@ -287,6 +287,7 @@ feature("a parent's roll-up counts a deal once across an owner change and never 
             expectedRevision: revisionOf(users.rep, keys.rep)
         }).refused
         const before = forecastOf(users.manager, {salesForecastId: keys.team})
+        const asOfDate = ec.user.nowTimestamp
         // the stage deal moves from the rep to the mate (the manager's owner change)
         const moved = as(users.manager, O + "store#OpportunityParty", {
             salesOpportunityId: deals.stage,
@@ -298,12 +299,14 @@ feature("a parent's roll-up counts a deal once across an owner change and never 
             repJudgement,
             moved,
             before,
+            original: forecastOf(users.manager, {salesForecastId: keys.rep, asOfDate}),
             after: forecastOf(users.manager, {salesForecastId: keys.team}),
             rep: forecastOf(users.manager, {salesForecastId: keys.rep}),
             mate: forecastOf(users.manager, {salesForecastId: keys.mate})
         }
     },
-    then({repJudgement, moved, before, after, rep, mate}) {
+    then({repJudgement, moved, before, original, after, rep, mate}) {
+        dealOf(original, deals.stage) != null
         repJudgement == ""
         moved == ""
         // the team's roll-up: the rep's and the mate's open deals, the stage deal once before and after its owner changed

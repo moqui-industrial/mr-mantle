@@ -125,7 +125,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A new lead source (a moqui.basic.DataSource of a LEAD_SOURCE type, TYPE_INVALID; a name no lead source has,
             DUPLICATE_VALUE) offered to organizationPartyId from now; an existing source's name or type, by a caller whose scope
             covers every organization it is offered to (SOURCE_SHARED), naming its revision; or its offer to an organization of
-            the caller's added (bind, from fromDate now or later; BINDING_EXISTS) or ended (unbind, thruDate now or later). A source
+            the caller's added (bind, from fromDate now or later; BINDING_EXISTS) or ended (unbind by salesLeadSourceBindingId, thruDate now or later). A source
             is shared by the instance and never deleted; ending an offer leaves the records that name it. Needs SALES_CONFIGURE
             and the organization in the caller's scope (ORGANIZATION_DENIED).</description>
         <in-parameters>
@@ -133,16 +133,18 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="description"/>
             <parameter name="dataSourceTypeEnumId"/>
             <parameter name="organizationPartyId"/>
+            <parameter name="salesLeadSourceBindingId"/>
             <parameter name="bind" type="Boolean"/>
             <parameter name="unbind" type="Boolean"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="thruDate" type="Timestamp"/>
             <parameter name="expectedRevision"/>
         </in-parameters>
-        <out-parameters><parameter name="dataSourceId"/></out-parameters>
+        <out-parameters><parameter name="dataSourceId"/><parameter name="salesLeadSourceBindingId"/></out-parameters>
         <actions>
             <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/sales/SalesSettings.js').execute('storeLeadSource', context)"/>
             <set field="dataSourceId" from="answer.dataSourceId"/>
+            <set field="salesLeadSourceBindingId" from="answer.salesLeadSourceBindingId"/>
         </actions>
     </service>
     <service verb="store" noun="LostReason" allow-remote="false">
@@ -516,20 +518,23 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="OpportunityParty" allow-remote="false">
         <description>A deal's people, dated and never deleted (roleTypeId: SalesRepresentative, the one current primary owner, the
             previous one ended; SalesTeam, its one current team; Contact, several; ROLE_INVALID otherwise): a party added from now
-            (checked as create#Opportunity's owner, team and contact), or with end a current team or contact row ended (an owner is
+            (checked as create#Opportunity's owner, team and contact), or with end the current team or contact row named by salesOpportunityPartyId ended (an owner is
             replaced, never ended: OWNER_REQUIRED). The organization's row stays the services' own. Names the deal's revision read
             (its party rows' stamps are its revision). Needs SALES_OPPORTUNITY_EDIT on a deal the caller sees.</description>
         <in-parameters>
             <parameter name="salesOpportunityId" required="true"/>
             <parameter name="expectedRevision" required="true"/>
+            <parameter name="salesOpportunityPartyId"/>
             <parameter name="partyId"/>
             <parameter name="roleTypeId" required="true"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="end" type="Boolean"/>
         </in-parameters>
-        <out-parameters><parameter name="salesOpportunityId"/></out-parameters>
+        <out-parameters><parameter name="salesOpportunityId"/><parameter name="salesOpportunityPartyId"/></out-parameters>
         <actions>
-            <set field="salesOpportunityId" from="ec.resource.script('component://mr-mantle/service/mantle/sales/SalesOpportunities.js').execute('storeOpportunityParty', context).salesOpportunityId"/>
+            <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/sales/SalesOpportunities.js').execute('storeOpportunityParty', context)"/>
+            <set field="salesOpportunityId" from="answer.salesOpportunityId"/>
+            <set field="salesOpportunityPartyId" from="answer.salesOpportunityPartyId"/>
         </actions>
     </service>
     <service verb="store" noun="Competitor" allow-remote="false">

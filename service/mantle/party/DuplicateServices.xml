@@ -1025,9 +1025,6 @@ along with this software (see the LICENSE.md file). If not, see
                 // rows with the party in their primary key: each is copied to the to Party unless it already has the same
                 // row (a key collision keeps the to Party's), then removed from the from Party; returns the count moved
                 const cf = ec.entity.conditionFactory
-                // a support case's Assignee row is writable only through the case services' mark (SupportCaseAssigneeRule):
-                // the merge carries it under the same mark
-                const supportCases = ec.resource.script('component://mr-mantle/service/mantle/request/SupportCases.js')
                 const moveKeyed = (entityName, field, conditions) => {
                     let count = 0
                     let find = ec.entity.find(entityName).condition(field, fromPartyId)
@@ -1035,13 +1032,8 @@ along with this software (see the LICENSE.md file). If not, see
                     for (const value of find.list()) {
                         const newVal = value.cloneValue()
                         newVal.set(field, toPartyId)
-                        const move = () => {
-                            if (ec.entity.find(entityName).condition(newVal.getPrimaryKeys()).one() == null) newVal.create()
-                            value.delete()
-                        }
-                        if (entityName === 'mantle.request.RequestParty' && value.roleTypeId === 'Assignee')
-                            supportCases.withAssigneeWrite(value.requestId, move)
-                        else move()
+                        if (ec.entity.find(entityName).condition(newVal.getPrimaryKeys()).one() == null) newVal.create()
+                        value.delete()
                         count++
                     }
                     return count
@@ -1053,7 +1045,10 @@ along with this software (see the LICENSE.md file). If not, see
                 for (const assignment of assignments) workParties.transfer(assignment, toPartyId)
                 workCount = assignments.length
                 if (workCount) ec.message.addMessage(`Moved ${workCount} Work Effort parties from Party ${fromPartyId} to ${toPartyId}`)
-                requestCount = moveKeyed("mantle.request.RequestParty", "partyId")
+                const requestParties = ec.resource.script('component://mr-mantle/service/mantle/request/RequestPartyPeriods.js')
+                const roles = ec.entity.find('mantle.request.RequestParty').condition('partyId', fromPartyId).orderBy('requestId').list()
+                for (const role of roles) requestParties.transfer(role, toPartyId)
+                requestCount = roles.length
                 if (requestCount) ec.message.addMessage(`Moved ${requestCount} Request parties from Party ${fromPartyId} to ${toPartyId}`)
                 commPartyCount = moveKeyed("mantle.party.communication.CommunicationEventParty", "partyId")
                 if (commPartyCount) ec.message.addMessage(`Moved ${commPartyCount} Communication Event parties from Party ${fromPartyId} to ${toPartyId}`)
@@ -1123,7 +1118,7 @@ along with this software (see the LICENSE.md file). If not, see
                 salesCount += moveAll("mantle.party.agreement.Agreement", "otherPartyId", "otherPartyId")
                 salesCount += moveKeyed("mantle.party.agreement.AgreementParty", "partyId")
                 salesCount += moveAll("mantle.sales.opportunity.SalesOpportunity", "accountPartyId", "accountPartyId")
-                salesCount += moveKeyed("mantle.sales.opportunity.SalesOpportunityParty", "partyId")
+                salesCount += moveAll("mantle.sales.opportunity.SalesOpportunityParty", "partyId", "partyId")
                 if (salesCount) ec.message.addMessage(`Moved ${salesCount} contact grants, agreements and opportunities from Party ${fromPartyId} to ${toPartyId}`)
 
                 // PartyNotDuplicate: the from Party's decisions become the to Party's (the lower id first); one between the two is

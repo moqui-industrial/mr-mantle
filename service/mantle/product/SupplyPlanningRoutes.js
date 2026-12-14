@@ -106,7 +106,7 @@ function convertRequest(p, c) {
     let requestId = null
     if (!blank(p.requestId)) {
         const earlier = one(REQUEST, {requestId: p.requestId})
-        const organization = rows(REQUEST_PARTY, {requestId: p.requestId, roleTypeId: "OrgInternal"})[0]?.partyId
+        const organization = rows(REQUEST_PARTY, {requestId: p.requestId, roleTypeId: "OrgInternal"}).find(row => lib.active(row))?.partyId
         if (
             earlier?.statusId === "ReqDraft" &&
             earlier.facilityId === suggestion.facilityId &&

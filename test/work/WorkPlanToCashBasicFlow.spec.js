@@ -34,6 +34,8 @@ spec({
 // This fixture has one period per business key. Check its generated ID and preserve the original date assertions.
 const assignment = (workEffortId, partyId, roleTypeId) => ec.entity.find("mantle.work.effort.WorkEffortParty")
         .condition({workEffortId, partyId, roleTypeId}).one().workEffortPartyId
+const requestRole = (requestId, partyId, roleTypeId) => ec.entity.find("mantle.request.RequestParty")
+        .condition({requestId, partyId, roleTypeId}).one().requestPartyId
 const milestone = (toWorkEffortId) => ec.entity.find("mantle.work.effort.WorkEffortAssoc")
         .condition({workEffortId: "TEST-MS-01", toWorkEffortId, workEffortAssocTypeEnumId: "WeatMilestone"}).one().workEffortAssocId
 const contact = (partyId, contactMechId, contactMechPurposeId) => ec.entity.find("mantle.party.contact.PartyContactMech")
@@ -498,9 +500,11 @@ feature("create Request and Task for Request", {
                 requestResolutionEnumId="RrUnresolved" filedByPartyId="EX_JOHN_DOE"/>
             <mantle.request.RequestWorkEffort requestId="${createReqResult.requestId}"
                 workEffortId="${createReqTskResult.workEffortId}"/>
-            <mantle.request.RequestParty requestId="${createReqResult.requestId}" partyId="${workerResult.partyId}"
+            <mantle.request.RequestParty requestPartyId="${requestRole(createReqResult.requestId, workerResult.partyId, "Assignee")}"
+                requestId="${createReqResult.requestId}" partyId="${workerResult.partyId}"
                 roleTypeId="Assignee" fromDate="${effectiveTime}"/>
-            <mantle.request.RequestParty requestId="${createReqResult.requestId}" partyId="${clientResult.partyId}"
+            <mantle.request.RequestParty requestPartyId="${requestRole(createReqResult.requestId, clientResult.partyId, "Customer")}"
+                requestId="${createReqResult.requestId}" partyId="${clientResult.partyId}"
                 roleTypeId="Customer" fromDate="${effectiveTime}"/>
             <mantle.work.effort.WorkEffort workEffortId="${createReqTskResult.workEffortId}" rootWorkEffortId="TEST"
                 workEffortTypeEnumId="WetTask" purposeEnumId="WepTask" resolutionEnumId="WerCompleted" statusId="WeComplete"

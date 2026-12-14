@@ -1,0 +1,112 @@
+// A merge moves the same assignment, including its history. A normal change of assignee
+// ends a period and starts another, even if that person held the role earlier.
+const {find, denied, ms, active} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const periods = ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js")
+const PARTY = "mantle.request.RequestParty"
+const REQUEST = "mantle.request.Request"
+const TRANSFER = "RequestPartyTransfer"
+
+function guard(key, period, original) {
+    const transferred = original && original.partyId !== key.partyId
+    if (transferred && ec.context.sharedMap[TRANSFER] !== period.requestPartyId)
+        denied("ASSIGNMENT_MISMATCH", "Only a party merge can transfer an assignment")
+    if (!original || transferred) {
+        const party = find("mantle.party.Party", {partyId: key.partyId}).forNoKeyUpdate(true).one()
+        if (!party || party.mergedToPartyId) denied("PARTY_UNAVAILABLE", "Choose an available party")
+    }
+    periods.guard(REQUEST, {requestId: key.requestId}, PARTY, key, "requestPartyId", period, original)
+    if (original && find(PARTY, {requestPartyId: period.requestPartyId}).useCache(false).one()?.partyId !== original.partyId)
+        denied("STALE_REVISION", "The assignment changed. Reload before saving")
+}
+
+// The preview and the merge refuse conflicting histories. A return after a gap keeps both periods.
+function checkMerge(toPartyId, fromPartyId) {
+    const ends = new Map()
+    const rows = Array.from(find(PARTY).condition("partyId", "in", [toPartyId, fromPartyId]).orderBy("fromDate").list())
+    // A generic party merge must never transfer access to a confidential filing.
+    const moved = rows.filter(row => row.partyId === fromPartyId).map(row => row.requestId)
+    const people = ec.resource.script("component://mr-mantle/service/mantle/request/PeopleCases.js")
+    if (people.caseIds(moved).length) denied("DEPENDENCY_UNAVAILABLE", "A protected record prevents this merge")
+    for (const row of rows) {
+        const key = JSON.stringify([row.requestId, row.roleTypeId])
+        const end = ms(row.thruDate) ?? Infinity
+        if (end === ms(row.fromDate)) continue
+        if (ms(row.fromDate) < ends.get(key))
+            denied("REQUEST_PERIOD_OVERLAP", "Resolve conflicting request assignments before merging")
+        ends.set(key, end)
+    }
+}
+
+function transfer(row, partyId) {
+    const shared = ec.context.sharedMap
+    const before = shared[TRANSFER]
+    shared[TRANSFER] = row.requestPartyId
+    const move = () => {
+        row.set("partyId", partyId)
+        row.update()
+    }
+    try {
+        if (row.roleTypeId === "Assignee")
+            ec.resource
+                .script("component://mr-mantle/service/mantle/request/SupportCases.js")
+                .withAssigneeWrite(row.requestId, move)
+        else move()
+    } finally {
+        shared[TRANSFER] = before
+    }
+}
+
+function lock(requestId) {
+    const parent = ec.entity.find(REQUEST).condition({requestId}).useCache(false).forNoKeyUpdate(true).one()
+    if (!parent || parent.requestTypeEnumId === "RqtHrCase") denied("RECORD_UNAVAILABLE", "Choose an available request")
+}
+// The ID must identify the role on the same request and party the caller was allowed to edit.
+function selected({requestPartyId, requestId, partyId, roleTypeId, endNow, thruDate, clearThruDate, receiveNotifications}) {
+    lock(requestId)
+    const row = ec.entity
+        .find(PARTY)
+        .condition("requestPartyId", requestPartyId)
+        .condition("requestId", requestId)
+        .condition("partyId", partyId)
+        .condition("roleTypeId", roleTypeId)
+        .useCache(false)
+        .one()
+    if (!row || (endNow && !active(row))) denied("ASSIGNMENT_MISMATCH", "Choose an assignment on this request")
+    const changes = {requestPartyId}
+    if (endNow) changes.thruDate = ec.user.nowTimestamp
+    else if (clearThruDate) changes.thruDate = null
+    else if (thruDate != null) changes.thruDate = thruDate
+    if (receiveNotifications != null) changes.receiveNotifications = receiveNotifications
+    return changes
+}
+
+// A role replacement ends current assignments and respects any scheduled successor.
+// Repeating the same selection does not create an assignment for the case volume report.
+function replace({requestId, roleTypeId, newPartyId}) {
+    lock(requestId)
+    const at = ec.user.nowTimestamp
+    const periods = ec.entity.find(PARTY).condition({requestId, roleTypeId}).orderBy("fromDate").useCache(false).list()
+    let kept = null
+    let thruDate = null
+    for (const row of periods) {
+        if (!active(row, at)) {
+            if (ms(row.fromDate) > ms(at) && (ms(row.thruDate) ?? Infinity) > ms(row.fromDate) && !thruDate)
+                thruDate = row.fromDate
+            continue
+        }
+        if (row.partyId === newPartyId) kept = row.requestPartyId
+        else {
+            row.set("thruDate", at)
+            row.update()
+        }
+    }
+    if (kept) return kept
+    const added = ec.service
+        .sync()
+        .name("create#" + PARTY)
+        .parameters({requestId, roleTypeId, partyId: newPartyId, fromDate: at, thruDate})
+        .call()
+    return added?.requestPartyId
+}
+
+;({guard, checkMerge, transfer, selected, replace})

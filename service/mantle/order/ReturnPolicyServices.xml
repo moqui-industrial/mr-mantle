@@ -189,10 +189,14 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="returnId" required="true"/>
             <parameter name="assigneePartyId"/>
+            <parameter name="returnPartyId"><description>Current assignment being replaced or ended</description></parameter>
+            <parameter name="sourceRevision"><description>Revision read with the current assignment, including an unassigned return</description></parameter>
         </in-parameters>
-        <out-parameters><parameter name="assigneePartyId"/></out-parameters>
+        <out-parameters><parameter name="assigneePartyId"/><parameter name="returnPartyId"/></out-parameters>
         <actions>
-            <set field="assigneePartyId" from="ec.resource.script('component://mr-mantle/service/mantle/order/ReturnPolicies.js').execute('assign', context).assigneePartyId"/>
+            <set field="assigned" from="ec.resource.script('component://mr-mantle/service/mantle/order/ReturnPolicies.js').execute('assign', context)"/>
+            <set field="assigneePartyId" from="assigned.assigneePartyId"/>
+            <set field="returnPartyId" from="assigned.returnPartyId"/>
         </actions>
     </service>
     <service verb="submit" noun="CustomerReturn" allow-remote="false">

@@ -400,7 +400,7 @@ feature("the general search leaves out a maintenance request the user's Maintena
         ec.entity.makeDataLoader().xmlText(`<entity-facade-xml>
     <mantle.request.Request requestId="SF_MAINT_REQ" requestTypeEnumId="RqtMaintenance" statusId="ReqSubmitted"
             requestName="SFMAINTLEAK pump leak" requestDate="${day(2)}"/>
-    <mantle.request.RequestParty requestId="SF_MAINT_REQ" partyId="ORG_ZIZI_RETAIL" roleTypeId="OrgInternal" fromDate="${day(2)}"/>
+    <mantle.request.RequestParty requestPartyId="SF_MAINT_REQ_ORG" requestId="SF_MAINT_REQ" partyId="ORG_ZIZI_RETAIL" roleTypeId="OrgInternal" fromDate="${day(2)}"/>
 </entity-facade-xml>`).load()
         const found = () => (call("mantle.GeneralServices.search#MantleFiltered",
             { indexName: "mantle", documentType: "MantleRequest", queryString: "SFMAINTLEAK", pageSize: 20 }).documentList || [])
@@ -506,7 +506,7 @@ feature("an HR case is no hit of the universal or the general search, counted or
         ec.entity.makeDataLoader().xmlText(`<entity-facade-xml>
     <mantle.request.Request requestId="SF_HR_CASE" requestTypeEnumId="RqtHrCase" statusId="ReqSubmitted" requestName="SFHRCASEZED"
             requestDate="${day(2)}"/>
-    <mantle.request.RequestParty requestId="SF_HR_CASE" partyId="ORG_ZIZI_RETAIL" roleTypeId="OrgInternal" fromDate="${day(2)}"/>
+    <mantle.request.RequestParty requestPartyId="SF_HR_CASE_ORG" requestId="SF_HR_CASE" partyId="ORG_ZIZI_RETAIL" roleTypeId="OrgInternal" fromDate="${day(2)}"/>
 </entity-facade-xml>`).load()
         // its text is kept out of the index (PeopleCases.js documentData): an older index's document of it, as one stood
         const raw = () => num(call("org.moqui.search.SearchServices.search#DataDocuments",

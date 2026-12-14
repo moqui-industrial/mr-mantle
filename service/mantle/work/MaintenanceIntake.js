@@ -443,7 +443,7 @@ function findRequests(p) {
     let query = find(REQUEST_VIEW)
         .condition("requestTypeEnumId", requestType)
         .condition("organizationRoleTypeId", "OrgInternal")
-        .condition("organizationThruDate", "is-null", null)
+        .conditionDate("organizationFromDate", "organizationThruDate", null)
     if (reach.triage) {
         const organizationPartyIds = reach.userScope.organizationPartyIds
         if (organizationPartyIds != null)
@@ -570,10 +570,7 @@ function triage(p) {
         ))
             if (row.partyId !== assigneePartyId)
                 call("update#" + REQUEST_PARTY, {
-                    requestId,
-                    partyId: row.partyId,
-                    roleTypeId: "Assignee",
-                    fromDate: row.fromDate,
+                    requestPartyId: row.requestPartyId,
                     thruDate: now()
                 })
         if (
@@ -644,7 +641,7 @@ function triage(p) {
             if (recorded && recorded.id !== given.id)
                 denied("ONE_TARGET", "Request " + requestId + " is about " + recorded.name + "; its work is too")
             if (!recorded) recordTarget(requestId, given)
-            const team = Array.from(find(REQUEST_PARTY, {requestId, roleTypeId: "OrgTeam"}).limit(1).list())[0]
+            const team = Array.from(find(REQUEST_PARTY, {requestId, roleTypeId: "OrgTeam"}).conditionDate("fromDate", "thruDate", null).limit(1).list())[0]
             workEffortId = maintenanceWork.execute("createWorkOrder", {
                 assetId: given.kind === "asset" ? given.id : null,
                 facilityId: given.kind === "facility" ? given.id : null,

@@ -848,7 +848,7 @@ function closeResolved(p) {
         const days = Number(policy.autoCloseDays)
         let query = find(CASE_ORG, {partyId: policy.organizationPartyId, roleTypeId: "OrgInternal", statusId: "ReqCompleted"})
             .condition("closedDate", "is-null", null)
-            .condition("thruDate", "is-null", null)
+            .conditionDate("fromDate", "thruDate", null)
             .condition("lastUpdatedStamp", "less", stamp(at - days * dayMs))
         if (scope.length) query = query.condition("requestId", "in", scope)
         const ids = Array.from(

@@ -153,10 +153,7 @@ function setRequirementSupplier(requirementId, supplierPartyId) {
     if (current.length === 1 && current[0].partyId === supplierPartyId) return
     for (const row of current)
         call("update#" + REQUIREMENT_PARTY, {
-            requirementId,
-            partyId: row.partyId,
-            roleTypeId: "Supplier",
-            fromDate: row.fromDate,
+            requirementPartyId: row.requirementPartyId,
             thruDate: ec.user.nowTimestamp
         })
     if (supplierPartyId)

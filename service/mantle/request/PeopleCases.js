@@ -352,13 +352,18 @@ function rerouteCases(organizationPartyId, leaverPartyIds = []) {
     }
     return found
 }
+function releaseHandler(requestId, partyId) {
+    const active = currentOf(find(PARTY).condition({requestId, partyId, roleTypeId: "Assignee"})).list()
+    if (active.length !== 1) denied("HANDLER_INVALID", "Choose a current handler")
+    call("update#" + PARTY, {requestPartyId: active[0].requestPartyId, thruDate: now()})
+}
 function rerouteCase(requestId, organizationPartyId, leavers, intakeOf, found) {
     const people = peopleOf(requestId)
     const gone = people.handlerPartyIds.filter(
         partyId => leavers.includes(partyId) || !eligibleHandler(partyId, organizationPartyId)
     )
     for (const partyId of gone) {
-        currentOf(find(PARTY).condition({requestId, partyId, roleTypeId: "Assignee"})).updateAll({thruDate: now()})
+        releaseHandler(requestId, partyId)
         unfollow(requestId, partyId)
         found.released++
     }
@@ -685,9 +690,7 @@ function assignHandler(p) {
     if (truthy(p.remove)) {
         if (!people.handlerPartyIds.includes(partyId)) denied("HANDLER_INVALID", "They do not handle this case")
         if (people.handlerPartyIds.length < 2) denied("LAST_HANDLER", "A case keeps at least one handler; add another first")
-        currentOf(find(PARTY).condition({requestId: found.requestId, partyId, roleTypeId: "Assignee"})).updateAll({
-            thruDate: now()
-        })
+        releaseHandler(found.requestId, partyId)
         unfollow(found.requestId, partyId)
         return {removed: true}
     }

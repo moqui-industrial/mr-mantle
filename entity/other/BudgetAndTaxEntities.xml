@@ -419,9 +419,10 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="TaxAuthorityParty" package="mantle.other.tax">
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="taxAuthorityId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
+        <field name="taxAuthorityPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.other.tax.TaxAuthorityParty')"/>
+        <field name="partyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="taxAuthorityId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
         <field name="partyTaxId" type="text-short" enable-audit-log="update"/>
         <field name="isExempt" type="text-indicator" enable-audit-log="update"/>
@@ -430,6 +431,7 @@ along with this software (see the LICENSE.md file). If not, see
         </field>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.other.tax.TaxAuthority"/>
+        <index name="TAX_PARTY_AUTH_DATE"><index-field name="partyId"/><index-field name="taxAuthorityId"/><index-field name="fromDate"/></index>
     </entity>
 
     <entity entity-name="TaxAuthorityRate" package="mantle.other.tax">

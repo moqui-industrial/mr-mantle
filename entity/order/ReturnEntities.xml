@@ -353,14 +353,16 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="ReturnParty" package="mantle.order.return" cache="never">
         <description>A party of a return in a role, dated (parties by role; F24): the assignee (Assignee) who follows the
             customer's return. ReturnHeader's customer and vendor stay the keys Mantle reads.</description>
-        <field name="returnId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="roleTypeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="returnPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.order.return.ReturnParty')"/>
+        <field name="returnId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.order.return.ReturnHeader" short-alias="returnHeader"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.RoleType" short-alias="role"/>
+        <index name="RETURN_PARTY_DATE"><index-field name="returnId"/><index-field name="roleTypeId"/><index-field name="partyId"/><index-field name="fromDate"/></index>
     </entity>
 
     <entity entity-name="ReturnAuthorizationDecision" package="mantle.order.return" cache="never">

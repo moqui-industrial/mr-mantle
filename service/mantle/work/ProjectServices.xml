@@ -352,7 +352,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const requestIds = Array.from(ec.entity.find('mantle.request.Request').condition('rootWorkEffortId', 'in', clientProjectIds)
                         .selectField('requestId').limit(5000).list()).map((row) => row.requestId)
                 if (requestIds.length) for (const row of ec.entity.find('mantle.request.RequestParty').condition('requestId', 'in', requestIds)
-                        .selectField('partyId').list()) scope.add(row.partyId)
+                        .condition(current()).selectField('partyId').list()) scope.add(row.partyId)
                 scopePartyIds = Array.from(scope).sort()
                 for (const projectId of clientProjectIds) {
                     const settings = ec.service.sync().name('mantle.work.ProjectServices.get#ProjectSettings')

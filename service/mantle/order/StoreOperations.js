@@ -1160,6 +1160,7 @@ function requestIdsOf(s, storeIds, customerPartyId) {
         ids = unique(
             Array.from(
                 find("mantle.request.RequestParty", {partyId: customerPartyId, roleTypeId: "Customer"})
+                    .conditionDate("fromDate", "thruDate", null)
                     .condition("requestId", "in", ids)
                     .selectField("requestId")
                     .list()

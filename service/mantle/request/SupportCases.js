@@ -695,7 +695,8 @@ function transition(p) {
 // set#CaseTags: add, remove or replace the case's tags (RequestTag rows of the RequestTag enumeration; ended, not deleted).
 function tags(p) {
     requirePermission("SUPPORT_CASE_EDIT")
-    const theCase = caseOf(p.requestId)
+    // Serialize the whole replacement, including tag sets that currently have no members.
+    const theCase = caseOf(p.requestId, true)
     refuseMerged(theCase)
     requireMine(theCase)
     const wanted = listOf(p.tagEnumIds)

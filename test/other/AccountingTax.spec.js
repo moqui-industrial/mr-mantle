@@ -142,19 +142,27 @@ feature("an authority's shared fields are a system administrator's; a registrati
             description: "Renamed by one organization",
             changeReason: "Spec rename"
         })
-        tax("store#Authority", {
+        const original = rows("mantle.other.tax.TaxAuthorityParty", {taxAuthorityId: authorityId, partyId: f.org})[0]
+        const values = {
             organizationPartyId: f.org,
             taxAuthorityId: authorityId,
+            taxAuthorityPartyId: original.taxAuthorityPartyId,
+            registrationRevision: String(original.lastUpdatedStamp),
             description: "Spec Utah sales tax",
             glAccountId: accountId,
             partyTaxId: "",
             changeReason: "Spec registration cleared"
-        })
+        }
+        const changed = tax("store#Authority", values)
+        const stale = helper().rejected("mantle.other.TaxServices.store#Authority", values)
         const registrations = rows("mantle.other.tax.TaxAuthorityParty", {taxAuthorityId: authorityId, partyId: f.org})
-        return {renamed, registrations}
+        return {renamed, registrations, changed, stale}
     },
-    then({renamed, registrations}) {
+    then({renamed, registrations, changed, stale}) {
         renamed.includes("AUTHORITY_SHARED")
+        stale.includes("STALE_REVISION")
+        !!changed.taxAuthorityPartyId
+        changed.taxAuthorityPartyId == registrations.find(row => row.thruDate == null).taxAuthorityPartyId
         registrations.length == 2
         registrations.filter(row => row.thruDate == null).length == 1
         registrations.find(row => row.thruDate == null).partyTaxId == null

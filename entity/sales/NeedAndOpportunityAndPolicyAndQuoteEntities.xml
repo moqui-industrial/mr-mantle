@@ -141,15 +141,20 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="SalesOpportunityParty" package="mantle.sales.opportunity">
-        <field name="salesOpportunityId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="roleTypeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="salesOpportunityPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.sales.opportunity.SalesOpportunityParty')"/>
+        <field name="salesOpportunityId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" enable-audit-log="true" audit-identity="true"/>
+        <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.sales.opportunity.SalesOpportunity">
             <key-map field-name="salesOpportunityId"/></relationship>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.party.RoleType"/>
+        <index name="SALES_DEAL_ROLE_DATE"><index-field name="salesOpportunityId"/>
+            <index-field name="roleTypeId"/><index-field name="fromDate"/></index>
+        <index name="SALES_PARTY_DEAL_DATE"><index-field name="partyId"/><index-field name="roleTypeId"/>
+            <index-field name="fromDate"/><index-field name="salesOpportunityId"/></index>
     </entity>
 
     <!-- impl-sales P2 (design-sales §9 Stages): a pipeline scopes its stages. organizationPartyId empty is the instance's
@@ -189,13 +194,16 @@ along with this software (see the LICENSE.md file). If not, see
         the instance (Marketing mounts the same editor); this dated binding offers it to an organization, and ending it stops
         the offer without touching the source or the records that name it. -->
     <entity entity-name="SalesLeadSourceBinding" package="mantle.sales.opportunity">
-        <field name="dataSourceId" type="id" is-pk="true"/>
-        <field name="organizationPartyId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="salesLeadSourceBindingId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.sales.opportunity.SalesLeadSourceBinding')"/>
+        <field name="dataSourceId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="organizationPartyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="moqui.basic.DataSource"/>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId"/></relationship>
+        <index name="SALES_SOURCE_ORG_DATE"><index-field name="dataSourceId"/>
+            <index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
     </entity>
 
     <entity entity-name="SalesOpportunityWorkEffort" package="mantle.sales.opportunity">

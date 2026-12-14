@@ -281,17 +281,22 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="RequestParty" package="mantle.request" cache="never">
-        <field name="requestId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="roleTypeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="requestPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.request.RequestParty')"/>
+        <field name="requestId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" enable-audit-log="true" audit-identity="true"/>
+        <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="receiveNotifications" type="text-indicator"/>
         <relationship type="one" related="mantle.request.Request" short-alias="request"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.RoleType" short-alias="role"/>
         <relationship type="one-nofk" related="mantle.party.Person" short-alias="person"/>
         <relationship type="one-nofk" related="mantle.party.Organization" short-alias="organization"/>
+        <index name="REQ_PTY_PERIOD"><index-field name="requestId"/><index-field name="roleTypeId"/>
+            <index-field name="fromDate"/><index-field name="thruDate"/><index-field name="partyId"/></index>
+        <index name="REQ_PTY_MEMBER"><index-field name="partyId"/><index-field name="roleTypeId"/><index-field name="requestId"/></index>
+        <index name="REQ_PTY_ASSIGNED"><index-field name="roleTypeId"/><index-field name="fromDate"/></index>
         <seed-data>
             <moqui.basic.Enumeration description="Request" enumId="RgpRequest" enumTypeId="RoleGroup"/>
             <mantle.party.RoleGroupMember  roleGroupEnumId="RgpRequest" roleTypeId="Assignee"/>
@@ -335,14 +340,17 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="RequestTag" package="mantle.request" cache="never">
         <description>A tag on a request (design Cases: set by the bulk action and by a saved reply's tag action), dated:
             ended, never deleted.</description>
-        <field name="requestId" type="id" is-pk="true"/>
-        <field name="tagEnumId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="requestTagId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.request.RequestTag')"/>
+        <field name="requestId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="tagEnumId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="userId" type="id" default="ec.user.userId"/>
         <relationship type="one" related="mantle.request.Request" short-alias="request"/>
         <relationship type="one" title="RequestTag" related="moqui.basic.Enumeration" short-alias="tag">
             <key-map field-name="tagEnumId" related="enumId"/></relationship>
+        <index name="REQUEST_TAG_PERIOD"><index-field name="requestId"/><index-field name="tagEnumId"/><index-field name="fromDate"/></index>
+        <index name="TAG_REQUEST_PERIOD"><index-field name="tagEnumId"/><index-field name="fromDate"/><index-field name="requestId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Request Tag" enumTypeId="RequestTag"/>
             <moqui.basic.Enumeration enumId="RtgBilling" description="Billing" sequenceNum="1" enumTypeId="RequestTag"/>

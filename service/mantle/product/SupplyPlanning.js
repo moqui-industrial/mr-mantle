@@ -1696,7 +1696,10 @@ function runFacilityOf(suggestion, run) {
 // with an operation demand link (request#SubcontractService's), at most a few hundred.
 function outsideRequirements(organizationPartyId, facilityIds) {
     const ids = Array.from(
-        find(REQUIREMENT_PARTY, {partyId: organizationPartyId, roleTypeId: "OrgInternal"}).selectField("requirementId").list()
+        find(REQUIREMENT_PARTY, {partyId: organizationPartyId, roleTypeId: "OrgInternal"})
+            .conditionDate("fromDate", "thruDate", null)
+            .selectField("requirementId")
+            .list()
     ).map(row => row.requirementId)
     if (!ids.length || !facilityIds.length) return []
     const requirements = Array.from(
@@ -1773,7 +1776,7 @@ function writeOutsideSuggestion(planningRunId, requirement, facilityId) {
 // The runs it is in now.
 function planOutside(requirementId) {
     const requirement = one(REQUIREMENT, {requirementId})
-    const organizationPartyId = rows(REQUIREMENT_PARTY, {requirementId, roleTypeId: "OrgInternal"})[0]?.partyId
+    const organizationPartyId = rows(REQUIREMENT_PARTY, {requirementId, roleTypeId: "OrgInternal"}).find(row => lib.active(row))?.partyId
     if (!requirement || !organizationPartyId) return []
     const planned = []
     for (const run of Array.from(find(RUN, {organizationPartyId, isCurrent: "Y"}).list())) {
