@@ -325,7 +325,7 @@ feature("an internal sale is paid in the side named: the buyer's payment needs i
     when() {
         const h = helper()
         const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
-        const effectiveDate = ec.user.nowTimestamp, pay = service + "create#InvoicePayment"
+        const effectiveDate = lead.timestamp, pay = service + "create#InvoicePayment"
         const buyer = {organizationPartyId: lead.org, direction: "payable"}
         const sale = () => h.invoice(seller, "12", "receivable", {toPartyId: lead.org})
         const states = invoiceId => books.forInvoice(invoiceId).map(row => row.direction + ":" + row.statusId).sort().join()
@@ -376,5 +376,23 @@ feature("an internal sale is paid in the side named: the buyer's payment needs i
         received === "payable:InvoiceFinalized,receivable:InvoicePmtRecvd"
         paid === "payable:InvoicePmtSent,receivable:InvoicePmtRecvd"
         book.approvedByUserId != null && book.isSelfApproved === "Y"
+    }
+})
+
+feature("a payment between two organizations dated before its invoice posts the cash in both books, then the application", {
+    when() {
+        const h = helper()
+        const invoiceId = h.invoice(seller, "18", "receivable", {toPartyId: lead.org})
+        const {paymentId} = h.call(service + "create#InvoicePayment", {invoiceId, amount: "18",
+            effectiveDate: new Date(Number(lead.timestamp) - 3600000), organizationPartyId: lead.org, direction: "payable"})
+        const posted = h.lib.rows(transaction, {paymentId})
+        return {posted: posted.map(tx => tx.organizationPartyId + ":" + tx.acctgTransTypeEnumId + ":" + tx.isPosted).sort(), paymentId,
+            legs: books().legs(paymentId), unapplied: h.call(service + "get#PaymentTotals", {paymentId}).unappliedTotal}
+    },
+    then({posted, legs, unapplied}) {
+        posted.join() === [lead.org + ":AttOutgoingPayment:Y", lead.org + ":AttOutgoingPaymentAp:Y",
+            seller.org + ":AttIncomingPayment:Y", seller.org + ":AttIncomingPaymentAp:Y"].sort().join()
+        legs.length === 2 && legs.every(leg => leg.acctgTransId)
+        toDecimal(unapplied).isZero()
     }
 })

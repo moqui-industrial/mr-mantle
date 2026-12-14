@@ -141,7 +141,7 @@ along with this software (see the LICENSE.md file). If not, see
                             out-map="context"/>
                 </then><else>
                     <!-- with partial or multiple payment applications do a single unapplied TX then a TX for each
-                        PaymentApplication so that each AR/AP trans has an invoiceId -->
+                        PaymentApplication (below) so that each AR/AP trans has an invoiceId -->
                     <service-call name="mantle.ledger.PaymentAutoPostServices.create#PaymentTypeEntry"
                             in-map="{paymentTypeEnumId:payment.paymentTypeEnumId, partyAcctgPreference:fromPartyAcctgPreference,
                                 acctgTrans:fromAcctgTrans, amount:cashAmount,
@@ -149,10 +149,6 @@ along with this software (see the LICENSE.md file). If not, see
                                 isApplied:'N', isPayable:'Y', debitCreditFlag:'D', useErrorJournal:useErrorJournal,
                                 glAccountId:posting.movement(paymentId, 'outgoing')?.overrideTypeGlAccountId}"
                             out-map="context"/>
-                    <iterate list="paymentApplicationList" entry="paymentApplication">
-                        <service-call name="mantle.ledger.PaymentAutoPostServices.post#PaymentApplication"
-                                in-map="{paymentApplicationId:paymentApplication.paymentApplicationId}"/>
-                    </iterate>
                 </else></if>
             </if>
             <!-- Payment Type entry for to Party (incoming) -->
@@ -167,7 +163,7 @@ along with this software (see the LICENSE.md file). If not, see
                             out-map="context"/>
                 </then><else>
                     <!-- with partial or multiple payment applications do a single unapplied TX then a TX for each
-                        PaymentApplication so that each AR/AP trans has an invoiceId -->
+                        PaymentApplication (below) so that each AR/AP trans has an invoiceId -->
                     <service-call name="mantle.ledger.PaymentAutoPostServices.create#PaymentTypeEntry"
                             in-map="{paymentTypeEnumId:payment.paymentTypeEnumId, partyAcctgPreference:toPartyAcctgPreference,
                                 acctgTrans:toAcctgTrans, amount:cashAmount,
@@ -175,10 +171,6 @@ along with this software (see the LICENSE.md file). If not, see
                                 isApplied:'N', isPayable:'N', debitCreditFlag:'C', useErrorJournal:useErrorJournal,
                                 glAccountId:posting.movement(paymentId, 'incoming')?.overrideTypeGlAccountId}"
                             out-map="context"/>
-                    <iterate list="paymentApplicationList" entry="paymentApplication">
-                        <service-call name="mantle.ledger.PaymentAutoPostServices.post#PaymentApplication"
-                                in-map="{paymentApplicationId:paymentApplication.paymentApplicationId}"/>
-                    </iterate>
                 </else></if>
             </if>
 
@@ -257,6 +249,13 @@ along with this software (see the LICENSE.md file). If not, see
             </else></if>
 
             <script>posting.result(paymentId, existing, fromAcctgTrans?.acctgTransId, toAcctgTrans?.acctgTransId)</script>
+
+            <!-- each application moves its amount out of the unapplied accounts of every book, so it posts after the cash is in
+                both -->
+            <if condition="!isFullSinglePa"><iterate list="paymentApplicationList" entry="paymentApplication">
+                <service-call name="mantle.ledger.PaymentAutoPostServices.post#PaymentApplication"
+                        in-map="{paymentApplicationId:paymentApplication.paymentApplicationId}"/>
+            </iterate></if>
         </actions>
     </service>
 
