@@ -138,15 +138,17 @@ along with this software (see the LICENSE.md file). If not, see
         ALL and ANY groups; never an entity name, SQL or script. Dated: the filter in effect is ended when the next starts, never
         deleted. The other columns of MarketSegment and its native rule rows stay as they were (F5). -->
     <entity entity-name="MarketSegmentFilter" package="mantle.marketing.segment" cache="never">
-        <field name="marketSegmentId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+        <field name="marketSegmentFilterId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.marketing.segment.MarketSegmentFilter')"/>
+        <field name="marketSegmentId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="filterJson" type="text-very-long"><description>{match: all|any, conditions: [{source, field, operator, value} or a
             nested group]}, at most three levels and twenty conditions</description></field>
         <field name="changedByUserId" type="id"/>
         <relationship type="one" related="mantle.marketing.segment.MarketSegment"/>
         <relationship type="one" title="ChangedBy" related="moqui.security.UserAccount">
             <key-map field-name="changedByUserId" related="userId"/></relationship>
+        <index name="MKT_SEG_FILTER_DATE"><index-field name="marketSegmentId"/><index-field name="fromDate"/></index>
     </entity>
 
     <!-- ========================================================= -->
@@ -247,21 +249,23 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="MarketSegmentParty" package="mantle.marketing.segment">
-        <field name="marketSegmentId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="roleTypeId" type="id" is-pk="true"/>
+        <field name="marketSegmentPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.marketing.segment.MarketSegmentParty')"/>
+        <field name="marketSegmentId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" audit-identity="true" enable-audit-log="true"/>
+        <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <!-- impl-marketing P5 (F5; design-marketing §4 ExplicitMembers): an explicit member is dated and includes or excludes the party
-            (MspInclude, the default for a legacy row; MspExclude, which wins over every match); a row is ended, never deleted, and a
-            party added again after its end takes the same row with new dates, the audit log keeping the earlier ones -->
-        <field name="fromDate" type="date-time" enable-audit-log="update"/>
-        <field name="thruDate" type="date-time" enable-audit-log="update"/>
-        <field name="memberKindEnumId" type="id" enable-audit-log="update"/>
+            (MspInclude, the default for a legacy row; MspExclude, which wins over every match); each rejoin starts a new period.
+            A missing start on an imported membership means it was already in effect -->
+        <field name="fromDate" type="date-time" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
+        <field name="memberKindEnumId" type="id" enable-audit-log="true"/>
         <field name="comments" type="text-medium"/>
         <relationship type="one" related="mantle.marketing.segment.MarketSegment"/>
         <relationship type="one" title="MarketSegmentMemberKind" related="moqui.basic.Enumeration" short-alias="memberKind">
             <key-map field-name="memberKindEnumId"/></relationship>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.party.RoleType"/>
+        <index name="MKT_SEG_PARTY_DATE"><index-field name="marketSegmentId"/><index-field name="partyId"/><index-field name="roleTypeId"/><index-field name="fromDate"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Market segment member kind" enumTypeId="MarketSegmentMemberKind"/>
             <moqui.basic.Enumeration enumId="MspInclude" description="Include" sequenceNum="1" enumTypeId="MarketSegmentMemberKind"/>
@@ -392,14 +396,17 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="TrackingCodeVisit" package="mantle.marketing.tracking">
-        <field name="trackingCodeId" type="id" is-pk="true"/>
-        <field name="visitId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
+        <field name="trackingCodeVisitId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.marketing.tracking.TrackingCodeVisit')"/>
+        <field name="trackingCodeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="visitId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
         <field name="sourceEnumId" type="id"/>
         <relationship type="one" related="mantle.marketing.tracking.TrackingCode"/>
         <relationship type="one" related="moqui.server.Visit"/>
         <relationship type="one" title="TrackingCodeSource" related="moqui.basic.Enumeration">
             <key-map field-name="sourceEnumId"/></relationship>
+        <index name="TRACK_CODE_VISIT_DATE"><index-field name="trackingCodeId"/><index-field name="visitId"/><index-field name="fromDate"/></index>
+        <index name="TRACK_VISIT_DATE"><index-field name="visitId"/><index-field name="fromDate"/></index>
         <seed-data>
             <!-- Tracking Code Source -->
             <moqui.basic.EnumerationType description="Tracking Code Source" enumTypeId="TrackingCodeSource"/>

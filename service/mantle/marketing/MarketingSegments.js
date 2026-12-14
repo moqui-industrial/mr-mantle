@@ -967,6 +967,8 @@ function getSegment(p) {
             readable: Array.from(filterSources(node)).every(key => sources[key].readable(ctx))
         }))
         filter = {
+            marketSegmentFilterId: filterRow.marketSegmentFilterId,
+            revision: lib.ms(filterRow.lastUpdatedStamp),
             match: tree.match,
             matchText: tree.match === "any" ? "any" : "all",
             text: describeFilter(tree),
@@ -975,7 +977,8 @@ function getSegment(p) {
             fromText: lib.dateText(filterRow.fromDate)
         }
     }
-    const filterHistory = Array.from(find(FILTER, {marketSegmentId: id}).orderBy("-fromDate").limit(20).list()).map(row => ({
+    const filterHistory = Array.from(find(FILTER, {marketSegmentId: id}).orderBy("-fromDate,-marketSegmentFilterId").limit(20).list()).map(row => ({
+        marketSegmentFilterId: row.marketSegmentFilterId,
         fromText: lib.dateText(row.fromDate),
         thruText: lib.dateText(row.thruDate),
         text: describeFilter(parseFilter(row.filterJson, null)),
@@ -983,11 +986,12 @@ function getSegment(p) {
             ? one("moqui.security.UserAccount", {userId: row.changedByUserId})?.userFullName || row.changedByUserId
             : ""
     }))
-    const memberRows = Array.from(find(MEMBER, {marketSegmentId: id}).orderBy("-fromDate").limit(200).list())
+    const memberRows = Array.from(find(MEMBER, {marketSegmentId: id}).orderBy("-fromDate,-marketSegmentPartyId").limit(200).list())
     const names = lib.partyNames(memberRows.map(row => row.partyId))
     const members = memberRows
         .filter(row => names[row.partyId])
         .map(row => ({
+            marketSegmentPartyId: row.marketSegmentPartyId,
             partyId: row.partyId,
             partyName: names[row.partyId],
             roleTypeId: row.roleTypeId,
@@ -1124,6 +1128,7 @@ function duplicateSegment(p) {
         call("create#" + FILTER, {
             marketSegmentId: id,
             fromDate: now,
+            thruDate: filterRow.thruDate,
             filterJson: filterRow.filterJson,
             changedByUserId: ec.user.userId || null
         })
@@ -1133,6 +1138,7 @@ function duplicateSegment(p) {
             partyId: row.partyId,
             roleTypeId: row.roleTypeId,
             fromDate: now,
+            thruDate: row.thruDate,
             memberKindEnumId: row.memberKindEnumId || memberKinds.include,
             comments: row.comments
         })
@@ -1202,6 +1208,10 @@ function storeSegmentFilter(p) {
     if (kindOf(segment) === kinds.explicit) denied("KIND_INVALID", "A segment of explicit members has no filter")
     const ctx = context(userScope, segment.ownerPartyId)
     const current = currentFilterRow(segment.marketSegmentId)
+    if (text(p.marketSegmentFilterId) && text(p.marketSegmentFilterId) !== current?.marketSegmentFilterId)
+        denied("STALE_REVISION", "The saved filter changed. Reload the segment")
+    if (!blank(p.filterRevision) && Number(p.filterRevision) !== (lib.ms(current?.lastUpdatedStamp) ?? 0))
+        denied("STALE_REVISION", "The saved filter changed. Reload the segment")
     const tree = current ? parseFilter(current.filterJson, null) : {match: "all", conditions: []}
     const action = text(p.action) || "replace"
     let next
@@ -1228,16 +1238,17 @@ function storeSegmentFilter(p) {
         next = parseFilter({match: text(p.match) === "any" ? "any" : "all", conditions: tree.conditions}, ctx)
     } else denied("FILTER_INVALID", "Unknown filter change " + action)
     const now = ec.user.nowTimestamp
-    if (current) call("update#" + FILTER, {marketSegmentId: segment.marketSegmentId, fromDate: current.fromDate, thruDate: now})
-    if (next)
-        call("create#" + FILTER, {
+    if (current) call("update#" + FILTER, {marketSegmentFilterId: current.marketSegmentFilterId, thruDate: now})
+    const created = next && call("create#" + FILTER, {
             marketSegmentId: segment.marketSegmentId,
             fromDate: now,
+            thruDate: current?.thruDate || null,
             filterJson: JSON.stringify(next),
             changedByUserId: ec.user.userId || null
         })
     revise(segment)
-    return {marketSegmentId: segment.marketSegmentId, filterText: describeFilter(next)}
+    return {marketSegmentId: segment.marketSegmentId, marketSegmentFilterId: created?.marketSegmentFilterId || null,
+        filterText: describeFilter(next)}
 }
 
 // ===== store#SegmentMember =====
@@ -1247,31 +1258,37 @@ function storeSegmentFilter(p) {
 // member row's revision is named when the row exists. An explicit member subscribes no one.
 function storeSegmentMember(p) {
     const userScope = audienceScope("audienceEdit")
+    const partyId = text(p.partyId)
+    // Party before segment, as in a party merge. Recheck audience access under the lock.
+    ec.resource.script("component://mr-mantle/service/mantle/marketing/SegmentPeriods.js").lockParty(partyId)
     const segment = segmentOfScope(userScope, p.marketSegmentId, true)
     requireOpen(segment)
-    const partyId = text(p.partyId)
-    // a party of the segment's organization's audience: shared or its own, not an internal organization (SEC-BAP-88)
     const party = inScopeParties([partyId]).get(partyId)
     if (!party || !marketingAccess.organizationParty(party, segment.ownerPartyId))
         denied("RECORD_UNAVAILABLE", "Party " + partyId + " is not available")
     const roleTypeId = text(p.roleTypeId) || "_NA_"
     const key = {marketSegmentId: segment.marketSegmentId, partyId, roleTypeId}
-    const existing = find(MEMBER, key).forUpdate(true).one()
-    if (existing) requireRevision(existing, p.expectedRevision, "the member " + partyId)
     const now = ec.user.nowTimestamp
-    if ((text(p.action) || "add") === "end") {
-        if (!existing || !lib.active(existing)) denied("RECORD_UNAVAILABLE", "Party " + partyId + " is not a current member")
-        call("update#" + MEMBER, Object.assign({}, key, {thruDate: now}))
-        return {ended: true}
+    const ending = text(p.action) === "end"
+    const fromDate = ending || blank(p.fromDate) ? now : new Date(lib.ms(p.fromDate))
+    const selected = text(p.marketSegmentPartyId)
+    const covers = rows(MEMBER, key).filter(row => lib.active(row, fromDate))
+    const existing = covers[0]
+    if (covers.length > 1 || (selected && selected !== existing?.marketSegmentPartyId) ||
+        (!existing && (ending || !blank(p.expectedRevision))))
+        denied("RECORD_UNAVAILABLE", "Choose the membership in effect on that date")
+    if (existing) requireRevision(existing, p.expectedRevision, "the member " + partyId)
+    if (ending) {
+        call("update#" + MEMBER, {marketSegmentPartyId: existing.marketSegmentPartyId, thruDate: now})
+        return {marketSegmentPartyId: existing.marketSegmentPartyId, ended: true}
     }
     const memberKindEnumId = text(p.memberKindEnumId) || memberKinds.include
     if (!Object.values(memberKinds).includes(memberKindEnumId)) denied("KIND_INVALID", "A member is included or excluded")
-    const fromDate = blank(p.fromDate) ? now : new Date(lib.ms(p.fromDate))
-    const thruDate = blank(p.thruDate) ? null : new Date(lib.ms(p.thruDate))
+    const thruDate = blank(p.thruDate) ? existing?.thruDate || null : new Date(lib.ms(p.thruDate))
     if (thruDate && lib.ms(thruDate) <= lib.ms(fromDate)) denied("DATE_INVALID", "The member ends after it starts")
-    const values = Object.assign({}, key, {fromDate, thruDate, memberKindEnumId, comments: text(p.comments) || null})
-    call((existing ? "update#" : "create#") + MEMBER, values)
-    return {ended: false}
+    if (existing) call("update#" + MEMBER, {marketSegmentPartyId: existing.marketSegmentPartyId, thruDate: fromDate})
+    const created = call("create#" + MEMBER, {...key, fromDate, thruDate, memberKindEnumId, comments: text(p.comments) || null})
+    return {marketSegmentPartyId: created.marketSegmentPartyId, ended: false}
 }
 
 // ===== evaluate#Segment =====

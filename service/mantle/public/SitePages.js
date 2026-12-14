@@ -315,6 +315,7 @@ function pageSpaceOf(store, create) {
 // An organization's page space for its landing pages (Marketing P14): its current MarketingPageSpace, made with restrictUpdate when
 // it has none and create is set; a space without restrictUpdate is refused, as a store's is.
 function organizationSpaceOf(organizationPartyId, create) {
+    if (create) find("mantle.party.Party", {partyId: organizationPartyId}).forNoKeyUpdate(true).one()
     const binding = rows(ORG_SPACE, {organizationPartyId})
         .filter(row => lib.active(row))
         .sort((a, b) => (ms(b.fromDate) || 0) - (ms(a.fromDate) || 0))[0]
@@ -1200,6 +1201,7 @@ function itemRows(ctx, items, check) {
 function versionRow(version) {
     if (!version) return null
     return {
+        publicSiteNavigationVersionId: version.publicSiteNavigationVersionId,
         fromDate: ms(version.fromDate),
         fromDateText: lib.dateText(version.fromDate),
         thruDateText: lib.dateText(version.thruDate),
@@ -1209,6 +1211,12 @@ function versionRow(version) {
         changeReason: version.changeReason || "",
         failureText: version.failureCode ? version.failureMessage || version.failureCode : ""
     }
+}
+// Draft revisions do not change when a different schedule is published or withdrawn.
+function publicationRevision(versions) {
+    return versions.filter(row => ["SpsActive", "SpsScheduled", "SpsFailed"].includes(row.publicationStateEnumId))
+        .map(row => [row.publicSiteNavigationVersionId, row.publicationStateEnumId, ms(row.lastUpdatedStamp)].join(":"))
+        .sort().join("|") || "0"
 }
 function menuRow(ctx, menu, check) {
     const at = nowMs()
@@ -1226,6 +1234,7 @@ function menuRow(ctx, menu, check) {
         name: menu.name || menu.menuKey,
         draftRevision: Number(menu.draftRevision || 0),
         items: itemRows(ctx, items, check),
+        publicationRevision: publicationRevision(versions),
         active: versionRow(active),
         scheduled: versionRow(scheduled),
         failed: versionRow(failed),
@@ -1526,6 +1535,9 @@ function publishSiteNavigation(p) {
     if (earlier) return earlier
     if (p.expectedRevision == null || p.expectedRevision === "" || Number(p.expectedRevision) !== revisionNow)
         refuse("REVISION_STALE", "The " + target.kind + " changed; its revision is now " + revisionNow)
+    if (target.kind === "menu" && p.publicationRevision != null &&
+        String(p.publicationRevision) !== publicationRevision(rows(NAV_VERSION, {navigationId: target.row.navigationId})))
+        refuse("REVISION_STALE", "The published or scheduled menu changed. Reload before publishing")
     const reason = stores.reason(p, false)
     const out =
         target.kind === "menu"
@@ -1561,12 +1573,12 @@ function publishMenu(ctx, menu, action, fromDate, thruDate, reason) {
         const active = activeVersion(menu.navigationId, now)
         if (!active) refuse("NOT_PUBLISHED", "The menu is not published")
         call("update#" + NAV_VERSION, {
-            navigationId: menu.navigationId,
-            fromDate: active.fromDate,
+            publicSiteNavigationVersionId: active.publicSiteNavigationVersionId,
             thruDate: now,
             publicationStateEnumId: "SpsWithdrawn"
         })
-        return {navigationId: menu.navigationId, state: "withdrawn", generation: advance(ctx.site.siteId)}
+        return {navigationId: menu.navigationId, publicSiteNavigationVersionId: active.publicSiteNavigationVersionId,
+            state: "withdrawn", generation: advance(ctx.site.siteId)}
     }
     const items = itemsOf(menu)
     checkMenu(ctx, items)
@@ -1575,43 +1587,44 @@ function publishMenu(ctx, menu, action, fromDate, thruDate, reason) {
         ["SpsScheduled", "SpsFailed"].includes(row.publicationStateEnumId)
     ))
         call("update#" + NAV_VERSION, {
-            navigationId: menu.navigationId,
-            fromDate: waiting.fromDate,
+            publicSiteNavigationVersionId: waiting.publicSiteNavigationVersionId,
             publicationStateEnumId: "SpsWithdrawn"
         })
     const scheduled = fromDate > now
-    call("create#" + NAV_VERSION, {
+    const {publicSiteNavigationVersionId} = call("create#" + NAV_VERSION, {
         navigationId: menu.navigationId,
         fromDate,
         thruDate,
         draftRevision: Number(menu.draftRevision || 0),
         snapshotText: JSON.stringify(items),
-        publicationStateEnumId: scheduled ? "SpsScheduled" : "SpsActive",
+        publicationStateEnumId: "SpsScheduled",
         publishedByUserId: ec.user.userId,
         publishedDate: now,
         changeReason: reason
     })
-    if (scheduled) return {navigationId: menu.navigationId, state: "scheduled", fromDate, generation: null}
+    if (scheduled) return {navigationId: menu.navigationId, publicSiteNavigationVersionId, state: "scheduled", fromDate, generation: null}
     return {
         navigationId: menu.navigationId,
         state: "published",
         fromDate,
-        generation: activateMenuVersion(ctx, menu.navigationId, fromDate)
+        publicSiteNavigationVersionId,
+        generation: activateMenuVersion(ctx, menu.navigationId, publicSiteNavigationVersionId, fromDate)
     }
 }
-// The version from fromDate is the live one: the active versions before it end there.
-function activateMenuVersion(ctx, navigationId, fromDate) {
-    for (const row of rows(NAV_VERSION, {navigationId, publicationStateEnumId: "SpsActive"}))
-        if (ms(row.fromDate) < fromDate && (ms(row.thruDate) ?? Infinity) > fromDate)
+// Serialized by the menu lock. A replacement made in the same tick closes the old version at its start.
+function activateMenuVersion(ctx, navigationId, publicSiteNavigationVersionId, fromDate) {
+    const active = rows(NAV_VERSION, {navigationId, publicationStateEnumId: "SpsActive"})
+    if (active.some(row => ms(row.fromDate) > fromDate))
+        refuse("REVISION_STALE", "A later menu is already published")
+    for (const row of active)
+        if ((ms(row.thruDate) ?? Infinity) > fromDate)
             call("update#" + NAV_VERSION, {
-                navigationId,
-                fromDate: row.fromDate,
+                publicSiteNavigationVersionId: row.publicSiteNavigationVersionId,
                 thruDate: fromDate,
                 publicationStateEnumId: "SpsSuperseded"
             })
     call("update#" + NAV_VERSION, {
-        navigationId,
-        fromDate,
+        publicSiteNavigationVersionId,
         publicationStateEnumId: "SpsActive",
         failureCode: null,
         failureMessage: null
@@ -1727,7 +1740,8 @@ function runScheduledSitePublications(p) {
             .limit(limit)
             .list()
     ))
-        due.push({kind: "menu", id: row.navigationId, fromDate: ms(row.fromDate)})
+        due.push({kind: "menu", id: row.navigationId, publicSiteNavigationVersionId: row.publicSiteNavigationVersionId,
+            fromDate: ms(row.fromDate)})
     for (const row of Array.from(
         find(REDIRECT)
             .condition("publicationStateEnumId", "SpsScheduled")
@@ -1747,7 +1761,7 @@ function runScheduledSitePublications(p) {
             ec.logger.error("Scheduled publication of " + item.kind + " " + item.id + " was not run: " + error.message)
             const code = lib.reasonCode(error) || "PUBLICATION_FAILED"
             try {
-                recordFailure(item, code, error.message)
+                ec.transaction.runRequireNew(60, "Record a publication failure", () => recordFailure(item, code, error.message))
             } catch (recordError) {
                 ec.message.clearErrors()
                 ec.logger.error("The failure of " + item.kind + " " + item.id + " was not recorded: " + recordError.message)
@@ -1811,12 +1825,9 @@ function runScheduledSitePublication(p) {
         }
     }
     if (p.kind === "menu") {
-        // the key's from date as a date-time: a bare number is not one to the database
-        const version = find(NAV_VERSION, {navigationId: p.id, fromDate: new Date(Number(p.fromDate)).toISOString()})
-            .forUpdate(true)
-            .one()
-        if (!version || version.publicationStateEnumId !== "SpsScheduled") return {result: {ok: true, skipped: true}}
-        const menu = one(NAV, {navigationId: p.id})
+        const menu = find(NAV, {navigationId: p.id}).forUpdate(true).one()
+        const version = menu && scheduledVersion(p)
+        if (!version) return {result: {ok: true, skipped: true}}
         try {
             const generation = asAuthor(version.publishedByUserId, () => {
                 const s = scopeWith(["COMMERCE_PUBLISH"])
@@ -1824,11 +1835,11 @@ function runScheduledSitePublication(p) {
                 const ctx = contextOf(site, mount, store)
                 windowOpen(version.thruDate)
                 checkMenu(ctx, lib.json(version.snapshotText, []) || [])
-                return activateMenuVersion(ctx, menu.navigationId, ms(version.fromDate))
+                return activateMenuVersion(ctx, menu.navigationId, version.publicSiteNavigationVersionId, ms(version.fromDate))
             })
             return {result: {ok: true, generation}}
         } catch (error) {
-            return {result: refused(Object.assign({}, p, {fromDate: version.fromDate}), error)}
+            return {result: refused(Object.assign({}, p, {publicSiteNavigationVersionId: version.publicSiteNavigationVersionId}), error)}
         }
     }
     const redirect = find(REDIRECT, {redirectId: p.id}).forUpdate(true).one()
@@ -1863,21 +1874,33 @@ function refused(item, error) {
     ec.logger.warn("Scheduled publication of " + item.kind + " " + item.id + " refused: " + error.message)
     return {ok: false, code, message: error.message}
 }
+// A retry of an obsolete job must not pick a new schedule at the same time. A legacy date alone must be unique.
+function scheduledVersion(item) {
+    const query = find(NAV_VERSION, {navigationId: item.id})
+    if (item.publicSiteNavigationVersionId) query.condition("publicSiteNavigationVersionId", item.publicSiteNavigationVersionId)
+    else if (item.fromDate == null) return null
+    if (item.fromDate != null) query.condition("fromDate", new Date(Number(item.fromDate)).toISOString())
+    const matches = query.forUpdate(true).limit(2).list()
+    const row = matches[0]
+    return matches.length === 1 && row.publicationStateEnumId === "SpsScheduled" && ms(row.fromDate) <= nowMs() ? row : null
+}
 function recordFailure(item, code, message) {
     const failureMessage = String(message || code)
         .replace(/^[A-Z_]+: /, "")
         .slice(0, 255)
     if (item.kind === "page")
         call("update#" + PAGE, {sitePageId: item.id, failureCode: code, failureMessage, failureDate: nowMs()})
-    else if (item.kind === "menu")
+    else if (item.kind === "menu") {
+        find(NAV, {navigationId: item.id}).forUpdate(true).one()
+        const version = scheduledVersion(item)
+        if (!version) return
         call("update#" + NAV_VERSION, {
-            navigationId: item.id,
-            fromDate: item.fromDate,
+            publicSiteNavigationVersionId: version.publicSiteNavigationVersionId,
             publicationStateEnumId: "SpsFailed",
             failureCode: code,
             failureMessage
         })
-    else
+    } else
         call("update#" + REDIRECT, {
             redirectId: item.id,
             publicationStateEnumId: "SpsFailed",

@@ -93,7 +93,7 @@ feature("contacts, an organization's lists, one requiring unsubscribe confirmati
         makeList("promo", "MARKETING", "Consent Offers", orgId)
         makeList("confirm", "MARKETING", "Consent Confirmed", orgId)
         makeList("other", "NEWSLETTER", "Other News", otherOrgId)
-        call("create#mantle.marketing.contact.ContactListEmail", { contactListId: list.confirm, emailTypeEnumId: "CONT_UNSUB_VER",
+        call("create#mantle.marketing.contact.ContactListPolicy", { contactListId: list.confirm, unsubscribeConfirmationRequired: "Y",
             fromDate: ec.user.nowTimestamp })
         mailboxId = call("mantle.marketing.ContactListServices.create#ContactList", { contactListTypeEnumId: "MAILBOX",
             contactListName: "Consent team room", memberPartyIdList: [party.Cora, party.Dale] }).contactListId
@@ -620,10 +620,10 @@ feature("a mailbox is membership, not consent: left out of the state and of unsu
         // a member by email, as the later mailbox email bridge sets it
         const row = Array.from(ec.entity.find(CLP).condition({ contactListId: mailboxId, partyId: party.Dale }).list())[0]
         row.set("preferredContactMechId", email.Dale)
-        row.update()
+        ec.transaction.runUseOrBegin(null, "Set the mailbox address", () => row.update())
         const after = ids(call(`${CONSENT}.get#PartyConsentState`, { partyId: party.Dale }).listList)
         row.set("preferredContactMechId", null)
-        row.update()
+        ec.transaction.runUseOrBegin(null, "Set the mailbox address", () => row.update())
         return { before, refused, after }
     },
     then({ before, refused, after }) {

@@ -1139,6 +1139,9 @@ feature("merge#Parties keeps either party's withdrawals and refuses an active en
                 statusId: "CLPT_UNSUBSCRIBED" })
         call("create#mantle.marketing.contact.ContactListParty", { contactListId: "CBK_MKT_LIST2", partyId: fromId, fromDate: ec.user.nowTimestamp,
                 statusId: "CLPT_ACCEPTED" })
+        call("create#mantle.marketing.contact.ContactList", { contactListId: "CBK_MKT_LIST4", contactListName: "Later withdrawal" })
+        call("create#mantle.marketing.contact.ContactListParty", { contactListId: "CBK_MKT_LIST4", partyId: toId, fromDate: ec.user.nowTimestamp,
+                contactListPartyId: "CBK_MKT_KEPT", statusId: "CLPT_ACCEPTED" })
         // the merged party withdrew the address for Retail and tracking everywhere; the kept party granted both later
         consent(fromId, "PconWithdrawn", { contactMechId: fromMech, organizationPartyId: "ORG_ZIZI_RETAIL" })
         consent(fromId, "PconWithdrawn", { purposeEnumId: "PcpTracking" })
@@ -1152,10 +1155,12 @@ feature("merge#Parties keeps either party's withdrawals and refuses an active en
                 thruDate: new Date(effectiveTime + 41 * minute + 1000), statusId: "CLPT_ACCEPTED" })
         call("create#mantle.marketing.segment.MarketSegment", { marketSegmentId: "CBK_MKT_SEG", description: "Merge segment" })
         call("create#mantle.marketing.segment.MarketSegmentParty", { marketSegmentId: "CBK_MKT_SEG", partyId: fromId, roleTypeId: "_NA_",
-                fromDate: ec.user.nowTimestamp, memberKindEnumId: "MspExclude" })
+                marketSegmentPartyId: "CBK_MKT_EXCLUDE", fromDate: ec.user.nowTimestamp, thruDate: effectiveTime + 50 * minute, memberKindEnumId: "MspExclude" })
         call("create#mantle.marketing.segment.MarketSegmentParty", { marketSegmentId: "CBK_MKT_SEG", partyId: toId, roleTypeId: "_NA_",
-                fromDate: ec.user.nowTimestamp, memberKindEnumId: "MspInclude" })
+                marketSegmentPartyId: "CBK_MKT_INCLUDE", fromDate: effectiveTime + 35 * minute, memberKindEnumId: "MspInclude" })
         at(42)
+        call("create#mantle.marketing.contact.ContactListParty", { contactListId: "CBK_MKT_LIST4", partyId: fromId, fromDate: ec.user.nowTimestamp,
+                contactListPartyId: "CBK_MKT_MOVED", statusId: "CLPT_UNSUBSCRIBED" })
         call("create#mantle.marketing.contact.ContactListParty", { contactListId: "CBK_MKT_LIST", partyId: toId, fromDate: ec.user.nowTimestamp,
                 statusId: "CLPT_ACCEPTED" })
         consent(toId, "PconGranted", { contactMechId: toMech, organizationPartyId: "ORG_ZIZI_RETAIL" })
@@ -1184,13 +1189,16 @@ feature("merge#Parties keeps either party's withdrawals and refuses an active en
         const waiting = merge()
         call("update#mantle.marketing.campaign.CampaignSend", { campaignSendId: "CBK_MKT_SEND", statusId: "CsCancelled" })
         const merged = merge()
-        const memberships = Array.from(ec.entity.find("mantle.marketing.contact.ContactListParty").condition("partyId", toId)
-                .orderBy("contactListId").orderBy("fromDate").list()).map((row) => `${row.contactListId}:${row.statusId}:${row.thruDate ? "ended" : "current"}`)
+        const membershipRows = Array.from(ec.entity.find("mantle.marketing.contact.ContactListParty").condition("partyId", toId)
+                .orderBy("contactListId").orderBy("fromDate").orderBy("thruDate").list())
+        const atBoundary = membershipRows.filter(row => row.contactListId === "CBK_MKT_LIST4").map(row =>
+                [row.contactListPartyId, (Number(row.fromDate) - effectiveTime) / minute, row.thruDate ? (Number(row.thruDate) - effectiveTime) / minute : null])
+        const memberships = membershipRows.map((row) => `${row.contactListId}:${row.statusId}:${row.thruDate ? "ended" : "current"}`)
         const consents = Array.from(ec.entity.find("mantle.party.PartyConsent").condition("partyId", toId).orderBy("-consentDate")
                 .orderBy("-partyConsentId").list())
         const states = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingEligibility.js")
         return {
-            enrolled, registered, waiting, merged, memberships,
+            enrolled, registered, waiting, merged, memberships, atBoundary,
             left: countOf("mantle.marketing.contact.ContactListParty", { partyId: fromId }) + countOf("mantle.party.PartyConsent", { partyId: fromId })
                 + countOf("mantle.marketing.segment.MarketSegmentParty", { partyId: fromId }),
             kept: Array.from(ec.entity.find("mantle.party.PartyConsent").condition("partyId", toId).condition("sourceEnumId", "PcsMerge")
@@ -1198,13 +1206,14 @@ feature("merge#Parties keeps either party's withdrawals and refuses an active en
             emailWithdrawn: states.purposeState(consents, "PcpMarketingEmail", toMech, "ORG_ZIZI_RETAIL").withdrawn,
             trackingWithdrawn: states.purposeState(consents, "PcpTracking", toMech, "ORG_ZIZI_RETAIL").withdrawn,
             smsWithdrawn: states.purposeState(consents, "PcpSms", null, "ORG_ZIZI_RETAIL").withdrawn,
-            segment: ec.entity.find("mantle.marketing.segment.MarketSegmentParty").condition("marketSegmentId", "CBK_MKT_SEG").condition("partyId", toId)
-                    .one()?.memberKindEnumId,
+            segment: Array.from(ec.entity.find("mantle.marketing.segment.MarketSegmentParty").condition("marketSegmentId", "CBK_MKT_SEG")
+                    .condition("partyId", toId).orderBy("fromDate").list()).map(row => [row.memberKindEnumId, row.marketSegmentPartyId,
+                        (Number(row.fromDate) - effectiveTime) / minute, row.thruDate ? (Number(row.thruDate) - effectiveTime) / minute : null]),
             enrollment: ec.entity.find("mantle.marketing.automation.AutomationEnrollment").condition("automationEnrollmentId", "CBK_MKT_ENR").one().partyId == toId,
             registration: ec.entity.find("mantle.work.registration.EventRegistration").condition("registrationId", "CBK_MKT_REG").one().attendeePartyId == toId,
         }
     },
-    then({ enrolled, registered, waiting, merged, memberships, left, kept, emailWithdrawn, trackingWithdrawn, smsWithdrawn, segment, enrollment,
+    then({ enrolled, registered, waiting, merged, memberships, atBoundary, left, kept, emailWithdrawn, trackingWithdrawn, smsWithdrawn, segment, enrollment,
             registration }) {
         enrolled.includes("ENROLLMENT_ACTIVE") && enrolled.includes("CBK_MKT_ENR")
         registered.includes("REGISTRATION_ACTIVE") && registered.includes("CBK_MKT_REG")
@@ -1213,11 +1222,17 @@ feature("merge#Parties keeps either party's withdrawals and refuses an active en
         // the kept party's newer acceptance takes the merged party's unsubscription; the merged row moves ended, as history; on the
         // third list the merged party's current unsubscription moves beside the kept party's ended row of the same timestamp
         memberships == ["CBK_MKT_LIST:CLPT_UNSUBSCRIBED:ended", "CBK_MKT_LIST:CLPT_UNSUBSCRIBED:current", "CBK_MKT_LIST2:CLPT_ACCEPTED:current",
-                "CBK_MKT_LIST3:CLPT_ACCEPTED:ended", "CBK_MKT_LIST3:CLPT_UNSUBSCRIBED:current"]
+                "CBK_MKT_LIST3:CLPT_ACCEPTED:ended", "CBK_MKT_LIST3:CLPT_UNSUBSCRIBED:current",
+                "CBK_MKT_LIST4:CLPT_ACCEPTED:ended", "CBK_MKT_LIST4:CLPT_UNSUBSCRIBED:current"]
+        atBoundary == [["CBK_MKT_KEPT", 41, 42], ["CBK_MKT_MOVED", 42, null]]
         left == 0
         kept == ["PcpMarketingEmail:kept address", "PcpSms:party", "PcpTracking:party"]
         emailWithdrawn && trackingWithdrawn && smsWithdrawn
-        segment == "MspExclude"
+        segment.length == 3
+        segment[0] == ["MspInclude", "CBK_MKT_INCLUDE", 35, 41]
+        segment[1] == ["MspExclude", "CBK_MKT_EXCLUDE", 41, 50]
+        segment[2][1] != "CBK_MKT_INCLUDE"
+        segment[2] == ["MspInclude", segment[2][1], 50, null]
         enrollment && registration
     },
 })

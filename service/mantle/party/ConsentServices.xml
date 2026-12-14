@@ -29,9 +29,9 @@ along with this software (see the LICENSE.md file). If not, see
         no type). A mailbox (type MAILBOX) is membership, not consent: it counts only once it has members by email (a
         current member row with a preferredContactMechId, which the later mailbox email bridge sets).
 
-        A list requires confirmation of an unsubscribe when it has a current ContactListEmail of type CONT_UNSUB_VER
-        (Unsubscribe Verify): the unsubscribe then goes to CLPT_UNSUBS_PENDING with a new ContactListParty.optInVerifyCode,
-        and the verification email (send#UnsubscribeVerifyEmail, the row's emailTemplateId) goes to the address with a link
+        With unsubscribeConfirmationRequired on the current ContactListPolicy the unsubscribe goes to
+        CLPT_UNSUBS_PENDING with a new ContactListParty.optInVerifyCode, and the verification email
+        (send#UnsubscribeVerifyEmail, the policy's unsubscribeVerifyEmailTemplateId or the default) goes to the address with a link
         to the page carrying the code (/u/<new token>?verifyCode=<code>); a verifyCode that matches, a signed-in user's
         confirmed=true, or a one-click POST completes it. The withdrawal is recorded when it is asked for.
 
@@ -723,7 +723,7 @@ along with this software (see the LICENSE.md file). If not, see
             party's latest current row to CLPT_ACCEPTED (a new row when it has none) and records a grant for the list
             unless its last list consent is one, and a grant of the address's marketing purpose when that is withdrawn.
             Unsubscribing sets every current row to CLPT_UNSUBSCRIBED, or CLPT_UNSUBS_PENDING with a new optInVerifyCode
-            when the list requires confirmation (a current CONT_UNSUB_VER ContactListEmail) and the change is not
+            when the list requires confirmation (unsubscribeConfirmationRequired on the current policy) and the change is not
             confirmed (confirmed, or a verifyCode that matches a pending row's), a CLPT_UNSUBSCRIBED row for a party not on
             the list (a suppression), and records a withdrawal for the list unless its last list consent is one. A change
             to CLPT_UNSUBS_PENDING sends the verification email (send#UnsubscribeVerifyEmail, in a transaction of its own:
@@ -766,7 +766,7 @@ along with this software (see the LICENSE.md file). If not, see
             const now = ec.user.nowTimestamp
             const nowMillis = toMillis(now)
             const currentDate = cf.makeConditionDate('fromDate', 'thruDate', null)
-            const list = ec.entity.find('mantle.marketing.contact.ContactList').disableAuthz().condition('contactListId', contactListId).one()
+            const list = ec.entity.find('mantle.marketing.contact.ContactList').disableAuthz().condition('contactListId', contactListId).forNoKeyUpdate(true).one()
             if (list == null) { ec.message.addError(`Contact list ${contactListId} not found`); return }
             const listName = list.contactListName || contactListId
             if (list.contactListTypeEnumId === 'MAILBOX' && ec.entity.find(CLP).condition('contactListId', contactListId)
@@ -775,6 +775,7 @@ along with this software (see the LICENSE.md file). If not, see
             const purposeEnumId = list.contactMechTypeEnumId === 'CmtTelecomNumber' ? 'PcpSms' : 'PcpMarketingEmail'
             const rows = Array.from(ec.entity.find(CLP).condition('contactListId', contactListId).condition('partyId', partyId)
                     .condition(currentDate).orderBy('-fromDate').list())
+            if (rows.length > 1) { ec.message.addError('Resolve overlapping memberships before changing status'); return }
             const latest = rows[0] || null
             previousStatusId = latest?.statusId ?? null
             if (!contactMechId) contactMechId = latest?.preferredContactMechId || null
@@ -834,8 +835,8 @@ along with this software (see the LICENSE.md file). If not, see
                 if (pendingRow == null) { ec.message.addError('The confirmation code does not match'); return }
                 isConfirmed = true
             }
-            const needsConfirm = !isConfirmed && ec.entity.find('mantle.marketing.contact.ContactListEmail').condition('contactListId', contactListId)
-                    .condition('emailTypeEnumId', 'CONT_UNSUB_VER').condition(currentDate).count() > 0
+            const needsConfirm = !isConfirmed && ec.entity.find('mantle.marketing.contact.ContactListPolicy').condition('contactListId', contactListId)
+                    .condition(currentDate).one()?.unsubscribeConfirmationRequired === 'Y'
             const target = needsConfirm ? 'CLPT_UNSUBS_PENDING' : 'CLPT_UNSUBSCRIBED'
             // one new code for the rows going to pending, the one the verification email carries
             let newVerifyCode = null
@@ -888,7 +889,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>
             Internal, for set#ContactListPartySubscription: the email that asks a party to confirm its unsubscribe from a
             list that requires it, to the address (contactMechId when it is an email address, else the party's primary
-            one). The template is the emailTemplateId of the list's current CONT_UNSUB_VER ContactListEmail, else, when the
+            one). The template is unsubscribeVerifyEmailTemplateId on the current list policy, else, when the
             list has a verifyEmailFrom, MANTLE_UNSUBSCRIBE_VERIFY (from verifyEmailFrom, the subject verifyEmailSubject or
             "Confirm your unsubscribe from" the list). Its bodyParameters are verifyUrl (the unsubscribe page with a new
             token for the party on the list, valid 14 days, and the code: baseUrl/u/token?verifyCode=code), verifyCode,
@@ -914,9 +915,9 @@ along with this software (see the LICENSE.md file). If not, see
             const currentDate = cf.makeConditionDate('fromDate', 'thruDate', null)
             const list = ec.entity.find('mantle.marketing.contact.ContactList').disableAuthz().condition('contactListId', contactListId).one()
             if (list == null) { ec.message.addError(`Contact list ${contactListId} not found`); return }
-            const listEmail = Array.from(ec.entity.find('mantle.marketing.contact.ContactListEmail').condition('contactListId', contactListId)
-                    .condition('emailTypeEnumId', 'CONT_UNSUB_VER').condition(currentDate).orderBy('-fromDate').list()).find((row) => row.emailTemplateId)
-            const templateId = listEmail?.emailTemplateId || (list.verifyEmailFrom ? 'MANTLE_UNSUBSCRIBE_VERIFY' : null)
+            const policy = ec.entity.find('mantle.marketing.contact.ContactListPolicy').condition('contactListId', contactListId)
+                    .condition(currentDate).one()
+            const templateId = policy?.unsubscribeVerifyEmailTemplateId || (list.verifyEmailFrom ? 'MANTLE_UNSUBSCRIBE_VERIFY' : null)
             if (!templateId) { ec.logger.warn(`List ${contactListId} requires unsubscribe confirmation but has no Unsubscribe Verify template or verifyEmailFrom; none sent to party ${partyId}`); return }
             const template = ec.entity.find('moqui.basic.email.EmailTemplate').condition('emailTemplateId', templateId).one()
             if (template == null) { ec.message.addError(`Email template ${templateId} not found`); return }

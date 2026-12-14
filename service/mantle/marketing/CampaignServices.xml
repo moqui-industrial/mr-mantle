@@ -175,6 +175,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="marketingCampaignId" required="true"/>
             <parameter name="expectedRevision"/>
+            <parameter name="marketingCampaignPartyId"/>
             <parameter name="roleTypeId" required="true"/>
             <parameter name="partyId" required="true"/>
             <parameter name="action"/>
@@ -583,7 +584,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- ===== P2: the lifecycle participant marketing.campaigns (Admin's registry; §4, F59) ===== -->
     <service verb="find" noun="OwnedCampaignRoles" allow-remote="false" read-only="true">
-        <description>A user's manager and contributor rows on open campaigns (not completed or cancelled), names only, for Admin's offboarding (resourceId role:campaign). Another user's need MARKETING_OWNER_CHANGE (PERMISSION_DENIED). Approvals go to the holders of the permission and a scheduled send keeps its approval: neither is a person's.</description>
+        <description>A user's manager and contributor rows on open campaigns (not completed or cancelled), names only, for Admin's offboarding (resourceId marketingCampaignPartyId). Another user's need MARKETING_OWNER_CHANGE (PERMISSION_DENIED). Approvals go to the holders of the permission and a scheduled send keeps its approval: neither is a person's.</description>
         <implements service="org.moqui.admin.IdentityServices.define#OwnedResourceLookup"/>
         <out-parameters>
             <parameter name="resourceList" type="List"/>
@@ -594,7 +595,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="transfer" noun="CampaignRole" allow-remote="false">
-        <description>Moves one of fromUserId's campaign rows (campaignResourceId role:campaign) to toUserId from now: the row ended and the successor's started; a manager's move is material on a campaign not yet in progress. Needs MARKETING_OWNER_CHANGE (PERMISSION_DENIED); refuses a row the user does not hold (RECORD_UNAVAILABLE), a closed campaign (CAMPAIGN_CLOSED), a successor who is disabled or no person (OWNER_INVALID) or does not work for the campaign's organization (NOT_EMPLOYED).</description>
+        <description>Moves one of fromUserId's campaign rows (campaignResourceId marketingCampaignPartyId) to toUserId from now: the row ended and the successor's started; a manager's move is material on a campaign not yet in progress. Needs MARKETING_OWNER_CHANGE (PERMISSION_DENIED); refuses a row the user does not hold (RECORD_UNAVAILABLE), a closed campaign (CAMPAIGN_CLOSED), a successor who is disabled or no person (OWNER_INVALID) or does not work for the campaign's organization (NOT_EMPLOYED).</description>
         <implements service="org.moqui.admin.IdentityServices.define#OwnedResourceTransfer"/>
         <in-parameters>
             <parameter name="campaignResourceId" required="true"/>

@@ -262,12 +262,13 @@ along with this software (see the LICENSE.md file). If not, see
     <description>A published version of a menu: the draft's items as validated when published (snapshotText), live from
       its fromDate while active. A scheduled version waits until the publication job revalidates it at its from date; it
       then becomes active and ends the version before it, or fails with its reason and leaves that version live.</description>
-    <field name="navigationId" type="id" is-pk="true"/>
-    <field name="fromDate" type="date-time" is-pk="true"/>
-    <field name="thruDate" type="date-time"/>
+    <field name="publicSiteNavigationVersionId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.public.PublicSiteNavigationVersion')"/>
+    <field name="navigationId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+    <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
+    <field name="thruDate" type="date-time" enable-audit-log="true"/>
     <field name="draftRevision" type="number-integer"><description>The draft revision this version is of.</description></field>
     <field name="snapshotText" type="text-very-long"/>
-    <field name="publicationStateEnumId" type="id"/>
+    <field name="publicationStateEnumId" type="id" enable-audit-log="true"/>
     <field name="publishedByUserId" type="id-long"/>
     <field name="publishedDate" type="date-time"/>
     <field name="changeReason" type="text-medium"/>
@@ -280,6 +281,7 @@ along with this software (see the LICENSE.md file). If not, see
       <index-field name="publicationStateEnumId"/>
       <index-field name="fromDate"/>
     </index>
+    <index name="PUBLIC_NAV_DATE"><index-field name="navigationId"/><index-field name="fromDate"/></index>
     <seed-data>
       <moqui.basic.EnumerationType description="Site Publication State" enumTypeId="SitePublicationState"/>
       <moqui.basic.Enumeration description="Draft" enumId="SpsDraft" enumTypeId="SitePublicationState" sequenceNum="1"/>

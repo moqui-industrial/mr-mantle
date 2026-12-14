@@ -265,7 +265,7 @@ function applyOptIn(p) {
         if (current.some(row => row.statusId === "CLPT_PENDING")) return {outcome: "pending"}
         // an earlier current row (unsubscribed, rejected) is ended, and the choice waits on a row of its own
         for (const row of current)
-            call("update#" + CLP, {contactListId, partyId, fromDate: row.fromDate, thruDate: ec.user.nowTimestamp})
+            call("update#" + CLP, {contactListPartyId: row.contactListPartyId, thruDate: ec.user.nowTimestamp})
         call("create#" + CLP, {
             contactListId,
             partyId,
@@ -304,7 +304,7 @@ function declinePending(contactListId, partyId) {
 function endPending(contactListId, partyId) {
     for (const row of currentRows(contactListId, partyId))
         if (row.statusId === "CLPT_PENDING")
-            call("update#" + CLP, {contactListId, partyId, fromDate: row.fromDate, thruDate: ec.user.nowTimestamp})
+            call("update#" + CLP, {contactListPartyId: row.contactListPartyId, thruDate: ec.user.nowTimestamp})
 }
 // Each chosen opt-in of a checkout applied in a transaction of its own (one that fails is logged and named failed); the
 // outcomes kept on the checkout. {outcome}.

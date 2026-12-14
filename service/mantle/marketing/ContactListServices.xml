@@ -64,6 +64,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="membershipStatusId"><description>The party's current row's status: CLPT_ACCEPTED, CLPT_PENDING, CLPT_REJECTED</description></parameter>
             <parameter name="memberRoleTypeId"/>
             <parameter name="memberFromDate" type="Timestamp"/>
+            <parameter name="contactListPartyId"/>
             <parameter name="deliveryEnumId"><description>A member's delivery: the row's, else the list's default, else CldInbox</description></parameter>
             <parameter name="isOwner" type="Boolean"/>
             <parameter name="canModerate" type="Boolean"/>
@@ -99,14 +100,8 @@ along with this software (see the LICENSE.md file). If not, see
                 out.isPublic = list.isPublic === 'Y'
                 out.postingEnumId = list.postingEnumId || 'ClpMembers'
                 out.isArchived = list.archivedDate != null && toMillis(list.archivedDate) <= nowMillis
-                // the party's current row: an accepted one first, then a pending request, then the latest
-                let row = null
-                if (pid) {
-                    const rows = Array.from(ec.entity.find('mantle.marketing.contact.ContactListParty').condition('contactListId', contactListId)
-                            .condition('partyId', pid).condition(cf.makeConditionDate('fromDate', 'thruDate', null)).orderBy('-fromDate').list())
-                    row = rows.find((candidate) => candidate.statusId === 'CLPT_ACCEPTED') ||
-                            rows.find((candidate) => candidate.statusId === 'CLPT_PENDING') || rows[0] || null
-                }
+                const row = pid ? ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingPartyPeriods.js').member(contactListId, pid) : null
+                out.contactListPartyId = row?.contactListPartyId ?? null
                 out.membershipStatusId = row?.statusId ?? null
                 out.isMember = out.membershipStatusId === 'CLPT_ACCEPTED'
                 out.memberFromDate = row?.fromDate ?? null
@@ -147,6 +142,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (result.isMailbox && userPartyId && partyId !== userPartyId && !evaluate(userPartyId).canSeeHeader) result = evaluate(null)
             exists = result.exists; isMailbox = result.isMailbox; isPublic = result.isPublic; isArchived = result.isArchived
             postingEnumId = result.postingEnumId; isMember = result.isMember; membershipStatusId = result.membershipStatusId
+            contactListPartyId = result.contactListPartyId ?? null
             memberRoleTypeId = result.memberRoleTypeId; memberFromDate = result.memberFromDate; deliveryEnumId = result.deliveryEnumId
             isOwner = result.isOwner; canModerate = result.canModerate; canSeeHeader = result.canSeeHeader; canReadAll = result.canReadAll
             canReadOwn = result.canReadOwn; canPost = result.canPost; canJoin = result.canJoin
@@ -400,7 +396,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters><parameter name="contactListId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="memberList" type="List"><parameter name="member" type="Map">
-                <parameter name="partyId"/><parameter name="name"/><parameter name="roleTypeId"/><parameter name="deliveryEnumId"/>
+                <parameter name="contactListPartyId"/><parameter name="partyId"/><parameter name="name"/><parameter name="roleTypeId"/><parameter name="deliveryEnumId"/>
                 <parameter name="effectiveDeliveryEnumId"/><parameter name="statusId"/><parameter name="fromDate"/>
             </parameter></parameter>
             <parameter name="pendingList" type="List"/>
@@ -426,7 +422,7 @@ along with this software (see the LICENSE.md file). If not, see
             const roleOrder = {ListOwner: 0, ListModerator: 1}
             const seen = new Set()
             for (const row of rows) {
-                const entry = {partyId: row.partyId, name: names[row.partyId] || row.partyId, roleTypeId: row.roleTypeId ?? null,
+                const entry = {contactListPartyId: row.contactListPartyId, partyId: row.partyId, name: names[row.partyId] || row.partyId, roleTypeId: row.roleTypeId ?? null,
                     deliveryEnumId: row.deliveryEnumId ?? null, effectiveDeliveryEnumId: row.deliveryEnumId || list.defaultDeliveryEnumId || 'CldInbox',
                     statusId: row.statusId, fromDate: row.fromDate}
                 if (row.statusId === 'CLPT_ACCEPTED') {
@@ -454,13 +450,6 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="fromDate" type="Timestamp"/>
         </out-parameters>
         <actions><script><![CDATA[
-            // the party's current row: an accepted one first, then a pending request, then the latest
-            const currentRow = (id) => {
-                const rows = Array.from(ec.entity.find('mantle.marketing.contact.ContactListParty').condition('contactListId', contactListId)
-                        .condition('partyId', id).condition(ec.entity.conditionFactory.makeConditionDate('fromDate', 'thruDate', null))
-                        .orderBy('-fromDate').list())
-                return rows.find((row) => row.statusId === 'CLPT_ACCEPTED') || rows.find((row) => row.statusId === 'CLPT_PENDING') || rows[0] || null
-            }
             const partyId = ec.user.userAccount?.partyId || null
             if (!partyId) { ec.message.addError('Joining a list needs a user with a party'); return }
             const access = ec.service.sync().name('mantle.marketing.ContactListServices.get#ContactListAccess')
@@ -471,7 +460,7 @@ along with this software (see the LICENSE.md file). If not, see
                 statusId = access.membershipStatusId; fromDate = access.memberFromDate; return }
             if (access.isArchived) { ec.message.addError(`${access.contactList?.contactListName || contactListId} is archived`); return }
             statusId = access.isPublic ? 'CLPT_ACCEPTED' : 'CLPT_PENDING'
-            const row = currentRow(partyId)
+            const row = ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingPartyPeriods.js').member(contactListId, partyId)
             if (row != null) {
                 // a current declined (or other) row: asked again
                 row.set('statusId', statusId)
@@ -490,34 +479,38 @@ along with this software (see the LICENSE.md file). If not, see
             The current user leaves a contact list, or withdraws a join request: thruDate on the current rows. The last
             owner of a mailbox cannot leave while it has other members.
         </description>
-        <in-parameters><parameter name="contactListId" required="true"/></in-parameters>
+        <in-parameters><parameter name="contactListId" required="true"/>
+            <parameter name="contactListPartyId"/></in-parameters>
         <out-parameters><parameter name="left" type="Boolean"/></out-parameters>
         <actions><script><![CDATA[
             left = false
             const partyId = ec.user.userAccount?.partyId || null
             if (!partyId) { ec.message.addError('Leaving a list needs a user with a party'); return }
             ec.service.sync().name('mantle.marketing.ContactListServices.end#ContactListParty')
-                    .parameters({contactListId: contactListId, partyId: partyId}).call()
+                    .parameters({contactListId, partyId, contactListPartyId}).call()
             if (ec.message.hasError()) return
             left = true
         ]]></script></actions>
     </service>
     <service verb="end" noun="ContactListParty">
-        <description>Sets thruDate on a party's current rows of a list (internal: leave#ContactList and remove#ContactListParty
+        <description>Sets thruDate on the party's current membership of a list (internal: leave#ContactList and remove#ContactListParty
             check who may). The last owner of a mailbox is not removed while the mailbox has other members.</description>
         <in-parameters>
             <parameter name="contactListId" required="true"/>
+            <parameter name="contactListPartyId"/>
             <parameter name="partyId" required="true"/>
         </in-parameters>
         <out-parameters><parameter name="endedCount" type="Integer"/></out-parameters>
         <actions><script><![CDATA[
             const cf = ec.entity.conditionFactory
             endedCount = 0
-            const list = ec.entity.find('mantle.marketing.contact.ContactList').disableAuthz().condition('contactListId', contactListId).one()
+            const list = ec.entity.find('mantle.marketing.contact.ContactList').disableAuthz().condition('contactListId', contactListId).forNoKeyUpdate(true).one()
             if (list == null) { ec.message.addError(`Contact list ${contactListId} not found`); return }
             const current = Array.from(ec.entity.find('mantle.marketing.contact.ContactListParty').condition('contactListId', contactListId)
                     .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).list())
             const mine = current.filter((row) => row.partyId === partyId)
+            if (mine.length > 1 || (contactListPartyId && mine[0]?.contactListPartyId !== contactListPartyId)) {
+                ec.message.addError('Reload the membership before saving'); return }
             if (mine.length === 0) { ec.message.addError(`Party ${partyId} is not in ${list.contactListName || contactListId}`); return }
             if (list.contactListTypeEnumId === 'MAILBOX' && mine.some((row) => row.statusId === 'CLPT_ACCEPTED' && row.roleTypeId === 'ListOwner')) {
                 const accepted = current.filter((row) => row.statusId === 'CLPT_ACCEPTED')
@@ -546,6 +539,7 @@ along with this software (see the LICENSE.md file). If not, see
         </description>
         <in-parameters>
             <parameter name="contactListId" required="true"/>
+            <parameter name="contactListPartyId"/>
             <parameter name="partyId" required="true"/>
             <parameter name="roleTypeId"><description>ListOwner, ListModerator, or empty for a member</description></parameter>
             <parameter name="deliveryEnumId"/>
@@ -555,13 +549,6 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="fromDate" type="Timestamp"/>
         </out-parameters>
         <actions><script><![CDATA[
-            // the party's current row: an accepted one first, then a pending request, then the latest
-            const currentRow = (id) => {
-                const rows = Array.from(ec.entity.find('mantle.marketing.contact.ContactListParty').condition('contactListId', contactListId)
-                        .condition('partyId', id).condition(ec.entity.conditionFactory.makeConditionDate('fromDate', 'thruDate', null))
-                        .orderBy('-fromDate').list())
-                return rows.find((row) => row.statusId === 'CLPT_ACCEPTED') || rows.find((row) => row.statusId === 'CLPT_PENDING') || rows[0] || null
-            }
             const access = ec.service.sync().name('mantle.marketing.ContactListServices.get#ContactListAccess')
                     .parameter('contactListId', contactListId).call()
             if (!access.exists || !access.canSeeHeader) { ec.message.addError(`Contact list ${contactListId} not found`); return }
@@ -578,7 +565,7 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.message.addError(`Party ${partyId} not found`); return }
 
             statusId = 'CLPT_ACCEPTED'
-            const row = currentRow(partyId)
+            const row = ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingPartyPeriods.js').member(contactListId, partyId, contactListPartyId)
             if (row != null) {
                 const wasMember = row.statusId === 'CLPT_ACCEPTED'
                 if(wasMember && row.roleTypeId === 'ListOwner' && roleTypeId !== 'ListOwner') ec.resource.script('component://mr-mantle/service/mantle/forum/Forum.js').protectListOwner(contactListId,partyId)
@@ -604,9 +591,11 @@ along with this software (see the LICENSE.md file). If not, see
         </description>
         <in-parameters>
             <parameter name="contactListId" required="true"/>
+            <parameter name="contactListPartyId"/>
             <parameter name="partyId" required="true"/>
         </in-parameters>
         <actions><script><![CDATA[
+            ec.entity.find('mantle.marketing.contact.ContactList').disableAuthz().condition('contactListId', contactListId).forNoKeyUpdate(true).one()
             const access = ec.service.sync().name('mantle.marketing.ContactListServices.get#ContactListAccess')
                     .parameter('contactListId', contactListId).call()
             if (!access.exists || !access.canSeeHeader) { ec.message.addError(`Contact list ${contactListId} not found`); return }
@@ -618,29 +607,23 @@ along with this software (see the LICENSE.md file). If not, see
                 if (target.isOwner && !access.isOwner) { ec.message.addError(`Only an owner of ${listName} may remove an owner`); return }
             }
             ec.service.sync().name('mantle.marketing.ContactListServices.end#ContactListParty')
-                    .parameters({contactListId: contactListId, partyId: partyId}).call()
+                    .parameters({contactListId, partyId, contactListPartyId}).call()
         ]]></script></actions>
     </service>
     <service verb="decline" noun="ContactListParty">
         <description>An owner or moderator of a mailbox declines a party's pending join request (CLPT_REJECTED).</description>
         <in-parameters>
             <parameter name="contactListId" required="true"/>
+            <parameter name="contactListPartyId"/>
             <parameter name="partyId" required="true"/>
         </in-parameters>
         <actions><script><![CDATA[
-            // the party's current row: an accepted one first, then a pending request, then the latest
-            const currentRow = (id) => {
-                const rows = Array.from(ec.entity.find('mantle.marketing.contact.ContactListParty').condition('contactListId', contactListId)
-                        .condition('partyId', id).condition(ec.entity.conditionFactory.makeConditionDate('fromDate', 'thruDate', null))
-                        .orderBy('-fromDate').list())
-                return rows.find((row) => row.statusId === 'CLPT_ACCEPTED') || rows.find((row) => row.statusId === 'CLPT_PENDING') || rows[0] || null
-            }
             const access = ec.service.sync().name('mantle.marketing.ContactListServices.get#ContactListAccess')
                     .parameter('contactListId', contactListId).call()
             if (!access.exists || !access.canSeeHeader) { ec.message.addError(`Contact list ${contactListId} not found`); return }
             const listName = access.contactList?.contactListName || contactListId
             if (access.isMailbox && !access.canModerate) { ec.message.addError(`Only an owner or moderator of ${listName} may decline a request`); return }
-            const row = currentRow(partyId)
+            const row = ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingPartyPeriods.js').member(contactListId, partyId, contactListPartyId)
             if (row == null || row.statusId !== 'CLPT_PENDING') { ec.message.addError(`Party ${partyId} has no pending request for ${listName}`); return }
             row.set('statusId', 'CLPT_REJECTED')
             row.set('revision', Number(row.revision || 0) + 1)
@@ -655,18 +638,12 @@ along with this software (see the LICENSE.md file). If not, see
         </description>
         <in-parameters>
             <parameter name="contactListId" required="true"/>
+            <parameter name="contactListPartyId"/>
             <parameter name="deliveryEnumId"/>
             <parameter name="partyId"><description>Defaults to the current user's party</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="effectiveDeliveryEnumId"/></out-parameters>
         <actions><script><![CDATA[
-            // the party's current row: an accepted one first, then a pending request, then the latest
-            const currentRow = (id) => {
-                const rows = Array.from(ec.entity.find('mantle.marketing.contact.ContactListParty').condition('contactListId', contactListId)
-                        .condition('partyId', id).condition(ec.entity.conditionFactory.makeConditionDate('fromDate', 'thruDate', null))
-                        .orderBy('-fromDate').list())
-                return rows.find((row) => row.statusId === 'CLPT_ACCEPTED') || rows.find((row) => row.statusId === 'CLPT_PENDING') || rows[0] || null
-            }
             const userPartyId = ec.user.userAccount?.partyId || null
             if (!partyId) partyId = userPartyId
             if (!partyId) { ec.message.addError('Setting a delivery needs a user with a party'); return }
@@ -678,7 +655,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (!access.exists || !access.canSeeHeader) { ec.message.addError(`Contact list ${contactListId} not found`); return }
             if (partyId !== userPartyId && access.isMailbox && !access.canModerate) {
                 ec.message.addError('Only an owner or moderator may set another member\'s delivery'); return }
-            const row = currentRow(partyId)
+            const row = ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingPartyPeriods.js').member(contactListId, partyId, contactListPartyId)
             if (row == null || row.statusId !== 'CLPT_ACCEPTED') {
                 ec.message.addError(`Party ${partyId} is not a member of ${access.contactList?.contactListName || contactListId}`); return }
             row.set('deliveryEnumId', deliveryEnumId || null)
@@ -699,7 +676,7 @@ along with this software (see the LICENSE.md file). If not, see
             does not allow solicitation (allowSolicitation N), its marketing email consent or the party's is withdrawn, it
             has no email address, the address was already sent to, or the party is disabled or merged.
 
-            The message is the template's (emailTemplateId, else the list's current CONT_EMAIL_TEMPLATE ContactListEmail):
+            The message is the template's (emailTemplateId, else outgoingEmailTemplateId on the current list policy):
             its server, from and subject, with body and bodyText when given (else the template's body screen). One
             CommunicationEvent (type Email, the list's contactListId, from the list's owner) stands for the send. For each
             member, in a transaction of its own (send#ContactListPartyEmail): an unsubscribe token
@@ -757,8 +734,8 @@ along with this software (see the LICENSE.md file). If not, see
             if (list.contactListTypeEnumId === 'MAILBOX') { ec.message.addError(`${listName} is a mailbox: post to it instead`); return }
             if (list.archivedDate != null && toMillis(list.archivedDate) <= nowMillis) { ec.message.addError(`${listName} is archived`); return }
             if (list.contactMechTypeEnumId && list.contactMechTypeEnumId !== 'CmtEmailAddress') { ec.message.addError(`${listName} is not a list of email addresses`); return }
-            if (!emailTemplateId) emailTemplateId = Array.from(ec.entity.find('mantle.marketing.contact.ContactListEmail').condition('contactListId', contactListId)
-                    .condition('emailTypeEnumId', 'CONT_EMAIL_TEMPLATE').condition(currentDate).orderBy('-fromDate').list()).map((row) => row.emailTemplateId).find((id) => id) || null
+            if (!emailTemplateId) emailTemplateId = ec.entity.find('mantle.marketing.contact.ContactListPolicy').condition('contactListId', contactListId)
+                    .condition(currentDate).one()?.outgoingEmailTemplateId || null
             if (!emailTemplateId) { ec.message.addError(`${listName} has no email template: give emailTemplateId or add its Outgoing Email`); return }
             const template = ec.entity.find('moqui.basic.email.EmailTemplate').condition('emailTemplateId', emailTemplateId).one()
             if (template == null) { ec.message.addError(`Email template ${emailTemplateId} not found`); return }

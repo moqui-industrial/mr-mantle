@@ -456,6 +456,7 @@
         fields: [
             'siteId',
             'contactListId',
+            'contactListPartyId',
             'targetPartyId',
             'state',
             'roleTypeId',

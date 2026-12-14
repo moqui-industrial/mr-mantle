@@ -541,7 +541,10 @@ feature("the lifecycle participant lists a user's open campaign roles to an owne
         const id = campaign(users.author, orgA, {campaignName: "Leaving"})
         const lookup = as(users.operator, C + "find#OwnedCampaignRoles", {userId: users.author})
         const readerLookup = as(users.reader, C + "find#OwnedCampaignRoles", {userId: users.author})
-        const resourceId = "MarketingCampaignManager:" + id
+        const resourceId = rows("mantle.marketing.campaign.MarketingCampaignParty", {
+            marketingCampaignId: id,
+            roleTypeId: "MarketingCampaignManager"
+        })[0].marketingCampaignPartyId
         const toOutsider = as(users.operator, C + "transfer#CampaignRole", {
             fromUserId: users.author,
             toUserId: users.authorB,
@@ -610,5 +613,33 @@ feature("a campaign's file is kept under the content root setting, whatever the 
         asset.contentLocation == "dbresource://spec-mkc-root/marketingCampaign/" + id + "/asset_" + out.campaignAssetId + "/C_ brief.txt"
         system(() => ec.resource.getLocationReference(asset.contentLocation).getText()) == "Brief"
         !moved
+    }
+})
+
+feature("a returning contributor has a new ID, exact as-of boundaries and protection against a stale end", {
+    when() {
+        const marketingCampaignId = campaign(users.author, orgA, {campaignName: "Returns"})
+        const entity = "mantle.marketing.campaign.MarketingCampaignParty"
+        const key = {marketingCampaignId, roleTypeId: "MarketingCampaignContributor", partyId: users.mate}
+        const begin = Date.now() - 60000
+        const first = system(() => make(entity, {...key, fromDate: begin, thruDate: begin + 10000})).marketingCampaignPartyId
+        const second = system(() => make(entity, {...key, fromDate: begin + 20000})).marketingCampaignPartyId
+        const overlap = as(users.author, "update#" + entity, {marketingCampaignPartyId: first, thruDate: begin + 20001})
+        const otherOrg = as(users.author, "create#" + entity, {
+            marketingCampaignId, partyId: orgB, roleTypeId: "MarketingOrganization", fromDate: begin + 120000
+        })
+        const stale = as(users.author, C + "store#CampaignParty", {
+            ...key, action: "end", marketingCampaignPartyId: first, expectedRevision: revisionOf(marketingCampaignId).expectedRevision
+        })
+        const at = offset => as(users.reader, C + "get#Campaign", {marketingCampaignId, asOf: begin + offset})
+            .parties.filter(item => item.current && item.roleTypeId === key.roleTypeId)
+            .map(item => item.marketingCampaignPartyId)
+        return {first, second, overlap, otherOrg, stale, before: at(9999), gap: at(10000), back: at(20000)}
+    },
+    then({first, second, overlap, otherOrg, stale, before, gap, back}) {
+        !!first && !!second && first != second
+        overlap.refusal.includes("DATED_OVERLAP") && otherOrg.refusal.includes("DATED_OVERLAP")
+        stale.refusal.includes("RECORD_UNAVAILABLE")
+        before == [first] && gap == [] && back == [second]
     }
 })

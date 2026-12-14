@@ -4,6 +4,87 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Segment membership, filters, landing pages and menus
+
+Pause audience edits and publication jobs. Rebuild each table below with a distinct ID for
+every old row. Save the old key to ID mapping for audit lookups and scheduled work. Copy original
+timestamps, change attribution, end dates, publication states and snapshots without filling gaps.
+
+| Table | Old key | New key |
+| --- | --- | --- |
+| MarketSegmentParty | marketSegmentId, partyId, roleTypeId | marketSegmentPartyId |
+| MarketSegmentFilter | marketSegmentId, fromDate | marketSegmentFilterId |
+| MarketingPageSpace | organizationPartyId, fromDate | marketingPageSpaceId |
+| PublicSiteNavigationVersion | navigationId, fromDate | publicSiteNavigationVersionId |
+
+Run `import-snapshot --set java-marketing` for Java segment memberships after loading segments,
+parties and roles. Preserve a missing start as unbounded. Reconcile overlapping periods within
+each membership role, segment filter, organization page space or active menu before resuming writes.
+Retain the current menu while its successor is scheduled. Requeue each pending menu activation with
+the version ID. A date alone cannot identify a replacement scheduled for the same instant.
+
+Each rejoin and each new filter gets a fresh ID. Earlier audience previews use the membership and
+filter effective at the requested time. They cannot recover overwritten legacy values, historical
+party status, undated roles or suppressions. Sends check consent again at dispatch.
+
+## List memberships and campaign roles
+
+Use `import-snapshot --set java-marketing` after loading parties, role types, lists and campaigns.
+Rebuild the two tables on existing MR databases. Map each old key including its exact start to one
+new ID, retaining the dates, status, revision, role, delivery and confirmation settings.
+
+- `ContactListParty` uses `contactListPartyId`. A list and party can have one membership in effect.
+  Changing subscription status keeps its ID and an active membership can end and later restart with
+  another ID. Keep the consent history and unsubscribe tokens. Resolve overlapping source periods
+  before enabling mail. Rebuild the `BossMarketingMembership` search documents under the new IDs.
+- `MarketingCampaignParty` uses `marketingCampaignPartyId`. Check for overlapping assignments per
+  campaign, party and role. For `MarketingOrganization`, check all parties together and verify the
+  effective organization agrees with the campaign. Preserve prior organizations for dated plan prints.
+  Offboarding's `campaignResourceId` now names the assignment. Refresh outstanding lists of
+  responsibilities instead of reusing the former role and campaign pair.
+
+Starts are inclusive and ends exclusive. Use the new IDs in updates, mailbox actions and campaign
+role forms. Current-only service callers without an ID must identify a single effective membership or
+role. A stale ID cannot end a later return. Party merges retain IDs and reject incompatible mailbox
+roles and conflicting schedules. When two current memberships coincide, the stronger restriction
+applies from their first shared instant.
+
+## Contact list policies and mail templates
+
+Run `import-snapshot --set java-marketing` for Java bindings after loading lists, email
+templates and wiki categories. For an existing MR database, retain both the old
+`ContactListPolicy` and `ContactListEmail` tables as sources while rebuilding the policy
+table. Pause list edits and sends until the new periods have been reconciled.
+
+1. For each list sort every start and end across both sources. Give each interval in
+   which a policy or a binding applies its own `contactListPolicyId`. Include starts,
+   exclude ends, preserve open ends and leave gaps empty. Keep a mapping from every
+   contributing old key to the resulting IDs, including all parts of a split period.
+2. Copy the active policy's offer, site and opening dates, subscription confirmation,
+   purpose, wording, confirmation and notice templates and change attribution. In a
+   binding-only interval keep the list unoffered with subscription confirmation required.
+3. Map `CONT_SUB_NOT` to `noticeEmailTemplateId`, `CONT_UNSUB_NOT` to
+   `unsubscribeNoticeEmailTemplateId`, `CONT_EMAIL_TEMPLATE` to `outgoingEmailTemplateId`
+   and `CONT_UNSUB_VER` to `unsubscribeVerifyEmailTemplateId`. Set
+   `unsubscribeConfirmationRequired` to Y whenever the verification binding applies,
+   even without a template. Otherwise use N. Carry the effective `wikiPageCategoryId`.
+4. Resolve overlapping policies or bindings of one type, conflicting notice templates,
+   different wiki categories in effect together and unknown types before enabling mail.
+   Check each boundary against both source tables, including unsubscribes that use the
+   default message. Retire the old tables after reconciling the source keys and dates.
+
+Policy and template edits now take the schedule revision returned by `get#List`, even
+in a gap. Include the active policy ID and its last-update timestamp when one exists.
+Only the policy editor changes the unsubscribe confirmation rule or newsletter category.
+
+## Tracking visits
+
+Give each `TrackingCodeVisit` its own `trackingCodeVisitId`. Preserve the original tracking
+code, visit, source and observation time and retain a full key map for earlier references.
+`import-snapshot --set java-marketing` uses the exact Java key, including timestamp
+precision, after the referenced visits and tracking codes exist. Compare counts by tracking
+code and visit. Multiple observations at the same instant must remain distinct.
+
 ## Account categories, tax registrations and return assignments
 
 Use `import-snapshot --set java-business-roles` after accounts, categories, parties and tax

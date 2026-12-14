@@ -86,15 +86,19 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.marketing.campaign.MarketingCampaign"/>
     </entity>
 
-    <entity entity-name="MarketingCampaignParty" package="mantle.marketing.campaign">
-        <field name="marketingCampaignId" type="id" is-pk="true"/>
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="roleTypeId" type="id" is-pk="true"/>
-        <field name="fromDate" type="date-time" is-pk="true"/>
-        <field name="thruDate" type="date-time"/>
+    <entity entity-name="MarketingCampaignParty" package="mantle.marketing.campaign" cache="never">
+        <field name="marketingCampaignPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.marketing.campaign.MarketingCampaignParty')"/>
+        <field name="marketingCampaignId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" enable-audit-log="true" audit-identity="true"/>
+        <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <relationship type="one" related="mantle.marketing.campaign.MarketingCampaign"/>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.party.RoleType"/>
+        <index name="MKCP_PERIOD"><index-field name="marketingCampaignId"/><index-field name="roleTypeId"/><index-field name="partyId"/>
+            <index-field name="fromDate"/><index-field name="thruDate"/></index>
+        <index name="MKCP_PARTY"><index-field name="partyId"/><index-field name="marketingCampaignId"/></index>
     </entity>
 
     <!-- ===== Marketing P2: campaigns and approvals (impl-marketing P2; design-marketing §3, §12, §14.1) ===== -->

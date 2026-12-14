@@ -30,7 +30,7 @@ const CAMPAIGN = "mantle.marketing.campaign.MarketingCampaign"
 const ASSET = "mantle.marketing.campaign.CampaignAsset"
 const SEND = "mantle.marketing.campaign.CampaignSend"
 const SEND_POST = "mantle.marketing.campaign.CampaignSendPost"
-const LIST_EMAIL = "mantle.marketing.contact.ContactListEmail"
+const LIST_POLICY = "mantle.marketing.contact.ContactListPolicy"
 const BLOG = "moqui.resource.wiki.WikiBlog"
 const BLOG_VIEW = "mantle.marketing.content.BlogPostView"
 const BLOG_CATEGORY = "moqui.resource.wiki.WikiBlogCategory"
@@ -690,9 +690,7 @@ function createContentSend(p) {
         const {blog} = postOf(row.wikiBlogId)
         const listCategory = blank(p.contactListId)
             ? null
-            : rows(LIST_EMAIL, {contactListId: text(p.contactListId), emailTypeEnumId: "CONT_EMAIL_TEMPLATE"}).find(
-                  binding => lib.active(binding) && binding.wikiPageCategoryId
-              )?.wikiPageCategoryId
+            : rows(LIST_POLICY, {contactListId: text(p.contactListId)}).find(policy => lib.active(policy))?.wikiPageCategoryId
         postCategoryId = text(p.postCategoryId) || listCategory || categoriesOf(blog.wikiBlogId)[0]?.wikiPageCategoryId || null
         if (!postCategoryId || !one(PAGE_CATEGORY, {wikiPageCategoryId: postCategoryId}))
             denied("CATEGORY_REQUIRED", "Put the post in a blog category first: a newsletter takes a category's approved posts")

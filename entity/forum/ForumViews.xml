@@ -47,6 +47,7 @@ along with this software (see the LICENSE.md file). If not, see
     <member-entity entity-alias="G" entity-name="moqui.security.UserGroupMember" join-from-alias="U">
       <key-map field-name="userId"/>
     </member-entity>
+    <alias entity-alias="M" name="contactListPartyId"/>
     <alias entity-alias="M" name="contactListId"/>
     <alias entity-alias="M" name="partyId"/>
     <alias entity-alias="M" name="statusId"/>

@@ -301,6 +301,26 @@ feature("a link goes only to a registered destination; a reader and another orga
     }
 })
 
+feature("two observations of one visit at the same instant keep distinct histories", {
+    when() {
+        return system(() => {
+            const entity = "mantle.marketing.tracking.TrackingCodeVisit"
+            const visitId = prefix + "_VISIT"
+            const fromDate = ec.user.nowTimestamp
+            make("moqui.server.Visit", {visitId, fromDate})
+            const observation = {trackingCodeId: ids.page, visitId, fromDate, sourceEnumId: "TKCDSRC_URL_PARAM"}
+            make(entity, observation)
+            make(entity, observation)
+            return {found: rows(entity, {visitId})}
+        })
+    },
+    then({found}) {
+        found.length === 2
+        found[0].trackingCodeVisitId !== found[1].trackingCodeVisitId
+        entityLib.ms(found[0].fromDate) === entityLib.ms(found[1].fromDate)
+    }
+})
+
 feature(
     "the public capture: a visitor key's digest where the policy allows, no recipient without tracking consent, a scanner apart",
     {
