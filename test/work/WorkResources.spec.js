@@ -35,6 +35,13 @@ spec({
             // the holiday would otherwise count in other specs' weeks
             const holiday = ec.entity.find("mantle.work.effort.WorkEffort").condition("workEffortId", "RSW_HOLIDAY").one()
             if (holiday) holiday.delete()
+            // The team plan counts open allocations even after their project closes.
+            const open = ec.entity.find("mantle.work.effort.WorkEffortAllocation").condition("rootWorkEffortId", "RSW")
+                .condition("statusId", "in", ["WealRequested", "WealAllocated"]).list()
+            for (const allocation of Array.from(open)) {
+                allocation.set("statusId", "WealCancelled")
+                allocation.update()
+            }
             const project = ec.entity.find("mantle.work.effort.WorkEffort").condition("workEffortId", "RSW").one()
             if (project) { project.statusId = "WeCancelled"; project.update() }
         } finally { ec.artifactExecution.enableAuthz() }
