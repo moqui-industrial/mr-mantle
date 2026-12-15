@@ -46,7 +46,7 @@ const ms = lib.ms
 const nowMs = () => ms(ec.user.nowTimestamp)
 const text = value => String(value ?? "").trim()
 const unique = people.unique
-const openAt = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const openAt = lib.active
 const stateOf = (row, at) =>
     (ms(row.thruDate) ?? Infinity) <= at
         ? {state: "ended", stateText: "Ended"}

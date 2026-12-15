@@ -150,7 +150,7 @@ function store(p) {
     walk(baseId, date, end ?? Infinity)
     const method = ec.resource.script("component://mr-mantle/service/mantle/product/MethodPolicy.js")
     policy().audit(["quantityUomId"], why)
-    for (const old of history.filter(r => (ms(r.fromDate) ?? -Infinity) <= date && (ms(r.thruDate) ?? Infinity) > date)) {
+    for (const old of history.filter(r => policy().active(r, date))) {
         const productAssocId = old.productAssocId
         call("update#" + A, {productAssocId, thruDate: iso(date), reason: why})
         method.recordAudit(A, {productAssocId}, ["thruDate"], map(old), {thruDate: iso(date)}, why)

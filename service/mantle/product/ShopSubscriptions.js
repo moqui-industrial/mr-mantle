@@ -32,7 +32,7 @@ const attempts = () => ec.resource.script("component://mr-mantle/service/mantle/
 const settings = () => ec.resource.script("component://mr-mantle/service/mantle/product/StoreCheckout.js")
 const admin = () => ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
 const publicApps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
-const {find, one, rows, call, ms} = lib
+const {find, one, oneWith, rows, call, ms} = lib
 const SUB = "mantle.product.subscription."
 const OFFER = SUB + "StoreRecurringOffer"
 const CONTRACT = SUB + "StoreRecurringContract"
@@ -249,7 +249,7 @@ function shopAddress(mount, address) {
     const path = base + "/Subscriptions"
     if (address === path) return true
     const match = /^https:\/\/([^/]+)(\/.*)$/.exec(address)
-    return !!match && match[2] === path && !!one("mantle.public.PublicSiteHost", {hostname: match[1], siteId: mount.siteId})
+    return !!match && match[2] === path && !!oneWith("mantle.public.PublicSiteHost", {hostname: match[1]}, {siteId: mount.siteId})
 }
 // The readiness of a store that offers subscriptions (StoreAdmin.js's subscriptions check): an automatic offer needs a gateway
 // with off-session charges, and each Shop site's subscription address should be Shop's page (an outside one is named). No
@@ -304,7 +304,7 @@ function subscriptionsOf(contractId) {
     return rows(SUBSCRIPTION, {resourceInstanceId: contractId, organizationPartyId: contract.organizationPartyId}).sort((a, b) => (ms(a.fromDate) ?? 0) - (ms(b.fromDate) ?? 0))
 }
 const accessActive = sub =>
-    !sub.accessRevokedDate && (ms(sub.fromDate) ?? 0) <= nowMs() && (ms(sub.thruDate) ?? Infinity) > nowMs()
+    !sub.accessRevokedDate && lib.active(sub)
 // Billing and access apart (design-shop §10): a cancelled renewal still has access until the paid term ends.
 function summary(contract) {
     const subs = subscriptionsOf(contract.contractId)

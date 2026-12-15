@@ -1,32 +1,28 @@
 // A product may have many roles, features and paid resources. Within each business key an
 // assignment is effective only once. Lock the product even when the first row is added.
 const {find, rows, ms, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const periods = ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js")
 const end = row => ms(row.thruDate) ?? Infinity
 const missing = () => denied("RECORD_UNAVAILABLE", "Choose a period on this product")
+const refusals = {
+    parent: ["RECORD_UNAVAILABLE", "Choose a period on this product"],
+    stale: ["STALE_REVISION", "The product assignment changed. Reload before saving"],
+    dates: ["VALUE_INVALID", "Check the assignment dates"],
+    overlap: ["DATED_OVERLAP", "This product assignment overlaps another period"]
+}
 function lock(productId) {
     const product = find("mantle.product.Product", {productId}).forNoKeyUpdate(true).one()
     if (!product) missing()
     return product
 }
 function guard(entity, key, id, row, original) {
-    lock(key.productId)
-    if (original) {
-        const saved = find(entity, {[id]: row[id]})
-            .forUpdate(true)
-            .one()
-        if (!saved || ms(saved.fromDate) !== ms(original.fromDate) || end(saved) !== end(original))
-            denied("STALE_REVISION", "The product assignment changed. Reload before saving")
-    }
-    validate(id, row, rows(entity, key))
+    periods.guard("mantle.product.Product", {productId: key.productId}, entity, key, id, row, original, {
+        partyId: key.partyId,
+        refusals
+    })
 }
-function validate(id, row, others) {
-    const start = ms(row.fromDate)
-    if (!Number.isFinite(start) || !(start <= end(row))) denied("VALUE_INVALID", "Check the assignment dates")
-    for (const other of others) {
-        if (other[id] === row[id]) continue
-        if (Math.max(start, ms(other.fromDate)) < Math.min(end(row), end(other)))
-            denied("DATED_OVERLAP", "This product assignment overlaps another period")
-    }
+function validate(id, row, others, special = {}) {
+    periods.check(id, row, others, {refusals: {...refusals, ...special}})
 }
 // A correction names its period. Old callers may give the full former key only if it is unambiguous.
 function selected(entity, key, id, value, fromDate) {

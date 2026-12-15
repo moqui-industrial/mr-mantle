@@ -1228,7 +1228,7 @@ function printOf(pa, at) {
     const state = agreementAt(pa, at)
     const when = at == null ? now() : at
     const currencyUomId = state.currencyUomId || agreement.currencyUomId
-    const live = row => (row.fromDate == null || ms(row.fromDate) <= when) && (row.thruDate == null || ms(row.thruDate) > when)
+    const live = row => lib.active(row, when)
     const itemRows = state.items.map(item => ({
         seq: item.agreementItemSeqId,
         productText: productText(item.productId),

@@ -61,10 +61,10 @@ const states = reservationId =>
         .join()
 const reservationOf = reference => row("mantle.work.registration.EventReservation", {reservationId: reference})
 // a visitor's reservation of places on an offer: {reference, token, view} or the refusal
-function reserve(siteId, registrationPolicyId, ticketTypeId, quantity, email) {
+function reserve(siteId, eventRegistrationOfferId, ticketTypeId, quantity, email) {
     const out = visitor("reserve#Registration", {
         siteId,
-        registrationPolicyId,
+        eventRegistrationOfferId,
         lines: JSON.stringify([{ticketTypeId, quantity}]),
         buyerName: "Spec buyer",
         buyerEmail: email,
@@ -147,17 +147,17 @@ function offerFor(org, site, key, seats, tickets, extra = {}) {
         location: "Spec hall"
     })
     make("mantle.work.registration.RegistrationEvent", {workEffortId, organizationPartyId: org, createdDate: new Date()})
-    const registrationPolicyId = prefix + "_OFFER_" + key
+    const eventRegistrationOfferId = prefix + "_OFFER_" + key
     make(
-        "mantle.work.registration.EventRegistrationPolicy",
+        "mantle.work.registration.EventRegistrationOffer",
         Object.assign(
             {
-                registrationPolicyId,
+                eventRegistrationOfferId,
                 workEffortId,
                 occurrenceStart: new Date(start),
                 occurrenceEnd: new Date(start + 2 * 3600000),
                 organizationPartyId: org,
-                statusId: "ErpPublished",
+                statusId: "EroPublished",
                 publicTitle: "Spec offer " + key,
                 timeZone: "UTC",
                 siteId: site,
@@ -167,7 +167,7 @@ function offerFor(org, site, key, seats, tickets, extra = {}) {
                 termsText: "Spec terms " + key,
                 cancellationTerms: "Cancel any time.",
                 questionScopeEnumId: "ErqAttendee",
-                policyRevision: 1,
+                offerRevision: 1,
                 termsRevision: 0,
                 publishedDate: new Date()
             },
@@ -179,8 +179,8 @@ function offerFor(org, site, key, seats, tickets, extra = {}) {
             "mantle.work.registration.EventTicketType",
             Object.assign(
                 {
-                    ticketTypeId: registrationPolicyId + "_T" + index,
-                    registrationPolicyId,
+                    ticketTypeId: eventRegistrationOfferId + "_T" + index,
+                    eventRegistrationOfferId,
                     ticketName: "Ticket " + index,
                     perOrderLimit: 4,
                     sequenceNum: index,
@@ -190,7 +190,7 @@ function offerFor(org, site, key, seats, tickets, extra = {}) {
             )
         )
     )
-    return {workEffortId, registrationPolicyId, ticketTypeId: registrationPolicyId + "_T0"}
+    return {workEffortId, eventRegistrationOfferId, ticketTypeId: eventRegistrationOfferId + "_T0"}
 }
 function siteFor(siteId, host, org, gatewayId = gateway) {
     make("mantle.public.PublicSite", {
@@ -377,8 +377,8 @@ spec({
 
 feature("two requests for the last seat: one held, one waitlisted; the hold expires once and the waiting place is offered", {
     when() {
-        const first = reserve(siteA, ids.last.registrationPolicyId, ids.last.ticketTypeId, 1, "first@mkrg.example.test")
-        const second = reserve(siteA, ids.last.registrationPolicyId, ids.last.ticketTypeId, 1, "second@mkrg.example.test")
+        const first = reserve(siteA, ids.last.eventRegistrationOfferId, ids.last.ticketTypeId, 1, "first@mkrg.example.test")
+        const second = reserve(siteA, ids.last.eventRegistrationOfferId, ids.last.ticketTypeId, 1, "second@mkrg.example.test")
         const firstStates = states(first.reference)
         const secondStates = states(second.reference)
         // the first hold ends unanswered: the job expires it once and offers the seat to the waiting place
@@ -392,7 +392,7 @@ feature("two requests for the last seat: one held, one waitlisted; the hold expi
         // the offered place is completed (free): it confirms; the terms it accepted are kept in their words
         const completed = complete(siteA, second.token, ["Second attendee"])
         const terms = row("mantle.work.registration.EventRegistrationTerms", {
-            registrationPolicyId: ids.last.registrationPolicyId,
+            eventRegistrationOfferId: ids.last.eventRegistrationOfferId,
             termsRevision: 0
         })
         return {first, second, firstStates, secondStates, run, again, expiredActions, completed, terms}
@@ -415,7 +415,7 @@ feature(
     "a storeless ticket order is taxed through the organization's gateway, approved with no store, and its result confirms once",
     {
         when() {
-            const reserved = reserve(siteA, ids.paid.registrationPolicyId, ids.paid.ticketTypeId, 2, "payer@mkrg.example.test")
+            const reserved = reserve(siteA, ids.paid.eventRegistrationOfferId, ids.paid.ticketTypeId, 2, "payer@mkrg.example.test")
             const completed = complete(siteA, reserved.token, ["Payer", "Guest"])
             const started = pay(siteA, reserved.token)
             const again = pay(siteA, reserved.token)
@@ -454,12 +454,12 @@ feature(
 feature("a cancellation releases its seat once and hands its refund to Accounting; staff access is the events manager's", {
     when() {
         const reservation = rows("mantle.work.registration.EventReservation", {
-            registrationPolicyId: ids.paid.registrationPolicyId
+            eventRegistrationOfferId: ids.paid.eventRegistrationOfferId
         })[0]
         const place = places(reservation.reservationId)[0]
         const takenBefore = ec.resource
             .script("component://mr-mantle/service/mantle/work/EventRegistrations.js")
-            .seatsTaken(ids.paid.registrationPolicyId)
+            .seatsTaken(ids.paid.eventRegistrationOfferId)
         const reader = as(users.reader, E + "get#Registration", {registrationId: place.registrationId})
         const otherOrg = as(users.managerB, E + "get#Registration", {registrationId: place.registrationId})
         const read = as(users.manager, E + "get#Registration", {registrationId: place.registrationId})
@@ -480,11 +480,11 @@ feature("a cancellation releases its seat once and hands its refund to Accountin
         })
         const takenAfter = ec.resource
             .script("component://mr-mantle/service/mantle/work/EventRegistrations.js")
-            .seatsTaken(ids.paid.registrationPolicyId)
+            .seatsTaken(ids.paid.eventRegistrationOfferId)
         runHolds()
         const after = row(R, {registrationId: place.registrationId})
         const refunds = rows("mantle.account.payment.Payment", {refundForPaymentId: place.paymentId})
-        const found = as(users.manager, E + "find#Registrations", {registrationPolicyId: ids.paid.registrationPolicyId})
+        const found = as(users.manager, E + "find#Registrations", {eventRegistrationOfferId: ids.paid.eventRegistrationOfferId})
         return {reader, otherOrg, read, stale, cancelled, twice, takenBefore, takenAfter, after, refunds, found}
     },
     then(r) {
@@ -503,13 +503,13 @@ feature("a cancellation releases its seat once and hands its refund to Accountin
 
 feature("a payment that succeeds after its hold ended is left for review and takes no seat; a calendar RSVP is no seat", {
     when() {
-        const reserved = reserve(siteA, ids.late.registrationPolicyId, ids.late.ticketTypeId, 1, "late@mkrg.example.test")
+        const reserved = reserve(siteA, ids.late.eventRegistrationOfferId, ids.late.ticketTypeId, 1, "late@mkrg.example.test")
         complete(siteA, reserved.token, ["Late payer"])
         const started = pay(siteA, reserved.token)
         // the hold ends while the payer is at the provider; another visitor takes the freed seat
         hold(reserved.reference, -1)
         runHolds()
-        const other = reserve(siteA, ids.late.registrationPolicyId, ids.late.ticketTypeId, 1, "other@mkrg.example.test")
+        const other = reserve(siteA, ids.late.eventRegistrationOfferId, ids.late.ticketTypeId, 1, "other@mkrg.example.test")
         const result = returned(siteA, reserved.token)
         const reservation = reservationOf(reserved.reference)
         const order = row("mantle.order.OrderHeader", {orderId: reservation.orderId})
@@ -517,7 +517,7 @@ feature("a payment that succeeds after its hold ended is left for review and tak
         const seats = () =>
             ec.resource
                 .script("component://mr-mantle/service/mantle/work/EventRegistrations.js")
-                .seatsTaken(ids.late.registrationPolicyId)
+                .seatsTaken(ids.late.eventRegistrationOfferId)
         const before = seats()
         system(() =>
             make("mantle.work.effort.WorkEffortParty", {
@@ -555,7 +555,7 @@ feature(
         when() {
             const reserved = reserve(
                 siteB,
-                ids.approval.registrationPolicyId,
+                ids.approval.eventRegistrationOfferId,
                 ids.approval.ticketTypeId,
                 1,
                 "waiting@mkrg.example.test"
@@ -594,7 +594,7 @@ feature(
             }
             const joins = [joinWith("javascript:alert(1)"), joinWith("https://meet.mkrg.example.test/room"), joinWith(null)]
             // a second order of the same offer, cancelled instead: its place is released once
-            const next = reserve(siteB, ids.approval.registrationPolicyId, ids.approval.ticketTypeId, 1, "next@mkrg.example.test")
+            const next = reserve(siteB, ids.approval.eventRegistrationOfferId, ids.approval.ticketTypeId, 1, "next@mkrg.example.test")
             const full = next.kind ? null : states(next.reference)
             return {paid, placed, pending, stillPending, approved, view, joins, next, full}
         },
@@ -623,7 +623,7 @@ feature("six requests at once for the last two seats: two held, the rest waitlis
                 try {
                     ec.transaction.runRequireNew(null, "Race " + thread, () => {
                         out = ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrationPlaces.js").reserve({
-                            registrationPolicyId: args.offer,
+                            eventRegistrationOfferId: args.offer,
                             lines: [{ticketTypeId: args.ticket, quantity: 1}],
                             buyer: {partyId: args.buyer, contactMechId: null, name: "Racer"},
                             requestKey: args.prefix + "race" + thread + "x" + args.stamp,
@@ -638,7 +638,7 @@ feature("six requests at once for the last two seats: two held, the rest waitlis
                 return {waitlisted: !!out?.waitlisted, refused: out?.refused || ""}
             },
             {
-                offer: ids.race.registrationPolicyId,
+                offer: ids.race.eventRegistrationOfferId,
                 ticket: ids.race.ticketTypeId,
                 buyer: prefix + "_RACER",
                 prefix,
@@ -647,7 +647,7 @@ feature("six requests at once for the last two seats: two held, the rest waitlis
             },
             {transaction: false}
         )
-        const all = rows(R, {registrationPolicyId: ids.race.registrationPolicyId})
+        const all = rows(R, {eventRegistrationOfferId: ids.race.eventRegistrationOfferId})
         return {
             results,
             held: all.filter(place => place.statusId === "EvrHeld").length,
@@ -666,7 +666,7 @@ feature("the waitlist is offered a reservation at a time: none split, none passe
     when() {
         const enter = (name, quantity) =>
             as(users.manager, E + "reserve#Registration", {
-                registrationPolicyId: ids.group.registrationPolicyId,
+                eventRegistrationOfferId: ids.group.eventRegistrationOfferId,
                 lines: [{ticketTypeId: ids.group.ticketTypeId, quantity}],
                 buyerName: name,
                 buyerEmail: name.toLowerCase().replace(/ /g, ".") + "@mkrg.example.test",
@@ -713,7 +713,7 @@ feature("the waitlist is offered a reservation at a time: none split, none passe
 feature("a ticket's link to the reservation goes to its buyer only, never to another attendee", {
     when() {
         const pair = rows("mantle.work.registration.EventReservation", {
-            registrationPolicyId: ids.group.registrationPolicyId
+            eventRegistrationOfferId: ids.group.eventRegistrationOfferId
         }).find(
             reservation => places(reservation.reservationId).length == 2 && places(reservation.reservationId)[1].attendeePartyId
         )
@@ -742,7 +742,7 @@ feature("a ticket's link to the reservation goes to its buyer only, never to ano
 
 feature("a price changed after the reservation is refused at the payment's start with the new amount, never charged unseen", {
     when() {
-        const reserved = reserve(siteA, ids.price.registrationPolicyId, ids.price.ticketTypeId, 1, "price@mkrg.example.test")
+        const reserved = reserve(siteA, ids.price.eventRegistrationOfferId, ids.price.ticketTypeId, 1, "price@mkrg.example.test")
         complete(siteA, reserved.token, ["Price payer"])
         const shown = visitor("get#Registration", {siteId: siteA, token: reserved.token}).registration
         // the ticket product's price changes while the place is held
@@ -790,7 +790,7 @@ feature(
     "a provider page that takes a posted form: a fresh token by the capability only, the return key reading the state alone",
     {
         when() {
-            const reserved = reserve(siteC, ids.form.registrationPolicyId, ids.form.ticketTypeId, 1, "form@mkrg.example.test")
+            const reserved = reserve(siteC, ids.form.eventRegistrationOfferId, ids.form.ticketTypeId, 1, "form@mkrg.example.test")
             complete(siteC, reserved.token, ["Form payer"])
             const started = pay(siteC, reserved.token)
             const form = visitor("get#RegistrationPaymentForm", {siteId: siteC, token: reserved.token, operationId: key()})
@@ -858,7 +858,7 @@ feature(
                 })
             )
             const reserved = as(users.manager, E + "reserve#Registration", {
-                registrationPolicyId: ids.paid.registrationPolicyId,
+                eventRegistrationOfferId: ids.paid.eventRegistrationOfferId,
                 ticketTypeId: ids.paid.ticketTypeId,
                 quantity: 1,
                 buyerName: "Ruled buyer",
@@ -917,7 +917,7 @@ feature(
 feature("a cancelled order releases its places; a client's reservations past its limit are refused and hold no seat", {
     when() {
         const reservation = rows("mantle.work.registration.EventReservation", {
-            registrationPolicyId: ids.approval.registrationPolicyId
+            eventRegistrationOfferId: ids.approval.eventRegistrationOfferId
         }).find(found => !!found.orderId)
         system(() =>
             ec.service
@@ -931,23 +931,23 @@ feature("a cancelled order releases its places; a client's reservations past its
         // the freed seat goes to the waiting place
         runHolds()
         const waiting = rows("mantle.work.registration.EventReservation", {
-            registrationPolicyId: ids.approval.registrationPolicyId
+            eventRegistrationOfferId: ids.approval.eventRegistrationOfferId
         }).find(found => !found.orderId)
         const offered = states(waiting.reservationId)
         // the client's limit (10 in ten minutes) was spent above and here: the next is refused and holds nothing
-        const taken = rows(R, {registrationPolicyId: ids.last.registrationPolicyId}).length
+        const taken = rows(R, {eventRegistrationOfferId: ids.last.eventRegistrationOfferId}).length
         let refused = null
         for (let index = 0; index < 12 && !refused; index++) {
             const out = reserve(
                 siteA,
-                ids.last.registrationPolicyId,
+                ids.last.eventRegistrationOfferId,
                 ids.last.ticketTypeId,
                 1,
                 "many" + index + "@mkrg.example.test"
             )
             if (out.kind === "Tarpit") refused = out
         }
-        const after = rows(R, {registrationPolicyId: ids.last.registrationPolicyId}).length
+        const after = rows(R, {eventRegistrationOfferId: ids.last.eventRegistrationOfferId}).length
         return {cancelled, offered, refused, taken, after}
     },
     then(r) {
@@ -1007,7 +1007,7 @@ feature(
             freshLimits()
             // the storeless order approved at its payment's result above: invoiced once, its authorization captured
             const paidOrder = rows("mantle.work.registration.EventReservation", {
-                registrationPolicyId: ids.paid.registrationPolicyId
+                eventRegistrationOfferId: ids.paid.eventRegistrationOfferId
             }).find(found => !!found.orderId)
             const paidInvoices = billedInvoices(paidOrder.orderId)
             const paidPayment = row(P, {paymentId: paidOrder.paymentId})
@@ -1021,7 +1021,7 @@ feature(
                         .call().invoiceIds
             )
             // a seller whose orders wait for approval: two places paid (authorized only), one cancelled by the buyer while it waits
-            const reserved = reserve(siteB, ids.split.registrationPolicyId, ids.split.ticketTypeId, 2, "split@mkrg.example.test")
+            const reserved = reserve(siteB, ids.split.eventRegistrationOfferId, ids.split.ticketTypeId, 2, "split@mkrg.example.test")
             complete(siteB, reserved.token, ["Splitter", "Guest"])
             pay(siteB, reserved.token)
             returned(siteB, reserved.token)
@@ -1079,7 +1079,7 @@ feature(
 feature("the job invoices an approved ticket order its approval did not invoice, and captures its payment", {
     when() {
         freshLimits()
-        const reserved = reserve(siteB, ids.split.registrationPolicyId, ids.split.ticketTypeId, 1, "retry@mkrg.example.test")
+        const reserved = reserve(siteB, ids.split.eventRegistrationOfferId, ids.split.ticketTypeId, 1, "retry@mkrg.example.test")
         complete(siteB, reserved.token, ["Retry"])
         pay(siteB, reserved.token)
         returned(siteB, reserved.token)
@@ -1120,7 +1120,7 @@ feature(
     {
         when() {
             freshLimits()
-            const reserved = reserve(siteA, ids.terms.registrationPolicyId, ids.terms.ticketTypeId, 3, "terms@mkrg.example.test")
+            const reserved = reserve(siteA, ids.terms.eventRegistrationOfferId, ids.terms.ticketTypeId, 3, "terms@mkrg.example.test")
             complete(siteA, reserved.token, ["Rule one", "Rule two", "Rule three"])
             pay(siteA, reserved.token)
             const confirmed = returned(siteA, reserved.token)
@@ -1134,7 +1134,7 @@ feature(
                 return found.refundStatusEnumId === "ErfRequested" ? null : found
             })
             // the deadline passes (the accepted revision's rule moved past now): refused online, nothing changed
-            const terms = {registrationPolicyId: ids.terms.registrationPolicyId, termsRevision: 0}
+            const terms = {eventRegistrationOfferId: ids.terms.eventRegistrationOfferId, termsRevision: 0}
             const setTerms = values =>
                 system(() =>
                     ec.service
@@ -1165,16 +1165,16 @@ feature(
                 actionEnumId: "EraRefundOverride"
             })
             // a change of the rule after publication is a new terms revision; the accepted one stays the registrations'
-            const offerKeys = {registrationPolicyId: ids.terms.registrationPolicyId}
-            const changed = as(users.manager, E + "store#RegistrationPolicy", {
-                registrationPolicyId: ids.terms.registrationPolicyId,
-                expectedRevision: entityRevisionOf("mantle.work.registration.EventRegistrationPolicy", offerKeys),
+            const offerKeys = {eventRegistrationOfferId: ids.terms.eventRegistrationOfferId}
+            const changed = as(users.manager, E + "store#RegistrationOffer", {
+                eventRegistrationOfferId: ids.terms.eventRegistrationOfferId,
+                expectedRevision: entityRevisionOf("mantle.work.registration.EventRegistrationOffer", offerKeys),
                 refundPercent: "25"
             })
-            const badPercent = as(users.manager, E + "store#RegistrationPolicy", {
-                registrationPolicyId: ids.terms.registrationPolicyId,
-                expectedRevision: entityRevisionOf("mantle.work.registration.EventRegistrationPolicy", {
-                    registrationPolicyId: ids.terms.registrationPolicyId
+            const badPercent = as(users.manager, E + "store#RegistrationOffer", {
+                eventRegistrationOfferId: ids.terms.eventRegistrationOfferId,
+                expectedRevision: entityRevisionOf("mantle.work.registration.EventRegistrationOffer", {
+                    eventRegistrationOfferId: ids.terms.eventRegistrationOfferId
                 }),
                 refundPercent: "120"
             })
@@ -1194,8 +1194,8 @@ feature(
                 override,
                 changed,
                 badPercent,
-                termsRevision: row("mantle.work.registration.EventRegistrationPolicy", {
-                    registrationPolicyId: ids.terms.registrationPolicyId
+                termsRevision: row("mantle.work.registration.EventRegistrationOffer", {
+                    eventRegistrationOfferId: ids.terms.eventRegistrationOfferId
                 }).termsRevision,
                 refunds: rows(P, {refundForPaymentId: reservation.paymentId})
                     .map(refund => toDecimal(refund.amount).toString())
@@ -1233,7 +1233,7 @@ feature(
         when() {
             freshLimits()
             const placesJs = ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrationPlaces.js")
-            const reserved = reserve(siteA, ids.code.registrationPolicyId, ids.code.ticketTypeId, 1, "code@mkrg.example.test")
+            const reserved = reserve(siteA, ids.code.eventRegistrationOfferId, ids.code.ticketTypeId, 1, "code@mkrg.example.test")
             complete(siteA, reserved.token, ["Code holder"])
             const place = places(reserved.reference)[0]
             const show = () =>
@@ -1278,8 +1278,8 @@ feature(
             const fourth = show()
             const thirdAfter = system(() => placesJs.registrationOfCode(third.code))
             const staffView = as(users.manager, E + "get#Registration", {registrationId: place.registrationId})
-            const offer = row("mantle.work.registration.EventRegistrationPolicy", {
-                registrationPolicyId: ids.code.registrationPolicyId
+            const offer = row("mantle.work.registration.EventRegistrationOffer", {
+                eventRegistrationOfferId: ids.code.eventRegistrationOfferId
             })
             return {
                 first,
@@ -1329,7 +1329,7 @@ feature("a ticket payment's visitor key: its digest kept only where allowed, rea
         const keyOf = n => "MkrgVisitorKey" + n + "_0123456789ab"
         const offer = ids.visitor
         const reservationDone = (email, before) => {
-            const reserved = reserve(siteA, offer.registrationPolicyId, offer.ticketTypeId, 1, email)
+            const reserved = reserve(siteA, offer.eventRegistrationOfferId, offer.ticketTypeId, 1, email)
             if (before) before(reservationOf(reserved.reference))
             complete(siteA, reserved.token, ["Visitor " + email.split("@")[0]])
             return reserved
@@ -1479,7 +1479,7 @@ feature("a typed address attaches no reservation or attendee to the directory pa
                 currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394", passwordHashType: "SHA"})
             make("moqui.security.public.VerifiedAddress", {userId: own, emailAddress: "own@mkrg.example.test", verifiedAt: new Date()})
         })
-        const typed = reserve(siteA, ids.match.registrationPolicyId, ids.match.ticketTypeId, 2, "Known@mkrg.example.test")
+        const typed = reserve(siteA, ids.match.eventRegistrationOfferId, ids.match.ticketTypeId, 2, "Known@mkrg.example.test")
         const completed = throughReceipt(siteA, visitor("complete#Registration", {siteId: siteA, token: typed.token, acceptTerms: "Y",
             termsRevision: 0, operationId: key(), attendees: JSON.stringify([{name: "Spec buyer", email: "known@mkrg.example.test"},
                 {name: "Typed guest", email: "guest.known@mkrg.example.test"}])}))
@@ -1490,7 +1490,7 @@ feature("a typed address attaches no reservation or attendee to the directory pa
         try {
             ec.message.pushErrors()
             mine = ec.service.sync().throwOnError(true).name(PORTAL + "reserve#Registration").parameters({input: {siteId: siteA,
-                registrationPolicyId: ids.match.registrationPolicyId, lines: JSON.stringify([{ticketTypeId: ids.match.ticketTypeId,
+                eventRegistrationOfferId: ids.match.eventRegistrationOfferId, lines: JSON.stringify([{ticketTypeId: ids.match.ticketTypeId,
                 quantity: 1}]), buyerName: "Own buyer", buyerEmail: "own@mkrg.example.test", operationId: key()}}).call().result
         } finally {
             ec.message.clearErrors()
@@ -1541,7 +1541,7 @@ function asAccount(username, service, input) {
 feature("a verified account claims a live reservation typed with its address, and the mailed links still work; others claim nothing", {
     when() {
         const buyerAddress = "claim@mkrg.example.test", guestAddress = "claim.guest@mkrg.example.test"
-        const reserved = reserve(siteA, ids.claim.registrationPolicyId, ids.claim.ticketTypeId, 2, buyerAddress)
+        const reserved = reserve(siteA, ids.claim.eventRegistrationOfferId, ids.claim.ticketTypeId, 2, buyerAddress)
         const completed = throughReceipt(siteA, visitor("complete#Registration", {siteId: siteA, token: reserved.token,
             acceptTerms: "Y", termsRevision: 0, operationId: key(),
             attendees: JSON.stringify([{name: "Spec buyer"}, {name: "Claim guest", email: guestAddress}])}))
@@ -1615,7 +1615,7 @@ feature("SEC-PSS-88: an offer's places are counted for a requester and a buyer a
         const reserveAs = (username, quantity, email) => {
             const out = asAccount(username, "reserve#Registration", {
                 siteId: siteA,
-                registrationPolicyId: offer.registrationPolicyId,
+                eventRegistrationOfferId: offer.eventRegistrationOfferId,
                 lines: JSON.stringify([{ticketTypeId: offer.ticketTypeId, quantity}]),
                 buyerName: "Spec buyer",
                 buyerEmail: email,
@@ -1635,8 +1635,8 @@ feature("SEC-PSS-88: an offer's places are counted for a requester and a buyer a
         return withConf("mantle@marketing-reservations-per-offer", "3", () =>
             withConf("mantle@marketing-tickets-per-address", "2", () => {
                 // the places, not the reservations, are counted: two, then two more past the requester's three
-                const first = reserve(siteA, offer.registrationPolicyId, offer.ticketTypeId, 2, "bounded.a@mkrg.example.test")
-                const second = reserve(siteA, offer.registrationPolicyId, offer.ticketTypeId, 2, "bounded.b@mkrg.example.test")
+                const first = reserve(siteA, offer.eventRegistrationOfferId, offer.ticketTypeId, 2, "bounded.a@mkrg.example.test")
+                const second = reserve(siteA, offer.eventRegistrationOfferId, offer.ticketTypeId, 2, "bounded.b@mkrg.example.test")
                 // a verified account behind the same network address is counted as itself; the buyer address's places
                 // still are: two more for bounded.a pass its three
                 const sameAddress = reserveAs(office, 2, "bounded.a@mkrg.example.test")
@@ -1672,7 +1672,7 @@ feature("SEC-PSS-88: a free place is confirmed only for a verified buyer or by t
         freshLimits()
         const offer = system(() => offerFor(orgA, siteA, "ADDRESS", 10, [{priceSourceEnumId: "EtpFree"}]))
         // a visitor's: held, the page's own token confirms nothing, the receipt's link mailed to the buyer does
-        const reserved = reserve(siteA, offer.registrationPolicyId, offer.ticketTypeId, 1, "confirm.me@mkrg.example.test")
+        const reserved = reserve(siteA, offer.eventRegistrationOfferId, offer.ticketTypeId, 1, "confirm.me@mkrg.example.test")
         const completed = completeOnly(siteA, reserved.token, ["Confirm Me"])
         const byPage = visitor("get#Registration", {siteId: siteA, token: reserved.token})
         const delivery = rows("mantle.party.MessageDelivery", {eventKey: "evreg-receipt:" + reserved.reference + ":held"})[0]
@@ -1688,7 +1688,7 @@ feature("SEC-PSS-88: a free place is confirmed only for a verified buyer or by t
         const buyer = accountWith(prefix + "_FREE_BUYER", "free.buyer@mkrg.example.test", true)
         const mine = asAccount(buyer, "reserve#Registration", {
             siteId: siteA,
-            registrationPolicyId: offer.registrationPolicyId,
+            eventRegistrationOfferId: offer.eventRegistrationOfferId,
             lines: JSON.stringify([{ticketTypeId: offer.ticketTypeId, quantity: 1}]),
             buyerName: "Free buyer",
             buyerEmail: "free.buyer@mkrg.example.test",
@@ -1734,7 +1734,7 @@ feature("SEC-PSS-89: the provider's return looks a payment up at once the first 
         const offer = system(() =>
             offerFor(orgA, siteA, "PACED", 5, [{priceSourceEnumId: "EtpProduct", productId: prefix + "_SEAT_A"}])
         )
-        const reserved = reserve(siteA, offer.registrationPolicyId, offer.ticketTypeId, 1, "paced@mkrg.example.test")
+        const reserved = reserve(siteA, offer.eventRegistrationOfferId, offer.ticketTypeId, 1, "paced@mkrg.example.test")
         complete(siteA, reserved.token, ["Paced payer"])
         pay(siteA, reserved.token)
         const paymentId = reservationOf(reserved.reference).paymentId
@@ -1762,7 +1762,7 @@ feature("SEC-PSS-89: the provider's return looks a payment up at once the first 
         const buyer = accountWith(prefix + "_PACED_BUYER", "paced.buyer@mkrg.example.test", true)
         const mine = asAccount(buyer, "reserve#Registration", {
             siteId: siteA,
-            registrationPolicyId: offer.registrationPolicyId,
+            eventRegistrationOfferId: offer.eventRegistrationOfferId,
             lines: JSON.stringify([{ticketTypeId: offer.ticketTypeId, quantity: 1}]),
             buyerName: "Paced buyer",
             buyerEmail: "paced.buyer@mkrg.example.test",

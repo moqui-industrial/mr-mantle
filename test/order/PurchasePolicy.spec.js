@@ -465,10 +465,18 @@ feature("a policy correction retains its ID and a future insert invalidates an e
         const after = read()
         login("john.doe")
         const record = one("mantle.order.purchase.PurchasePolicy", {purchasePolicyId})
-        return {invalid, stale, added, corrected, before, after, form, record}
+        const correction = one("moqui.entity.EntityAuditLog", {
+            changedEntityName: "mantle.order.purchase.PurchasePolicy",
+            changedFieldName: "reminderDays",
+            pkPrimaryValue: purchasePolicyId,
+            newValueText: "11"
+        })
+        return {invalid, stale, added, corrected, before, after, form, record, correction}
     },
-    then({invalid, stale, added, corrected, before, after, form, record}) {
-        record.createdByUserId == users.admin && record.changedByUserId == users.editor
+    then({invalid, stale, added, corrected, before, after, form, record, correction}) {
+        // the author stays the one who started the row; who corrected it, and why, is in the audit log
+        record.createdByUserId == users.admin && correction.changedByUserId == users.editor
+        correction.changeReason == form.changeReason
         invalid.includes("POLICY_CHANGED") && stale.includes("POLICY_CHANGED")
         before.expectedRevision == form.expectedRevision && before.scheduleRevision != form.scheduleRevision
         added.purchasePolicyId != form.purchasePolicyId

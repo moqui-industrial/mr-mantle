@@ -157,6 +157,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="offerFromDate" type="Timestamp"><description>P7: the public offer opens (empty: now)</description></parameter>
             <parameter name="offerThruDate" type="Timestamp"><description>P7: the public offer closes (empty: open while the policy is;
                 not before it opens, OFFER_INTERVAL_INVALID)</description></parameter>
+            <parameter name="changeReason"><description>Why the new policy starts</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="contactListId"/>
@@ -182,6 +183,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="contactListPolicyId"/>
             <parameter name="expectedRevision"/>
             <parameter name="expectedScheduleRevision"><description>scheduleRevision from get#List, even in a gap.</description></parameter>
+            <parameter name="changeReason"/>
         </in-parameters>
         <out-parameters>
             <parameter name="contactListPolicyId"/>

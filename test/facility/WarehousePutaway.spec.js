@@ -186,7 +186,7 @@ feature("a putaway rule takes FACILITY_EDIT in the facility's organization; a ch
         const noTarget = rule({productId: "WPA_WIDGET"})
         const noReason = rule(Object.assign({}, parameters, {changeReason: " "}))
         const created = rule(parameters)
-        const changed = rule({putawayRuleId: created.putawayRuleId, priority: 20})
+        const changed = rule({putawayRuleId: created.putawayRuleId, priority: 20, changeReason: "Behind the new bay"})
         const again = rule({putawayRuleId: created.putawayRuleId, priority: 30})
         const noArea = rule({productId: "WPA_WIDGET", toLocationTypeEnumId: "FltBulk", toAreaId: "ZZ"})
         const later = rule({productId: "WPA_WIDGET", toLocationSeqId: "BULK2", priority: 50, fromDate: "2099-01-01 00:00:00"})
@@ -203,6 +203,7 @@ feature("a putaway rule takes FACILITY_EDIT in the facility's organization; a ch
             }).list()
         )
         return {
+            started: one("mantle.facility.PutawayRule", {putawayRuleId: created.putawayRuleId}),
             mover,
             outsider,
             closed,
@@ -220,6 +221,7 @@ feature("a putaway rule takes FACILITY_EDIT in the facility's organization; a ch
         }
     },
     then({
+        started,
         mover,
         outsider,
         closed,
@@ -254,7 +256,10 @@ feature("a putaway rule takes FACILITY_EDIT in the facility's organization; a ch
         listed.canEdit == false
         history.rules.filter(row => row.productId === "WPA_WIDGET").length == 3
         audit.length >= 1
-        audit[0].changeReason == "Putaway spec"
+        // each row keeps the reason it started for and its author; the reason it ended for is the audit log's
+        started.thruDate != null && started.changeReason == "Putaway spec" && started.createdByUserId == "WPA_ADMIN"
+        changed.rule.changeReason == "Behind the new bay"
+        audit.some(row => row.changeReason == "Behind the new bay")
     }
 })
 

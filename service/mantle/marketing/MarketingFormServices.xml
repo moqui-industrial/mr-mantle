@@ -207,13 +207,13 @@ along with this software (see the LICENSE.md file). If not, see
             what a new one of that lead form offers, or with neither the lead form publications a new rule may route (not closed, none
             current): the rule's view, its publication, the form's questions to map, the organization's current sales teams and offered
             sources, its counts and recent captures (a Sales lead named only to a caller who opens it in Sales), and whether the caller
-            may change it. P18: with registrationPolicyId (and triggerEnumId, MltRegistered by default) an event offer's current rule of
+            may change it. P18: with eventRegistrationOfferId (and triggerEnumId, MltRegistered by default) an event offer's current rule of
             that trigger or what a new one offers (offer in place of publication); with neither, also the event offers a new rule may
             route (offerOptions).</description>
         <in-parameters>
             <parameter name="leadRuleId"/>
             <parameter name="publicationId"/>
-            <parameter name="registrationPolicyId"/>
+            <parameter name="eventRegistrationOfferId"/>
             <parameter name="triggerEnumId"/>
         </in-parameters>
         <out-parameters>
@@ -240,13 +240,13 @@ along with this software (see the LICENSE.md file). If not, see
             the user's call of Nov 14, 2026), the Sales source (offered to the organization, SOURCE_INVALID), the questions mapped to the
             inquiry's name, organization, email and phone (at least one, MAPPING_REQUIRED) and to its notes, an optional condition on one
             answer (CONDITION_INVALID), each a customer-visible question of the form (FIELD_UNKNOWN), and the notice the page shows. A
-            closed lead form takes no new rule (PUBLICATION_CLOSED). P18: an event offer's rule (registrationPolicyId of the
+            closed lead form takes no new rule (PUBLICATION_CLOSED). P18: an event offer's rule (eventRegistrationOfferId of the
             organization, RECORD_UNAVAILABLE; triggerEnumId MltRegistered or MltAttended, one current rule each: RULE_EXISTS) takes the
             team and source alone: each attendee's own name and address go to Sales, no answer.</description>
         <in-parameters>
             <parameter name="leadRuleId"/>
             <parameter name="publicationId"/>
-            <parameter name="registrationPolicyId"/>
+            <parameter name="eventRegistrationOfferId"/>
             <parameter name="triggerEnumId"/>
             <parameter name="expectedRevision"/>
             <parameter name="end" type="Boolean"/>
@@ -274,12 +274,12 @@ along with this software (see the LICENSE.md file). If not, see
             for a reader of the rules: the publication's latest answer (or the one named) for an audience reader (MARKETING_AUDIENCE_VIEW),
             else an answer made of the questions; the mapped name, organization, email, phone, lead name and notes, whether the condition
             lets it through, the queue, the source, the campaign, verification, the duplicate policy and a capture already made of that
-            answer. Changes nothing and asks nothing of Sales. P18: an event offer's rule (or registrationPolicyId and triggerEnumId for
+            answer. Changes nothing and asks nothing of Sales. P18: an event offer's rule (or eventRegistrationOfferId and triggerEnumId for
             a new one) previews its latest registration taken (an audience reader's), else a sample.</description>
         <in-parameters>
             <parameter name="leadRuleId"/>
             <parameter name="publicationId"/>
-            <parameter name="registrationPolicyId"/>
+            <parameter name="eventRegistrationOfferId"/>
             <parameter name="triggerEnumId"/>
             <parameter name="formSubmissionId"/>
             <parameter name="dataSourceId"/>

@@ -143,6 +143,25 @@ function hitHidden(documentId, current, userPartyId) {
         return true
     return false
 }
+// Whether the user sees the request (MantleRequest) or the work effort (MantleTask) of an ID a caller names: the record's own
+// rule, which holds it to the user's organizations, projects and parties (get#RecordLinkInfo), and what is hidden inside them
+// (hitHidden, which alone is for a hit already found in the user's organizations).
+const namedEntities = {
+    MantleRequest: ["mantle.request.Request", "requestId"],
+    MantleTask: ["mantle.work.effort.WorkEffort", "workEffortId"]
+}
+function recordSeen(documentId, recordId) {
+    const [recordEntityName, key] = namedEntities[documentId]
+    const row = ec.entity.find(recordEntityName).condition(key, recordId).disableAuthz().one()
+    if (hitHidden(documentId, row, ec.user.userAccount?.partyId || null)) return false
+    return (
+        ec.service
+            .sync()
+            .name("mantle.party.CommunicationServices.get#RecordLinkInfo")
+            .parameters({recordEntityName, recordId, checkOnly: true})
+            .call()?.recordVisible === true
+    )
+}
 
 // Whether a finance hit is kept from the user by its own read, as get#RecordLinkInfo has it: an invoice and a payment of their
 // side (a receivable reader does not read a bill; InvoiceWorkflowLib.js readable, PaymentWorkflow.js paymentScope), and a ledger
@@ -209,6 +228,7 @@ function hideClauses(type) {
     scopeClauses,
     privateClause,
     hitHidden,
+    recordSeen,
     financeHidden,
     keepPage,
     hideClauses

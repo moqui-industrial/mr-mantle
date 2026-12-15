@@ -16,7 +16,7 @@ const POLICY = "mantle.work.production.ProductionPolicy",
     FACILITY = "mantle.facility.Facility"
 const blank = value => value == null || String(value).trim() === ""
 const iso = value => new Date(value).toISOString()
-const current = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const current = lib.active
 const yesNo = value => (value === "Y" ? "Yes" : value === "N" ? "No" : "")
 const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 
@@ -332,7 +332,7 @@ function store(p) {
     ec.context.putAll(
         Object.fromEntries(["fromDate", "thruDate", ...fieldNames, "changeReason"].map(name => [name + "_changeReason", why]))
     )
-    edit.save({...data, changeReason: why, createdByUserId: ec.user.userId})
+    edit.save({...data, changeReason: why})
     return resolve({organizationPartyId: scope.organizationPartyId, facilityId: key.facilityId, asOfDate: iso(edit.fromDate)})
 }
 
@@ -492,7 +492,7 @@ function storeReasons(p) {
         if (plan.deactivate) {
             call(
                 "update#" + REASON,
-                {productionReasonId: plan.inEffect.productionReasonId, thruDate: iso(plan.at), changeReason: why}
+                {productionReasonId: plan.inEffect.productionReasonId, thruDate: iso(plan.at)}
             )
             results.push({productionReasonId: plan.inEffect.productionReasonId, reasonCode: plan.reasonCode, resultCode: "DEACTIVATED", thruDate: iso(plan.at)})
             continue
@@ -510,7 +510,6 @@ function storeReasons(p) {
             Object.assign({}, key, plan.data, {
                 fromDate: iso(plan.at),
                 thruDate: plan.before?.thruDate || (plan.after ? iso(ms(plan.after.fromDate)) : null),
-                createdByUserId: ec.user.userId,
                 changeReason: why
             })
         )

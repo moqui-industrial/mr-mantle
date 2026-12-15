@@ -480,6 +480,7 @@ function withAssigneeWrite(requestId, fn) {
 }
 function assign(theCase, assigneePartyId) {
     if (assigneePartyId === theCase.assigneePartyId) return false
+    ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(assigneePartyId)
     return withAssigneeWrite(theCase.requestId, () => writeAssignee(theCase, assigneePartyId))
 }
 function writeAssignee(theCase, assigneePartyId) {
@@ -585,6 +586,8 @@ function requireMine(theCase) {
 }
 function update(p) {
     requirePermission("SUPPORT_CASE_EDIT")
+    // the assignee before the case, as a party merge locks them
+    ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(text(p.assigneePartyId))
     const theCase = caseOf(p.requestId, true)
     refuseMerged(theCase)
     checkRevision(theCase, p.caseRevision)
@@ -764,13 +767,20 @@ function saveQueue(p) {
         )
         if (policy?.defaultCategoryId === requestCategoryId || usedByType)
             denied("QUEUE_IN_USE", "New cases still go to this queue; choose another default first")
-        for (const row of currentRows(QUEUE, {requestCategoryId})) {
-            row.set("thruDate", p.fromDate || now())
-            row.set("changeReason", text(p.changeReason))
-            row.update()
-        }
+        for (const row of currentRows(QUEUE, {requestCategoryId}))
+            call("update#" + QUEUE, {
+                serviceQueueId: row.serviceQueueId,
+                thruDate: p.fromDate || now(),
+                thruDate_changeReason: text(p.changeReason)
+            })
         return {requestCategoryId, serviceQueueId: null}
     }
+    p = lib.keepUnsent(p, currentRow(QUEUE, {requestCategoryId}, p.fromDate || now()), [
+        "offeredTypeEnumIds",
+        "visibilityEnumId",
+        "responsibleTeamPartyId",
+        "fallbackAssigneePartyId"
+    ])
     const visibilityEnumId = p.visibilityEnumId || "SqvOrganization"
     if (!visibilities.includes(visibilityEnumId)) denied("VISIBILITY_INVALID", visibilityEnumId + " is not a queue visibility")
     if (p.responsibleTeamPartyId) requireTeam(p.responsibleTeamPartyId, organizationPartyId)
@@ -811,6 +821,15 @@ function saveType(p) {
     const organizationPartyId = requireOrganization(p.organizationPartyId)
     if (one("moqui.basic.Enumeration", {enumId: p.requestTypeEnumId})?.enumTypeId !== "RequestType")
         denied("TYPE_UNKNOWN", (p.requestTypeEnumId || "") + " is not a request type")
+    const replaced = currentRow(TYPE, {organizationPartyId, requestTypeEnumId: p.requestTypeEnumId}, p.fromDate || now())
+    p = lib.keepUnsent(p, replaced, [
+        "serviceEnabled",
+        "customerLabel",
+        "defaultCategoryId",
+        "defaultPriority",
+        "caseWorkflowId",
+        "publicAvailable"
+    ])
     const serviceEnabled = yn(p.serviceEnabled)
     if (p.defaultCategoryId) {
         const queue = queueOf(p.defaultCategoryId)
@@ -832,8 +851,8 @@ function saveType(p) {
             publicAvailable: yn(p.publicAvailable),
             // P11: the type's template (the warranty claim's), kept from the row it replaces (as save#ServiceQueue keeps a
             // queue's, F127)
-            templateFormId:
-                currentRow(TYPE, {organizationPartyId, requestTypeEnumId: p.requestTypeEnumId})?.templateFormId || null
+            templateFormId: replaced?.templateFormId || null,
+            changeReason: text(p.changeReason)
         },
         p
     )
@@ -909,6 +928,17 @@ function saveWorkflow(p) {
 function saveDefaults(p) {
     requirePermission("SUPPORT_POLICY_EDIT")
     const organizationPartyId = requireOrganization(p.organizationPartyId)
+    const replaced = currentRow(POLICY, {organizationPartyId}, p.fromDate || now())
+    p = lib.keepUnsent(p, replaced, [
+        "defaultCategoryId",
+        "caseWorkflowId",
+        "unknownSenderEnumId",
+        "reopenWindowDays",
+        "autoCloseDays",
+        "resolutionRequired",
+        "customerImmediateCancel",
+        "fallbackOwnerPartyId"
+    ])
     if (p.defaultCategoryId) {
         const queue = queueOf(p.defaultCategoryId)
         if (!queue || queue.organizationPartyId !== organizationPartyId)
@@ -929,7 +959,12 @@ function saveDefaults(p) {
             autoCloseDays: blank(p.autoCloseDays) ? null : Number(p.autoCloseDays),
             resolutionRequired: yn(p.resolutionRequired, "Y"),
             customerImmediateCancel: yn(p.customerImmediateCancel),
-            fallbackOwnerPartyId: p.fallbackOwnerPartyId || null
+            fallbackOwnerPartyId: text(p.fallbackOwnerPartyId),
+            // no parameters of this service: kept from the row it replaces
+            returnExceptionSelfApproval: replaced?.returnExceptionSelfApproval || null,
+            orderChangeSelfApproval: replaced?.orderChangeSelfApproval || null,
+            orderChangeApprovalDays: replaced?.orderChangeApprovalDays ?? null,
+            changeReason: text(p.changeReason)
         },
         p
     )

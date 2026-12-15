@@ -1150,6 +1150,11 @@ function getCaseFile(p) {
 function saveSetting(p) {
     cases.requirePermission("SUPPORT_POLICY_EDIT")
     const organizationPartyId = cases.requireOrganization(p.organizationPartyId)
+    p = lib.keepUnsent(p, cases.currentRow(SETTING, {organizationPartyId}, p.fromDate || ec.user.nowTimestamp), [
+        "queueIds",
+        "typeEnumIds",
+        "wikiSpaceIds"
+    ])
     const queueIds = cases.listOf(p.queueIds)
     for (const requestCategoryId of queueIds) {
         const queue = cases.queueOf(requestCategoryId)

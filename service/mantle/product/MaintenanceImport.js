@@ -18,7 +18,7 @@
 // a source key of another organization is refused by row, and the other rows go on.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
-const {find, one, denied} = lib
+const {find, one, oneWith, denied} = lib
 
 const ASSET = "mantle.product.asset.Asset"
 const IDENTIFICATION = "mantle.product.asset.AssetIdentification"
@@ -172,7 +172,7 @@ function plan(p) {
         errors.push(refusal(error.message))
     }
     if (!existing && !values.assetName && !values.assetId) errors.push("Give the new equipment's name")
-    if (values.classEnumId && !one("moqui.basic.Enumeration", {enumId: values.classEnumId, enumTypeId: "AssetClass"}))
+    if (values.classEnumId && !oneWith("moqui.basic.Enumeration", {enumId: values.classEnumId}, {enumTypeId: "AssetClass"}))
         errors.push("Asset class " + values.classEnumId + " is not known")
     if (values.productId && !one("mantle.product.Product", {productId: values.productId}))
         errors.push("Model " + values.productId + " is not known")

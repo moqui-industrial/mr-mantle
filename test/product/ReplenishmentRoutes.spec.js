@@ -133,7 +133,10 @@ const plan = productIds =>
     run(state.planner, S + "run#SupplyPlan", {organizationPartyId: org, facilityIds: [warehouse], productIds})
 const suggestionOf = (planned, productId) =>
     planned.planningRunId
-        ? rows("mantle.request.requirement.PlanningSuggestion", {planningRunId: planned.planningRunId, productId})[0] || null
+        ? rows("mantle.request.requirement.PlanningSuggestion", {planningRunId: planned.planningRunId, productId}).find(
+              // a product recalculated is netted again in the same plan, which keeps its ended and converted suggestions
+              row => ["PssProposed", "PssPartial", "PssException"].includes(row.stateEnumId)
+          ) || null
         : null
 const convert = (username, ids, extra = {}) =>
     run(username, S + "convert#PlanningSuggestions", Object.assign({operationKey: key(), planningSuggestionIds: ids}, extra))
@@ -612,12 +615,12 @@ feature("held stock of a bought product is netted within its supplier's lead tim
             dueDate: new Date(Date.now() + 3 * dayMs)
         })
         const notNetted = suggestionOf(plan([prefix + "_HELD"]), prefix + "_HELD")
-        call("create#mantle.request.requirement.PlanSchedule", {
+        const {planScheduleId} = call("create#mantle.request.requirement.PlanSchedule", {
             organizationPartyId: org,
-            facilityIds: warehouse,
             active: "N",
             netHeldQuantity: "Y"
         })
+        call("create#mantle.request.requirement.PlanScheduleFacility", {planScheduleId, facilityId: warehouse})
         const netted = suggestionOf(plan([prefix + "_HELD"]), prefix + "_HELD")
         return {notNetted, netted}
     },

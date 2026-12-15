@@ -25,22 +25,26 @@ function dateInput(value, canonicalDay = null, organizationPartyId = null) {
         denied("DATE_INVALID", "Choose a valid accounting date")
     return {day: bookDay, timestamp}
 }
-function invoiceAccount(scope, invoice, payable) {
+// The control account of a document's posting, with the organization's parents as of the document's date, or of the settlement's
+// for the lines it posts.
+function invoiceAccount(scope, invoice, payable, asOfDate = invoice.invoiceDate) {
     const result = call("mantle.ledger.InvoiceAutoPostServices.get#InvoiceTypeTransType", {
         organizationPartyId: scope.organizationPartyId,
         invoiceTypeEnumId: invoice.invoiceTypeEnumId,
-        isPayable: payable ? "Y" : "N"
+        isPayable: payable ? "Y" : "N",
+        asOfDate
     })
     if (!result.glAccountId) denied("MAPPING_MISSING", "The invoice control account is not configured")
     return result.glAccountId
 }
-function paymentAccount(scope, payment, payable) {
+function paymentAccount(scope, payment, payable, asOfDate = payment.effectiveDate) {
     const result = call("mantle.ledger.PaymentAutoPostServices.get#PaymentTypeGlAccount", {
         organizationPartyId: scope.organizationPartyId,
         paymentTypeEnumId: payment.paymentTypeEnumId,
         isApplied: "N",
         isPayable: payable ? "Y" : "N",
-        otherPartyId: scope.partyId
+        otherPartyId: scope.partyId,
+        asOfDate
     })
     if (!result.glAccountId) denied("MAPPING_MISSING", "The unapplied payment account is not configured")
     return result.glAccountId
@@ -120,7 +124,7 @@ function directHistory(payment, invoiceId, transactions, history) {
     )
         denied("DIRECT_PAYMENT_HISTORY_INCONSISTENT", "Reconcile additional application postings before restoring direct cash")
 }
-function allocationPlan(scope, source, target, amount, postingByKey, recordByKey) {
+function allocationPlan(scope, source, target, amount, postingByKey, recordByKey, date) {
     const sp = parseKey(source.sourceKey),
         tp = parseKey(target.sourceKey)
     if (
@@ -169,16 +173,18 @@ function allocationPlan(scope, source, target, amount, postingByKey, recordByKey
             direct = true
         } else {
             proof(evidence, unapplied, outgoing ? "D" : "C", s.amount)
-            add(unapplied, outgoing ? "C" : "D")
+            add(paymentAccount(scope, s, outgoing, date.timestamp), outgoing ? "C" : "D")
             add(
-                tp.kind === "invoice" ? invoiceAccount(scope, t, outgoing) : paymentAccount(scope, t, !outgoing),
+                tp.kind === "invoice"
+                    ? invoiceAccount(scope, t, outgoing, date.timestamp)
+                    : paymentAccount(scope, t, !outgoing, date.timestamp),
                 outgoing ? "D" : "C"
             )
         }
     } else {
         proof(evidence, invoiceAccount(scope, s, !outgoing), outgoing ? "D" : "C", source.original)
-        add(invoiceAccount(scope, s, !outgoing), outgoing ? "C" : "D")
-        add(invoiceAccount(scope, t, outgoing), outgoing ? "D" : "C")
+        add(invoiceAccount(scope, s, !outgoing, date.timestamp), outgoing ? "C" : "D")
+        add(invoiceAccount(scope, t, outgoing, date.timestamp), outgoing ? "D" : "C")
     }
     return {sourceKey: source.sourceKey, targetKey: target.sourceKey, amount: String(amount), direct, lines}
 }
@@ -230,7 +236,7 @@ function adjustmentRow(scope, date, byKey, row, index, earlier = {}) {
     let discountAccount = null
     if (row.itemTypeEnumId === "ItemPromptDiscount")
         try {
-            discountAccount = terms().discountAccount(scope.organizationPartyId, scope.direction === "receivable")
+            discountAccount = terms().discountAccount(scope.organizationPartyId, scope.direction === "receivable", date.timestamp)
         } catch (error) {
             if (!glAccountId) throw error
         }
@@ -367,7 +373,7 @@ function normalized(p, lock = false) {
             denied("APPLICATION_BEFORE_SOURCE_POSTING", "The accounting date cannot precede original posting day " + latest)
     }
     const plans = allocationRows.map(row =>
-        allocationPlan(scope, byKey[row.sourceKey], byKey[row.targetKey], row.amount, postingByKey, recordByKey)
+        allocationPlan(scope, byKey[row.sourceKey], byKey[row.targetKey], row.amount, postingByKey, recordByKey, date)
     )
     for (const sourceKey of [...new Set(plans.filter(row => row.direct).map(row => row.sourceKey))])
         if (!consumption[sourceKey].eq(byKey[sourceKey].remaining))
@@ -377,10 +383,12 @@ function normalized(p, lock = false) {
             )
     const receivable = scope.direction === "receivable"
     for (const row of adjustmentRows) {
-        const control = invoiceAccount(scope, recordByKey[row.targetKey], !receivable)
-        proof(postingByKey[row.targetKey], control, receivable ? "D" : "C", byKey[row.targetKey].original)
+        const target = recordByKey[row.targetKey]
+        const posted = invoiceAccount(scope, target, !receivable)
+        proof(postingByKey[row.targetKey], posted, receivable ? "D" : "C", byKey[row.targetKey].original)
+        const control = invoiceAccount(scope, target, !receivable, date.timestamp)
         // The credit memo posts to its own control account; its application nets that control against the target's.
-        const creditControl = invoiceAccount(scope, {invoiceTypeEnumId: "InvoiceCreditMemo"}, receivable)
+        const creditControl = invoiceAccount(scope, {invoiceTypeEnumId: "InvoiceCreditMemo"}, receivable, date.timestamp)
         plans.push({
             adjustmentRowSeq: row.rowSeq,
             amount: row.amount,
@@ -560,7 +568,13 @@ function writeApplication(row, plan, request) {
         source.kind === "credit"
             ? call(services + "apply#InvoiceToInvoice", Object.assign({invoiceId: source.id, toInvoiceId: target.id}, dates))
             : target.kind === "invoice"
-              ? call(services + "apply#InvoicePayment", Object.assign({paymentId: source.id, invoiceId: target.id}, dates))
+              ? call(
+                    services + "apply#InvoicePayment",
+                    Object.assign(
+                        {paymentId: source.id, invoiceId: target.id, organizationPartyId: request.organizationPartyId},
+                        dates
+                    )
+                )
               : call(services + "apply#PaymentToPayment", Object.assign({paymentId: source.id, toPaymentId: target.id}, dates))
     if (!made.paymentApplicationId || !toDecimal(made.amountApplied ?? 0).eq(row.amount))
         denied("APPLICATION_AMOUNT_MISMATCH", "The actual applied amount differs from the reviewed amount")
@@ -681,7 +695,7 @@ function paymentScope(p, write = true) {
     if (!payment) denied("PAYMENT_UNAVAILABLE", "Payment is unavailable")
     const org = p.organizationPartyId || workflow.paymentOrganization(payment)
     const movement = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js")
-        .requireLeg(payment.paymentId, org)
+        .requireMovement(payment.paymentId, org)
     const direction = movement.direction
     const scope = context(
         {
@@ -763,6 +777,8 @@ function scope(p) {
 // and unapply#PaymentApplication.
 
 // Lock the internal organizations, then the invoices, then the payments, each in id order: the order settlement uses.
+const refuseOwnMoney = () => denied("TRANSFER_APPLICATION_REFUSED",
+    "Internal transfers and settlements between organizations cannot fund trade applications or refunds")
 function lockApplication(p) {
     const invoiceIds = [...new Set(Array.from(p.invoiceIds || []).filter(Boolean))].sort(),
         paymentIds = [...new Set(Array.from(p.paymentIds || []).filter(Boolean))].sort()
@@ -770,6 +786,8 @@ function lockApplication(p) {
         ...(invoiceIds.length ? Array.from(find(I).condition("invoiceId", "in", invoiceIds).list()) : []),
         ...(paymentIds.length ? Array.from(find(P).condition("paymentId", "in", paymentIds).list()) : [])
     ]
+    // it has nothing unapplied, which an application would otherwise take as nothing to do
+    if (documents.some(row => row.paymentId && row.paymentTypeEnumId === "PtOrgSettlement")) refuseOwnMoney()
     const parties = [...new Set(documents.flatMap(row => [row.fromPartyId, row.toPartyId]).filter(Boolean))]
     const orgs = parties.length
         ? Array.from(find("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).condition("partyId", "in", parties).list())
@@ -779,7 +797,7 @@ function lockApplication(p) {
     if (orgs.length)
         Array.from(find("mantle.party.Party").condition("partyId", "in", orgs).orderBy("partyId").forNoKeyUpdate(true).list())
     if (invoiceIds.length)
-        Array.from(find(I).condition("invoiceId", "in", invoiceIds).orderBy("invoiceId").forUpdate(true).list())
+        Array.from(find(I).condition("invoiceId", "in", invoiceIds).orderBy("invoiceId").forNoKeyUpdate(true).list())
     if (paymentIds.length)
         Array.from(find(P).condition("paymentId", "in", paymentIds).orderBy("paymentId").forUpdate(true).list())
 }
@@ -799,8 +817,8 @@ function checkApplication(p) {
     const currency = invoices[0]?.currencyUomId || payments[0]?.amountUomId
     if (currency && !ec.l10n.roundCurrency(amount, currency).eq(amount))
         denied("APPLICATION_AMOUNT_PRECISION", "Application amount must use its currency's precision")
-    if (payments.some(row => row.paymentTypeEnumId === "PtInternalTransfer"))
-        denied("TRANSFER_APPLICATION_REFUSED", "Internal transfers cannot fund trade applications or refunds")
+    if (payments.some(row => ["PtInternalTransfer", "PtOrgSettlement"].includes(row.paymentTypeEnumId)))
+        refuseOwnMoney()
     // the hold guard: nothing is applied to a bill on hold
     for (const invoice of invoices) lib.requireNotHeld(invoice.invoiceId)
     // The book day: as reviewed, else the day the posting would take from its source, else the applied date's day in the

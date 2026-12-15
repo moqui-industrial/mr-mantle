@@ -287,7 +287,9 @@ feature("a queue's routes: mail with an acknowledgement, a replacement ending th
             emailAccountId: account,
             acknowledge: "Y",
             ackTextBlockId: prefix + "_ACK",
-            replyEmailIdentityId: prefix + "_IDENTITY"
+            replyEmailIdentityId: prefix + "_IDENTITY",
+            // empty, not left out: a setting not given stays as the route replaced has it
+            defaultPriority: null
         }
         const first = run(state.admin, S + "save#ServiceRoute", Object.assign({}, route, {defaultPriority: 3}))
         const second = run(state.admin, S + "save#ServiceRoute", Object.assign({}, route, {serviceRouteId: first.serviceRouteId}))
@@ -1235,5 +1237,33 @@ feature("an address gets at most three acknowledgements an hour, so two systems 
         made[0] == 1
         made[1] == 1
         made[2] == 0
+    }
+})
+
+feature("a route saved again keeps what is not given, its template too, and clears what is given empty", {
+    when() {
+        const formId = call("create#moqui.screen.form.DbForm", {formId: prefix + "_RTPL", purposeEnumId: "DbfpCaseTemplate"}).formId
+        const save = parameters =>
+            one("mantle.request.support.ServiceRoute", {
+                serviceRouteId: run(state.admin, S + "save#ServiceRoute", parameters).serviceRouteId
+            })
+        const first = save({
+            requestCategoryId: state.queue,
+            channelEnumId: "SrcWebForm",
+            templateFormId: formId,
+            defaultPriority: 3,
+            rateLimitPerHour: 30,
+            acknowledge: "Y"
+        })
+        // as the routing form sends it: every field it shows, none for the template
+        const kept = save({serviceRouteId: first.serviceRouteId, defaultPriority: null, acknowledge: "N"})
+        const cleared = save({serviceRouteId: kept.serviceRouteId, templateFormId: "", rateLimitPerHour: ""})
+        run(state.admin, S + "save#ServiceRoute", {serviceRouteId: cleared.serviceRouteId, end: true})
+        return {formId, first, kept, cleared}
+    },
+    then({formId, first, kept, cleared}) {
+        first.templateFormId == formId && first.rateLimitPerHour == 30
+        kept.templateFormId == formId && kept.rateLimitPerHour == 30 && kept.defaultPriority == null && kept.acknowledge == "N"
+        cleared.templateFormId == null && cleared.rateLimitPerHour == null && cleared.channelEnumId == "SrcWebForm"
     }
 })

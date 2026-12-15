@@ -16,10 +16,9 @@ const find = (n, p = {}) => policy().find(n, p),
     one = (n, p) => policy().one(n, p),
     rows = (n, p = {}) => policy().rows(n, p),
     call = (n, p = {}) => policy().call(n, p)
-const {ms} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {ms, active: current} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const periods = ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js")
 const now = () => ms(ec.user.nowTimestamp)
-const current = (row, at = now()) =>
-    (ms(row.fromDate) == null || ms(row.fromDate) <= at) && (ms(row.thruDate) == null || ms(row.thruDate) > at)
 const shared = owner => !owner || owner === "_NA_"
 // A category the user reads (write: also changes; a shared one needs catalog administration), else an error.
 function category(id, s, write) {
@@ -61,26 +60,21 @@ function assertAcyclic(child, parent, from, thru, ignore) {
     }
     walk(parent, from, thru, [])
 }
+const refusals = {
+    parent: ["CATEGORY_TREE_UNAVAILABLE", "Missing ProductCategoryType"],
+    stale: ["EDGE_CHANGED", "Category edge changed. Reload before saving"],
+    dates: ["DATE_RANGE", "Check the category edge dates"],
+    overlap: ["EDGE_OVERLAP", "This parent edge already overlaps that interval"]
+}
 // Entity writes from both catalog editors and merchandising serialize against the same graph.
 function guard(row, original) {
-    const from = ms(row.fromDate), thru = ms(row.thruDate) ?? Infinity
-    if (!Number.isFinite(from) || !(from <= thru)) throw new Error("DATE_RANGE: Check the category edge dates")
-    graphLock()
     const {productCategoryId, parentProductCategoryId, productCategoryRollupId} = row
-    if (original) {
-        const saved = find(R, {productCategoryRollupId}).forUpdate(true).one()
-        if (!saved || ms(saved.fromDate) !== ms(original.fromDate) || ms(saved.thruDate) !== ms(original.thruDate))
-            changed()
-        // A shorter interval or a sequence change cannot introduce an overlap or cycle.
-        if (from >= ms(original.fromDate) && thru <= (ms(original.thruDate) ?? Infinity)) return
-    }
-    if (from === thru) return
-    for (const other of rows(R, {productCategoryId, parentProductCategoryId})) {
-        if (other.productCategoryRollupId !== productCategoryRollupId &&
-                Math.max(ms(other.fromDate), from) < Math.min(ms(other.thruDate) ?? Infinity, thru))
-            throw new Error("EDGE_OVERLAP: This parent edge already overlaps that interval")
-    }
-    assertAcyclic(productCategoryId, parentProductCategoryId, from, thru, productCategoryRollupId)
+    const checked = periods.guard("moqui.basic.EnumerationType", {enumTypeId: "ProductCategoryType"}, R,
+        {productCategoryId, parentProductCategoryId}, "productCategoryRollupId", row, original, {refusals})
+    // an empty or shorter interval and a sequence change cannot make a cycle
+    if (!checked) return
+    const thru = ms(row.thruDate) ?? Infinity
+    assertAcyclic(productCategoryId, parentProductCategoryId, ms(row.fromDate), thru, productCategoryRollupId)
 }
 function changed() {
     throw new Error("EDGE_CHANGED: Category edge changed. Reload before saving")

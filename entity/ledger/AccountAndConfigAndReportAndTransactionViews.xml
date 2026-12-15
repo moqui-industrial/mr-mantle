@@ -214,9 +214,12 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="ATX" entity-name="mantle.ledger.transaction.AcctgTrans"/>
         <member-entity entity-alias="ATE" entity-name="mantle.ledger.transaction.AcctgTransEntry" join-from-alias="ATX">
             <key-map field-name="acctgTransId"/></member-entity>
-        <member-entity entity-alias="INV" entity-name="mantle.account.invoice.Invoice" join-from-alias="ATX" join-optional="true">
+        <!-- the transaction's own organization decides which rows are seen: a row can have no invoice, payment or other party -->
+        <member-entity entity-alias="INV" entity-name="mantle.account.invoice.Invoice" join-from-alias="ATX" join-optional="true"
+                filter-through="ATX">
             <key-map field-name="invoiceId"/></member-entity>
-        <member-entity entity-alias="PMT" entity-name="mantle.account.payment.Payment" join-from-alias="ATX" join-optional="true">
+        <member-entity entity-alias="PMT" entity-name="mantle.account.payment.Payment" join-from-alias="ATX" join-optional="true"
+                filter-through="ATX">
             <key-map field-name="paymentId"/></member-entity>
         <member-entity entity-alias="PTY" entity-name="mantle.party.Party" join-from-alias="ATX" join-optional="true">
             <key-map field-name="otherPartyId" related="partyId"/></member-entity>
@@ -236,6 +239,10 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="otherPartyOrderId" entity-alias="INV"/>
         <alias name="pseudoId" entity-alias="PTY"/>
         <alias name="privateOwnerUserId" entity-alias="PTY"/>
+        <!-- what the organization filter of Party compares, the shared owner for every row; the filter of private contacts
+            compares the alias above -->
+        <alias name="ownerPartyId" entity-alias="PTY" type="id" default-select="false">
+            <complex-alias expression="CAST('_NA_' AS VARCHAR(40))"/></alias>
         <alias name="organizationName" entity-alias="ORG"/>
         <alias name="firstName" entity-alias="PER"/>
         <alias name="lastName" entity-alias="PER"/>
@@ -259,6 +266,30 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="accountName" entity-alias="GLA"/>
         <alias name="isDebit" entity-alias="GLA"/>
         <alias name="glAccountClassEnumId" entity-alias="GLA"/>
+    </view-entity>
+
+    <view-entity entity-name="OrganizationDueSummary" package="mantle.ledger.transaction" cache="never">
+        <description>Entries summed in both currencies, for the balances between organizations (OrganizationSettlements.js). An
+            entry made by hand has no account type of its own.</description>
+        <member-entity entity-alias="ATX" entity-name="mantle.ledger.transaction.AcctgTrans"/>
+        <member-entity entity-alias="ATE" entity-name="mantle.ledger.transaction.AcctgTransEntry" join-from-alias="ATX">
+            <key-map field-name="acctgTransId"/></member-entity>
+        <member-entity entity-alias="GLA" entity-name="mantle.ledger.account.GlAccount" join-from-alias="ATE">
+            <key-map field-name="glAccountId"/></member-entity>
+        <alias name="organizationPartyId" entity-alias="ATX"/>
+        <alias name="otherPartyId" entity-alias="ATX"/>
+        <alias name="acctgTransTypeEnumId" entity-alias="ATX"/>
+        <alias name="isPosted" entity-alias="ATX"/>
+        <alias name="transactionDate" entity-alias="ATX"/>
+        <alias name="accountingDate" entity-alias="ATX"/>
+        <alias name="amountUomId" entity-alias="ATX"/>
+        <alias name="originalCurrencyUomId" entity-alias="ATX"/>
+        <alias name="glAccountId" entity-alias="ATE"/>
+        <alias name="glAccountTypeEnumId" entity-alias="ATE"/>
+        <alias name="debitCreditFlag" entity-alias="ATE"/>
+        <alias name="accountTypeEnumId" entity-alias="GLA" field="glAccountTypeEnumId"/>
+        <alias name="amount" entity-alias="ATE" function="sum"/>
+        <alias name="originalCurrencyAmount" entity-alias="ATE" function="sum"/>
     </view-entity>
 
     <view-entity entity-name="AcctgTransEntryReceiptSummary" package="mantle.ledger.transaction">

@@ -106,7 +106,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="RequirementParty" package="mantle.request.requirement" cache="never">
         <field name="requirementPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.request.requirement.RequirementParty')"/>
         <field name="requirementId" type="id" not-null="true" create-only="true" audit-identity="true"/>
-        <field name="partyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" audit-identity="true" enable-audit-log="true"/>
         <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
@@ -159,9 +159,10 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="PlanningRun" package="mantle.request.requirement" cache="never">
         <description>One calculation of the supply plan for an organization and a set of facilities (each a warehouse or
             plant, with the lines and other facilities under it): when it was made and as of when, its horizon and time
-            fence, whether held quantity was netted, and its counts. One run per organization and facility set is current
-            (isCurrent Y); a new run supersedes the last, whose unconverted suggestions it ends. A run older than the
-            production policy's freshness limit, or superseded, is stale: its suggestions cannot be converted.</description>
+            fence, whether held quantity was netted, and its counts. A facility is in one current run of the organization
+            (PlanningRunFacility): a later run that plans it takes it over and ends the unconverted suggestions for it. A run
+            is current (isCurrent Y) while it has a facility left. A run older than the production policy's freshness limit,
+            or superseded, is stale: its suggestions cannot be converted.</description>
         <field name="planningRunId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"/>
         <field name="facilitySetKey" type="text-medium"><description>The facility ids of the run, sorted and joined with
@@ -199,12 +200,22 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="PlanningRunFacility" package="mantle.request.requirement" cache="never">
-        <description>A facility of a planning run's set: a warehouse or plant whose stock, demand and supply are netted
-            together with those of the facilities under it (its lines, F16).</description>
+        <description>A facility a planning run planned: one of its set (nodeFacilityId is its own id), a warehouse or plant, or
+            one under it whose stock, demand and supply were netted with it (its lines, F16). The run is the facility's
+            current plan until another takes it over.</description>
         <field name="planningRunId" type="id" is-pk="true"/>
         <field name="facilityId" type="id" is-pk="true"/>
+        <field name="nodeFacilityId" type="id" not-null="true"><description>The facility of the set it is netted at, which the
+            suggestions are for</description></field>
+        <field name="supersededByRunId" type="id"><description>The run that plans the facility now; empty while this one
+            does</description></field>
         <relationship type="one" related="mantle.request.requirement.PlanningRun"/>
         <relationship type="one" related="mantle.facility.Facility"/>
+        <relationship type="one" title="Node" related="mantle.facility.Facility">
+            <key-map field-name="nodeFacilityId" related="facilityId"/></relationship>
+        <relationship type="one" title="SupersededBy" related="mantle.request.requirement.PlanningRun">
+            <key-map field-name="supersededByRunId" related="planningRunId"/></relationship>
+        <index name="PLANRUN_FAC"><index-field name="facilityId"/><index-field name="supersededByRunId"/></index>
     </entity>
 
     <entity entity-name="PlanningSuggestion" package="mantle.request.requirement" cache="never">
@@ -245,6 +256,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="exceptionMessage" type="text-long"/>
         <field name="warningCodes" type="text-medium"><description>LATE_RELEASE, INSIDE_TIME_FENCE: shown, not
             refused</description></field>
+        <field name="calculatedDate" type="date-time"><description>When it was netted: later than its run where the product was
+            recalculated in the plan. Its own freshness counts from it.</description></field>
         <field name="provenanceJson" type="text-very-long"><description>The demand and supply lines netted, as of the run:
             each with its kind, document, date, quantity and whether it was netted</description></field>
         <relationship type="one" related="mantle.request.requirement.PlanningRun"/>
@@ -329,12 +342,15 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="PlanSchedule" package="mantle.request.requirement" cache="never">
-        <description>The organization's one plan schedule (D20; it replaces Purchasing's proposed ReorderSchedule): the
-            facilities it plans, how often (every intervalHours) and when next, the horizon, whether it is active, and the
-            organization's option to net held quantity whose inspection is due within the lead time (off by default).
-            Written by store#PlanSchedule; the run_ScheduledSupplyPlans job runs the active schedules that are due.</description>
-        <field name="organizationPartyId" type="id" is-pk="true"/>
-        <field name="facilityIds" type="text-medium" enable-audit-log="true"><description>Comma separated</description></field>
+        <description>When an organization's supply is planned for some of its facilities (D20; it replaces Purchasing's
+            proposed ReorderSchedule): its facilities (PlanScheduleFacility), how often (every intervalHours) and when next,
+            the horizon, whether it is active, and the option to net held quantity whose inspection is due within the lead
+            time (off by default). An organization may have several. A facility is the schedule's that names it, else of the
+            one that names its nearest parent, else of the one that names none (the rest; at most one of an organization): no
+            facility is in two, whatever is moved or paused. Written by store#PlanSchedule; the run_ScheduledSupplyPlans job
+            runs the active schedules that are due. It is changed in place, its fields audit-logged.</description>
+        <field name="planScheduleId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" not-null="true" create-only="true" enable-audit-log="true"/>
         <field name="intervalHours" type="number-integer" enable-audit-log="true"/>
         <field name="nextRunDate" type="date-time" enable-audit-log="true"/>
         <field name="horizonDays" type="number-integer" enable-audit-log="true"><description>Empty: the production
@@ -344,9 +360,25 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="lastRunDate" type="date-time"/>
         <field name="lastPlanningRunId" type="id"/>
         <field name="lastRunMessage" type="text-long"/>
-        <field name="changedByUserId" type="id" enable-audit-log="true"/>
+        <field name="runAsUserId" type="id" enable-audit-log="true"><description>The user who last saved the schedule: its
+            runs have that user's permissions and organizations</description></field>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="RunAs" related="moqui.security.UserAccount">
+            <key-map field-name="runAsUserId" related="userId"/></relationship>
+        <relationship type="many" related="mantle.request.requirement.PlanScheduleFacility" short-alias="facilities">
+            <key-map field-name="planScheduleId"/></relationship>
+        <index name="PLANSCHED_ORG"><index-field name="organizationPartyId"/></index>
+    </entity>
+
+    <entity entity-name="PlanScheduleFacility" package="mantle.request.requirement" cache="never">
+        <description>A facility a plan schedule names, of one schedule of an organization at most: planned together with the
+            facilities under it that no other schedule names.</description>
+        <field name="planScheduleId" type="id" is-pk="true"/>
+        <field name="facilityId" type="id" is-pk="true" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.request.requirement.PlanSchedule"/>
+        <relationship type="one" related="mantle.facility.Facility"/>
+        <index name="PLANSCHED_FAC"><index-field name="facilityId"/></index>
     </entity>
 </entities>

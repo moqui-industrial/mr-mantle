@@ -68,7 +68,7 @@ const nowMs = () => ec.user.timestampMillis(ec.user.nowTimestamp)
 const flag = value => value === true || value === "true" || value === "Y"
 const stampOf = row => ms(row?.lastUpdatedStamp) ?? 0
 const revisionOf = list => String(Math.max(0, ...list.filter(Boolean).map(stampOf)))
-const openAt = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const openAt = lib.active
 const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const listText = list => (list.length ? list.join(", ") : "")
 const splitNames = value =>
@@ -1088,10 +1088,7 @@ function structureState(structure, at, waiting) {
     return {state: "current", stateText: "Published"}
 }
 // a line in effect at a date: a published line by its dates, a draft from its date (or always, with none)
-const lineAt = (line, at) =>
-    line.statusId === "PtsPublished"
-        ? openAt(line, at)
-        : (ms(line.fromDate) ?? -Infinity) <= at && (ms(line.thruDate) ?? Infinity) > at
+const lineAt = (line, at) => (line.statusId === "PtsPublished" ? openAt(line, at) : lib.active(line, at))
 // P23: the pay assignments in effect on the date of each structure ({payrollStructureId: count}), in one query
 function assignmentCounts(payrollStructureIds, at) {
     const counts = {}

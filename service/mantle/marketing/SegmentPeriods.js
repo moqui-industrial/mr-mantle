@@ -13,9 +13,8 @@ function guard(key, row, original) {
     if (moving && ec.context.sharedMap[transfer] !== row.marketSegmentPartyId)
         denied("RECORD_UNAVAILABLE", "Only a party merge can transfer segment membership")
     if (!original || moving) lockParty(key.partyId)
-    periods.guard(segment, {marketSegmentId: key.marketSegmentId}, member, key, "marketSegmentPartyId", row, original, true)
-    if (original && find(member, {marketSegmentPartyId: row.marketSegmentPartyId}).useCache(false).one()?.partyId !== original.partyId)
-        denied("STALE_REVISION", "This segment membership has moved")
+    periods.guard(segment, {marketSegmentId: key.marketSegmentId}, member, key, "marketSegmentPartyId", row, original,
+        {openStart: true, unchanged: ["partyId"]})
 }
 
 // Subtract another membership only where it wins. The receiving party wins ties, an exclusion wins a conflict.

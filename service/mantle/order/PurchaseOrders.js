@@ -183,9 +183,7 @@ function create(p) {
     supplierOf(organizationPartyId, supplierPartyId)
     const checked = supplierCheck(organizationPartyId, supplierPartyId)
     const buying = policy.effective(organizationPartyId).policy
-    const profile = rows("mantle.party.supplier.SupplierProfile", {organizationPartyId, supplierPartyId})
-        .filter(row => lib.active(row))
-        .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0]
+    const profile = lib.rowInEffect(rows("mantle.party.supplier.SupplierProfile", {organizationPartyId, supplierPartyId}))
     const facilityId = text(p.facilityId) || buying.facilityId || null
     if (facilityId && one("mantle.facility.Facility", {facilityId})?.ownerPartyId !== organizationPartyId)
         denied("FACILITY_INVALID", "Choose a facility of " + partyName(organizationPartyId))

@@ -117,8 +117,23 @@ function calculate(orderId, orderPartSeqId, lock) {
         )
     const joint = all.filter(p => shared(p) && p.orderId === lead.orderId)
     if (!joint.length) return direct
-    const balances = sellerBalances(orders, all)
     const index = ids.indexOf(orderId)
+    const {balances, allocations} = allocate(lead, orders, all, joint)
+    for (const {p, available, assigned, share} of allocations)
+        direct.push(
+            Object.assign(map(p), {
+                orderAmount: assigned[index].add(share[index]),
+                applicableAmount: live(p) ? min(available, balances[index]) : zero,
+                sharedRemaining: available
+            })
+        )
+    return direct
+}
+// What each shared payment has settled and has left for each order of the group. balances is what the orders still owe
+// before the payments' open shares.
+function allocate(lead, orders, all, joint) {
+    const ids = orders.map(r => r.orderId)
+    const balances = sellerBalances(orders, all)
     const contributions = joint.map(p => {
         const applications = rows(PAYMENT + "Application", {paymentId: p.paymentId})
         const refunds = rows(PAYMENT + "Application", {toPaymentId: p.paymentId})
@@ -133,21 +148,33 @@ function calculate(orderId, orderPartSeqId, lock) {
         })
         return {p, available, assigned}
     })
-    const local = balances[index]
-    for (const {p, available, assigned} of contributions) {
-        const total = sum(balances, v => v)
+    const left = balances.slice()
+    const allocations = contributions.map(({p, available, assigned}) => {
+        const total = sum(left, v => v)
         const share =
-            live(p) && total.compare(0) > 0 ? prorate(min(available, total), balances, lead.currencyUomId) : ids.map(() => zero)
-        direct.push(
-            Object.assign(map(p), {
-                orderAmount: assigned[index].add(share[index]),
-                applicableAmount: live(p) ? min(available, local) : zero,
-                sharedRemaining: available
-            })
+            live(p) && total.compare(0) > 0 ? prorate(min(available, total), left, lead.currencyUomId) : ids.map(() => zero)
+        for (let i = 0; i < ids.length; i++) left[i] = left[i].subtract(share[i])
+        return {p, available, assigned, share}
+    })
+    return {balances, allocations}
+}
+// The part of a shared payment the group's orders need now, what it has settled already included: less than it was
+// authorized for after a discount or a cancelled order.
+function needed(paymentId) {
+    return acrossBooks(() => {
+        const lead = header(one(PAYMENT, {paymentId}).orderId)
+        const orders = group(lead)
+        const all = Array.from(
+            find(PAYMENT)
+                .condition("orderId", "in", orders.map(r => r.orderId))
+                .orderBy("paymentId")
+                .useCache(false)
+                .list()
         )
-        for (let i = 0; i < ids.length; i++) balances[i] = balances[i].subtract(share[i])
-    }
-    return direct
+        const joint = all.filter(p => shared(p) && p.orderId === lead.orderId)
+        const own = allocate(lead, orders, all, joint).allocations.find(row => row.p.paymentId === paymentId)
+        return own ? sum([...own.assigned, ...own.share], v => v) : zero
+    })
 }
 function capture(p) {
     const gross = ec.resource.script("component://mr-mantle/service/mantle/account/GroupCapture.js").captured(p.paymentId)
@@ -282,4 +309,4 @@ function releaseIfUnused(order) {
         }
     }
 }
-;({payments, sameGroup, checkPayment, needsPayment, prorate, info, adjust, closed, displayPayments})
+;({payments, sameGroup, checkPayment, needsPayment, needed, prorate, info, adjust, closed, displayPayments})

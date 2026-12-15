@@ -23,6 +23,24 @@ function copy(row, original) {
         ec.resource.script("component://mr-mantle/service/mantle/account/GroupPayment.js").guardApplication(row, original)
     for (const [key, value] of Object.entries(fields(header))) row[key] = value
 }
+// What one book keeps of a payment, with the way that book's money moves: between two organizations the one that collects has
+// the link it came by and its fraud evidence, the one that pays its budget and deductions
+const KEPT = {PortalPaymentAttempt: "incoming", PaymentFraudEvidence: "incoming", PaymentBudgetAllocation: "outgoing", Deduction: "outgoing"}
+function bookOf(paymentId, legRole) {
+    if (!paymentId) return null
+    const books = Array.from(find("mantle.account.payment.PaymentOrganization", {paymentId}).useCache(false).list())
+    const organizations = [...new Set(books.map(row => row.organizationPartyId))]
+    return organizations.length === 1 ? organizations[0] : books.find(row => row.legRole === legRole)?.organizationPartyId || null
+}
+function book(row, legRole) {
+    row.organizationPartyId = bookOf(row.paymentId, legRole)
+}
+// A check is written on its account owner's book
+function check(row) {
+    const owner = find("mantle.account.method.PaymentMethod", {paymentMethodId: row.paymentMethodId}).one()?.ownerPartyId
+    const internal = owner && find("mantle.party.PartyRole", {partyId: owner, roleTypeId: "OrgInternal"}).one()
+    row.organizationPartyId = internal ? owner : null
+}
 // The authorized parent edit can remove the caller from the old audience. Update only
 // its own dependents, including those no longer visible through the caller's filter.
 function refresh(row, original) {
@@ -36,5 +54,8 @@ function refresh(row, original) {
         .updateAll(ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js").scope(row))
     for (const entity of ["payment.PaymentApplication", "method.PaymentGatewayResponse"])
         find("mantle.account." + entity, {paymentId: row.paymentId}).updateAll(fields(row))
+    for (const [entity, legRole] of Object.entries(KEPT))
+        find("mantle.account.payment." + entity, {paymentId: row.paymentId})
+            .updateAll({organizationPartyId: bookOf(row.paymentId, legRole)})
 }
-;({copy, refresh})
+;({copy, refresh, book, check})

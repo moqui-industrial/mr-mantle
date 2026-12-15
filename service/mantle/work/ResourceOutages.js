@@ -37,7 +37,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
-const {find, one, call, denied, ms} = lib
+const {find, one, oneWith, call, denied, ms} = lib
 const policies = () => ec.resource.script("component://mr-mantle/service/mantle/work/ResourcePolicy.js")
 const decisions = () => ec.resource.script("component://mr-mantle/service/mantle/work/ResourceBookingDecisions.js")
 
@@ -109,7 +109,7 @@ function linkedWork(resourceUnavailabilityId) {
 
 // ===== the resource and the caller's authority =====
 function requireReason(enumId) {
-    const reason = blank(enumId) ? null : one("moqui.basic.Enumeration", {enumId, enumTypeId: REASON_TYPE})
+    const reason = blank(enumId) ? null : oneWith("moqui.basic.Enumeration", {enumId}, {enumTypeId: REASON_TYPE})
     if (!reason) denied("REASON_INVALID", "Reason " + (enumId || "") + " is not a downtime reason")
     return reason
 }

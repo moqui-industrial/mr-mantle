@@ -1,5 +1,6 @@
 // Standard estimates and the one cost calculator. Approval freezes an estimate; Accounting alone changes book value.
 const policy = () => ec.resource.script("component://mr-mantle/service/mantle/product/CostPolicy.js")
+const entityLib = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const H = "mantle.product.cost.ProductStandardCost",
     C = "mantle.product.cost.ProductStandardCostComponent",
     P = "mantle.product.cost.ProductCostCalculation"
@@ -380,9 +381,7 @@ function approve(p) {
     if (ms(date) < ms(now) || (p.thruDate && ms(p.thruDate) <= ms(date)))
         throw new Error("Estimate approval must start now or later, with its end after the start")
     const lines = components(h.productStandardCostId),
-        setting = rows("mantle.product.ProductCatalogSetting", {organizationPartyId: h.organizationPartyId})
-            .filter(r => active(r, now))
-            .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0],
+        setting = entityLib().rowInEffect(rows("mantle.product.ProductCatalogSetting", {organizationPartyId: h.organizationPartyId}), now),
         authors = [h.draftedByUserId, h.lastEditedByUserId, ...lines.flatMap(r => [r.createdByUserId, r.lastEditedByUserId])]
     if (authors.includes(ec.user.userId) && setting?.allowCostSelfApproval !== "Y")
         throw new Error("The drafter cannot approve this estimate unless the dated self-approval setting allows it")

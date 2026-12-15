@@ -190,6 +190,8 @@ function promiseStates(promises) {
             .condition("toPartyId", "in", orgIds)
             .condition("statusId", "in", ["PmntDelivered", "PmntConfirmed"])
             .condition("effectiveDate", "greater-equals", new Date(earliest))
+            // what one of our organizations settles with another keeps no promise to pay an invoice
+            .condition("paymentTypeEnumId", "not-equals", "PtOrgSettlement")
             .list()
     )
     return list.map(promise => {

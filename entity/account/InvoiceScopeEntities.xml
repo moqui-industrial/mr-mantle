@@ -24,4 +24,62 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="invoiceToPartyId" type="id"/>
         <field name="invoiceOverrideOrgPartyId" type="id"/>
     </extend-entity>
+    <!-- What both sides of an invoice share: what it is for, when it is due and where it goes -->
+    <extend-entity entity-name="InvoiceDueSchedule" package="mantle.account.invoice">
+        <field name="invoiceFromPartyId" type="id"/>
+        <field name="invoiceToPartyId" type="id"/>
+        <field name="invoiceOverrideOrgPartyId" type="id"/>
+    </extend-entity>
+    <extend-entity entity-name="InvoiceTerm" package="mantle.account.invoice">
+        <field name="invoiceFromPartyId" type="id"/>
+        <field name="invoiceToPartyId" type="id"/>
+        <field name="invoiceOverrideOrgPartyId" type="id"/>
+    </extend-entity>
+    <extend-entity entity-name="InvoiceContactMech" package="mantle.account.invoice">
+        <field name="invoiceFromPartyId" type="id"/>
+        <field name="invoiceToPartyId" type="id"/>
+        <field name="invoiceOverrideOrgPartyId" type="id"/>
+    </extend-entity>
+    <extend-entity entity-name="InvoiceItemDetail" package="mantle.account.invoice">
+        <field name="invoiceFromPartyId" type="id"/>
+        <field name="invoiceToPartyId" type="id"/>
+        <field name="invoiceOverrideOrgPartyId" type="id"/>
+    </extend-entity>
+    <extend-entity entity-name="InvoiceItemAssoc" package="mantle.account.invoice">
+        <field name="invoiceFromPartyId" type="id"/>
+        <field name="invoiceToPartyId" type="id"/>
+        <field name="invoiceOverrideOrgPartyId" type="id"/>
+    </extend-entity>
+    <!-- What one side's book keeps to itself: its holds, what it sent or received, its match and its schedule -->
+    <extend-entity entity-name="InvoiceHold" package="mantle.account.invoice">
+        <field name="organizationPartyId" type="id" enable-audit-log="update"/>
+        <field name="direction" type="text-short"><description>The side of the invoice the hold is on, payable.</description></field>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <index name="INVOICE_HOLD_ORG"><index-field name="organizationPartyId"/><index-field name="direction"/><index-field name="releasedDate"/></index>
+    </extend-entity>
+    <extend-entity entity-name="InvoiceEmailMessage" package="mantle.account.invoice">
+        <field name="organizationPartyId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <index name="INVOICE_EMAIL_ORG"><index-field name="organizationPartyId"/><index-field name="invoiceId"/></index>
+    </extend-entity>
+    <extend-entity entity-name="InvoiceSystemMessage" package="mantle.account.invoice">
+        <field name="organizationPartyId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <index name="INVOICE_SYSMSG_ORG"><index-field name="organizationPartyId"/><index-field name="invoiceId"/></index>
+    </extend-entity>
+    <extend-entity entity-name="InvoiceMatchLine" package="mantle.account.invoice">
+        <field name="organizationPartyId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <index name="INVOICE_MATCH_LINE_ORG"><index-field name="organizationPartyId"/></index>
+    </extend-entity>
+    <extend-entity entity-name="InvoiceScheduleOccurrence" package="mantle.account.invoice">
+        <field name="organizationPartyId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <index name="INVOICE_SCHED_OCC_ORG"><index-field name="organizationPartyId"/></index>
+    </extend-entity>
 </entities>

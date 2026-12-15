@@ -631,3 +631,32 @@ feature("a plan whose target moved to another organization is not changed or act
         ended.statusId == "MschEnded"
     }
 })
+
+feature("a draft's terms name the user who last edited them in place, with that user's reason", {
+    when() {
+        const second = user("SECOND", ["MAINTENANCE_VIEW", "MAINTENANCE_PLAN"])
+        const made = plan({
+            facilityId: prefix + "_ROOM2",
+            intervalQuantity: 1,
+            intervalUomId: "TF_mon",
+            firstDueLocal: "2027-01-31 09:00"
+        })
+        const {maintenanceScheduleId} = made
+        const term = () => as(state.planner, S + "get#MaintenanceSchedule", {maintenanceScheduleId}).terms
+        const before = term()
+        const edited = as(second, S + "store#MaintenanceSchedule", {
+            ...as(second, S + "get#MaintenanceSchedule", {maintenanceScheduleId}).storedTerm,
+            maintenanceScheduleId,
+            intervalQuantity: 2,
+            changeReason: "Too often for this room"
+        })
+        const name = userId =>
+            ec.entity.find("moqui.security.UserAccount").condition({userId}).disableAuthz().one().userFullName || userId
+        return {edited, before, after: term(), first: name(state.planner), second: name(second)}
+    },
+    then({edited, before, after, first, second}) {
+        !!edited.maintenanceScheduleId && first != second
+        before.length == 1 && before[0].changedByName == first
+        after.length == 1 && after[0].changedByName == second && after[0].changeReason == "Too often for this room"
+    }
+})

@@ -2,9 +2,9 @@
 // IronStone Marketing design §14.2; design §9 CheckIn and RegistrationDetail's Attendance; impl-marketing P18, F83, §4 Nov 13). CC0 1.0
 // Universal plus Grant of Patent License.
 //
-// - One offer (an occurrence's EventRegistrationPolicy) is checked in at a time. Its door is kept by an events manager of its
+// - One offer (an occurrence's EventRegistrationOffer) is checked in at a time. Its door is kept by an events manager of its
 //   organization (MARKETING_EVENT_MANAGE, under their own sign-in) or by a shared door tablet: a registered device (the framework's
-//   DeviceCredential) whose route group fixes the request parameter registrationPolicyId to this offer, whose display account is the
+//   DeviceCredential) whose route group fixes the request parameter eventRegistrationOfferId to this offer, whose display account is the
 //   request's user, holds MARKETING_CHECKIN and belongs to the offer's organization. A MARKETING_CHECKIN holder anywhere else, or at a
 //   device fixed to another offer, is refused as for a missing offer.
 // - An entry code names its registration by its digest and revision (EventRegistrationPlaces.js registrationOfCode, the only call made
@@ -28,7 +28,7 @@ const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle
 const places = () => ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrationPlaces.js")
 const {find, one, rows, call, denied, ms} = lib
 
-const POLICY = "mantle.work.registration.EventRegistrationPolicy"
+const OFFER = "mantle.work.registration.EventRegistrationOffer"
 const TICKET = "mantle.work.registration.EventTicketType"
 const REGISTRATION = "mantle.work.registration.EventRegistration"
 const ATTENDANCE = "mantle.work.registration.EventAttendance"
@@ -37,7 +37,7 @@ const WORK_EFFORT = "mantle.work.effort.WorkEffort"
 const DEVICE = "moqui.security.DeviceCredential"
 const ROUTE_GROUP = "moqui.security.DeviceRouteGroup"
 // the request parameter a door tablet's route group fixes to its offer (moqui.security.DeviceRouteGroup parameterName)
-const DEVICE_PARAMETER = "registrationPolicyId"
+const DEVICE_PARAMETER = "eventRegistrationOfferId"
 const HOUR = 3600000
 const checkInWindow = {opensBeforeMs: 24 * HOUR, closesAfterMs: 12 * HOUR}
 const limits = {perMinute: 60, candidates: 20, term: 100, code: 64, reason: 255}
@@ -83,18 +83,18 @@ function displayOrganizations() {
     return partyId ? Array.from(call("mantle.party.PartyServices.get#PartyInternalOrgIds", {partyId}).userOrgIds || []) : []
 }
 const unavailable = id => denied("RECORD_UNAVAILABLE", "Registration offer " + (id || "") + " is not available")
-// The caller at an offer's door: {policy, staff: true, userScope} for an events manager of its organization, {policy, device} for its
+// The caller at an offer's door: {offer, staff: true, userScope} for an events manager of its organization, {offer, device} for its
 // door tablet; anyone else refused (the offer missing, another organization's or another tablet's alike). A shared device's request is
 // always the tablet's, whatever its display account holds: a display account given an events manager's group is still no staff door
 // (no search, no check-in without a code, no override, the attendee's name never in full).
-function doorOf(registrationPolicyId) {
-    const policy = blank(registrationPolicyId) ? null : one(POLICY, {registrationPolicyId: text(registrationPolicyId)})
+function doorOf(eventRegistrationOfferId) {
+    const offer = blank(eventRegistrationOfferId) ? null : one(OFFER, {eventRegistrationOfferId: text(eventRegistrationOfferId)})
     const at = currentDevice()
     if (!at) {
         const userScope = marketingAccess.scope()
         if (userScope.capabilities.eventManage) {
-            if (!policy || !marketingAccess.covers(userScope, policy.organizationPartyId)) unavailable(registrationPolicyId)
-            return {policy, staff: true, userScope}
+            if (!offer || !marketingAccess.covers(userScope, offer.organizationPartyId)) unavailable(eventRegistrationOfferId)
+            return {offer, staff: true, userScope}
         }
     }
     if (!ec.user.hasPermission("MARKETING_CHECKIN"))
@@ -102,13 +102,13 @@ function doorOf(registrationPolicyId) {
     if (!at || !ec.user.userId || at.device.displayUserId !== ec.user.userId)
         denied("DEVICE_REQUIRED", "Check-in without an events manager's sign-in is only at a registered door tablet")
     if (
-        !policy ||
+        !offer ||
         at.routeGroup?.parameterName !== DEVICE_PARAMETER ||
-        at.device.parameterValue !== policy.registrationPolicyId ||
-        !displayOrganizations().includes(policy.organizationPartyId)
+        at.device.parameterValue !== offer.eventRegistrationOfferId ||
+        !displayOrganizations().includes(offer.organizationPartyId)
     )
-        unavailable(registrationPolicyId)
-    return {policy, staff: false, device: at.device}
+        unavailable(eventRegistrationOfferId)
+    return {offer, staff: false, device: at.device}
 }
 // A lookup or check-in counted against the door's limit (the device's, or the staff user's); past it refused, looking nothing up.
 function throttle(door) {
@@ -153,11 +153,11 @@ function attendanceView(door, attendance, zone) {
     return view
 }
 // Whether the occurrence's door is open now: the event not cancelled, within the window. A reason code or null.
-function doorReason(policy) {
-    const workEffort = one(WORK_EFFORT, {workEffortId: policy.workEffortId})
+function doorReason(offer) {
+    const workEffort = one(WORK_EFFORT, {workEffortId: offer.workEffortId})
     if (!workEffort || workEffort.statusId === "WeCancelled") return "EVENT_CANCELLED"
-    const start = Number(ms(policy.occurrenceStart) ?? 0)
-    const end = Number(ms(policy.occurrenceEnd) ?? start)
+    const start = Number(ms(offer.occurrenceStart) ?? 0)
+    const end = Number(ms(offer.occurrenceEnd) ?? start)
     const now = nowMs()
     if (now < start - checkInWindow.opensBeforeMs || now > end + checkInWindow.closesAfterMs) return "CHECK_IN_CLOSED"
     return null
@@ -178,10 +178,10 @@ function placeReason(row) {
 }
 // A registration's decision at the door: whether it may enter, the reason in words, whether a manager may override, its attendance.
 function decisionOf(door, row) {
-    const policy = door.policy
-    const zone = policy.timeZone || null
+    const offer = door.offer
+    const zone = offer.timeZone || null
     if (!row) return {eligible: false, overridable: false, reasonCode: "CODE_UNKNOWN", decisionText: L(reasonTexts.CODE_UNKNOWN)}
-    if (row.registrationPolicyId !== policy.registrationPolicyId)
+    if (row.eventRegistrationOfferId !== offer.eventRegistrationOfferId)
         return {eligible: false, overridable: false, reasonCode: "WRONG_EVENT", decisionText: L(reasonTexts.WRONG_EVENT)}
     const attendance = one(ATTENDANCE, {registrationId: row.registrationId})
     const facts = {
@@ -194,7 +194,7 @@ function decisionOf(door, row) {
     if (door.staff) facts.stateText = one("moqui.basic.StatusItem", {statusId: row.statusId})?.description || row.statusId
     let reasonCode = attendance ? "ALREADY_CHECKED_IN" : placeReason(row)
     if (!attendance && (reasonCode === "ELIGIBLE" || OVERRIDABLE.includes(reasonCode)))
-        reasonCode = doorReason(policy) || reasonCode
+        reasonCode = doorReason(offer) || reasonCode
     const decisionText =
         reasonCode === "ALREADY_CHECKED_IN"
             ? L(reasonTexts.ALREADY_CHECKED_IN) + " " + L("at") + " " + facts.attendance.checkInText
@@ -217,7 +217,7 @@ function registrationAsked(door, p) {
     if (!blank(p.registrationId)) {
         if (!door.staff) denied("PERMISSION_DENIED", "The door tablet checks in by entry code only")
         const row = one(REGISTRATION, {registrationId: text(p.registrationId)})
-        if (!row || row.registrationPolicyId !== door.policy.registrationPolicyId)
+        if (!row || row.eventRegistrationOfferId !== door.offer.eventRegistrationOfferId)
             denied("RECORD_UNAVAILABLE", "Registration " + p.registrationId + " is not available")
         return {row, byCode: false}
     }
@@ -225,21 +225,21 @@ function registrationAsked(door, p) {
 }
 // The door's header: the offer, its occurrence, how many are in of the confirmed places, and whether it is open now.
 function deskOf(door) {
-    const policy = door.policy
-    const workEffort = one(WORK_EFFORT, {workEffortId: policy.workEffortId})
-    const checkedIn = find(ATTENDANCE, {registrationPolicyId: policy.registrationPolicyId}).count()
+    const offer = door.offer
+    const workEffort = one(WORK_EFFORT, {workEffortId: offer.workEffortId})
+    const checkedIn = find(ATTENDANCE, {eventRegistrationOfferId: offer.eventRegistrationOfferId}).count()
     const desk = {
-        registrationPolicyId: policy.registrationPolicyId,
-        title: policy.publicTitle || workEffort?.workEffortName || "",
-        whenText: zoneText(policy.occurrenceStart, policy.timeZone) + (policy.timeZone ? " (" + policy.timeZone + ")" : ""),
+        eventRegistrationOfferId: offer.eventRegistrationOfferId,
+        title: offer.publicTitle || workEffort?.workEffortName || "",
+        whenText: zoneText(offer.occurrenceStart, offer.timeZone) + (offer.timeZone ? " (" + offer.timeZone + ")" : ""),
         checkedInCount: Number(checkedIn || 0),
-        openNow: !doorReason(policy),
-        closedText: doorReason(policy) ? L(reasonTexts[doorReason(policy)]) : "",
+        openNow: !doorReason(offer),
+        closedText: doorReason(offer) ? L(reasonTexts[doorReason(offer)]) : "",
         staff: door.staff
     }
     if (door.staff)
         desk.expectedCount = Number(
-            find(REGISTRATION, {registrationPolicyId: policy.registrationPolicyId, statusId: "EvrConfirmed"}).count() || 0
+            find(REGISTRATION, {eventRegistrationOfferId: offer.eventRegistrationOfferId, statusId: "EvrConfirmed"}).count() || 0
         )
     return desk
 }
@@ -272,7 +272,7 @@ function candidatesOf(door, term) {
     const conditions = [factory.makeCondition("registrationId", "equals", words)]
     if (partyIds.length) conditions.push(factory.makeCondition("attendeePartyId", "in", partyIds))
     return Array.from(
-        find(REGISTRATION, {registrationPolicyId: door.policy.registrationPolicyId})
+        find(REGISTRATION, {eventRegistrationOfferId: door.offer.eventRegistrationOfferId})
             .condition(factory.makeCondition(conditions, "or"))
             .orderBy("registrationId")
             .limit(limits.candidates)
@@ -284,7 +284,7 @@ function candidatesOf(door, term) {
 // preview#CheckIn: the door's header and, for an entry code (or, staff, a registration), its decision; for a term (staff), the
 // matching places with theirs. Changes nothing.
 function previewCheckIn(p) {
-    const door = doorOf(p.registrationPolicyId)
+    const door = doorOf(p.eventRegistrationOfferId)
     const out = {desk: deskOf(door), decision: null, candidates: []}
     if (!blank(p.term)) {
         if (!door.staff) denied("PERMISSION_DENIED", "The door tablet checks in by entry code only")
@@ -301,7 +301,7 @@ function previewCheckIn(p) {
 // its decision is the match's label and detail, so the scan shows who it is and whether they may enter before Confirm; a code that
 // names no place of this offer, or one that may not enter, is answered as the refusal it is.
 function resolveEntryCode(p) {
-    const door = doorOf(p.registrationPolicyId)
+    const door = doorOf(p.eventRegistrationOfferId)
     throttle(door)
     const code = codeOf(p.scanText)
     const decision = decisionOf(door, code ? places().registrationOfCode(code) : null)
@@ -320,7 +320,7 @@ function resolveEntryCode(p) {
 // checkIn#Registration: the registration of an entry code (or, staff, one found by name, with a reason; or an override of a held or
 // pending place by an events manager, with a reason) checked in once; a repeat answers the first result and writes nothing.
 function checkInRegistration(p) {
-    const door = doorOf(p.registrationPolicyId)
+    const door = doorOf(p.eventRegistrationOfferId)
     throttle(door)
     const asked = registrationAsked(door, p)
     if (!asked) denied("RECORD_REQUIRED", "Scan or type an entry code, or choose the attendee")
@@ -344,9 +344,9 @@ function checkInRegistration(p) {
     const operationKey = text(p.operationKey) ? String(p.operationKey).trim().slice(0, 60) : null
     call("create#" + ATTENDANCE, {
         registrationId: row.registrationId,
-        registrationPolicyId: row.registrationPolicyId,
-        workEffortId: door.policy.workEffortId,
-        organizationPartyId: door.policy.organizationPartyId,
+        eventRegistrationOfferId: row.eventRegistrationOfferId,
+        workEffortId: door.offer.workEffortId,
+        organizationPartyId: door.offer.organizationPartyId,
         attendeePartyId: row.attendeePartyId,
         ticketTypeId: row.ticketTypeId,
         methodEnumId,
@@ -376,15 +376,15 @@ function getAttendance(p) {
     const userScope = marketingAccess.scope()
     marketingAccess.requireCapability(userScope, "eventManage")
     const row = blank(p.registrationId) ? null : one(REGISTRATION, {registrationId: text(p.registrationId)})
-    const policy = row ? one(POLICY, {registrationPolicyId: row.registrationPolicyId}) : null
-    if (!row || !policy || !marketingAccess.covers(userScope, policy.organizationPartyId))
+    const offer = row ? one(OFFER, {eventRegistrationOfferId: row.eventRegistrationOfferId}) : null
+    if (!row || !offer || !marketingAccess.covers(userScope, offer.organizationPartyId))
         denied("RECORD_UNAVAILABLE", "Registration " + (p.registrationId || "") + " is not available")
-    const door = {policy, staff: true}
+    const door = {offer, staff: true}
     const attendance = one(ATTENDANCE, {registrationId: row.registrationId})
     return {
         attended: !!attendance,
         attendance: attendance
-            ? Object.assign(attendanceView(door, attendance, policy.timeZone), {
+            ? Object.assign(attendanceView(door, attendance, offer.timeZone), {
                   methodEnumId: attendance.methodEnumId,
                   credentialRevision: attendance.credentialRevision ?? null
               })

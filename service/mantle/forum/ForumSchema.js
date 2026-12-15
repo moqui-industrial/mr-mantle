@@ -1809,7 +1809,7 @@
     // IronStone Marketing P16 (impl-marketing P16; design-marketing §13 Event): a published event registration offer, read only
     getMarketingEvent: {
         service: 'mantle.marketing.MarketingPortalServices.get#Event',
-        fields: ['siteId', 'registrationPolicyId'],
+        fields: ['siteId', 'eventRegistrationOfferId'],
     },
     // IronStone Marketing P17 (impl-marketing P17; design-marketing §13 Register, Registration): a registration's reservation (an
     // anonymous write PASS's request key and the authority's limits bound), and its completion, payment, read and cancellation by the
@@ -1819,7 +1819,7 @@
         service: 'mantle.marketing.MarketingPortalServices.reserve#Registration',
         fields: [
             'siteId',
-            'registrationPolicyId',
+            'eventRegistrationOfferId',
             'lines',
             'buyerName',
             'buyerEmail',

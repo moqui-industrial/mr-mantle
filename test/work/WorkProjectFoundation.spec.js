@@ -3,7 +3,7 @@
 // an existing project keeping its numbers; the projects a user may see (get#VisibleProjectInfo: a Work group project only
 // for its parties, General and All users projects for the users of their organization, a project with no visibility for
 // its parties, Restricted tasks for their parties and the project's managers, ADMIN all); and a project's settings, its
-// own WorkEffortSetting rows else its organization's Projects app setting (store#ProjectSetting, get#ProjectSettings).
+// own ProjectProfile and WorkEffortSetting rows else its organization's Projects app setting (store#ProjectSetting, get#ProjectSettings).
 // New spec, no Groovy original.
 const effectiveTime = Date.now()
 const dayMillis = 86400000
@@ -161,7 +161,7 @@ feature("a project's settings: its own rows, else its organization's Projects ap
                 .orderBy("-fromDate").orderBy("-projectPolicyId").limit(2).list())
         const before = call(`${PROJECT}.get#ProjectSettings`, { workEffortId: "PFVGEN" })
         call(`${PROJECT}.store#ProjectSetting`, { workEffortId: "PFVGEN", settingTypeEnumId: "WstBillingBasis", settingValue: "FixedPrice" })
-        call(`${PROJECT}.store#ProjectSetting`, { workEffortId: "PFVGEN", settingTypeEnumId: "WstModules", settingValue: "time,code" })
+        call(`${PROJECT}.store#ProjectProfile`, { workEffortId: "PFVGEN", modules: "time,code" })
         const stored = call(`${PROJECT}.get#ProjectSettings`, { workEffortId: "PFVGEN" })
         call(`${PROJECT}.store#ProjectSetting`, { workEffortId: "PFVGEN", settingTypeEnumId: "WstBillingBasis", settingValue: "" })
         const cleared = call(`${PROJECT}.get#ProjectSettings`, { workEffortId: "PFVGEN" })
@@ -181,14 +181,52 @@ feature("a project's settings: its own rows, else its organization's Projects ap
         before.settingSources.WstBillingBasis == "organization"
         before.settings.WstShareHours == "Y"
         before.settings.WstBranchPattern == null
-        before.settings.WstModules == null
+        before.settings.modules == null
         stored.settings.WstBillingBasis == "FixedPrice"
         stored.settingSources.WstBillingBasis == "project"
-        stored.settings.WstModules == "time,code"
+        stored.settings.modules == "time,code" && stored.settingSources.modules == "project"
         cleared.settings.WstBillingBasis == "TimeAndMaterials"
         cleared.settingSources.WstBillingBasis == "organization"
-        rows == ["WstModules"]
+        rows == []
         loose.organizationPartyId == null
         Object.keys(loose.settings).length == 0
+    },
+})
+
+feature("a project's profile: the records it names are checked, its own values win over its organization's, an empty one gives them back", {
+    when() {
+        const profile = (fields) => {
+            let error = ""
+            ec.message.pushErrors()
+            try {
+                call(`${PROJECT}.store#ProjectProfile`, Object.assign({ workEffortId: "PFVGEN" }, fields))
+                error = ec.message.hasError() ? ec.message.getErrorsString() : ""
+            } catch (err) { error = String(err.message || err) }
+            ec.message.clearErrors()
+            ec.message.popErrors()
+            return error
+        }
+        const settings = () => call(`${PROJECT}.get#ProjectSettings`, { workEffortId: "PFVGEN" })
+        call("mantle.work.ProjectPolicyServices.store#ProjectSetting", { organizationPartyId: "PFV_ORG", settingTypeId: "ProjIntake",
+            setting: { offered: ["RqtSupport", "RqtBugFix"], triagePartyId: "EX_JOHN_DOE" } })
+        const organization = settings()
+        const refused = [{ intakeTriagePartyId: "PFV_NOBODY" }, { intakeDefaultType: "WepTask" }, { intakeEmailAccountId: "PFV_NOMAIL" },
+            { docsWikiSpaceId: "PFVNONE" }, { estimateMilestoneId: "PFVGEN" }].map(profile)
+        const stored = profile({ intakeTriagePartyId: "PFV_ORG", intakeTypesOffered: ["RqtSupport"], workItemTypesOffered: "WepTask, WepDocument" })
+        const own = settings()
+        const back = profile({ intakeTriagePartyId: "", intakeTypesOffered: [] })
+        return { organization, refused, stored, own, back, cleared: settings() }
+    },
+    then({ organization, refused, stored, own, back, cleared }) {
+        organization.settings.intakeTriagePartyId == "EX_JOHN_DOE" && organization.settingSources.intakeTriagePartyId == "organization"
+        organization.settings.intakeTypesOffered == "RqtSupport,RqtBugFix"
+        refused.every((error) => error.includes(" is not a "))
+        stored == ""
+        own.settings.intakeTriagePartyId == "PFV_ORG" && own.settingSources.intakeTriagePartyId == "project"
+        own.settings.intakeTypesOffered == "RqtSupport" && own.settings.workItemTypesOffered == "WepTask,WepDocument"
+        // the modules stored before are kept: not given
+        own.settings.modules == "time,code"
+        back == ""
+        cleared.settings.intakeTriagePartyId == "EX_JOHN_DOE" && cleared.settings.intakeTypesOffered == "RqtSupport,RqtBugFix"
     },
 })

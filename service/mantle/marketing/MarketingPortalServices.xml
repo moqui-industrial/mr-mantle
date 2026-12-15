@@ -114,7 +114,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- P16: the Event page (design-marketing §13 Event; impl-marketing P16) -->
     <service verb="get" noun="Event" authenticate="anonymous-all" allow-remote="false" read-only="true">
-        <description>getMarketingEvent: a published registration offer (registrationPolicyId) of the organization the site's marketing
+        <description>getMarketingEvent: a published registration offer (eventRegistrationOfferId) of the organization the site's marketing
             mount serves, on that site, for an occurrence still to come of an event not cancelled (mantle.work EventRegistrations.js
             publicView): its title and description, the occurrence's dates in the offer's zone, where (or that it is online, never the
             call link), each ticket's price from its product (or free) and advisory availability, whether registration is open, and
@@ -129,7 +129,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- P17: Register and Registration (design-marketing §13 Register, Registration; impl-marketing P17) -->
     <service verb="reserve" noun="Registration" authenticate="anonymous-all" allow-remote="false">
         <description>reserveRegistration (an anonymous write: PASS's request key and the limits bound it): places on a
-            published offer of the organization the site serves, open now (registrationPolicyId; lines, a JSON list of ticketTypeId
+            published offer of the organization the site serves, open now (eventRegistrationOfferId; lines, a JSON list of ticketTypeId
             and quantity; buyerName and buyerEmail, the buyer a party made or matched by the address without saying which; operationId),
             all held together under the offer's and its tickets' locks or, when they do not fit and the waitlist has room, all
             waitlisted (CAPACITY_UNAVAILABLE otherwise). A request past the client's (10 in ten minutes), site's (500 an hour) or

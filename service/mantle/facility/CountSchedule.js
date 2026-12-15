@@ -27,7 +27,7 @@ const blank = value => value == null || String(value).trim() === ""
 const text = value => (blank(value) ? null : String(value).trim())
 const whole = value => (blank(value) ? null : Number(String(value)))
 const iso = value => new Date(ms(value)).toISOString()
-const inEffect = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const inEffect = lib.active
 
 function checkEnum(value, enumTypeId, label) {
     if (value && one("moqui.basic.Enumeration", {enumId: value})?.enumTypeId !== enumTypeId)
@@ -121,14 +121,13 @@ function store(p) {
     if (before && (p.endNow === true || p.endNow === "true" || p.endNow === "Y")) {
         call("update#" + SCHEDULE, {
             countScheduleId: before.countScheduleId,
-            thruDate: iso(Math.max(now, ms(before.fromDate))),
-            changeReason: why
+            thruDate: iso(Math.max(now, ms(before.fromDate)))
         })
         return get({countScheduleId: before.countScheduleId})
     }
     if (before && at <= ms(before.fromDate)) denied("POLICY_INVALID", "A change starts after the row it replaces")
     const data = validate(valuesOf(p, before), organizationPartyId)
-    if (before) call("update#" + SCHEDULE, {countScheduleId: before.countScheduleId, thruDate: iso(at), changeReason: why})
+    if (before) call("update#" + SCHEDULE, {countScheduleId: before.countScheduleId, thruDate: iso(at)})
     const created = call(
         "create#" + SCHEDULE,
         Object.assign({}, data, {

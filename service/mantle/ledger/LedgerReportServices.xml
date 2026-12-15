@@ -1063,6 +1063,31 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="incompleteReason" from="report.incompleteReason"/>
         </actions>
     </service>
+    <service verb="run" noun="OrganizationBalances" allow-remote="false">
+        <description>What the organization and each other internal organization owe one another through a day (every posted
+            entry without one), by currency, from its due from and due to accounts (GatDueFromOrg, GatDueToOrg). Each row has
+            dueFrom, dueTo and net (positive when the other owes this one) in the row's currency and baseNet in the base
+            currency; for a user who also works in the other organization, otherNet from its book, booksDiffer, and maySettle
+            for one who may pay in both (create#OrganizationSettlement). Refuses a user without report read in the
+            organization and a unit that is not a currency.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId"/>
+            <parameter name="otherPartyId"/>
+            <parameter name="amountUomId"/>
+            <parameter name="thruDate" type="Date"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="reportRows" type="List"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="baseCurrencyUomId"/>
+            <parameter name="asOf"/>
+            <parameter name="complete" type="Boolean"/>
+        </out-parameters>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/ledger/FinanceReports.js')
+                .execute('dueBetweenOrganizations', context))</script>
+        </actions>
+    </service>
     <service verb="run" noun="InvoiceReconciliation" allow-remote="false">
         <description>The invoice reconciliation of an organization's fiscal period, for receivables or payables: documents
             whose open amount differs from their receivable or payable postings, payments whose applied amount differs

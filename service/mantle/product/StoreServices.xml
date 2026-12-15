@@ -197,7 +197,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="copyEmails">
                 <entity-find entity-name="mantle.product.store.ProductStoreEmail" list="pseList" cache="false">
                     <econdition field-name="productStoreId" from="baseProductStoreId"/>
-                    <econdition field-name="thruDate" operator="greater-equals" from="ec.user.nowTimestamp" or-null="true"/>
+                    <econdition field-name="thruDate" operator="greater" from="ec.user.nowTimestamp" or-null="true"/>
                 </entity-find>
                 <iterate list="pseList" entry="pse">
                     <if condition="pse.thruDate == null || Number(pse.fromDate) &lt; Number(pse.thruDate)">
@@ -244,7 +244,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="copySettings">
                 <entity-find entity-name="mantle.product.store.ProductStoreSetting" list="pssList" cache="false">
                     <econdition field-name="productStoreId" from="baseProductStoreId"/>
-                    <econdition field-name="thruDate" operator="greater-equals" from="ec.user.nowTimestamp" or-null="true"/>
+                    <econdition field-name="thruDate" operator="greater" from="ec.user.nowTimestamp" or-null="true"/>
                 </entity-find>
                 <iterate list="pssList" entry="pss">
                     <if condition="pss.thruDate == null || Number(pss.fromDate) &lt; Number(pss.thruDate)">

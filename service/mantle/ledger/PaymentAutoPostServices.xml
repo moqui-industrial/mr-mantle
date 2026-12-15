@@ -27,6 +27,11 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="capture" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/GroupPosting.js')
                 .resolve(payment, captureResponseId)"/>
             <if condition="capture.skip"><return/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js').requireBooks(payment)</script>
+            <if condition="payment.paymentTypeEnumId == 'PtOrgSettlement'">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrganizationSettlements.js').post(payment)</script>
+                <return/>
+            </if>
             <set field="cashAmount" from="capture.amount"/>
             <!-- Resolve the already posted legs under the payment lock. -->
             <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="existingTransList">
@@ -46,7 +51,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="existing.from"><set field="fromPartyAcctgPreference" from="null"/></if>
             <if condition="existing.to"><set field="toPartyAcctgPreference" from="null"/></if>
             <if condition="!fromPartyAcctgPreference &amp;&amp; !toPartyAcctgPreference">
-                <script>posting.result(paymentId, existing, null, null)</script>
+                <script>posting.result(paymentId, existing, null, null, captureResponseId)</script>
                 <return/>
             </if>
 
@@ -141,7 +146,7 @@ along with this software (see the LICENSE.md file). If not, see
                             out-map="context"/>
                 </then><else>
                     <!-- with partial or multiple payment applications do a single unapplied TX then a TX for each
-                        PaymentApplication so that each AR/AP trans has an invoiceId -->
+                        PaymentApplication (below) so that each AR/AP trans has an invoiceId -->
                     <service-call name="mantle.ledger.PaymentAutoPostServices.create#PaymentTypeEntry"
                             in-map="{paymentTypeEnumId:payment.paymentTypeEnumId, partyAcctgPreference:fromPartyAcctgPreference,
                                 acctgTrans:fromAcctgTrans, amount:cashAmount,
@@ -149,10 +154,6 @@ along with this software (see the LICENSE.md file). If not, see
                                 isApplied:'N', isPayable:'Y', debitCreditFlag:'D', useErrorJournal:useErrorJournal,
                                 glAccountId:posting.movement(paymentId, 'outgoing')?.overrideTypeGlAccountId}"
                             out-map="context"/>
-                    <iterate list="paymentApplicationList" entry="paymentApplication">
-                        <service-call name="mantle.ledger.PaymentAutoPostServices.post#PaymentApplication"
-                                in-map="{paymentApplicationId:paymentApplication.paymentApplicationId}"/>
-                    </iterate>
                 </else></if>
             </if>
             <!-- Payment Type entry for to Party (incoming) -->
@@ -167,7 +168,7 @@ along with this software (see the LICENSE.md file). If not, see
                             out-map="context"/>
                 </then><else>
                     <!-- with partial or multiple payment applications do a single unapplied TX then a TX for each
-                        PaymentApplication so that each AR/AP trans has an invoiceId -->
+                        PaymentApplication (below) so that each AR/AP trans has an invoiceId -->
                     <service-call name="mantle.ledger.PaymentAutoPostServices.create#PaymentTypeEntry"
                             in-map="{paymentTypeEnumId:payment.paymentTypeEnumId, partyAcctgPreference:toPartyAcctgPreference,
                                 acctgTrans:toAcctgTrans, amount:cashAmount,
@@ -175,10 +176,6 @@ along with this software (see the LICENSE.md file). If not, see
                                 isApplied:'N', isPayable:'N', debitCreditFlag:'C', useErrorJournal:useErrorJournal,
                                 glAccountId:posting.movement(paymentId, 'incoming')?.overrideTypeGlAccountId}"
                             out-map="context"/>
-                    <iterate list="paymentApplicationList" entry="paymentApplication">
-                        <service-call name="mantle.ledger.PaymentAutoPostServices.post#PaymentApplication"
-                                in-map="{paymentApplicationId:paymentApplication.paymentApplicationId}"/>
-                    </iterate>
                 </else></if>
             </if>
 
@@ -197,7 +194,8 @@ along with this software (see the LICENSE.md file). If not, see
                         in-map="{paymentId:payment.paymentId, isPayable:'Y',
                             organizationPartyId:fromBookId, otherPartyId:payment.toPartyId,
                             finAccountTypeId:financialAccount?.finAccountTypeId,
-                            creditCardTypeEnumId:creditCard?.creditCardTypeEnumId}"
+                            creditCardTypeEnumId:creditCard?.creditCardTypeEnumId,
+                            asOfDate:(capture.transactionDate || payment.effectiveDate)}"
                         out-map="methodGlAccountOut"/>
                 <set field="methodGlAccountId" from="methodGlAccountOut?.glAccountId"/>
                 <set field="methodGlAccountTypeEnumId" from="methodGlAccountOut?.glAccountTypeEnumId"/>
@@ -216,7 +214,8 @@ along with this software (see the LICENSE.md file). If not, see
                         in-map="{paymentId:payment.paymentId, isPayable:'N',
                             organizationPartyId:toBookId, otherPartyId:payment.fromPartyId,
                             finAccountTypeId:financialAccount?.finAccountTypeId,
-                            creditCardTypeEnumId:creditCard?.creditCardTypeEnumId}"
+                            creditCardTypeEnumId:creditCard?.creditCardTypeEnumId,
+                            asOfDate:(capture.transactionDate || payment.effectiveDate)}"
                         out-map="methodGlAccountOut"/>
                 <set field="methodGlAccountId" from="methodGlAccountOut?.glAccountId"/>
                 <set field="methodGlAccountTypeEnumId" from="methodGlAccountOut?.glAccountTypeEnumId"/>
@@ -233,7 +232,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- ==== post the tx ==== -->
 
             <script><![CDATA[
-                if (useErrorJournal && (fromPartyAcctgPreference?.postingGuardEnabled === 'Y' || toPartyAcctgPreference?.postingGuardEnabled === 'Y'))
+                if (useErrorJournal && !ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').takenPayment(fromAcctgTrans || toAcctgTrans) &&
+                        (fromPartyAcctgPreference?.postingGuardEnabled === 'Y' || toPartyAcctgPreference?.postingGuardEnabled === 'Y'))
                     throw new Error('MAPPING_MISSING: Financial posting requires complete organization mappings')
             ]]></script>
             <if condition="useErrorJournal"><then>
@@ -254,7 +254,14 @@ along with this software (see the LICENSE.md file). If not, see
                     <service-call name="mantle.ledger.LedgerServices.post#AcctgTrans" in-map="{acctgTransId:toAcctgTrans.acctgTransId}"/></if>
             </else></if>
 
-            <script>posting.result(paymentId, existing, fromAcctgTrans?.acctgTransId, toAcctgTrans?.acctgTransId)</script>
+            <script>posting.result(paymentId, existing, fromAcctgTrans?.acctgTransId, toAcctgTrans?.acctgTransId, captureResponseId)</script>
+
+            <!-- each application moves its amount out of the unapplied accounts of every book, so it posts after the cash is in
+                both -->
+            <if condition="!isFullSinglePa"><iterate list="paymentApplicationList" entry="paymentApplication">
+                <service-call name="mantle.ledger.PaymentAutoPostServices.post#PaymentApplication"
+                        in-map="{paymentApplicationId:paymentApplication.paymentApplicationId}"/>
+            </iterate></if>
         </actions>
     </service>
 
@@ -266,6 +273,10 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
+            <!-- a settlement is in the books of two organizations, so whoever voids it, by any service, has authority in both -->
+            <if condition="payment?.paymentTypeEnumId == 'PtOrgSettlement' &amp;&amp; ec.user.userId">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrganizationSettlements.js')
+                    .authority(payment.fromPartyId, payment.toPartyId)</script></if>
             <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/PaymentPosting.js')"/>
             <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="acctgTransList">
                 <econdition field-name="paymentId"/>
@@ -335,7 +346,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.ledger.PaymentAutoPostServices.get#PaymentTypeGlAccount" out-map="paymentGlAccountOut"
                     in-map="{paymentTypeEnumId:paymentTypeEnumId, organizationPartyId:organizationPartyId,
-                        otherPartyId:otherPartyId, isApplied:isApplied, isPayable:isPayable, glAccountId:glAccountId}"/>
+                        otherPartyId:otherPartyId, isApplied:isApplied, isPayable:isPayable, glAccountId:glAccountId,
+                        asOfDate:acctgTrans.transactionDate}"/>
             <set field="paymentGlAccountId" from="paymentGlAccountOut?.glAccountId"/>
             <set field="paymentGlAccountTypeEnumId" from="paymentGlAccountOut?.glAccountTypeEnumId"/>
             <if condition="!paymentGlAccountId"><set field="useErrorJournal" from="true"/></if>
@@ -354,6 +366,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="otherPartyId"/>
             <parameter name="glAccountId"><description>An explicit account (Payment.overrideTypeGlAccountId), used instead of
                 the PaymentTypeGlAccount mapping</description></parameter>
+            <parameter name="asOfDate" type="Timestamp"><description>The day to read the organization's rollup on; defaults to
+                now. A posting passes its transaction's date.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="glAccountId"/>
@@ -361,7 +375,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <service-call name="mantle.ledger.LedgerServices.expand#ParentOrganizationList" out-map="context"
-                    in-map="{organizationPartyId:organizationPartyId}"/>
+                    in-map="{organizationPartyId:organizationPartyId, asOfDate:asOfDate}"/>
 
             <!-- otherwise find glAccountId by PaymentTypeGlAccount record -->
             <if condition="!glAccountId">
@@ -399,6 +413,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="creditCardTypeEnumId"/>
             <parameter name="isPayable"><description>Y for the from (outgoing) side, N for the to (incoming) side; needed when
                 the organization is both parties, as in an internal transfer. Defaults by organizationPartyId.</description></parameter>
+            <parameter name="asOfDate" type="Timestamp"><description>The day to read the organization's rollup on; defaults to
+                now. A posting passes its transaction's date.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="glAccountId"/>
@@ -423,7 +439,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </if>
             <service-call name="mantle.ledger.LedgerServices.expand#ParentOrganizationList" out-map="context"
-                    in-map="{organizationPartyId:organizationPartyId}"/>
+                    in-map="{organizationPartyId:organizationPartyId, asOfDate:asOfDate}"/>
 
             <!-- Credit Card specific mappings -->
             <if condition="!glAccountId &amp;&amp; paymentInstrumentEnumId == 'PiCreditCard'">
@@ -640,7 +656,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="invoiceId"><then>
                         <!-- debit applied (AP) account for invoiceId -->
                         <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceTypeTransType" out-map="fromInvoiceTypeTransTypeOut"
-                                in-map="{invoiceTypeEnumId:invoice.invoiceTypeEnumId, organizationPartyId:fromPartyId, isPayable:'Y'}"/>
+                                in-map="{invoiceTypeEnumId:invoice.invoiceTypeEnumId, organizationPartyId:fromPartyId, isPayable:'Y',
+                                    asOfDate:transactionDate}"/>
                         <if condition="!fromInvoiceTypeTransTypeOut.glAccountId"><set field="useErrorJournal" from="true"/></if>
                         <service-call name="mantle.ledger.LedgerServices.create#AcctgTransEntry"
                                 in-map="{amount:paymentApplication.amountApplied, acctgTransId:fromAcctgTrans.acctgTransId, acctgTrans:fromAcctgTrans,
@@ -657,7 +674,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- no paymentId, have a invoiceId/toInvoiceId pair -->
                     <!-- credit AR applied for invoiceId -->
                     <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceTypeTransType" out-map="fromFromInvoiceTypeTransTypeOut"
-                            in-map="{invoiceTypeEnumId:invoice.invoiceTypeEnumId, organizationPartyId:fromPartyId, isPayable:'N'}"/>
+                            in-map="{invoiceTypeEnumId:invoice.invoiceTypeEnumId, organizationPartyId:fromPartyId, isPayable:'N',
+                                asOfDate:transactionDate}"/>
                     <if condition="!fromFromInvoiceTypeTransTypeOut.glAccountId"><set field="useErrorJournal" from="true"/></if>
                     <service-call name="mantle.ledger.LedgerServices.create#AcctgTransEntry"
                             in-map="{amount:paymentApplication.amountApplied, acctgTransId:fromAcctgTrans.acctgTransId, acctgTrans:fromAcctgTrans,
@@ -666,7 +684,8 @@ along with this software (see the LICENSE.md file). If not, see
 
                     <!-- debit AP applied for toInvoiceId -->
                     <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceTypeTransType" out-map="fromToInvoiceTypeTransTypeOut"
-                            in-map="{invoiceTypeEnumId:toInvoice.invoiceTypeEnumId, organizationPartyId:fromPartyId, isPayable:'Y'}"/>
+                            in-map="{invoiceTypeEnumId:toInvoice.invoiceTypeEnumId, organizationPartyId:fromPartyId, isPayable:'Y',
+                                asOfDate:transactionDate}"/>
                     <if condition="!fromToInvoiceTypeTransTypeOut.glAccountId"><set field="useErrorJournal" from="true"/></if>
                     <service-call name="mantle.ledger.LedgerServices.create#AcctgTransEntry"
                             in-map="{amount:paymentApplication.amountApplied, acctgTransId:fromAcctgTrans.acctgTransId, acctgTrans:fromAcctgTrans,
@@ -691,7 +710,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="invoiceId"><then>
                         <!-- credit applied (AR) account for invoiceId -->
                         <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceTypeTransType" out-map="toInvoiceTypeTransTypeOut"
-                                in-map="{invoiceTypeEnumId:invoice.invoiceTypeEnumId, organizationPartyId:toPartyId, isPayable:'N'}"/>
+                                in-map="{invoiceTypeEnumId:invoice.invoiceTypeEnumId, organizationPartyId:toPartyId, isPayable:'N',
+                                    asOfDate:transactionDate}"/>
                         <if condition="!toInvoiceTypeTransTypeOut.glAccountId"><set field="useErrorJournal" from="true"/></if>
                         <service-call name="mantle.ledger.LedgerServices.create#AcctgTransEntry"
                                 in-map="{amount:paymentApplication.amountApplied, acctgTransId:toAcctgTrans.acctgTransId, acctgTrans:toAcctgTrans,
@@ -708,7 +728,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- no paymentId, have a invoiceId/toInvoiceId pair -->
                     <!-- debit AP applied for invoiceId -->
                     <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceTypeTransType" out-map="toFromInvoiceTypeTransTypeOut"
-                            in-map="{invoiceTypeEnumId:invoice.invoiceTypeEnumId, organizationPartyId:toPartyId, isPayable:'Y'}"/>
+                            in-map="{invoiceTypeEnumId:invoice.invoiceTypeEnumId, organizationPartyId:toPartyId, isPayable:'Y',
+                                asOfDate:transactionDate}"/>
                     <if condition="!toFromInvoiceTypeTransTypeOut.glAccountId"><set field="useErrorJournal" from="true"/></if>
                     <service-call name="mantle.ledger.LedgerServices.create#AcctgTransEntry"
                             in-map="{amount:paymentApplication.amountApplied, acctgTransId:toAcctgTrans.acctgTransId, acctgTrans:toAcctgTrans,
@@ -717,7 +738,8 @@ along with this software (see the LICENSE.md file). If not, see
 
                     <!-- credit AR applied for toInvoiceId -->
                     <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceTypeTransType" out-map="toToInvoiceTypeTransTypeOut"
-                            in-map="{invoiceTypeEnumId:toInvoice.invoiceTypeEnumId, organizationPartyId:toPartyId, isPayable:'N'}"/>
+                            in-map="{invoiceTypeEnumId:toInvoice.invoiceTypeEnumId, organizationPartyId:toPartyId, isPayable:'N',
+                                asOfDate:transactionDate}"/>
                     <if condition="!toToInvoiceTypeTransTypeOut.glAccountId"><set field="useErrorJournal" from="true"/></if>
                     <service-call name="mantle.ledger.LedgerServices.create#AcctgTransEntry"
                             in-map="{amount:paymentApplication.amountApplied, acctgTransId:toAcctgTrans.acctgTransId, acctgTrans:toAcctgTrans,
@@ -739,7 +761,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="exchangeOut" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/Currencies.js')
                             .execute('convertApplication', {acctgTransId:applicationTrans.acctgTransId})"/>
                     <if condition="exchangeOut.missing">
-                        <if condition="applicationPreference.postingGuardEnabled == 'Y'">
+                        <if condition="applicationPreference.postingGuardEnabled == 'Y' &amp;&amp; !ec.resource
+                                .script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').takenPayment(applicationTrans)">
                             <return error="true" message="${exchangeOut.code}: ${exchangeOut.message}"/>
                         </if>
                         <message type="danger">Not posting application ${paymentApplicationId}: ${exchangeOut.message}.</message>
@@ -751,7 +774,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- ==== post the tx ==== -->
 
             <script><![CDATA[
-                if (useErrorJournal && (fromPartyAcctgPreference?.postingGuardEnabled === 'Y' || toPartyAcctgPreference?.postingGuardEnabled === 'Y'))
+                if (useErrorJournal && !ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').takenPayment(fromAcctgTrans || toAcctgTrans) &&
+                        (fromPartyAcctgPreference?.postingGuardEnabled === 'Y' || toPartyAcctgPreference?.postingGuardEnabled === 'Y'))
                     throw new Error('MAPPING_MISSING: Financial posting requires complete organization mappings')
             ]]></script>
             <if condition="useErrorJournal"><then>

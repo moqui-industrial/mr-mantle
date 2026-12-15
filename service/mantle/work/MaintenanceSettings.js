@@ -19,7 +19,7 @@
 //   unavailable by name and the others go on.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
-const {find, one, denied, call, ms} = lib
+const {find, one, oneWith, denied, call, ms} = lib
 
 const ENUM = "moqui.basic.Enumeration"
 const APPLICABILITY = "mantle.work.maintenance.MaintenanceLookupApplicability"
@@ -274,7 +274,7 @@ function storeLookup(p) {
     if (classEnumId || productId) {
         if (classEnumId && productId)
             denied("APPLICABILITY_INVALID", "A row applies to an asset class or a model, one of the two")
-        if (classEnumId && !one(ENUM, {enumId: classEnumId, enumTypeId: "AssetClass"}))
+        if (classEnumId && !oneWith(ENUM, {enumId: classEnumId}, {enumTypeId: "AssetClass"}))
             denied("VALUE_INVALID", "Asset class " + classEnumId + " is not known")
         if (productId && !one("mantle.product.Product", {productId}))
             denied("VALUE_INVALID", "Model " + productId + " is not known")

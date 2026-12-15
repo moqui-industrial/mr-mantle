@@ -238,9 +238,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="organizationPartyId"/><econdition field-name="supplierPartyId"/>
                 <order-by field-name="-fromDate"/>
             </entity-find>
-            <set field="nowMillis" from="Number(ec.user.nowTimestamp)"/>
-            <set field="profile" from="Array.from(profileRows).find((row) => Number(row.fromDate) &lt;= nowMillis &amp;&amp;
-                (row.thruDate == null || Number(row.thruDate) &gt; nowMillis))?.getMap() ?? null"/>
+            <set field="entityLib" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')"/>
+            <set field="profile" from="Array.from(profileRows).find((row) => entityLib.active(row))?.getMap() ?? null"/>
 
             <set field="paymentMethods" from="[]"/>
             <set field="identifications" from="[]"/>

@@ -18,9 +18,7 @@ function guard(key, period, original) {
     }
     const parentKey = list ? {contactListId: key.contactListId} : {marketingCampaignId: key.marketingCampaignId}
     const scope = key.roleTypeId === "MarketingOrganization" ? {...parentKey, roleTypeId: key.roleTypeId} : key
-    periods.guard(parent, parentKey, entity, scope, id, period, original)
-    if (original && find(entity, {[id]: period[id]}).useCache(false).one()?.partyId !== original.partyId)
-        denied("STALE_REVISION", "The assignment changed. Reload before saving")
+    periods.guard(parent, parentKey, entity, scope, id, period, original, {unchanged: ["partyId"]})
 }
 
 function transfer(row, partyId) {

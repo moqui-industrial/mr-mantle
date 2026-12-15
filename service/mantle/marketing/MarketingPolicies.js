@@ -14,7 +14,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const approvals = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingApprovals.js")
-const {find, one, rows, denied, call} = lib
+const {find, one, oneWith, rows, denied, call} = lib
 
 const POLICY = "mantle.marketing.campaign.MarketingPolicy"
 const VOCABULARY = "mantle.marketing.campaign.MarketingVocabulary"
@@ -51,7 +51,7 @@ const policyRow = row =>
               frequencyCapDays: row.frequencyCapDays,
               recipientRetentionDays: row.recipientRetentionDays,
               statisticsRetentionDays: row.statisticsRetentionDays,
-              explanation: row.explanation || "",
+              changeReason: row.changeReason || "",
               testAddresses: row.testAddresses || "",
               trackingDomains: row.trackingDomains || "",
               visitorKeys: row.visitorKeys === "Y" ? "Y" : "N",
@@ -59,10 +59,15 @@ const policyRow = row =>
               thruDateText: lib.dateText(row.thruDate)
           }
         : null
-// The values a store would write, checked.
-function settingsOf(p) {
+const listFields = ["testAddresses", "trackingDomains"]
+// The values a store would write, checked: those not given as the policy in effect has them.
+function settingsOf(given, current) {
+    const p = lib.keepUnsent(given, current, ["currencyUomId", ...indicatorFields, ...countFields, ...listFields])
     const values = {currencyUomId: text(p.currencyUomId) || null}
-    if (values.currencyUomId && !one("moqui.basic.Uom", {uomId: values.currencyUomId, uomTypeEnumId: "UT_CURRENCY_MEASURE"}))
+    if (
+        values.currencyUomId &&
+        !oneWith("moqui.basic.Uom", {uomId: values.currencyUomId}, {uomTypeEnumId: "UT_CURRENCY_MEASURE"})
+    )
         denied("CURRENCY_INVALID", "Currency " + values.currencyUomId + " is not a currency")
     for (const field of indicatorFields) values[field] = p[field] === "Y" || p[field] === true ? "Y" : "N"
     if (blank(p.managerRequired)) values.managerRequired = "Y"
@@ -75,7 +80,7 @@ function settingsOf(p) {
         if (!Number.isInteger(number) || number < 0) denied("NUMBER_INVALID", field + " is a whole number of at least zero")
         values[field] = number
     }
-    values.explanation = text(p.explanation) || null
+    values.changeReason = text(p.changeReason) || null
     // P8: the test allowlist, a line an address, at most testAddressLimit, each one address
     const addresses = Array.from(
         new Set(
@@ -129,8 +134,8 @@ function get(p) {
 function preview(p) {
     configurer(p.organizationPartyId)
     const organizationPartyId = text(p.organizationPartyId)
-    const values = settingsOf(p)
     const current = approvals.policyOf(organizationPartyId)
+    const values = settingsOf(p, current)
     const findings = []
     const was = current?.selfApprovalAllowed === "Y"
     const pending = approvals.pendingRows([organizationPartyId]).slice(0, 200)
@@ -176,12 +181,12 @@ function store(p) {
             "STALE_REVISION",
             "The policy changed since it was read" + (current ? "; the one in effect is " + current.marketingPolicyId : "")
         )
-    const values = settingsOf(p)
+    const values = settingsOf(p, current)
     const now = ec.user.nowTimestamp
     if (current) call("update#" + POLICY, {marketingPolicyId: current.marketingPolicyId, thruDate: now})
     const marketingPolicyId = call(
         "create#" + POLICY,
-        Object.assign({organizationPartyId, fromDate: now, createdByUserId: ec.user.userId}, values)
+        Object.assign({organizationPartyId, fromDate: now}, values)
     ).marketingPolicyId
     return {marketingPolicyId}
 }
@@ -218,7 +223,7 @@ function storeVocabulary(p) {
     let key
     if (kind.enumTypeId) {
         const enumId = text(p.enumId)
-        const enumeration = enumId ? one("moqui.basic.Enumeration", {enumId, enumTypeId: kind.enumTypeId}) : null
+        const enumeration = enumId ? oneWith("moqui.basic.Enumeration", {enumId}, {enumTypeId: kind.enumTypeId}) : null
         if (!enumeration) denied("VALUE_INVALID", kind.name + " " + enumId + " is not one of its values")
         Object.assign(fields, {enumId, label: text(p.label) || enumeration.description || enumId})
         key = {enumId}

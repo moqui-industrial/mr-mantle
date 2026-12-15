@@ -24,4 +24,42 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="scopeToPartyId" type="id"/>
         <field name="scopeOverrideOrgPartyId" type="id"/>
     </extend-entity>
+    <!-- What one side's book keeps to itself: the checks, runs and deductions of who pays, the link and fraud evidence of who
+        collects -->
+    <extend-entity entity-name="PortalPaymentAttempt" package="mantle.account.payment">
+        <field name="organizationPartyId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <index name="PORTAL_ATTEMPT_ORG"><index-field name="organizationPartyId"/></index>
+    </extend-entity>
+    <extend-entity entity-name="PaymentFraudEvidence" package="mantle.account.payment">
+        <field name="organizationPartyId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <index name="PMT_FRAUD_ORG"><index-field name="organizationPartyId"/></index>
+    </extend-entity>
+    <extend-entity entity-name="PaymentBudgetAllocation" package="mantle.account.payment">
+        <field name="organizationPartyId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <index name="PMT_BUDGET_ALLOC_ORG"><index-field name="organizationPartyId"/></index>
+    </extend-entity>
+    <extend-entity entity-name="Deduction" package="mantle.account.payment">
+        <field name="organizationPartyId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <index name="PMT_DEDUCTION_ORG"><index-field name="organizationPartyId"/></index>
+    </extend-entity>
+    <extend-entity entity-name="PaymentRunItem" package="mantle.account.payment">
+        <field name="organizationPartyId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <index name="PAYMENT_RUN_ITEM_ORG"><index-field name="organizationPartyId"/></index>
+    </extend-entity>
+    <extend-entity entity-name="BankAccountCheck" package="mantle.account.method">
+        <field name="organizationPartyId" type="id"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <index name="BANK_CHECK_ORG"><index-field name="organizationPartyId"/></index>
+    </extend-entity>
 </entities>

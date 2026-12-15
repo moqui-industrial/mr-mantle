@@ -112,12 +112,14 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- get the GL account for the financial account based on finAccountTypeId -->
             <service-call name="mantle.ledger.OtherAutoPostServices.get#FinancialAccountGlAccount" out-map="accountOut"
                     in-map="{acctgTransTypeEnumId:acctgTransTypeEnumId, organizationPartyId:financialAccount.organizationPartyId,
-                        finAccountTypeId:financialAccount.finAccountTypeId}"/>
+                        finAccountTypeId:financialAccount.finAccountTypeId,
+                        asOfDate:financialAccountTrans.transactionDate}"/>
             <if condition="!accountOut.glAccountId"><set field="useErrorJournal" from="true"/></if>
             <!-- get the GL account for the financial account transaction based on reasonEnumId or finAccountTransTypeEnumId -->
             <service-call name="mantle.ledger.OtherAutoPostServices.get#FinancialAccountTransGlAccount" out-map="transOut"
                     in-map="{acctgTransTypeEnumId:acctgTransTypeEnumId, organizationPartyId:financialAccount.organizationPartyId,
-                        reasonEnumId:financialAccountTrans.reasonEnumId, finAccountTransTypeEnumId:financialAccountTrans.finAccountTransTypeEnumId}"/>
+                        reasonEnumId:financialAccountTrans.reasonEnumId, finAccountTransTypeEnumId:financialAccountTrans.finAccountTransTypeEnumId,
+                        asOfDate:financialAccountTrans.transactionDate}"/>
             <if condition="!transOut.glAccountId"><set field="useErrorJournal" from="true"/></if>
 
             <!-- create the transaction (AcctgTrans) -->
@@ -199,6 +201,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="otherPartyId"/>
             <parameter name="finAccountTypeId" required="true"/>
+            <parameter name="asOfDate" type="Timestamp"><description>The day to read the organization's rollup on; defaults to
+                now. A posting passes its transaction's date.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="glAccountId"/>
@@ -206,7 +210,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <service-call name="mantle.ledger.LedgerServices.expand#ParentOrganizationList" out-map="context"
-                    in-map="{organizationPartyId:organizationPartyId}"/>
+                    in-map="{organizationPartyId:organizationPartyId, asOfDate:asOfDate}"/>
 
             <!-- look by finAccountTypeId -->
             <entity-find entity-name="mantle.ledger.config.FinancialAccountTypeGlAccount" list="accountTypeGlAccountList" cache="true">
@@ -229,6 +233,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="otherPartyId"/>
             <parameter name="reasonEnumId" required="true"/>
             <parameter name="finAccountTransTypeEnumId" required="true"/>
+            <parameter name="asOfDate" type="Timestamp"><description>The day to read the organization's rollup on; defaults to
+                now. A posting passes its transaction's date.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="glAccountId"/>
@@ -236,7 +242,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <service-call name="mantle.ledger.LedgerServices.expand#ParentOrganizationList" out-map="context"
-                    in-map="{organizationPartyId:organizationPartyId}"/>
+                    in-map="{organizationPartyId:organizationPartyId, asOfDate:asOfDate}"/>
 
             <!-- look by reasonEnumId -->
             <entity-find entity-name="mantle.ledger.config.FinancialAccountReasonGlAccount" list="accountReasonGlAccountList" cache="true">

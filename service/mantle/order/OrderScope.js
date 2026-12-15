@@ -8,6 +8,25 @@ const scopeKeys = ["organizationPartyId", "buyerOrganizationPartyId"]
 const same = (a, b) => scopeKeys.every(k => (a[k] || null) === (b[k] || null))
 const refuse = () => denied("ORDER_OWNER_MISMATCH", "Choose the order for this vendor and customer")
 const locked = orderId => find(ORDER, {orderId}).useCache(false).forNoKeyUpdate(true).one() || refuse()
+// What takes its audience from the order (entity/OrderScope.eecas.xml), and gets it when the first part gives the order one
+const CHILDREN = [
+    "order.OrderItem",
+    "order.OrderContent",
+    "order.OrderCommunicationEvent",
+    "order.OrderHoldReason",
+    "order.OrderItemBilling",
+    "order.OrderItemParty",
+    "order.OrderItemWorkEffort",
+    "order.OrderItemFormResponse",
+    "order.OrderPartParty",
+    "order.OrderPartContactMech",
+    "order.OrderPartTerm",
+    "order.OrderPromoCode",
+    "order.OrderEmailMessage",
+    "order.OrderSystemMessage",
+    "order.purchase.ServiceAcceptance",
+    "account.method.GiftCardFulfillment"
+]
 const siblings = leadOrderId => rows(ORDER, {leadOrderId})
 const marker = "OrderScopeFromPart"
 const leadMarker = "OrderScopeNewSeller"
@@ -67,8 +86,7 @@ function part(p, old) {
     if (!order.organizationPartyId && owner.organizationPartyId) {
         if (rows(PART, {orderId: p.orderId}).some(row => row.orderPartSeqId !== p.orderPartSeqId)) refuse()
         marked(marker, p.orderId, () => order.setAll(owner).update())
-        for (const name of ["OrderItem", "OrderContent", "OrderCommunicationEvent", "OrderHoldReason"])
-            find("mantle.order." + name, {orderId: p.orderId}).updateAll(owner)
+        for (const name of CHILDREN) find("mantle." + name, {orderId: p.orderId}).updateAll(owner)
     }
     if (!same(order, owner)) refuse()
     if (order.leadOrderId || siblings(p.orderId).length) {

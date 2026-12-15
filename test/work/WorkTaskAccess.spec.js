@@ -479,6 +479,15 @@ feature("a new task and a task's parties by either rule: the projects rule or th
         const patAdds = errorOfAs("wta.pat", A, {workEffortId: "WTAWG-1", partyId: parties.Quinn, roleTypeId: "Assignee"})
         const patOwnAdds = errorOfAs("wta.pat", A, {workEffortId: patOwn, partyId: parties.Quinn, roleTypeId: "Assignee"})
         const miaAdds = errorOfAs("wta.mia", A, {workEffortId: "WTAWG-1", partyId: parties.Pat, roleTypeId: "Assignee"})
+        // ending one asks the same of the caller
+        const R = "mantle.work.WorkEffortServices.remove#WorkEffortParty"
+        const assignment = () =>
+            ec.entity.find("mantle.work.effort.WorkEffortParty").condition({workEffortId: "WTAWG-1", partyId: parties.Pat}).useCache(false).one()
+        const key = {workEffortId: "WTAWG-1", workEffortPartyId: assignment().workEffortPartyId}
+        const olgaEnds = errorOfAs("wta.olga", R, key)
+        const kept = assignment().thruDate == null
+        const miaEnds = errorOfAs("wta.mia", R, key)
+        const ended = assignment().thruDate != null
         return {
             patInProject,
             miaTask,
@@ -493,7 +502,11 @@ feature("a new task and a task's parties by either rule: the projects rule or th
             patWatcher,
             patAdds,
             patOwnAdds,
-            miaAdds
+            miaAdds,
+            olgaEnds,
+            kept,
+            miaEnds,
+            ended
         }
     },
     then({
@@ -510,8 +523,14 @@ feature("a new task and a task's parties by either rule: the projects rule or th
         patWatcher,
         patAdds,
         patOwnAdds,
-        miaAdds
+        miaAdds,
+        olgaEnds,
+        kept,
+        miaEnds,
+        ended
     }) {
+        olgaEnds.includes("PERMISSION_DENIED") && kept
+        miaEnds == null && ended
         patInProject.includes("PERMISSION_DENIED")
         miaTask == "WTAWG-9"
         we(patOwn).ownerPartyId == parties.Pat

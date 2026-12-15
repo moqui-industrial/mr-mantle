@@ -123,6 +123,35 @@ function portalPayment(tx) {
     if (paymentId !== marked) return false
     return one("mantle.account.payment.Payment", {paymentId})?.toPartyId === tx.organizationPartyId
 }
+// The one payment whose money a gateway has already moved and whose delivery is being recorded (InvoiceSettlement.js taken sets
+// TAKEN_PAYMENT in the shared map around it): no refusal undoes the charge, so its own posting, or its application's, skips the
+// user's organization check, and one refused goes to the error journal, unposted, with the delivery kept. Nothing else does.
+const TAKEN_PAYMENT = "PaymentMoneyTaken"
+function takenPayment(tx) {
+    const taken = ec.context.sharedMap[TAKEN_PAYMENT]
+    return !!taken && tx.paymentId === taken && !tx.reverseOfAcctgTransId &&
+        (cashTypes.includes(tx.acctgTransTypeEnumId) || applicationTypes.includes(tx.acctgTransTypeEnumId))
+}
+// What would refuse a payment's own cash posting on its book day, read before a gateway is asked for the money: the fiscal period
+// where the organization's guard is on, and its posting locks, for each organization whose cash moves. at is the time it will post
+// at (its effective date, else now); invoiceId the invoice it pays.
+function cashFindings(paymentId, {at = null, invoiceId = null} = {}) {
+    const payment = one("mantle.account.payment.Payment", {paymentId})
+    if (!payment) return []
+    const transactionDate = at || payment.effectiveDate || ec.user.nowTimestamp
+    const day = !at && payment.accountingDate ? lib.calendarDateText(payment.accountingDate) : null
+    // the books whose cash moves, before a capture has made its movement too
+    const books = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js").forPayment(paymentId)
+    return [...new Set(books.filter(book => book.legRole).map(book => book.organizationPartyId))].flatMap(organizationPartyId => {
+        const pref = preference(organizationPartyId)
+        if (!pref.organizationPartyId) return []
+        const tx = {organizationPartyId, transactionDate, invoiceId, acctgTransId: null}
+        return [
+            ...(pref.postingGuardEnabled === "Y" ? fiscal(organizationPartyId, transactionDate, false, [], day).findings : []),
+            ...postingLocks(tx, scopes(tx, []), false, day).findings
+        ]
+    })
+}
 // The source document fields of a posting; a posting with none, or a reversal, is a manual one.
 const sourceFields = [
     "invoiceId",
@@ -246,7 +275,7 @@ function validate(p, lock = false) {
     ]) {
         if (!tx[field]) continue
         const source = (
-            lock && enabled ? find(entity, {[key]: tx[field]}).forUpdate(true) : find(entity, {[key]: tx[field]})
+            lock && enabled ? find(entity, {[key]: tx[field]}).forNoKeyUpdate(true) : find(entity, {[key]: tx[field]})
         ).one()
         sourceEvidence[field] = map(source)
         if (enabled && (!source || !find(entity + "Organization", {[key]: tx[field], organizationPartyId: tx.organizationPartyId}).count()))
@@ -283,7 +312,7 @@ function validate(p, lock = false) {
         }
         const domain = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
         const orgs =
-            domain.systemAdmin() || domain.has("ACCOUNTING_ALL_ORGANIZATIONS") || portalPayment(tx) ||
+            domain.systemAdmin() || domain.has("ACCOUNTING_ALL_ORGANIZATIONS") || portalPayment(tx) || takenPayment(tx) ||
             ec.resource.script("component://mr-mantle/service/mantle/account/GroupPayment.js").shipmentPosting(tx)
                 ? null
                 : lib.call("mantle.party.PartyServices.get#PartyOrganizationInfo").userOrgIds || []
@@ -466,7 +495,12 @@ function check(p) {
     if (!p.verifyOnly && !adopted) {
         captureSourceDay(initial)
         // the guard off checks nothing else, but a posting lock still holds (SEC-BOS-122)
-        refuseLocked(p)
+        const locked = lockFindings(p)
+        if (locked.length) {
+            if (!takenPayment(initial)) refuse(locked)
+            holdPosting(initial, pref, locked)
+            return {handled: true, valid: false, findings: locked}
+        }
         return {handled: false, valid: true, findings: []}
     }
     if (!p.verifyOnly) find("mantle.party.Party", {partyId: initial.organizationPartyId}).forNoKeyUpdate(true).one()
@@ -484,14 +518,8 @@ function check(p) {
             lib.call("update#" + T, {acctgTransId: p.acctgTransId, accountingDate: out.captureAccountingDate})
     }
     if (!p.verifyOnly && out.enabled && !out.valid) {
-        if (out.automatic && out.preference.errorGlJournalId) {
-            lib.call("update#" + T, {
-                acctgTransId: p.acctgTransId,
-                glJournalId: out.preference.errorGlJournalId,
-                postingFailureCode: out.findings[0].code,
-                postingFailureMessage: out.findings.map(r => r.message).join("; ")
-            })
-        } else throw new Error(out.findings[0].code + ": " + out.findings.map(r => r.message).join("; "))
+        if ((out.automatic && out.preference.errorGlJournalId) || takenPayment(out.tx)) holdPosting(out.tx, out.preference, out.findings)
+        else refuse(out.findings)
     }
     return {
         handled: p.verifyOnly || (out.enabled && !out.valid),
@@ -507,10 +535,25 @@ function check(p) {
 // (HARD_LOCK, or SOFT_LOCK unless an exception allows it), whatever the guard's state; unpost#AcctgTrans asks it for all but
 // a period's closing entries, which a reopen of the period (FISCAL_REOPEN) unposts.
 function refuseLocked(p) {
+    const locked = lockFindings(p)
+    if (locked.length) refuse(locked)
+}
+function lockFindings(p) {
     const tx = one(T, {acctgTransId: p.acctgTransId})
-    if (!tx) return
-    const locked = postingLocks(tx, scopes(tx, rows(E, {acctgTransId: tx.acctgTransId})), true, calendarDay(tx, {}, true))
-    if (locked.findings.length) throw new Error(locked.findings[0].code + ": " + locked.findings.map(r => r.message).join("; "))
+    if (!tx) return []
+    return postingLocks(tx, scopes(tx, rows(E, {acctgTransId: tx.acctgTransId})), true, calendarDay(tx, {}, true)).findings
+}
+function refuse(findings) {
+    throw new Error(findings[0].code + ": " + findings.map(r => r.message).join("; "))
+}
+// A refused posting held unposted in its organization's error journal, with the reasons, for finance to post.
+function holdPosting(tx, pref, findings) {
+    lib.call("update#" + T, {
+        acctgTransId: tx.acctgTransId,
+        glJournalId: pref.errorGlJournalId,
+        postingFailureCode: findings[0].code,
+        postingFailureMessage: findings.map(r => r.message).join("; ")
+    })
 }
 // The posted-ledger tools need ACCOUNTING_POSTED_EDIT (mr-marble's MR-Upgrade D12): un-post, re-post, force post, edit a posted
 // transaction and move an entry, when a person asks for one: from a screen, a REST call, a script, or a service of an app or an
@@ -593,5 +636,8 @@ function completed(acctgTransId) {
     controlProof,
     cashTypes,
     applicationTypes,
+    cashFindings,
+    takenPayment,
+    TAKEN_PAYMENT,
     PORTAL_PAYMENT
 })

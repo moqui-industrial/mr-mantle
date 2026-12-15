@@ -173,30 +173,29 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPartyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
-        <field name="defaultMaintenanceTypeEnumId" type="id"/>
-        <field name="defaultTeamPartyId" type="id"/>
-        <field name="approvalThresholdHours" type="number-decimal"/>
-        <field name="closurePolicyEnumId" type="id"><description>MaintenanceClosurePolicy</description></field>
-        <field name="productionRequestsManaged" type="text-indicator"/>
-        <field name="warrantyRepairsManaged" type="text-indicator"/>
-        <field name="procedureSelfApproval" type="text-indicator"><description>Y: a procedure's last author may approve it
+        <field name="defaultMaintenanceTypeEnumId" type="id" enable-audit-log="update"/>
+        <field name="defaultTeamPartyId" type="id" enable-audit-log="update"/>
+        <field name="approvalThresholdHours" type="number-decimal" enable-audit-log="update"/>
+        <field name="closurePolicyEnumId" type="id" enable-audit-log="update"><description>MaintenanceClosurePolicy</description></field>
+        <field name="productionRequestsManaged" type="text-indicator" enable-audit-log="update"/>
+        <field name="warrantyRepairsManaged" type="text-indicator" enable-audit-log="update"/>
+        <field name="procedureSelfApproval" type="text-indicator" enable-audit-log="update"><description>Y: a procedure's last author may approve it
             (off by default; impl-maintenance P6)</description></field>
-        <field name="voiceNoteTranscription" type="text-indicator"><description>Y: a checklist step's voice note is transcribed
+        <field name="voiceNoteTranscription" type="text-indicator" enable-audit-log="update"><description>Y: a checklist step's voice note is transcribed
             by SpeechServices.transcribe#Audio (off by default; impl-maintenance P7 review, the user's call of Nov 12)</description></field>
         <!-- impl-maintenance P11 (§4): the threshold's cost half, unset by default and compared only where set; the work's
             estimated cost is computed at the Approve gate and never stored (MaintenanceCosts.js) -->
-        <field name="approvalThresholdCost" type="currency-amount"><description>Planned work whose estimated cost (its planned
+        <field name="approvalThresholdCost" type="currency-amount" enable-audit-log="update"><description>Planned work whose estimated cost (its planned
             parts at their approved standard cost and its estimated hours at the costing rate) is above this, or cannot be
             priced, needs a supervisor's approval; empty: not compared</description></field>
-        <field name="approvalThresholdCurrencyUomId" type="id"><description>The threshold's currency; empty: the
+        <field name="approvalThresholdCurrencyUomId" type="id" enable-audit-log="update"><description>The threshold's currency; empty: the
             organization's base currency</description></field>
         <!-- impl-maintenance P8 (design §9 MaintenanceSettings, review Y8): the qualification check of assignment and Start -->
-        <field name="qualificationBlocks" type="text-indicator"><description>Y: assigning or starting work with a technician whose
+        <field name="qualificationBlocks" type="text-indicator" enable-audit-log="update"><description>Y: assigning or starting work with a technician whose
             required qualification is missing or expired is refused; empty or N (the default): it is allowed with a
             warning</description></field>
         <field name="createdByUserId" type="id" create-only="true"/>
-        <field name="changedByUserId" type="id" enable-audit-log="update"/>
-        <field name="changeReason" type="text-medium" enable-audit-log="update"/>
+        <field name="changeReason" type="text-long" enable-audit-log="update"/>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="DefaultTeam" related="mantle.party.Party" short-alias="defaultTeam">
@@ -295,18 +294,17 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="productMeterId" type="id" enable-audit-log="update"/>
         <field name="baselineValue" type="number-decimal" enable-audit-log="update"/>
         <field name="baselineDate" type="date-time" enable-audit-log="update"/>
-        <field name="maxReadingAgeDays" type="number-integer"/>
-        <field name="businessDaysOnly" type="text-indicator"/>
-        <field name="holidayCategoryId" type="id"/>
-        <field name="leadDays" type="number-integer"/>
-        <field name="templateWorkEffortId" type="id"/>
-        <field name="maintenanceTypeEnumId" type="id"/>
-        <field name="teamPartyId" type="id"/>
-        <field name="estimatedWorkTime" type="number-decimal"><description>The hours the work takes: P14's ad hoc work order of a
+        <field name="maxReadingAgeDays" type="number-integer" enable-audit-log="update"/>
+        <field name="businessDaysOnly" type="text-indicator" enable-audit-log="update"/>
+        <field name="holidayCategoryId" type="id" enable-audit-log="update"/>
+        <field name="leadDays" type="number-integer" enable-audit-log="update"/>
+        <field name="templateWorkEffortId" type="id" enable-audit-log="update"/>
+        <field name="maintenanceTypeEnumId" type="id" enable-audit-log="update"/>
+        <field name="teamPartyId" type="id" enable-audit-log="update"/>
+        <field name="estimatedWorkTime" type="number-decimal" enable-audit-log="update"><description>The hours the work takes: P14's ad hoc work order of a
             plan with no procedure carries it (the user's call, Nov 12)</description></field>
-        <field name="changeReason" type="text-medium" enable-audit-log="update"/>
+        <field name="changeReason" type="text-long" enable-audit-log="update"/>
         <field name="createdByUserId" type="id" create-only="true"/>
-        <field name="changedByUserId" type="id" enable-audit-log="update"/>
         <relationship type="one" related="mantle.work.maintenance.MaintenanceSchedule" short-alias="schedule"/>
         <relationship type="one" title="MaintenanceScheduleTrigger" related="moqui.basic.Enumeration" short-alias="trigger">
             <key-map field-name="triggerEnumId"/></relationship>
@@ -430,8 +428,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="defaultAssigneePartyId" type="id"/>
         <field name="projectWorkEffortId" type="id"/>
         <field name="createdByUserId" type="id" create-only="true"/>
-        <field name="changedByUserId" type="id" enable-audit-log="update"/>
-        <field name="changeReason" type="text-medium" enable-audit-log="update"/>
+        <field name="changeReason" type="text-long" enable-audit-log="update"/>
         <relationship type="one" title="Team" related="mantle.party.Party" short-alias="team">
             <key-map field-name="teamPartyId" related="partyId"/></relationship>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">

@@ -5,6 +5,7 @@
 const wf = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const policy = wf.policy
 const {find, one, rows, call, ms, denied, has} = wf
+const {oneWith} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const BUDGET = "mantle.other.budget.Budget"
 const ITEM = "mantle.other.budget.BudgetItem"
 const COMMITMENT = "mantle.other.budget.BudgetCommitment"
@@ -472,9 +473,9 @@ function storePolicy(p) {
         changeReason: reason,
         changedByUserId: ec.user.userId
     }
-    if (!one("moqui.basic.Enumeration", {enumId: fields.actionEnumId || "_NA_", enumTypeId: "BudgetControlAction"}))
+    if (!oneWith("moqui.basic.Enumeration", {enumId: fields.actionEnumId || "_NA_"}, {enumTypeId: "BudgetControlAction"}))
         denied("ACTION_REQUIRED", "Choose Ignore, Warn or Stop")
-    if (fields.stageEnumId && !one("moqui.basic.Enumeration", {enumId: fields.stageEnumId, enumTypeId: "BudgetControlStage"}))
+    if (fields.stageEnumId && !oneWith("moqui.basic.Enumeration", {enumId: fields.stageEnumId}, {enumTypeId: "BudgetControlStage"}))
         denied("STAGE_INVALID", "Choose a request, purchase order or expense stage")
     if (fields.thresholdPercent.compare(0) <= 0 || fields.thresholdPercent.compare(1000) > 0)
         denied("THRESHOLD_INVALID", "Enter a threshold from 1 to 1000 percent")
@@ -832,7 +833,7 @@ function commitScope(p, permissions = commitPermissions) {
 function sourceKey(p, organizationPartyId, stageEnumId) {
     if (!p.sourceEntityName || !p.sourceId) denied("SOURCE_REQUIRED", "A commitment names its source document")
     if (p.sourceRevision == null || p.sourceRevision === "") denied("SOURCE_REVISION_REQUIRED", "Name the source's revision")
-    if (!one("moqui.basic.Enumeration", {enumId: stageEnumId || "_NA_", enumTypeId: "BudgetControlStage"}))
+    if (!oneWith("moqui.basic.Enumeration", {enumId: stageEnumId || "_NA_"}, {enumTypeId: "BudgetControlStage"}))
         denied("STAGE_INVALID", "Choose a request, purchase order or expense stage")
     if (p.amount == null || p.amount === "" || dec(p.amount).compare(0) <= 0)
         denied("AMOUNT_INVALID", "A commitment amount is more than zero")

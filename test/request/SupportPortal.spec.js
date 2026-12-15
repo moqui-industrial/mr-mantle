@@ -1105,3 +1105,22 @@ feature("an article's rating takes only the nonce the server signed for that vie
         otherView.kind === "Unprocessable"
     }
 })
+
+feature("a new Support app setting keeps the lists not given and clears one given empty", {
+    when() {
+        const save = parameters =>
+            one("mantle.request.support.SupportAppSetting", {
+                supportAppSettingId: run(
+                    state.admin,
+                    S + "save#SupportAppSetting",
+                    Object.assign({organizationPartyId: org}, parameters)
+                ).supportAppSettingId
+            })
+        return {typed: save({typeEnumIds: "RqtSupport"}), cleared: save({queueIds: ""}), back: save({queueIds: state.queue})}
+    },
+    then({typed, cleared, back}) {
+        typed.queueIds == state.queue && typed.typeEnumIds == "RqtSupport"
+        cleared.queueIds == null && cleared.typeEnumIds == "RqtSupport"
+        back.queueIds == state.queue
+    }
+})

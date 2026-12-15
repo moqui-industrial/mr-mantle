@@ -179,6 +179,9 @@ along with this software (see the LICENSE.md file). If not, see
         <member-relationship entity-alias="PSPC" join-from-alias="OPC" relationship="storePromoCode"/>
         <member-relationship entity-alias="PSP" join-from-alias="PSPC" relationship="storePromotion"/>
         <alias name="orderId" entity-alias="OPC"/>
+        <!-- for the organization filter, only compared -->
+        <alias name="organizationPartyId" entity-alias="OPC" default-select="false"/>
+        <alias name="buyerOrganizationPartyId" entity-alias="OPC" default-select="false"/>
         <alias name="promoCodeId" entity-alias="OPC"/>
         <alias name="promoCode" entity-alias="PSPC"/>
         <alias name="storePromotionId" entity-alias="PSPC"/>

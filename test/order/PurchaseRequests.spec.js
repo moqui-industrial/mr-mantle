@@ -557,11 +557,7 @@ feature(
                 assignToPartyId: "EX_JOHN_DOE",
                 assignRoleTypeId: "ProjectManager"
             })
-            call("mantle.work.ProjectServices.store#ProjectSetting", {
-                workEffortId: "PURREQP",
-                settingTypeEnumId: "WstModules",
-                settingValue: "requests"
-            })
+            call("mantle.work.ProjectServices.store#ProjectProfile", {workEffortId: "PURREQP", modules: "requests"})
             const created = run(state.requester, R + "create#PurchaseRequest", {
                 organizationPartyId: org,
                 requestName: "Project supplies",

@@ -203,6 +203,20 @@ along with this software (see the LICENSE.md file). If not, see
                         resultBadCardNumber:'N'}"/>
         </actions>
     </service>
+    <service verb="alwaysUnknown" noun="PaymentCapture">
+        <description>The answer of a capture is lost after the request went out: resultUnknown, no reference.</description>
+        <implements service="mantle.account.PaymentServices.capture#Payment"/>
+        <actions>
+            <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
+            <service-call name="create#mantle.account.method.PaymentGatewayResponse" out-map="context"
+                    in-map="{paymentGatewayConfigId:paymentGatewayConfigId, paymentOperationEnumId:'PgoCapture',
+                        paymentId:payment.paymentId, paymentMethodId:payment.paymentMethodId, amount:(amount || payment.amount),
+                        amountUomId:payment.amountUomId, transactionDate:ec.user.nowTimestamp, idempotencyKey:idempotencyKey,
+                        reasonCode:'TIMEOUT', reasonMessage:'The test gateway did not answer', resultSuccess:'N',
+                        resultDeclined:'N', resultError:'N', resultUnknown:'Y', resultNsf:'N', resultBadExpire:'N',
+                        resultBadCardNumber:'N'}"/>
+        </actions>
+    </service>
     <service verb="alwaysUnknown" noun="PaymentRefund">
         <description>The answer of a refund is lost after the request went out: resultUnknown, no reference.</description>
         <implements service="mantle.account.PaymentServices.refund#Payment"/>

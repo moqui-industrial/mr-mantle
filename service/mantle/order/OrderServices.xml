@@ -2903,7 +2903,7 @@ General Order Placement and eCommerce Usage
         </in-parameters>
         <actions>
             <!-- make sure order has no associated shipments or invoices -->
-            <entity-find-count entity-name="mantle.order.OrderItemBilling" count-field="itemBillingCount">
+            <entity-find-count entity-name="mantle.order.OrderItemBilling" count-field="itemBillingCount" disable-authz="true">
                 <econdition field-name="orderId"/></entity-find-count>
             <if condition="itemBillingCount">
                 <return error="true" message="Order ${orderId} has been invoiced (billed), cannot make recurring"/></if>

@@ -204,3 +204,68 @@ feature("posting keys are claimed globally before work and retain the durable po
         receipt.resultRecordId == record.resultRecordId && receipt.resultRecordEntityName == record.resultRecordEntityName
     }
 })
+
+feature("a row is found only with the owner asked for: another owner, or none given, finds nothing", {
+    when() {
+        const disabled = ec.artifactExecution.disableAuthz()
+        try {
+            lib.call("create#mantle.work.effort.WorkEffort", {workEffortId: "ELR_NO_OWNER", workEffortTypeEnumId: "WetTask"})
+        } finally {
+            if (!disabled) ec.artifactExecution.enableAuthz()
+        }
+        const found = match => !!lib.oneWith("mantle.work.effort.WorkEffort", {workEffortId: "ELR_NO_OWNER"}, match)
+        return {
+            its: found({workEffortTypeEnumId: "WetTask"}),
+            other: found({workEffortTypeEnumId: "WetProject"}),
+            // the row's own value is empty too, which is no match
+            missing: found({ownerPartyId: undefined}),
+            empty: found({ownerPartyId: null})
+        }
+    },
+    then({its, other, missing, empty}) {
+        its && !other
+        !missing && !empty
+    }
+})
+
+feature("the policy row in effect: started and not ended, the most specific first, then the latest; none is null", {
+    when() {
+        const at = 1000
+        const rows = [
+            {id: "ended", fromDate: 0, thruDate: at},
+            {id: "wide", fromDate: 0},
+            {id: "wideLater", fromDate: 500},
+            {id: "narrow", fromDate: 100, store: "S"},
+            {id: "narrowNext", fromDate: at + 1, store: "S"}
+        ]
+        const rank = row => (row.store ? 1 : 0)
+        const id = (...parameters) => lib.rowInEffect(...parameters)?.id ?? null
+        return {
+            newest: id(rows, at),
+            ranked: id(rows, at, rank),
+            rankedNext: id(rows, at + 1, rank),
+            // the end is not in the row, its start is
+            atStart: id([rows[0]], 0),
+            atEnd: id([rows[0]], at),
+            order: rows.map(row => row.id).join()
+        }
+    },
+    then({newest, ranked, rankedNext, atStart, atEnd, order}) {
+        newest == "wideLater" && ranked == "narrow" && rankedNext == "narrowNext"
+        atStart == "ended" && atEnd == null
+        // the caller's list keeps its order
+        order == "ended,wide,wideLater,narrow,narrowNext"
+    }
+})
+
+feature("a save keeps what it is not given, an undefined value too, and clears what is given empty", {
+    when() {
+        const row = {a: "A", b: "B", c: "C", d: "D"}
+        const given = {a: "new", b: "", c: null, d: undefined}
+        return {kept: lib.keepUnsent(given, row, ["a", "b", "c", "d"]), none: lib.keepUnsent({}, row, ["a"]), made: lib.keepUnsent(given, null, ["a"]), given}
+    },
+    then({kept, none, made, given}) {
+        kept.a == "new" && kept.b == "" && kept.c == null && kept.d == "D"
+        none.a == "A" && made.a == "new" && given.d === undefined
+    }
+})

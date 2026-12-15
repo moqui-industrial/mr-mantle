@@ -2617,7 +2617,7 @@ along with this software (see the LICENSE.md file). If not, see
                         'mantle.order.OrderHoldReason', 'mantle.party.supplier.SupplierProfile',
                         'mantle.party.ExternalAccessCapability', 'mantle.party.ExternalAccessContact'].includes(entityName)
             const fixedAssetType = (typeEnumId) => typeEnumId === 'AstTpFixed' || !!(typeEnumId && ec.entity
-                    .find('moqui.basic.Enumeration').condition({enumId:typeEnumId, parentEnumId:'AstTpFixed'})
+                    .find('moqui.basic.Enumeration').condition('enumId', typeEnumId).condition('parentEnumId', 'AstTpFixed')
                     .disableAuthz().one())
             const bookedAsset = (asset) => fixedAssetType(asset.assetTypeEnumId) && ec.entity
                     .find('mantle.product.asset.AssetBookEvent').condition('assetId', asset.assetId).disableAuthz().count() > 0

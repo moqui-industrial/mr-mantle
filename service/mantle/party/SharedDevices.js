@@ -25,7 +25,6 @@ const DEVICE = "moqui.security.DeviceCredential"
 const D = "org.moqui.admin.DeviceServices."
 const text = value => String(value ?? "").trim()
 const refused = (reasonCode, reason, extra = {}) => Object.assign({applied: false, reasonCode, reason}, extra)
-const ms = value => (value == null || value === "" ? null : value instanceof Date ? value.getTime() : new Date(value).getTime())
 
 function requireAny(permissions) {
     if (!ec.user.userId) denied("SIGN_IN", "Sign in to administer devices")
@@ -117,7 +116,7 @@ function findDisplayAccounts(p) {
         .filter(account => found.has(account.userId))
         .map(account => {
             const groups = rows("moqui.security.UserGroupMember", {userId: account.userId})
-                .filter(row => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at)
+                .filter(row => lib.active(row, at))
                 .map(row => one("moqui.security.UserGroup", {userGroupId: row.userGroupId})?.description || row.userGroupId)
             const unfit = UserSecurityChecks.displayAccountRefusal(account.userId)
             const organizations = found.get(account.userId)

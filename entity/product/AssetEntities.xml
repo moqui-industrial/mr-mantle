@@ -861,7 +861,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="AssetPartyAssignment" package="mantle.product.asset" cache="never">
         <field name="assetPartyAssignmentId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.asset.AssetPartyAssignment')"/>
         <field name="assetId" type="id" not-null="true" create-only="true" audit-identity="true"/>
-        <field name="partyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" audit-identity="true" enable-audit-log="true"/>
         <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
@@ -931,7 +931,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="AssetPoolParty" package="mantle.product.asset" cache="never">
         <field name="assetPoolPartyId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.product.asset.AssetPoolParty')"/>
         <field name="assetPoolId" type="id" not-null="true" create-only="true" audit-identity="true"/>
-        <field name="partyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" audit-identity="true" enable-audit-log="true"/>
         <field name="roleTypeId" type="id" enable-audit-log="true"/>
         <field name="fromDate" type="date-time" audit-identity="true" enable-audit-log="true"><description>When set, the party qualifies from
             then (get#AssetPools); empty is always</description></field>

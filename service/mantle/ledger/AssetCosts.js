@@ -9,6 +9,7 @@ const zones = ec.resource.script("component://mr-mantle/service/mantle/party/Tim
 const books = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/AssetBooks.js")
 const forward = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/ForwardInventoryCosts.js")
 const {find, one, rows, map, call, ms, denied} = lib
+const {oneWith} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const ALLOCATION = "mantle.account.invoice.LandedCostAllocation"
 const ASSET = "mantle.product.asset.Asset"
 const RECEIPT_LIMIT = 50
@@ -221,35 +222,45 @@ function measure(receipt, asset, basis) {
     }
     denied("BASIS_MISSING", "Product " + receipt.productId + " has no " + (basis === "LcbWeight" ? "weight" : "volume"))
 }
-function defaultAccount(org, type) {
-    return call("mantle.ledger.LedgerServices.get#DefaultGlAccountByType", {organizationPartyId: org, glAccountTypeEnumId: type})
-        .glAccountId
+function defaultAccount(org, type, asOfDate) {
+    return call("mantle.ledger.LedgerServices.get#DefaultGlAccountByType", {
+        organizationPartyId: org,
+        glAccountTypeEnumId: type,
+        asOfDate
+    }).glAccountId
 }
-function assetAccounts(org, asset) {
+function assetAccounts(org, asset, asOfDate) {
     const mapping = call("mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount", {
         organizationPartyId: org,
         assetTypeEnumId: asset.assetTypeEnumId,
         classEnumId: asset.classEnumId,
-        assetId: asset.assetId
+        assetId: asset.assetId,
+        asOfDate
     }).assetTypeGlAccount
     return {
-        assetGlAccountId: mapping?.assetGlAccountId || defaultAccount(org, "GatInventory"),
-        cogsGlAccountId: mapping?.issuanceGlAccountId || defaultAccount(org, "GatCogs"),
-        varianceGlAccountId: defaultAccount(org, "GatProductionVariance")
+        assetGlAccountId: mapping?.assetGlAccountId || defaultAccount(org, "GatInventory", asOfDate),
+        cogsGlAccountId: mapping?.issuanceGlAccountId || defaultAccount(org, "GatCogs", asOfDate),
+        varianceGlAccountId: defaultAccount(org, "GatProductionVariance", asOfDate)
     }
 }
 // The allocation of a charge line over receipts, with the findings that keep it from posting.
+// today's landed cost is dated now, so a later revaluation or movement of today follows it; an earlier day at noon
+const postingStamp = (org, day) =>
+    day === lib.todayOf(org)
+        ? ec.user.nowTimestamp
+        : ec.l10n.parseTimestamp(day + " 12:00:00", "yyyy-MM-dd HH:mm:ss", null, zones.organizationZone(org))
 function calculate(p, lock = false) {
     const {bill, org, scope} = billOf(p)
     if (!scope.capabilities.glPost && !scope.capabilities.apRead && !scope.capabilities.reportRead)
         denied("PERMISSION_DENIED", "Accounting read authority is required")
     const currency = lib.preference(org).baseCurrencyUomId
     const basis = p.basisEnumId || "LcbQuantity"
-    if (!one("moqui.basic.Enumeration", {enumId: basis, enumTypeId: "LandedCostBasis"}))
+    if (!oneWith("moqui.basic.Enumeration", {enumId: basis}, {enumTypeId: "LandedCostBasis"}))
         denied("BASIS_INVALID", "Choose quantity, value, weight or volume")
     const today = lib.todayOf(org)
     const day = p.accountingDate ? lib.calendarDateText(p.accountingDate) : today
     if (day > today) denied("DATE_FUTURE", "A landed cost cannot be dated in the future")
+    const postingDate = postingStamp(org, day)
     const receiptIds = [
         ...new Set(
             (Array.isArray(p.assetReceiptIds) ? p.assetReceiptIds : String(p.assetReceiptIds || "").split(","))
@@ -342,7 +353,7 @@ function calculate(p, lock = false) {
         const issued = accepted.subtract(onHand)
         const onHandAmount = lib.lib.money(share.multiply(onHand).divide(accepted, 12, "HALF_UP"), currency)
         const issuedAmount = share.subtract(onHandAmount)
-        const accounts = assetAccounts(org, m.asset)
+        const accounts = assetAccounts(org, m.asset, postingDate)
         // the issued share by what took the stock: work to production variance, the rest to cost of goods sold
         const kinds = issuedByKind(chain, org)
         const kindTotal = kinds.run.add(kinds.other)
@@ -416,7 +427,7 @@ function calculate(p, lock = false) {
         const quantity = toDecimal(holder.quantityOnHandTotal)
         const perUnit = held.amount.divide(quantity, COST_SCALE, "HALF_UP")
         const posted = lib.lib.money(perUnit.multiply(quantity), currency)
-        const accounts = assetAccounts(org, holder)
+        const accounts = assetAccounts(org, holder, postingDate)
         if (!accounts.assetGlAccountId) finding(assetId, "Map the inventory account")
         const previous = toDecimal(holder.acquireCost ?? 0)
         assetRows.push({
@@ -523,11 +534,7 @@ function post(p) {
     const out = calculate(p, true)
     if (out.inputFingerprint !== p.inputFingerprint) denied("STALE_PREVIEW", "The receipts or the charge changed; preview again")
     if (!out.complete) denied("ALLOCATION_INCOMPLETE", out.findings.map(f => f.message).join("; ") || "Nothing to allocate")
-    // today's landed cost is dated now, so a later revaluation or movement of today follows it; an earlier day at noon
-    const stamp =
-        out.request.accountingDate === lib.todayOf(org)
-            ? ec.user.nowTimestamp
-            : ec.l10n.parseTimestamp(out.request.accountingDate + " 12:00:00", "yyyy-MM-dd HH:mm:ss", null, zones.organizationZone(org))
+    const stamp = postingStamp(org, out.request.accountingDate)
     const transaction = call("mantle.ledger.LedgerServices.create#AcctgTrans", {
         organizationPartyId: org,
         acctgTransTypeEnumId: "AttLandedCost",

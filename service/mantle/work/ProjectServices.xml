@@ -64,15 +64,21 @@ along with this software (see the LICENSE.md file). If not, see
             ]]></script>
             <service-call name="mantle.work.ProjectServices.init#ProjectSequence" in-map="{workEffortId:workEffortId, lastTaskNum:lastTaskNum}"/>
             <service-call name="mantle.work.WorkEffortServices.clone#WorkEffort" in-map="context" out-map="context"/>
-            <!-- the base's own settings come along (not its public form token, mail plus tag or docs space, which stay the base's); a
+            <!-- the base's own settings come along (not its public form token, mail plus tag, docs space or Estimate milestone, which
+                stay the base's); a
                 project made from a template is Based on it (WeatBasedOn), which the Projects templates count as uses -->
             <script><![CDATA[
-                const skipped = ['WstIntakeToken', 'WstIntakePlusTag', 'WstDocsWikiSpace']
+                const skipped = ['WstIntakeToken', 'WstIntakePlusTag']
                 for (const row of ec.entity.find('mantle.work.effort.WorkEffortSetting').condition('workEffortId', baseWorkEffortId).list()) {
                     if (skipped.includes(row.settingTypeEnumId) || row.settingValue == null || row.settingValue === '') continue
                     ec.service.sync().name('store#mantle.work.effort.WorkEffortSetting').parameters({workEffortId: workEffortId,
                         settingTypeEnumId: row.settingTypeEnumId, settingValue: row.settingValue}).call()
                 }
+                const profile = ec.entity.find('mantle.work.effort.ProjectProfile').condition('workEffortId', baseWorkEffortId).one()
+                if (profile != null) ec.service.sync().name('store#mantle.work.effort.ProjectProfile').parameters({workEffortId: workEffortId,
+                        modules: profile.modules, workItemTypesOffered: profile.workItemTypesOffered, intakeEmailAccountId: profile.intakeEmailAccountId,
+                        intakeTriagePartyId: profile.intakeTriagePartyId, intakeTypesOffered: profile.intakeTypesOffered,
+                        intakeDefaultType: profile.intakeDefaultType}).call()
                 const base = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', baseWorkEffortId).one()
                 if (base?.isTemplate === 'Y' && isTemplate !== 'Y') ec.service.sync().name('create#mantle.work.effort.WorkEffortAssoc')
                         .parameters({workEffortId: workEffortId, toWorkEffortId: baseWorkEffortId, workEffortAssocTypeEnumId: 'WeatBasedOn',
@@ -664,13 +670,65 @@ along with this software (see the LICENSE.md file). If not, see
             </else></if>
         </actions>
     </service>
+    <service verb="store" noun="ProjectProfile">
+        <description>A project's own lists and the records it uses (ProjectProfile): its modules, the work item and request types
+            it offers, its intake mail account, triage assignee and default request type, its documentation space and its Estimate
+            milestone. A field not given (or null) is kept; an empty one is cleared, so the organization's applies again where it
+            has one (get#ProjectSettings). A list is a list or comma text. Refused: a project that is not found or closed, and a
+            party, type, space, account or milestone that is not one (the milestone: one of the project).</description>
+        <in-parameters>
+            <parameter name="workEffortId" required="true"/>
+            <parameter name="modules" type="Object"/>
+            <parameter name="workItemTypesOffered" type="Object"/>
+            <parameter name="intakeEmailAccountId"/>
+            <parameter name="intakeTriagePartyId"/>
+            <parameter name="intakeTypesOffered" type="Object"/>
+            <parameter name="intakeDefaultType"/>
+            <parameter name="docsWikiSpaceId"/>
+            <parameter name="estimateMilestoneId"/>
+        </in-parameters>
+        <actions>
+            <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="{workEffortId:workEffortId}"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort"/>
+            <if condition="workEffort == null"><return error="true" message="Project ${workEffortId} not found"/></if>
+            <script><![CDATA[
+            const one = (entityName, conditions) => ec.entity.find(entityName).condition(conditions).disableAuthz().one()
+            const listText = (value) => (typeof value === 'string' ? value.split(',') : Array.from(value)).map((part) => String(part).trim()).filter((part) => part).join(',')
+            const given = {modules, workItemTypesOffered, intakeTypesOffered, intakeEmailAccountId, intakeTriagePartyId, intakeDefaultType, docsWikiSpaceId, estimateMilestoneId}
+            const lists = ['modules', 'workItemTypesOffered', 'intakeTypesOffered']
+            const found = {
+                intakeEmailAccountId: (id) => one('moqui.basic.email.EmailAccount', {emailAccountId: id}) != null,
+                intakeTriagePartyId: (id) => one('mantle.party.Party', {partyId: id}) != null,
+                intakeDefaultType: (id) => one('moqui.basic.Enumeration', {enumId: id})?.enumTypeId === 'RequestType',
+                docsWikiSpaceId: (id) => one('moqui.resource.wiki.WikiSpace', {wikiSpaceId: id}) != null,
+                estimateMilestoneId: (id) => { const row = one('mantle.work.effort.WorkEffort', {workEffortId: id})
+                    return row?.workEffortTypeEnumId === 'WetMilestone' && row.rootWorkEffortId === workEffortId }}
+            const labels = {intakeEmailAccountId: 'mail account', intakeTriagePartyId: 'party', intakeDefaultType: 'request type',
+                docsWikiSpaceId: 'wiki space', estimateMilestoneId: 'milestone of the project'}
+            const fields = {}
+            for (const [name, value] of Object.entries(given)) {
+                if (value == null) continue
+                const text = lists.includes(name) ? listText(value) : String(value).trim()
+                if (text && found[name] && !found[name](text)) {
+                    ec.message.addError(ec.resource.expand('${id} is not a ${what}', '', {id: text, what: ec.l10n.localize(labels[name])})); return }
+                fields[name] = text || null
+            }
+            if (Object.keys(fields).length) ec.service.sync().name('store#mantle.work.effort.ProjectProfile').parameters(Object.assign({workEffortId}, fields)).call()
+            ]]></script>
+        </actions>
+    </service>
     <service verb="get" noun="ProjectSettings">
         <description>
-            A project's settings by WorkEffortSettingType: its own WorkEffortSetting rows, else the organization's. The
-            organization is organizationPartyId, else the one recorded on the project. Its
-            setting is the Projects setting the type's optionValue names (ProjBillingDefaults and the like, ProjectPolicy.js),
-            whose enumCode key holds the value (a boolean as Y or N); a type without an optionValue has no organization
-            default. settingSources tells for each value where it came from: project or organization.
+            A project's settings, in one map: the fields of its ProjectProfile by their names (modules, docsWikiSpaceId) and its
+            scalar settings by their WorkEffortSettingType (WstBillingBasis). Each is the project's own, else the organization's:
+            organizationPartyId, else the one recorded on the project. For a profile field that is the ProjectPolicy column of the
+            same name; for a WorkEffortSetting the Projects setting the type's optionValue names (ProjBillingDefaults and the
+            like, ProjectPolicy.js), whose enumCode key holds the value (a boolean as Y or N). Others have no organization
+            default. settingSources tells for each value where it came from: project or organization. Where the caller's entity
+            filters apply to the profile and leave it out (a client's) it has of the profile's fields only the modules and the
+            work item types, which decide what the client sees: neither the project's own intake and records nor the
+            organization's.
         </description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
@@ -689,16 +747,35 @@ along with this software (see the LICENSE.md file). If not, see
                 settings[row.settingTypeEnumId] = row.settingValue
                 settingSources[row.settingTypeEnumId] = 'project'
             }
+            const profileFields = ['modules', 'workItemTypesOffered', 'intakeEmailAccountId', 'intakeTriagePartyId', 'intakeTypesOffered', 'intakeDefaultType',
+                'docsWikiSpaceId', 'estimateMilestoneId']
+            const profileFind = () => ec.entity.find('mantle.work.effort.ProjectProfile').condition('workEffortId', workEffortId)
+            const profile = profileFind().one()
+            const shown = profile || profileFind().selectField('workEffortId,modules,workItemTypesOffered').disableAuthz().one()
+            // a project with no profile tells nothing: the filters themselves say whether the caller may read one
+            const hidden = !profile && (shown != null || (!ec.artifactExecution.authzDisabled()
+                    && Array.from(ec.artifactExecution.getFindFiltersForUser('mantle.work.effort.ProjectProfile') || []).length > 0))
+            const readable = hidden ? ['modules', 'workItemTypesOffered'] : profileFields
+            if (shown != null) for (const name of readable) {
+                if (shown[name] == null || shown[name] === '') continue
+                settings[name] = shown[name]
+                settingSources[name] = 'project'
+            }
             if (!organizationPartyId) {
                 const project = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
                 organizationPartyId = project?.organizationPartyId || null
             }
             if (!organizationPartyId) return
+            const policy = ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPolicy.js')
+            for (const [name, value] of Object.entries(policy.execute('profileDefaults', {organizationPartyId}).defaults)) {
+                if (settings[name] !== undefined || !readable.includes(name)) continue
+                settings[name] = value
+                settingSources[name] = 'organization'
+            }
             const types = Array.from(ec.entity.find('moqui.basic.Enumeration').condition('enumTypeId', 'WorkEffortSettingType').useCache(true).list())
                     .filter((type) => type.optionValue && settings[type.enumId] === undefined)
             if (!types.length) return
             const appSettings = {}
-            const policy = ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPolicy.js')
             for (const settingTypeId of new Set(types.map((type) => type.optionValue)))
                 appSettings[settingTypeId] = policy.execute('setting', {organizationPartyId, settingTypeId}).setting
             for (const type of types) {
@@ -1527,7 +1604,7 @@ along with this software (see the LICENSE.md file). If not, see
         KEY-MS-n; with a start date it is a phase), a release (WetRelease, KEY-REL-n, its name the version, as 1.4.0) and a
         component (WetComponent, KEY-CMP-n). Work items join them by WorkEffortAssoc (TaskServices set#TaskMilestone,
         set#TaskRelease, set#TaskComponent). A release's notes are markdown kept as its WorkEffortContent of type
-        WectReleaseNotes, and are published as a page of the project's documentation space (WstDocsWikiSpace, under its page
+        WectReleaseNotes, and are published as a page of the project's documentation space (docsWikiSpaceId of its profile, under its page
         Releases; WikiPageWorkEffort links the page to the release), as a section of CHANGELOG.md in a repository of the project,
         and as a notice on the topic ReleasePublished to the followers of the release and of the project. -->
 
@@ -1926,7 +2003,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="publish" noun="ReleaseNotes">
         <description>Publishes a release's notes (notesText, which is kept first; else those kept; else a generated draft), each
             way on its own (one that fails is a warning naming it, and the others still go): toDocs, a page named as the version
-            under the page Releases of the project's documentation space (WstDocsWikiSpace; Releases is made when missing), its
+            under the page Releases of the project's documentation space (docsWikiSpaceId; Releases is made when missing), its
             title the project and version and the date, a new version of it when it is there already, linked to the release by
             WikiPageWorkEffort; toChangelog, the section of the version at the top of CHANGELOG.md (made when missing; a section
             of the version already there is replaced) in repositoryId, a repository of the project (by default the first the user
@@ -1992,7 +2069,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
             if (toDocs) step('docs', () => {
                 const settings = ec.service.sync().name('mantle.work.ProjectServices.get#ProjectSettings').parameters({workEffortId: release.rootWorkEffortId}).call()?.settings || {}
-                const spaceId = settings.WstDocsWikiSpace
+                const spaceId = settings.docsWikiSpaceId
                 if (!spaceId) throw new Error(L('the project has no documentation space'))
                 const space = ec.entity.find('moqui.resource.wiki.WikiSpace').condition('wikiSpaceId', spaceId).disableAuthz().one()
                 if (space == null || !space.rootPageLocation) throw new Error(ec.resource.expand('documentation space ${spaceId} not found', '', {spaceId}))
@@ -2179,7 +2256,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
             if (publish) {
                 const settings = ec.service.sync().name('mantle.work.ProjectServices.get#ProjectSettings').parameters({workEffortId: release.rootWorkEffortId}).call()?.settings || {}
-                const toDocs = !!settings.WstDocsWikiSpace
+                const toDocs = !!settings.docsWikiSpaceId
                 if (toDocs || toChangelog || notify) {
                     const out = ec.service.sync().name('mantle.work.ProjectServices.publish#ReleaseNotes').parameters({workEffortId: workEffortId, notesText: notesText || null,
                         toDocs: toDocs, toChangelog: toChangelog, repositoryId: toChangelog ? (repositoryId || null) : null, notify: notify}).call() || {}
@@ -2194,7 +2271,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========== The documentation of a project (design-projects.md §4 ProjectDocs, §15 Wiki space in a repository) ========== -->
 
     <service verb="create" noun="ProjectDocsSpace">
-        <description>A project's documentation space, named in its setting WstDocsWikiSpace: storage repository, rooted at
+        <description>A project's documentation space, the docsWikiSpaceId of its profile: storage repository, rooted at
             git://repositoryId/docs in a repository of the project the user may update (pages are markdown files under docs/
             beside the code, each save a commit on the default branch; impl-projects.md F7), or db (database files). Its id is
             wikiSpaceId, else the project's key (P and the key when it starts with a digit), else the key with DOCS, DOC or WIKI,
@@ -2215,8 +2292,8 @@ along with this software (see the LICENSE.md file). If not, see
             const L = (text) => ec.l10n.localize(text)
             const project = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
             if (project == null || project.workEffortTypeEnumId !== 'WetProject') { ec.message.addError(ec.resource.expand('Project ${workEffortId} not found', '', {workEffortId})); return }
-            const own = ec.entity.find('mantle.work.effort.WorkEffortSetting').condition({workEffortId: workEffortId, settingTypeEnumId: 'WstDocsWikiSpace'}).one()
-            if (own != null && own.settingValue) { ec.message.addError(ec.resource.expand('The project has the documentation space ${space} already', '', {space: own.settingValue})); return }
+            const own = ec.entity.find('mantle.work.effort.ProjectProfile').condition('workEffortId', workEffortId).one()
+            if (own?.docsWikiSpaceId) { ec.message.addError(ec.resource.expand('The project has the documentation space ${space} already', '', {space: own.docsWikiSpaceId})); return }
             if (!['repository', 'db'].includes(storage)) { ec.message.addError(ec.resource.expand('${storage} is not a storage for documentation: repository or db', '', {storage})); return }
             let rootPageDirectory = 'dbresource://WikiSpace'
             if (storage === 'repository') {
@@ -2252,23 +2329,21 @@ along with this software (see the LICENSE.md file). If not, see
             ec.service.sync().name('org.moqui.resource.WikiServices.create#WikiSpace').parameters({wikiSpaceId: wikiSpaceId, description: name + ' ' + L('documentation'),
                 rootPageDirectory: rootPageDirectory, rootPageLocation: rootPageLocation, restrictView: restricted ? 'Y' : 'N', restrictUpdate: 'Y'}).call()
             if (ec.message.hasError()) return
-            ec.service.sync().name('mantle.work.ProjectServices.store#ProjectSetting').parameters({workEffortId: workEffortId, settingTypeEnumId: 'WstDocsWikiSpace',
-                settingValue: wikiSpaceId}).call()
+            ec.service.sync().name('mantle.work.ProjectServices.store#ProjectProfile').parameters({workEffortId: workEffortId, docsWikiSpaceId: wikiSpaceId}).call()
             if (ec.message.hasError()) return
             ec.service.sync().name('mantle.work.ProjectServices.sync#ProjectDocsSpaceUsers').parameters({workEffortId: workEffortId}).call()
         ]]></script></actions>
     </service>
     <service verb="sync" noun="ProjectDocsSpaceUsers" authenticate="false" allow-remote="false">
-        <description>The users of a project's documentation space (WstDocsWikiSpace, the project's own setting) follow its
+        <description>The users of a project's documentation space (the docsWikiSpaceId of its profile) follow its
             internal members (WorkEffortParty now, not the client roles; client access is impl-projects.md P10): each member's
             user views and edits it, and administers it when a ProjectManager or Manager; a user no longer a member loses a row
             that does not administer the space. Run by the rule on WorkEffortParty (Work.eecas.xml) and when the space is made;
             nothing for a work effort with no space. One user that fails is logged and the others go on.</description>
         <in-parameters><parameter name="workEffortId" required="true"/></in-parameters>
         <actions><script><![CDATA[
-            const setting = ec.entity.find('mantle.work.effort.WorkEffortSetting').condition({workEffortId: workEffortId, settingTypeEnumId: 'WstDocsWikiSpace'}).disableAuthz().one()
-            if (setting == null || !setting.settingValue) return
-            const wikiSpaceId = setting.settingValue
+            const wikiSpaceId = ec.entity.find('mantle.work.effort.ProjectProfile').condition('workEffortId', workEffortId).disableAuthz().one()?.docsWikiSpaceId
+            if (!wikiSpaceId) return
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
                 if (ec.entity.find('moqui.resource.wiki.WikiSpace').condition('wikiSpaceId', wikiSpaceId).count() === 0) return
@@ -3363,7 +3438,7 @@ along with this software (see the LICENSE.md file). If not, see
                         const settings = ec.service.sync().name('mantle.request.RequestServices.get#IntakeSettings').parameters({workEffortId: projectId}).call()?.settings || {}
                         if (!settings.triagePartyId || settings.triagePartyId === me) triaged.add(projectId)
                     }
-                    for (const row of ec.entity.find('mantle.work.effort.WorkEffortSetting').condition('settingTypeEnumId', 'WstTriageParty').condition('settingValue', me).list())
+                    for (const row of ec.entity.find('mantle.work.effort.ProjectProfile').condition('intakeTriagePartyId', me).list())
                         triaged.add(row.workEffortId)
                     if (!triaged.size) return
                     const open = Array.from(ec.entity.find('mantle.request.Request').condition('rootWorkEffortId', 'in', Array.from(triaged)).condition('statusId', 'ReqSubmitted')
@@ -3443,7 +3518,7 @@ along with this software (see the LICENSE.md file). If not, see
         before it, and approve#MilestoneApproval reaches it. The approver's own user decides, or one who manages the project (or holds
         MILESTONE_APPROVE, or ADMIN) records the approver's decision (recordedFor Y): until client users sign in (impl-projects.md P10)
         the manager records the client's approval.
-        The estimate (send#EstimateForApproval) is a file of the project's Estimate milestone (its WstEstimateMilestone setting; made
+        The estimate (send#EstimateForApproval) is a file of the project's Estimate milestone (the estimateMilestoneId of its profile; made
         when missing, gated, the approver the project's ClientManager, else its Customer), and its gate's request; its approval moves
         the project from In Planning to Approved and the project's open or proposed sales orders to Approved.
         The billing share (design-projects.md §15 Milestone billing share): an OrderItemWorkEffort of an order line and a milestone with
@@ -3618,8 +3693,8 @@ along with this software (see the LICENSE.md file). If not, see
                     if (ec.message.hasError()) return
                 }
                 // the estimate approved moves the project on: In Planning to Approved, its open or proposed orders approved
-                const estimateId = ec.entity.find('mantle.work.effort.WorkEffortSetting').condition('workEffortId', milestone.rootWorkEffortId)
-                        .condition('settingTypeEnumId', 'WstEstimateMilestone').one()?.settingValue
+                const estimateId = ec.entity.find('mantle.work.effort.ProjectProfile').condition('workEffortId', milestone.rootWorkEffortId)
+                        .one()?.estimateMilestoneId
                 if (estimateId && estimateId === milestone.workEffortId) {
                     const project = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', milestone.rootWorkEffortId).one()
                     if (project?.statusId === 'WeInPlanning') {
@@ -3906,7 +3981,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="send" noun="EstimateForApproval">
         <description>Sends a project's estimate for approval (design-projects.md §4 ProjectMoney, §14): its printed estimate (get#ProjectEstimate
             at depth) saved as a file (WectEstimate, an html document under the content root at work/milestoneId/) of the project's
-            Estimate milestone (its WstEstimateMilestone; made when missing, In Progress, with a gate whose approver is the project's
+            Estimate milestone (the estimateMilestoneId of its profile; made when missing, In Progress, with a gate whose approver is the project's
             ClientManager, else its Customer), any request waiting on it withdrawn, and its gate's approval requested with the file;
             the project's open sales orders become Proposed (a quote). By one who manages money and manages the project
             (get#MilestoneApprovalAccess canSetGate on the milestone). Refused when the project has no client. When the approver
@@ -3935,15 +4010,14 @@ along with this software (see the LICENSE.md file). If not, see
                 const approver = Array.from(ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', workEffortId).condition('roleTypeId', 'ClientManager')
                         .conditionDate('fromDate', 'thruDate', null).orderBy('fromDate').list())[0]?.partyId || out.estimate.clientPartyId
                 if (!approver) { ec.message.addError(L('The project has no client to approve its estimate')); return }
-                milestoneId = ec.entity.find('mantle.work.effort.WorkEffortSetting').condition('workEffortId', workEffortId).condition('settingTypeEnumId', 'WstEstimateMilestone').one()?.settingValue || null
+                milestoneId = ec.entity.find('mantle.work.effort.ProjectProfile').condition('workEffortId', workEffortId).one()?.estimateMilestoneId || null
                 const existing = milestoneId ? ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', milestoneId).one() : null
                 if (!existing || existing.workEffortTypeEnumId !== 'WetMilestone' || existing.statusId === 'WeCancelled') {
                     milestoneId = ec.service.sync().name('mantle.work.ProjectServices.create#Milestone').parameters({rootWorkEffortId: workEffortId, workEffortName: L('Estimate'),
                         description: L('The client approves the project estimate through this milestone\'s gate.'), statusId: 'WeInProgress',
                         estimatedCompletionDate: ec.user.nowTimestamp}).call()?.workEffortId
                     if (ec.message.hasError()) return
-                    ec.service.sync().name('mantle.work.ProjectServices.store#ProjectSetting').parameters({workEffortId: workEffortId, settingTypeEnumId: 'WstEstimateMilestone',
-                        settingValue: milestoneId}).call()
+                    ec.service.sync().name('mantle.work.ProjectServices.store#ProjectProfile').parameters({workEffortId: workEffortId, estimateMilestoneId: milestoneId}).call()
                 } else if (['WeComplete', 'WeClosed'].includes(existing.statusId)) {
                     // a new estimate after an approved one: the milestone opens again for the new approval
                     ec.service.sync().name('mantle.work.ProjectServices.update#Milestone').parameters({workEffortId: milestoneId, statusId: 'WeInProgress'}).call()

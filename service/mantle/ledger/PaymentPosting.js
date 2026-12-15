@@ -6,13 +6,12 @@ const cashTypes = ["AttPayment", "AttDisbursement", "AttReceipt", "AttIncomingPa
 const conflict = () => denied("POSTING_MISMATCH", "Payment posting evidence is ambiguous or belongs to a different book")
 const byRole = role => role === "outgoing" ? "AttOutgoingPayment" : "AttIncomingPayment"
 const out = leg => leg.legRole === "outgoing"
+const response = row => row.paymentGatewayResponseId || null
 function movement(paymentId, role) {
-    const leg = books.leg(paymentId, null, role)
-    if (!leg) return null
-    const {organizationPartyId, direction} = leg
-    const book = books.requireSide(paymentId, organizationPartyId, direction)
-    return {organizationPartyId, paymentMethodId: leg.paymentMethodId, direction,
-        overrideGlAccountId: book.overrideGlAccountId, overrideTypeGlAccountId: book.overrideTypeGlAccountId}
+    const book = books.movement(paymentId, null, role)
+    if (!book) return null
+    const {organizationPartyId, direction, overrideGlAccountId, overrideTypeGlAccountId} = book
+    return {organizationPartyId, paymentMethodId: book.legPaymentMethodId, direction, overrideGlAccountId, overrideTypeGlAccountId}
 }
 function link(leg, acctgTransId) {
     if (leg.acctgTransId !== acctgTransId)
@@ -27,7 +26,7 @@ function cash(paymentId, existing) {
     const found = {}
     const posted = new Set()
     for (const tx of existing) {
-        const matches = legs.filter(leg => leg.organizationPartyId === tx.organizationPartyId &&
+        const matches = legs.filter(leg => leg.organizationPartyId === tx.organizationPartyId && response(leg) === response(tx) &&
             (byRole(leg.legRole) === tx.acctgTransTypeEnumId ||
              (["AttPayment","AttReceipt","AttDisbursement"].includes(tx.acctgTransTypeEnumId) &&
               (tx.acctgTransTypeEnumId === "AttPayment" || out(leg) === (tx.acctgTransTypeEnumId === "AttDisbursement")))))
@@ -41,9 +40,10 @@ function cash(paymentId, existing) {
     }
     return found
 }
-function result(paymentId, existing, outgoing, incoming) {
-    for (const leg of books.legs(paymentId))
-        link(leg, leg.acctgTransId || (out(leg) ? existing.from || outgoing : existing.to || incoming) || null)
+// Links the movement this posting is of: the one of its capture, or the payment's only one
+function result(paymentId, existing, outgoing, incoming, captureResponseId = null) {
+    for (const leg of books.legs(paymentId).filter(row => response(row) === (captureResponseId || null)))
+        link(leg, (out(leg) ? existing.from || outgoing : existing.to || incoming) || leg.acctgTransId || null)
 }
 function unlink(paymentId, transactionId) {
     for (const leg of books.legs(paymentId)) {

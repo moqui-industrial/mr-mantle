@@ -17,7 +17,7 @@ const listLimit = 100,
 const roles = ["Vendor", "Customer"]
 const blank = value => value == null || value === ""
 const flagged = value => value === true || value === "true" || value === "Y"
-const current = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const current = lib.active
 
 // The organizations whose pools the user reads; null for every one.
 // They are FacilityScope.js's, as for the facilities and stock the pools hold.
@@ -137,7 +137,7 @@ function storePool(p) {
 // Ending a future membership cancels it at its start. Rejoining creates a separate period.
 function memberDates(p, old) {
     const now = ms(ec.user.nowTimestamp),
-        inEffect = old && (blank(old.fromDate) || ms(old.fromDate) <= now) && (blank(old.thruDate) || ms(old.thruDate) > now)
+        inEffect = old && current(old, now)
     let fromDate
     if (inEffect || (old && (blank(p.fromDate) || flagged(p.endNow)))) {
         fromDate = blank(old.fromDate) ? null : ms(old.fromDate)
@@ -158,6 +158,7 @@ function memberDates(p, old) {
     }
 }
 function storeMember(p, kind) {
+    if (kind === "party") ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(p.partyId)
     const why = reason(p),
         found = pool(p.assetPoolId, true)
     const entity = A + (kind === "party" ? "AssetPoolParty" : "AssetPoolStore"),

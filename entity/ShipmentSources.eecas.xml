@@ -30,6 +30,23 @@ along with this software (see the LICENSE.md file). If not, see
             run-before="true" get-entire-entity="true" get-original-value="true">
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').evidence(entityValue, originalValue)</script></actions>
     </eeca>
+    <!-- the labels issued for a package are kept as its segment's label changes -->
+    <eeca id="ShipmentLabelIssued" entity="mantle.shipment.ShipmentPackageRouteSeg" on-create="true" on-update="true"
+            run-before="false" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentLabels.js').track(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="ShipmentLabelPackageGone" entity="mantle.shipment.ShipmentPackageRouteSeg" on-delete="true"
+            run-before="true" get-entire-entity="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentLabels.js').track(entityValue, entityValue, true)</script></actions>
+    </eeca>
+    <eeca id="ShipmentLabelScope" entity="mantle.shipment.ShipmentPackageLabel" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').evidence(entityValue)
+            ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentLabels.js').guard(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="ShipmentLabelKept" entity="mantle.shipment.ShipmentPackageLabel" on-delete="true" run-before="true" get-entire-entity="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentLabels.js').guard(entityValue, null, true)</script></actions>
+    </eeca>
     <eeca id="ShipmentGatewayScope" entity="mantle.shipment.carrier.ShippingGatewayRequest" on-create="true" on-update="true"
             run-before="true" get-entire-entity="true" get-original-value="true">
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').evidence(entityValue, originalValue)</script></actions>

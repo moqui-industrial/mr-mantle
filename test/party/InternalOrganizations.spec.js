@@ -118,6 +118,11 @@ feature(
                 storeName: "Org Rules store",
                 organizationPartyId: orgs.one
             })
+            call("create#mantle.product.store.ProductStore", {
+                productStoreId: "IOR_STORE_TWO",
+                storeName: "The second organization's store",
+                organizationPartyId: orgs.two
+            })
         },
         then() {
             orgs.one && orgs.two && orgs.outside
@@ -244,12 +249,13 @@ feature("the profile and a registered default change at their revision; an unreg
                     settingValue: "component://somewhere/Template.xml"
                 }),
                 foreign: store("NOT_A_STORE_OF_ONE"),
+                others: store("IOR_STORE_TWO"),
                 stored: store("IOR_STORE"),
                 staleDefault: store("IOR_STORE")
             }
         })
     },
-    then({read, stale, renamed, unregistered, owners, foreign, stored, staleDefault}) {
+    then({read, stale, renamed, unregistered, owners, foreign, others, stored, staleDefault}) {
         read.error == "" && read.membersShown == false && read.memberCount == 2
         read.defaults.find(row => row.partySettingTypeId == "OrgInvoiceProductStoreId").editable == true
         read.defaults.find(row => row.partySettingTypeId == "OrgTemplateInvoicePrint").editable == false
@@ -257,6 +263,9 @@ feature("the profile and a registered default change at their revision; an unreg
         ec.entity.find("mantle.party.Organization").condition("partyId", orgs.one).disableAuthz().one().organizationName ==
             "Org Rules First"
         unregistered.reasonCode == "NOT_REGISTERED" && owners.reasonCode == "OWNER_SETTING"
+        // another organization's store answers as one that does not exist
+        others.reasonCode == "VALUE_INVALID" &&
+            others.reason.replace("IOR_STORE_TWO", "") == foreign.reason.replace("NOT_A_STORE_OF_ONE", "")
         foreign.reasonCode == "VALUE_INVALID" && stored.applied && staleDefault.reasonCode == "REVISION_CHANGED"
         ec.entity
             .find("mantle.party.PartySetting")

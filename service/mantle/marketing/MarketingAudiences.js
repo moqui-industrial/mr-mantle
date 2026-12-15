@@ -19,7 +19,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const suppressions = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSuppressions.js")
-const {find, one, rows, denied, call} = lib
+const {find, one, oneWith, rows, denied, call} = lib
 
 const LIST = "mantle.marketing.contact.ContactList"
 const CLP = "mantle.marketing.contact.ContactListParty"
@@ -105,7 +105,7 @@ function requireRevision(row, expectedRevision, label) {
 }
 // The list's policy in effect, or null.
 function currentPolicy(contactListId) {
-    return Array.from(find(POLICY, {contactListId}).orderBy("-fromDate").list()).find(row => lib.active(row)) || null
+    return lib.rowInEffect(rows(POLICY, {contactListId}))
 }
 // P7: the PASS sites whose enabled Marketing mount targets an organization, which a list of it may be offered on.
 function offerSites(organizationPartyId) {
@@ -330,8 +330,9 @@ function getList(p) {
             confirmationText: row.confirmationRequired === "N" ? "Accepted with evidence" : "Confirmation required",
             purposeText: enumText(purposeOf(list, row)),
             evidenceText: row.evidenceText || "",
-            changedBy: row.changedByUserId
-                ? one("moqui.security.UserAccount", {userId: row.changedByUserId})?.userFullName || row.changedByUserId
+            changeReason: row.changeReason || "",
+            changedBy: row.createdByUserId
+                ? one("moqui.security.UserAccount", {userId: row.createdByUserId})?.userFullName || row.createdByUserId
                 : ""
         })
     )
@@ -422,20 +423,33 @@ function publishPolicy({list, policy, now, thruDate}, changes) {
         call("update#" + POLICY, {contactListPolicyId: policy.contactListPolicyId, thruDate: now})
     }
     const created = call("create#" + POLICY, {
-        ...fields, ...changes, contactListId, fromDate: now, thruDate: thruDate || null, changedByUserId: ec.user.userId || null
+        ...fields, ...changes, contactListId, fromDate: now, thruDate: thruDate || null
     })
     return {contactListId, contactListPolicyId: created.contactListPolicyId, fromDate: now}
 }
 function storeSubscriptionPolicy(p) {
     const edit = policyForEdit(p)
     const {list, policy} = edit
+    p = lib.keepUnsent(p, policy, [
+        "publicOffer",
+        "publicSiteId",
+        "offerFromDate",
+        "offerThruDate",
+        "confirmationRequired",
+        "purposeEnumId",
+        "evidenceText",
+        "confirmEmailTemplateId",
+        "noticeEmailTemplateId",
+        "wikiPageCategoryId",
+        "unsubscribeConfirmationRequired"
+    ])
     const purposeEnumId = text(p.purposeEnumId) || null
     if (purposeEnumId && one("moqui.basic.Enumeration", {enumId: purposeEnumId})?.enumTypeId !== "PartyConsentPurpose")
         denied("PURPOSE_INVALID", "Unknown consent purpose " + purposeEnumId)
     for (const templateId of [p.confirmEmailTemplateId, p.noticeEmailTemplateId])
         if (text(templateId) && !one("moqui.basic.email.EmailTemplate", {emailTemplateId: text(templateId)}))
             denied("TEMPLATE_INVALID", "Unknown email template " + text(templateId))
-    const wikiPageCategoryId = p.wikiPageCategoryId === undefined ? policy?.wikiPageCategoryId : text(p.wikiPageCategoryId)
+    const wikiPageCategoryId = text(p.wikiPageCategoryId)
     if (wikiPageCategoryId && !one("moqui.resource.wiki.WikiPageCategory", {wikiPageCategoryId}))
         denied("CATEGORY_INVALID", "Choose an existing newsletter category")
     // P7: the public offer's site (one whose Marketing mount targets the list's organization) and opening interval
@@ -458,9 +472,8 @@ function storeSubscriptionPolicy(p) {
         confirmEmailTemplateId: text(p.confirmEmailTemplateId) || null,
         noticeEmailTemplateId: text(p.noticeEmailTemplateId) || null,
         wikiPageCategoryId: wikiPageCategoryId || null,
-        unsubscribeConfirmationRequired: blank(p.unsubscribeConfirmationRequired)
-            ? policy?.unsubscribeConfirmationRequired || "N"
-            : p.unsubscribeConfirmationRequired === "Y" ? "Y" : "N"
+        unsubscribeConfirmationRequired: p.unsubscribeConfirmationRequired === "Y" ? "Y" : "N",
+        changeReason: text(p.changeReason) || null
     })
 }
 // An email binding is one field on the policy. Ending it leaves the confirmation rule and category intact.
@@ -475,7 +488,7 @@ function storeContactListEmail(p) {
     if (!ended && !emailTemplateId) denied("TEMPLATE_REQUIRED", "Choose the template")
     if (emailTemplateId && !one("moqui.basic.email.EmailTemplate", {emailTemplateId}))
         denied("TEMPLATE_INVALID", "Unknown email template " + emailTemplateId)
-    return {...publishPolicy(edit, {[field]: emailTemplateId}), ended}
+    return {...publishPolicy(edit, {[field]: emailTemplateId, changeReason: text(p.changeReason) || null}), ended}
 }
 
 // ===== find#Members, get#Member =====
@@ -867,7 +880,7 @@ function evidenceTextOf(value) {
 }
 function sourceOf(value, fallback) {
     const sourceEnumId = text(value) || fallback
-    if (!one("moqui.basic.Enumeration", {enumId: sourceEnumId, enumTypeId: "PartyConsentSource"}))
+    if (!oneWith("moqui.basic.Enumeration", {enumId: sourceEnumId}, {enumTypeId: "PartyConsentSource"}))
         denied("SOURCE_INVALID", "Unknown evidence source " + sourceEnumId)
     return sourceEnumId
 }

@@ -78,8 +78,15 @@ feature("set up employees, positions, salary and time", {
 })
 
 feature("get TimePeriodEmployments", {
-    when() { return { out: call("mantle.humanres.PayrollServices.get#TimePeriodEmployments", { timePeriodId }) } },
-    then({ out }) {
+    when() {
+        // an employment ended at the instant the period starts has no time in it
+        const { fromTimestamp } = call("mantle.party.TimeServices.get#TimePeriodInfo", { timePeriodId })
+        const ended = employ("Edna", "Ended", null).partyRelationshipId
+        call("update#mantle.party.PartyRelationship", { partyRelationshipId: ended, thruDate: fromTimestamp })
+        return { ended, out: call("mantle.humanres.PayrollServices.get#TimePeriodEmployments", { timePeriodId }) }
+    },
+    then({ ended, out }) {
+        !out.employmentList.map(e => e.partyRelationshipId).includes(ended)
         out.employmentList.map(e => e.partyRelationshipId).includes(salaryRelId)
         out.employmentList.map(e => e.partyRelationshipId).includes(hourlyRelId)
         out.timePeriod.timePeriodId == timePeriodId
@@ -144,6 +151,7 @@ feature("approve PeriodInvoices and create PeriodPayments", {
     },
     then({ approved, payments }) {
         approved.length == 2
+        approved.every(i => i.approvedByUserId == ec.user.userId && i.approvedDate != null && i.approvedSourceVersion && i.isSelfApproved)
         payments.length == 2
     },
 })

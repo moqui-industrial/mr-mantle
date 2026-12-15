@@ -1207,6 +1207,7 @@ along with this software (see the LICENSE.md file). If not, see
                 'mantle.shipment.carrier.ShippingGatewayCarrier': ['carrierPartyId'], 'mantle.shipment.carrier.ShippingGatewayMethod': ['carrierPartyId'],
                 'mantle.work.calendar.Calendar': ['ownerPartyId'], 'mantle.work.calendar.CalendarShare': ['partyId'],
                 'mantle.work.effort.WorkEffort': ['ownerPartyId'], 'mantle.work.effort.WorkEffortCategory': ['ownerPartyId'],
+                'mantle.work.effort.ProjectProfile': ['intakeTriagePartyId'],
                 'mantle.work.effort.WorkEffortParty': ['partyId'], 'mantle.work.effort.WorkEffortReminder': ['partyId'],
                 'mantle.work.time.TimeEntry': ['partyId', 'teamPartyId', 'clientPartyId'], 'mantle.work.time.Timesheet': ['partyId', 'clientPartyId'],
                 'mantle.work.time.TimesheetParty': ['partyId'],

@@ -83,7 +83,7 @@ const capList = (query, found) => {
 
 // ===== headcount, joins, exits and turnover =====
 // Whether an employment is in effect at a moment (fromDate inclusive, thruDate exclusive).
-const inEffect = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const inEffect = lib.active
 // The primary assignments of the employments, read once: the department of one at a moment.
 function departmentsOf(partyRelationshipIds) {
     const byEmployment = {}

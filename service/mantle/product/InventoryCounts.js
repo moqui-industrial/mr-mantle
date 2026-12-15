@@ -11,7 +11,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
-const {find, one, rows, denied, call, access, ms, dateText} = lib
+const {find, one, oneWith, rows, denied, call, access, ms, dateText} = lib
 
 const PI = "mantle.product.asset.PhysicalInventory",
     LINE = "mantle.product.asset.PhysicalInventoryCount",
@@ -1372,8 +1372,7 @@ function schedulesFor(facility, at) {
     return rows(SCHEDULE, {organizationPartyId: facility.ownerPartyId}).filter(
         row =>
             (!row.facilityId || row.facilityId === facility.facilityId) &&
-            (ms(row.fromDate) ?? -Infinity) <= ms(at) &&
-            (ms(row.thruDate) ?? Infinity) > ms(at)
+            lib.active(row, at)
     )
 }
 // The due items of one facility up to a day: each location (or product at the facility) with the earliest next date of
@@ -1839,7 +1838,7 @@ function importLines(p) {
                 const existing = same.find(line => line.extraIndicator !== "Y") || same[0]
                 if (existing) parameters.physicalInventoryCountId = existing.physicalInventoryCountId
                 else Object.assign(parameters, {productId, locationSeqId, lotId})
-            } else if (!one(LINE, {physicalInventoryCountId: lineId, physicalInventoryId: count.physicalInventoryId}))
+            } else if (!oneWith(LINE, {physicalInventoryCountId: lineId}, {physicalInventoryId: count.physicalInventoryId}))
                 denied("RECORD_UNAVAILABLE", "Line " + lineId + " is not a line of count " + count.physicalInventoryId)
             if (parameters.quantity == null && !parameters.skipReasonEnumId)
                 denied("QUANTITY_REQUIRED", "Enter the quantity counted; zero is a count, blank is no entry")

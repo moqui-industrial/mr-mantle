@@ -359,6 +359,118 @@ feature("the service settings: a team and its members, queues, the defaults and 
     }
 })
 
+feature("a new service policy names its author and reason and keeps what its form does not ask; a queue's end is told by the audit log", {
+    when() {
+        const POLICY = "mantle.request.support.ServicePolicy",
+            QUEUE = "mantle.request.support.ServiceQueue"
+        const first = current(POLICY, {organizationPartyId: org})[0]
+        call("update#" + POLICY, {
+            servicePolicyId: first.servicePolicyId,
+            returnExceptionSelfApproval: "Y",
+            orderChangeApprovalDays: 3,
+            fallbackOwnerPartyId: employee
+        })
+        const saved = run(state.admin, S + "save#ServiceDefaults", {
+            organizationPartyId: org,
+            defaultCategoryId: state.queue,
+            changeReason: "Same window, a reason"
+        })
+        const queue = run(state.admin, S + "save#ServiceQueue", {
+            organizationPartyId: org,
+            description: "Support Spec Short",
+            changeReason: "Opened"
+        })
+        const ended = run(state.admin, S + "save#ServiceQueue", {
+            requestCategoryId: queue.requestCategoryId,
+            end: true,
+            changeReason: "Closed"
+        })
+        return {
+            saved,
+            ended,
+            policy: one(POLICY, {servicePolicyId: saved.servicePolicyId}),
+            before: one(POLICY, {servicePolicyId: first.servicePolicyId}),
+            queue: one(QUEUE, {serviceQueueId: queue.serviceQueueId}),
+            end: one("moqui.entity.EntityAuditLog", {
+                changedEntityName: QUEUE,
+                changedFieldName: "thruDate",
+                pkPrimaryValue: queue.serviceQueueId
+            })
+        }
+    },
+    then(r) {
+        r.saved.error == ""
+        r.policy.createdByUserId == state.admin
+        r.policy.changeReason == "Same window, a reason"
+        r.policy.returnExceptionSelfApproval == "Y"
+        r.policy.orderChangeApprovalDays == 3
+        r.policy.fallbackOwnerPartyId == employee
+        r.before.thruDate != null && r.before.changeReason == null
+        r.ended.error == ""
+        r.queue.changeReason == "Opened" && r.queue.createdByUserId == state.admin
+        r.end.changeReason == "Closed" && r.end.changedByUserId == state.admin
+    }
+})
+
+feature("a case type, the defaults and a queue saved again keep what is not given and clear what is given empty", {
+    when() {
+        const saver = (service, entity, idField, keys) => parameters => {
+            const out = run(state.admin, S + service, Object.assign({}, keys, parameters))
+            return out.error || one(entity, {[idField]: out[idField]})
+        }
+        const type = saver("save#ServiceRequestType", "mantle.request.support.ServiceRequestType", "serviceRequestTypeId", {
+            organizationPartyId: org,
+            requestTypeEnumId: "RqtInformation"
+        })
+        type({
+            serviceEnabled: "Y",
+            defaultCategoryId: state.queue,
+            customerLabel: "Question",
+            defaultPriority: 5,
+            caseWorkflowId: "CwfDefault"
+        })
+        // as the Case types form sends it: every field it shows, none for the workflow
+        const shown = type({
+            serviceEnabled: "Y",
+            defaultCategoryId: state.queue,
+            customerLabel: null,
+            defaultPriority: 5,
+            publicAvailable: "N"
+        })
+        const unsent = type({publicAvailable: "Y"})
+        const noWorkflow = type({caseWorkflowId: ""})
+        type({serviceEnabled: "N", defaultCategoryId: ""})
+        const defaults = saver("save#ServiceDefaults", "mantle.request.support.ServicePolicy", "servicePolicyId", {
+            organizationPartyId: org
+        })
+        const before = defaults({autoCloseDays: 9, resolutionRequired: "N"})
+        const keptDefaults = defaults({reopenWindowDays: 14})
+        const noAutoClose = defaults({autoCloseDays: "", resolutionRequired: "Y"})
+        const made = run(state.admin, S + "save#ServiceQueue", {
+            organizationPartyId: org,
+            description: "Support Spec Kept",
+            offeredTypeEnumIds: "RqtSupport"
+        })
+        const queue = saver("save#ServiceQueue", "mantle.request.support.ServiceQueue", "serviceQueueId", {
+            requestCategoryId: made.requestCategoryId
+        })
+        const keptQueue = queue({description: "Support Spec Kept 2"})
+        const anyType = queue({offeredTypeEnumIds: null})
+        queue({end: true})
+        return {shown, unsent, noWorkflow, before, keptDefaults, noAutoClose, keptQueue, anyType}
+    },
+    then({shown, unsent, noWorkflow, before, keptDefaults, noAutoClose, keptQueue, anyType}) {
+        shown.caseWorkflowId == "CwfDefault" && shown.customerLabel == null
+        unsent.caseWorkflowId == "CwfDefault" && unsent.serviceEnabled == "Y" && unsent.defaultPriority == 5
+        unsent.defaultCategoryId == state.queue && unsent.publicAvailable == "Y"
+        noWorkflow.caseWorkflowId == null && noWorkflow.publicAvailable == "Y"
+        before.autoCloseDays == 9 && before.defaultCategoryId == state.queue
+        keptDefaults.autoCloseDays == 9 && keptDefaults.resolutionRequired == "N"
+        noAutoClose.autoCloseDays == null && noAutoClose.defaultCategoryId == state.queue
+        keptQueue.offeredTypeEnumIds == "RqtSupport" && anyType.offeredTypeEnumIds == null
+    }
+})
+
 feature("the case rule after the commit: a customer's submitted request moves into the type's queue with its organization", {
     when() {
         const requestId = request(state.agent, {customerPartyId: customer})

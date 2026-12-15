@@ -106,3 +106,36 @@ feature("reopening a supplier credit that settled as issued does not grant appro
         r.account.statusId == "InvoiceFinalized" && r.account.approvedByUserId == null && r.account.paidDate == null
     }
 })
+
+feature("a payment in the buyer's book needs the buyer's approval, and the seller's receipt neither waits for it nor gives it", {
+    when() {
+        call("create#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: buyer, invoiceApprovalRequired: "Y"})
+        const {invoiceId} = call("create#" + I, {
+            fromPartyId: seller,
+            toPartyId: buyer,
+            statusId: "InvoiceFinalized",
+            invoiceTypeEnumId: "InvoiceSales"
+        })
+        const check = "mantle.account.PaymentServices.check#InvoiceStatusForPayment"
+        const paying = rejected(check, {invoiceId, organizationPartyId: buyer, direction: "payable"})
+        const receiving = rejected(check, {invoiceId, organizationPartyId: seller, direction: "receivable"})
+        // neither side named: the active organization's, else refused
+        const unnamed = rejected(check, {invoiceId})
+        const outsider = rejected(check, {invoiceId, organizationPartyId: person})
+        const active = [buyer, seller].map(partyId => {
+            ec.user.setPreference("ACTIVE_ORGANIZATION", partyId)
+            try {
+                return rejected(check, {invoiceId})
+            } finally {
+                ec.user.setPreference("ACTIVE_ORGANIZATION", null)
+            }
+        })
+        return {paying, receiving, unnamed, outsider, active, account: books.requireSide(invoiceId, buyer, "payable")}
+    },
+    then(r) {
+        r.paying.includes("APPROVAL_REQUIRED") && r.receiving == ""
+        r.unnamed.includes("ORGANIZATION_REQUIRED") && r.outsider.includes("ORGANIZATION_REQUIRED")
+        r.active[0].includes("APPROVAL_REQUIRED") && r.active[1] == ""
+        r.account.statusId == "InvoiceFinalized" && r.account.approvedByUserId == null
+    }
+})

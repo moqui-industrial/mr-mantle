@@ -251,8 +251,8 @@ along with this software (see the LICENSE.md file). If not, see
             consentList = []; addressList = []; listList = []; grantedPurposeEnumIds = []
             const userId = ec.user.userId || null
             const nowMillis = toMillis(ec.user.nowTimestamp)
-            const isCurrent = (row) => (row.fromDate == null || toMillis(row.fromDate) <= nowMillis) &&
-                    (row.thruDate == null || toMillis(row.thruDate) > nowMillis)
+            const {active} = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+            const isCurrent = (row) => active(row)
             const party = ec.entity.find('mantle.party.Party').condition('partyId', partyId).one()
             if (party == null || (userId && party.privateOwnerUserId && party.privateOwnerUserId !== userId)) {
                 ec.message.addError(`Party ${partyId} not found`); return }
@@ -521,10 +521,9 @@ along with this software (see the LICENSE.md file). If not, see
             consentListCount = 0
             csvText = null
             const userId = ec.user.userId || null
-            const nowMillis = toMillis(ec.user.nowTimestamp)
             const currentDate = cf.makeConditionDate('fromDate', 'thruDate', null)
-            const isCurrent = (row) => (row.fromDate == null || toMillis(row.fromDate) <= nowMillis) &&
-                    (row.thruDate == null || toMillis(row.thruDate) > nowMillis)
+            const {active} = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+            const isCurrent = (row) => active(row)
             const addressTypes = ['CmtEmailAddress', 'CmtTelecomNumber']
             const pageIndexInt = pageNoLimit || exportCsv ? 0 : Math.max(0, Math.trunc(Number(pageIndex || 0)))
             const pageSizeInt = Math.max(1, Math.trunc(Number(pageSize || 50)))

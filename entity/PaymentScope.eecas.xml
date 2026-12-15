@@ -22,6 +22,31 @@ along with this software (see the LICENSE.md file). If not, see
             run-before="true" get-entire-entity="true" get-original-value="true">
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentScope.js').copy(entityValue, originalValue)</script></actions>
     </eeca>
+    <eeca id="PortalPaymentAttemptScope" entity="mantle.account.payment.PortalPaymentAttempt" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentScope.js').book(entityValue, 'incoming')</script></actions>
+    </eeca>
+    <eeca id="PaymentFraudEvidenceScope" entity="mantle.account.payment.PaymentFraudEvidence" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentScope.js').book(entityValue, 'incoming')</script></actions>
+    </eeca>
+    <eeca id="PaymentBudgetAllocationScope" entity="mantle.account.payment.PaymentBudgetAllocation" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentScope.js').book(entityValue, 'outgoing')</script></actions>
+    </eeca>
+    <eeca id="DeductionScope" entity="mantle.account.payment.Deduction" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentScope.js').book(entityValue, 'outgoing')</script></actions>
+    </eeca>
+    <eeca id="BankAccountCheckScope" entity="mantle.account.method.BankAccountCheck" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentScope.js').check(entityValue)</script></actions>
+    </eeca>
+    <eeca id="PaymentRunItemScope" entity="mantle.account.payment.PaymentRunItem" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js')
+            .inherit(entityValue, originalValue, 'mantle.account.payment.PaymentRun', 'paymentRunId')</script></actions>
+    </eeca>
     <eeca id="PaymentRefreshScope" entity="mantle.account.payment.Payment" on-update="true"
             run-before="false" get-entire-entity="true" get-original-value="true">
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentScope.js').refresh(entityValue, originalValue)</script></actions>

@@ -55,7 +55,7 @@ const amountText = (value, currencyUomId) =>
 const percentText = value => (value == null ? "" : Number(String(value)) + " %")
 const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 const isOpen = row => !closedStatuses.includes(row.statusId)
-const current = (row, at = nowMs()) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const current = lib.active
 
 // ===== revisions =====
 // A deal's revision: the latest stamp of the deal, its party rows and its competitor rows, so a change of its people or its
@@ -268,6 +268,8 @@ function endParty(row, thruDate = ec.user.nowTimestamp) {
 }
 // One current row of a role (the owner, the team): the others of that role end, the party's starts when it has none.
 function setOnly(salesOpportunityId, roleTypeId, partyId) {
+    // the party before the deal, as a party merge locks them
+    ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(partyId)
     const found = partyRowsOf(salesOpportunityId).filter(row => row.roleTypeId === roleTypeId && current(row))
     for (const row of found) if (row.partyId !== partyId) endParty(row)
     if (partyId) return found.find(row => row.partyId === partyId)?.salesOpportunityPartyId ||
@@ -545,6 +547,7 @@ function qualifyLead(p) {
     }
     const pipeline = pipelineFor(organizationPartyId, text(p.salesPipelineId) || opportunity.salesPipelineId)
     const stage = stageFor(pipeline, text(p.opportunityStageId) || opportunity.opportunityStageId)
+    ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(text(p.ownerPartyId), contactPartyId)
     if (!blank(p.ownerPartyId))
         setOnly(opportunity.salesOpportunityId, roles.owner, ownerFor(userScope, organizationPartyId, p.ownerPartyId))
     const estimatedAmount = blank(p.estimatedAmount)

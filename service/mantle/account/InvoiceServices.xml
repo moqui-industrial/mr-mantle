@@ -70,6 +70,10 @@ along with this software (see the LICENSE.md file). If not, see
                 .execute('editable', {invoiceId:invoiceId, statusId:invoice.statusId})"/>
             <set field="recordPaymentStatusIds" from="['InvoiceInProcess', 'InvoiceFinalized', 'InvoiceSent', 'InvoiceAcked', 'InvoiceWriteOff', 'InvoiceReceived', 'InvoiceApproved']"/>
             <set field="canRecordPayments" from="recordPaymentStatusIds.includes(invoice.statusId) &amp;&amp; toDecimal(unpaidTotal ?? 0).compare(0) > 0"/>
+            <!-- not a bill nobody approved, unless this user approves it by paying it (check#InvoiceStatusForPayment) -->
+            <if condition="canRecordPayments &amp;&amp; isPayableInvoice">
+                <set field="canRecordPayments" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
+                    .payable(invoice)"/></if>
 
             <!-- statusFlowId used in StatusChangeSection, see entity/account/InvoiceEntities.xml -->
             <set field="statusFlowId" from="isPayableInvoice ? 'InvoicePayable' : 'InvoiceReceivable'"/>
@@ -1230,7 +1234,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <iterate list="orderItemList" entry="orderItem">
                 <set field="oibBaseMap" from="{orderId:orderId, orderItemSeqId:orderItem.orderItemSeqId}"/>
-                <entity-find entity-name="mantle.order.OrderItemBilling" list="orderItemBillingList">
+                <entity-find entity-name="mantle.order.OrderItemBilling" list="orderItemBillingList" disable-authz="true">
                     <econdition-object field="oibBaseMap"/></entity-find>
                 <set field="quantityNotBilled" from="toDecimal(orderItem.quantity != null ? orderItem.quantity : 1).multiply(toDecimal(orderItem.selectedAmount ?? 0).isZero() ? 1 : orderItem.selectedAmount)"/>
                 <iterate list="orderItemBillingList" entry="orderItemBilling">
@@ -1283,8 +1287,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="statusId"><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').change({invoiceId,statusId})</script></if>
 
             <!-- try to apply order payments to new invoices -->
-            <service-call name="mantle.account.PaymentServices.apply#OrderPaymentsToInvoice"
-                    in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, invoiceId:invoiceId}"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js')
+                .applyIssue({orderId, orderPartSeqId, invoiceId})</script>
         </actions>
     </service>
 
@@ -1651,7 +1655,7 @@ along with this software (see the LICENSE.md file). If not, see
 
                     <!-- TODO: handle partial quantity billed, bill remaining qty or rather otherTotalToBill needs to be calculated -->
                     <set field="otherTotalToBill" from="otherItemTotal"/>
-                    <entity-find entity-name="mantle.order.OrderItemBilling" list="otherItemBillingList">
+                    <entity-find entity-name="mantle.order.OrderItemBilling" list="otherItemBillingList" disable-authz="true">
                         <econdition field-name="orderId" from="otherOrderItem.orderId"/>
                         <econdition field-name="orderItemSeqId" from="otherOrderItem.orderItemSeqId"/>
                         <econdition field-name="quantity" operator="not-equals" from="toDecimal(0)"/>
@@ -1751,8 +1755,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="invoice.statusId == 'InvoiceInProcess'">
                         <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoiceFinalized'}"/>
                     </if>
-                    <service-call name="mantle.account.PaymentServices.apply#OrderPaymentsToInvoice"
-                            in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, invoiceId:invoiceId}"/>
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js')
+                        .applyShipment({shipmentId, orderId, orderPartSeqId, invoiceId})</script>
                 </iterate>
             </if>
         </actions>
@@ -2534,7 +2538,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="allocateToLines">
                     <set field="allocation" from="ec.resource.script(workflow).execute('creditLines',
                         {invoiceId:originalInvoiceId, organizationPartyId:scope.organizationPartyId, receivable:scope.receivable,
-                            partyId:scope.partyId, amount:amount, description:description})"/></if>
+                            partyId:scope.partyId, amount:amount, description:description, invoiceDate:invoiceDate})"/></if>
                 <set field="invoiceDate" from="invoiceDate ?? ec.user.nowTimestamp"/>
             </if>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="originalInvoice">
@@ -3792,7 +3796,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="isCustomerCredit &amp;&amp; !overrideGlAccountId">
                 <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceItemGlAccount" out-map="accountOut"
                         disable-authz="true" in-map="{organizationPartyId:scope.organizationPartyId, otherPartyId:scope.partyId,
-                            itemTypeEnumId:itemTypeEnumId, productId:productId, direction:'O'}"/>
+                            itemTypeEnumId:itemTypeEnumId, productId:productId, direction:'O',
+                            asOfDate:scope.invoice.invoiceDate}"/>
                 <set field="overrideGlAccountId" from="accountOut.glAccountId"/>
                 <if condition="!overrideGlAccountId">
                     <return error="true" message="CREDIT_ACCOUNT_MISSING: Choose an item with an outgoing sales account"/></if>
@@ -4121,7 +4126,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoiceItemGlAccount" out-map="accountOut"
                             out-map-add-to-existing="false" disable-authz="true"
                             in-map="{organizationPartyId:scope.organizationPartyId, otherPartyId:scope.partyId,
-                                itemTypeEnumId:item.itemTypeEnumId, productId:item.productId, direction:'O'}"/>
+                                itemTypeEnumId:item.itemTypeEnumId, productId:item.productId, direction:'O',
+                                asOfDate:scope.invoice.invoiceDate}"/>
                     <set field="accountId" from="accountOut.glAccountId"/>
                 </if>
                 <if condition="!accountId">
@@ -4574,7 +4580,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="emailMessage" from="null"/>
                 <if condition="sendOut?.emailMessageId">
                     <service-call name="create#mantle.account.invoice.InvoiceEmailMessage" disable-authz="true"
-                            in-map="{invoiceId:invoiceId, emailMessageId:sendOut.emailMessageId}"/>
+                            in-map="{invoiceId:invoiceId, emailMessageId:sendOut.emailMessageId,
+                                organizationPartyId:scope.organizationPartyId}"/>
                     <entity-find-one entity-name="moqui.basic.email.EmailMessage" value-field="emailMessage" disable-authz="true">
                         <field-map field-name="emailMessageId" from="sendOut.emailMessageId"/></entity-find-one>
                 </if>
@@ -5009,7 +5016,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="invoiceLib" value="component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js"/>
             <!-- AP, a match operator or a buyer asks (impl-purchasing P6); the organization is checked and locked -->
             <set field="scope" from="ec.resource.script(invoiceLib).invoice({invoiceId:hold.invoiceId,
-                organizationPartyId:organizationPartyId})"/>
+                organizationPartyId:organizationPartyId || hold.organizationPartyId, direction:hold.direction})"/>
+            <if condition="scope.organizationPartyId != hold.organizationPartyId">
+                <return error="true" message="HOLD_UNAVAILABLE: The hold is not available"/></if>
             <if condition="scope.receivable">
                 <return error="true" message="PAYABLE_ONLY: Only a bill's hold release is asked for"/></if>
             <!-- the domain check (an administrator passes, a project client never does), as writeInvoice's was -->
@@ -5017,7 +5026,7 @@ along with this software (see the LICENSE.md file). If not, see
                     ec.resource.script(invoiceLib).has(permission))">
                 <return error="true" message="PERMISSION_DENIED: PAYABLE_EDIT, INVOICE_MATCH or PURCHASE_ORDER_EDIT authority is required"/></if>
             <set field="scope" from="ec.resource.script(invoiceLib).invoice({invoiceId:hold.invoiceId,
-                organizationPartyId:scope.organizationPartyId}, null, true)"/>
+                organizationPartyId:scope.organizationPartyId, direction:hold.direction}, null, true)"/>
             <entity-find-one entity-name="mantle.account.invoice.InvoiceHold" value-field="hold" for-update="true"
                     disable-authz="true"/>
             <if condition="hold.releasedDate">
@@ -5053,7 +5062,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="hold == null"><return error="true" message="HOLD_UNAVAILABLE: The hold is not available"/></if>
             <set field="invoiceLib" value="component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js"/>
             <set field="scope" from="ec.resource.script(invoiceLib).invoice({invoiceId:hold.invoiceId,
-                organizationPartyId:organizationPartyId}, 'INVOICE_HOLD_RELEASE', true)"/>
+                organizationPartyId:organizationPartyId || hold.organizationPartyId, direction:hold.direction}, 'INVOICE_HOLD_RELEASE', true)"/>
+            <if condition="scope.organizationPartyId != hold.organizationPartyId">
+                <return error="true" message="HOLD_UNAVAILABLE: The hold is not available"/></if>
             <entity-find-one entity-name="mantle.account.invoice.InvoiceHold" value-field="hold" for-update="true"
                     disable-authz="true"/>
             <if condition="hold.releasedDate">
@@ -5146,9 +5157,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="update#mantle.account.invoice.Invoice"
                         in-map="{invoiceId:invoiceId, statusId:'InvoiceFinalized'}"/>
                 <iterate list="Array.from(orderPartsByInvoice[invoiceId])" entry="orderPartKey">
-                    <service-call name="mantle.account.PaymentServices.apply#OrderPaymentsToInvoice"
-                            in-map="{orderId:orderPartKey.split(':')[0], orderPartSeqId:orderPartKey.split(':')[1],
-                                invoiceId:invoiceId}"/>
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js')
+                        .applyShipment({shipmentId, orderId:orderPartKey.split(':')[0],
+                            orderPartSeqId:orderPartKey.split(':')[1], invoiceId})</script>
                 </iterate>
                 <script>invoiceIdList.push(invoiceId)</script>
             </iterate>

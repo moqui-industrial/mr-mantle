@@ -10,7 +10,7 @@ const call = (n, p = {}) => {
 const map = r => (r?.getMap ? r.getMap() : Object.assign({}, r || {})),
     ms = v => (v == null || v === "" ? null : Number.isFinite(Number(String(v))) ? Number(String(v)) : Date.parse(String(v))),
     iso = v => new Date(ms(v)).toISOString()
-const active = (r, date) => (ms(r.fromDate) ?? -Infinity) <= ms(date) && (ms(r.thruDate) ?? Infinity) > ms(date)
+const {active} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const pick = (p, fields) =>
     Object.fromEntries(fields.filter(k => Object.keys(p).includes(k)).map(k => [k, p[k] === "" ? null : p[k]]))
 function capabilities() {

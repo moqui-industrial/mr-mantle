@@ -136,7 +136,21 @@ gateway as those services do and the actions the user may review. `preview#Payme
 delivered and applied to its original (`apply#RefundPayment`); a declined one is `PmntDeclined`; a pending one stays
 promised until `lookup#PaymentGatewayDetails` (over `get#SinglePaymentGatewayDetails`) finds the gateway's answer.
 `find#PaymentGatewayTransactions` and `find#PaymentGatewayProviders` search the responses. Real gateways (Braintree,
-PayTrace, Authorize.Net) implement the same interfaces. There is no partial capture.
+PayTrace, Authorize.Net) implement the same interfaces. Only a payment shared by a group of orders is captured in parts,
+each shipment's invoice on its own, where its gateway allows several captures. One that allows a single capture is charged
+at the first shipment for what the orders need by then (`OrderGroups.needed`), so a discount given after the authorization
+is never taken, and the payment becomes that amount. What a later discount leaves over is unapplied credit.
+
+**Movements.** `PaymentOrganization` says which way a book's money moves and on which method (`legRole`,
+`legPaymentMethodId`; empty for a seller that has no money of its own in a shared payment). `PaymentLeg` is one movement
+of it, with its posting, bank match, deposit and bank file. A payment has one leg a side, made with it. A shared payment
+its gateway captures (`GroupCapture.js`) has one for each successful capture, made where the capture is posted, with
+the capture's `paymentGatewayResponseId` and amount; before the first it has none. A capture with no answer yet is decided
+by `get#SinglePaymentGatewayDetails`, which records it at its own amount; until then the payment is not delivered
+(`GROUP_CAPTURE_PENDING`) and a shipment looks it up instead of asking for another. The `Payment` views have a row for
+each book and no leg fields, so a payment captured twice is listed and summed once. `PaymentLegAndPayment` has a row for
+each movement: bank matching, deposit slips and the period close read it, by the movement's own day and amount, and a
+capture counts while the rest of its payment is not captured.
 
 **Refunds.** `create#RefundPayment` takes an `accountingDate` and refuses more than the original less its other
 refunds, pending ones included. `get#PaymentRefundSummary` gives what is left to refund, and `get#PaymentRefundPlan`,
@@ -153,6 +167,21 @@ default); `get#PaymentMethodGlAccount` takes `isPayable` so each side finds its 
 its own `PtDisbursement` payment to an outside party, by default the from bank's party, posted to the chosen expense
 account (`Payment.overrideTypeGlAccountId`), and points at its transfer (`Payment.feeForPaymentId`). One service
 transaction holds them all, so they post together or not at all.
+
+**Between organizations.** A shared payment applied to another seller's invoice leaves `GatDueToOrg` in the receiver's
+book and `GatDueFromOrg` in the seller's, each entry naming the other organization (`ledger/GroupPosting.js`).
+`mantle.ledger.LedgerReportServices.run#OrganizationBalances` reports what each other organization owes by currency, through
+a day, and says where the two books differ. `mantle.account.OrganizationSettlementServices` settles a pair's net balance in
+a currency with one delivered `PtOrgSettlement` payment from the one that owes: `preview#`, `get#...Preview` and
+`create#OrganizationSettlement` review and confirm it as a transfer is, in full or for an amount, for what is due through a
+day. `OrganizationSettlements.js` posts it for `post#Payment`, so it has no `PaymentTypeGlAccount`: each book clears its own
+due accounts, both ways, at the base amounts they were booked at, against its cash at the day's rate, and books the
+difference to its own `GatForExGain` or `GatForExLoss`. A payment that no longer fits the balance is refused
+(`DUE_CHANGED`), also when it is made another way. What earlier settlements paid counts whatever day is asked for, so the
+same days are not settled twice. `reverse#OrganizationSettlement` voids the payment and reverses both postings, which makes the amount due again;
+a reconciled one is refused. Each service needs payment view and edit authority in both organizations, so a user who has
+made one organization active works in that one alone and is refused, and reverting its posting by any other service asks
+for the same authority. A settlement funds no application and no refund, and has no unapplied total.
 
 ## Payables (P6)
 
@@ -190,7 +219,9 @@ term, else for a bill the supplier's term in effect on the invoice date, else fo
 - `approve#Payable` (`INVOICE_APPROVE`): a bill's posting day when given, then `change#InvoiceState`'s approval; the
   bill's `BillApproval` notifications are marked read.
 
-**Holds.** `mantle.account.invoice.InvoiceHold`, reasons of enumeration type `InvoiceHoldReason` (match exception, AP
+**Holds.** `mantle.account.invoice.InvoiceHold`, kept by the book that placed it (`organizationPartyId` and `direction`:
+on an invoice between two of our organizations the seller does not see the buyer's hold, though it still stops a payment
+from either side), reasons of enumeration type `InvoiceHoldReason` (match exception, AP
 review, supplier dispute, bank detail change). `hold#Invoice` (`INVOICE_HOLD`; a payable only, one open hold per
 reason), `request#HoldRelease` (`PAYABLE_EDIT`; records the request and sends `BillHoldRelease` to the organization's users who
 hold `INVOICE_HOLD_RELEASE`), `release#InvoiceHold` (`INVOICE_HOLD_RELEASE`; never by the placer, `HOLD_RELEASE_SELF`,
@@ -200,9 +231,33 @@ guard, `InvoiceWorkflowLib.requireNotHeld` (`INVOICE_HELD`), runs in `change#Inv
 rules every application checks (`PaymentSettlement.checkApplication`, so `apply#InvoicePayment`,
 `apply#InvoiceToInvoice` and `apply#Settlement`), in `create#InvoicePayment`, and in the open items
 (`find#OpenItems` gives a held bill the reason `INVOICE_HELD`; `InvoiceFinance.heldInvoiceId` is a sub-select of the
-open holds). `apply#PaymentForInvoice` and `apply#InvoiceForPayments`,
+book's open holds). `apply#PaymentForInvoice` and `apply#InvoiceForPayments`,
 which the `PaymentApplyForInvoice` and `InvoiceApplyForPayments` SECAs call, leave a held bill's payments unapplied
 with a `PAYMENT_HELD` warning. There is no flag: no flow spec holds a bill.
+
+**Who reads the children.** The organization filters (`data/15-seed-initial/OrganizationFilters.xml`) reach the children of
+orders, invoices and payments by fields the entity rules copy from the parent (`order/OrderScope.js`,
+`account/InvoiceScope.js`, `account/PaymentScope.js`) and refresh when its parties change. An order's children are read by
+its seller and its internal buyer. Both sides of an invoice read its lines, parties, details, line links, terms, due
+schedule and contact mechanisms. One book alone reads its holds, matches, schedules, landed cost, sent and received
+messages (the issuer's, unless the row names the other organization), runs, checks, reviews, payment links and fraud
+evidence (who collects), and deductions and budget allocations (who pays). A view that joins one of them needs an alias of
+its field, or `filter-through`.
+
+**Paying a bill nobody approved (R39).** Money about to move may be refused; money already moved is always recorded
+(`InvoiceSettlement.js`). The `PaymentBillApproval` SECA refuses the delivery of a payment for such a bill where
+`invoiceApprovalRequired` is `Y`, and otherwise approves the bill for its payer (`approveByPayer`). Before a gateway is asked
+for the money (`capture#`, a sale, `refund#SinglePayment`, an order's payments), `requireChargeable` runs the whole approval
+in a transaction that is rolled back, and reads the payment's own book day (`PostingGuard.cashFindings`: the fiscal period and
+the posting locks of each organization whose cash moves), so nothing it refuses is found after the charge. Payments of
+unapproved bills are captured one to a transaction (`BILL_BUSY`). A charge the gateway reports as made is delivered whatever
+the bill's state, and stays unapplied with a `PAYMENT_UNAPPROVED` warning until the bill's approval applies it; its posting,
+refused by the guard, is held in the error journal (`PAYMENT_UNPOSTED`) for finance to post. An approver of the buyer alone
+leaves it waiting for a user of both organizations (`PAYMENT_WAITS`). An order's unapproved bill takes no payment. An order's payment that does not name
+the invoice is applied after its delivery, as the caller's own posting, so with the posting guard on
+`apply#OrderPaymentsToInvoice` charges nothing for a caller the guard would refuse, one with no user included
+(`requireApplicable`, `ORGANIZATION_DENIED`). Between two internal organizations the caller names the side it pays in (`organizationPartyId` or
+`direction`); only a user of the seller, or no user, settles as the seller.
 
 **Receipt billing (D2).** `create#PurchaseShipmentInvoices` and `create#SalesShipmentInvoices` take `acceptedOnly`: a
 receipt's accepted quantity only, no leftover line and no charge or service line. With
@@ -758,6 +813,7 @@ caller are scoped (F6), and answers `asOf` with `complete` and the reasons a fig
 - **`run#PartnerLedger`**: each customer's (or supplier's) movements on the receivable (or payable) accounts, by book day,
   with opening, running and closing balances and each line's invoice, payment or journal entry; over 5,000 lines it lists
   the first 5,000 and leaves the balances unavailable (`complete` false).
+- **`run#OrganizationBalances`**: what the organization and each other one owe one another (P5, Between organizations).
 - **`run#SalesAnalysis`**: the organization's sales orders placed, issued quantities, issued sales invoices (by book day)
   and returns, grouped by product, customer or customer class, each read capped at 2,000 documents and named when capped.
   Only sales lines (the ItemSales types) and returns once requested count; credit memos no return made are not counted;

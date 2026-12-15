@@ -488,6 +488,14 @@ feature("a cancellation the person asks reverses once when approved, and HR's ca
         out.balance = (run(state.uAna, L + "get#MyBalances").balances || [])[0] || {}
         // an HR editor does not cancel their own approved leave at once
         const own = submit({partyRelationshipId: state.hrEmp, fromDate: "2027-03-04"}, state.hr)
+        // a relationship that is no employment is not one to ask leave of, whoever it is with
+        const agency = call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtAgent",
+            fromPartyId: prefix + "_ANA",
+            toPartyId: orgA,
+            fromDate: since
+        }).partyRelationshipId
+        out.agency = submit({partyRelationshipId: agency, fromDate: "2027-03-05"}, state.hr).error
         out.hrOwnMade = [own.error, decide(own.leaveRequestId, "approve").statusEnumId].join("|")
         out.hrOwnCancel = code(decide(own.leaveRequestId, "cancel", state.hr, {reason: "Mine"}))
         out.hrOwnCan = run(state.hr, L + "get#Request", {leaveRequestId: own.leaveRequestId}).canCancel
@@ -507,6 +515,7 @@ feature("a cancellation the person asks reverses once when approved, and HR's ca
         pmReversals,
         pmNotice,
         hrOwnMade,
+        agency,
         hrOwnCancel,
         hrOwnCan,
         balance,
@@ -523,6 +532,7 @@ feature("a cancellation the person asks reverses once when approved, and HR's ca
         effortStatus == "WeCancelled"
         hrNoReason == "REASON_REQUIRED" && hrCancel == "LrsCancelled" && pmReversals.length == 1
         pmNotice.outcomeText == "Cancelled" && pmNotice.decidedByName == "Leave HR" && pmNotice.reason == "Shop closed"
+        agency.includes("RECORD_UNAVAILABLE")
         hrOwnMade == "|LrsApproved" && hrOwnCancel == "NOT_YOURS" && hrOwnCan === false
         // 3 granted, 1 taken back, the half days taken and given back: 2, nothing pending
         balance.balance == 2 && balance.pending == 0 && balance.available == 2

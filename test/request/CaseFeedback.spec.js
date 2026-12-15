@@ -267,6 +267,21 @@ feature("a feedback form is made and published by the administrator, and the pol
     }
 })
 
+feature("a new delivery policy keeps what is not given and clears what is given empty", {
+    when() {
+        const save = parameters =>
+            run(state.admin, F + "save#InvitationPolicy", Object.assign({organizationPartyId: org}, parameters)).feedbackPolicyId
+        const cleared = one("mantle.request.support.FeedbackDeliveryPolicy", {feedbackPolicyId: save({lowScoreThreshold: ""})})
+        state.policyId = save({lowScoreThreshold: 2})
+        return {cleared, restored: one("mantle.request.support.FeedbackDeliveryPolicy", {feedbackPolicyId: state.policyId})}
+    },
+    then({cleared, restored}) {
+        cleared.lowScoreThreshold == null && cleared.formId == state.formId && cleared.followUpTeamPartyId == state.team
+        cleared.delayMinutes == 0 && cleared.tokenDays == 14
+        restored.lowScoreThreshold == 2
+    }
+})
+
 feature("a resolved case is invited once after the commit; an organization with no policy invites nothing", {
     when() {
         const requestId = (state.requestId = resolvedCase())

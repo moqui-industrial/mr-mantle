@@ -3259,6 +3259,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- never later than now (a minute's clock skew allowed): the service is on the /mantle REST asset path too -->
             <if condition="Number(effectiveDate) &gt; Number(ec.user.nowTimestamp) + 60000">
                 <return error="true" message="DATE_FUTURE: A custody change takes effect now or earlier"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/PeriodGuard.js').lockParties(newPartyId)</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/product/AssetPeriods.js').lock('Asset', {assetId})</script>
             <entity-find entity-name="mantle.product.asset.AssetPartyAssignment" list="apaList">
                 <date-filter/><econdition field-name="assetId"/><econdition field-name="roleTypeId"/></entity-find>

@@ -1,0 +1,565 @@
+// A party merge moves the dated rows of every party-keyed entity in its table (PartyPeriodMerge.js) and a price list's parties:
+// the past two duplicates share stands, a period both hold now is kept once, a real conflict is refused by the preview before
+// anything is written, and nothing but a merge changes a row's party.
+const duplicates = "mantle.party.DuplicateServices."
+const now = Date.now()
+const org = "PMP_ORG",
+    product = "PMP_PRODUCT",
+    asset = "PMP_ASSET"
+// entity, the rest of its business match, and the fields that decide whether two periods hold the same thing
+const tables = [
+    ["mantle.product.ProductParty", {productId: product, roleTypeId: "Supplier"}, {otherPartyItemId: "A-1"}],
+    ["mantle.product.store.ProductStoreParty", {productStoreId: "PMP_STORE", roleTypeId: "StoreStaff"}],
+    ["mantle.product.store.ProductStoreGroupParty", {productStoreGroupId: "PMP_GROUP", roleTypeId: "StoreStaff"}],
+    ["mantle.request.requirement.RequirementParty", {requirementId: "PMP_REQ", roleTypeId: "Supplier"}],
+    ["mantle.product.asset.AssetPartyAssignment", {assetId: asset, roleTypeId: "BookingApprover"}],
+    ["mantle.product.asset.AssetPoolParty", {assetPoolId: "PMP_POOL"}, {roleTypeId: "Vendor"}],
+    ["mantle.humanres.position.EmplPositionParty", {emplPositionId: "PMP_SEAT", roleTypeId: "Manager"}],
+    ["mantle.humanres.position.EmplPositionClassParty", {emplPositionClassId: "Programmer"}],
+    ["mantle.order.return.ReturnParty", {returnId: "PMP_RETURN", roleTypeId: "Manager"}],
+    ["mantle.other.tax.TaxAuthorityParty", {taxAuthorityId: "UsaIrs"}, {partyTaxId: "12-3456789", isExempt: "Y"}]
+]
+const idOf = entity =>
+    entity
+        .split(".")
+        .pop()
+        .replace(/^./, c => c.toLowerCase()) + "Id"
+const read = (entity, id) => ec.entity.find(entity).condition(idOf(entity), id).useCache(false).one()
+const add = (entity, fields) => call("create#" + entity, fields)[idOf(entity)]
+const millis = value => (value == null ? null : Number(value))
+function refused(service, params) {
+    try {
+        call(service, params)
+        return ""
+    } catch (error) {
+        ec.message.clearErrors()
+        return String(error.message)
+    }
+}
+// two duplicates, the first merged into the second
+function pair(name) {
+    const fromPartyId = "PMP_" + name + "_A",
+        toPartyId = "PMP_" + name + "_B"
+    for (const partyId of [fromPartyId, toPartyId]) call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyPerson"})
+    return {fromPartyId, toPartyId}
+}
+const preview = parties => call(duplicates + "check#PartyMerge", parties)
+const merge = parties => refused(duplicates + "merge#Parties", parties)
+function user(userId, permissions) {
+    call("create#mantle.party.Party", {partyId: userId, partyTypeEnumId: "PtyPerson"})
+    call("create#mantle.party.PartyRelationship", {
+        fromPartyId: userId,
+        toPartyId: org,
+        relationshipTypeEnumId: "PrtAgent",
+        fromDate: 0
+    })
+    call("create#moqui.security.UserGroup", {userGroupId: userId, description: userId})
+    for (const userPermissionId of permissions)
+        call("create#moqui.security.UserGroupPermission", {userGroupId: userId, userPermissionId, fromDate: 0})
+    call("create#moqui.security.UserAccount", {
+        userId,
+        username: userId,
+        partyId: userId,
+        currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+        passwordHashType: "SHA"
+    })
+    call("create#moqui.security.UserGroupMember", {userId, userGroupId: userId, fromDate: 0})
+}
+
+spec({
+    setupSpec() {
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        call("create#mantle.party.Party", {partyId: org, partyTypeEnumId: "PtyOrganization"})
+        call("create#mantle.party.Organization", {partyId: org, organizationName: "Merge periods"})
+        call("create#mantle.party.PartyRole", {partyId: org, roleTypeId: "OrgInternal"})
+        call("create#mantle.product.Product", {productId: product, productName: product, ownerPartyId: org})
+        call("create#mantle.product.store.ProductStore", {productStoreId: "PMP_STORE", organizationPartyId: org})
+        call("create#mantle.product.store.ProductStoreGroup", {productStoreGroupId: "PMP_GROUP", description: "Merge periods"})
+        call("create#mantle.request.requirement.Requirement", {requirementId: "PMP_REQ", requirementTypeEnumId: "RqTpProduct"})
+        for (const assetId of [asset, "PMP_LAPTOP"])
+            call("create#mantle.product.asset.Asset", {assetId, assetTypeEnumId: "AstTpEquipment", ownerPartyId: org})
+        call("create#mantle.product.asset.AssetPool", {assetPoolId: "PMP_POOL", ownerPartyId: org})
+        for (const emplPositionId of ["PMP_SEAT", "PMP_SEAT_2"])
+            call("create#mantle.humanres.position.EmplPosition", {
+                emplPositionId,
+                emplPositionClassId: "Programmer",
+                organizationPartyId: org
+            })
+        for (const returnId of ["PMP_RETURN", "PMP_RETURN_2"])
+            call("create#mantle.order.return.ReturnHeader", {returnId, statusId: "ReturnCreated", vendorPartyId: org})
+    },
+    setup() {
+        ec.artifactExecution.disableAuthz()
+        ec.user.setEffectiveTime(now)
+    },
+    cleanup() {
+        ec.user.setEffectiveTime(null)
+        ec.message.clearErrors()
+        ec.artifactExecution.enableAuthz()
+    }
+})
+
+feature("two duplicates with rows in every table lose none, keep the past they share and hold one current period", {
+    when() {
+        const parties = pair("KEEP")
+        const {fromPartyId, toPartyId} = parties
+        const ids = tables.map(([entity, key, values]) => {
+            const row = (partyId, fromDate, thruDate) => add(entity, {...key, ...values, partyId, fromDate, thruDate})
+            return [
+                row(fromPartyId, now - 500, now - 200),
+                row(toPartyId, now - 400, now - 300),
+                row(toPartyId, now - 100),
+                row(fromPartyId, now - 50)
+            ]
+        })
+        const checked = preview(parties)
+        const error = merge(parties)
+        const merged = tables.map(([entity], i) => {
+            const rows = ids[i].map(id => read(entity, id))
+            return {
+                entity,
+                parties: rows.map(row => row?.partyId),
+                starts: rows.map(row => millis(row?.fromDate)),
+                ends: rows.map(row => millis(row?.thruDate))
+            }
+        })
+        // the period kept can still be ended and opened again beside the one folded into it, but takes no time of another
+        const later = tables.map(([entity, key, values], i) => {
+            const change = fields => refused("update#" + entity, {[idOf(entity)]: ids[i][2], ...fields})
+            const ended = change({thruDate: now + 100})
+            const opened = change({thruDate: null})
+            return {entity, errors: ended + opened, earlier: change({fromDate: now - 350})}
+        })
+        return {checked, error, merged, later}
+    },
+    then(r) {
+        r.checked.allowed && r.error === ""
+        r.merged.filter(row => !row.parties.every(partyId => partyId === "PMP_KEEP_B")).map(row => row.entity) == []
+        r.merged.every(row => JSON.stringify(row.starts) === JSON.stringify([now - 500, now - 400, now - 100, now - 50]))
+        r.merged.every(row => JSON.stringify(row.ends) === JSON.stringify([now - 200, now - 300, null, now]))
+        r.later.filter(row => row.errors || !row.earlier.includes("DATED_OVERLAP")) == []
+    }
+})
+
+feature("the preview refuses a real conflict in any table, and the merge writes nothing", {
+    when() {
+        const results = tables.map(([entity, key, values], i) => {
+            const parties = pair("CLASH" + i)
+            // the surviving party's period starts later and does not end, so neither covers the other
+            const theirs = add(entity, {...key, ...values, partyId: parties.fromPartyId, fromDate: now - 10})
+            const ours = add(entity, {...key, ...values, partyId: parties.toPartyId, fromDate: now + 500})
+            const checked = preview(parties)
+            const error = merge(parties)
+            const rows = [read(entity, theirs), read(entity, ours)]
+            return {
+                entity,
+                refused: checked.reasonCode === "DATED_OVERLAP" && error.includes("DATED_OVERLAP"),
+                kept:
+                    rows[0].partyId === parties.fromPartyId &&
+                    rows[0].thruDate == null &&
+                    rows[1].partyId === parties.toPartyId &&
+                    ec.entity.find("mantle.party.Party").condition("partyId", parties.fromPartyId).one().mergedToPartyId == null
+            }
+        })
+        return {results}
+    },
+    then({results}) {
+        results.filter(row => !row.refused).map(row => row.entity) == []
+        results.filter(row => !row.kept).map(row => row.entity) == []
+    }
+})
+
+feature("a tax id, an exemption and a supplier's item number the survivor does not have are not folded away", {
+    when() {
+        const differ = (name, entity, key, theirs, ours) => {
+            const parties = pair(name)
+            add(entity, {...key, ...theirs, partyId: parties.fromPartyId, fromDate: now - 10})
+            add(entity, {...key, ...ours, partyId: parties.toPartyId, fromDate: now - 20})
+            return preview(parties).reasonCode
+        }
+        const tax = tables.find(([entity]) => entity.endsWith("TaxAuthorityParty"))
+        const supplier = tables[0]
+        const codes = [
+            differ("TAXID", tax[0], tax[1], {partyTaxId: "1"}, {partyTaxId: "2"}),
+            differ("EXEMPT", tax[0], tax[1], {isExempt: "N"}, {isExempt: "Y"}),
+            differ("NOFLAG", tax[0], tax[1], {isExempt: "N"}, {}),
+            differ("ITEM", supplier[0], supplier[1], {otherPartyItemId: "A-1"}, {}),
+            differ("NOITEM", supplier[0], supplier[1], {}, {otherPartyItemId: "A-1"})
+        ]
+        return {codes}
+    },
+    then({codes}) {
+        codes == ["DATED_OVERLAP", "DATED_OVERLAP", null, "DATED_OVERLAP", null]
+    }
+})
+
+feature("a role one party holds at a time moves beside another holder's periods, and a folded holding keeps its return task", {
+    when() {
+        const parties = pair("HOLD")
+        const {fromPartyId, toPartyId} = parties
+        const other = "PMP_HOLD_OTHER"
+        call("create#mantle.party.Party", {partyId: other, partyTypeEnumId: "PtyPerson"})
+        const exclusive = [
+            ["mantle.product.asset.AssetPartyAssignment", {assetId: "PMP_LAPTOP", roleTypeId: "Custodian"}],
+            ["mantle.humanres.position.EmplPositionParty", {emplPositionId: "PMP_SEAT_2", roleTypeId: "Employee"}],
+            ["mantle.order.return.ReturnParty", {returnId: "PMP_RETURN_2", roleTypeId: "Assignee"}]
+        ].map(([entity, key]) => {
+            const ids = [
+                add(entity, {...key, partyId: toPartyId, fromDate: now - 300, thruDate: now - 200}),
+                add(entity, {...key, partyId: other, fromDate: now - 200, thruDate: now - 100}),
+                add(entity, {...key, partyId: fromPartyId, fromDate: now - 100})
+            ]
+            return {entity, ids, clash: refused("create#" + entity, {...key, partyId: toPartyId, fromDate: now - 50})}
+        })
+        // both records hold the laptop as its users, and the merged one has an open return task
+        const holding = {assetId: "PMP_LAPTOP", roleTypeId: "Manager"}
+        const folded = add("mantle.product.asset.AssetPartyAssignment", {...holding, partyId: fromPartyId, fromDate: now - 10})
+        add("mantle.product.asset.AssetPartyAssignment", {...holding, partyId: toPartyId, fromDate: now - 20})
+        const W = "mantle.work.effort."
+        const {workEffortId} = call("create#" + W + "WorkEffort", {workEffortTypeEnumId: "WetTask", statusId: "WeInPlanning"})
+        call("create#" + W + "WorkEffortAssetAssign", {
+            workEffortId,
+            assetId: "PMP_LAPTOP",
+            fromDate: now,
+            statusId: "WeaaAssigned"
+        })
+        call("create#" + W + "WorkEffortParty", {workEffortId, partyId: fromPartyId, roleTypeId: "Manager", fromDate: now})
+        call("create#mantle.humanres.checklist.ChecklistStep", {workEffortId, sourceLinkEnumId: "ClsEquipmentReturn"})
+        const error = merge(parties)
+        return {
+            error,
+            clashes: exclusive.map(row => row.clash),
+            holders: exclusive.map(({entity, ids}) => ids.map(id => read(entity, id).partyId)),
+            folded: read("mantle.product.asset.AssetPartyAssignment", folded),
+            task: ec.entity
+                .find(W + "WorkEffort")
+                .condition({workEffortId})
+                .useCache(false)
+                .one().statusId
+        }
+    },
+    then(r) {
+        r.error === ""
+        r.clashes.every(error => error.includes("DATED_OVERLAP"))
+        r.holders.every(row => JSON.stringify(row) === JSON.stringify(["PMP_HOLD_B", "PMP_HOLD_OTHER", "PMP_HOLD_B"]))
+        millis(r.folded.thruDate) === now && r.folded.partyId === "PMP_HOLD_B"
+        r.task === "WeInPlanning"
+    }
+})
+
+feature("a price list keeps its counterparty through a merge, published or not, and no other write changes it", {
+    when() {
+        const parties = pair("LIST")
+        const P = "mantle.product.ProductPriceList"
+        for (const state of ["draft", "published"]) {
+            const priceListId = "PMP_" + state
+            call("create#" + P, {priceListId, organizationPartyId: org, direction: "sales", state: "draft", fromDate: now})
+            call("create#" + P + "Party", {
+                priceListId,
+                partyId: parties.fromPartyId,
+                roleTypeId: "Customer",
+                changeReason: "First customer"
+            })
+            call("update#" + P, {priceListId, state})
+        }
+        const key = {priceListId: "PMP_published", partyId: parties.fromPartyId, roleTypeId: "Customer"}
+        const removed = refused("delete#" + P + "Party", key)
+        const added = refused("create#" + P + "Party", {...key, roleTypeId: "Vendor"})
+        const error = merge(parties)
+        const rows = Array.from(
+            ec.entity
+                .find(P + "Party")
+                .condition("priceListId", "in", ["PMP_draft", "PMP_published"])
+                .orderBy("priceListId")
+                .list()
+        )
+        return {removed, added, error, rows}
+    },
+    then(r) {
+        r.removed.includes("PRICE_LIST_PUBLISHED") && r.added.includes("PRICE_LIST_PUBLISHED")
+        r.error === ""
+        r.rows.map(row => [row.partyId, row.roleTypeId, row.changeReason]) ==
+            [
+                ["PMP_LIST_B", "Customer", "First customer"],
+                ["PMP_LIST_B", "Customer", "First customer"]
+            ]
+    }
+})
+
+feature("outside a merge a row keeps its party, and a merged party takes no new row", {
+    when() {
+        const parties = pair("STAY")
+        const moves = tables.map(([entity, key, values]) => {
+            const id = add(entity, {...key, ...values, partyId: parties.fromPartyId, fromDate: now + 5000})
+            const error = refused("update#" + entity, {[idOf(entity)]: id, partyId: parties.toPartyId})
+            return {entity, ok: error.includes("ASSIGNMENT_MISMATCH") && read(entity, id).partyId === parties.fromPartyId}
+        })
+        const error = merge(parties)
+        const late = tables.map(([entity, key, values]) => ({
+            entity,
+            ok: refused("create#" + entity, {...key, ...values, partyId: parties.fromPartyId, fromDate: now}).includes(
+                "PARTY_UNAVAILABLE"
+            )
+        }))
+        return {moves, error, late}
+    },
+    then(r) {
+        r.moves.filter(row => !row.ok).map(row => row.entity) == []
+        r.error === ""
+        r.late.filter(row => !row.ok).map(row => row.entity) == []
+    }
+})
+
+feature("a user who merges may only give the survivor staff authority they could give a person", {
+    when() {
+        user("PMP_MERGER", ["CONTACT_ADMIN"])
+        user("PMP_EDITOR", ["CONTACT_ADMIN", "COMMERCE_VIEW", "COMMERCE_STORE_EDIT", "PEOPLE_HR_VIEW", "PEOPLE_HR_EDIT"])
+        const check = (userId, parties) => {
+            login(userId)
+            ec.artifactExecution.disableAuthz()
+            try {
+                ec.resource
+                    .script("component://mr-mantle/service/mantle/party/PartyPeriodMerge.js")
+                    .check(parties.toPartyId, parties.fromPartyId, false)
+                return "allowed"
+            } catch (error) {
+                return String(error.message)
+            } finally {
+                ec.message.clearErrors()
+                login("john.doe")
+                ec.artifactExecution.disableAuthz()
+                ec.user.setEffectiveTime(now)
+            }
+        }
+        const staff = pair("STAFF"),
+            seat = pair("SEATED"),
+            past = pair("FORMER")
+        add("mantle.product.store.ProductStoreParty", {...tables[1][1], partyId: staff.fromPartyId, fromDate: now - 10})
+        call("create#mantle.humanres.position.EmplPosition", {
+            emplPositionId: "PMP_SEAT_3",
+            emplPositionClassId: "Programmer",
+            organizationPartyId: org
+        })
+        const holder = {emplPositionId: "PMP_SEAT_3", roleTypeId: "Employee"}
+        add("mantle.humanres.position.EmplPositionParty", {...holder, partyId: seat.fromPartyId, fromDate: now - 10})
+        add("mantle.humanres.position.EmplPositionParty", {
+            ...holder,
+            partyId: past.fromPartyId,
+            fromDate: now - 30,
+            thruDate: now - 10
+        })
+        // the merged party's login moves too, so it would get what the surviving party may do
+        const holding = (name, isDisabled) => {
+            const parties = pair(name)
+            add("mantle.product.store.ProductStoreParty", {...tables[1][1], partyId: parties.toPartyId, fromDate: now - 10})
+            call("create#moqui.security.UserAccount", {
+                username: parties.fromPartyId,
+                partyId: parties.fromPartyId,
+                disabled: isDisabled
+            })
+            return parties
+        }
+        const enabled = holding("LOGIN", "N"),
+            disabled = holding("CLOSED", "Y")
+        return {
+            merger: [staff, seat, enabled, past, disabled].map(parties => check("PMP_MERGER", parties)),
+            editor: [staff, seat, enabled].map(parties => check("PMP_EDITOR", parties))
+        }
+    },
+    then(r) {
+        r.merger.slice(0, 3).every(answer => answer.includes("PERMISSION_DENIED"))
+        r.merger.slice(3) == ["allowed", "allowed"]
+        r.editor == ["allowed", "allowed", "allowed"]
+    }
+})
+
+// Rows the guard never saw (imported ones) can overlap on the merged party itself.
+feature("the preview compares the merged party's own periods too", {
+    when() {
+        const {mergePeriods} = ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js")
+        const row = (partyId, from, thru) => ({partyId, fromDate: now + from, thruDate: thru == null ? null : now + thru})
+        const answer = rows => {
+            let refused = false
+            const folds = mergePeriods(
+                rows,
+                "B",
+                "A",
+                () => "one",
+                () => true,
+                () => {
+                    refused = true
+                    throw new Error("refused")
+                }
+            )
+            return refused ? "refused" : folds
+        }
+        const attempt = rows => {
+            try {
+                return answer(rows)
+            } catch (error) {
+                return error.message
+            }
+        }
+        return {
+            current: attempt([row("A", -50), row("A", -10)]),
+            scheduled: attempt([row("A", 10, 50), row("A", 40)]),
+            past: attempt([row("A", -50, -10), row("A", -30, -5)]),
+            apart: attempt([row("A", -50, 10), row("A", 10)]),
+            folded: attempt([row("B", -100), row("A", -50), row("A", -10)])
+        }
+    },
+    then(r) {
+        r.current === "refused" && r.scheduled === "refused"
+        r.past === 0 && r.apart === 0
+        r.folded === 2
+    }
+})
+
+// A merge holds the party and then asks for the store, asset, pool or seat. A writer holding one of those must not be waiting for
+// the party: each is started while the first thread holds the party, which then takes the parent.
+feature("the party who triages a project's requests or approves its work is the survivor after a merge", {
+    when() {
+        const {fromPartyId, toPartyId} = pair("TRIAGE")
+        const workEffortId = "PMP_PROJECT"
+        call("create#mantle.work.effort.WorkEffort", {
+            workEffortId,
+            rootWorkEffortId: workEffortId,
+            workEffortTypeEnumId: "WetProject",
+            workEffortName: "Merge project",
+            statusId: "WeInProgress"
+        })
+        call("mantle.work.ProjectServices.store#ProjectProfile", {workEffortId, intakeTriagePartyId: fromPartyId})
+        call("create#mantle.work.effort.WorkEffortSetting", {
+            workEffortId,
+            settingTypeEnumId: "WstApproverParty",
+            settingValue: fromPartyId
+        })
+        const {projectPolicyId} = call("create#mantle.work.effort.ProjectPolicy", {
+            organizationPartyId: org,
+            intakeTriagePartyId: fromPartyId,
+            fromDate: now
+        })
+        const refusal = merge({fromPartyId, toPartyId})
+        const own = entity => ec.entity.find(entity).condition("workEffortId", workEffortId).useCache(false).one()
+        return {
+            refusal,
+            toPartyId,
+            profile: own("mantle.work.effort.ProjectProfile").intakeTriagePartyId,
+            approver: own("mantle.work.effort.WorkEffortSetting").settingValue,
+            policy: ec.entity.find("mantle.work.effort.ProjectPolicy").condition({projectPolicyId}).one().intakeTriagePartyId,
+            audit: ec.entity
+                .find("moqui.entity.EntityAuditLog")
+                .condition({
+                    changedEntityName: "mantle.work.effort.ProjectPolicy",
+                    changedFieldName: "intakeTriagePartyId",
+                    pkPrimaryValue: projectPolicyId
+                })
+                .list()
+                .map(row => row.oldValueText + " " + row.newValueText),
+            fromPartyId
+        }
+    },
+    then({refusal, fromPartyId, toPartyId, profile, approver, policy, audit}) {
+        refusal == "" && profile == toPartyId && approver == toPartyId && policy == toPartyId
+        audit == [fromPartyId + " " + toPartyId]
+    }
+})
+
+feature("a writer of a party's role waits for the party before it locks the parent, so it cannot deadlock with a merge", {
+    when() {
+        const A = "mantle.product.asset.",
+            S = "mantle.product.store."
+        const writers = [
+            [A + "Asset", {assetId: "PMP_LAPTOP"}, "replace#AssetPartyAssignment"],
+            [S + "ProductStore", {productStoreId: "PMP_STORE"}, "store"],
+            [A + "AssetPool", {assetPoolId: "PMP_POOL"}, "pool"],
+            ["mantle.humanres.position.EmplPosition", {emplPositionId: "PMP_SEAT_4"}, "seat"],
+            ["mantle.work.effort.WorkEffort", {workEffortId: "PMP_LOCK_TASK"}, "added"],
+            ["mantle.work.effort.WorkEffort", {workEffortId: "PMP_LOCK_TASK_2"}, "taken"],
+            ["mantle.request.Request", {requestId: "PMP_LOCK_REQUEST"}, "request"],
+            // a merge that keeps the later id, against one who locks the two in the order of their ids
+            ["mantle.party.Party", {partyId: "PMP_LOCK_merged"}, "merge"]
+        ].map(([parent, key, writer]) => ({parent, key, writer, partyId: "PMP_LOCK_" + writer.slice(0, 5)}))
+        for (const {partyId} of writers) {
+            call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyPerson"})
+            call("create#mantle.party.Person", {partyId, firstName: "Lock", lastName: partyId})
+        }
+        call("create#mantle.humanres.position.EmplPosition", {
+            emplPositionId: "PMP_SEAT_4",
+            emplPositionClassId: "Programmer",
+            organizationPartyId: org,
+            fromDate: now - 1000
+        })
+        call("create#mantle.party.PartyRelationship", {
+            fromPartyId: writers[3].partyId,
+            toPartyId: org,
+            relationshipTypeEnumId: "PrtEmployee",
+            fromDate: now - 1000
+        })
+        call("create#mantle.party.Party", {partyId: "PMP_LOCK_merged", partyTypeEnumId: "PtyPerson"})
+        for (const workEffortId of ["PMP_LOCK_TASK", "PMP_LOCK_TASK_2"])
+            call("create#mantle.work.effort.WorkEffort", {
+                workEffortId,
+                workEffortTypeEnumId: "WetTask",
+                statusId: "WeInPlanning"
+            })
+        call("create#mantle.request.Request", {requestId: "PMP_LOCK_REQUEST", statusId: "ReqSubmitted"})
+        const results = parallel(
+            writers.length * 2,
+            (i, p) => {
+                ec.artifactExecution.disableAuthz()
+                const {parent, key, writer, partyId} = p.writers[i >> 1]
+                try {
+                    if (i % 2 === 0) {
+                        ec.entity.find("mantle.party.Party").condition({partyId}).forUpdate(true).one()
+                        // long enough for every writer to be at its locks
+                        sleep(900)
+                        ec.entity.find(parent).condition(key).forUpdate(true).one()
+                        return "merged"
+                    }
+                    login("john.doe")
+                    ec.artifactExecution.disableAuthz()
+                    sleep(100)
+                    if (writer === "replace#AssetPartyAssignment")
+                        call("mantle.product.AssetServices." + writer, {...key, roleTypeId: "Manager", newPartyId: partyId})
+                    else if (writer === "store")
+                        ec.resource
+                            .script("component://mr-mantle/service/mantle/product/StorePeriods.js")
+                            .save("mantle.product.store.ProductStoreParty", {...key, partyId, roleTypeId: "Manager"}, {}, {})
+                    else if (writer === "pool")
+                        call("mantle.product.AssetPoolServices.store#AssetPoolParty", {
+                            ...key,
+                            partyId,
+                            changeReason: "Lock order"
+                        })
+                    else if (writer === "seat") call("mantle.humanres.PositionServices.store#PositionHolder", {...key, partyId})
+                    else if (writer === "added")
+                        call("mantle.work.WorkEffortServices.add#WorkEffortParty", {...key, partyId, roleTypeId: "Assignee"})
+                    else if (writer === "taken")
+                        call("mantle.work.WorkEffortServices.replace#WorkEffortParty", {
+                            ...key,
+                            newPartyId: partyId,
+                            roleTypeId: "Assignee"
+                        })
+                    else if (writer === "request")
+                        call("mantle.request.RequestServices.replace#RequestParty", {
+                            ...key,
+                            newPartyId: partyId,
+                            roleTypeId: "Assignee"
+                        })
+                    else call("mantle.party.DuplicateServices.merge#Parties", {toPartyId: key.partyId, fromPartyId: partyId})
+                    return "written"
+                } catch (error) {
+                    ec.message.clearErrors()
+                    return writer + ": " + error.message
+                }
+            },
+            {writers}
+        )
+        return {results, wanted: writers.flatMap(() => ["merged", "written"])}
+    },
+    then({results, wanted}) {
+        results == wanted
+    }
+})

@@ -515,12 +515,10 @@ function storeProductSubscriptionResource(p) {
         call("update#" + PSR, {productSubscriptionResourceId, fromDate, ...values})
         return {...key, productSubscriptionResourceId, fromDate: ms(fromDate)}
     }
-    for (const row of rows(PSR, key)) {
-        if (row.productSubscriptionResourceId === productSubscriptionResourceId) continue
-        if (Math.max(ms(fromDate), ms(row.fromDate)) < Math.min(ms(values.thruDate) ?? Infinity, ms(row.thruDate) ?? Infinity))
-            denied("RESOURCE_BOUND", "The product already grants " + (resource.description || subscriptionResourceId) +
-                " for those dates. Change that row")
-    }
+    periods.validate("productSubscriptionResourceId", {productSubscriptionResourceId, fromDate, ...values}, rows(PSR, key), {
+        overlap: ["RESOURCE_BOUND", "The product already grants " + (resource.description || subscriptionResourceId) +
+            " for those dates. Change that row"]
+    })
     // The successor begins at the very instant its predecessor ends, including same-tick changes.
     if (existing) call("update#" + PSR, {productSubscriptionResourceId, thruDate: now})
     const made = call("create#" + PSR, {...key, fromDate, ...values})

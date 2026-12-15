@@ -272,10 +272,16 @@ feature("foreign owner methods, currency precision and an overlong reference ref
                 })
             ),
             precision = h.rejected("create#PaymentDraft", Object.assign({}, request, {amount: "1.001"})),
-            reference = h.rejected("create#PaymentDraft", Object.assign({}, request, {referenceNumber: "R".repeat(61)}))
-        return {owner, precision, reference, positive: h.native("create#PaymentDraft", request)}
+            reference = h.rejected("create#PaymentDraft", Object.assign({}, request, {referenceNumber: "R".repeat(61)})),
+            // an enumeration, but of another type
+            instrument = h.rejected(
+                "create#PaymentDraft",
+                Object.assign({}, request, {paymentInstrumentEnumId: "PtInvoicePayment"})
+            )
+        return {owner, precision, reference, instrument, positive: h.native("create#PaymentDraft", request)}
     },
-    then({owner, precision, reference, positive}) {
+    then({owner, precision, reference, instrument, positive}) {
+        instrument.includes("PAYMENT_INSTRUMENT_INVALID")
         owner.includes("PAYMENT_METHOD_UNAVAILABLE")
         precision.includes("CURRENCY_PRECISION")
         reference.includes("PAYMENT_REFERENCE_TOO_LONG")

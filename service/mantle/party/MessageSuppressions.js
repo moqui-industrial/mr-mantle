@@ -25,7 +25,7 @@
  */
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
-const {find, one, denied, call} = lib
+const {find, one, oneWith, denied, call} = lib
 const access = lib.access
 const S = "mantle.party.MessageSuppression"
 // P22: a text message's number too, kept in E.164 (+ and its digits)
@@ -211,7 +211,8 @@ function storeSuppression(p) {
         [reasonEnumId, "MessageSuppressionReason"],
         [sourceEnumId, "MessageSuppressionSource"]
     ])
-        if (!one("moqui.basic.Enumeration", {enumId, enumTypeId: type})) denied("VALUE_INVALID", "Unknown " + type + " " + enumId)
+        if (!oneWith("moqui.basic.Enumeration", {enumId}, {enumTypeId: type}))
+            denied("VALUE_INVALID", "Unknown " + type + " " + enumId)
     return addBlock({
         channelEnumId,
         destinationKey,

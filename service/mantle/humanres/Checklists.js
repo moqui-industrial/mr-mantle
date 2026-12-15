@@ -57,7 +57,7 @@ const nowMs = () => ms(ec.user.nowTimestamp)
 const text = value => String(value ?? "").trim()
 const truthy = value => value === true || value === "true" || value === "Y"
 const stamp = millis => (millis == null ? null : new Date(millis))
-const openAt = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const openAt = lib.active
 const unique = people.unique
 
 // ===== scope =====

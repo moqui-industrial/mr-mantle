@@ -41,6 +41,54 @@ along with this software (see the LICENSE.md file). If not, see
             run-before="true" get-entire-entity="true" get-original-value="true">
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').child(entityValue, originalValue)</script></actions>
     </eeca>
+    <eeca id="OrderItemBillingScope" entity="mantle.order.OrderItemBilling" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').child(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="OrderItemPartyScope" entity="mantle.order.OrderItemParty" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').child(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="OrderItemWorkEffortScope" entity="mantle.order.OrderItemWorkEffort" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').child(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="OrderItemFormResponseScope" entity="mantle.order.OrderItemFormResponse" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').child(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="OrderPartPartyScope" entity="mantle.order.OrderPartParty" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').child(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="OrderPartContactMechScope" entity="mantle.order.OrderPartContactMech" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').child(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="OrderPartTermScope" entity="mantle.order.OrderPartTerm" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').child(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="OrderPromoCodeScope" entity="mantle.order.OrderPromoCode" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').child(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="OrderEmailMessageScope" entity="mantle.order.OrderEmailMessage" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').child(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="OrderSystemMessageScope" entity="mantle.order.OrderSystemMessage" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').child(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="ServiceAcceptanceScope" entity="mantle.order.purchase.ServiceAcceptance" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').child(entityValue, originalValue)</script></actions>
+    </eeca>
+    <eeca id="GiftCardFulfillmentScope" entity="mantle.account.method.GiftCardFulfillment" on-create="true" on-update="true"
+            run-before="true" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').child(entityValue, originalValue)</script></actions>
+    </eeca>
     <eeca id="OrderLeadPreserved" entity="mantle.order.OrderHeader" on-delete="true" run-before="true">
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').removing(orderId)</script></actions>
     </eeca>

@@ -209,7 +209,7 @@ function initialize(invoiceId, direction) {
 }
 function mutate(p, importing) {
     const {invoiceId, organizationPartyId, direction, statusId} = p
-    const header = find(HEADER, {invoiceId}).useCache(false).forUpdate(true).one()
+    const header = find(HEADER, {invoiceId}).useCache(false).forNoKeyUpdate(true).one()
     if (!header) unavailable()
     if (importing && !forInvoice(invoiceId).length) initialize(invoiceId, direction)
     const book = requireSide(invoiceId, organizationPartyId, direction)

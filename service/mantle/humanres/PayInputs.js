@@ -118,7 +118,7 @@ const blank = value => value == null || String(value).trim() === ""
 const truthy = value => value === true || value === "true" || value === "Y"
 const nowMs = () => ms(ec.user.nowTimestamp)
 const unique = people.unique
-const openAt = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const openAt = lib.active
 const voided = row => row.thruDate != null && ms(row.thruDate) <= (ms(row.fromDate) ?? -Infinity)
 const overlaps = (row, fromMs, thruMs) =>
     !voided(row) && (ms(row.fromDate) ?? -Infinity) < thruMs && (ms(row.thruDate) ?? Infinity) > fromMs

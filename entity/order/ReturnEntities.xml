@@ -336,7 +336,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="previousPolicyId" type="id"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <field name="changeReason" type="text-medium"/>
+        <field name="changeReason" type="text-long" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" related="mantle.product.store.ProductStore" short-alias="store"/>
@@ -369,7 +370,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="inspectionRequired" type="text-indicator" enable-audit-log="true"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <field name="changeReason" type="text-medium"/>
+        <field name="changeReason" type="text-long" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="ReturnReason" related="moqui.basic.Enumeration" short-alias="reason">
@@ -387,7 +389,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="returnVendorPartyId" type="id" create-only="true"/>
         <field name="returnCustomerPartyId" type="id" create-only="true"/>
         <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
-        <field name="partyId" type="id" not-null="true" create-only="true" audit-identity="true"/>
+        <field name="partyId" type="id" not-null="true" audit-identity="true" enable-audit-log="true"/>
         <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="fromDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>

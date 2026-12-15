@@ -69,7 +69,7 @@ const roles = {browse: "PsctBrowseRoot", featured: "PsctFeatured", newProducts: 
 const text = value => (value == null ? "" : String(value).trim())
 const unique = list => Array.from(new Set(list.filter(Boolean)))
 const nowMs = () => ms(ec.user.nowTimestamp)
-const activeAt = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const activeAt = lib.active
 const rowsIn = (entity, field, values, conditions = {}) =>
     values.length ? Array.from(find(entity, conditions).condition(field, "in", values).list()) : []
 // The decorative slug of a name (the same as SitePages.js destinations, so menu links and canonical URLs agree).

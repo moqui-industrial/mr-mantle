@@ -143,8 +143,8 @@ function requirePartyAdd(p) {
     return false
 }
 /* another kind of work effort: one of a project (a milestone, a project's event) by one who works in the project
- * (get#ProjectAccess update); an event of no project by its owner, a party already on it or ADMIN; another kind is its own
- * services' to check. A watcher follows a task (CommunicationServices.follow#Record), not as one of its parties, which
+ * (get#ProjectAccess update); an event of no project by its owner, a party already on it or ADMIN; another kind, whose own
+ * services say who changes it, by one who sees it. A watcher follows a task (CommunicationServices.follow#Record), not as one of its parties, which
  * would read as entitlement (get#VisibleProjectInfo, a checklist's task party). */
 function requireOtherKind(row) {
     const root = row.rootWorkEffortId
@@ -156,7 +156,12 @@ function requireOtherKind(row) {
         ec.message.addError("PERMISSION_DENIED: You may not change project " + root.workEffortId + "'s work")
         return false
     }
-    if (row.workEffortTypeEnumId !== "WetEvent") return true
+    if (row.workEffortTypeEnumId !== "WetEvent") {
+        const scope = ec.resource.script("component://mr-mantle/service/mantle/search/SearchScope.js")
+        if (scope.recordSeen("MantleTask", row.workEffortId)) return true
+        ec.message.addError("RECORD_UNAVAILABLE: Work effort " + row.workEffortId + " is not available")
+        return false
+    }
     const self = me()
     const onIt =
         !!self &&
@@ -171,4 +176,4 @@ function requireOtherKind(row) {
     ec.message.addError("PERMISSION_DENIED: You may not change event " + row.workEffortId)
     return false
 }
-;({mantleCaller, requireChange, requireMoney, requireCreate, requirePartyAdd})
+;({mantleCaller, requireChange, requireMoney, requireCreate, requirePartyAdd, managesUnprojected})

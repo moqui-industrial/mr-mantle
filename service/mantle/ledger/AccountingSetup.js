@@ -4,6 +4,7 @@
 // preferenceFields from here.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
 const {one, rows, find, map, call, pick, ms, hash} = lib
+const {oneWith} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const C = "mantle.ledger.config.",
     PREF = C + "PartyAcctgPreference"
 const preferenceFields = [
@@ -320,7 +321,7 @@ function maintenanceMapping(organizationPartyId, values) {
     if (!values.glAccountId) throw new Error("Choose the expense account")
     if (
         values.maintenanceKindEnumId &&
-        !one("moqui.basic.Enumeration", {enumId: values.maintenanceKindEnumId, enumTypeId: "MaintenanceKind"})
+        !oneWith("moqui.basic.Enumeration", {enumId: values.maintenanceKindEnumId}, {enumTypeId: "MaintenanceKind"})
     )
         throw new Error("Choose a maintenance kind")
     if (values.facilityId) {

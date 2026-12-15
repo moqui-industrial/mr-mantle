@@ -310,7 +310,8 @@ feature("the policy and template bindings are dated; a single-use list is held b
             expectedRevision: detail.policy.revision,
             expectedScheduleRevision: detail.scheduleRevision,
             unsubscribeConfirmationRequired: "Y",
-            publicOffer: "N"
+            publicOffer: "N",
+            changeReason: "The offer is over"
         })
         system(() =>
             make("moqui.basic.email.EmailTemplate", {
@@ -374,7 +375,12 @@ feature("the policy and template bindings are dated; a single-use list is held b
         end.ended && end.contactListPolicyId === after.policy.contactListPolicyId
         Array.from(after.policyHistory).length == 5
         Array.from(after.policyHistory).filter(policy => policy.current).length == 1
+        // newest first: three bindings, the second policy with its reason, the first with none
+        after.policyHistory.map(policy => policy.changeReason).join("|") == "|||The offer is over|"
+        after.policyHistory.every(policy => policy.changedBy != "")
         after.policy.publicOffer == "N"
+        // not given with the second policy: kept
+        after.policy.evidenceText == "Yes, send me the spring newsletter"
         Array.from(after.templates).filter(template => template.current).length == 1
         Array.from(after.templates).find(row => row.current).emailTypeEnumId === "CONT_EMAIL_TEMPLATE"
         after.policy.unsubscribeConfirmationRequired === "Y"

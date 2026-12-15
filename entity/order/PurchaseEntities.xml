@@ -214,7 +214,6 @@ along with this software (see the LICENSE.md file). If not, see
             gate, the user who placed a purchase order may approve it; N with no row</description></field>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
         <field name="createdByUserId" type="id" create-only="true"/>
-        <field name="changedByUserId" type="id"/>
         <relationship type="one" related="mantle.party.Party"><key-map field-name="organizationPartyId" related="partyId"/>
         </relationship>
         <relationship type="one-nofk" title="Currency" related="moqui.basic.Uom" short-alias="currencyUom">

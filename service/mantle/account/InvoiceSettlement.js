@@ -1,7 +1,7 @@
 // The amount applied is commercial and counted once. Only an issued receivable and an
 // approved payable may settle. A shared finalized header alone never approves a bill.
 const organizations = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
-const {call, one} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {access, call, denied, errorsError, find, one} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const issued = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked"]
 const seller = invoiceId => organizations.forInvoice(invoiceId).some(side => side.direction === "receivable")
 const keys = side => ({invoiceId: side.invoiceId, organizationPartyId: side.organizationPartyId, direction: side.direction})
@@ -15,6 +15,242 @@ function status(invoiceId) {
     if (ar) return ar.statusId
     const ap = sides.find(side => side.direction === "payable")
     return ap && issued.includes(ap.statusId) && !credit(invoiceId) ? "InvoiceReceived" : ap?.statusId
+}
+// ---- The buyer's approval a payment needs (R39) ----
+// Money about to move may be refused; money that has already moved is always recorded.
+// A payable book nobody approved: a supplier's bill, or the buyer's side of a sale between two internal organizations, whose
+// shared status is the seller's, a draft too. An organization's own payable credit needs no approval.
+const awaitsApproval = book => book.direction === "payable" &&
+    (["InvoiceIncoming", "InvoiceReceived"].includes(book.statusId) ||
+        (issued.includes(book.statusId) && !credit(book.invoiceId)) ||
+        (book.statusId === "InvoiceInProcess" && seller(book.invoiceId) && !credit(book.invoiceId)))
+// Whether a payment of the book's invoice can be delivered by the user: approved, or approved by paying it (approveByPayer).
+const preference = organizationPartyId =>
+    call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId}).partyAcctgPreference
+const payable = book => !awaitsApproval(book) || (access.has("INVOICE_APPROVE") &&
+    preference(book.organizationPartyId)?.invoiceApprovalRequired !== "Y")
+// What a service's own code is doing, while it does it: named in the shared context, as GroupPayment's steps, so a caller
+// cannot name it.
+// - ISSUE: the seller settles its own invoice as it issues it, from money the customer paid or authorized before
+// - RETURN: a return pays out its own credit, which it approves next (respond#ReturnItems)
+// - TAKEN: a payment whose money a gateway has already moved is recorded; CHECKED: its bill's approval was checked before
+// - BILL: the payments of one bill, whose approval was checked, are asked of their gateways
+const ISSUE = "InvoiceIssueSettlement", RETURN = "ReturnCreditSettlement", BILL = "BillApprovalChecked"
+const CHECKED = "PaymentChargeChecked"
+const guard = ec.resource.script("component://mr-mantle/service/mantle/ledger/PostingGuard.js")
+const TAKEN = guard.TAKEN_PAYMENT
+const doing = (key, id) => ec.context.sharedMap[key] === id
+function within(key, id, action) {
+    const context = ec.context.sharedMap
+    const before = context[key]
+    context[key] = id
+    try {
+        return action()
+    } finally {
+        context[key] = before
+    }
+}
+// With no user it answers yes: a job's cash is recorded as taken. What posts on its own (an application) asks postsFor.
+const worksFor = organizationPartyId => !ec.user.userId || access.systemAdmin() || access.has("ACCOUNTING_ALL_ORGANIZATIONS") ||
+    Array.from(call("mantle.party.PartyServices.get#PartyOrganizationInfo").userOrgIds || []).includes(organizationPartyId)
+const postsFor = organizationPartyId => preference(organizationPartyId)?.postingGuardEnabled !== "Y" ||
+    (!!ec.user.userId && worksFor(organizationPartyId))
+const portal = (payment, organizationPartyId) => doing(guard.PORTAL_PAYMENT, payment.paymentId) && payment.toPartyId === organizationPartyId
+// A buyer's user who makes or issues the seller's invoice settles nothing as the seller.
+function issuing(invoiceId, action) {
+    const ar = organizations.forInvoice(invoiceId).find(side => side.direction === "receivable")
+    return ar && worksFor(ar.organizationPartyId) ? within(ISSUE, invoiceId, action) : action()
+}
+const returning = (invoiceId, action) => within(RETURN, invoiceId, action)
+// The side of an invoice between two internal organizations a payment is made in: the caller names it (organizationPartyId or
+// direction), else it is the active organization's; null when neither tells it.
+function sideOf(sides, {organizationPartyId, direction}) {
+    const active = ec.user.getPreference("ACTIVE_ORGANIZATION") || ec.user.context.activeOrgId
+    const named = organizationPartyId || direction
+    const found = sides.filter(side => named
+        ? (!organizationPartyId || side.organizationPartyId === organizationPartyId) && (!direction || side.direction === direction)
+        : side.organizationPartyId === active)
+    return found.length === 1 ? found[0] : null
+}
+// The unapproved payable book a payment of the invoice is made in, or null. Between two internal organizations a payment whose
+// side nothing tells is refused, so the side that needs no approval is never assumed, and the seller's is named only by one
+// who works there.
+function unapproved({invoiceId, organizationPartyId, direction}) {
+    const sides = organizations.forInvoice(invoiceId)
+    const ap = sides.find(awaitsApproval)
+    const ar = sides.find(side => side.direction === "receivable")
+    if (!ap || !ar) return ap || null
+    if (doing(ISSUE, invoiceId)) return null
+    const found = sideOf([ap, ar], {organizationPartyId, direction})
+    if (!found)
+        denied("ORGANIZATION_REQUIRED", "Invoice " + invoiceId + " is between two of your organizations: choose the one this payment is for")
+    if (found === ap) return ap
+    if (!worksFor(ar.organizationPartyId)) denied("ORGANIZATION_DENIED", "The organization is not available")
+    return null
+}
+// Whether a payment's check may finalize a draft it is for: an invoice between two internal organizations is issued by its
+// seller, never by its buyer's payment.
+function finalizes(p) {
+    const sides = organizations.forInvoice(p.invoiceId)
+    const ar = sides.find(side => side.direction === "receivable")
+    return !ar || sides.length < 2 || (sideOf(sides, p) === ar && worksFor(ar.organizationPartyId))
+}
+const approveByPayer = (book, invoiceId) => ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflow.js")
+    .execute("approveByPayer", {invoiceId, organizationPartyId: book.organizationPartyId})
+function approve(p) {
+    const book = unapproved(p)
+    if (book) approveByPayer(book, p.invoiceId)
+}
+// Why a payment cannot approve the book now, as an error, or null: its whole approval, with the posting and the budget, run in a
+// transaction of its own that is always rolled back. An invoice this transaction made or changed cannot be read there, so it
+// is approved first; this transaction may hold the payment, whose writes keep a key lock of its invoice, so what an approval
+// locks of an invoice is for no key update. Any other lock this transaction holds (an earlier bill it paid keeps its
+// organization's) would hold the trial forever, so it waits a few seconds and is refused: captures of bills go one to a
+// transaction.
+const LOCK_WAIT = "2s"
+function refusal(book, invoiceId) {
+    const version = () => {
+        const row = one("mantle.account.invoice.Invoice", {invoiceId})
+        return row && JSON.stringify([row.statusId, Number(row.lastUpdatedStamp),
+            organizations.side(invoiceId, book.organizationPartyId, "payable")?.statusId])
+    }
+    const current = version()
+    const suspended = ec.transaction.suspend()
+    ec.message.pushErrors()
+    let began = false
+    try {
+        began = ec.transaction.begin(null)
+        if (ec.entity.getDatabaseConfName("mantle.account.invoice.Invoice") === "postgres")
+            ec.entity.runSqlStatement(ec.entity.getEntityGroupName("mantle.account.invoice.Invoice") || "transactional",
+                "SET LOCAL lock_timeout = '" + LOCK_WAIT + "'", 1)
+        if (version() !== current)
+            denied("APPROVAL_REQUIRED", "Bill " + invoiceId + " is not approved: it was just changed, so approve it before it is paid")
+        approveByPayer(book, invoiceId)
+        return null
+    } catch (error) {
+        if (!/lock timeout/i.test(String(error.message) + ec.message.getErrorsString())) return error
+        const busy = "Bill " + invoiceId + " cannot be approved now: its records are being changed. Pay one bill to a transaction"
+        return Object.assign(new Error("BILL_BUSY: " + busy), {reason: "BILL_BUSY", moquiRefusal: true})
+    } finally {
+        if (began) ec.transaction.rollback("Checked the approval of bill " + invoiceId, null)
+        ec.message.clearErrors()
+        ec.message.popErrors()
+        if (suspended) ec.transaction.resume()
+    }
+}
+// A payment made for a bill (forInvoiceId) as its money moves, between the bill's own parties. A proposed or promised one waits
+// for no approval, and one that names no bill, or another party's, is a prepayment.
+function billOf(paymentId) {
+    const payment = one("mantle.account.payment.Payment", {paymentId})
+    const invoice = payment?.forInvoiceId && one("mantle.account.invoice.Invoice", {invoiceId: payment.forInvoiceId})
+    return invoice && payment.fromPartyId === invoice.toPartyId &&
+        (payment.toPartyId === invoice.fromPartyId || payment.isGroupPayment === "Y") ? invoice.invoiceId : null
+}
+// The payment's delivery. Money already taken is recorded whatever the bill's state: a bill nobody approved keeps its payment
+// waiting, unapplied (waits), and its approval applies it. A charge checked before its gateway was asked (CHECKED) approves
+// its bill, unless something changed since.
+function delivering({paymentId, organizationPartyId, direction}) {
+    const invoiceId = billOf(paymentId)
+    if (!invoiceId || doing(RETURN, invoiceId)) return
+    const bill = {invoiceId, organizationPartyId, direction}
+    if (!doing(TAKEN, paymentId)) return approve(bill)
+    if (!doing(CHECKED, paymentId)) return
+    try {
+        approve(bill)
+    } catch (error) {
+        // a check that refuses has changed nothing; a service that failed has ended this transaction
+        if (ec.message.hasError() || ec.transaction.status !== 0) throw error
+        ec.logger.warn("Payment " + paymentId + " does not approve bill " + invoiceId + ": " + error.message)
+    }
+}
+// Why a delivered payment stays unapplied, or null: until its bill is approved, or, for money already taken, until its own posting,
+// refused on its book day, is posted from the error journal.
+function waits({paymentId, organizationPartyId, direction}) {
+    const invoiceId = billOf(paymentId)
+    if (!invoiceId || doing(RETURN, invoiceId)) return null
+    const unapprovedBill = "PAYMENT_UNAPPROVED: Payment " + paymentId + " waits: bill " + invoiceId + " is not approved"
+    if (doing(TAKEN, paymentId) || issued.includes(status(invoiceId)))
+        try {
+            if (unapproved({invoiceId, organizationPartyId, direction})) return unapprovedBill
+        } catch (_) {
+            return unapprovedBill
+        }
+    return doing(TAKEN, paymentId) && guard.cashFindings(paymentId, {invoiceId}).length ? unposted(paymentId, invoiceId) : null
+}
+const unposted = (paymentId, invoiceId) => "PAYMENT_UNPOSTED: Payment " + paymentId + " waits: its posting is in the error journal. Post it, " +
+    "then apply it to invoice " + invoiceId
+// Why an invoice's issue or approval leaves a delivered payment unapplied, or null: its own posting is still in the error journal,
+// or, at the buyer's approval of a sale between two internal organizations, the application would post in the book of an
+// organization the approver does not work in.
+function leaves(paymentId, invoiceId) {
+    const held = find("mantle.ledger.transaction.AcctgTrans", {paymentId})
+        .condition("acctgTransTypeEnumId", "in", guard.cashTypes)
+        .condition("isPosted", "not-equals", "Y")
+        .condition("postingFailureCode", "is-not-null", null)
+        .count()
+    if (held) return unposted(paymentId, invoiceId)
+    const sides = organizations.forInvoice(invoiceId)
+    if (sides.length < 2 || doing(ISSUE, invoiceId)) return null
+    return sides.some(side => !postsFor(side.organizationPartyId)) ? "PAYMENT_WAITS: Payment " + paymentId + " waits: a user of both organizations applies it to invoice " +
+        invoiceId : null
+}
+// A service, or an action, that records what a gateway has done with a payment's money: its delivery, and what that applies.
+const recording = (paymentId, action) => within(TAKEN, paymentId, action)
+function taken(service, parameters) {
+    const out = recording(parameters.paymentId, () => ec.service.sync().name(service).parameters(parameters).call())
+    if (ec.message.hasError()) throw errorsError()
+    return out
+}
+// The same for the charge a service has just asked for, after requireChargeable.
+const charged = (service, parameters) => within(CHECKED, parameters.paymentId, () => taken(service, parameters))
+// Before a gateway is asked for a bill's money (a payment's own bill, or the invoice named): the side it is paid in and all its
+// approval would refuse, approving nothing, as no refusal undoes a charge.
+function requireSide(p) {
+    const invoiceId = p.invoiceId || billOf(p.paymentId)
+    return invoiceId ? unapproved({...p, invoiceId}) : null
+}
+function requireChargeable(p) {
+    const book = requireSide(p)
+    if (p.paymentId) requireCash(p)
+    const refused = book && !doing(BILL, book.invoiceId) && refusal(book, book.invoiceId)
+    if (refused) throw refused
+}
+// A payment's own cash posting: its book day, open and not locked in each organization whose cash moves, and a user who works
+// there, as the posting would ask after the charge. at is the time of a payment not made yet (a refund).
+function requireCash({paymentId, at}) {
+    const findings = guard.cashFindings(paymentId, {at, invoiceId: at ? null : billOf(paymentId)})
+    if (findings.length) denied(findings[0].code, findings.map(row => row.message).join("; "))
+    const payment = one("mantle.account.payment.Payment", {paymentId})
+    const legs = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js").legs(paymentId)
+    for (const {organizationPartyId} of legs)
+        if (preference(organizationPartyId)?.postingGuardEnabled === "Y" && !worksFor(organizationPartyId) &&
+            !portal(payment, organizationPartyId))
+            denied("ORGANIZATION_DENIED", "The organization is not available")
+}
+// Before a payment is charged to be applied to an invoice it does not name: its application posts after the delivery, as the
+// caller's own, so the posting guard must take the caller in each of the payment's books. One made for the invoice is applied
+// with its delivery.
+function requireApplicable(paymentId, invoiceId) {
+    if (billOf(paymentId) === invoiceId) return
+    const payment = one("mantle.account.payment.Payment", {paymentId})
+    const books = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js").forPayment(paymentId)
+    if (books.some(({organizationPartyId}) => !postsFor(organizationPartyId) && !portal(payment, organizationPartyId)))
+        denied("ORGANIZATION_DENIED", "The organization is not available")
+}
+// An order's bill that nothing can be applied to yet, so its payments are neither checked nor charged: a supplier's bill nobody
+// approved, whose approval applies its delivered payments, or another organization's draft.
+function incoming({invoiceId, organizationPartyId, direction}) {
+    const sides = organizations.forInvoice(invoiceId)
+    const ar = sides.find(side => side.direction === "receivable")
+    if (!sides.some(awaitsApproval)) return false
+    if (!ar) return true
+    if (ar.statusId !== "InvoiceInProcess" || doing(ISSUE, invoiceId)) return false
+    return sideOf(sides, {organizationPartyId, direction}) !== ar || !worksFor(ar.organizationPartyId)
+}
+// An action that asks gateways for several payments of one invoice, which it checks once, before the action locks it.
+function checked(p, action) {
+    requireChargeable(p)
+    return within(BILL, p.invoiceId, action)
 }
 function paid(invoiceId, unpaidTotal, paidDate = null) {
     if (unpaidTotal == null || !toDecimal(unpaidTotal).isZero()) return
@@ -34,4 +270,5 @@ function check(invoiceId) {
     if (toDecimal(totals.invoiceTotal ?? 0).compare(0) < 0) throw new Error("Invoice total cannot be negative (less than zero)")
     paid(invoiceId, totals.unpaidTotal)
 }
-;({seller, issue, status, paid, reopened, check})
+;({seller, issue, issuing, returning, status, payable, finalizes, approve, delivering, waits, leaves, recording, taken, charged, requireSide,
+    requireCash, requireApplicable, requireChargeable, incoming, checked, paid, reopened, check})

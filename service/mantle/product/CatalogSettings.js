@@ -70,7 +70,7 @@ const list = value =>
               .filter(Boolean)
 const parse = (value, fallback) =>
     value == null || value === "" ? fallback : typeof value === "string" ? JSON.parse(value) : value
-const activeAt = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const activeAt = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").active
 
 // The organization a read or change is for: the given one, else the user's active one; it must be internal and the
 // user's.

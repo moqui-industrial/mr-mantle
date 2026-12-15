@@ -167,13 +167,18 @@ feature("create a store, shipping options, URL slugs and clone the store", {
         const publication = call("create#" + store + "ProductStoreProduct", {
             productStoreId: storeId, productId: "DEMO_1_1", fromDate: 0, badgeText: "Cloned badge"
         })
+        // a setting that ended now gives way to its successor, the only one copied
+        const setting = {productStoreId: storeId, settingTypeEnumId: "PsstOrdApproveNewCust"}
+        call("create#" + store + "ProductStoreSetting", {...setting, settingValue: "1", fromDate: 0, thruDate: effectiveTime})
+        call("create#" + store + "ProductStoreSetting", {...setting, settingValue: "2", fromDate: effectiveTime})
         storeCloneId = call("mantle.product.StoreServices.clone#ProductStore", { baseProductStoreId: storeId, storeName: "Shirt Store 2" }).productStoreId
         const clone = ec.entity.find("mantle.product.store.ProductStore").condition("productStoreId", storeCloneId).one()
         const copied = entity => Array.from(ec.entity.find(store + entity).condition("productStoreId", storeCloneId).list())
         return { options, slug, productSlug, categorySlug, clone, publication, products: copied("ProductStoreProduct"), facility, party,
-            facilities: copied("ProductStoreFacility"), parties: copied("ProductStoreParty") }
+            facilities: copied("ProductStoreFacility"), parties: copied("ProductStoreParty"), settings: copied("ProductStoreSetting") }
     },
-    then({ options, slug, productSlug, categorySlug, clone, publication, products, facility, party, facilities, parties }) {
+    then({ options, slug, productSlug, categorySlug, clone, publication, products, facility, party, facilities, parties, settings }) {
+        settings.map(row => row.settingValue) == ["2"]
         products.length == 1 && products[0].productStoreProductId != publication.productStoreProductId
         products[0].badgeText == "Cloned badge" && products[0].productId == "DEMO_1_1"
         facilities.length == 1 && facilities[0].productStoreFacilityId != facility.productStoreFacilityId

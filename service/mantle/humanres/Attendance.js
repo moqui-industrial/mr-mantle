@@ -29,7 +29,7 @@
 // in and out by badge and PIN (record#KioskPunch); the proof and the badges are KioskIdentity.js's.
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+const {find, one, oneWith, rows, denied, call, dateText} = lib
 
 const PUNCH = "mantle.humanres.attendance.AttendancePunch"
 const DAY = "mantle.humanres.attendance.AttendanceDay"
@@ -171,7 +171,7 @@ function departmentAt(partyRelationshipId, atMs) {
 
 // ===== scope =====
 const employmentRow = partyRelationshipId =>
-    partyRelationshipId ? one(RELATIONSHIP, {partyRelationshipId, relationshipTypeEnumId: "PrtEmployee"}) : null
+    partyRelationshipId ? oneWith(RELATIONSHIP, {partyRelationshipId}, {relationshipTypeEnumId: "PrtEmployee"}) : null
 const hrEmployers = userScope => (userScope.capabilities.hrView ? userScope.organizationPartyIds : [])
 const canEditAt = (userScope, organizationPartyId) =>
     !!(
@@ -354,9 +354,7 @@ function clockState(partyRelationshipId, atMs) {
 // The caller's own current employments with clocking on; the one named (their own, else refused as missing), or their only one.
 function ownClockingEmployment(userScope, partyRelationshipId) {
     const now = nowMs()
-    const own = (userScope.employments || []).filter(
-        row => (ms(row.fromDate) ?? -Infinity) <= now && (ms(row.thruDate) ?? Infinity) > now
-    )
+    const own = (userScope.employments || []).filter(row => lib.active(row, now))
     if (text(partyRelationshipId)) {
         const row = own.find(employment => employment.partyRelationshipId === text(partyRelationshipId))
         if (!row) denied("RECORD_UNAVAILABLE", "Employment " + text(partyRelationshipId) + " is not available")
@@ -477,9 +475,7 @@ function myClock() {
     const userScope = people.scopeOf()
     if (!userScope.capabilities.self || !userScope.partyId) return {clocking: false, employments: []}
     const now = nowMs()
-    const own = (userScope.employments || []).filter(
-        row => (ms(row.fromDate) ?? -Infinity) <= now && (ms(row.thruDate) ?? Infinity) > now
-    )
+    const own = (userScope.employments || []).filter(row => lib.active(row, now))
     const names = people.organizationNames(unique(own.map(row => row.organizationPartyId)))
     const employments = own.map(row => {
         const on = isClockingOn(row.partyRelationshipId)
@@ -523,7 +519,7 @@ function offerClock() {
     const now = nowMs()
     const own = Array.from(
         people.current(people.employmentFind().condition("fromPartyId", partyId), null).limit(20).list()
-    ).filter(row => (ms(row.fromDate) ?? -Infinity) <= now && (ms(row.thruDate) ?? Infinity) > now)
+    ).filter(row => lib.active(row, now))
     const defaults = new Map()
     return {offer: own.some(row => isClockingOn(row.partyRelationshipId, defaults))}
 }
@@ -1174,9 +1170,7 @@ function employmentResolver(organizationPartyId) {
                 partyId,
                 Array.from(people.employmentFind().condition({fromPartyId: partyId, toPartyId: organizationPartyId}).list())
             )
-        const open = cache
-            .get(partyId)
-            .filter(row => (ms(row.fromDate) ?? -Infinity) <= atMs && (ms(row.thruDate) ?? Infinity) > atMs)
+        const open = cache.get(partyId).filter(row => lib.active(row, atMs))
         if (!open.length) return {problem: ["NOT_EMPLOYED", "The worker is not employed by the employer at that time"]}
         if (open.length > 1)
             return {problem: ["EMPLOYMENT_AMBIGUOUS", "The worker has more than one employment there at that time"]}

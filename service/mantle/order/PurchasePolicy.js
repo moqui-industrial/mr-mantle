@@ -24,7 +24,7 @@ const readPermissions = [
 ]
 const blank = value => value == null || String(value).trim() === ""
 const iso = value => new Date(value).toISOString()
-const current = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const current = lib.active
 const yesNo = value => (value === "Y" ? "Yes" : value === "N" ? "No" : "")
 const enumText = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 function partyName(partyId) {
@@ -133,10 +133,7 @@ function effective(organizationPartyId, at) {
     const when = at == null || at === "" ? ms(ec.user.nowTimestamp) : ms(at)
     const policy = Object.fromEntries(fields.map(field => [field.name, field.default]))
     if (!organizationPartyId) return {policy, row: null}
-    const row =
-        rows(POLICY, {organizationPartyId})
-            .filter(policyRow => current(policyRow, when))
-            .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0] || null
+    const row = lib.rowInEffect(rows(POLICY, {organizationPartyId}), when)
     if (row) for (const name of fieldNames) if (row[name] != null && row[name] !== "") policy[name] = row[name]
     return {policy, row}
 }
@@ -245,18 +242,14 @@ function store(p) {
     ec.context.putAll(
         Object.fromEntries(["fromDate", "thruDate", ...fieldNames, "changeReason"].map(name => [name + "_changeReason", why]))
     )
-    edit.save({...data, changeReason: why, createdByUserId: ec.user.userId, changedByUserId: ec.user.userId})
+    edit.save({...data, changeReason: why})
     return resolve({organizationPartyId: scope.organizationPartyId, asOfDate: edit.fromDate})
 }
 
 // ===== the supplier check =====
 // The organization's profile of a supplier in effect at a time, else null. Internal.
 function profileAt(organizationPartyId, supplierPartyId, at) {
-    return (
-        rows(PROFILE, {organizationPartyId, supplierPartyId})
-            .filter(row => current(row, at))
-            .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0] || null
-    )
+    return lib.rowInEffect(rows(PROFILE, {organizationPartyId, supplierPartyId}), at)
 }
 // Whether the organization may send the supplier an RFQ or a purchase order at a time (now by default): a purchase block in
 // effect or a Suspended profile stops (SUPPLIER_BLOCKED, SUPPLIER_SUSPENDED); a supplier that is not Approved (Pending,

@@ -14,9 +14,7 @@ function guard(key, period, original) {
         const party = find("mantle.party.Party", {partyId: key.partyId}).forNoKeyUpdate(true).one()
         if (!party || party.mergedToPartyId) denied("PARTY_UNAVAILABLE", "Choose an available party")
     }
-    periods.guard(REQUEST, {requestId: key.requestId}, PARTY, key, "requestPartyId", period, original)
-    if (original && find(PARTY, {requestPartyId: period.requestPartyId}).useCache(false).one()?.partyId !== original.partyId)
-        denied("STALE_REVISION", "The assignment changed. Reload before saving")
+    periods.guard(REQUEST, {requestId: key.requestId}, PARTY, key, "requestPartyId", period, original, {unchanged: ["partyId"]})
 }
 
 // The preview and the merge (write, folding) keep the shared past, fold a current duplicate of the same role and refuse
@@ -75,15 +73,70 @@ function selected({requestPartyId, requestId, partyId, roleTypeId, endNow, thruD
     return changes
 }
 
+// The REST item and list (find#RequestParties, update# and end#RequestPartyPeriod) check the caller themselves.
+function visible(requestId) {
+    if (!ec.resource.script("component://mr-mantle/service/mantle/search/SearchScope.js").recordSeen("MantleRequest", requestId))
+        denied("RECORD_UNAVAILABLE", "Choose an available request")
+}
+// Seeing a request is not the right to change it. A support case has its own rule. Another one is changed as Projects' triage
+// changes it: in its project by one who may work there (get#ProjectAccess), and with no project by ADMIN or a holder of
+// PROJECT_MANAGE in its organization, the rule of a task of no project (WorkAccess.js). With authorization off the caller decided.
+function requireChange(requestId) {
+    const {isCase} = ec.resource
+        .script("component://mr-mantle/service/mantle/request/SupportCases.js")
+        .execute("checkChange", {requestId})
+    if (isCase || !ec.user.userId || ec.artifactExecution.authzDisabled()) return
+    const {rootWorkEffortId, organizationPartyId} = find(REQUEST, {requestId}).one()
+    const allowed = rootWorkEffortId
+        ? ec.service
+              .sync()
+              .name("mantle.work.ProjectServices.get#ProjectAccess")
+              .parameters({workEffortId: rootWorkEffortId, need: "none"})
+              .call()?.canUpdate
+        : ec.resource.script("component://mr-mantle/service/mantle/work/WorkAccess.js").managesUnprojected(organizationPartyId)
+    if (!allowed) denied("PERMISSION_DENIED", "You may not change the parties of request " + requestId)
+}
+function list({requestId, partyId, roleTypeId, requestPartyId, fromDate}) {
+    visible(requestId)
+    const query = ec.entity.find(PARTY).condition("requestId", requestId).orderBy("fromDate").useCache(false)
+    for (const [name, value] of Object.entries({partyId, roleTypeId, requestPartyId, fromDate})) if (value) query.condition(name, value)
+    return Array.from(query.list()).map(row => row.getMap())
+}
+function editable({requestId, requestPartyId}) {
+    visible(requestId)
+    requireChange(requestId)
+    lock(requestId)
+    // each a condition of its own, since one() with the whole key leaves out a map's other fields
+    const row = ec.entity.find(PARTY).condition("requestId", requestId).condition("requestPartyId", requestPartyId)
+        .useCache(false).one()
+    if (!row) denied("ASSIGNMENT_MISMATCH", "Choose an assignment on this request")
+    return row
+}
+function change(p) {
+    const row = editable(p)
+    if (Object.keys(p).includes("thruDate")) row.set("thruDate", p.thruDate || null)
+    if (p.receiveNotifications != null) row.set("receiveNotifications", p.receiveNotifications)
+    row.update()
+}
+function end(p) {
+    const row = editable(p)
+    const now = ec.user.nowTimestamp
+    if ((ms(row.thruDate) ?? Infinity) <= Math.max(ms(now), ms(row.fromDate))) return
+    row.set("thruDate", ms(row.fromDate) > ms(now) ? row.fromDate : now)
+    row.update()
+}
+
 // A role replacement ends current assignments and respects any scheduled successor.
 // Repeating the same selection does not create an assignment for the case volume report.
 function replace({requestId, roleTypeId, newPartyId}) {
+    // the party before the request, as a party merge locks them
+    periods.lockParties(newPartyId)
     lock(requestId)
     const at = ec.user.nowTimestamp
-    const periods = ec.entity.find(PARTY).condition({requestId, roleTypeId}).orderBy("fromDate").useCache(false).list()
+    const held = ec.entity.find(PARTY).condition({requestId, roleTypeId}).orderBy("fromDate").useCache(false).list()
     let kept = null
     let thruDate = null
-    for (const row of periods) {
+    for (const row of held) {
         if (!active(row, at)) {
             if (ms(row.fromDate) > ms(at) && (ms(row.thruDate) ?? Infinity) > ms(row.fromDate) && !thruDate)
                 thruDate = row.fromDate
@@ -104,4 +157,4 @@ function replace({requestId, roleTypeId, newPartyId}) {
     return added?.requestPartyId
 }
 
-;({guard, checkMerge, transfer, selected, replace})
+;({guard, checkMerge, transfer, selected, replace, list, change, end})

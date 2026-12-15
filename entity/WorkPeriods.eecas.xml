@@ -32,7 +32,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').link(
                 'mantle.work.effort.WorkEffortGitRef', {workEffortId, repositoryId, refName}, 'workEffortGitRefId',
-                {workEffortGitRefId, linkedDate, thruDate}, originalValue, 'linkedDate')</script>
+                {workEffortGitRefId, linkedDate, thruDate}, originalValue, {startField: 'linkedDate'})</script>
         </actions>
     </eeca>
     <eeca id="WorkEffortGitRepositoryPeriod" entity="mantle.work.effort.WorkEffortGitRepository" on-create="true" on-update="true"
@@ -40,7 +40,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').link(
                 'mantle.work.effort.WorkEffortGitRepository', {workEffortId, repositoryId}, 'workEffortGitRepositoryId',
-                {workEffortGitRepositoryId, fromDate, thruDate}, originalValue, 'fromDate')</script>
+                {workEffortGitRepositoryId, fromDate, thruDate}, originalValue)</script>
         </actions>
     </eeca>
     <eeca id="WorkEffortContactMechPeriod" entity="mantle.work.effort.WorkEffortContactMech" on-create="true" on-update="true"
@@ -48,7 +48,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').link(
                 'mantle.work.effort.WorkEffortContactMech', {workEffortId, contactMechId, contactMechPurposeId}, 'workEffortContactMechId',
-                {workEffortContactMechId, fromDate, thruDate}, originalValue, 'fromDate')</script>
+                {workEffortContactMechId, fromDate, thruDate}, originalValue)</script>
         </actions>
     </eeca>
     <eeca id="WorkEffortProductPeriod" entity="mantle.work.effort.WorkEffortProduct" on-create="true" on-update="true"
@@ -56,7 +56,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').link(
                 'mantle.work.effort.WorkEffortProduct', {workEffortId, productId, typeEnumId: typeEnumId || null}, 'workEffortProductId',
-                {workEffortProductId, fromDate, thruDate}, originalValue, 'fromDate')</script>
+                {workEffortProductId, fromDate, thruDate}, originalValue)</script>
         </actions>
     </eeca>
     <eeca id="WorkEffortAssetPeriod" entity="mantle.work.effort.WorkEffortAssetAssign" on-create="true" on-update="true"

@@ -42,8 +42,8 @@ along with this software (see the LICENSE.md file). If not, see
             cancels no order</description></field>
         <field name="purchaseBlockThruDate" type="date-time" enable-audit-log="true"/>
         <field name="purchaseBlockReason" type="text-medium" enable-audit-log="true"/>
-        <field name="changeReason" type="text-medium" enable-audit-log="true"/>
-        <field name="changedByUserId" type="id"/>
+        <field name="changeReason" type="text-long" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/>
         </relationship>
@@ -169,7 +169,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="effectEnumId" type="id" enable-audit-log="true"/>
         <field name="description" type="text-medium" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
-        <field name="changedByUserId" type="id"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" related="mantle.party.Party"><key-map field-name="organizationPartyId" related="partyId"/>
         </relationship>
         <relationship type="one-nofk" title="SupplierRiskSeverity" related="moqui.basic.Enumeration"

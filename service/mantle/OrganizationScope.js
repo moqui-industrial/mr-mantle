@@ -61,7 +61,10 @@ function request(row, original) {
         row.productStoreId && changed("productStoreId")
             ? internal(one("mantle.product.store.ProductStore", {productStoreId: row.productStoreId})?.organizationPartyId)
             : null
-    assign(row, original, REQUEST, "requestId", category, project, facility, store)
+    // a request about an order (an order change) is its seller's
+    const order =
+        row.orderId && changed("orderId") ? one("mantle.order.OrderHeader", {orderId: row.orderId})?.organizationPartyId : null
+    assign(row, original, REQUEST, "requestId", category, project, facility, store, order)
 }
 function requirement(row, original) {
     const facility =

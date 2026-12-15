@@ -55,7 +55,7 @@ const procedures = ec.resource.script("component://mr-mantle/service/mantle/work
 const work = () => ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceWork.js")
 // a team's organization, People's rule (its rollups, else its internal owner; impl-people follow-up 3)
 const units = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/UnitEmployers.js")
-const {find, one, rows, denied, call, ms} = lib
+const {find, one, oneWith, rows, denied, call, ms} = lib
 
 const SCHEDULE = "mantle.work.maintenance.MaintenanceSchedule"
 const TERM = "mantle.work.maintenance.MaintenanceScheduleTerm"
@@ -295,12 +295,12 @@ function termFrom(p, target) {
     for (const field of termFields) term[field] = blank(p[field]) ? null : p[field]
     if (
         term.triggerEnumId &&
-        !one("moqui.basic.Enumeration", {enumId: term.triggerEnumId, enumTypeId: "MaintenanceScheduleTrigger"})
+        !oneWith("moqui.basic.Enumeration", {enumId: term.triggerEnumId}, {enumTypeId: "MaintenanceScheduleTrigger"})
     )
         denied("VALUE_INVALID", "Choose calendar or meter")
     if (
         term.cadenceEnumId &&
-        !one("moqui.basic.Enumeration", {enumId: term.cadenceEnumId, enumTypeId: "MaintenanceScheduleCadence"})
+        !oneWith("moqui.basic.Enumeration", {enumId: term.cadenceEnumId}, {enumTypeId: "MaintenanceScheduleCadence"})
     )
         denied("VALUE_INVALID", "Choose how the dates follow")
     if (term.intervalUomId && !Object.hasOwn(calendarUnits, term.intervalUomId))
@@ -334,7 +334,7 @@ function termFrom(p, target) {
     }
     if (
         term.maintenanceTypeEnumId &&
-        !one("moqui.basic.Enumeration", {enumId: term.maintenanceTypeEnumId, enumTypeId: "MaintenanceType"})
+        !oneWith("moqui.basic.Enumeration", {enumId: term.maintenanceTypeEnumId}, {enumTypeId: "MaintenanceType"})
     )
         denied("VALUE_INVALID", "Choose a maintenance type")
     if (term.teamPartyId && units().teamOrganizations([term.teamPartyId])[term.teamPartyId] !== target.organizationPartyId)
@@ -901,7 +901,22 @@ function rowOf(schedule, at = nowMs(), known = null) {
         revision: Number(schedule.revision || 0)
     }
 }
-function termRow(term, schedule) {
+// Who last changed each term, by its id: a draft's terms are edited in place, so the audit log names the one who wrote them
+// as they are, with their reason. An end is not a change of the terms. A term not edited is its creator's.
+function termEditors(terms) {
+    const editors = new Map(terms.map(term => [term.maintenanceScheduleTermId, term.createdByUserId]))
+    if (terms.length)
+        for (const row of Array.from(
+            find("moqui.entity.EntityAuditLog", {changedEntityName: TERM})
+                .condition("pkPrimaryValue", "in", Array.from(editors.keys()))
+                .condition("changedFieldName", "not-equal", "thruDate")
+                .orderBy("changedDate,auditHistorySeqId")
+                .list()
+        ))
+            if (row.changedByUserId) editors.set(row.pkPrimaryValue, row.changedByUserId)
+    return editors
+}
+function termRow(term, schedule, editorId) {
     const r = resolve(schedule, term)
     const fromMs = ms(term.fromDate)
     return {
@@ -925,9 +940,7 @@ function termRow(term, schedule) {
                     (calendarUnits[r.intervalUomId]?.[r.intervalQuantity === 1 ? 0 : 1] || r.intervalUomId || ""),
         procedureName: nameOf(WORK, "workEffortId", r.templateWorkEffortId, "workEffortName"),
         changeReason: term.changeReason || "",
-        changedByName: term.changedByUserId
-            ? one("moqui.security.UserAccount", {userId: term.changedByUserId})?.userFullName || term.changedByUserId
-            : ""
+        changedByName: editorId ? one("moqui.security.UserAccount", {userId: editorId})?.userFullName || editorId : ""
     }
 }
 
@@ -1042,6 +1055,7 @@ function getSchedule(p) {
         typeOrigin: r.origin.maintenanceTypeEnumId
     }
     // the term as stored (empty where the model default applies), for the edit form
+    const editors = termEditors(terms)
     const stored = periods.selection(terms, "maintenanceScheduleTermId", term, "termRevision")
     for (const field of termFields) stored[field] = term ? (term[field] ?? null) : null
     return {
@@ -1053,7 +1067,7 @@ function getSchedule(p) {
         }),
         term: values,
         storedTerm: stored,
-        terms: terms.map(row => termRow(row, schedule)),
+        terms: terms.map(row => termRow(row, schedule, editors.get(row.maintenanceScheduleTermId))),
         due: dueOf(schedule, at),
         findings,
         canEdit: writer && schedule.statusId !== "MschEnded",
@@ -1124,7 +1138,6 @@ function storeSchedule(p) {
                 Object.assign(
                     {
                         maintenanceScheduleTermId: current.maintenanceScheduleTermId,
-                        changedByUserId: ec.user.userId,
                         changeReason: text(p.changeReason)
                     },
                     wanted
@@ -1154,7 +1167,7 @@ function storeSchedule(p) {
             call(
                 "create#" + TERM,
                 Object.assign(
-                    {maintenanceScheduleId: id, fromDate: from, changedByUserId: ec.user.userId, changeReason: reason},
+                    {maintenanceScheduleId: id, fromDate: from, changeReason: reason},
                     wanted
                 )
             )
@@ -1225,7 +1238,7 @@ function createSchedule(userScope, p) {
     call(
         "create#" + TERM,
         Object.assign(
-            {maintenanceScheduleId: created.maintenanceScheduleId, fromDate: now, changedByUserId: ec.user.userId},
+            {maintenanceScheduleId: created.maintenanceScheduleId, fromDate: now},
             term
         )
     )

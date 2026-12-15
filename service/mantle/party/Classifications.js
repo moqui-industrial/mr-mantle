@@ -21,9 +21,12 @@ function periods(partyId, classificationTypeEnumId, partyClassificationId) {
         ? query.condition("classificationTypeEnumId", classificationTypeEnumId)
         : query.condition("partyClassificationId", partyClassificationId)
 }
-function overlap() {
-    denied("CLASSIFICATION_OVERLAP", "Resolve overlapping periods of the same classification type first")
+const refusals = {
+    stale: ["STALE_REVISION", "The classification changed. Reload before saving"],
+    dates: ["CLASSIFICATION_DATES", "Check the dates of this classification"],
+    overlap: ["CLASSIFICATION_OVERLAP", "Resolve overlapping periods of the same classification type first"]
 }
+const overlap = () => denied(...refusals.overlap)
 function end(row, thruDate) {
     ec.service
         .sync()
@@ -81,6 +84,34 @@ function remove({partyId, partyClassificationId, partyClassificationApplId, from
     if (row.thruDate == null || ms(row.thruDate) > ms(until)) end(row, until)
 }
 
+// A period named by its ID must be the party's. Each field is a condition of its own, since one() with the whole key
+// leaves out a map's other fields.
+function selected({partyId, partyClassificationApplId}) {
+    lockParty(partyId)
+    const row = ec.entity
+        .find(entity)
+        .condition("partyId", partyId)
+        .condition("partyClassificationApplId", partyClassificationApplId)
+        .one()
+    if (!row) denied("RECORD_UNAVAILABLE", "Choose a classification period of this party")
+    return row
+}
+function correct(p) {
+    const {partyClassificationApplId} = selected(p)
+    const changes = {partyClassificationApplId}
+    const given = Object.keys(p)
+    if (p.fromDate != null) changes.fromDate = p.fromDate
+    if (given.includes("thruDate")) changes.thruDate = p.thruDate || null
+    ec.service
+        .sync()
+        .name("update#" + entity)
+        .parameters(changes)
+        .call()
+}
+function expire(p) {
+    remove({partyId: p.partyId, partyClassificationApplId: selected(p).partyClassificationApplId})
+}
+
 // Corrections, generic entity services and merges all pass through the same rule.
 // Ending a row at its exact start is the empty interval and occupies no time.
 function guard(row, original) {
@@ -90,19 +121,8 @@ function guard(row, original) {
         if (former?.mergedToPartyId !== row.partyId)
             denied("CLASSIFICATION_PARTY", "Only a party merge can transfer a classification")
     }
-    const start = ms(row.fromDate)
-    const finish = ms(row.thruDate) ?? Infinity
-    if (!Number.isFinite(start) || finish < start) denied("CLASSIFICATION_DATES", "Check the dates of this classification")
-    if (start === finish) return
-    const query = periods(row.partyId, typeOf(row.partyClassificationId), row.partyClassificationId).disableAuthz()
-    if (row.partyClassificationApplId) query.condition("partyClassificationApplId", "!=", row.partyClassificationApplId)
-    if (row.thruDate != null) query.condition("fromDate", "<", row.thruDate)
-    for (const existing of query.list()) {
-        // a merge keeps the duplicates' shared past
-        if (guards.merging() && guards.pastOverlap(row, existing)) continue
-        const until = ms(existing.thruDate) ?? Infinity
-        if (until > start && until > ms(existing.fromDate)) overlap()
-    }
+    const others = () => periods(row.partyId, typeOf(row.partyClassificationId), row.partyClassificationId).disableAuthz().list()
+    guards.guard(null, null, entity, {partyId: row.partyId}, "partyClassificationApplId", row, original, {others, refusals})
 }
 
 // Used by the preview as well as merge#Parties, which already holds both party locks: the shared past stands, a
@@ -119,4 +139,4 @@ function checkMerge(toPartyId, fromPartyId, write = false) {
     return guards.mergePeriods(rows, toPartyId, fromPartyId, schedule, same, overlap, write)
 }
 
-;({assign, remove, guard, checkMerge})
+;({assign, remove, correct, expire, guard, checkMerge})

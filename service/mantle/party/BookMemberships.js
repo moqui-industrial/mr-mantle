@@ -1,10 +1,16 @@
 // Party rows serialize adds, removals, corrections and merges, including the first membership.
 // The book services check access before calling these helpers. Only integrity checks bypass filters.
 const {denied, ms, find} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const periods = ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js")
 const entity = "mantle.party.contact.ContactBookParty"
 const memberships = (contactBookId, partyId) => ec.entity.find(entity).condition({contactBookId, partyId})
 const end = row => ms(row.thruDate) ?? Infinity
-const overlaps = () => denied("BOOK_MEMBERSHIP_OVERLAP", "Resolve overlapping contact book memberships first")
+const refusals = {
+    stale: ["STALE_REVISION", "The membership changed. Reload before saving"],
+    dates: ["BOOK_MEMBERSHIP_DATES", "Check the dates of this membership"],
+    overlap: ["BOOK_MEMBERSHIP_OVERLAP", "Resolve overlapping contact book memberships first"]
+}
+const overlaps = () => denied(...refusals.overlap)
 
 function guard(row, original) {
     const party = find("mantle.party.Party", {partyId: row.partyId}).forUpdate(true).one()
@@ -14,23 +20,13 @@ function guard(row, original) {
         if (book?.visibilityEnumId !== "CbvPersonal" || book.ownerUserId !== party.privateOwnerUserId)
             denied("BOOK_PRIVATE", "A personal contact belongs only in its owner's personal books")
     }
-    const start = ms(row.fromDate)
-    const finish = end(row)
-    if (!Number.isFinite(start) || finish < start) denied("BOOK_MEMBERSHIP_DATES", "Check the dates of this membership")
     // A merge preserves both parties' past, even if they belonged to the same book at the same time.
     // Its own check covers the surviving schedule while it holds both locks.
-    if (original && original.partyId !== row.partyId) {
-        if (find("mantle.party.Party", {partyId: original.partyId}).one()?.mergedToPartyId !== row.partyId)
-            denied("BOOK_MEMBERSHIP_PARTY", "Only a party merge can transfer a membership")
-        return
-    }
-    if (finish === start || (original && start >= ms(original.fromDate) && finish <= end(original))) return
-    const rows = memberships(row.contactBookId, row.partyId).disableAuthz()
-    if (row.contactBookPartyId) rows.condition("contactBookPartyId", "!=", row.contactBookPartyId)
-    if (row.thruDate != null) rows.condition("fromDate", "<", row.thruDate)
-    for (const other of rows.list()) {
-        if (end(other) > start && end(other) > ms(other.fromDate)) overlaps()
-    }
+    const moved = original && original.partyId !== row.partyId
+    if (moved && find("mantle.party.Party", {partyId: original.partyId}).one()?.mergedToPartyId !== row.partyId)
+        denied("BOOK_MEMBERSHIP_PARTY", "Only a party merge can transfer a membership")
+    const {contactBookId, partyId} = row
+    periods.guard(null, null, entity, {contactBookId, partyId}, "contactBookPartyId", row, original, {refusals})
 }
 
 function add(contactBookId, partyId, isFavorite, now) {

@@ -626,7 +626,7 @@ const todaySources = [
         admits: caps => !!caps.eventManage,
         run: organizationPartyIds => {
             const offers = Array.from(
-                find("mantle.work.registration.EventRegistrationPolicy")
+                find("mantle.work.registration.EventRegistrationOffer")
                     .condition("organizationPartyId", "in", organizationPartyIds)
                     .condition("occurrenceEnd", "greater-than", ec.user.nowTimestamp)
                     .orderBy("occurrenceStart")
@@ -636,7 +636,7 @@ const todaySources = [
             const items = []
             for (const offer of offers) {
                 const waiting = find("mantle.work.registration.EventRegistration", {
-                    registrationPolicyId: offer.registrationPolicyId
+                    eventRegistrationOfferId: offer.eventRegistrationOfferId
                 })
                     .condition("statusId", "in", ["EvrPending", "EvrReview"])
                     .count()
@@ -648,11 +648,11 @@ const todaySources = [
                         " " +
                         L(waiting === 1 ? "registration to review" : "registrations to review") +
                         " · " +
-                        (offer.publicTitle || offer.registrationPolicyId),
+                        (offer.publicTitle || offer.eventRegistrationOfferId),
                     dueDate: offer.occurrenceStart || null,
                     recordKind: "event",
-                    recordId: offer.registrationPolicyId,
-                    recordParameter: "registrationPolicyId",
+                    recordId: offer.eventRegistrationOfferId,
+                    recordParameter: "eventRegistrationOfferId",
                     recordEntity: null,
                     recordName: null,
                     route: routes.registrations

@@ -421,7 +421,7 @@ feature("a saved filter is replaced by ID and the previous rule still answers an
         const first = read().filter
         const replace = () => as(users.editor, Q + "store#SegmentFilter", {
             marketSegmentId, marketSegmentFilterId: first.marketSegmentFilterId, filterRevision: first.revision,
-            expectedRevision: revision(marketSegmentId), filter: filter("not-equals")
+            expectedRevision: revision(marketSegmentId), filter: filter("not-equals"), changeReason: "The wrong way round"
         })
         const next = replace()
         const old = replace()
@@ -434,6 +434,7 @@ feature("a saved filter is replaced by ID and the previous rule still answers an
         first.marketSegmentFilterId != next.marketSegmentFilterId
         next.marketSegmentFilterId == now.filter.marketSegmentFilterId
         now.filterHistory.length == 2
+        now.filterHistory[0].changeReason == "The wrong way round" && now.filterHistory[0].changedBy != ""
         old.refusal.includes("STALE_REVISION")
         before.includes(party.Ben) && !before.includes(party.Ann)
         after == []

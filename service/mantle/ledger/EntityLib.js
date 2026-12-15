@@ -5,6 +5,13 @@ const access = ec.resource.script("component://mr-mantle/service/mantle/product/
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const find = (entity, conditions = {}) => ec.entity.find(entity).condition(conditions).disableAuthz()
 const one = (entity, conditions) => find(entity, conditions).one()
+// The row of a whole primary key when it also has the values of match (its owner, parent, type), else null. Do not put them in
+// one's map: beside the whole key, one() leaves out a map's other fields, so the row of another owner is found. A value that
+// is missing (null or undefined) matches no row, not one whose field is empty.
+const oneWith = (entity, key, match) => {
+    const row = one(entity, key)
+    return row && Object.entries(match).every(([name, value]) => value != null && row[name] === value) ? row : null
+}
 const rows = (entity, conditions) => Array.from(find(entity, conditions).list())
 const map = row => (row?.getMap ? row.getMap() : Object.assign({}, row || {}))
 // a Date's own millis: its text has none, so Date.parse of it would move it to the start of its second
@@ -16,8 +23,24 @@ const ms = value =>
           : /^-?\d+$/.test(String(value))
             ? Number(value)
             : Date.parse(String(value))
+// Whether a dated row is in effect at a time (now by default): [fromDate, thruDate), from always when it has no start and
+// with no end when it has none. Use this in place of a copy. Calendar days with an inclusive end (TimePeriod) are not it.
 const active = (row, date = ec.user.nowTimestamp) =>
     (ms(row.fromDate) ?? -Infinity) <= ms(date) && (ms(row.thruDate) ?? Infinity) > ms(date)
+// The policy row in effect at a time (now by default) among the rows that apply, or null: the most specific, by rank when the
+// rows may be of several scopes (a higher one wins), then the one that started last. Leave out the rows that do not apply and
+// the drafts first. A policy whose narrower row sets only some values (ProductionPolicy, WarehousePolicy) is read scope by
+// scope instead.
+const startOf = row => ms(row.fromDate) ?? 0
+const rowInEffect = (candidates, date = ec.user.nowTimestamp, rank = () => 0) =>
+    candidates.filter(row => active(row, date)).sort((a, b) => rank(b) - rank(a) || startOf(b) - startOf(a))[0] || null
+// The parameters of a save that replaces or changes a row, those the caller did not send taken from the row: a setting a form
+// does not show stays as it is, and only one sent empty is cleared. A create (no row) takes them as they are.
+function keepUnsent(p, row, fields) {
+    const values = Object.assign({}, p)
+    if (row) for (const field of fields) if (values[field] === undefined) values[field] = row[field]
+    return values
+}
 const pick = (row, fields) => Object.fromEntries(fields.filter(key => row[key] !== undefined).map(key => [key, row[key]]))
 // A drop-down's options ({value, label}) for its term: a term that is an option's value answers that option alone. A caption
 // asks for a value's label with the value as the term and takes the first option; a search that types an exact value gets
@@ -373,10 +396,13 @@ function previous(op) {
     access,
     find,
     one,
+    oneWith,
     rows,
     map,
     ms,
     active,
+    rowInEffect,
+    keepUnsent,
     pick,
     selectedOption,
     hash,
@@ -384,6 +410,7 @@ function previous(op) {
     denied,
     reasonCode,
     check,
+    errorsError,
     call,
     probe,
     json,

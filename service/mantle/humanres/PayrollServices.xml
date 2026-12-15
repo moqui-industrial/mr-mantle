@@ -29,8 +29,10 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find entity-name="mantle.humanres.employment.EmploymentFromDetail" list="employmentList">
                 <econdition field-name="toPartyId" from="timePeriod.partyId"/>
                 <econdition field-name="timePeriodTypeId" from="timePeriod.timePeriodTypeId" ignore="ignoreType"/>
+                <!-- an employment is [fromDate, thruDate): one ended at the period's start has no time in it. thruTimestamp is the
+                    period's last millisecond -->
                 <econdition field-name="fromDate" operator="less-equals" from="thruTimestamp" or-null="true"/>
-                <econdition field-name="thruDate" operator="greater-equals" from="fromTimestamp" or-null="true"/>
+                <econdition field-name="thruDate" operator="greater" from="fromTimestamp" or-null="true"/>
                 <order-by field-name="pseudoId"/>
             </entity-find>
         </actions>
@@ -284,6 +286,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="approve" noun="PeriodInvoices">
+        <description>Approve the received payroll invoices of a pay period, recording the user as their approver.</description>
         <in-parameters><parameter name="timePeriodId" required="true"/></in-parameters>
         <actions>
             <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="invoiceList">
@@ -293,8 +296,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="statusId" value="InvoiceReceived"/>
             </entity-find>
             <iterate list="invoiceList" entry="invoice">
-                <service-call name="mantle.account.InvoiceServices.update#InvoiceOrganization"
-                        in-map="{invoiceId:invoice.invoiceId, direction:'payable', statusId:'InvoiceApproved'}"/>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('approveBill',
+                    {invoiceId:invoice.invoiceId, organizationPartyId:invoice.organizationPartyId})</script>
             </iterate>
         </actions>
     </service>
@@ -770,8 +773,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="adjustmentList" from="[]"/>
 
             <entity-find entity-name="mantle.humanres.employment.PayrollAdjustment" list="allPayrollAdjustmentList">
-                <econdition field-name="fromDate" operator="less-equals" from="payDate"/>
-                <econdition field-name="thruDate" operator="greater-equals" from="payDate" or-null="true"/>
+                <!-- in effect [fromDate, thruDate) at noon of the pay date, as the calculation's parameters are read -->
+                <econdition field-name="fromDate" operator="less-equals" from="payTimestamp"/>
+                <econdition field-name="thruDate" operator="greater" from="payTimestamp" or-null="true"/>
                 <econdition field-name="organizationPartyId" from="employment.toPartyId" or-null="true"/>
                 <econdition field-name="partyRelationshipId" or-null="true"/>
                 <econdition field-name="timePeriodTypeId" from="timePeriod.timePeriodTypeId" or-null="true"/>

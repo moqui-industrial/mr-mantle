@@ -91,18 +91,19 @@ function registrationsOf(context) {
         for (const row of rows("mantle.work.registration.EventRegistration", {[field]: context.partyId}))
             byId.set(row.registrationId, row)
     const places = Array.from(byId.values())
-    const policies = Object.fromEntries(
+    const offers = Object.fromEntries(
         rowsIn(
-            "mantle.work.registration.EventRegistrationPolicy",
-            "registrationPolicyId",
-            unique(places.map(row => row.registrationPolicyId))
-        ).map(row => [row.registrationPolicyId, row])
+            "mantle.work.registration.EventRegistrationOffer",
+            "eventRegistrationOfferId",
+            unique(places.map(row => row.eventRegistrationOfferId))
+        ).map(row => [row.eventRegistrationOfferId, row])
     )
     context.places = places
         .filter(
-            row => policies[row.registrationPolicyId] && context.covers(policies[row.registrationPolicyId].organizationPartyId)
+            row =>
+                offers[row.eventRegistrationOfferId] && context.covers(offers[row.eventRegistrationOfferId].organizationPartyId)
         )
-        .map(row => ({registration: row, policy: policies[row.registrationPolicyId]}))
+        .map(row => ({registration: row, offer: offers[row.eventRegistrationOfferId]}))
         .sort((a, b) => (lib.ms(b.registration.createdDate) ?? 0) - (lib.ms(a.registration.createdDate) ?? 0))
     return context.places
 }
@@ -277,11 +278,11 @@ function registrations(context) {
             found.map(({registration}) => registration.registrationId)
         ).map(row => row.registrationId)
     )
-    return found.map(({registration, policy}) => ({
+    return found.map(({registration, offer}) => ({
         registrationId: registration.registrationId,
-        title: policy.publicTitle || policy.registrationPolicyId,
-        whenText: dateText(policy.occurrenceStart),
-        organizationName: organizationName(policy.organizationPartyId),
+        title: offer.publicTitle || offer.eventRegistrationOfferId,
+        whenText: dateText(offer.occurrenceStart),
+        organizationName: organizationName(offer.organizationPartyId),
         roleText: registration.attendeePartyId === context.partyId ? "Attendee" : "Buyer",
         statusText: statusText(registration.statusId),
         attended: attended.has(registration.registrationId),

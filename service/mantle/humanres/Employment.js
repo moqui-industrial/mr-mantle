@@ -123,7 +123,7 @@ const unique = people.unique
 const truthy = value => value === true || value === "true" || value === "Y"
 // an effective date (now when empty): the start of a date alone, in the user's zone
 const effective = value => (value == null || value === "" ? nowMs() : ec.user.timestampMillis(value))
-const openAt = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const openAt = lib.active
 const stamp = millis => (millis == null ? null : new Date(millis))
 const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
 // a parameter given: null (not passed) leaves a term as it is, an empty text clears it
@@ -432,6 +432,8 @@ function moveMembership(partyId, before, after, at, thruMs, reason) {
 function moveSeat(employment, before, after, at, thruMs, reason) {
     if (before === after) return
     const partyId = employment.partyId
+    // before the seats, as a party merge locks them
+    ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(partyId)
     if (before) {
         const position = one(POSITION, {emplPositionId: before})
         const held = rows(HOLDER, {emplPositionId: before, partyId, roleTypeId: "Employee"})
@@ -794,6 +796,7 @@ function restoreProjections(employment, withdrawn, before, at, endMs, reason) {
         }
     }
     if (withdrawn.emplPositionId !== before.emplPositionId) {
+        ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(partyId)
         const holdings = emplPositionId => rows(HOLDER, {emplPositionId, partyId, roleTypeId: "Employee"})
         const setThru = (row, thru) =>
             call("update#" + HOLDER, {

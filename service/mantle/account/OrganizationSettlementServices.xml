@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <!-- What internal organizations owe each other (the report is LedgerReportServices.run#OrganizationBalances) and the net
+        payment that settles it (OrganizationSettlements.js), reviewed and confirmed as an internal transfer is. Every
+        service needs payment view and payment edit authority in both organizations, so no active organization but theirs. -->
+    <service verb="define" noun="OrganizationPair" type="interface">
+        <description>Two internal organizations and the currency of what is due between them.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="otherOrganizationPartyId" required="true"/>
+            <parameter name="currencyUomId" required="true"/>
+        </in-parameters>
+    </service>
+    <service verb="define" noun="OrganizationSettlementReview" type="interface">
+        <description>A retained review of a settlement between two organizations and, once confirmed, its result.</description>
+        <out-parameters>
+            <parameter name="previewId"/>
+            <parameter name="inputFingerprint"/>
+            <parameter name="status"><description>review, then complete</description></parameter>
+            <parameter name="operationKey"/>
+            <parameter name="expiresDate" type="Timestamp"/>
+            <parameter name="canApply" type="Boolean"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="otherOrganizationPartyId"/>
+            <parameter name="fromOrganizationPartyId"><description>The organization that owes and pays</description></parameter>
+            <parameter name="toOrganizationPartyId"/>
+            <parameter name="currencyUomId"/>
+            <parameter name="thruDate"/>
+            <parameter name="dueAmount"><description>What is due through the day</description></parameter>
+            <parameter name="amount"/>
+            <parameter name="remainingAmount"/>
+            <parameter name="effectiveDate"/>
+            <parameter name="fromPaymentMethodId"/>
+            <parameter name="toPaymentMethodId"/>
+            <parameter name="referenceNumber"/>
+            <parameter name="reason"/>
+            <parameter name="maskedMethods" type="Map"><description>from and to: the masked method rows</description></parameter>
+            <parameter name="ledgerPreview" type="List"><description>The transaction of each book with its lines, for a reader of
+                the ledger</description></parameter>
+            <parameter name="results" type="Map"><description>What create#OrganizationSettlement returned</description>
+            </parameter>
+        </out-parameters>
+    </service>
+    <service verb="preview" noun="OrganizationSettlement" allow-remote="false">
+        <description>Review the net payment that settles what two organizations owe each other in a currency, through a day
+            (thruDate; all of it without one), in full or for a chosen amount; retained for thirty minutes for its user to
+            confirm with create#OrganizationSettlement. Changes no financial record. The one that owes pays, from its method to
+            the other's. Refuses a user without payment authority in both organizations, books that disagree
+            (DUE_BOOKS_DIFFER), nothing due (NOTHING_DUE), more than is due (AMOUNT_EXCEEDS_DUE), an amount finer than the
+            currency, a method that is not the payer's or the payee's bank or cash method active on the date or has no cash
+            account, a missing exchange rate or exchange account, and a missing reference or reason.</description>
+        <implements service="mantle.account.OrganizationSettlementServices.define#OrganizationPair"/>
+        <implements service="mantle.account.OrganizationSettlementServices.define#OrganizationSettlementReview"/>
+        <in-parameters>
+            <parameter name="thruDate" type="Date"/>
+            <parameter name="amount" type="BigDecimal"><description>Defaults to all that is due through the day</description>
+            </parameter>
+            <parameter name="effectiveDate" type="Timestamp" default="ec.user.nowTimestamp"/>
+            <parameter name="fromPaymentMethodId" required="true"/>
+            <parameter name="fromMethodVersion"/>
+            <parameter name="toPaymentMethodId" required="true"/>
+            <parameter name="toMethodVersion"/>
+            <parameter name="referenceNumber" required="true"/>
+            <parameter name="reason" required="true"/>
+        </in-parameters>
+        <actions>
+            <set field="plan" from="ec.resource.script('component://mr-mantle/service/mantle/account/OrganizationSettlements.js').plan(context)"/>
+            <service-call name="mantle.account.PaymentServices.store#PaymentReview" out-map="previewOut"
+                    in-map="{previewKindEnumId:'PrkOrgSettlement', organizationPartyId:plan.review.fromOrganizationPartyId,
+                        inputFingerprint:plan.inputFingerprint, request:plan.request, payload:plan.review, expireMinutes:30}"/>
+            <service-call name="mantle.account.OrganizationSettlementServices.get#OrganizationSettlementPreview" out-map="context"
+                    in-map="{previewId:previewOut.previewId}"/>
+        </actions>
+    </service>
+    <service verb="get" noun="OrganizationSettlementPreview" allow-remote="false">
+        <description>Read the user's own retained settlement review and its result with the user's current authority in both
+            organizations. Changes nothing.</description>
+        <implements service="mantle.account.OrganizationSettlementServices.define#OrganizationSettlementReview"/>
+        <in-parameters>
+            <parameter name="previewId" required="true"/>
+        </in-parameters>
+        <actions>
+            <service-call name="mantle.account.PaymentServices.get#PaymentReview" out-map="retained"
+                    in-map="{previewId:previewId, previewKindEnumIds:['PrkOrgSettlement']}"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrganizationSettlements.js')
+                .authority(retained.payload.fromOrganizationPartyId, retained.payload.toOrganizationPartyId)
+                ec.context.putAll(retained.payload)</script>
+            <set field="inputFingerprint" from="retained.review.inputFingerprint"/>
+            <set field="status" from="retained.review.status"/>
+            <set field="operationKey" from="retained.review.operationKey"/>
+            <set field="expiresDate" from="retained.review.expiresDate"/>
+            <set field="canApply" from="retained.review.canConfirm"/>
+            <set field="results" from="retained.result"/>
+            <set field="workflow" value="component://mr-mantle/service/mantle/account/PaymentWorkflow.js"/>
+            <if condition="!ec.resource.script(workflow).execute('readAuthority', {}).canReadLedger">
+                <set field="ledgerPreview" from="null"/>
+                <if condition="results"><set field="results.acctgTransIds" from="null"/></if>
+            </if>
+        </actions>
+    </service>
+    <service verb="create" noun="OrganizationSettlement" allow-remote="false">
+        <description>Confirm a retained settlement review: plan it again under a lock of both organizations and create its one
+            delivered payment (PtOrgSettlement) through mantle.account.PaymentServices.create#Payment, whose posting clears the
+            due accounts of both books (OrganizationSettlements.js post). Refuses another user's, an expired, used or changed
+            review (STALE_PREVIEW) and an operation key used for another review, and fails, changing nothing, unless both books
+            post. Confirming again with the same operation key returns the first result.</description>
+        <in-parameters>
+            <parameter name="previewId" required="true"/>
+            <parameter name="inputFingerprint" required="true"/>
+            <parameter name="operationKey" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="paymentId"/>
+            <parameter name="fromOrganizationPartyId"/>
+            <parameter name="toOrganizationPartyId"/>
+            <parameter name="amount"/>
+            <parameter name="remainingAmount"/>
+            <parameter name="currencyUomId"/>
+            <parameter name="acctgTransIds" type="List"/>
+            <parameter name="alreadyApplied" type="Boolean"/>
+        </out-parameters>
+        <actions>
+            <service-call name="mantle.account.PaymentServices.claim#PaymentReview" out-map="claimed"
+                    in-map="{previewId:previewId, previewKindEnumIds:['PrkOrgSettlement'], inputFingerprint:inputFingerprint,
+                        operationKey:operationKey}"/>
+            <set field="settlements" from="ec.resource.script('component://mr-mantle/service/mantle/account/OrganizationSettlements.js')"/>
+            <set field="pair" from="[claimed.payload.fromOrganizationPartyId, claimed.payload.toOrganizationPartyId]"/>
+            <script>settlements.authority(...pair)</script>
+            <set field="workflow" value="component://mr-mantle/service/mantle/account/PaymentWorkflow.js"/>
+            <set field="canReadLedger" from="ec.resource.script(workflow).execute('readAuthority', {}).canReadLedger"/>
+            <if condition="claimed.replay">
+                <script>ec.context.putAll(claimed.result)</script>
+                <set field="alreadyApplied" from="true"/>
+                <if condition="!canReadLedger"><set field="acctgTransIds" from="null"/></if>
+                <return/>
+            </if>
+            <script>settlements.lockOrganizations(...pair)</script>
+            <set field="plan" from="settlements.plan(claimed.request)"/>
+            <if condition="plan.inputFingerprint != claimed.review.inputFingerprint">
+                <return error="true" message="STALE_PREVIEW: What is due, a method or an account changed; review the settlement again"/>
+            </if>
+            <set field="result" from="Object.assign({fromOrganizationPartyId:pair[0], toOrganizationPartyId:pair[1],
+                    amount:plan.review.amount, remainingAmount:plan.review.remainingAmount, currencyUomId:plan.review.currencyUomId,
+                    alreadyApplied:false}, settlements.create(plan.review))"/>
+            <service-call name="mantle.account.PaymentServices.complete#PaymentReview"
+                    in-map="{previewId:previewId, operationKey:operationKey, result:result}"/>
+            <script>ec.context.putAll(result)</script>
+            <if condition="!canReadLedger"><set field="acctgTransIds" from="null"/></if>
+        </actions>
+    </service>
+    <service verb="reverse" noun="OrganizationSettlement" allow-remote="false">
+        <description>Void a delivered settlement between two organizations: the postings of both books are reversed and what it
+            paid is due again. Refuses a user without payment authority in both organizations, a payment that is not a
+            delivered settlement, one a bank line is reconciled with (PAYMENT_RECONCILED) and a missing reason. A settlement
+            already reversed is answered as it is.</description>
+        <in-parameters>
+            <parameter name="paymentId" required="true"/>
+            <parameter name="reason" required="true"/>
+            <parameter name="reversalDate" type="Timestamp"><description>Defaults to the day each book posted it</description>
+            </parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="paymentId"/>
+            <parameter name="alreadyReversed" type="Boolean"/>
+        </out-parameters>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/OrganizationSettlements.js')
+                .reverse(context))</script>
+        </actions>
+    </service>
+    <service verb="find" noun="OrganizationSettlements" allow-remote="false">
+        <description>What two organizations have due between them in a currency through a day, who pays it, and their last
+            hundred settlements in it, the latest first, each with mayReverse. Refuses a user without payment authority in both
+            organizations.</description>
+        <implements service="mantle.account.OrganizationSettlementServices.define#OrganizationPair"/>
+        <in-parameters>
+            <parameter name="thruDate" type="Date"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="due" type="Map"><description>fromOrganizationPartyId, toOrganizationPartyId and amount, or the
+                reasonCode (NOTHING_DUE, DUE_BOOKS_DIFFER) there is none to settle</description></parameter>
+            <parameter name="settlementRows" type="List"><description>Each with mayReverse, and dayClosed when the day it posted
+                takes no more postings in one of the books, so its reversal needs another day</description></parameter>
+        </out-parameters>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/OrganizationSettlements.js')
+                .settlements(context))</script>
+        </actions>
+    </service>
+</services>

@@ -176,9 +176,11 @@ function saveSource(p) {
         denied("SOURCE_ORGANIZATION", "A source stays its organization's")
     if (truthy(p.end)) {
         if (!old) denied("RECORD_UNAVAILABLE", "Choose the source to end")
-        old.set("thruDate", p.fromDate || now())
-        old.set("changeReason", text(p.changeReason))
-        old.update()
+        call("update#" + SOURCE, {
+            serviceKnowledgeSourceId: old.serviceKnowledgeSourceId,
+            thruDate: p.fromDate || now(),
+            thruDate_changeReason: text(p.changeReason)
+        })
         return {serviceKnowledgeSourceId: old.serviceKnowledgeSourceId}
     }
     const wikiSpaceId = text(p.wikiSpaceId) || old?.wikiSpaceId

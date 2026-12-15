@@ -33,9 +33,7 @@ function options() {
         .map(([value, label]) => ({value, label}))
 }
 function settings(org, date) {
-    const r = rows("mantle.product.ProductCatalogSetting", {organizationPartyId: org})
-        .filter(r => active(r, date))
-        .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0]
+    const r = policy().rowInEffect(rows("mantle.product.ProductCatalogSetting", {organizationPartyId: org}), date)
     return {
         defaultCurrencyUomId: r?.defaultCurrencyUomId || "USD",
         requiredFields: r

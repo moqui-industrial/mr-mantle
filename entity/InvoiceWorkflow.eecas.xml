@@ -24,6 +24,12 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js')
             .sync(entityValue, originalValue)</script></actions>
     </eeca>
+    <!-- after its books changed: what each book keeps of the invoice follows them -->
+    <eeca id="InvoiceBookChildren" entity="mantle.account.invoice.Invoice" on-update="true"
+            run-before="false" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceScope.js')
+            .refreshBooks(entityValue, originalValue)</script></actions>
+    </eeca>
     <eeca id="InvoiceOrganizationGuard" entity="mantle.account.invoice.InvoiceOrganization"
             on-create="true" on-update="true" on-delete="true" run-before="true" get-entire-entity="true">
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js')

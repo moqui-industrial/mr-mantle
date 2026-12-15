@@ -85,9 +85,9 @@ along with this software (see the LICENSE.md file). If not, see
         <member-relationship entity-alias="IITM" join-from-alias="INV" relationship="items"/>
         <member-relationship entity-alias="FPRL" join-from-alias="INV" relationship="fromRoles" join-optional="true"/>
         <member-relationship entity-alias="TPRL" join-from-alias="INV" relationship="toRoles" join-optional="true"/>
-        <alias entity-alias="IITM" name="invoiceFromPartyId"/>
-        <alias entity-alias="IITM" name="invoiceToPartyId"/>
-        <alias entity-alias="IITM" name="invoiceOverrideOrgPartyId"/>
+        <alias entity-alias="IITM" name="invoiceFromPartyId" default-select="false"/>
+        <alias entity-alias="IITM" name="invoiceToPartyId" default-select="false"/>
+        <alias entity-alias="IITM" name="invoiceOverrideOrgPartyId" default-select="false"/>
         <alias name="invoiceId" entity-alias="INV"/>
         <alias name="invoiceDate" entity-alias="INV"/>
         <alias name="fromPartyId" entity-alias="INV"/>
@@ -120,9 +120,9 @@ along with this software (see the LICENSE.md file). If not, see
         <member-relationship entity-alias="TPRL" join-from-alias="INV" relationship="toRoles" join-optional="true"/>
         <member-entity entity-alias="IO" entity-name="mantle.account.invoice.InvoiceOrganization" join-from-alias="INV">
             <key-map field-name="invoiceId"/></member-entity>
-        <alias entity-alias="IITM" name="invoiceFromPartyId"/>
-        <alias entity-alias="IITM" name="invoiceToPartyId"/>
-        <alias entity-alias="IITM" name="invoiceOverrideOrgPartyId"/>
+        <alias entity-alias="IITM" name="invoiceFromPartyId" default-select="false"/>
+        <alias entity-alias="IITM" name="invoiceToPartyId" default-select="false"/>
+        <alias entity-alias="IITM" name="invoiceOverrideOrgPartyId" default-select="false"/>
         <alias entity-alias="IO" name="organizationPartyId"/>
         <alias entity-alias="IO" name="direction"/>
         <alias entity-alias="INV" name="sharedStatusId" field="statusId"/>
@@ -152,7 +152,7 @@ along with this software (see the LICENSE.md file). If not, see
     </view-entity>
 
     <view-entity entity-name="InvoiceItemDetailTotal" package="mantle.account.invoice">
-        <member-entity entity-alias="IID" entity-name="mantle.account.invoice.InvoiceItemDetail"/>
+        <member-entity entity-alias="IID" entity-name="mantle.account.invoice.InvoiceItemDetail" filter-through="IITM"/>
         <member-entity entity-alias="IITM" entity-name="mantle.account.invoice.InvoiceItem" join-from-alias="IID">
             <key-map field-name="invoiceId"/><key-map field-name="invoiceItemSeqId"/></member-entity>
         <member-entity entity-alias="ATX" entity-name="mantle.ledger.transaction.AcctgTrans" join-from-alias="IID">
@@ -163,9 +163,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition entity-alias="IID" field-name="invoiceItemSeqId" to-entity-alias="ATE" to-field-name="invoiceItemSeqId"/>
             </entity-condition>
         </member-entity>
-        <alias entity-alias="IITM" name="invoiceFromPartyId"/>
-        <alias entity-alias="IITM" name="invoiceToPartyId"/>
-        <alias entity-alias="IITM" name="invoiceOverrideOrgPartyId"/>
+        <alias entity-alias="IITM" name="invoiceFromPartyId" default-select="false"/>
+        <alias entity-alias="IITM" name="invoiceToPartyId" default-select="false"/>
+        <alias entity-alias="IITM" name="invoiceOverrideOrgPartyId" default-select="false"/>
         <alias entity-alias="IID" name="assetId"/>
         <alias entity-alias="IID" name="facilityId"/>
         <alias entity-alias="ATX" name="organizationPartyId"/>
@@ -179,7 +179,7 @@ along with this software (see the LICENSE.md file). If not, see
     </view-entity>
 
     <view-entity entity-name="InvoiceItemAndDetail" package="mantle.account.invoice">
-        <member-entity entity-alias="IID" entity-name="mantle.account.invoice.InvoiceItemDetail"/>
+        <member-entity entity-alias="IID" entity-name="mantle.account.invoice.InvoiceItemDetail" filter-through="IITM"/>
         <member-entity entity-alias="IITM" entity-name="mantle.account.invoice.InvoiceItem" join-from-alias="IID">
             <key-map field-name="invoiceId"/><key-map field-name="invoiceItemSeqId"/></member-entity>
         <member-entity entity-alias="INV" entity-name="mantle.account.invoice.Invoice" join-from-alias="IID">
@@ -203,16 +203,21 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="IITM" entity-name="mantle.account.invoice.InvoiceItem"/>
         <member-entity entity-alias="INV" entity-name="mantle.account.invoice.Invoice" join-from-alias="IITM">
             <key-map field-name="invoiceId"/></member-entity>
-        <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="IITM">
+        <!-- the invoice decides: a line of another organization's product is the seller's own sale -->
+        <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="IITM" filter-through="INV">
             <key-map field-name="productId"/></member-entity>
         <member-entity entity-alias="ASIC" entity-name="mantle.product.issuance.AssetAndIssuanceCost" join-from-alias="IITM"
                 join-optional="true" sub-select="true"><!-- sub-select on view-entity for join in sub-select -->
             <key-map field-name="invoiceId"/><key-map field-name="invoiceItemSeqId"/>
         </member-entity>
 
-        <alias entity-alias="IITM" name="invoiceFromPartyId"/>
-        <alias entity-alias="IITM" name="invoiceToPartyId"/>
-        <alias entity-alias="IITM" name="invoiceOverrideOrgPartyId"/>
+        <!-- for the organization filters of the members, only compared -->
+        <alias entity-alias="INV" name="fromPartyId" default-select="false"/>
+        <alias entity-alias="INV" name="toPartyId" default-select="false"/>
+        <alias entity-alias="INV" name="overrideOrgPartyId" default-select="false"/>
+        <alias entity-alias="IITM" name="invoiceFromPartyId" default-select="false"/>
+        <alias entity-alias="IITM" name="invoiceToPartyId" default-select="false"/>
+        <alias entity-alias="IITM" name="invoiceOverrideOrgPartyId" default-select="false"/>
         <alias entity-alias="ASIC" name="issuedQuantity" field="quantity" function="sum"/>
         <alias entity-alias="ASIC" name="totalCost" field="issuanceCost" function="sum"/>
         <alias entity-alias="ASIC" name="averageCost" function="avg"/>
@@ -279,7 +284,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="IITM" entity-name="mantle.account.invoice.InvoiceItem"/>
         <member-entity entity-alias="INV" entity-name="mantle.account.invoice.Invoice" join-from-alias="IITM">
             <key-map field-name="invoiceId"/></member-entity>
-        <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="IITM">
+        <!-- the invoice decides: a line of another organization's product is the seller's own sale -->
+        <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="IITM" filter-through="INV">
             <key-map field-name="productId"/></member-entity>
         <member-entity entity-alias="ASIC" entity-name="mantle.product.issuance.AssetAndIssuanceCost" join-from-alias="IITM"
                 join-optional="true" sub-select="true"><!-- sub-select on view-entity for join in sub-select -->
@@ -288,9 +294,13 @@ along with this software (see the LICENSE.md file). If not, see
 
         <member-entity entity-alias="IO" entity-name="mantle.account.invoice.InvoiceOrganization" join-from-alias="INV">
             <key-map field-name="invoiceId"/></member-entity>
-        <alias entity-alias="IITM" name="invoiceFromPartyId"/>
-        <alias entity-alias="IITM" name="invoiceToPartyId"/>
-        <alias entity-alias="IITM" name="invoiceOverrideOrgPartyId"/>
+        <!-- for the organization filters of the members, only compared -->
+        <alias entity-alias="INV" name="fromPartyId" default-select="false"/>
+        <alias entity-alias="INV" name="toPartyId" default-select="false"/>
+        <alias entity-alias="INV" name="overrideOrgPartyId" default-select="false"/>
+        <alias entity-alias="IITM" name="invoiceFromPartyId" default-select="false"/>
+        <alias entity-alias="IITM" name="invoiceToPartyId" default-select="false"/>
+        <alias entity-alias="IITM" name="invoiceOverrideOrgPartyId" default-select="false"/>
         <alias entity-alias="IO" name="organizationPartyId"/>
         <alias entity-alias="IO" name="direction"/>
         <alias entity-alias="INV" name="sharedStatusId" field="statusId"/>
@@ -363,7 +373,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="ASI" entity-name="mantle.product.issuance.AssetIssuance"/>
         <member-entity entity-alias="AST" entity-name="mantle.product.asset.Asset" join-from-alias="ASI">
             <key-map field-name="assetId"/></member-entity>
-        <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="AST">
+        <!-- the invoice decides: a line of another organization's product is the seller's own sale -->
+        <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="AST" filter-through="INV">
             <key-map field-name="productId"/></member-entity>
         <member-entity entity-alias="LOT" entity-name="mantle.product.asset.Lot" join-from-alias="AST" join-optional="true">
             <key-map field-name="lotId"/></member-entity>
@@ -372,10 +383,13 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="INV" entity-name="mantle.account.invoice.Invoice" join-from-alias="ASI">
             <key-map field-name="invoiceId"/></member-entity>
 
-        <alias entity-alias="IITM" name="invoiceFromPartyId"/>
-        <alias entity-alias="IITM" name="invoiceToPartyId"/>
-        <alias entity-alias="IITM" name="invoiceOverrideOrgPartyId"/>
-        <alias entity-alias="PROD" name="productOwnerPartyId" field="ownerPartyId"/>
+        <!-- for the organization filters of the members, only compared -->
+        <alias entity-alias="INV" name="fromPartyId" default-select="false"/>
+        <alias entity-alias="INV" name="toPartyId" default-select="false"/>
+        <alias entity-alias="INV" name="overrideOrgPartyId" default-select="false"/>
+        <alias entity-alias="IITM" name="invoiceFromPartyId" default-select="false"/>
+        <alias entity-alias="IITM" name="invoiceToPartyId" default-select="false"/>
+        <alias entity-alias="IITM" name="invoiceOverrideOrgPartyId" default-select="false"/>
         <alias-all entity-alias="ASI"><exclude field="productId"/><exclude field="quantity"/><exclude field="facilityId"/></alias-all>
         <alias-all entity-alias="AST"><exclude field="quantityOnHandTotal"/><exclude field="availableToPromiseTotal"/>
             <exclude field="receivedDate"/><exclude field="manufacturedDate"/><exclude field="expectedEndOfLife"/></alias-all>
@@ -821,7 +835,7 @@ along with this software (see the LICENSE.md file). If not, see
                 sub-select="true" join-optional="true">
             <key-map field-name="invoiceId"/><key-map field-name="organizationPartyId"/></member-entity>
 
-        <alias-all entity-alias="INV"><exclude field="statusId"/></alias-all>
+        <alias-all entity-alias="INV"><exclude field="statusId"/><exclude field="billingAccountId"/></alias-all>
         <alias name="organizationPartyId" entity-alias="IO"/>
         <alias name="direction" entity-alias="IO"/>
         <alias name="statusId" entity-alias="IO"/>
@@ -920,10 +934,12 @@ along with this software (see the LICENSE.md file). If not, see
     </view-entity>
 
     <view-entity entity-name="InvoiceOpenHoldSummary" package="mantle.account.invoice" cache="never">
-        <description>The number of open holds of each invoice, a sub-select of InvoiceFinance (find#Payables' held
+        <description>The number of open holds of each book of an invoice, a sub-select of InvoiceFinance (find#Payables' held
             queue).</description>
         <member-entity entity-alias="HLD" entity-name="mantle.account.invoice.InvoiceHold"/>
         <alias entity-alias="HLD" name="invoiceId"/>
+        <alias entity-alias="HLD" name="organizationPartyId"/>
+        <alias entity-alias="HLD" name="direction"/>
         <alias entity-alias="HLD" name="openHoldCount" field="invoiceHoldId" function="count"/>
         <entity-condition>
             <econdition entity-alias="HLD" field-name="releasedDate" operator="is-null"/>
@@ -954,6 +970,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="INV" name="dueDate"/>
         <!-- for the organization filter of the invoice, only compared -->
         <alias name="overrideOrgPartyId" entity-alias="INV" default-select="false"/>
+        <alias name="fromOwnerPartyId" entity-alias="FROMP" field="ownerPartyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="WorkEffortInvoiceBook" package="mantle.account.invoice">
@@ -996,9 +1013,9 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="TOP" entity-name="mantle.party.Party" join-from-alias="INV">
             <key-map field-name="toPartyId" related="partyId"/>
         </member-entity>
-        <member-entity entity-alias="OHLD" entity-name="mantle.account.invoice.InvoiceOpenHoldSummary" join-from-alias="INV"
+        <member-entity entity-alias="OHLD" entity-name="mantle.account.invoice.InvoiceOpenHoldSummary" join-from-alias="IO"
                 join-optional="true" sub-select="true">
-            <key-map field-name="invoiceId"/>
+            <key-map field-name="invoiceId"/><key-map field-name="organizationPartyId"/><key-map field-name="direction"/>
         </member-entity>
         <!-- People P15 (design-accounting §5 ExpensePosting, impl-people P15): an employee's expense claim on the invoice, whose
             business state and reserved route the expenses queue reads -->
@@ -1015,7 +1032,10 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="ECLM" name="claimStatusEnumId" field="statusEnumId"/>
         <alias entity-alias="ECLM" name="claimReservedRouteEnumId" field="reservedRouteEnumId"/>
         <alias entity-alias="ECLM" name="claimRouteEnumId" field="routeEnumId"/>
-        <alias entity-alias="OHLD" name="heldInvoiceId" field="invoiceId"/>
+        <!-- the invoice when this book holds it. An expression, so a condition on it is on the joined row: one on the plain field
+            goes inside the sub-select, where every book passes it -->
+        <alias name="heldInvoiceId" type="id"><complex-alias>
+            <complex-alias-field entity-alias="OHLD" field="invoiceId"/></complex-alias></alias>
         <alias entity-alias="FROMP" name="fromOwnerPartyId" field="ownerPartyId"/>
         <alias entity-alias="TOP" name="toOwnerPartyId" field="ownerPartyId"/>
         <alias entity-alias="FROMP" name="fromPrivateOwnerUserId" field="privateOwnerUserId"/>

@@ -104,7 +104,7 @@ const moneyText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
 const percentText = value => (value == null ? "" : String(Number(toDecimal(value).setScale(1, "HALF_UP").toNumber())) + " %")
 const revisionOf = order => Number(order?.orderRevision ?? 1)
-const inEffect = (row, at = nowMs()) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const inEffect = lib.active
 const stamp = row => String(ms(row?.lastUpdatedStamp) ?? 0)
 
 // The audit log's reason for each field a write sets (entity-auto's <field>_changeReason).
@@ -158,12 +158,7 @@ function requireRevision(order, given) {
 // ===== policies =====
 // The organization's SalesPolicy in effect at a time (now when not given), or null.
 function policyOf(organizationPartyId, at = nowMs()) {
-    if (!organizationPartyId) return null
-    return (
-        rows(POLICY, {organizationPartyId})
-            .filter(row => inEffect(row, at))
-            .sort((a, b) => (ms(b.fromDate) ?? 0) - (ms(a.fromDate) ?? 0))[0] || null
-    )
+    return organizationPartyId ? lib.rowInEffect(rows(POLICY, {organizationPartyId}), at) : null
 }
 function thresholdsOf(salesPolicyId) {
     return salesPolicyId
@@ -179,7 +174,7 @@ function policyView(row) {
     view.teamName = row.defaultTeamPartyId ? partyName(row.defaultTeamPartyId) : ""
     view.facilityName = row.defaultFacilityId ? facilityName(row.defaultFacilityId) : ""
     view.changeReason = row.changeReason || ""
-    view.changedByName = userName(row.changedByUserId)
+    view.changedByName = userName(row.createdByUserId)
     view.thresholds = thresholdsOf(row.salesPolicyId).map(found =>
         Object.assign(found, {thresholdText: moneyText(found.thresholdAmount, found.currencyUomId)})
     )
@@ -262,8 +257,6 @@ function storePolicy(p) {
         call("update#" + POLICY, {
             salesPolicyId: current.salesPolicyId,
             thruDate: new Date(fromMillis),
-            changeReason: reason,
-            changedByUserId: ec.user.userId,
             thruDate_changeReason: reason
         })
     const created = call(
@@ -272,8 +265,7 @@ function storePolicy(p) {
             organizationPartyId,
             fromDate: new Date(fromMillis),
             thruDate: later ? later.fromDate : current?.thruDate || null,
-            changeReason: reason,
-            changedByUserId: ec.user.userId
+            changeReason: reason
         })
     )
     for (const found of thresholds)

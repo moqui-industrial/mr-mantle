@@ -158,6 +158,9 @@
     <!-- An internal transfer is one payment from the organization to itself, from one of its cash methods to another,
         posted through the PtInternalTransfer transit accounts of PaymentTypeGlAccount (20-install/60PostingDefaults.xml). -->
     <moqui.basic.Enumeration enumId="PtInternalTransfer" enumTypeId="PaymentType" description="Internal Transfer"/>
+    <!-- One organization pays another what a shared payment's applications left due between them (OrganizationSettlements.js).
+        It posts to each book's due accounts, so it has no PaymentTypeGlAccount. -->
+    <moqui.basic.Enumeration enumId="PtOrgSettlement" enumTypeId="PaymentType" description="Settlement Between Organizations"/>
 
     <!-- Payment reviews (PaymentReview): what a review is of, and the reason code prefix of its refusals (optionValue). -->
     <moqui.basic.EnumerationType enumTypeId="PaymentReviewKind" description="Payment Review Kind"/>
@@ -177,6 +180,8 @@
             sequenceNum="7" description="Refund"/>
     <moqui.basic.Enumeration enumId="PrkTransfer" enumTypeId="PaymentReviewKind" enumCode="transfer" optionValue="TRANSFER"
             sequenceNum="8" description="Internal Transfer"/>
+    <moqui.basic.Enumeration enumId="PrkOrgSettlement" enumTypeId="PaymentReviewKind" enumCode="orgSettlement"
+            optionValue="SETTLEMENT" sequenceNum="9" description="Settlement Between Organizations"/>
     <moqui.basic.StatusType statusTypeId="PaymentReview" description="Payment Review"/>
     <moqui.basic.StatusItem statusId="PrvDraft" statusTypeId="PaymentReview" statusCode="draft" sequenceNum="1"
             description="Draft"/>

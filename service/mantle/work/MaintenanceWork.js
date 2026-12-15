@@ -59,7 +59,7 @@ const costs = () => ec.resource.script("component://mr-mantle/service/mantle/wor
 const repairs = () => ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceRepairs.js")
 // P8: the qualification check of assignment and Start, and the bulk assignment's messages
 const dispatch = () => ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceDispatch.js")
-const {find, one, denied, call, ms} = lib
+const {find, one, oneWith, denied, call, ms} = lib
 
 const WORK = "mantle.work.effort.WorkEffort"
 const ORDER = "mantle.work.maintenance.MaintenanceWorkOrder"
@@ -157,7 +157,7 @@ function requireOpen(root) {
 }
 function requireEnum(enumId, enumTypeId, label) {
     if (blank(enumId)) return null
-    if (!one("moqui.basic.Enumeration", {enumId, enumTypeId})) denied("VALUE_INVALID", label + " " + enumId + " is not known")
+    if (!oneWith("moqui.basic.Enumeration", {enumId}, {enumTypeId})) denied("VALUE_INVALID", label + " " + enumId + " is not known")
     return enumId
 }
 function hoursOf(value) {
@@ -249,7 +249,7 @@ const policyFields = {
         read: row => row.approvalThresholdCurrencyUomId || null,
         store: value => {
             const uomId = text(value)
-            if (uomId && !one("moqui.basic.Uom", {uomId, uomTypeEnumId: "UT_CURRENCY_MEASURE"}))
+            if (uomId && !oneWith("moqui.basic.Uom", {uomId}, {uomTypeEnumId: "UT_CURRENCY_MEASURE"}))
                 denied("VALUE_INVALID", "Currency " + uomId + " is not known")
             return uomId
         }
@@ -364,7 +364,7 @@ function storePolicy(p) {
     }
     const thruDate = withdraw && ms(existing?.thruDate) === ms(plannedLater[0].fromDate)
         ? null : existing?.thruDate || null
-    const fields = Object.assign(values, {changedByUserId: ec.user.userId, changeReason: text(p.comments)})
+    const fields = Object.assign(values, {changeReason: text(p.comments)})
     const maintenancePolicyId = same ? existing.maintenancePolicyId : call("create#" + POLICY, {
         organizationPartyId, fromDate: at, thruDate, ...fields
     }).maintenancePolicyId

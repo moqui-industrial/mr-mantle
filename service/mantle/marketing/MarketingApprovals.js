@@ -37,12 +37,7 @@ const organizationName = partyId => (partyId ? one("mantle.party.Organization", 
 // The organization's MarketingPolicy in effect at a date (now by default), or null: none means the defaults (no self-approval, a
 // manager required).
 function policyOf(organizationPartyId, date = ec.user.nowTimestamp) {
-    if (!organizationPartyId) return null
-    return (
-        rows(POLICY, {organizationPartyId})
-            .filter(row => lib.active(row, date))
-            .sort((a, b) => (lib.ms(b.fromDate) ?? 0) - (lib.ms(a.fromDate) ?? 0))[0] || null
-    )
+    return organizationPartyId ? lib.rowInEffect(rows(POLICY, {organizationPartyId}), date) : null
 }
 // Whether the author may decide their own draft (the one-person team's flag, §4 Nov 11): with the flag on, a campaign (which
 // sends nothing itself: each of its sends is approved on its own) and a send to fewer than 500 recipients; never with the flag off,

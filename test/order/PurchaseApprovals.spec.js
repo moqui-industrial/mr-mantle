@@ -533,3 +533,38 @@ feature(
         }
     }
 )
+
+feature("a user who may both enter and approve a supplier does not approve their own; another approver does", {
+    when() {
+        const both = user("BOTH", ["SUPPLIER_PROFILE_EDIT", "PURCHASE_APPROVE"])
+        const created = run(both, "mantle.party.SupplierServices.create#Supplier", {
+            organizationPartyId: org,
+            organizationName: "Approval Spec Own Supplier"
+        })
+        const decide = username =>
+            run(username, P + "decide#SupplierApproval", {
+                organizationPartyId: org,
+                supplierPartyId: created.partyId,
+                decision: "approve"
+            })
+        const profile = () =>
+            Array.from(
+                ec.entity
+                    .find("mantle.party.supplier.SupplierProfile")
+                    .condition({organizationPartyId: org, supplierPartyId: created.partyId})
+                    .disableAuthz()
+                    .orderBy("-fromDate")
+                    .list()
+            )[0]
+        const own = decide(both)
+        const afterOwn = profile()
+        const other = decide(state.first)
+        return {both, created, own, afterOwn, other, after: profile()}
+    },
+    then({both, created, own, afterOwn, other, after}) {
+        created.error == ""
+        own.error.includes("SELF_APPROVAL")
+        afterOwn.approvalStatusId == "SupaPending" && afterOwn.createdByUserId == both
+        other.error == "" && after.approvalStatusId == "SupaApproved"
+    }
+})

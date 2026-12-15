@@ -26,6 +26,7 @@ const lib = ec.resource.script("component://framework/service/org/moqui/admin/Co
 const connections = ec.resource.script("component://framework/service/org/moqui/admin/ConfigurationConnections.js").lib
 const identityLib = () => ec.resource.script("component://mr-mantle/service/mantle/party/Identity.js")
 const {find, one, rows, map, ms, iso, stamp, text, refused, plainText} = lib
+const {oneWith} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {patternText, numberText, hostOf, VIEW, MANAGE, REMOTE} = connections
 
 const CONFIG = "mantle.account.method.PaymentGatewayConfig"
@@ -37,7 +38,7 @@ const SHIPPING = "mantle.shipment.carrier.ShippingGatewayConfig"
 const TAX = "mantle.other.tax.TaxGatewayConfig"
 const production = () => text(ec.factory.getConfValue("instance@purpose")) === "production"
 const nowMs = () => ms(ec.user.nowTimestamp)
-const current = (row, at = nowMs()) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const current = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").active
 const count = (entity, conditions) => Number(find(entity, conditions).count())
 const enumName = enumId => (enumId ? one("moqui.basic.Enumeration", {enumId})?.description || enumId : "")
 const organizationName = partyId =>
@@ -273,7 +274,7 @@ const paymentDefinition = {
                 kind: "text",
                 validate: value => {
                     const found = text(value)
-                    if (found && !one("moqui.basic.Uom", {uomId: found, uomTypeEnumId: "UT_CURRENCY_MEASURE"}))
+                    if (found && !oneWith("moqui.basic.Uom", {uomId: found}, {uomTypeEnumId: "UT_CURRENCY_MEASURE"}))
                         throw new Error(found + " is not a currency")
                     return found
                 }

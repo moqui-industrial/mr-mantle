@@ -229,6 +229,7 @@ function run1099(p) {
             .condition("statusId", "in", ["PmntDelivered", "PmntConfirmed"])
             .condition("effectiveDate", "greater-equals", dates.fromTimestamp)
             .condition("effectiveDate", "less-equals", dates.thruTimestamp)
+            .condition("paymentTypeEnumId", "not-equals", "PtOrgSettlement")
             .selectField("toPartyId")
             .distinct(true)
             .list()

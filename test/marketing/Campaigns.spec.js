@@ -462,6 +462,11 @@ feature(
                 selfApprovalAllowed: "N"
             })
             const stale = as(users.configurer, C + "store#MarketingPolicy", {organizationPartyId: orgA, currencyUomId: "EUR"})
+            const noCurrency = as(users.configurer, C + "store#MarketingPolicy", {
+                organizationPartyId: orgA,
+                currencyUomId: "OTH_ea",
+                expectedPolicyId: first.marketingPolicyId
+            })
             const preview = as(users.configurer, C + "preview#MarketingPolicy", {
                 organizationPartyId: orgA,
                 selfApprovalAllowed: "Y"
@@ -473,9 +478,17 @@ feature(
                 currencyUomId: "EUR",
                 testAddresses: "tester@mkc.example.test",
                 trackingDomains: "Partner.Example.test",
+                changeReason: "Billing in euros",
                 expectedPolicyId: first.marketingPolicyId
             })
             const policy = as(users.configurer, C + "get#MarketingPolicy", {organizationPartyId: orgA})
+            const third = as(users.configurer, C + "store#MarketingPolicy", {
+                organizationPartyId: orgA,
+                testAddresses: "",
+                audienceLimit: 50,
+                expectedPolicyId: second.marketingPolicyId
+            })
+            const thirdPolicy = as(users.configurer, C + "get#MarketingPolicy", {organizationPartyId: orgA}).policy
             const authorPolicy = as(users.author, C + "get#MarketingPolicy", {organizationPartyId: orgA})
             const vocabulary = as(users.configurer, C + "store#Vocabulary", {
                 organizationPartyId: orgA,
@@ -500,9 +513,12 @@ feature(
                 copyLinks,
                 first,
                 stale,
+                noCurrency,
                 preview,
                 second,
                 policy,
+                third,
+                thirdPolicy,
                 authorPolicy,
                 vocabulary,
                 taken,
@@ -516,9 +532,12 @@ feature(
             copyLinks,
             first,
             stale,
+            noCurrency,
             preview,
             second,
             policy,
+            third,
+            thirdPolicy,
             authorPolicy,
             vocabulary,
             taken,
@@ -528,10 +547,15 @@ feature(
             copy.refusal == "" && copyRow.campaignName == "Copy of Template" && copyRow.statusId == "MKTG_CAMP_PLANNED"
             copyLinks.length == 1
             first.refusal == "" && stale.refusal.includes("STALE_REVISION")
+            noCurrency.refusal.includes("CURRENCY_INVALID")
             preview.refusal == "" && preview.findings.some(found => found.kind == "selfApproval")
+            policy.policy.changeReason == "Billing in euros" && policy.history[1].changeReason == ""
             second.refusal == "" && policy.policy.currencyUomId == "EUR" && policy.history.length == 2
             policy.policy.testAddresses == "tester@mkc.example.test" && policy.policy.trackingDomains == "partner.example.test"
             policy.history.filter(found => found.thruDateText).length == 1
+            // a field not given stays, one given empty is cleared
+            third.refusal == "" && thirdPolicy.currencyUomId == "EUR" && thirdPolicy.trackingDomains == "partner.example.test"
+            thirdPolicy.testAddresses == "" && thirdPolicy.audienceLimit == 50
             authorPolicy.refusal.includes("PERMISSION_DENIED")
             vocabulary.refusal == "" && taken.refusal.includes("VALUE_TAKEN") && badEnum.refusal.includes("VALUE_INVALID")
             offered.vocabularyList.map(found => found.value).includes("newsletter")

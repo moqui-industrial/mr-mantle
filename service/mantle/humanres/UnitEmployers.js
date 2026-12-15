@@ -16,7 +16,7 @@ const maxDepth = 50
 // the most teams a list of an organization's teams reads
 const teamCap = 2000
 
-const openAt = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const openAt = lib.active
 
 // The kinds of the parties (organization, department, team) by their roles: {partyId: kind}, a party of none absent. A unit
 // role wins over OrgInternal: a department is never one (F11), and a party holding both is taken as the unit.

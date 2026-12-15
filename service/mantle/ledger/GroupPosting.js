@@ -8,6 +8,8 @@ const ledger = "mantle.ledger.LedgerServices."
 const auto = "mantle.ledger.PaymentAutoPostServices."
 const mismatch = () => denied("POSTING_MISMATCH", "Check the shared payment, capture and all affected books")
 const captured = p => ec.resource.script("component://mr-mantle/service/mantle/account/GroupCapture.js").captured(p.paymentId)
+const posting = (work, action) =>
+    ec.resource.script("component://mr-mantle/service/mantle/account/GroupPayment.js").within({step: "post", ...work}, action)
 const active = criteria =>
     find(txEntity, criteria)
         .condition("reversedByAcctgTransId", "is-null", null)
@@ -18,7 +20,9 @@ const active = criteria =>
 function postCapture(paymentId, paymentGatewayResponseId) {
     if (!paymentGatewayResponseId) mismatch()
     return ec.transaction.runUseOrBegin(null, "Post group payment capture", () => {
-        call(auto + "post#Payment", {paymentId, captureResponseId: paymentGatewayResponseId})
+        posting({paymentId, paymentGatewayResponseId}, () =>
+            call(auto + "post#Payment", {paymentId, captureResponseId: paymentGatewayResponseId})
+        )
         call("mantle.account.PaymentServices.update#PaymentTotals", {paymentId})
     })
 }
@@ -30,13 +34,7 @@ function resolve(payment, id) {
         return {amount: payment.amount}
     }
     const paymentId = payment.paymentId
-    const receipts = Array.from(
-        find("mantle.account.method.PaymentGatewayResponse", {paymentId, resultSuccess: "Y"})
-            .condition("paymentOperationEnumId", "in", ["PgoCapture", "PgoAuthAndCapture"])
-            .useCache(false)
-            .orderBy("transactionDate,paymentGatewayResponseId")
-            .list()
-    )
+    const receipts = books.captureRows(paymentId)
     if (!id && !receipts.length) {
         if (!["PmntDelivered", "PmntConfirmed"].includes(payment.statusId)) return {skip: true}
         if (
@@ -61,7 +59,7 @@ function resolve(payment, id) {
         mismatch()
     const gross = captured(payment)
     if (["PmntDelivered", "PmntConfirmed"].includes(payment.statusId) && !gross.eq(payment.amount)) mismatch()
-    books.setCapturedAmount(paymentId, gross)
+    books.received(paymentId)
     return {amount: r.amount, transactionDate: r.transactionDate || ec.user.nowTimestamp}
 }
 function plan(app) {
@@ -86,7 +84,7 @@ function plan(app) {
         }
     ]
     if (owner !== seller) sides.push({org: seller, other: owner, first: "GatDueFromOrg", second: "invoice"})
-    if (books.leg(app.paymentId, customer, "outgoing"))
+    if (books.movement(app.paymentId, customer, "outgoing"))
         sides.push({org: customer, other: seller, first: "cash", second: "invoice", payable: true})
     for (const side of sides) side.kind = side.payable ? "AttOutgoingPaymentAp" : "AttIncomingPaymentAp"
     return {sides, payment, invoice}
@@ -110,36 +108,41 @@ function checkReversal(app, originals) {
     if (remaining(app, originals, plan(app).sides).length)
         denied("POSTING_INCOMPLETE", "Restore all affected books before reversing this application")
 }
-function account(role, side, payment, invoice) {
+function account(role, side, payment, invoice, asOfDate) {
     const organizationPartyId = side.org,
         isPayable = side.payable ? "Y" : "N"
     if (role === "cash") {
-        const leg = books.requireLeg(payment.paymentId, side.org, side.payable ? "outgoing" : "incoming")
-        const book = books.requireSide(payment.paymentId, side.org, leg.direction)
-        if (!leg.acctgTransId || !active({acctgTransId: leg.acctgTransId}).condition("isPosted", "Y").list().length) mismatch()
+        const book = books.requireMovement(payment.paymentId, side.org, side.payable ? "outgoing" : "incoming")
+        const posted = books
+            .legs(payment.paymentId)
+            .filter(leg => leg.organizationPartyId === side.org && leg.direction === book.direction && leg.acctgTransId)
+        if (!posted.some(leg => active({acctgTransId: leg.acctgTransId}).condition("isPosted", "Y").list().length)) mismatch()
         return call(auto + "get#PaymentTypeGlAccount", {
             organizationPartyId,
             isPayable,
             isApplied: "N",
             paymentTypeEnumId: payment.paymentTypeEnumId,
             otherPartyId: side.payable ? payment.toPartyId : payment.fromPartyId,
-            glAccountId: book.overrideTypeGlAccountId
+            glAccountId: book.overrideTypeGlAccountId,
+            asOfDate
         })
     }
     if (role === "invoice")
         return call("mantle.ledger.InvoiceAutoPostServices.get#InvoiceTypeTransType", {
             organizationPartyId,
             isPayable,
-            invoiceTypeEnumId: invoice.invoiceTypeEnumId
+            invoiceTypeEnumId: invoice.invoiceTypeEnumId,
+            asOfDate
         })
     const query = {organizationPartyId, glAccountTypeEnumId: role}
-    return {...query, glAccountId: call(ledger + "get#DefaultGlAccountByType", query).glAccountId}
+    return {...query, glAccountId: call(ledger + "get#DefaultGlAccountByType", {...query, asOfDate}).glAccountId}
 }
 function postApplication(app) {
     const {paymentId, invoiceId, paymentApplicationId, amountApplied} = app
     const {sides, payment, invoice} = plan(app)
     books.addSeller(paymentId, app.sellerOrganizationPartyId)
     const pending = remaining(app, active({paymentApplicationId}).list(), sides)
+    const transactionDate = app.appliedDate || payment.effectiveDate
     for (const side of pending) {
         const organizationPartyId = side.org
         const {acctgTransId} = call(ledger + "create#AcctgTrans", {
@@ -150,10 +153,10 @@ function postApplication(app) {
             paymentApplicationId,
             invoiceId: side.second === "invoice" ? invoiceId : null,
             amountUomId: payment.amountUomId,
-            transactionDate: app.appliedDate || payment.effectiveDate
+            transactionDate
         })
         for (const role of [side.first, side.second]) {
-            const {glAccountId, glAccountTypeEnumId} = account(role, side, payment, invoice)
+            const {glAccountId, glAccountTypeEnumId} = account(role, side, payment, invoice, transactionDate)
             if (!glAccountId) mismatch()
             call(ledger + "create#AcctgTransEntry", {
                 acctgTransId,
@@ -167,7 +170,7 @@ function postApplication(app) {
             .script("component://mr-mantle/service/mantle/ledger/Currencies.js")
             .execute("convertApplication", {acctgTransId})
         if (conversion.missing) denied(conversion.code, conversion.message)
-        call(ledger + "post#AcctgTrans", {acctgTransId})
+        posting({paymentId, paymentApplicationId}, () => call(ledger + "post#AcctgTrans", {acctgTransId}))
         if (one(txEntity, {acctgTransId}).isPosted !== "Y") mismatch()
         books.set({
             paymentId,

@@ -67,15 +67,15 @@ spec({
                     fromDate: new Date(now - 86400000),
                     statusId: "CLPT_ACCEPTED"
                 })
-                make("mantle.work.registration.EventRegistrationPolicy", {
-                    registrationPolicyId: prefix + "_OFFER_" + suffix,
+                make("mantle.work.registration.EventRegistrationOffer", {
+                    eventRegistrationOfferId: prefix + "_OFFER_" + suffix,
                     organizationPartyId: org,
                     publicTitle: "Open evening " + suffix,
                     occurrenceStart: new Date(now + 86400000)
                 })
                 make("mantle.work.registration.EventRegistration", {
                     registrationId: prefix + "_REG_" + suffix,
-                    registrationPolicyId: prefix + "_OFFER_" + suffix,
+                    eventRegistrationOfferId: prefix + "_OFFER_" + suffix,
                     attendeePartyId: pat,
                     statusId: "EvrConfirmed",
                     marketingCampaignId: campaignId,

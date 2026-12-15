@@ -29,8 +29,7 @@ const printPermissions = [
 const unavailableText = "not installed"
 const blank = value => value == null || String(value).trim() === ""
 const number = value => (value == null || value === "" ? 0 : Number(String(value)))
-const inEffect = (row, now = lib.ms(ec.user.nowTimestamp)) =>
-    (row.fromDate == null || lib.ms(row.fromDate) <= now) && (row.thruDate == null || lib.ms(row.thruDate) > now)
+const inEffect = lib.active
 
 function facilityOf(userScope, facilityId) {
     const facility = blank(facilityId) ? null : one("mantle.facility.Facility", {facilityId})

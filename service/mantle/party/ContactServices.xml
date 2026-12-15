@@ -786,7 +786,7 @@ along with this software (see the LICENSE.md file). If not, see
             </auto-parameters>
 
             <parameter name="partyId" required="true"/>
-            <parameter name="contactMechId" required="true"/>
+            <parameter name="contactMechId"><description>Not needed with partyContactMechId</description></parameter>
             <parameter name="contactMechPurposeId"/>
             <parameter name="orderId"><description>If specified update matching OrderPart.postalContactMechId</description></parameter>
             <parameter name="orderPartSeqId"><description>If specified along with orderId set OrderPart.postalContactMechId</description></parameter>
@@ -802,6 +802,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="contactMechId" required="true"/>
         </out-parameters>
         <actions>
+            <set field="contactMechId" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').contactOf(context)"/>
             <set field="origPcm" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').current(context)"/>
             <set field="partyContactMechId" from="origPcm?.partyContactMechId"/>
             <set field="origContactMechId" from="contactMechId"/>
@@ -1080,7 +1081,7 @@ along with this software (see the LICENSE.md file). If not, see
             </auto-parameters>
 
             <parameter name="partyId" required="true"/>
-            <parameter name="contactMechId" required="true"/>
+            <parameter name="contactMechId"><description>Not needed with partyContactMechId</description></parameter>
             <parameter name="contactMechPurposeId"/>
         </in-parameters>
         <out-parameters>
@@ -1089,6 +1090,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="trustLevelEnumId"/>
         </out-parameters>
         <actions>
+            <set field="contactMechId" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').contactOf(context)"/>
             <set field="origPcm" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').current(context)"/>
             <set field="partyContactMechId" from="origPcm?.partyContactMechId"/>
             <service-call name="mantle.party.ContactServices.clean#TelecomNumber" in-map="context" out-map="context"/>
@@ -1346,7 +1348,7 @@ along with this software (see the LICENSE.md file). If not, see
             </auto-parameters>
 
             <parameter name="partyId" required="true"/>
-            <parameter name="contactMechId" required="true"/>
+            <parameter name="contactMechId"><description>Not needed with partyContactMechId</description></parameter>
             <parameter name="contactMechPurposeId"/>
         </in-parameters>
         <out-parameters>
@@ -1354,6 +1356,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="contactMechId" required="true"/>
         </out-parameters>
         <actions>
+            <set field="contactMechId" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').contactOf(context)"/>
             <set field="origPcm" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').current(context)"/>
             <set field="partyContactMechId" from="origPcm?.partyContactMechId"/>
             <entity-find-one entity-name="mantle.party.contact.ContactMech" value-field="origContactMech"/>
@@ -1448,12 +1451,13 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="partyContactMechId"/>
             <parameter name="partyId" required="true"/>
-            <parameter name="contactMechId" required="true"/>
+            <parameter name="contactMechId"><description>Not needed with partyContactMechId</description></parameter>
             <parameter name="contactMechPurposeId"/>
             <parameter name="fromDate" type="Timestamp"/>
         </in-parameters>
         <out-parameters><parameter name="partyContactMechIdList" type="List"/></out-parameters>
         <actions>
+            <set field="contactMechId" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').contactOf(context)"/>
             <set field="partyContactMechIdList" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').expire(context)"/>
         </actions>
     </service>

@@ -112,7 +112,7 @@ along with this software (see the LICENSE.md file). If not, see
 <!-- mantle.work.registration: event registration (IronStone Marketing design §9, §14.1; impl-marketing P16, P17). An event stays the
     Commons calendar's WorkEffort (WetEvent), edited under the calendar's own rules (mantle.work.EventServices.check#EventAccess); these
     records add what a registration needs beside it: the organization that offers it (RegistrationEvent, impl-marketing F107), one dated
-    offer per occurrence (EventRegistrationPolicy: its window, seats, hold, waitlist, terms, site and optional store), its ticket types
+    offer per occurrence (EventRegistrationOffer: its window, seats, hold, waitlist, terms, site and optional store), its ticket types
     (EventTicketType, a ticket product through WorkEffortProduct and its price source; no amount of its own), its notices
     (EventCommunicationSchedule) and the attendee places themselves (EventRegistration, P16 its seat-taking states only, which the
     capacity checks count; P17 the hold, order, payment and credential). Written only through mantle.work.EventRegistrationServices. -->
@@ -131,15 +131,15 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="REG_EVENT_ORG"><index-field name="organizationPartyId"/></index>
     </entity>
 
-    <entity entity-name="EventRegistrationPolicy" package="mantle.work.registration" cache="never">
+    <entity entity-name="EventRegistrationOffer" package="mantle.work.registration" cache="never">
         <description>One occurrence's registration offer: the event (a series names one of its occurrences by the start its rule
             gives it, occurrenceStart; an event that does not repeat, its own start), its public title and description, the window,
             the seats every ticket shares, the hold a place keeps before it is completed, the waitlist, the terms and cancellation
             terms, the site it is offered on, an optional store (a store order, design §9; storeless by default) and the registration
             questions (formPublicationId, a publication of purpose registration). Draft until published (publish#Registration, with
-            its readiness), then open in its window until closed. policyRevision counts every change; termsRevision the changes of
+            its readiness), then open in its window until closed. offerRevision counts every change; termsRevision the changes of
             the terms after it was first published, so a registration names the terms it accepted (P17).</description>
-        <field name="registrationPolicyId" type="id" is-pk="true"/>
+        <field name="eventRegistrationOfferId" type="id" is-pk="true"/>
         <field name="workEffortId" type="id"/>
         <field name="occurrenceStart" type="date-time"/>
         <field name="occurrenceEnd" type="date-time"/>
@@ -176,7 +176,7 @@ along with this software (see the LICENSE.md file). If not, see
             questions (the terms of the registration, never a marketing consent)</description></field>
         <field name="sendingProfileId" type="id"><description>The transactional sending profile of the notices; empty for the
             organization's ready one</description></field>
-        <field name="policyRevision" type="number-integer"/>
+        <field name="offerRevision" type="number-integer"/>
         <field name="termsRevision" type="number-integer"/>
         <field name="publishedDate" type="date-time"/>
         <field name="publishedByUserId" type="id"/>
@@ -193,16 +193,16 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="formPublicationId" related="publicationId"/></relationship>
         <relationship type="one" title="QuestionScope" related="moqui.basic.Enumeration" short-alias="questionScope">
             <key-map field-name="questionScopeEnumId"/></relationship>
-        <index name="REG_POLICY_OCCURRENCE" unique="true"><index-field name="workEffortId"/><index-field name="occurrenceStart"/></index>
-        <index name="REG_POLICY_ORG"><index-field name="organizationPartyId"/></index>
+        <index name="REG_OFFER_OCCURRENCE" unique="true"><index-field name="workEffortId"/><index-field name="occurrenceStart"/></index>
+        <index name="REG_OFFER_ORG"><index-field name="organizationPartyId"/></index>
         <seed-data>
-            <moqui.basic.StatusType description="Event Registration Offer" statusTypeId="EventRegistrationPolicy"/>
-            <moqui.basic.StatusItem statusId="ErpDraft" description="Draft" sequenceNum="1" statusTypeId="EventRegistrationPolicy"/>
-            <moqui.basic.StatusItem statusId="ErpPublished" description="Published" sequenceNum="2" statusTypeId="EventRegistrationPolicy"/>
-            <moqui.basic.StatusItem statusId="ErpClosed" description="Closed" sequenceNum="3" statusTypeId="EventRegistrationPolicy"/>
-            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ErpDraft" toStatusId="ErpPublished" transitionName="Publish Registration"/>
-            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ErpDraft" toStatusId="ErpClosed" transitionName="Close Registration"/>
-            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="ErpPublished" toStatusId="ErpClosed" transitionName="Close Registration"/>
+            <moqui.basic.StatusType description="Event Registration Offer" statusTypeId="EventRegistrationOffer"/>
+            <moqui.basic.StatusItem statusId="EroDraft" description="Draft" sequenceNum="1" statusTypeId="EventRegistrationOffer"/>
+            <moqui.basic.StatusItem statusId="EroPublished" description="Published" sequenceNum="2" statusTypeId="EventRegistrationOffer"/>
+            <moqui.basic.StatusItem statusId="EroClosed" description="Closed" sequenceNum="3" statusTypeId="EventRegistrationOffer"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EroDraft" toStatusId="EroPublished" transitionName="Publish Registration"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EroDraft" toStatusId="EroClosed" transitionName="Close Registration"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="EroPublished" toStatusId="EroClosed" transitionName="Close Registration"/>
             <moqui.basic.EnumerationType description="Event Registration Question Scope" enumTypeId="EventRegistrationQuestionScope"/>
             <moqui.basic.Enumeration description="Each attendee" enumId="ErqAttendee" enumTypeId="EventRegistrationQuestionScope" sequenceNum="1"/>
             <moqui.basic.Enumeration description="The buyer, once" enumId="ErqBuyer" enumTypeId="EventRegistrationQuestionScope" sequenceNum="2"/>
@@ -216,7 +216,7 @@ along with this software (see the LICENSE.md file). If not, see
             and a per-order limit. Ended (thruDate), never deleted.</description>
         <field name="organizationPartyId" type="id" create-only="true"/>
         <field name="ticketTypeId" type="id" is-pk="true"/>
-        <field name="registrationPolicyId" type="id"/>
+        <field name="eventRegistrationOfferId" type="id"/>
         <field name="ticketName" type="text-medium" enable-audit-log="update"/>
         <field name="priceSourceEnumId" type="id" enable-audit-log="update"/>
         <field name="productId" type="id" enable-audit-log="update"/>
@@ -228,11 +228,11 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
         <field name="createdByUserId" type="id"/>
-        <relationship type="one" related="mantle.work.registration.EventRegistrationPolicy" short-alias="policy"/>
+        <relationship type="one" related="mantle.work.registration.EventRegistrationOffer" short-alias="offer"/>
         <relationship type="one" title="PriceSource" related="moqui.basic.Enumeration" short-alias="priceSource">
             <key-map field-name="priceSourceEnumId"/></relationship>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
-        <index name="REG_TICKET_POLICY"><index-field name="registrationPolicyId"/></index>
+        <index name="REG_TICKET_OFFER"><index-field name="eventRegistrationOfferId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Event Ticket Price Source" enumTypeId="EventTicketPriceSource"/>
             <moqui.basic.Enumeration description="Free" enumId="EtpFree" enumTypeId="EventTicketPriceSource" sequenceNum="1"/>
@@ -248,7 +248,7 @@ along with this software (see the LICENSE.md file). If not, see
             own authority, or a promotional one that needs the recipient's promotional consent). Ended, never deleted.</description>
         <field name="organizationPartyId" type="id" create-only="true"/>
         <field name="scheduleId" type="id" is-pk="true"/>
-        <field name="registrationPolicyId" type="id"/>
+        <field name="eventRegistrationOfferId" type="id"/>
         <field name="triggerEnumId" type="id" enable-audit-log="update"/>
         <field name="offsetMinutes" type="number-integer" enable-audit-log="update"/>
         <field name="messageTemplateId" type="id" enable-audit-log="update"/>
@@ -258,13 +258,13 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
         <field name="createdByUserId" type="id"/>
-        <relationship type="one" related="mantle.work.registration.EventRegistrationPolicy" short-alias="policy"/>
+        <relationship type="one" related="mantle.work.registration.EventRegistrationOffer" short-alias="offer"/>
         <relationship type="one" title="Trigger" related="moqui.basic.Enumeration" short-alias="trigger">
             <key-map field-name="triggerEnumId"/></relationship>
         <relationship type="one" related="mantle.party.MessageTemplate" short-alias="template"/>
         <relationship type="one" title="RecipientScope" related="moqui.basic.Enumeration" short-alias="recipientScope">
             <key-map field-name="recipientScopeEnumId"/></relationship>
-        <index name="REG_COMM_POLICY"><index-field name="registrationPolicyId"/></index>
+        <index name="REG_COMM_OFFER"><index-field name="eventRegistrationOfferId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Event Communication Trigger" enumTypeId="EventCommunicationTrigger"/>
             <moqui.basic.Enumeration description="When a registration is confirmed" enumId="EctConfirmed" enumTypeId="EventCommunicationTrigger" sequenceNum="1"/>
@@ -284,14 +284,14 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="EventRegistration" package="mantle.work.registration" cache="never">
         <description>One attendee's place on an offer (design §14.1): its ticket type, the attendee and the buyer, its state and, while
             held, when the hold ends. The places that take a seat (held while the hold lasts, pending the order's approval, confirmed)
-            are counted by the capacity checks of store#RegistrationPolicy and store#TicketType, the offer's advisory availability and
+            are counted by the capacity checks of store#RegistrationOffer and store#TicketType, the offer's advisory availability and
             every reservation (P16). P17: the reservation it came by, its order line and payment, the campaign, the attendee's
             response, the terms revision it accepted, the entry credential's digest and revision (the code itself is never kept), its
             waitlist time, and the refund handed to Accounting when a paid place is cancelled; written only by
             mantle.work.EventRegistrationServices (EventRegistrationPlaces.js and EventRegistrationPayments.js).</description>
         <field name="organizationPartyId" type="id" create-only="true"/>
         <field name="registrationId" type="id" is-pk="true"/>
-        <field name="registrationPolicyId" type="id"/>
+        <field name="eventRegistrationOfferId" type="id"/>
         <field name="ticketTypeId" type="id"/>
         <field name="attendeePartyId" type="id"/>
         <field name="attendeeName" type="text-medium"><description>The attendee's name as typed (the buyer's for the first place
@@ -324,7 +324,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="refundPercent" type="number-decimal"><description>Follow-up 1: the share of the place's price and tax refunded,
             decided when it was cancelled (the accepted terms' rule, 100 for a place not yet confirmed, or staff's with a
             reason)</description></field>
-        <relationship type="one" related="mantle.work.registration.EventRegistrationPolicy" short-alias="policy"/>
+        <relationship type="one" related="mantle.work.registration.EventRegistrationOffer" short-alias="offer"/>
         <relationship type="one" related="mantle.work.registration.EventTicketType" short-alias="ticketType"/>
         <relationship type="one" related="mantle.work.registration.EventReservation" short-alias="reservation"/>
         <relationship type="one-nofk" related="mantle.order.OrderHeader" short-alias="order"/>
@@ -336,7 +336,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="attendeePartyId" related="partyId"/></relationship>
         <relationship type="one" title="Buyer" related="mantle.party.Party" short-alias="buyer">
             <key-map field-name="buyerPartyId" related="partyId"/></relationship>
-        <index name="EVENT_REG_POLICY"><index-field name="registrationPolicyId"/><index-field name="statusId"/></index>
+        <index name="EVENT_REG_OFFER"><index-field name="eventRegistrationOfferId"/><index-field name="statusId"/></index>
         <index name="EVENT_REG_RESERVATION"><index-field name="reservationId"/></index>
         <index name="EVENT_REG_ORDER"><index-field name="orderId"/></index>
         <index name="EVENT_REG_CREDENTIAL"><index-field name="credentialDigest"/></index>
@@ -386,7 +386,7 @@ along with this software (see the LICENSE.md file). If not, see
             a payment provider's return carries. Its places are EventRegistration rows, one per attendee.</description>
         <field name="organizationPartyId" type="id" create-only="true"/>
         <field name="reservationId" type="id" is-pk="true"/>
-        <field name="registrationPolicyId" type="id"/>
+        <field name="eventRegistrationOfferId" type="id"/>
         <field name="buyerPartyId" type="id"/>
         <field name="emailContactMechId" type="id"/>
         <field name="sourceEnumId" type="id"/>
@@ -403,14 +403,14 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="failureMessage" type="text-medium"/>
         <field name="createdByUserId" type="id"/>
         <field name="createdDate" type="date-time"/>
-        <relationship type="one" related="mantle.work.registration.EventRegistrationPolicy" short-alias="policy"/>
+        <relationship type="one" related="mantle.work.registration.EventRegistrationOffer" short-alias="offer"/>
         <relationship type="one" title="Buyer" related="mantle.party.Party" short-alias="buyer">
             <key-map field-name="buyerPartyId" related="partyId"/></relationship>
         <relationship type="one" title="ReservationSource" related="moqui.basic.Enumeration" short-alias="source">
             <key-map field-name="sourceEnumId"/></relationship>
         <relationship type="one-nofk" related="mantle.order.OrderHeader" short-alias="order"/>
         <relationship type="one-nofk" related="mantle.account.payment.Payment" short-alias="payment"/>
-        <index name="EVENT_RES_KEY" unique="true"><index-field name="registrationPolicyId"/><index-field name="requestKey"/></index>
+        <index name="EVENT_RES_KEY" unique="true"><index-field name="eventRegistrationOfferId"/><index-field name="requestKey"/></index>
         <index name="EVENT_RES_ORDER"><index-field name="orderId"/></index>
         <index name="EVENT_RES_BUYER"><index-field name="buyerPartyId"/></index>
         <seed-data>
@@ -427,7 +427,7 @@ along with this software (see the LICENSE.md file). If not, see
             revision, written once when the first registration accepts that revision, so a later change of the offer never changes
             what an earlier registrant agreed to.</description>
         <field name="organizationPartyId" type="id" create-only="true"/>
-        <field name="registrationPolicyId" type="id" is-pk="true"/>
+        <field name="eventRegistrationOfferId" type="id" is-pk="true"/>
         <field name="termsRevision" type="number-integer" is-pk="true"/>
         <field name="termsText" type="text-very-long"/>
         <field name="cancellationTerms" type="text-long"/>
@@ -437,7 +437,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="refundPercent" type="number-decimal"/>
         <field name="lateCancelAllowed" type="text-indicator"/>
         <field name="createdDate" type="date-time"/>
-        <relationship type="one" related="mantle.work.registration.EventRegistrationPolicy" short-alias="policy"/>
+        <relationship type="one" related="mantle.work.registration.EventRegistrationOffer" short-alias="offer"/>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     </entity>
@@ -511,7 +511,7 @@ along with this software (see the LICENSE.md file). If not, see
             the attendance reports and the "attended" triggers of automations and lead rules (their cursor is checkInDate). Written only
             by mantle.work.EventRegistrationServices checkIn#Registration (EventCheckIn.js); never changed or deleted.</description>
         <field name="registrationId" type="id" is-pk="true"/>
-        <field name="registrationPolicyId" type="id"/>
+        <field name="eventRegistrationOfferId" type="id"/>
         <field name="workEffortId" type="id"/>
         <field name="organizationPartyId" type="id"/>
         <field name="attendeePartyId" type="id"/>
@@ -526,7 +526,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="checkInDate" type="date-time"/>
         <field name="operationKey" type="text-short"/>
         <relationship type="one" related="mantle.work.registration.EventRegistration" short-alias="registration"/>
-        <relationship type="one" related="mantle.work.registration.EventRegistrationPolicy" short-alias="policy"/>
+        <relationship type="one" related="mantle.work.registration.EventRegistrationOffer" short-alias="offer"/>
         <relationship type="one-nofk" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" title="Attendee" related="mantle.party.Party" short-alias="attendee">
             <key-map field-name="attendeePartyId" related="partyId"/></relationship>
@@ -534,7 +534,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="methodEnumId"/></relationship>
         <relationship type="one-nofk" title="CheckInBy" related="moqui.security.UserAccount" short-alias="checkInBy">
             <key-map field-name="checkInByUserId" related="userId"/></relationship>
-        <index name="EVENT_ATTEND_POLICY"><index-field name="registrationPolicyId"/><index-field name="checkInDate"/></index>
+        <index name="EVENT_ATTEND_OFFER"><index-field name="eventRegistrationOfferId"/><index-field name="checkInDate"/></index>
         <index name="EVENT_ATTEND_ORG"><index-field name="organizationPartyId"/><index-field name="checkInDate"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Event Attendance Method" enumTypeId="EventAttendanceMethod"/>

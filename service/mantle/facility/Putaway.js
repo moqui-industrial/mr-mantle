@@ -59,7 +59,7 @@ const dec = value => toDecimal(value ?? 0)
 const num = value => (value == null ? "0" : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const iso = value => new Date(ms(value)).toISOString()
 const yes = value => value === true || value === "true" || value === "Y"
-const inEffect = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const inEffect = lib.active
 const closed = (location, now) => location.thruDate != null && ms(location.thruDate) <= now
 
 // ===== scope =====
@@ -722,8 +722,7 @@ function store(p) {
         const end = Math.max(now, ms(before.fromDate))
         call("update#" + RULE, {
             putawayRuleId: before.putawayRuleId,
-            thruDate: iso(before.thruDate != null ? Math.min(end, ms(before.thruDate)) : end),
-            changeReason: why
+            thruDate: iso(before.thruDate != null ? Math.min(end, ms(before.thruDate)) : end)
         })
         return {putawayRuleId: before.putawayRuleId, rule: view(one(RULE, {putawayRuleId: before.putawayRuleId}), now)}
     }
@@ -741,7 +740,7 @@ function store(p) {
     if (before?.thruDate != null && at >= ms(before.thruDate))
         denied("RULE_INVALID", "Rule " + before.putawayRuleId + " ends before that date; add a new rule instead")
     const data = validate(valuesOf(p, before), facility)
-    if (before) call("update#" + RULE, {putawayRuleId: before.putawayRuleId, thruDate: iso(at), changeReason: why})
+    if (before) call("update#" + RULE, {putawayRuleId: before.putawayRuleId, thruDate: iso(at)})
     const created = call(
         "create#" + RULE,
         Object.assign({}, data, {

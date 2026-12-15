@@ -161,6 +161,13 @@ const routeSegs = shipmentId =>
         a.shipmentPackageSeqId.localeCompare(b.shipmentPackageSeqId)
     )
 const carrierLabels = shipmentId => rows("mantle.shipment.carrier.TestCarrierLabel", {shipmentId})
+// Every label issued for a package, by direction, the first issued first
+const issuedLabels = (shipmentId, shipmentPackageSeqId, isReturnLabel = "N") =>
+    rows("mantle.shipment.ShipmentPackageLabel", {shipmentId, shipmentPackageSeqId, isReturnLabel}).sort((a, b) =>
+        a.shipmentPackageLabelId.localeCompare(b.shipmentPackageLabelId)
+    )
+const labelBytes = row =>
+    ec.resource.script("component://mr-mantle/service/mantle/shipment/ShipmentLabels.js").bytes(row.shipmentId, row.shipmentPackageLabelId)
 const gatewayRequests = shipmentId => rows("mantle.shipment.carrier.ShippingGatewayRequest", {shipmentId})
 const issuedTotal = shipmentId =>
     rows("mantle.product.issuance.AssetIssuance", {shipmentId}).reduce((sum, row) => sum + n(row.quantity), 0)
@@ -643,7 +650,26 @@ feature("an open inspection holds dispatch; a label refund before ship reverses 
         const shipped = run("wsh_shipper", T + "ship#OutgoingShipment", {operationKey: key(), shipmentId})
         const tracked = run("wsh_shipper", T + "track#PackageLabels", {shipmentIds: [shipmentId, state.manual.shipmentId]})
         const refundShipped = run("wsh_shipper", T + "refund#PackageLabels", {operationKey: key(), shipmentId})
+        const history = issuedLabels(shipmentId, beforeRefund[0].shipmentPackageSeqId)
+        const refused = values => {
+            try {
+                call(values.service, {shipmentPackageLabelId: history[0].shipmentPackageLabelId, ...values.fields})
+                return ""
+            } catch (error) {
+                ec.message.clearErrors()
+                return String(error.message)
+            }
+        }
+        const kept = {
+            history,
+            returned: issuedLabels(shipmentId, beforeRefund[0].shipmentPackageSeqId, "Y"),
+            firstText: String.fromCharCode(...Array.from(labelBytes(history[0]), byte => byte & 0xff)),
+            moved: refused({service: "update#mantle.shipment.ShipmentPackageLabel", fields: {trackingCode: "OTHER"}}),
+            deleted: refused({service: "delete#mantle.shipment.ShipmentPackageLabel"}),
+            requests: gatewayRequests(shipmentId)
+        }
         return {
+            kept,
             changeCarrier,
             returnLabels,
             beforeRefund,
@@ -684,7 +710,8 @@ feature("an open inspection holds dispatch; a label refund before ship reverses 
         shipped,
         tracked,
         refundShipped,
-        labels
+        labels,
+        kept
     }) {
         // another method while labels are on the packages: refund first (B5)
         changeCarrier.error.includes("LABEL_EXISTS")
@@ -731,6 +758,21 @@ feature("an open inspection holds dispatch; a label refund before ship reverses 
         refundShipped.error.includes("SHIPMENT_SHIPPED")
         labels.length == 8
         labels.filter(row => row.refundedDate != null).length == 4
+        // each label bought for a package keeps its own row: its gateway request, charge, file and what replaced it
+        kept.history.map(row => row.statusId).join() == "SplRefunded,SplRefunded,SplIssued"
+        kept.history.map(row => row.trackingCode).join() ==
+            [beforeRefund, relabelledSegments, directSegments].map(segs => segs[0].trackingCode).join()
+        kept.history[0].replacedByLabelId == kept.history[1].shipmentPackageLabelId
+        kept.history[1].replacedByLabelId == kept.history[2].shipmentPackageLabelId && kept.history[2].replacedByLabelId == null
+        kept.history[0].removedDate && kept.history[0].refundedDate && !kept.history[2].removedDate
+        kept.history.every(row => row.organizationPartyId == org && row.recordContentId && n(row.labelAmount) > 0 && row.carrierPartyId == carrier)
+        kept.requests.find(row => row.shippingGatewayRequestId == kept.history[0].shippingGatewayRequestId).gatewayLabelId ==
+            kept.history[0].gatewayLabelId
+        // asked of the gateway's service directly, with no recorded request
+        kept.history[2].shippingGatewayRequestId == null
+        kept.returned.length == 1 && kept.returned[0].statusId == "SplIssued" && kept.returned[0].shippingGatewayRequestId
+        kept.firstText.includes(kept.history[0].trackingCode)
+        kept.moved.includes("LABEL_KEPT") && kept.deleted.includes("LABEL_KEPT")
     }
 })
 
@@ -769,10 +811,12 @@ feature("a refunded label gives way to another gateway's label, which the first 
             movedRefund,
             tracked,
             byHand: routeSegs(shipmentId)[0],
+            outgoing: issuedLabels(shipmentId, afterMove.shipmentPackageSeqId),
+            returned: issuedLabels(shipmentId, afterMove.shipmentPackageSeqId, "Y"),
             ready: run("wsh_shipper", T + "get#ShipReadiness", {shipmentId})
         }
     },
-    then({returnTrackingCode, moved, messages, afterMove, movedRefund, tracked, byHand, ready}) {
+    then({returnTrackingCode, moved, messages, afterMove, movedRefund, tracked, byHand, outgoing, returned, ready}) {
         !!returnTrackingCode
         moved.result.resultCode == "LABELED"
         afterMove.trackingCode && afterMove.returnTrackingCode == null
@@ -781,6 +825,29 @@ feature("a refunded label gives way to another gateway's label, which the first 
         tracked.error == ""
         byHand.trackingCode == "BY-HAND-1" && byHand.gatewayRefundStatus == null
         ready.canShip == true
+        // the return label that left with its carrier is kept, not refunded; a code by hand is no label
+        returned.length == 1 && returned[0].trackingCode == returnTrackingCode
+        returned[0].statusId == "SplSuperseded" && returned[0].removedDate && returned[0].recordContentId
+        outgoing.map(row => row.statusId + ":" + row.shippingGatewayConfigId).join() == "SplRefunded:" + gateway + ",SplRefunded:WSH_NOFIND"
+        outgoing[1].replacedByLabelId == null
+    }
+})
+
+feature("a label that could not be bought leaves the refunded one before it as it was", {
+    when() {
+        const {shipmentId} = packedShipment("WSH_DEST", [1], {shippingGatewayConfigId: gateway})
+        run("wsh_shipper", T + "request#PackageLabels", labelRequest(shipmentId))
+        const {shipmentPackageSeqId, shipmentRouteSegmentSeqId} = routeSegs(shipmentId)[0]
+        run("wsh_shipper", T + "refund#PackageLabels", {operationKey: key(), shipmentId})
+        call("update#mantle.shipment.ShipmentRouteSegment", {shipmentId, shipmentRouteSegmentSeqId, destPostalContactMechId: "WSH_INVALID"})
+        ec.message.clearAll()
+        const failed = run("wsh_shipper", T + "request#PackageLabels", labelRequest(shipmentId))
+        return {failed, segment: routeSegs(shipmentId)[0], history: issuedLabels(shipmentId, shipmentPackageSeqId)}
+    },
+    then({failed, segment, history}) {
+        failed.result.resultCode == "FAILED"
+        segment.trackingCode == null && segment.labelImage == null
+        history.length == 1 && history[0].statusId == "SplRefunded" && history[0].recordContentId && history[0].replacedByLabelId == null
     }
 })
 

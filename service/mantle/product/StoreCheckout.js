@@ -214,7 +214,7 @@ function saveSetting(store, settingTypeEnumId, value, fromDate, why) {
     if (blank(value)) {
         const current = rows(SETTING, key).find(row => active(row, fromDate))
         if (!current) return false
-        call("update#" + SETTING, {productStoreSettingId: current.productStoreSettingId, thruDate: fromDate, changeReason: why})
+        call("update#" + SETTING, {productStoreSettingId: current.productStoreSettingId, thruDate: fromDate, thruDate_changeReason: why})
         return true
     }
     const kept = lib2.settingValue(lib2.settingTypes[settingTypeEnumId], value, enumText(settingTypeEnumId), store)
@@ -592,7 +592,7 @@ function storeStoreShippingRate(p) {
         }
         const at = startOf(p.thruDate, "end date")
         if ((ms(row.thruDate) ?? Infinity) <= at) denied("RECORD_UNAVAILABLE", "The rate has ended already")
-        call("update#" + RATE, {shippingRateId: row.shippingRateId, thruDate: at, changeReason: reason(p, true)})
+        call("update#" + RATE, {shippingRateId: row.shippingRateId, thruDate: at, thruDate_changeReason: reason(p, true)})
         return {productStoreId: store.productStoreId, shippingRateId: row.shippingRateId, ended: true}
     }
     if (row && (ms(row.thruDate) ?? Infinity) <= now) denied("RECORD_UNAVAILABLE", "An ended rate is not changed; add a new one")
@@ -613,7 +613,7 @@ function storeStoreShippingRate(p) {
     const candidate = Object.assign({}, values, {fromDate, thruDate})
     checkOverlap(store, candidate, row?.shippingRateId)
     const why = reason(p, !!row)
-    if (row) call("update#" + RATE, {shippingRateId: row.shippingRateId, thruDate: fromDate, changeReason: why})
+    if (row) call("update#" + RATE, {shippingRateId: row.shippingRateId, thruDate: fromDate, thruDate_changeReason: why})
     const created = call(
         "create#" + RATE,
         Object.assign(

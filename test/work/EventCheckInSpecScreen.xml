@@ -14,7 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <!-- The EventCheckIn spec's door tablet (test only, never mounted): its spec-local route group admits this screen and its call
     transition, which calls one of mantle.work.EventRegistrationServices' check-in services in the device's request, as its display
-    account, and answers the result or the refusal as JSON. The offer is the device's fixed registrationPolicyId (the framework puts the
+    account, and answers the result or the refusal as JSON. The offer is the device's fixed eventRegistrationOfferId (the framework puts the
     registered value under that name whatever the request sends); askOffer names another one directly, to check the service's own
     refusal. Authorization is not what the spec tests (the services' own checks are), so the call runs with it off, in a transaction of
     its own. -->
@@ -29,7 +29,7 @@ along with this software (see the LICENSE.md file). If not, see
             ec.message.pushErrors()
             try {
                 out = ec.service.sync().name('mantle.work.EventRegistrationServices.' + services[given('op')])
-                    .parameters({registrationPolicyId: given('askOffer') || given('registrationPolicyId'), entryCode: given('entryCode'),
+                    .parameters({eventRegistrationOfferId: given('askOffer') || given('eventRegistrationOfferId'), entryCode: given('entryCode'),
                         scanText: given('entryCode'), term: given('term'), registrationId: given('registrationId'),
                         reason: given('reason'), override: given('override'), operationKey: given('operationKey')})
                     .disableAuthz().requireNewTransaction(true).call() || {}

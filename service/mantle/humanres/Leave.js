@@ -39,7 +39,7 @@
 // a legacy EmploymentLeave reason never; an allocation's reason by HR (P12, F202).
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+const {find, one, oneWith, rows, denied, call, dateText} = lib
 
 const POLICY = "mantle.humanres.leave.LeavePolicy"
 const RULE = "mantle.humanres.leave.LeaveAccrualRule"
@@ -69,7 +69,7 @@ const stamp = millis => (millis == null ? null : new Date(Number(millis)))
 const unique = people.unique
 const stampOf = row => ms(row?.lastUpdatedStamp) ?? 0
 const voided = row => row.thruDate != null && ms(row.thruDate) <= (ms(row.fromDate) ?? -Infinity)
-const openAt = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+const openAt = lib.active
 const stateOf = (row, at) =>
     (ms(row.fromDate) ?? -Infinity) > at ? "future" : (ms(row.thruDate) ?? Infinity) <= at ? "ended" : "current"
 const likeText = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
@@ -187,7 +187,7 @@ function checkRevision(leavePolicyId, expected) {
 }
 // An employment relationship (PrtEmployee), or null.
 const employmentRow = partyRelationshipId =>
-    partyRelationshipId ? one(RELATIONSHIP, {partyRelationshipId, relationshipTypeEnumId: "PrtEmployee"}) : null
+    partyRelationshipId ? oneWith(RELATIONSHIP, {partyRelationshipId}, {relationshipTypeEnumId: "PrtEmployee"}) : null
 // How the scope admits an employment's balances: self (the person's own), team (a live report at the line's employer), hr (an HR
 // reader of the employer); RECORD_UNAVAILABLE when none of kinds admits it.
 function employmentAccess(userScope, partyRelationshipId, kinds) {
@@ -495,7 +495,8 @@ function storePolicy(p) {
             evidenceRequired: indicator(p.evidenceRequired),
             accrualFrequencyEnumId: checkFrequency(text(p.accrualFrequencyEnumId)),
             fromDate: stamp(effective(p.fromDate)),
-            description: text(p.description) || null
+            description: text(p.description) || null,
+            changeReason: reason
         })
         return {leavePolicyId: created.leavePolicyId, revision: policyRevision(created.leavePolicyId)}
     }
@@ -519,7 +520,7 @@ function storePolicy(p) {
         checkUnit(text(p.unitEnumId))
         if (find(ENTRY).condition("leavePolicyId", id).count() > 0)
             denied("UNIT_IN_USE", "Entries were posted in " + row.unitEnumId + "; start another policy for another unit")
-        changes.unitEnumId = text(p.unitEnumId)
+        audited("unitEnumId", text(p.unitEnumId))
     }
     for (const field of ["isPaid", "allocationRequired", "evidenceRequired"])
         if (given(p[field]) && indicator(p[field]) !== (row[field] || "N")) audited(field, indicator(p[field]))

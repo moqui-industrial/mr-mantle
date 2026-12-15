@@ -11,6 +11,7 @@ const one = (n, p) => find(n, p).one()
 const rows = (n, p) => Array.from(find(n, p).list())
 const map = r => (r.getMap ? r.getMap() : Object.assign({}, r))
 const ms = v => (v == null || v === "" ? null : Number.isFinite(Number(String(v))) ? Number(String(v)) : Date.parse(String(v)))
+const {active, rowInEffect} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const call = (n, p) => {
     const out =
         ec.service
@@ -141,9 +142,7 @@ function overlaps(a, b) {
 function validate(r, ignoreIds = []) {
     const a = access(r, true)
     if (a.direction === "public") throw new Error("New or corrected prices require an explicit internal sales vendor")
-    const policy = rows(P + "ProductPricingSetting", {organizationPartyId: a.organizationPartyId})
-        .filter(s => (ms(s.fromDate) ?? -Infinity) <= ms(r.fromDate) && (ms(s.thruDate) ?? Infinity) > ms(r.fromDate))
-        .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0]
+    const policy = rowInEffect(rows(P + "ProductPricingSetting", {organizationPartyId: a.organizationPartyId}), r.fromDate)
     if (
         !ignoreIds.length &&
         policy?.allowedPurposeIds &&
@@ -392,12 +391,7 @@ function findPrices(p) {
         out = []
     for (const row of rows(E, {productId: p.productId})) {
         if (p.productPriceId && row.productPriceId !== p.productPriceId) continue
-        if (
-            !p.includeHistory &&
-            !p.productPriceId &&
-            ((ms(row.fromDate) != null && ms(row.fromDate) > at) || (ms(row.thruDate) != null && ms(row.thruDate) <= at))
-        )
-            continue
+        if (!p.includeHistory && !p.productPriceId && !active(row, at)) continue
         if (p.priceTypeEnumId && row.priceTypeEnumId !== p.priceTypeEnumId) continue
         try {
             const a = access(row)

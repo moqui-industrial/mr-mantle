@@ -192,18 +192,18 @@ const checks = {
         )
         unpostedOf(
             () =>
-                find("mantle.account.payment.PaymentAndOrganization")
+                // each movement, so a capture counts in its own period while the rest of its payment is not captured
+                find("mantle.account.payment.PaymentLegAndPayment")
                     .condition("organizationPartyId", "in", c.organizations)
-                    .condition("paymentLegId", "is-not-null", null)
-                    .condition("statusId", "in", ["PmntDelivered", "PmntConfirmed"])
-                    .condition(stampInPeriod(c, "effectiveDate"))
-                    .orderBy("paymentId,organizationPartyId,legRole"),
+                    .condition(ec.resource.script("component://mr-mantle/service/mantle/account/BankLegs.js").movedCondition())
+                    .condition(stampInPeriod(c, "movementDate"))
+                    .orderBy("paymentId,organizationPartyId,legRole,paymentLegId"),
             "paymentId",
             payment => ({
                 recordKind: "payments",
                 recordId: payment.paymentId,
                 text: "Payment " + payment.paymentId + (payment.paymentRefNum ? " · " + payment.paymentRefNum : ""),
-                detail: amountText(payment.amount, payment.amountUomId)
+                detail: amountText(payment.legAmount, payment.legAmountUomId)
             })
         )
         return {count, items: found}
@@ -324,6 +324,7 @@ const checks = {
                         "in",
                         bills.map(bill => bill.invoiceId)
                     )
+                    .condition("organizationPartyId", "in", c.organizations)
                     .condition("releasedDate", "is-null", null)
                     .list()
             )

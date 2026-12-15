@@ -645,7 +645,8 @@ function postDeliveryCost(po, shipmentId, confirmed, lines, shipDate) {
             glAccountTypeEnumId,
             acctgTransTypeEnumId: "AttDropShipDelivery",
             organizationPartyId,
-            otherPartyId: null
+            otherPartyId: null,
+            asOfDate: shipDate
         }).glAccountId || null
     const cogsGlAccountId = account("GatCogs"),
         unreceivedGlAccountId = account("GatUnreceivedInventory")

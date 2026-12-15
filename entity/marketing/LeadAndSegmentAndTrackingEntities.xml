@@ -144,10 +144,11 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="filterJson" type="text-very-long"><description>{match: all|any, conditions: [{source, field, operator, value} or a
             nested group]}, at most three levels and twenty conditions</description></field>
-        <field name="changedByUserId" type="id"/>
+        <field name="changeReason" type="text-long" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" related="mantle.marketing.segment.MarketSegment"/>
-        <relationship type="one" title="ChangedBy" related="moqui.security.UserAccount">
-            <key-map field-name="changedByUserId" related="userId"/></relationship>
+        <relationship type="one" title="CreatedBy" related="moqui.security.UserAccount">
+            <key-map field-name="createdByUserId" related="userId"/></relationship>
         <index name="MKT_SEG_FILTER_DATE"><index-field name="marketSegmentId"/><index-field name="fromDate"/></index>
     </entity>
 

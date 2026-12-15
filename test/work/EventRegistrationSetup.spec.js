@@ -17,8 +17,8 @@ const users = {}
 const ids = {}
 const dayMs = 86400000
 const code = out => (/([A-Z][A-Z0-9_]+):/.exec(out.refusal || "") || [])[1] || (out.refusal ? "ERROR" : "")
-const revision = registrationPolicyId =>
-    entityLib.ms(row("mantle.work.registration.EventRegistrationPolicy", {registrationPolicyId}).lastUpdatedStamp)
+const revision = eventRegistrationOfferId =>
+    entityLib.ms(row("mantle.work.registration.EventRegistrationOffer", {eventRegistrationOfferId}).lastUpdatedStamp)
 // the start of the day after next at 10:00 in UTC, a week apart for the series
 const firstStart = (() => {
     const at = new Date(Date.now() + 2 * dayMs)
@@ -42,12 +42,12 @@ function event(username, name, extra = {}) {
     if (out.refusal) throw new Error("event: " + out.refusal)
     return out.workEffortId
 }
-function places(registrationPolicyId, ticketTypeId, states) {
+function places(eventRegistrationOfferId, ticketTypeId, states) {
     system(() =>
         states.forEach((statusId, index) =>
             make("mantle.work.registration.EventRegistration", {
-                registrationId: registrationPolicyId + "_R" + index + "_" + statusId,
-                registrationPolicyId,
+                registrationId: eventRegistrationOfferId + "_R" + index + "_" + statusId,
+                eventRegistrationOfferId,
                 ticketTypeId,
                 statusId,
                 holdExpireDate: statusId === "EvrHeld" ? new Date(Date.now() + 3600000) : null,
@@ -199,11 +199,11 @@ feature(
                 organizationPartyId: orgA,
                 marketingCampaignId: ids.campaign
             })
-            const fromB = as(users.managerB, E + "store#RegistrationPolicy", {workEffortId: own, totalSeats: 10})
+            const fromB = as(users.managerB, E + "store#RegistrationOffer", {workEffortId: own, totalSeats: 10})
             const readB = as(users.managerB, E + "get#EventSetup", {workEffortId: own})
             const byCampaign = as(users.reader, E + "find#Events", {marketingCampaignId: ids.campaign})
-            const offer = as(users.manager, E + "store#RegistrationPolicy", {workEffortId: own, totalSeats: 10})
-            const readerOffer = as(users.reader, E + "store#RegistrationPolicy", {workEffortId: own, totalSeats: 10})
+            const offer = as(users.manager, E + "store#RegistrationOffer", {workEffortId: own, totalSeats: 10})
+            const readerOffer = as(users.reader, E + "store#RegistrationOffer", {workEffortId: own, totalSeats: 10})
             return {
                 reader,
                 notEditor,
@@ -243,7 +243,7 @@ feature(
                     .sort()
                     .join() == [r.own, r.led].sort().join()
             r.byCampaign.eventList[0].campaignText == "Events spring"
-            r.offer.refusal == "" && !!r.offer.registrationPolicyId
+            r.offer.refusal == "" && !!r.offer.eventRegistrationOfferId
             code(r.readerOffer) == "PERMISSION_DENIED"
         }
     }
@@ -252,52 +252,52 @@ feature(
 feature("capacity is never set below the places held or confirmed, and one occurrence's seats are not another's", {
     when() {
         const second = firstStart + 7 * dayMs
-        const noKey = as(users.manager, E + "store#RegistrationPolicy", {workEffortId: ids.series, totalSeats: 3})
-        const notOne = as(users.manager, E + "store#RegistrationPolicy", {
+        const noKey = as(users.manager, E + "store#RegistrationOffer", {workEffortId: ids.series, totalSeats: 3})
+        const notOne = as(users.manager, E + "store#RegistrationOffer", {
             workEffortId: ids.series,
             occurrenceStart: new Date(firstStart + 3600000),
             totalSeats: 3
         })
-        const first = as(users.manager, E + "store#RegistrationPolicy", {
+        const first = as(users.manager, E + "store#RegistrationOffer", {
             workEffortId: ids.series,
             occurrenceStart: new Date(firstStart),
             totalSeats: 3
         })
-        const twice = as(users.manager, E + "store#RegistrationPolicy", {
+        const twice = as(users.manager, E + "store#RegistrationOffer", {
             workEffortId: ids.series,
             occurrenceStart: new Date(firstStart),
             totalSeats: 3
         })
-        const next = as(users.manager, E + "store#RegistrationPolicy", {
+        const next = as(users.manager, E + "store#RegistrationOffer", {
             workEffortId: ids.series,
             occurrenceStart: new Date(second),
             totalSeats: 3
         })
         const ticket = as(users.manager, E + "store#TicketType", {
-            registrationPolicyId: first.registrationPolicyId,
+            eventRegistrationOfferId: first.eventRegistrationOfferId,
             ticketName: "Seat",
             capacity: 3
         })
         // two confirmed and one held on the first, and a hold that has ended (not counted)
-        places(first.registrationPolicyId, ticket.ticketTypeId, ["EvrConfirmed", "EvrConfirmed", "EvrHeld"])
+        places(first.eventRegistrationOfferId, ticket.ticketTypeId, ["EvrConfirmed", "EvrConfirmed", "EvrHeld"])
         system(() =>
             make("mantle.work.registration.EventRegistration", {
-                registrationId: first.registrationPolicyId + "_ENDED",
-                registrationPolicyId: first.registrationPolicyId,
+                registrationId: first.eventRegistrationOfferId + "_ENDED",
+                eventRegistrationOfferId: first.eventRegistrationOfferId,
                 ticketTypeId: ticket.ticketTypeId,
                 statusId: "EvrHeld",
                 holdExpireDate: new Date(Date.now() - 3600000),
                 createdDate: new Date()
             })
         )
-        const below = as(users.manager, E + "store#RegistrationPolicy", {
-            registrationPolicyId: first.registrationPolicyId,
-            expectedRevision: revision(first.registrationPolicyId),
+        const below = as(users.manager, E + "store#RegistrationOffer", {
+            eventRegistrationOfferId: first.eventRegistrationOfferId,
+            expectedRevision: revision(first.eventRegistrationOfferId),
             totalSeats: 2
         })
-        const atTaken = as(users.manager, E + "store#RegistrationPolicy", {
-            registrationPolicyId: first.registrationPolicyId,
-            expectedRevision: revision(first.registrationPolicyId),
+        const atTaken = as(users.manager, E + "store#RegistrationOffer", {
+            eventRegistrationOfferId: first.eventRegistrationOfferId,
+            expectedRevision: revision(first.eventRegistrationOfferId),
             totalSeats: 3
         })
         const ticketBelow = as(users.manager, E + "store#TicketType", {
@@ -307,9 +307,9 @@ feature("capacity is never set below the places held or confirmed, and one occur
             ),
             capacity: 2
         })
-        const otherOccurrence = as(users.manager, E + "store#RegistrationPolicy", {
-            registrationPolicyId: next.registrationPolicyId,
-            expectedRevision: revision(next.registrationPolicyId),
+        const otherOccurrence = as(users.manager, E + "store#RegistrationOffer", {
+            eventRegistrationOfferId: next.eventRegistrationOfferId,
+            expectedRevision: revision(next.eventRegistrationOfferId),
             totalSeats: 1
         })
         const setup = as(users.reader, E + "get#EventSetup", {workEffortId: ids.series})
@@ -318,15 +318,15 @@ feature("capacity is never set below the places held or confirmed, and one occur
     then({noKey, notOne, first, twice, next, below, atTaken, ticketBelow, otherOccurrence, setup}) {
         code(noKey) == "OCCURRENCE_REQUIRED"
         code(notOne) == "OCCURRENCE_UNAVAILABLE"
-        first.refusal == "" && next.refusal == "" && first.registrationPolicyId != next.registrationPolicyId
+        first.refusal == "" && next.refusal == "" && first.eventRegistrationOfferId != next.eventRegistrationOfferId
         code(twice) == "OFFER_EXISTS"
         code(below) == "CAPACITY_BELOW_TAKEN"
         atTaken.refusal == ""
         code(ticketBelow) == "CAPACITY_BELOW_TAKEN"
         otherOccurrence.refusal == ""
         setup.refusal == "" && setup.offers.length == 2
-        setup.offers.find(offer => offer.registrationPolicyId == first.registrationPolicyId).takenCount == 3
-        setup.offers.find(offer => offer.registrationPolicyId == next.registrationPolicyId).takenCount == 0
+        setup.offers.find(offer => offer.eventRegistrationOfferId == first.eventRegistrationOfferId).takenCount == 3
+        setup.offers.find(offer => offer.eventRegistrationOfferId == next.eventRegistrationOfferId).takenCount == 0
         // the series' two other occurrences have no offer yet
         setup.occurrences.length == 2
     }
@@ -336,7 +336,7 @@ feature(
     "a paid ticket is not published without a payment gateway; a stale revision is refused; the public view names nothing internal",
     {
         when() {
-            const offer = as(users.manager, E + "store#RegistrationPolicy", {
+            const offer = as(users.manager, E + "store#RegistrationOffer", {
                 workEffortId: ids.webinar,
                 totalSeats: 12,
                 siteId: site,
@@ -344,18 +344,18 @@ feature(
                 publicDescription: "An hour on spring planting.",
                 termsText: "Seats are held for 15 minutes."
             })
-            const id = offer.registrationPolicyId
+            const id = offer.eventRegistrationOfferId
             const otherProduct = as(users.manager, E + "store#TicketType", {
-                registrationPolicyId: id,
+                eventRegistrationOfferId: id,
                 ticketName: "B",
                 productId: prefix + "_OTHER"
             })
             const paid = as(users.manager, E + "store#TicketType", {
-                registrationPolicyId: id,
+                eventRegistrationOfferId: id,
                 ticketName: "Standard",
                 productId: prefix + "_TICKET"
             })
-            as(users.manager, E + "store#TicketType", {registrationPolicyId: id, ticketName: "Guest"})
+            as(users.manager, E + "store#TicketType", {eventRegistrationOfferId: id, ticketName: "Guest"})
             // registration questions a content author built and published; a survey of the organization is not registration questions
             const formOf = (purposeEnumId, description) => {
                 const form = as(users.content, "mantle.party.FormDefinitionServices.create#Form", {
@@ -373,20 +373,20 @@ feature(
                 return form.formId
             }
             const surveyForm = as(users.manager, E + "store#RegistrationForm", {
-                registrationPolicyId: id,
+                eventRegistrationOfferId: id,
                 expectedRevision: revision(id),
                 formId: formOf("DbfpSurvey", "Spec survey")
             })
             const questions = as(users.manager, E + "store#RegistrationForm", {
-                registrationPolicyId: id,
+                eventRegistrationOfferId: id,
                 expectedRevision: revision(id),
                 formId: formOf("DbfpRegistration", "Spec registration")
             })
             const noGateway = as(users.manager, E + "publish#Registration", {
-                registrationPolicyId: id,
+                eventRegistrationOfferId: id,
                 expectedRevision: revision(id)
             })
-            const draftView = visitor({siteId: site, registrationPolicyId: id})
+            const draftView = visitor({siteId: site, eventRegistrationOfferId: id})
             system(() =>
                 make("mantle.account.method.PaymentGatewayOrganization", {
                     organizationPartyId: orgA,
@@ -395,12 +395,12 @@ feature(
                     isEnabled: "Y"
                 })
             )
-            const stale = as(users.manager, E + "publish#Registration", {registrationPolicyId: id, expectedRevision: 1})
+            const stale = as(users.manager, E + "publish#Registration", {eventRegistrationOfferId: id, expectedRevision: 1})
             const published = as(users.manager, E + "publish#Registration", {
-                registrationPolicyId: id,
+                eventRegistrationOfferId: id,
                 expectedRevision: revision(id)
             })
-            const view = visitor({siteId: site, registrationPolicyId: id})
+            const view = visitor({siteId: site, eventRegistrationOfferId: id})
             // the offer's question publication: the offer's own, of its organization, open with it, and never answered on SubmitForm
             const publication = row("mantle.party.FormPublication", {publicationId: questions.formPublicationId})
             const formPage = visitor(
@@ -408,22 +408,22 @@ feature(
                 "mantle.marketing.MarketingPortalServices.get#Form"
             )
             // the terms a registration accepts: a change of the terms or of the questions' consent after publication is a new revision
-            as(users.manager, E + "store#RegistrationPolicy", {
-                registrationPolicyId: id,
+            as(users.manager, E + "store#RegistrationOffer", {
+                eventRegistrationOfferId: id,
                 expectedRevision: revision(id),
                 termsText: "Seats are held for 20 minutes."
             })
             as(users.manager, E + "store#RegistrationForm", {
-                registrationPolicyId: id,
+                eventRegistrationOfferId: id,
                 expectedRevision: revision(id),
                 consentText: "I accept the workshop's terms."
             })
             const termsRevision = Number(
-                row("mantle.work.registration.EventRegistrationPolicy", {registrationPolicyId: id}).termsRevision
+                row("mantle.work.registration.EventRegistrationOffer", {eventRegistrationOfferId: id}).termsRevision
             )
-            const otherSite = visitor({siteId: prefix + "_NONE", registrationPolicyId: id})
-            const closed = as(users.manager, E + "close#Registration", {registrationPolicyId: id, expectedRevision: revision(id)})
-            const closedView = visitor({siteId: site, registrationPolicyId: id})
+            const otherSite = visitor({siteId: prefix + "_NONE", eventRegistrationOfferId: id})
+            const closed = as(users.manager, E + "close#Registration", {eventRegistrationOfferId: id, expectedRevision: revision(id)})
+            const closedView = visitor({siteId: site, eventRegistrationOfferId: id})
             const links = rows("mantle.work.effort.WorkEffortProduct", {workEffortId: ids.webinar, productId: prefix + "_TICKET"})
             return {
                 otherProduct,
@@ -466,7 +466,7 @@ feature(
             code(surveyForm) == "FORM_INVALID"
             questions.refusal == "" && !!questions.formPublicationId
             publication.purposeEnumId == "FppRegistration" && publication.organizationPartyId == orgA
-            publication.contextRecordId == published.registrationPolicyId && publication.siteId == site && publication.fromDate != null
+            publication.contextRecordId == published.eventRegistrationOfferId && publication.siteId == site && publication.fromDate != null
             formPage.kind == "NotFound"
             termsRevision == 2
             paid.refusal == ""
@@ -474,13 +474,13 @@ feature(
             code(noGateway) == "NOT_READY" && noGateway.refusal.includes("payment gateway")
             draftView.kind == "NotFound"
             code(stale) == "STALE_REVISION"
-            published.refusal == "" && published.statusId == "ErpPublished"
-            published.publicUrl == "https://mkev.example.test/marketing/Event?offer=" + published.registrationPolicyId
+            published.refusal == "" && published.statusId == "EroPublished"
+            published.publicUrl == "https://mkev.example.test/marketing/Event?offer=" + published.eventRegistrationOfferId
             view.event.title == "Spring webinar" && view.event.location == "Spec hall" && !view.event.online
             view.event.tickets.map(ticket => ticket.name + " " + ticket.priceText).join(", ") == "Standard $40.00, Guest Free"
             view.event.registrationOpen && view.event.availability == "Places available"
             Object.keys(view.event).sort().join() ==
-                "availability,cancelRule,cancellationTerms,description,endText,location,online,organizationName,registrationOpen,registrationPolicyId,registrationText,startText,terms,tickets,timeZone,title"
+                "availability,cancelRule,cancellationTerms,description,endText,eventRegistrationOfferId,location,online,organizationName,registrationOpen,registrationText,startText,terms,tickets,timeZone,title"
             Object.keys(view.event.tickets[0]).sort().join() == "availability,name,priceText,ticketTypeId"
             otherSite.kind == "NotFound"
             closed.refusal == "" && closedView.kind == "NotFound"

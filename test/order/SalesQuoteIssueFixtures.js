@@ -25,6 +25,11 @@ function system(action) {
 // A call as the user with artifact authorization on: its result, or the refusal's message (refused), in a transaction of its own.
 function as(username, verb, parameters = {}) {
     login(username)
+    // the user's organizations in the user context, as an app root's setup#UserOrganizationInfo puts them, which the
+    // organization filters read
+    const before = ec.artifactExecution.disableAuthz()
+    ec.service.sync().name("mantle.party.PartyServices.setup#UserOrganizationInfo").call()
+    if (!before) ec.artifactExecution.enableAuthz()
     const was = ec.artifactExecution.authzDisabled()
     ec.artifactExecution.enableAuthz()
     ec.message.pushErrors()
@@ -43,6 +48,7 @@ function as(username, verb, parameters = {}) {
         ec.message.clearErrors()
         ec.message.popErrors()
         if (was) ec.artifactExecution.disableAuthz()
+        for (const name of ["userOrgIds", "filterOrgIds", "activeOrgId"]) ec.user.context.remove(name)
         login("john.doe")
     }
 }

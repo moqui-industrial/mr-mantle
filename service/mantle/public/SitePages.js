@@ -278,9 +278,9 @@ const mountBase = mount => (mount.pathPrefix === "/" ? "" : mount.pathPrefix || 
 // restrictUpdate when it has none and create is set. A space without restrictUpdate is refused: anyone could change or
 // wiki-publish its pages outside Commerce.
 function pageSpaceOf(store, create) {
-    const binding = rows(STORE_SPACE, {productStoreId: store.productStoreId, spaceTypeEnumId: "PstFull"})
-        .filter(row => !row.locale && lib.active(row))
-        .sort((a, b) => (ms(b.fromDate) || 0) - (ms(a.fromDate) || 0))[0]
+    const binding = lib.rowInEffect(
+        rows(STORE_SPACE, {productStoreId: store.productStoreId, spaceTypeEnumId: "PstFull"}).filter(row => !row.locale)
+    )
     if (binding) {
         const space = one(SPACE, {wikiSpaceId: binding.wikiSpaceId})
         if (!space) refuse("SPACE_UNAVAILABLE", "The store's page space " + binding.wikiSpaceId + " is missing")
@@ -316,9 +316,7 @@ function pageSpaceOf(store, create) {
 // it has none and create is set; a space without restrictUpdate is refused, as a store's is.
 function organizationSpaceOf(organizationPartyId, create) {
     if (create) find("mantle.party.Party", {partyId: organizationPartyId}).forNoKeyUpdate(true).one()
-    const binding = rows(ORG_SPACE, {organizationPartyId})
-        .filter(row => lib.active(row))
-        .sort((a, b) => (ms(b.fromDate) || 0) - (ms(a.fromDate) || 0))[0]
+    const binding = lib.rowInEffect(rows(ORG_SPACE, {organizationPartyId}))
     if (binding) {
         const space = one(SPACE, {wikiSpaceId: binding.wikiSpaceId})
         if (!space) refuse("SPACE_UNAVAILABLE", "The organization's page space " + binding.wikiSpaceId + " is missing")
@@ -343,7 +341,17 @@ function organizationSpaceOf(organizationPartyId, create) {
             addCreator: false
         })
     )
-    asSystem(() => call("create#" + ORG_SPACE, {organizationPartyId, fromDate: nowMs(), wikiSpaceId}))
+    // written as the system, so its author is named here
+    const createdByUserId = ec.user.userId
+    asSystem(() =>
+        call("create#" + ORG_SPACE, {
+            organizationPartyId,
+            fromDate: nowMs(),
+            wikiSpaceId,
+            createdByUserId,
+            changeReason: "The organization's first landing page"
+        })
+    )
     return one(SPACE, {wikiSpaceId})
 }
 // The page space of a page's site and mount: the store's for a Shop page, the organization's for a Marketing one.
@@ -392,7 +400,7 @@ function currentVersionOf(wiki) {
 }
 
 // ===== page states =====
-const liveAt = (page, at) => !!page.versionName && (ms(page.fromDate) ?? -Infinity) <= at && (ms(page.thruDate) ?? Infinity) > at
+const liveAt = (page, at) => !!page.versionName && lib.active(page, at)
 function stateOf(page, at = nowMs()) {
     if (liveAt(page, at)) return "published"
     if (page.versionName && ms(page.thruDate) != null && ms(page.thruDate) <= at) return "withdrawn"
@@ -1112,7 +1120,7 @@ function menuOf(ctx, navigationId, forUpdate) {
 }
 function activeVersion(navigationId, at) {
     return rows(NAV_VERSION, {navigationId, publicationStateEnumId: "SpsActive"})
-        .filter(row => (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at)
+        .filter(row => lib.active(row, at))
         .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0]
 }
 // One item from its input: label, destination (checked), parent and visibility.
@@ -1251,7 +1259,7 @@ function redirectOf(ctx, redirectId, forUpdate) {
     return redirect
 }
 const liveRedirect = (row, at) =>
-    row.publicationStateEnumId === "SpsActive" && (ms(row.fromDate) ?? -Infinity) <= at && (ms(row.thruDate) ?? Infinity) > at
+    row.publicationStateEnumId === "SpsActive" && lib.active(row, at)
 // The path a destination leads to on the site, for following redirects (null off the site).
 function targetPath(ctx, typeEnumId, value) {
     try {

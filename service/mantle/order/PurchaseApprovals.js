@@ -11,7 +11,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const policyModule = ec.resource.script("component://mr-mantle/service/mantle/order/PurchasePolicy.js")
 const orders = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrders.js")
-const {find, one, rows, call, denied, access, ms} = lib
+const {find, one, oneWith, rows, call, denied, access, ms} = lib
 
 const POLICY = "mantle.order.purchase.PurchaseApprovalPolicy",
     DECISION = "mantle.order.purchase.PurchaseApprovalDecision",
@@ -284,7 +284,7 @@ function orderSource(po) {
 // user who submitted it is the one who started the profile row in effect.
 function supplierSource(organizationPartyId, supplierPartyId) {
     const profileRows = rows(PROFILE, {organizationPartyId, supplierPartyId})
-    const current = profileRows.filter(row => lib.active(row)).sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0] || null
+    const current = lib.rowInEffect(profileRows)
     return {
         sourceEntityName: PARTY,
         sourceId: String(supplierPartyId),
@@ -299,7 +299,7 @@ function supplierSource(organizationPartyId, supplierPartyId) {
         profile: current,
         statusId: current?.approvalStatusId || null,
         label: "supplier " + partyName(supplierPartyId),
-        submittedBy: userId => !!current && current.changedByUserId === userId
+        submittedBy: userId => !!current && current.createdByUserId === userId
     }
 }
 
@@ -525,7 +525,7 @@ function wholeOf(value, label, minimum) {
     return number
 }
 function validate(values) {
-    if (!one("moqui.basic.Enumeration", {enumId: values.sourceTypeEnumId || "_NA_", enumTypeId: "PurchaseApprovalSource"}))
+    if (!oneWith("moqui.basic.Enumeration", {enumId: values.sourceTypeEnumId || "_NA_"}, {enumTypeId: "PurchaseApprovalSource"}))
         denied("POLICY_INVALID", "Choose what the policy approves")
     values.fromAmount = amountOf(values.fromAmount, "from amount")
     values.thruAmount = amountOf(values.thruAmount, "through amount")

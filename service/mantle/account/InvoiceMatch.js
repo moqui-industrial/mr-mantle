@@ -1603,7 +1603,7 @@ function policies(p) {
                   : "Organization",
             billBasisName: names[row.billBasisEnumId] || row.billBasisEnumId,
             varianceActionName: names[row.varianceActionEnumId] || row.varianceActionEnumId,
-            inEffect: Number(row.fromDate) <= Number(now) && (!row.thruDate || Number(row.thruDate) > Number(now)),
+            inEffect: ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").active(row, now),
             quantityToleranceText: text(row.quantityTolerancePercent) + "% or " + text(row.quantityToleranceQuantity),
             priceToleranceText: text(row.priceTolerancePercent) + "% or " + text(row.priceToleranceAmount)
         })

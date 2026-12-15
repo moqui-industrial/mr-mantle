@@ -160,7 +160,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- P14 (design §9 MaintenanceSettings "due job/lead defaults"): the days ahead a plan's work is made when its terms name none -->
     <extend-entity entity-name="MaintenancePolicy" package="mantle.work.maintenance">
-        <field name="pmLeadDays" type="number-integer"><description>The days before a due date its preventive work is made, for a
+        <field name="pmLeadDays" type="number-integer" enable-audit-log="update"><description>The days before a due date its preventive work is made, for a
             plan whose terms name none (zero when empty: on the day)</description></field>
     </extend-entity>
 

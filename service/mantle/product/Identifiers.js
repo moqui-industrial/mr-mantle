@@ -9,7 +9,6 @@ const find = (n, p = {}) => policy().find(n, p),
     map = r => policy().map(r),
     ms = v => policy().ms(v),
     iso = v => policy().iso(v),
-    active = (r, d) => policy().active(r, d),
     hash = v => policy().fingerprint(v)
 const formats = ["Code128", "GTIN", "EAN-13", "EAN-8", "UPC-A", "ITF-14", "GS1-128", "QR", "DataMatrix"],
     retailTypes = ["PidtEan", "PidtUpca", "PidtGtin"]
@@ -23,11 +22,7 @@ function defaults(type) {
     }
 }
 function current(org, type, date) {
-    return (
-        rows(P, {organizationPartyId: org, productIdTypeEnumId: type})
-            .filter(r => active(r, date))
-            .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0] || null
-    )
+    return policy().rowInEffect(rows(P, {organizationPartyId: org, productIdTypeEnumId: type}), date)
 }
 function historyRevision(org, type) {
     return hash(
@@ -94,8 +89,7 @@ function storePolicy(p) {
     if (previous && (!previous.thruDate || ms(previous.thruDate) > ms(date)))
         call("update#" + P, {
             productIdentifierPolicyId: previous.productIdentifierPolicyId,
-            thruDate: iso(date),
-            changeReason: why
+            thruDate: iso(date)
         })
     const out = call(
         "create#" + P,

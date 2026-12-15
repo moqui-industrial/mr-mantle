@@ -651,6 +651,8 @@ function applyItems(run, paymentId) {
         const applied = call("mantle.account.PaymentServices.apply#InvoicePayment", {
             paymentId,
             invoiceId: item.invoiceId,
+            organizationPartyId: run.organizationPartyId,
+            direction: "payable",
             amount: item.paymentAmount,
             appliedDate: payTime
         })

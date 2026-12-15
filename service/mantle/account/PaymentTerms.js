@@ -293,11 +293,12 @@ function schedule(invoice, onDate = ec.user.nowTimestamp, organizationPartyId = 
 }
 // The account a prompt-payment discount posts to: the organization's ItemPromptDiscount account for the side (outgoing
 // for customer invoices, incoming for bills).
-function discountAccount(organizationPartyId, receivable) {
+function discountAccount(organizationPartyId, receivable, asOfDate = null) {
     const found = call("mantle.ledger.InvoiceAutoPostServices.get#InvoiceItemGlAccount", {
         organizationPartyId,
         itemTypeEnumId: "ItemPromptDiscount",
-        direction: receivable ? "O" : "I"
+        direction: receivable ? "O" : "I",
+        asOfDate
     })
     if (!found.glAccountId) denied("DISCOUNT_ACCOUNT_MISSING", "The prompt-payment discount account is not configured")
     return found.glAccountId
@@ -316,7 +317,7 @@ function checkPromptDiscount(p) {
         if (offered.isZero() || amount.compare(offered) > 0)
             denied("DISCOUNT_NOT_AVAILABLE", "The invoice's terms offer no discount of this amount on the date and today")
     }
-    const account = discountAccount(p.organizationPartyId, p.receivable)
+    const account = discountAccount(p.organizationPartyId, p.receivable, p.onDate)
     if (p.glAccountId && p.glAccountId !== account)
         denied(
             "DISCOUNT_ACCOUNT_FIXED",

@@ -97,9 +97,7 @@ function record(id, need = "read", entity = P + "Product") {
 }
 function settings(p) {
     const at = p.asOfDate || ec.user.nowTimestamp,
-        row = list(P + "ProductCatalogSetting", {organizationPartyId: p.organizationPartyId})
-            .filter(r => policy().active(r, at))
-            .sort((a, b) => ms(b.fromDate) - ms(a.fromDate))[0],
+        row = policy().rowInEffect(list(P + "ProductCatalogSetting", {organizationPartyId: p.organizationPartyId}), at),
         out = Object.assign({}, defaults)
     // the defaults of an organization with no policy row are CatalogSettings.js's
     if (!row)
@@ -351,6 +349,7 @@ function partyRow(p) {
         throw new Error("Party is not available")
     if (!["Customer", "Manufacturer", "Distributor"].includes(data.roleTypeId)) throw new Error("Choose a catalog party role")
     const periods = ec.resource.script("component://mr-mantle/service/mantle/product/ProductPeriods.js")
+    ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(p.partyId)
     const selected = periods.selected(spec.entity, key, spec.id, p.productPartyId, p.fromDate)
     // Adding a role at a withdrawn start creates a fresh period. Retain the cancelled row.
     const old = selected && (p.productPartyId || ms(selected.fromDate) !== ms(selected.thruDate)) ? selected : null

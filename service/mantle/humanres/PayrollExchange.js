@@ -367,7 +367,7 @@ function sourceOf(p) {
 function historyEmployment(partyId, organizationPartyId, dayText) {
     const atMs = ms(dayNoon(dayText))
     const all = Array.from(people.employmentFind().condition({fromPartyId: partyId, toPartyId: organizationPartyId}).list())
-    const open = all.filter(row => (ms(row.fromDate) ?? -Infinity) <= atMs && (ms(row.thruDate) ?? Infinity) > atMs)
+    const open = all.filter(row => lib.active(row, atMs))
     // a final pay after the last day: an employment that ended within the 31 days before
     const ended = all.filter(row => row.thruDate != null && ms(row.thruDate) <= atMs && atMs - ms(row.thruDate) <= 31 * 86400000)
     const candidates = open.length ? open : ended
@@ -536,7 +536,7 @@ function previewHistory(userScope, p) {
 function publishedTerm(payrollComponentId, atMs) {
     return (
         rows(TERM, {payrollComponentId, statusId: "PtsPublished"}).find(
-            term => (ms(term.fromDate) ?? -Infinity) <= atMs && (ms(term.thruDate) ?? Infinity) > atMs
+            term => lib.active(term, atMs)
         ) || null
     )
 }

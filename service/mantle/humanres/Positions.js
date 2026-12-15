@@ -544,6 +544,14 @@ function storePosition(p) {
 }
 
 // ===== store#PositionHolder =====
+// A position whose holder the caller may change. A party merge asks too (PartyPeriodMerge.js).
+function editedPosition(emplPositionId, lock = false) {
+    const userScope = editorScope("Changing a position's holder")
+    const position = find(POSITION, {emplPositionId: text(emplPositionId)}).useCache(false).forNoKeyUpdate(lock).one()
+    if (!position || !userScope.organizationPartyIds.includes(position.organizationPartyId))
+        denied("RECORD_UNAVAILABLE", "Position " + text(emplPositionId) + " is not available")
+    return position
+}
 // A person holds a position from a date (the occupancy P6's hire and employment change write), or a holding ends. Refused: a
 // caller without PEOPLE_HR_VIEW and PEOPLE_HR_EDIT (PERMISSION_DENIED); a position outside the scope (RECORD_UNAVAILABLE), not in
 // effect on the date (POSITION_NOT_IN_EFFECT) or inactive (POSITION_INACTIVE); no person (PERSON_REQUIRED) or one the employer
@@ -551,10 +559,8 @@ function storePosition(p) {
 // holding that is not the position's (RECORD_UNAVAILABLE), has ended (HOLDER_ENDED), is on or before its start (DATE_STALE) or
 // moves later into another holder's period (POSITION_OCCUPIED). A holding ends with the position at the latest.
 function storePositionHolder(p) {
-    const userScope = editorScope("Changing a position's holder")
-    const position = find(POSITION, {emplPositionId: text(p.emplPositionId)}).useCache(false).forNoKeyUpdate(true).one()
-    if (!position || !userScope.organizationPartyIds.includes(position.organizationPartyId))
-        denied("RECORD_UNAVAILABLE", "Position " + text(p.emplPositionId) + " is not available")
+    ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(text(p.partyId))
+    const position = editedPosition(p.emplPositionId, true)
     const partyId = text(p.partyId)
     if (!partyId) denied("PERSON_REQUIRED", "Choose the person")
     const id = text(p.emplPositionPartyId)
@@ -1083,5 +1089,6 @@ function run(op, p) {
     holdersOf,
     holdSeat,
     endHolding,
+    editedPosition,
     checkDepartment
 })

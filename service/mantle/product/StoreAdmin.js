@@ -474,15 +474,20 @@ const sections = {
                 .limit(100)
                 .list()
         )
-        // Match each audit row to an actual setting on this store. IDs can coincide with other stores' IDs.
-        const settings = new Map(rows(S + "ProductStoreSetting", {productStoreId: store.productStoreId})
-            .map(row => [row.productStoreSettingId, row.settingTypeEnumId]))
-        if (settings.size) {
-            found.push(...Array.from(find("moqui.entity.EntityAuditLog", {changedEntityName: S + "ProductStoreSetting"})
-                .condition("pkPrimaryValue", "in", Array.from(settings.keys())).orderBy("-changedDate").limit(100).list()))
-            found.sort((a, b) => ms(b.changedDate) - ms(a.changedDate))
-            found.splice(100)
+        // The store's settings and shipping rates have their own IDs: each audit row is matched to a row of this store, as an
+        // ID can be another entity's too.
+        const named = {
+            [S + "ProductStoreSetting"]: new Map(rows(S + "ProductStoreSetting", {productStoreId: store.productStoreId})
+                .map(row => [row.productStoreSettingId, enumText(row.settingTypeEnumId)])),
+            [S + "ProductStoreShippingRate"]: new Map(rows(S + "ProductStoreShippingRate", {productStoreId: store.productStoreId})
+                .map(row => [row.shippingRateId, "Shipping rate " + (row.description || row.shippingRateId)]))
         }
+        for (const [changedEntityName, names] of Object.entries(named))
+            if (names.size)
+                found.push(...Array.from(find("moqui.entity.EntityAuditLog", {changedEntityName})
+                    .condition("pkPrimaryValue", "in", Array.from(names.keys())).orderBy("-changedDate").limit(100).list()))
+        found.sort((a, b) => ms(b.changedDate) - ms(a.changedDate))
+        found.splice(100)
         const userIds = Array.from(new Set(found.map(row => row.changedByUserId).filter(Boolean)))
         const users = userIds.length
             ? Object.fromEntries(
@@ -495,9 +500,9 @@ const sections = {
         return found.map(row => ({
             auditHistorySeqId: row.auditHistorySeqId,
             changedDateText: dateText(row.changedDate),
-            // a setting's change is named by its type (P6)
+            // a setting's change is named by its type (P6), a rate's by its description
             fieldText:
-                (row.changedEntityName === S + "ProductStoreSetting" ? enumText(settings.get(row.pkPrimaryValue)) + ": " : "") +
+                (named[row.changedEntityName] ? named[row.changedEntityName].get(row.pkPrimaryValue) + ": " : "") +
                 (historyLabels[row.changedFieldName] || row.changedFieldName),
             oldValueText: row.oldValueText || "",
             newValueText: row.newValueText || "",
@@ -715,12 +720,17 @@ function storeStoreFacility(p) {
     )
     return Object.assign({productStoreId: store.productStoreId}, saved)
 }
-function storeStoreParty(p) {
+// A store, or a store group, whose staff the user may change. A party merge asks too (PartyPeriodMerge.js).
+function staffedStore(productStoreId) {
     const s = scope("edit")
     // a staff row is the limit itself: a store-limited member who ended or dated their own (or a colleague's) row would widen
     // it to every store of the organization, and one who added a manager would limit them
     if (s.storeLimit) denied("STORE_LIMITED", "A store-limited staff member does not assign store staff")
-    const store = storeOf(s, p.productStoreId)
+    return storeOf(s, productStoreId)
+}
+const staffedGroup = productStoreGroupId => groupOf(scope("edit"), productStoreGroupId)
+function storeStoreParty(p) {
+    const store = staffedStore(p.productStoreId)
     const roleTypeId = p.roleTypeId || "StoreStaff"
     if (!Object.hasOwn(staffRoles, roleTypeId)) denied("ROLE_NOT_STAFF", "Only a staff role is set here")
     if (!(p.end === true || p.end === "true" || p.end === "Y") && !worksFor(p.partyId, store.organizationPartyId))
@@ -1134,6 +1144,7 @@ function storeStoreGroup(p) {
         })
         return {productStoreGroupId: created.productStoreGroupId, created: true}
     }
+    ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(p.partyId)
     storePeriods().lock({productStoreGroupId: p.productStoreGroupId})
     const {group, owner} = groupOf(s, p.productStoreGroupId)
     if ((p.productStoreGroupMemberId && !p.memberStoreId) || (p.productStoreGroupPartyId && !p.partyId) ||
@@ -1775,6 +1786,8 @@ const operations = {
     scope,
     storeQuery,
     storeOf,
+    staffedStore,
+    staffedGroup,
     // P3 (StoreMerchandising.js): the dated save, the date and reason checks and row dates, shared by the store modules
     dateOf,
     reason,

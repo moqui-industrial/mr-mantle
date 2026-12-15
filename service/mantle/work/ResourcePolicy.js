@@ -774,8 +774,8 @@ function storeApprover(p) {
     const id = p.assetId ? "assetPartyAssignmentId" : "facilityPartyId"
     if (p.assetId ? p.facilityPartyId : p.assetPartyAssignmentId) denied("APPROVER_NONE", "Choose an approver of this resource")
     const periodId = text(p[id])
-    // A facility role can move with a party merge. Lock the parties first, including a handover's recipient.
-    if (p.facilityId && partyId)
+    // An approver's role can move with a party merge. Lock the parties first, including a handover's recipient.
+    if (partyId)
         find("mantle.party.Party")
             .condition("partyId", "in", ids([partyId, replacementPartyId]))
             .orderBy("partyId")

@@ -99,14 +99,14 @@ function bom(productId, items, header = {}) {
     call(B + "release#BomDraft", {productBomId, expectedRevision: detail.expectedRevision, changeReason: "Spec release"})
     return productBomId
 }
-function salesOrder(orderId, productId, quantity, requiredByDate) {
+function salesOrder(orderId, productId, quantity, requiredByDate, vendorPartyId = org, facilityId = warehouse) {
     call("create#mantle.order.OrderHeader", {orderId, statusId: "OrderApproved", currencyUomId: "USD"})
     call("create#mantle.order.OrderPart", {
         orderId,
         orderPartSeqId: "01",
-        vendorPartyId: org,
+        vendorPartyId,
         customerPartyId: customer,
-        facilityId: warehouse,
+        facilityId,
         statusId: "OrderApproved"
     })
     call("create#mantle.order.OrderItem", {
@@ -347,6 +347,26 @@ feature("an obsolete product and a product with no source are exceptions, never 
     }
 })
 
+feature("a suggestion of another organization's plan is not shown through this one's", {
+    when() {
+        const E = "mantle.request.requirement."
+        call("create#" + E + "PlanningRun", {planningRunId: "SPL_FOREIGN_RUN", organizationPartyId: other})
+        call("create#" + E + "PlanningSuggestion", {
+            planningSuggestionId: "SPL_FOREIGN",
+            planningRunId: "SPL_FOREIGN_RUN",
+            productId: "SPL_RM_A",
+            quantity: 7,
+            provenanceJson: JSON.stringify([{kind: "salesOrder", label: "Theirs", quantity: 7, orderId: "SPL_THEIR_ORDER"}])
+        })
+        const answer = read("spl_reader", {planningSuggestionId: "SPL_FOREIGN"})
+        return {error: answer.error, selected: answer.selected ?? null, lines: answer.demandSupply || [], text: JSON.stringify(answer)}
+    },
+    then({error, selected, lines, text}) {
+        error == "" && selected == null && lines.length == 0
+        !text.includes("SPL_THEIR_ORDER")
+    }
+})
+
 feature("the demand and supply of a suggestion explain it, the kit assembly run shown and not netted", {
     when() {
         const answer = read("spl_reader", {planningSuggestionId: state.buySuggestionId})
@@ -479,7 +499,8 @@ feature("the schedule's option nets held quantity whose inspection is due within
         })
         plan("spl_planner")
         const netted = read("spl_planner")
-        run("spl_planner", S + "store#PlanSchedule", {organizationPartyId: org, facilityIds: [warehouse], netHeldQuantity: "N"})
+        state.planScheduleId = stored.planScheduleId
+        run("spl_planner", S + "store#PlanSchedule", {planScheduleId: stored.planScheduleId, netHeldQuantity: "N"})
         plan("spl_planner")
         const plain = read("spl_planner")
         return {reader, stored, netted, plain}
@@ -521,8 +542,7 @@ feature("a second facility's surplus is a transfer suggestion, shown and not con
 feature("an active schedule that is due runs as the user who kept it, and its next run moves on by its interval", {
     when() {
         const stored = run("spl_planner", S + "store#PlanSchedule", {
-            organizationPartyId: org,
-            facilityIds: [warehouse],
+            planScheduleId: state.planScheduleId,
             intervalHours: 12,
             active: "Y",
             nextRunDate: new Date(Date.now() - 60000)
@@ -533,7 +553,7 @@ feature("an active schedule that is due runs as the user who kept it, and its ne
         const mine = (ran.results || []).find(row => row.organizationPartyId === org) || {}
         const planningRun = one("mantle.request.requirement.PlanningRun", {planningRunId: mine.planningRunId || "_NA_"})
         const schedule = one("mantle.request.requirement.PlanSchedule", {organizationPartyId: org})
-        run("spl_planner", S + "store#PlanSchedule", {organizationPartyId: org, facilityIds: [warehouse], active: "N"})
+        run("spl_planner", S + "store#PlanSchedule", {planScheduleId: state.planScheduleId, active: "N"})
         return {stored, ran, mine, planningRun, schedule}
     },
     then({stored, ran, mine, planningRun, schedule}) {
@@ -663,8 +683,7 @@ feature("a schedule whose user can no longer sign in is named on it, the other s
             nextRunDate: new Date(Date.now() - 60000)
         })
         const mine = run("spl_planner", S + "store#PlanSchedule", {
-            organizationPartyId: org,
-            facilityIds: [warehouse],
+            planScheduleId: state.planScheduleId,
             intervalHours: 12,
             active: "Y",
             nextRunDate: new Date(Date.now() - 60000)
@@ -676,8 +695,8 @@ feature("a schedule whose user can no longer sign in is named on it, the other s
         call("update#moqui.security.UserAccount", {userId: "SPL_OUTSIDER", disabled: "N"})
         const results = ran.results || []
         const otherSchedule = one("mantle.request.requirement.PlanSchedule", {organizationPartyId: other})
-        run("spl_planner", S + "store#PlanSchedule", {organizationPartyId: org, facilityIds: [warehouse], active: "N"})
-        call("update#mantle.request.requirement.PlanSchedule", {organizationPartyId: other, active: "N"})
+        run("spl_planner", S + "store#PlanSchedule", {planScheduleId: state.planScheduleId, active: "N"})
+        call("update#mantle.request.requirement.PlanSchedule", {planScheduleId: outsider.planScheduleId, active: "N"})
         // the sub-assembly's BOM cannot be read without METHOD_VIEW: the run goes on, naming it (F-P14a-2)
         const noMethod = plan("spl_nomethod", {productIds: ["SPL_SUB"]})
         const noMethodSub = byProduct(read("spl_planner"), "SPL_SUB")
@@ -693,5 +712,459 @@ feature("a schedule whose user can no longer sign in is named on it, the other s
         !!results.find(row => row.organizationPartyId == org).planningRunId
         otherSchedule.lastRunMessage.includes("SCHEDULE_USER_UNAVAILABLE")
         msOf(otherSchedule.nextRunDate) > Date.now() + 5 * 3600000
+    }
+})
+
+feature("a facility is named by one plan schedule of an organization; one under another's leaves it, and one that names none plans the rest", {
+    when() {
+        const store = (parameters, username = "spl_planner") =>
+            run(username, S + "store#PlanSchedule", Object.assign({organizationPartyId: org}, parameters))
+        const facilities = out => Array.from(out.schedule?.facilityIds || []).join(",")
+        const taken = store({facilityIds: [warehouse]})
+        // a line under a planned warehouse may have a schedule of its own: the warehouse is planned without it
+        const under = store({facilityIds: [line]})
+        const without = read("spl_planner").schedule
+        run("spl_planner", S + "delete#PlanSchedule", {planScheduleId: under.planScheduleId})
+        const rest = store({netHeldQuantity: "Y", horizonDays: 45})
+        const secondRest = store({})
+        const ownRest = store({planScheduleId: state.planScheduleId, facilityIds: []})
+        // a plan of a facility takes the options of the schedule that covers it, and one of both takes none
+        plan("spl_planner", {facilityIds: [second]})
+        const ofRest = read("spl_planner", {facilityIds: [second]})
+        plan("spl_planner", {facilityIds: [warehouse, second]})
+        const ofBoth = read("spl_planner", {facilityIds: [warehouse, second]})
+        // named by another schedule, the facility leaves the rest
+        const named = store({facilityIds: [second], netHeldQuantity: "N"})
+        const restAfter = read("spl_planner", {facilityIds: [second]}).schedules.find(row => row.plansRest)
+        const moved = store({planScheduleId: named.planScheduleId, facilityIds: [warehouse, second]})
+        const foreign = run("spl_outsider", S + "delete#PlanSchedule", {planScheduleId: named.planScheduleId})
+        const deleted = run("spl_planner", S + "delete#PlanSchedule", {planScheduleId: named.planScheduleId})
+        const runs = one("mantle.request.requirement.PlanSchedule", {planScheduleId: rest.planScheduleId})
+        run("spl_planner", S + "delete#PlanSchedule", {planScheduleId: rest.planScheduleId})
+        const left = rows("mantle.request.requirement.PlanScheduleFacility", {planScheduleId: named.planScheduleId})
+        return {taken, under, without, rest, restIds: facilities(rest), secondRest, ownRest, ofRest, ofBoth, named, restAfter, moved,
+            foreign, deleted, left, runs}
+    },
+    then({taken, under, without, rest, restIds, secondRest, ownRest, ofRest, ofBoth, named, restAfter, moved, foreign, deleted, left, runs}) {
+        taken.error.includes("FACILITY_SCHEDULED") && under.error == "" && Array.from(under.schedule.facilityIds) == [line]
+        without.planScheduleId == state.planScheduleId && without.withoutFacilityNames == line
+        rest.error == "" && rest.schedule.plansRest == true && restIds.split(",").includes(second)
+        !restIds.split(",").includes(warehouse)
+        secondRest.error.includes("FACILITY_SCHEDULED") && ownRest.error.includes("FACILITY_SCHEDULED")
+        ofRest.schedule.planScheduleId == rest.planScheduleId && ofRest.run.netHeldQuantity == "Y" && ofRest.run.horizonDays == 45
+        ofBoth.schedule.exists == false && ofBoth.run.netHeldQuantity == "N" && ofBoth.schedules.length == 2
+        named.error == "" && named.schedule.netHeldQuantity == "N"
+        !Array.from(restAfter.facilityIds).includes(second)
+        moved.error.includes("FACILITY_SCHEDULED")
+        foreign.error.includes("RECORD_UNAVAILABLE") && deleted.error == "" && left == []
+        // only a run of the schedule's own set is its last run
+        runs.lastPlanningRunId == (restIds == second ? ofRest.run.planningRunId : null)
+    }
+})
+
+// ===== who plans a facility =====
+// An organization with the demand given, by its warehouses, and a planner of its own.
+function planOrganization(name, demand) {
+    const organizationPartyId = "SPL_" + name
+    const facility = key => organizationPartyId + "_" + key
+    call("create#mantle.party.Party", {partyId: organizationPartyId, partyTypeEnumId: "PtyOrganization"})
+    call("create#mantle.party.Organization", {partyId: organizationPartyId, organizationName: organizationPartyId})
+    call("create#mantle.party.PartyRole", {partyId: organizationPartyId, roleTypeId: "OrgInternal"})
+    user(organizationPartyId + "_U", ["SUPPLY_PLAN_RUN", "PRODUCTION_VIEW", "METHOD_VIEW"], organizationPartyId)
+    for (const [key, quantity] of Object.entries(demand)) {
+        call("create#mantle.facility.Facility", {
+            facilityId: facility(key),
+            facilityName: key,
+            facilityTypeEnumId: "FcTpWarehouse",
+            ownerPartyId: organizationPartyId
+        })
+        const orderId = "SO_" + facility(key)
+        call("create#mantle.order.OrderHeader", {orderId, statusId: "OrderApproved", currencyUomId: "USD"})
+        call("create#mantle.order.OrderPart", {
+            orderId,
+            orderPartSeqId: "01",
+            vendorPartyId: organizationPartyId,
+            customerPartyId: customer,
+            facilityId: facility(key),
+            statusId: "OrderApproved"
+        })
+        call("create#mantle.order.OrderItem", {
+            orderId,
+            orderPartSeqId: "01",
+            orderItemSeqId: "01",
+            productId: "SPL_RM_D",
+            quantity,
+            unitAmount: 10,
+            requiredByDate: new Date(Date.now() + 10 * dayMs)
+        })
+    }
+    const username = organizationPartyId.toLowerCase() + "_u"
+    const requirements = () =>
+        rows("mantle.request.requirement.Requirement", {organizationPartyId, statusId: "RqmtStProposed"}).sort((a, b) =>
+            a.facilityId.localeCompare(b.facilityId)
+        )
+    // the quantity proposed for each facility, two proposals for one shown as two
+    const proposed = () =>
+        requirements()
+            .map(row => row.facilityId.slice(organizationPartyId.length + 1) + ":" + n(row.quantity))
+            .join(" ")
+    const save = (keys, parameters = {}) =>
+        run(username, S + "store#PlanSchedule", {
+            organizationPartyId,
+            ...(keys ? {facilityIds: keys.map(facility)} : {}),
+            ...parameters
+        })
+    const runOf = planScheduleId => run(username, S + "run#SupplyPlan", {planScheduleId})
+    return {
+        organizationPartyId,
+        username,
+        facility,
+        proposed,
+        save,
+        runOf,
+        requirementOf: key => requirements().find(row => row.facilityId === facility(key))?.requirementId,
+        move: (key, under) =>
+            call("update#mantle.facility.Facility", {
+                facilityId: facility(key),
+                parentFacilityId: under ? facility(under) : null
+            }),
+        // a made product, its BOM released, with a demand at a warehouse: a make suggestion
+        make(key, quantity, productId = organizationPartyId + "_FIN") {
+            const part = organizationPartyId + "_RM"
+            if (!one("mantle.product.Product", {productId})) {
+                const first = !one("mantle.product.Product", {productId: part})
+                for (const id of first ? [productId, part] : [productId])
+                    call("create#mantle.product.Product", {
+                        productId: id,
+                        productName: id,
+                        productTypeEnumId: "PtAsset",
+                        assetTypeEnumId: "AstTpInventory",
+                        amountUomId: "OTH_ea",
+                        ownerPartyId: organizationPartyId,
+                        statusId: "PrdActive"
+                    })
+                if (first) call("create#mantle.product.ProductPrice", {
+                    productId: part,
+                    vendorPartyId: supplier,
+                    pricePurposeEnumId: "PppPurchase",
+                    priceTypeEnumId: "PptCurrent",
+                    fromDate: since,
+                    price: 1,
+                    priceUomId: "USD"
+                })
+                if (first) user(organizationPartyId + "_M", ["METHOD_VIEW", "METHOD_EDIT", "METHOD_APPROVE"], organizationPartyId)
+                as(organizationPartyId.toLowerCase() + "_m", () =>
+                    bom(productId, [{productId: part, quantity: 2}], {organizationPartyId})
+                )
+            }
+            const orderId = "SO_" + facility(key) + "_" + productId
+            salesOrder(orderId, productId, quantity, new Date(Date.now() + 10 * dayMs), organizationPartyId, facility(key))
+            return {error: "", productId}
+        },
+        // a planner of the organization who cannot read a method
+        plainUser() {
+            const id = organizationPartyId + "_P"
+            if (!one("moqui.security.UserAccount", {userId: id})) user(id, ["SUPPLY_PLAN_RUN"], organizationPartyId)
+            return id
+        },
+        remove: planScheduleId => run(username, S + "delete#PlanSchedule", {planScheduleId}),
+        // runs of the schedules in turn, with what is proposed after each
+        after: (...planScheduleIds) =>
+            planScheduleIds.map(planScheduleId => {
+                const ran = runOf(planScheduleId)
+                return ran.error || proposed()
+            })
+    }
+}
+const past = () => new Date(Date.now() - 60000)
+const scheduleRowOf = planScheduleId => one("mantle.request.requirement.PlanSchedule", {planScheduleId})
+const dueNow = planScheduleId => msOf(scheduleRowOf(planScheduleId).nextRunDate) <= Date.now()
+// the scheduled job's results of an organization, by schedule
+function runDue(organizationPartyId) {
+    const ran = invoke(S + "run#ScheduledSupplyPlans", {})
+    login("john.doe")
+    ec.artifactExecution.disableAuthz()
+    return Object.fromEntries(
+        (ran.results || []).filter(row => row.organizationPartyId === organizationPartyId).map(row => [row.planScheduleId, row])
+    )
+}
+const later = () => new Date(Date.now() + 10 * dayMs)
+
+feature("a facility with a schedule of its own, moved under another's, is planned by its own; neither ends the other's proposal", {
+    when() {
+        const outcome = name => {
+            const at = planOrganization(name, {WH: 7, WH2: 10})
+            const b = at.save(["WH2"], {nextRunDate: later()}).planScheduleId
+            const a = at.save(["WH"], {nextRunDate: later()}).planScheduleId
+            at.after(a, b)
+            at.move("WH2", "WH")
+            const kept = at.requirementOf("WH")
+            return {at, a, b, kept}
+        }
+        const first = outcome("OWN1")
+        // the moved one's schedule alone, again and again, then the other, and then the other way round
+        const moved = first.at.after(first.b, first.b)
+        const untouched = first.at.requirementOf("WH") === first.kept
+        const then = first.at.after(first.a, first.b, first.a)
+        const second = outcome("OWN2")
+        const other = second.at.after(second.a, second.a, second.b)
+        const shown = run(second.at.username, S + "get#SupplyPlan", {planScheduleId: second.a})
+        const paused = second.at.save(null, {planScheduleId: second.b, active: "N"})
+        const whilePaused = second.at.after(second.a)
+        return {moved, untouched, then, other, shown, paused, whilePaused, horizon: second.at.save(null, {planScheduleId: second.b, horizonDays: ""})}
+    },
+    then({moved, untouched, then, other, shown, paused, whilePaused, horizon}) {
+        moved == ["WH:7 WH2:10", "WH:7 WH2:10"] && untouched == true
+        then == ["WH:7 WH2:10", "WH:7 WH2:10", "WH:7 WH2:10"]
+        other == ["WH:7 WH2:10", "WH:7 WH2:10", "WH:7 WH2:10"]
+        shown.schedule.facilityNames == "WH" && shown.schedule.withoutFacilityNames == "WH2" && shown.run.facilityNames == "WH"
+        // paused, it keeps its facility: no other schedule plans it, and what was proposed stays
+        paused.error == "" && paused.schedule.active == "N" && whilePaused == ["WH:7 WH2:10"]
+        horizon.error == "" && horizon.schedule.horizonDays == null
+    }
+})
+
+feature("a facility moved under one whose schedule is not due, or cannot run, is still planned by its own", {
+    when() {
+        const at = planOrganization("DUE", {WH: 7, WH2: 10})
+        const a = at.save(["WH"], {active: "Y", nextRunDate: later(), horizonDays: 30}).planScheduleId
+        const b = at.save(["WH2"], {active: "Y", nextRunDate: past(), horizonDays: 45}).planScheduleId
+        at.move("WH2", "WH")
+        const alone = runDue(at.organizationPartyId)
+        const onlyOwn = at.proposed()
+        const run45 = one("mantle.request.requirement.PlanningRun", {planningRunId: alone[b].planningRunId})
+        at.save(null, {planScheduleId: a, nextRunDate: past()})
+        const both = runDue(at.organizationPartyId)
+        const proposedBoth = at.proposed()
+        // the first's user cannot sign in: the second goes on
+        call("update#mantle.request.requirement.PlanSchedule", {planScheduleId: a, nextRunDate: past(), runAsUserId: null})
+        at.save(null, {planScheduleId: b, nextRunDate: past()})
+        const failed = runDue(at.organizationPartyId)
+        for (const planScheduleId of [a, b])
+            call("update#mantle.request.requirement.PlanSchedule", {planScheduleId, active: "N"})
+        return {a, b, alone, onlyOwn, run45, both, proposedBoth, failed, afterFailed: at.proposed()}
+    },
+    then({a, b, alone, onlyOwn, run45, both, proposedBoth, failed, afterFailed}) {
+        alone[a] == null && alone[b].error == null && onlyOwn == "WH2:10" && run45.horizonDays == 45
+        both[a].error == null && proposedBoth == "WH:7 WH2:10"
+        failed[a].error.includes("SCHEDULE_USER_UNAVAILABLE") && failed[b].error == null && afterFailed == "WH:7 WH2:10"
+    }
+})
+
+feature("a facility planned with the one above it and then given its own schedule has one proposal, whichever runs first", {
+    when() {
+        const outcome = (name, order) => {
+            const at = planOrganization(name, {WH: 7, WH2: 10})
+            at.move("WH2", "WH")
+            const a = at.save(["WH"], {nextRunDate: later()}).planScheduleId
+            const together = at.after(a)[0]
+            const b = at.save(["WH2"], {nextRunDate: later()}).planScheduleId
+            const ids = {a, b}
+            const seen = at.after(...order.map(key => ids[key]))
+            // deleted: its facility is the one's above again, whose schedule runs now
+            const before = dueNow(a)
+            at.remove(b)
+            return {together, seen, before, due: dueNow(a), deleted: at.proposed(), back: at.after(a, a)}
+        }
+        return {results: [outcome("SUB1", ["b", "b", "a", "b"]), outcome("SUB2", ["a", "a", "b", "a"])]}
+    },
+    then({results}) {
+        results.every(row => row.together == "WH:17")
+        results.every(row => row.seen.every(text => text == "WH:7 WH2:10"))
+        results.every(row => !row.before && row.due && row.deleted == "WH:7 WH2:10")
+        results.every(row => row.back.every(text => text == "WH:17"))
+    }
+})
+
+feature("a facility taken from the schedule of the rest, or moved between two schedules, has one proposal, whichever runs first", {
+    when() {
+        const rest = (name, order) => {
+            const at = planOrganization(name, {WH: 7, WH2: 10})
+            const r = at.save([], {nextRunDate: later()}).planScheduleId
+            const all = at.after(r)[0]
+            const b = at.save(["WH2"], {nextRunDate: later()}).planScheduleId
+            const ids = {r, b}
+            const seen = at.after(...order.map(key => ids[key]))
+            // nothing of the rest is left, and then all of it again
+            const none = at.save(["WH", "WH2"], {planScheduleId: b})
+            const empty = at.runOf(r)
+            const kept = at.proposed()
+            const read = run(at.username, S + "get#SupplyPlan", {planScheduleId: r})
+            const paused = at.save(null, {planScheduleId: r, active: "N"})
+            at.remove(b)
+            return {all, seen, none, empty, kept, read, paused, due: dueNow(r), back: at.after(r)[0], gone: at.remove(r)}
+        }
+        const moved = (name, order) => {
+            const at = planOrganization(name, {WH: 7, WH2: 10, WH3: 5})
+            const a = at.save(["WH", "WH2"], {nextRunDate: later()}).planScheduleId
+            const c = at.save(["WH3"], {nextRunDate: later()}).planScheduleId
+            at.after(a, c)
+            const taken = at.save(["WH2", "WH3"], {planScheduleId: c})
+            at.save(["WH"], {planScheduleId: a})
+            at.save(["WH2", "WH3"], {planScheduleId: c})
+            const ids = {a, c}
+            return {taken, seen: at.after(...order.map(key => ids[key]))}
+        }
+        // a warehouse in a building is of the rest too
+        const building = planOrganization("BUILD", {WH: 7, SITE: 1})
+        call("update#mantle.facility.Facility", {facilityId: building.facility("SITE"), facilityTypeEnumId: "FcTpBuilding"})
+        building.move("WH", "SITE")
+        const inBuilding = building.after(building.save([]).planScheduleId)
+        return {
+            inBuilding,
+            rests: [rest("REST1", ["b", "b", "r", "b"]), rest("REST2", ["r", "r", "b", "r"])],
+            moves: [moved("MOVE1", ["c", "c", "a", "c"]), moved("MOVE2", ["a", "a", "c", "a"])]
+        }
+    },
+    then({inBuilding, rests, moves}) {
+        inBuilding == ["WH:7"]
+        rests.every(row => row.all == "WH:7 WH2:10" && row.seen.every(text => text == "WH:7 WH2:10"))
+        // with no facility left it makes no run and ends nothing, and is read, paused and deleted as any
+        rests.every(row => row.none.error == "" && row.empty.error == "" && row.empty.planningRunId == null)
+        rests.every(row => row.kept == "WH:7 WH2:10")
+        rests.every(row => row.read.schedule.plansRest == true && Array.from(row.read.facilityIds).length == 0 && row.read.run == null)
+        rests.every(row => row.paused.error == "" && row.paused.schedule.active == "N")
+        rests.every(row => row.due && row.back == "WH:7 WH2:10" && row.gone.error == "")
+        moves.every(row => row.taken.error.includes("FACILITY_SCHEDULED"))
+        moves.every(row => row.seen.every(text => text == "WH:7 WH2:10 WH3:5"))
+    }
+})
+
+feature("what a run leaves of another plan's facility keeps its exceptions for its own schedule to solve, and an approved requirement stays", {
+    when() {
+        const own = run("spl_nomethod", S + "store#PlanSchedule", {organizationPartyId: org, facilityIds: [line]})
+        plan("spl_planner")
+        call("update#mantle.request.requirement.PlanSchedule", {planScheduleId: state.planScheduleId, nextRunDate: later()})
+        run("spl_planner", S + "delete#PlanSchedule", {planScheduleId: own.planScheduleId})
+        call("update#mantle.request.requirement.PlanSchedule", {planScheduleId: state.planScheduleId, nextRunDate: later()})
+        plan("spl_planner")
+        // an approved requirement of the plan is not the plan's to end
+        const approvedId = byProduct(read("spl_planner"), "SPL_RM_C").requirementId
+        if (approvedId) call("update#mantle.request.requirement.Requirement", {requirementId: approvedId, statusId: "RqmtStApproved"})
+        // a schedule of the line, whose planner cannot read a method, takes the line from the warehouse's plan
+        const again = run("spl_nomethod", S + "store#PlanSchedule", {organizationPartyId: org, facilityIds: [line]})
+        const before = dueNow(state.planScheduleId)
+        const ran = run("spl_nomethod", S + "run#SupplyPlan", {planScheduleId: again.planScheduleId})
+        const left = byProduct(read("spl_planner"), "SPL_FIN")
+        const due = dueNow(state.planScheduleId)
+        const solved = (plan("spl_planner"), byProduct(read("spl_planner"), "SPL_FIN"))
+        run("spl_planner", S + "delete#PlanSchedule", {planScheduleId: again.planScheduleId})
+        return {before, ran, left, due, solved, approvedId,
+            approved: approvedId ? one("mantle.request.requirement.Requirement", {requirementId: approvedId}).statusId : null}
+    },
+    then({before, ran, left, due, solved, approvedId, approved}) {
+        ran.error == "" && !before
+        left.exceptionCode == "METHOD_INVALID" && n(left.quantity) == 5 && due
+        !!solved.productId && !solved.exceptionCode && n(solved.quantity) == 5
+        !!approvedId && approved == "RqmtStApproved"
+    }
+})
+
+feature("the scheduled job holds no schedule's row between runs: one that fails first neither blocks nor undoes another's plan", {
+    when() {
+        const at = planOrganization("JOB", {WH: 7, WH2: 10})
+        at.move("WH2", "WH")
+        const a = at.save(["WH"], {active: "Y", nextRunDate: later()}).planScheduleId
+        at.runOf(a)
+        const makes = at.make("WH", 3)
+        at.runOf(a)
+        const b = at.save(["WH2"], {active: "Y", nextRunDate: later()}).planScheduleId
+        // the first's user cannot sign in; the second's cannot read a method, so its run has the first's row to write
+        call("update#mantle.request.requirement.PlanSchedule", {planScheduleId: a, nextRunDate: past(), runAsUserId: null})
+        call("update#mantle.request.requirement.PlanSchedule", {
+            planScheduleId: b,
+            nextRunDate: past(),
+            runAsUserId: at.plainUser()
+        })
+        const started = Date.now()
+        const ran = runDue(at.organizationPartyId)
+        const seconds = (Date.now() - started) / 1000
+        const rowA = scheduleRowOf(a)
+        const rowB = scheduleRowOf(b)
+        for (const planScheduleId of [a, b])
+            call("update#mantle.request.requirement.PlanSchedule", {planScheduleId, active: "N"})
+        return {a, b, makes, ran, seconds, rowA, rowB, run: one("mantle.request.requirement.PlanningRun", {planningRunId: rowB.lastPlanningRunId})}
+    },
+    then({a, b, makes, ran, seconds, rowA, rowB, run}) {
+        makes.error == ""
+        ran[a]?.error.includes("SCHEDULE_USER_UNAVAILABLE") && ran[b]?.error == null && seconds < 10
+        rowA.lastRunMessage.includes("SCHEDULE_USER_UNAVAILABLE")
+        run.isCurrent == "Y" && run.planningRunId == ran[b].planningRunId && msOf(rowB.nextRunDate) > Date.now()
+    }
+})
+
+feature("a make suggestion's order goes on no line another schedule's plan has taken over", {
+    when() {
+        const at = planOrganization("LINE", {WH: 7, L1: 1})
+        call("update#mantle.facility.Facility", {facilityId: at.facility("L1"), facilityTypeEnumId: "FcTpLine"})
+        at.move("L1", "WH")
+        const {productId} = at.make("WH", 3)
+        call("create#mantle.work.production.WorkCenter", {facilityId: at.facility("L1")})
+        const a = at.save(["WH"], {nextRunDate: later()}).planScheduleId
+        at.runOf(a)
+        const b = at.save(["L1"], {nextRunDate: later()}).planScheduleId
+        at.runOf(b)
+        const suggestion = byProduct(run(at.username, S + "get#SupplyPlan", {planScheduleId: a}), productId)
+        call("create#moqui.security.UserGroupPermission", {
+            userGroupId: at.username.toUpperCase() + "_G",
+            userPermissionId: "PRODUCTION_PLAN",
+            fromDate: since
+        })
+        const converted = run(at.username, S + "convert#PlanningSuggestions", {
+            operationKey: key(),
+            planningSuggestionIds: [suggestion.planningSuggestionId]
+        })
+        at.runOf(a)
+        const again = byProduct(run(at.username, S + "get#SupplyPlan", {planScheduleId: a}), productId)
+        return {warehouseId: at.facility("WH"), result: converted.results?.[0] || converted, again}
+    },
+    then({warehouseId, result, again}) {
+        result.ok == true && result.facilityId == warehouseId
+        // the order's output counts where the demand is, so it is not proposed again
+        again.productId == null
+    }
+})
+
+feature("a product recalculated alone is netted again in the facility's plan, and the others keep their proposals", {
+    when() {
+        const at = planOrganization("ONE", {WH: 7, WH2: 10})
+        const a = at.save(["WH"], {nextRunDate: later()}).planScheduleId
+        const b = at.save(["WH2"], {nextRunDate: later()}).planScheduleId
+        const {productId} = at.make("WH", 3)
+        at.make("WH", 2, "SPL_ONE_FIN2")
+        at.after(a, b)
+        const view = () =>
+            Array.from(run(at.username, S + "get#SupplyPlan", {planScheduleId: a}).suggestions)
+                .map(row => row.productId.replace("SPL_ONE_", "") + ":" + n(row.quantity))
+                .sort()
+        const before = view()
+        // more of one product: it and its component follow, the component still with what the other make needs
+        salesOrder("SO_SPL_ONE_MORE", productId, 4, new Date(Date.now() + 10 * dayMs), at.organizationPartyId, at.facility("WH"))
+        const ids = {planScheduleId: a}
+        const planId = run(at.username, S + "get#SupplyPlan", ids).run.planningRunId
+        const old = new Date(Date.now() - 2 * dayMs)
+        call("update#mantle.request.requirement.PlanningRun", {planningRunId: planId, startedDate: old, completedDate: old})
+        for (const row of rows("mantle.request.requirement.PlanningSuggestion", {planningRunId: planId}))
+            call("update#mantle.request.requirement.PlanningSuggestion", {
+                planningSuggestionId: row.planningSuggestionId,
+                calculatedDate: old
+            })
+        call("create#moqui.security.UserGroupPermission", {
+            userGroupId: at.username.toUpperCase() + "_G",
+            userPermissionId: "PRODUCTION_PLAN",
+            fromDate: since
+        })
+        const ran = run(at.username, S + "run#SupplyPlan", {facilityIds: [at.facility("WH")], productIds: [productId]})
+        const answer = run(at.username, S + "get#SupplyPlan", ids)
+        return {before, planId, ran, after: view(), count: answer.run.suggestionCount, proposed: at.proposed(),
+            made: byProduct(answer, productId), other: byProduct(answer, "SPL_ONE_FIN2")}
+    },
+    then({before, planId, ran, after, count, proposed, made, other}) {
+        before == ["FIN2:2", "FIN:3", "RM:10", "SPL_RM_D:7"]
+        ran.error == "" && ran.planningRunId == planId && ran.suggestionCount == 2
+        after == ["FIN2:2", "FIN:7", "RM:18", "SPL_RM_D:7"] && count == 4
+        proposed.includes("WH2:10")
+        // the plan is old: what was recalculated can be converted, the rest not
+        made.canConvert == true && other.canConvert == false
     }
 })

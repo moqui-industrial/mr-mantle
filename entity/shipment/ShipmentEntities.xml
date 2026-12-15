@@ -489,6 +489,82 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
+    <entity entity-name="ShipmentPackageLabel" package="mantle.shipment" cache="never">
+        <description>A label issued for a package of a shipment, outgoing or return, kept after it is refunded or replaced. The
+            package's route segment holds the current one of each, for what prints, ships and tracks it; a tracking code
+            recorded by hand is no label. Written by ShipmentLabels.js as the segment is.</description>
+        <field name="shipmentPackageLabelId" type="id" is-pk="true"/>
+        <field name="shipmentId" type="id" not-null="true"/>
+        <field name="shipmentPackageSeqId" type="id" not-null="true"/>
+        <field name="shipmentRouteSegmentSeqId" type="id" not-null="true"/>
+        <field name="isReturnLabel" type="text-indicator" not-null="true"/>
+        <field name="statusId" type="id" enable-audit-log="true"/>
+        <field name="shippingGatewayRequestId" type="id"><description>The request that bought it. Empty for a label a gateway
+            service was asked for directly.</description></field>
+        <field name="shippingGatewayConfigId" type="id"/>
+        <field name="carrierPartyId" type="id"/>
+        <field name="shipmentMethodEnumId" type="id"/>
+        <field name="trackingCode" type="text-medium"/>
+        <field name="trackingUrl" type="text-intermediate"/>
+        <field name="gatewayLabelId" type="text-short"/>
+        <field name="gatewayRateId" type="text-short"/>
+        <field name="gatewayShipmentId" type="text-short"/>
+        <field name="gatewayRefundId" type="text-short"/>
+        <field name="labelUrl" type="text-intermediate"/>
+        <field name="labelFileType" type="text-short"/>
+        <field name="recordContentId" type="id"><description>The label's file as issued, kept as evidence. Empty while the
+            carrier's file could not be downloaded.</description></field>
+        <field name="labelAmount" type="currency-amount"><description>What the carrier charges for it</description></field>
+        <field name="labelAmountUomId" type="id"/>
+        <field name="issuedDate" type="date-time"/>
+        <field name="issuedByUserId" type="id"/>
+        <field name="refundedDate" type="date-time"/>
+        <field name="removedDate" type="date-time"><description>When it left the package</description></field>
+        <field name="replacedByLabelId" type="id"><description>The label issued next for the package and direction</description></field>
+        <field name="organizationPartyId" type="id" enable-audit-log="update"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="ShipmentPackageLabel" related="moqui.basic.StatusItem" short-alias="status">
+            <key-map field-name="statusId"/></relationship>
+        <relationship type="one" related="mantle.shipment.carrier.ShippingGatewayRequest" short-alias="gatewayRequest"/>
+        <relationship type="one" related="mantle.shipment.carrier.ShippingGatewayConfig" short-alias="gateway"/>
+        <relationship type="one" title="Carrier" related="mantle.party.Party" short-alias="carrier">
+            <key-map field-name="carrierPartyId" related="partyId"/></relationship>
+        <relationship type="one" title="ShipmentMethod" related="moqui.basic.Enumeration" short-alias="shipmentMethod">
+            <key-map field-name="shipmentMethodEnumId"/></relationship>
+        <relationship type="one" title="LabelAmount" related="moqui.basic.Uom" short-alias="labelAmountUom">
+            <key-map field-name="labelAmountUomId" related="uomId"/></relationship>
+        <relationship type="one" title="ReplacedBy" related="mantle.shipment.ShipmentPackageLabel" short-alias="replacedBy">
+            <key-map field-name="replacedByLabelId" related="shipmentPackageLabelId"/></relationship>
+        <relationship type="one" title="IssuedBy" related="moqui.security.UserAccount">
+            <key-map field-name="issuedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" related="mantle.record.RecordContent" short-alias="file"/>
+        <relationship type="one-nofk" related="mantle.shipment.Shipment" short-alias="shipment"/>
+        <relationship type="one-nofk" related="mantle.shipment.ShipmentPackageRouteSeg" short-alias="packageRouteSeg">
+            <key-map field-name="shipmentId"/><key-map field-name="shipmentPackageSeqId"/>
+            <key-map field-name="shipmentRouteSegmentSeqId"/></relationship>
+        <index name="SHIP_PKG_LABEL_PKG">
+            <index-field name="shipmentId"/><index-field name="shipmentPackageSeqId"/><index-field name="shipmentRouteSegmentSeqId"/>
+            <index-field name="isReturnLabel"/>
+        </index>
+        <index name="SHIP_PKG_LABEL_TRACK"><index-field name="trackingCode"/></index>
+        <index name="SHIP_PKG_LABEL_GATEWAY"><index-field name="gatewayLabelId"/></index>
+        <index name="SHIP_PKG_LABEL_ORG"><index-field name="organizationPartyId"/><index-field name="shipmentId"/></index>
+        <seed-data>
+            <moqui.basic.EnumerationType description="Shipment Label Content Type" enumTypeId="ShipmentLabelContentType"/>
+            <moqui.basic.Enumeration description="Label" enumId="SplcntLabel" enumTypeId="ShipmentLabelContentType" sequenceNum="1"/>
+            <moqui.basic.StatusType description="Shipment Package Label" statusTypeId="ShipmentPackageLabel"/>
+            <moqui.basic.StatusItem statusId="SplIssued" statusTypeId="ShipmentPackageLabel" sequenceNum="1" description="Issued"/>
+            <moqui.basic.StatusItem statusId="SplRefunded" statusTypeId="ShipmentPackageLabel" sequenceNum="5" description="Refunded"/>
+            <moqui.basic.StatusItem statusId="SplSuperseded" statusTypeId="ShipmentPackageLabel" sequenceNum="6"
+                    description="Superseded"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SplIssued" toStatusId="SplRefunded"
+                    transitionName="Refund"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="SplIssued" toStatusId="SplSuperseded"
+                    transitionName="Supersede"/>
+        </seed-data>
+    </entity>
+
     <entity entity-name="ShipmentParty" package="mantle.shipment">
         <field name="shipmentId" type="id" is-pk="true"/>
         <field name="partyId" type="id" is-pk="true"/>

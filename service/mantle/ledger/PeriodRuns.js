@@ -3,11 +3,12 @@
 // source, then posted by its kind once the results are unchanged. A failed source is a failed result; the others stand.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
 const {find, one, rows, call, display, denied} = lib
+const {oneWith} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const RUN = "mantle.ledger.transaction.AccountingPeriodRun",
     RESULT = "mantle.ledger.transaction.AccountingPeriodRunResult"
 
 function kindOf(runKindEnumId) {
-    const kind = runKindEnumId && one("moqui.basic.Enumeration", {enumId: runKindEnumId, enumTypeId: "PeriodRunKind"})
+    const kind = runKindEnumId && oneWith("moqui.basic.Enumeration", {enumId: runKindEnumId}, {enumTypeId: "PeriodRunKind"})
     if (!kind || !kind.enumCode) denied("RUN_KIND_INVALID", "Choose a kind of period run")
     return kind
 }

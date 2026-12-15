@@ -464,7 +464,8 @@ function automationProblems(row) {
     if (row.triggerEnumId === "AtrSegment" && !row.triggerSegmentId) problems.push("its trigger needs a segment")
     if (row.triggerEnumId === "AtrCartAbandoned" && !row.productStoreId) problems.push("its trigger needs a store")
     if (row.triggerEnumId === "AtrFormSubmitted" && !row.formPublicationId) problems.push("its trigger needs a form publication")
-    if (offerTriggers.includes(row.triggerEnumId) && !row.registrationPolicyId) problems.push("its trigger needs an event offer")
+    if (offerTriggers.includes(row.triggerEnumId) && !row.eventRegistrationOfferId)
+        problems.push("its trigger needs an event offer")
     return problems
 }
 // MarketingApprovals.js targetKinds.automation delegates to this
@@ -499,7 +500,7 @@ function activationParties(row, approval) {
 }
 
 // ===== create#Automation, store#EnrollmentRule =====
-// The trigger's fields checked: {triggerEnumId, triggerSegmentId, productStoreId, formPublicationId, registrationPolicyId}.
+// The trigger's fields checked: {triggerEnumId, triggerSegmentId, productStoreId, formPublicationId, eventRegistrationOfferId}.
 function triggerFor(userScope, p, organizationPartyId) {
     const triggerEnumId = text(p.triggerEnumId) || "AtrSubscription"
     if (!triggers.includes(triggerEnumId)) denied("VALUE_INVALID", "Choose one of the triggers")
@@ -522,21 +523,21 @@ function triggerFor(userScope, p, organizationPartyId) {
         formPublicationId = publication.publicationId
     }
     // P18: an event registration offer of the organization (RECORD_UNAVAILABLE otherwise)
-    let registrationPolicyId = null
-    if (offerTriggers.includes(triggerEnumId) && !blank(p.registrationPolicyId)) {
-        const policy = one("mantle.work.registration.EventRegistrationPolicy", {
-            registrationPolicyId: text(p.registrationPolicyId)
+    let eventRegistrationOfferId = null
+    if (offerTriggers.includes(triggerEnumId) && !blank(p.eventRegistrationOfferId)) {
+        const offer = one("mantle.work.registration.EventRegistrationOffer", {
+            eventRegistrationOfferId: text(p.eventRegistrationOfferId)
         })
-        if (!policy || policy.organizationPartyId !== organizationPartyId)
-            denied("RECORD_UNAVAILABLE", "Event offer " + p.registrationPolicyId + " is not available")
-        registrationPolicyId = policy.registrationPolicyId
+        if (!offer || offer.organizationPartyId !== organizationPartyId)
+            denied("RECORD_UNAVAILABLE", "Event offer " + p.eventRegistrationOfferId + " is not available")
+        eventRegistrationOfferId = offer.eventRegistrationOfferId
     }
     return {
         triggerEnumId,
         triggerSegmentId: segmentId,
         productStoreId: store?.productStoreId || null,
         formPublicationId,
-        registrationPolicyId
+        eventRegistrationOfferId
     }
 }
 function createAutomation(p) {
@@ -562,7 +563,7 @@ function createAutomation(p) {
         triggerSegmentId: trigger.triggerSegmentId,
         productStoreId: trigger.productStoreId,
         formPublicationId: trigger.formPublicationId,
-        registrationPolicyId: trigger.registrationPolicyId,
+        eventRegistrationOfferId: trigger.eventRegistrationOfferId,
         reentryEnumId: "ArOnce",
         timeZone: zoneOf(p.timeZone),
         statusId: "MaDraft",
@@ -1018,12 +1019,12 @@ function collect(automation) {
 // P18: the offer's confirmed places (AtrRegistered) or attendances (AtrAttended) after the cursor, each filed once per registration
 // for its attendee; the number filed.
 function collectOffer(automation) {
-    if (!automation.registrationPolicyId) return 0
+    if (!automation.eventRegistrationOfferId) return 0
     const since = automation.admissionCursorDate || automation.activatedDate || ec.user.nowTimestamp
     const attended = automation.triggerEnumId === "AtrAttended"
     const dateField = attended ? "checkInDate" : "confirmedDate"
     let query = find(attended ? "mantle.work.registration.EventAttendance" : "mantle.work.registration.EventRegistration", {
-        registrationPolicyId: automation.registrationPolicyId
+        eventRegistrationOfferId: automation.eventRegistrationOfferId
     })
     if (!attended) query = query.condition("statusId", "EvrConfirmed")
     const found = Array.from(
@@ -1749,8 +1750,8 @@ function getAutomation(p) {
         return segment ? segments.segmentLabel(segment) : ""
     }
     const store = row.productStoreId ? one("mantle.product.store.ProductStore", {productStoreId: row.productStoreId}) : null
-    const offer = row.registrationPolicyId
-        ? one("mantle.work.registration.EventRegistrationPolicy", {registrationPolicyId: row.registrationPolicyId})
+    const offer = row.eventRegistrationOfferId
+        ? one("mantle.work.registration.EventRegistrationOffer", {eventRegistrationOfferId: row.eventRegistrationOfferId})
         : null
     const editable = editableStatuses.includes(row.statusId)
     return {
@@ -1760,8 +1761,8 @@ function getAutomation(p) {
             productStoreId: row.productStoreId || null,
             storeName: store ? store.storeName || store.productStoreId : "",
             formPublicationId: row.formPublicationId || null,
-            registrationPolicyId: row.registrationPolicyId || null,
-            offerName: offer ? offer.publicTitle || offer.registrationPolicyId : "",
+            eventRegistrationOfferId: row.eventRegistrationOfferId || null,
+            offerName: offer ? offer.publicTitle || offer.eventRegistrationOfferId : "",
             goalSegmentId: row.goalSegmentId || null,
             goalSegmentName: segmentName(row.goalSegmentId),
             reentryEnumId: row.reentryEnumId || "ArOnce",

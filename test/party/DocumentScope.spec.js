@@ -460,3 +460,173 @@ feature("a seller holding a book of another organization's shared payment lists 
         seen.none.headers.length == 0 && seen.none.books.length == 0
     }
 })
+
+feature("item, settlement and ledger summaries answer their organization's rows, with and without an invoice or payment", {
+    when() {
+        const key = {}
+        system(() => {
+            // a product another organization owns: the sale is the seller's own
+            const productId = prefix + "_VIEW_PRODUCT"
+            make("mantle.product.Product", {productId, productTypeEnumId: "PtAsset", productName: "Scope view",
+                ownerPartyId: prefix + "_EXTERNAL"})
+            const contact = prefix + "_PRIVATE"
+            make("mantle.party.Party", {partyId: contact, partyTypeEnumId: "PtyPerson", privateOwnerUserId: users.both})
+            for (const partyId of [orgA, orgB]) {
+                const invoiceId = partyId + "_VIEW", paymentId = invoiceId, assetId = invoiceId
+                const external = prefix + "_EXTERNAL"
+                make("mantle.account.invoice.Invoice", {invoiceId, invoiceTypeEnumId: "InvoiceSales", statusId: "InvoiceInProcess",
+                    fromPartyId: partyId, toPartyId: external, currencyUomId: "USD", referenceNumber: invoiceId})
+                for (const [invoiceItemSeqId, quantity] of [["01", 1], ["02", 3]])
+                    make("mantle.account.invoice.InvoiceItem", {invoiceId, invoiceItemSeqId, itemTypeEnumId: "ItemProduct",
+                        productId, quantity, amount: 10})
+                make("mantle.product.asset.Asset", {assetId, assetTypeEnumId: "AstTpInventory", ownerPartyId: partyId, productId})
+                make("mantle.product.issuance.AssetIssuance", {assetIssuanceId: invoiceId, assetId, productId, invoiceId,
+                    invoiceItemSeqId: "01", quantity: 1, organizationPartyId: partyId})
+                make("mantle.account.payment.Payment", {paymentId, fromPartyId: external, toPartyId: partyId, amount: 40,
+                    amountUomId: "USD", statusId: "PmntPromised", paymentTypeEnumId: "PtInvoicePayment"})
+                // two applications to the one invoice
+                for (const amountApplied of [15, 25])
+                    make("mantle.account.payment.PaymentApplication", {paymentId, invoiceId, amountApplied,
+                        appliedDate: ec.user.nowTimestamp})
+                for (const [suffix, source] of [["_INV", {invoiceId, otherPartyId: external}], ["_PMT", {paymentId}], ["_NONE", {}],
+                    ["_PRIV", {otherPartyId: contact}]]) {
+                    const acctgTransId = partyId + suffix
+                    make("mantle.ledger.transaction.AcctgTrans", {acctgTransId, organizationPartyId: partyId, amountUomId: "USD",
+                        acctgTransTypeEnumId: "AttInternal", transactionDate: ec.user.nowTimestamp, isPosted: "N", ...source})
+                    make("mantle.ledger.transaction.AcctgTransEntry", {acctgTransId, acctgTransEntrySeqId: "01",
+                        glAccountId: "411000000", debitCreditFlag: "C", amount: 5})
+                }
+            }
+        })
+        const read = () => {
+            const rows = (entity, like, fields) => {
+                let query = ec.entity.find(entity).condition(like, "like", prefix + "%")
+                if (fields) query = query.selectField(fields)
+                return Array.from(query.list())
+            }
+            const invoice = "mantle.account.invoice."
+            const own = (list, field) => list.filter(row => /_(VIEW|INV|PMT|NONE|PRIV)$/.test(row[field]))
+            const sold = entity => own(rows(invoice + entity, "invoiceId", "invoiceId,productId,quantity"), "invoiceId")
+                .map(row => row.invoiceId + ":" + toDecimal(row.quantity).toNumber()).join()
+            return {
+                sales: sold("InvoiceItemSalesSummary"),
+                book: sold("InvoiceOrgItemSalesSummary"),
+                issued: sold("InvoiceItemIssuanceSummary"),
+                settled: own(rows("mantle.account.payment.SettlementInvoiceItems", "invoiceId"), "invoiceId")
+                    .map(row => row.invoiceId + ":" + toDecimal(row.original).toNumber()).join(),
+                ledger: own(rows("mantle.ledger.transaction.AcctgTransAndEntrySummary", "acctgTransId", "acctgTransId,amount"),
+                    "acctgTransId").map(row => row.acctgTransId).sort().join(),
+                // a find that names no fields gives a row for each group, not for each application or line
+                applied: own(rows("mantle.account.payment.PaymentApplicationInvoiceSummary", "paymentId"), "paymentId")
+                    .map(row => row.invoiceId + ":" + toDecimal(row.amountApplied).toNumber()).join()
+            }
+        }
+        return Object.fromEntries(["one", "other", "both", "none"].map(role => [role, found(users[role], null, read)]))
+    },
+    then(r) {
+        const seen = org => ({
+            sales: org + "_VIEW:4", book: org + "_VIEW:4", issued: org + "_VIEW:1", settled: org + "_VIEW:40",
+            ledger: ["_INV", "_NONE", "_PMT"].map(s => org + s).join(), applied: org + "_VIEW:40"
+        })
+        JSON.stringify(r.one) == JSON.stringify(seen(orgA))
+        JSON.stringify(r.other) == JSON.stringify(seen(orgB))
+        // the contact's owner sees the rows that name it
+        r.both.ledger == [orgA, orgB].flatMap(org => ["_INV", "_NONE", "_PMT", "_PRIV"].map(s => org + s)).join()
+        Object.values(r.none).join("") == ""
+    }
+})
+
+// The children of one order, invoice and payment of each organization, and of an invoice and a payment between the two
+feature("children are read by the organizations of their parent, and what one book keeps by that organization alone", {
+    when() {
+        const A = "mantle.account.", O = "mantle.order."
+        const external = prefix + "_EXTERNAL", shared = prefix + "_KID_SHARED"
+        const ids = {}
+        system(() => {
+            for (const org of [orgA, orgB]) {
+                const invoiceId = org + "_KID"
+                const {orderId, orderPartSeqId} = call(O + "OrderServices.create#Order", {vendorPartyId: org, customerPartyId: external})
+                // a party added before the order had its first line, and a billing link after it
+                make(O + "OrderPartParty", {orderId, orderPartSeqId, partyId: external, roleTypeId: "CustomerBillTo"})
+                make(O + "OrderItem", {orderId, orderPartSeqId, orderItemSeqId: "01", itemTypeEnumId: "ItemProduct", quantity: 1, unitAmount: 5})
+                make(A + "invoice.Invoice", {invoiceId, invoiceTypeEnumId: "InvoiceSales", statusId: "InvoiceInProcess", fromPartyId: org,
+                    toPartyId: external, currencyUomId: "USD"})
+                make(A + "invoice.InvoiceItem", {invoiceId, invoiceItemSeqId: "01", itemTypeEnumId: "ItemProduct", quantity: 1, amount: 5})
+                make(O + "OrderItemBilling", {orderItemBillingId: invoiceId, orderId, orderItemSeqId: "01", invoiceId, invoiceItemSeqId: "01", quantity: 1, amount: 5})
+                make(A + "payment.Payment", {paymentId: invoiceId, paymentTypeEnumId: "PtInvoicePayment", statusId: "PmntProposed", amount: 5,
+                    amountUomId: "USD", fromPartyId: external, toPartyId: org})
+                make(A + "payment.PortalPaymentAttempt", {paymentId: invoiceId, invoiceId, purposeEnumId: "PapInvoice"})
+                ids[org] = {orderId, invoiceId}
+            }
+            // A bills B, which holds the bill, and B pays A by check
+            make(A + "invoice.Invoice", {invoiceId: shared, invoiceTypeEnumId: "InvoiceSales", statusId: "InvoiceFinalized", fromPartyId: orgA,
+                toPartyId: orgB, currencyUomId: "USD"})
+            make(A + "invoice.InvoiceDueSchedule", {invoiceId: shared, scheduleSeqId: "01", amount: 5})
+            make(A + "invoice.InvoiceHold", {invoiceHoldId: shared, invoiceId: shared, holdReasonEnumId: "IhrApReview", placedDate: ec.user.nowTimestamp})
+            make("moqui.basic.email.EmailMessage", {emailMessageId: shared, subject: "Invoice"})
+            make(A + "invoice.InvoiceEmailMessage", {invoiceId: shared, emailMessageId: shared})
+            make(A + "method.PaymentMethod", {paymentMethodId: shared, ownerPartyId: orgB, paymentMethodTypeEnumId: "PmtBankAccount", fromDate: 0})
+            make(A + "payment.Payment", {paymentId: shared, paymentTypeEnumId: "PtInvoicePayment", statusId: "PmntProposed", amount: 5,
+                amountUomId: "USD", fromPartyId: orgB, toPartyId: orgA, paymentMethodId: shared})
+            make(A + "method.BankAccountCheck", {paymentMethodId: shared, checkNumber: 7, paymentId: shared})
+            make(A + "payment.PortalPaymentAttempt", {paymentId: shared, invoiceId: shared, purposeEnumId: "PapInvoice"})
+        })
+        const own = [ids[orgA].invoiceId, ids[orgB].invoiceId]
+        const orders = [ids[orgA].orderId, ids[orgB].orderId]
+        const read = () => {
+            const at = (entity, field) => Array.from(
+                ec.entity.find(entity).condition(field, "in", own.concat(shared, orders)).selectField(field).orderBy(field).list()
+            ).map(row => own[orders.indexOf(row[field])] || row[field]).join()
+            return {
+                parties: [at(O + "OrderPartParty", "orderId"), at(O + "OrderPartPartyDetail", "orderId")],
+                billing: [at(O + "OrderItemBilling", "invoiceId"), at(O + "OrderItemBillingQuantity", "invoiceId"), at(O + "OrderItemBillingDetail", "invoiceId"),
+                    at(O + "OrderItemBillingTotal", "invoiceId")],
+                attempts: at(A + "payment.PortalPaymentAttempt", "paymentId"),
+                due: at(A + "invoice.InvoiceDueSchedule", "invoiceId"),
+                holds: [at(A + "invoice.InvoiceHold", "invoiceId"), at(A + "invoice.InvoiceHoldDetail", "invoiceId")],
+                held: Array.from(ec.entity.find(A + "invoice.InvoiceFinance").condition({invoiceId: shared}).condition("heldInvoiceId", "is-not-null", null)
+                    .list()).map(row => row.organizationPartyId).join(),
+                emails: at(A + "invoice.InvoiceEmailMessage", "invoiceId"),
+                checks: [at(A + "method.BankAccountCheck", "paymentId"), at(A + "method.BankAccountCheckAndPayment", "paymentId")]
+            }
+        }
+        const seen = {one: found(users.one, null, read), other: found(users.other, null, read), none: found(users.none, null, read),
+            active: found(users.admin, orgB, read)}
+        // the bill's parties corrected: what both share goes to the new issuer, and what each book keeps follows its book
+        const moved = system(() => {
+            const draft = prefix + "_KID_DRAFT"
+            make(A + "invoice.Invoice", {invoiceId: draft, invoiceTypeEnumId: "InvoiceSales", statusId: "InvoiceIncoming", fromPartyId: external,
+                toPartyId: orgA, currencyUomId: "USD"})
+            make(A + "invoice.InvoiceDueSchedule", {invoiceId: draft, scheduleSeqId: "01", amount: 5})
+            make(A + "invoice.InvoiceHold", {invoiceHoldId: draft, invoiceId: draft, holdReasonEnumId: "IhrApReview", placedDate: ec.user.nowTimestamp})
+            const holder = () => ec.entity.find(A + "invoice.InvoiceHold").condition("invoiceHoldId", draft).one().organizationPartyId
+            const before = holder()
+            const {lastUpdatedStamp} = ec.entity.find(A + "invoice.Invoice").condition("invoiceId", draft).one()
+            call("update#" + A + "invoice.Invoice", {invoiceId: draft, toPartyId: orgB, lastUpdatedStamp})
+            let refused = ""
+            try {
+                make(A + "invoice.InvoiceHold", {invoiceId: draft, organizationPartyId: orgA, holdReasonEnumId: "IhrApReview"})
+            } catch (error) {
+                ec.message.clearErrors()
+                refused = String(error.message)
+            }
+            return {before, after: holder(), refused,
+                due: ec.entity.find(A + "invoice.InvoiceDueSchedule").condition("invoiceId", draft).one().invoiceToPartyId}
+        })
+        return {seen, own, shared, moved}
+    },
+    then({seen, own, shared, moved}) {
+        const {one, other, none, active} = seen
+        for (const [i, view] of [one, other].entries()) {
+            assert(view.parties.every(text => text === own[i]), "order parties of " + i + ": " + view.parties)
+            assert(view.billing.every(text => text === own[i]), "billing of " + i + ": " + view.billing)
+            assert(view.due === shared, "shared due schedule of " + i + ": " + view.due)
+        }
+        one.attempts === [shared, own[0]].join() && other.attempts === own[1]
+        one.holds.join("|") === "|" && one.held === "" && one.emails === shared && one.checks.join("|") === "|"
+        other.holds.join() === [shared, shared].join() && other.held === orgB && other.emails === "" && other.checks.join() === [shared, shared].join()
+        JSON.stringify(active) === JSON.stringify(other)
+        JSON.stringify(none).replace(/[^A-Za-z]/g, "") === "partiesbillingattemptsdueholdsheldemailschecks"
+        moved.before === orgA && moved.after === orgB && moved.due === orgB && moved.refused.includes("ORGANIZATION_DENIED")
+    }
+})

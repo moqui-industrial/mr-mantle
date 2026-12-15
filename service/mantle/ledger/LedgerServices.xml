@@ -127,12 +127,20 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="find" noun="PartyAcctgPreference">
         <description>Get the PartyAcctgPreference record for the specified organizationPartyId and if not found find
-            record for ancestor organization(s).</description>
+            record for ancestor organization(s). With asOfDate the ancestors are those of that date; when they have none but
+            today's do, the record is today's and rollupDate answers null, so an organization is never without books for a date
+            before its first rollup.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
+            <parameter name="asOfDate" type="Timestamp"><description>The day to read the organization's rollup on; defaults to
+                now.</description></parameter>
+            <parameter name="orCurrent" type="Boolean" default="true"><description>False on the way up the
+                hierarchy</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="partyAcctgPreference" type="EntityValue"/>
+            <parameter name="rollupDate" type="Timestamp"><description>asOfDate, or null where the record is
+                today's</description></parameter>
         </out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.ledger.config.PartyAcctgPreference" value-field="partyAcctgPreference" cache="true">
@@ -140,14 +148,25 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find-one>
             <if condition="!partyAcctgPreference">
                 <entity-find entity-name="mantle.party.PartyRelationship" list="partyRelationshipList" cache="true">
-                    <date-filter/>
+                    <date-filter valid-date="asOfDate"/>
                     <econdition field-name="fromPartyId" from="organizationPartyId"/>
                     <econdition field-name="relationshipTypeEnumId" value="PrtOrgRollup"/>
                     <econdition field-name="fromRoleTypeId" value="OrgInternal"/>
                     <econdition field-name="toRoleTypeId" value="OrgInternal"/>
                 </entity-find>
                 <if condition="(partyRelationshipList?.length &gt; 0)">
-                    <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="context" in-map="{organizationPartyId:partyRelationshipList[0].toPartyId}"/>
+                    <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="parentOut"
+                            in-map="{organizationPartyId:partyRelationshipList[0].toPartyId, asOfDate:asOfDate, orCurrent:false}"/>
+                    <set field="partyAcctgPreference" from="parentOut.partyAcctgPreference"/>
+                </if>
+            </if>
+            <set field="rollupDate" from="asOfDate"/>
+            <if condition="!partyAcctgPreference &amp;&amp; asOfDate &amp;&amp; orCurrent">
+                <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="currentOut"
+                        in-map="{organizationPartyId:organizationPartyId}"/>
+                <if condition="currentOut.partyAcctgPreference">
+                    <set field="partyAcctgPreference" from="currentOut.partyAcctgPreference"/>
+                    <set field="rollupDate" from="null"/>
                 </if>
             </if>
         </actions>
@@ -240,21 +259,29 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="expand" noun="ParentOrganizationList">
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
+            <parameter name="asOfDate" type="Timestamp"><description>The day to read the organization's rollup on; defaults to
+                now. A posting passes its transaction's date.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="orgPartyIdList" type="List"/>
         </out-parameters>
         <actions>
+            <!-- as of now for a date before the organization had accounting settings (find#PartyAcctgPreference) -->
+            <if condition="asOfDate">
+                <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="settingsOut"
+                        in-map="{organizationPartyId:organizationPartyId, asOfDate:asOfDate}"/>
+                <set field="asOfDate" from="settingsOut.rollupDate"/>
+            </if>
             <set field="orgPartyIdList" from="[organizationPartyId]"/>
             <entity-find entity-name="mantle.party.PartyRelationship" list="partyRelationshipList" cache="true">
-                <date-filter/>
+                <date-filter valid-date="asOfDate"/>
                 <econdition field-name="fromPartyId" from="organizationPartyId"/>
                 <econdition field-name="relationshipTypeEnumId" value="PrtOrgRollup"/>
                 <econdition field-name="fromRoleTypeId" value="OrgInternal"/>
                 <econdition field-name="toRoleTypeId" value="OrgInternal"/>
             </entity-find>
             <iterate list="partyRelationshipList" entry="partyRelationship">
-                <service-call name="mantle.ledger.LedgerServices.expand#ParentOrganizationList" out-map="expandResult" in-map="{organizationPartyId:partyRelationship.toPartyId}"/>
+                <service-call name="mantle.ledger.LedgerServices.expand#ParentOrganizationList" out-map="expandResult" in-map="{organizationPartyId:partyRelationship.toPartyId, asOfDate:asOfDate}"/>
                 <script>for (const id of expandResult.orgPartyIdList) orgPartyIdList.push(id)</script>
             </iterate>
         </actions>
@@ -263,6 +290,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="onlyWithNoAcctgPreference" type="Boolean" default="false"/>
+            <parameter name="asOfDate" type="Timestamp"><description>The day to read the organization's rollup on; defaults to
+                now. A posting passes its transaction's date.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="orgPartyIdList" type="List"/>
@@ -280,7 +309,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </else>
             </if>
             <entity-find entity-name="mantle.party.PartyRelationship" list="partyRelationshipList" cache="true">
-                <date-filter/>
+                <date-filter valid-date="asOfDate"/>
                 <econdition field-name="toPartyId" from="organizationPartyId"/>
                 <econdition field-name="relationshipTypeEnumId" value="PrtOrgRollup"/>
                 <econdition field-name="fromRoleTypeId" value="OrgInternal"/>
@@ -295,7 +324,8 @@ along with this software (see the LICENSE.md file). If not, see
                         <continue/>
                     </if>
                 </if>
-                <service-call name="mantle.ledger.LedgerServices.expand#ChildOrganizationList" out-map="expandResult" in-map="{organizationPartyId:partyRelationship.fromPartyId, onlyWithNoAcctgPreference:onlyWithNoAcctgPreference}"/>
+                <service-call name="mantle.ledger.LedgerServices.expand#ChildOrganizationList" out-map="expandResult" in-map="{organizationPartyId:partyRelationship.fromPartyId, onlyWithNoAcctgPreference:onlyWithNoAcctgPreference,
+                            asOfDate:asOfDate}"/>
                 <script>for (const id of expandResult.orgPartyIdList) orgPartyIdList.push(id)</script>
             </iterate>
         </actions>
@@ -306,11 +336,19 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="organizationPartyId" required="true"/>
             <!-- <parameter name="acctgTransTypeEnumId" required="true"/> -->
             <!-- <parameter name="otherPartyId"/> -->
+            <parameter name="asOfDate" type="Timestamp"><description>The day to read the organization's rollup on; defaults to
+                now. A posting passes its transaction's date.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="glAccountId"/>
         </out-parameters>
         <actions>
+            <!-- as of now for a date before the organization had accounting settings (find#PartyAcctgPreference) -->
+            <if condition="asOfDate">
+                <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="settingsOut"
+                        in-map="{organizationPartyId:organizationPartyId, asOfDate:asOfDate}"/>
+                <set field="asOfDate" from="settingsOut.rollupDate"/>
+            </if>
             <entity-find entity-name="mantle.ledger.config.GlAccountTypeDefault" list="glAccountTypeDefaultList" cache="true">
                 <econdition field-name="organizationPartyId"/>
                 <econdition field-name="glAccountTypeEnumId"/>
@@ -318,14 +356,16 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="glAccountId" from="glAccountTypeDefaultList.length ? glAccountTypeDefaultList[0].glAccountId : null"/>
             <if condition="!glAccountId">
                 <entity-find entity-name="mantle.party.PartyRelationship" list="partyRelationshipList" cache="true">
-                    <date-filter/>
+                    <date-filter valid-date="asOfDate"/>
                     <econdition field-name="fromPartyId" from="organizationPartyId"/>
                     <econdition field-name="relationshipTypeEnumId" value="PrtOrgRollup"/>
                     <econdition field-name="fromRoleTypeId" value="OrgInternal"/>
                     <econdition field-name="toRoleTypeId" value="OrgInternal"/>
                 </entity-find>
                 <if condition="(partyRelationshipList?.length &gt; 0)">
-                    <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="context" in-map="{organizationPartyId:partyRelationshipList[0].toPartyId,                                 glAccountTypeEnumId:glAccountTypeEnumId}"/>
+                    <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="context" 
+                            in-map="{organizationPartyId:partyRelationshipList[0].toPartyId, glAccountTypeEnumId:glAccountTypeEnumId,
+                                asOfDate:asOfDate}"/>
                 </if>
             </if>
         </actions>
@@ -1104,7 +1144,8 @@ along with this software (see the LICENSE.md file). If not, see
                 }
             ]]></script>
             <entity-find entity-name="mantle.party.time.TimePeriodAndType" list="timePeriodList">
-                <!-- doesn't work as needed with date fields (only date-time): <date-filter valid-date="filterSqlDate" ignore-if-empty="true"/> -->
+                <!-- a TimePeriod's dates are calendar days and its thruDate is its last day, so both ends are inclusive, here and in
+                    check#NextFiscalTimePeriods. A date-filter is for [fromDate, thruDate) times -->
                 <econdition field-name="fromDate" operator="less-equals" from="filterSqlDate" ignore-if-empty="true"/>
                 <econdition field-name="thruDate" operator="greater-equals" from="filterSqlDate" ignore-if-empty="true"/>
                 <econdition field-name="periodPurposeEnumId" value="Fiscal" ignore="requestedTypeId"/>
@@ -1219,7 +1260,8 @@ along with this software (see the LICENSE.md file). If not, see
                 if (basis < new Date(Date.UTC(year, startMonth - 1, startDay))) year--
                 fiscalYearStart = year + '-' + String(startMonth).padStart(2, '0') + '-' + String(startDay).padStart(2, '0')
             ]]></script>
-            <!-- when a period of the day is missing, lock the organization so concurrent callers create it once -->
+            <!-- when a period of the day is missing, lock the organization so concurrent callers create it once. The thruDate of a
+                TimePeriod is its last day, so the end is inclusive in the finds here -->
             <entity-find-count entity-name="mantle.party.time.TimePeriod" count-field="currentCount">
                 <econdition field-name="fromDate" operator="less-equals" from="basisDate"/>
                 <econdition field-name="thruDate" operator="greater-equals" from="basisDate"/>
@@ -1738,12 +1780,13 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- the organization's own net income account, never the first of the whole chart -->
             <if condition="!netIncomeGlAccountId">
                 <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="niTypeOut"
-                        in-map="{organizationPartyId:organizationPartyId, glAccountTypeEnumId:'GatProfitLoss'}"/>
+                        in-map="{organizationPartyId:organizationPartyId, glAccountTypeEnumId:'GatProfitLoss',
+                            asOfDate:transactionDate}"/>
                 <set field="netIncomeGlAccountId" from="niTypeOut.glAccountId"/>
             </if>
             <if condition="!netIncomeGlAccountId">
                 <service-call name="mantle.ledger.LedgerServices.expand#ParentOrganizationList" out-map="niOrgOut"
-                        in-map="{organizationPartyId:organizationPartyId}"/>
+                        in-map="{organizationPartyId:organizationPartyId, asOfDate:transactionDate}"/>
                 <entity-find entity-name="mantle.ledger.account.GlAccountAndOrganization" list="niGlAccountList">
                     <econdition field-name="organizationPartyId" operator="in" from="niOrgOut.orgPartyIdList"/>
                     <econdition field-name="glAccountClassEnumId" value="NET_INCOME"/>

@@ -32,7 +32,7 @@ const forms = () => ec.resource.script("component://mr-mantle/service/mantle/par
 // the interview's room and equipment bookings kept right when it moves or is cancelled (impl-maintenance F356)
 const bookings = () => ec.resource.script("component://mr-mantle/service/mantle/work/ResourceBookingDecisions.js")
 const rooms = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/EventRooms.js")
-const {find, one, rows, denied, call, dateText, ms} = lib
+const {find, one, oneWith, rows, denied, call, dateText, ms} = lib
 
 const OPENING = "mantle.humanres.recruitment.JobOpening",
     OPENING_POSITION = "mantle.humanres.recruitment.JobOpeningPosition",
@@ -160,11 +160,7 @@ function readableOpening(userScope, jobOpeningId) {
     return opening
 }
 // Whether an opening takes applications now: open, started and not past its closing.
-const isOpen = opening =>
-    !!opening &&
-    opening.statusId === "JoOpen" &&
-    (ms(opening.fromDate) ?? -Infinity) <= nowMs() &&
-    (ms(opening.thruDate) ?? Infinity) > nowMs()
+const isOpen = opening => !!opening && opening.statusId === "JoOpen" && lib.active(opening, nowMs())
 
 // ===== names =====
 function applicantEmails(partyIds) {
@@ -288,10 +284,7 @@ function checkSeats(organizationPartyId, positionIds) {
         const position = one(POSITION, {emplPositionId})
         if (!position || position.organizationPartyId !== organizationPartyId)
             denied("POSITION_UNAVAILABLE", "Position " + emplPositionId + " is not a seat of the employer")
-        const active =
-            position.statusId === "EmpsActive" &&
-            (ms(position.fromDate) ?? -Infinity) <= nowMs() &&
-            (ms(position.thruDate) ?? Infinity) > nowMs()
+        const active = position.statusId === "EmpsActive" && lib.active(position, nowMs())
         if (!active)
             denied(
                 "POSITION_NOT_APPROVED",
@@ -592,7 +585,7 @@ function referralOf(p, organizationPartyId) {
     const values = {}
     if (p.referredByEnumId != null) {
         const enumId = text(p.referredByEnumId)
-        if (enumId && !one("moqui.basic.Enumeration", {enumId, enumTypeId: "EmploymentApplicationReferredBy"}))
+        if (enumId && !oneWith("moqui.basic.Enumeration", {enumId}, {enumTypeId: "EmploymentApplicationReferredBy"}))
             denied("SOURCE_INVALID", enumId + " is not a source of applications")
         values.referredByEnumId = enumId || null
     }

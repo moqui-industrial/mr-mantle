@@ -695,17 +695,17 @@ feature("a confirmed registration and its attendance each file one admission eve
                 estimatedCompletionDate: ago(-2.1)
             })
             make("mantle.work.registration.RegistrationEvent", {workEffortId, organizationPartyId, createdDate: new Date()})
-            const registrationPolicyId = prefix + "_OFFER_" + key
-            make("mantle.work.registration.EventRegistrationPolicy", {
-                registrationPolicyId,
+            const eventRegistrationOfferId = prefix + "_OFFER_" + key
+            make("mantle.work.registration.EventRegistrationOffer", {
+                eventRegistrationOfferId,
                 workEffortId,
                 organizationPartyId,
                 occurrenceStart: ago(-2),
                 occurrenceEnd: ago(-2.1),
-                statusId: "ErpPublished",
+                statusId: "EroPublished",
                 publicTitle: "Automation offer " + key
             })
-            return registrationPolicyId
+            return eventRegistrationOfferId
         }
         const offers = system(() => ({a: offerOf("A", orgA), b: offerOf("B", orgB)}))
         const refused = as(users.author, A + "create#Automation", {
@@ -714,15 +714,15 @@ feature("a confirmed registration and its attendance each file one admission eve
             contactListId: topic,
             sendingProfileId: profile,
             triggerEnumId: "AtrRegistered",
-            registrationPolicyId: offers.b
+            eventRegistrationOfferId: offers.b
         })
         const oneStep = [{kind: "send", stepName: "Thanks for coming", messageTemplateId: ids.template}]
         const registered = active(
-            {automationName: "After registering", triggerEnumId: "AtrRegistered", registrationPolicyId: offers.a},
+            {automationName: "After registering", triggerEnumId: "AtrRegistered", eventRegistrationOfferId: offers.a},
             oneStep
         )
         const attended = active(
-            {automationName: "After attending", triggerEnumId: "AtrAttended", registrationPolicyId: offers.a},
+            {automationName: "After attending", triggerEnumId: "AtrAttended", eventRegistrationOfferId: offers.a},
             oneStep
         )
         // Kim's place confirmed and checked in after the activations; a waitlisted place files nothing
@@ -730,7 +730,7 @@ feature("a confirmed registration and its attendance each file one admission eve
         system(() => {
             make("mantle.work.registration.EventRegistration", {
                 registrationId,
-                registrationPolicyId: offers.a,
+                eventRegistrationOfferId: offers.a,
                 attendeePartyId: ids.Kim,
                 buyerPartyId: ids.Kim,
                 statusId: "EvrConfirmed",
@@ -739,14 +739,14 @@ feature("a confirmed registration and its attendance each file one admission eve
             })
             make("mantle.work.registration.EventRegistration", {
                 registrationId: prefix + "_REG_LEE",
-                registrationPolicyId: offers.a,
+                eventRegistrationOfferId: offers.a,
                 attendeePartyId: ids.Lee,
                 statusId: "EvrWaitlisted",
                 createdDate: new Date()
             })
             make("mantle.work.registration.EventAttendance", {
                 registrationId,
-                registrationPolicyId: offers.a,
+                eventRegistrationOfferId: offers.a,
                 organizationPartyId: orgA,
                 attendeePartyId: ids.Kim,
                 methodEnumId: "EamCode",
@@ -760,7 +760,7 @@ feature("a confirmed registration and its attendance each file one admission eve
             attendedEvents: rows(EVENT, {marketingAutomationId: attended}),
             registeredKim: enrollmentOf(registered, "Kim"),
             attendedKim: enrollmentOf(attended, "Kim"),
-            offer: row(AUTOMATION, {marketingAutomationId: registered}).registrationPolicyId == offers.a,
+            offer: row(AUTOMATION, {marketingAutomationId: registered}).eventRegistrationOfferId == offers.a,
             registrationId
         }
     },

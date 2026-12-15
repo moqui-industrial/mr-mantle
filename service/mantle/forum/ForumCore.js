@@ -56,9 +56,7 @@ const requireUser = () => {
     return party
 }
 const active = (row) =>
-    row &&
-    (!row.fromDate || millis(row.fromDate) <= millis(now())) &&
-    (!row.thruDate || millis(row.thruDate) > millis(now()))
+    row && ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').active(row, now())
 /* A source grant in its effective dates and not revoked. */
 const grantActive = (g) => active(g) && !g.revokedAt
 const member = (siteId, partyId = me()) =>
