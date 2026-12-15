@@ -328,7 +328,7 @@ feature(
             r.afterRefusal.decisionReason == "Start a week later"
             r.creator == "SELF_APPROVAL"
             r.approved.statusId == "OfrApproved"
-            r.view.offer.approval.statusId == "PapApproved"
+            r.view.offer.approval.statusId == "ApvApproved"
             r.view.offer.canIssue == true
         }
     }

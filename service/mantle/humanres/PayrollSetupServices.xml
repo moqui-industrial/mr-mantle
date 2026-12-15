@@ -317,7 +317,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="payrollComponentTermId"/>
             <parameter name="revision"/>
-            <parameter name="peopleApprovalId"/>
+            <parameter name="approvalId"/>
             <parameter name="approvalStatusId"/>
             <parameter name="published" type="Boolean"><description>false: the term is published on approval</description></parameter>
         </out-parameters>
@@ -325,7 +325,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="published" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/PayrollConfiguration.js').execute('publishComponent', context)"/>
             <set field="payrollComponentTermId" from="published.payrollComponentTermId"/>
             <set field="revision" from="published.revision"/>
-            <set field="peopleApprovalId" from="published.peopleApprovalId"/>
+            <set field="approvalId" from="published.approvalId"/>
             <set field="approvalStatusId" from="published.approvalStatusId"/>
             <set field="published" from="published.published"/>
         </actions>
@@ -335,7 +335,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A decision of the waiting request to publish a component's draft term (payrollComponentId, else
             payrollComponentTermId's) or a structure's draft lines (payrollStructureId), by an approver of its step who reads the
             employer's payroll configuration (PAYROLL_VIEW): approve, or refuse with a reason, through
-            PeopleApprovalServices.record#Decision at the revision asked (sourceRevision, from the notice). The last approval
+            PeopleApprovalServices.record#Decision at the revision asked (recordRevision, from the notice). The last approval
             publishes the draft, checked again as publish#Component or publish#Structure checks it (a term's date that has passed
             with a term in effect then, or a structure's, becomes the approval's); a refusal leaves the draft as it is. Refuses a
             caller without PAYROLL_VIEW (PERMISSION_DENIED), another employer's record (RECORD_UNAVAILABLE), no draft (NO_DRAFT),
@@ -348,19 +348,20 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="payrollStructureId"/>
             <parameter name="decision" default-value="approve"><description>approve or refuse</description></parameter>
             <parameter name="reason"/>
-            <parameter name="peopleApprovalId"/>
-            <parameter name="sourceRevision"/>
+            <parameter name="approvalId"/>
+            <parameter name="recordRevision"/>
+            <parameter name="approvalStepIds"/>
             <parameter name="operationKey"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="peopleApprovalId"/>
+            <parameter name="approvalId"/>
             <parameter name="statusId"/>
             <parameter name="published" type="Boolean"/>
             <parameter name="repeated" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/PayrollConfiguration.js').execute('decidePublication', context)"/>
-            <set field="peopleApprovalId" from="out.peopleApprovalId"/>
+            <set field="approvalId" from="out.approvalId"/>
             <set field="statusId" from="out.statusId"/>
             <set field="published" from="out.published"/>
             <set field="repeated" from="out.repeated"/>
@@ -585,7 +586,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="payrollStructureId"/>
             <parameter name="revision"/>
-            <parameter name="peopleApprovalId"/>
+            <parameter name="approvalId"/>
             <parameter name="approvalStatusId"/>
             <parameter name="published" type="Boolean"><description>false: the lines are published on approval</description></parameter>
         </out-parameters>
@@ -593,7 +594,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="published" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/PayrollConfiguration.js').execute('publishStructure', context)"/>
             <set field="payrollStructureId" from="published.payrollStructureId"/>
             <set field="revision" from="published.revision"/>
-            <set field="peopleApprovalId" from="published.peopleApprovalId"/>
+            <set field="approvalId" from="published.approvalId"/>
             <set field="approvalStatusId" from="published.approvalStatusId"/>
             <set field="published" from="published.published"/>
         </actions>

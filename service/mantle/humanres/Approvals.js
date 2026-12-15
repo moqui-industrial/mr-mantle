@@ -1,656 +1,61 @@
-// People's approval rules, routing and decisions (mantle.humanres.PeopleApprovalServices find#Policies, store#Policy,
-// resolve#Approvers, record#Decision, find#OwnedApprovals and transfer#ApprovalOwner; the domain request and decision services
-// call request, sourceChanged, summary and recordDecision here; IronStone People design §12 ApprovalPolicies, §13 Approvals,
-// PE-15; impl-people P5).
+// People's approvals over the one approval engine (mantle/approval/Approvals.js; plans/Data-Model-Review.md M5; IronStone People
+// design §12 ApprovalPolicies, §13 Approvals, PE-15; impl-people P5): mantle.humanres.PeopleApprovalServices find#Policies,
+// store#Policy, resolve#Approvers, record#Decision, assign#ApprovalStep, find#OwnedApprovals and transfer#ApprovalOwner, and the
+// functions the People domain modules call after their own checks (request, retried, recordChanged, summary, keepWaiting,
+// reroute, waitingFor, openRequestCount, previewRoute, decisionsOf, contribute). People's kinds are ApprovalKind rows whose hook
+// is PeopleApprovalKinds.js.
 //
-// The records (entity/humanres/ApprovalAndChecklistAndExpenseEntities.xml):
-// - a rule is a dated PeopleApprovalPolicy row of an employer and a kind of approval (PeopleApprovalKind): a step (sequenceNum)
-//   decided by a role (department head, manager, named person, HR officer), with an alternate; a ParHrFallback row names the
-//   employer's HR fallback for the kind, a person who decides any step no one else may;
-// - a request (PeopleApproval) is bound to its source's revision; its decisions (PeopleApprovalDecision) are facts of their own.
-//
-// Routing (resolve): the rules in effect naming the request's employee (an override), else those of the nearest department at or
-// above the source's department, else the employer's type rule; with none, one step by the employee's manager (the head of the
-// department for a request about no one, a position). Each step's approvers are those of its role who may decide: an enabled
-// account holding PEOPLE_REQUEST_APPROVE (HR-routed steps too: the user's call, impl-people §4), never the requester or the person the request is
-// about, nor one who decided another step of it (every step is a different approver), nor one who no longer works for the
-// employer (a leaver: P6's separation calls reroute). When none may, the step's alternate decides, else the HR fallback, else the
-// step is unresolved and the request waits: nothing is approved by default.
-//
-// Deciding (recordDecision): the caller must be one of the current step's approvers, at the revision the request was made for
-// (a source changed since is SOURCE_CHANGED, and its request superseded by the domain's change); a decision retried by the same
-// user answers the first. The last step's approval approves the request, a refusal (with its reason) refuses it; the domain
-// service then acts (PositionServices.decide#PositionApproval activates the position). The approvers of the step waiting get one
-// notification of the kind's topic, which the framework's approve#NotificationMessage and refuse#NotificationMessage decide
-// through the domain's handlers; the notices are read once the step is decided or the request ends.
+// People's rules are ApprovalPolicy rows of an employer and a People kind: a step (sequenceNum) decided by a role (the department
+// head, the manager, a named person, HR's officers: AprPermission with PEOPLE_HR_EDIT), for the whole employer, a department or
+// one employee, with an alternate; an AprFallback row names the employer's HR fallback for the kind. A request goes to the rows
+// naming its employee, else the nearest department's, else the employer's, else the kind's default step (the manager, the head of
+// the department for a request about no one, or the kind's own candidates); nobody decides their own request, a person decides
+// one step of a request at most, and one who no longer works for the employer decides nothing. With none who may decide, the
+// alternate, else the HR fallback, else the request waits for an assignment: nothing is approved by default.
+const engine = ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
+const hooks = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleApprovalKinds.js")
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const recruiting = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Recruiting.js")
-const offers = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Offers.js")
+const reviews = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Reviews.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, denied, call, dateText} = lib
 const ms = lib.ms
 
-const POLICY = "mantle.humanres.approval.PeopleApprovalPolicy"
-const APPROVAL = "mantle.humanres.approval.PeopleApproval"
-const DECISION = "mantle.humanres.approval.PeopleApprovalDecision"
+const POLICY = "mantle.approval.ApprovalPolicy"
+const APPROVAL = "mantle.approval.Approval"
 const RELATIONSHIP = "mantle.party.PartyRelationship"
 const POSITION = "mantle.humanres.position.EmplPosition"
-const CHANGE = "mantle.humanres.employment.EmploymentChange"
-const LEAVE_REQUEST = "mantle.humanres.leave.LeaveRequest"
-const ATTENDANCE_CORRECTION = "mantle.humanres.attendance.AttendanceCorrection"
 const EXPENSE_CLAIM = "mantle.humanres.expense.ExpenseClaim"
-const EMPLOYEE_ADVANCE = "mantle.humanres.expense.EmployeeAdvance"
-const EMPLOYMENT_OFFER = "mantle.humanres.recruitment.EmploymentOffer"
-// P19: a place in a training session
-const PERSON_TRAINING = "mantle.humanres.ability.PersonTraining"
-const PERFORMANCE_REVIEW = "mantle.humanres.ability.PerformanceReview"
-const reviews = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Reviews.js")
-// P22 review: publishing a pay component's term or a pay structure's draft lines
-const PAY_TERM = "mantle.humanres.payroll.PayrollComponentTerm"
-const PAY_EXAMPLE = "mantle.humanres.payroll.PayrollComponentExample"
-const PAY_COMPONENT = "mantle.humanres.payroll.PayrollComponent"
-const PAY_STRUCTURE = "mantle.humanres.payroll.PayrollStructure"
-const PAY_LINE = "mantle.humanres.payroll.PayrollStructureComponent"
-// P24: a pay adjustment (PayrollInputServices)
-const PAY_INPUT = "mantle.humanres.payroll.PayrollInput"
-// P25: a pay run's approval reads the run's revision from its module
-const PAY_RUN = "mantle.humanres.payroll.PayrollRun"
-const payRuns = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/PayrollRuns.js")
-const MESSAGE = "moqui.security.user.NotificationMessage"
-const MESSAGE_USER = "moqui.security.user.NotificationMessageUser"
-const decideRoles = ["ParDepartmentHead", "ParManager", "ParPerson", "ParHr"]
-const roles = decideRoles.concat(["ParHrFallback"])
-const statusTexts = {
-    PapPending: "Waiting for approval",
-    PapApproved: "Approved",
-    PapRefused: "Refused",
-    PapSuperseded: "Superseded by a change"
-}
-const decisionTexts = {PpdApproved: "Approved", PpdRefused: "Refused"}
-// the permission that lets a person decide a step, of every role, HR-routed steps included (an HR editor without it decides
-// none: the user's call, impl-people §4, Nov 11, 2026)
-const approvePermissions = ["PEOPLE_REQUEST_APPROVE"]
-// P22 review: a payroll configuration approval is decided by a payroll approver too (its kind's decidePermissions); a decision
-// service asks the caller for one of these before the step's own check
+// the roles a People rule takes; HR's officers are the employer's holders of PEOPLE_HR_EDIT
+const decideRoles = ["AprDepartmentHead", "AprManager", "AprParty", "AprPermission"]
+const roles = decideRoles.concat(["AprFallback"])
+const hrPermission = "PEOPLE_HR_EDIT"
+// a decision service asks the caller for one of these before the step's own check: People's steps and payroll's
 const decidePermissionsOfAnyKind = ["PEOPLE_REQUEST_APPROVE", "PAYROLL_APPROVE"]
 // a parent chain longer than this is taken to be a cycle
 const maxDepth = 50
-// the most rows a policy list, a re-route and an owner lookup read
+// the most rows a policy list reads
 const policyCap = 500
-const pendingCap = 500
-
-// The kinds of approval built, each with its source record, topic and what its notice says. Each phase adds its kind with its
-// decision service (impl-people §4).
-const kinds = {
-    PakPosition: {
-        topic: "PeoplePositionApproval",
-        sourceEntityName: POSITION,
-        sourceField: "emplPositionId",
-        // what the notice and the summary say of the source: its name, employer and department, no pay
-        describe(sourceId) {
-            const position = one(POSITION, {emplPositionId: sourceId})
-            if (!position) return {label: "position " + sourceId}
-            const positionClass = position.emplPositionClassId
-                ? one("mantle.humanres.position.EmplPositionClass", {emplPositionClassId: position.emplPositionClassId})
-                : null
-            const names = people.organizationNames([position.organizationPartyId, position.departmentPartyId].filter(Boolean))
-            const positionName = position.description || positionClass?.title || sourceId
-            return {
-                label: "position " + positionName,
-                message: {
-                    emplPositionId: sourceId,
-                    positionName,
-                    organizationName: names[position.organizationPartyId] || position.organizationPartyId || "",
-                    departmentName: position.departmentPartyId ? names[position.departmentPartyId] || "" : ""
-                }
-            }
-        }
-    },
-    // P6: a transfer or a separation (PeopleServices.apply#EmploymentChange and decide#EmploymentChange). The request is bound to
-    // the change row and the employment's revision (People.js employmentRevision), so a change of the employment meanwhile (another
-    // change applied, a manager changed on the chart) supersedes it. A pay change is a kind of its own (PakPayChange, P23 review).
-    PakEmploymentChange: {
-        topic: "PeopleEmploymentChangeApproval",
-        sourceEntityName: CHANGE,
-        sourceField: "employmentChangeId",
-        revision(sourceId) {
-            const change = one(CHANGE, {employmentChangeId: sourceId})
-            if (!change) return "0"
-            return String(ms(change.lastUpdatedStamp) ?? 0) + ":" + people.employmentRevision(change.partyRelationshipId)
-        },
-        // what the notice says: the kind of change and the person (a separation's title names no one), employer and department
-        describe(sourceId) {
-            const change = one(CHANGE, {employmentChangeId: sourceId})
-            if (!change) return {label: "employment change " + sourceId}
-            const kindText = (enumTexts([change.changeKindEnumId])[change.changeKindEnumId] || "change").toLowerCase()
-            const personName = people.personNames([change.partyId])[change.partyId] || change.partyId
-            const names = people.organizationNames([change.organizationPartyId, change.departmentPartyId].filter(Boolean))
-            const organizationName = names[change.organizationPartyId] || change.organizationPartyId || ""
-            const separation = change.changeKindEnumId === "EckSeparation"
-            return {
-                label: kindText + " of " + personName,
-                message: {
-                    employmentChangeId: sourceId,
-                    partyId: change.partyId,
-                    changeText: kindText,
-                    personName,
-                    subjectText: separation ? "an employment's end" : "the " + kindText + " of " + personName,
-                    organizationName,
-                    departmentName: change.departmentPartyId ? names[change.departmentPartyId] || "" : ""
-                }
-            }
-        }
-    },
-    // P23 review (the user's call of Nov 12, 2026): a pay change (PeopleServices.apply#EmploymentChange with changeKind pay), payroll's
-    // part of a change, on the same topic as the other employment changes but a kind of its own, so its rules are its own. Bound to
-    // the change row and the employment's salary rows (a transfer meanwhile leaves it as it is; another salary written supersedes
-    // it). With no rule the employer's payroll approvers decide it: staff of the employer holding PAYROLL_APPROVE and PAYROLL_VIEW
-    // (design §1.1: a manager has no compensation access by default); an employer's rule may route a step to the manager or another
-    // approver (PEOPLE_REQUEST_APPROVE), who then reads the new salary of the change they decide, and only that. Never the payroll
-    // editor who asked, nor the person. Its notice names no one and no amount (a lock-screen-safe title, design §1.4).
-    PakPayChange: {
-        topic: "PeopleEmploymentChangeApproval",
-        sourceEntityName: CHANGE,
-        sourceField: "employmentChangeId",
-        defaultRole: "ParHr",
-        defaultBasis: "defaultPayApprover",
-        defaultRoleText: "Payroll approver",
-        defaultCandidates(request, at) {
-            const readers = new Set(holdersOf("PAYROLL_VIEW", request.organizationPartyId, at))
-            return holdersOf("PAYROLL_APPROVE", request.organizationPartyId, at).filter(partyId => readers.has(partyId))
-        },
-        decidePermissions: ["PAYROLL_APPROVE", "PEOPLE_REQUEST_APPROVE"],
-        revision(sourceId) {
-            const change = one(CHANGE, {employmentChangeId: sourceId})
-            if (!change) return "0"
-            const salaries = rows("mantle.humanres.employment.EmploymentSalary", {
-                partyRelationshipId: change.partyRelationshipId
-            })
-            return String(ms(change.lastUpdatedStamp) ?? 0) + ":pay:" + String(Math.max(0, ...salaries.map(stampOf)))
-        },
-        describe(sourceId) {
-            const change = one(CHANGE, {employmentChangeId: sourceId})
-            if (!change) return {label: "pay change " + sourceId}
-            const personName = people.personNames([change.partyId])[change.partyId] || change.partyId
-            const names = people.organizationNames([change.organizationPartyId, change.departmentPartyId].filter(Boolean))
-            return {
-                label: "pay change of " + personName,
-                message: {
-                    employmentChangeId: sourceId,
-                    partyId: change.partyId,
-                    changeText: "pay change",
-                    personName,
-                    subjectText: "a pay change",
-                    organizationName: names[change.organizationPartyId] || change.organizationPartyId || "",
-                    departmentName: change.departmentPartyId ? names[change.departmentPartyId] || "" : ""
-                }
-            }
-        }
-    },
-    // P12: a leave request, or the cancellation of approved leave the person asked for (LeaveServices.submit#Request and
-    // decide#Request). The request is bound to the leave request's last change, so a withdrawal supersedes it. What the notice says:
-    // the person, the days and what they charge, the employer and department; never the leave type or the person's reason.
-    PakLeave: {
-        topic: "PeopleLeaveApproval",
-        sourceEntityName: LEAVE_REQUEST,
-        sourceField: "leaveRequestId",
-        describe(sourceId) {
-            const request = one(LEAVE_REQUEST, {leaveRequestId: sourceId})
-            if (!request) return {label: "leave " + sourceId}
-            const personName = people.personNames([request.partyId])[request.partyId] || request.partyId
-            const names = people.organizationNames([request.organizationPartyId, request.departmentPartyId].filter(Boolean))
-            const fromDay = lib.calendarDateText(request.fromDay)
-            const thruDay = lib.calendarDateText(request.thruDay)
-            const datesText = fromDay === thruDay ? fromDay : fromDay + " to " + thruDay
-            const unitText = String(enumTexts([request.unitEnumId])[request.unitEnumId] || "").toLowerCase()
-            const amount = Math.round(Number(String(request.chargedAmount ?? 0)) * 100) / 100
-            const cancellation = request.statusEnumId === "LrsCancelRequested"
-            const subjectText =
-                (cancellation ? "the cancellation of leave for " : "leave for ") + personName + " (" + datesText + ")"
-            return {
-                label: (cancellation ? "cancellation of leave of " : "leave of ") + personName + ", " + datesText,
-                message: {
-                    leaveRequestId: sourceId,
-                    partyId: request.partyId,
-                    personName,
-                    datesText,
-                    chargedText: amount + " " + unitText,
-                    subjectText,
-                    organizationName: names[request.organizationPartyId] || request.organizationPartyId || "",
-                    departmentName: request.departmentPartyId ? names[request.departmentPartyId] || "" : ""
-                }
-            }
-        }
-    },
-    // P13: a correction of a day's attendance (AttendanceServices.request#Correction and decide#Correction). The request is bound to
-    // the correction's last change, so a withdrawal supersedes it. What the notice says: the person, the day and the corrected
-    // hours, the employer and department; never the reason.
-    PakAttendance: {
-        topic: "PeopleAttendanceApproval",
-        sourceEntityName: ATTENDANCE_CORRECTION,
-        sourceField: "attendanceCorrectionId",
-        describe(sourceId) {
-            const correction = one(ATTENDANCE_CORRECTION, {attendanceCorrectionId: sourceId})
-            if (!correction) return {label: "attendance correction " + sourceId}
-            const personName = people.personNames([correction.partyId])[correction.partyId] || correction.partyId
-            const names = people.organizationNames([correction.organizationPartyId, correction.departmentPartyId].filter(Boolean))
-            const dayText = lib.calendarDateText(correction.attendanceDate)
-            const minutes = Number(correction.workedMinutes || 0)
-            const workedText = Math.floor(minutes / 60) + ":" + String(minutes % 60).padStart(2, "0")
-            return {
-                label: "attendance of " + personName + ", " + dayText,
-                message: {
-                    attendanceCorrectionId: sourceId,
-                    attendanceDayId: correction.attendanceDayId,
-                    partyId: correction.partyId,
-                    personName,
-                    dayText,
-                    workedText,
-                    subjectText: "the attendance of " + personName + " on " + dayText + " (" + workedText + " h)",
-                    organizationName: names[correction.organizationPartyId] || correction.organizationPartyId || "",
-                    departmentName: correction.departmentPartyId ? names[correction.departmentPartyId] || "" : ""
-                }
-            }
-        }
-    },
-    // P15: an expense claim (ExpenseServices.submit#Claim and decide#Claim). The request is bound to the claim's last change, so a
-    // withdrawal or a change of its lines supersedes it. What the notice's title says: the claim, the person, the employer and
-    // department; no amount, line or purpose (a lock-screen-safe title). Its detail shows the approver the claim's total (amount
-    // and currencyUomId, which the notification lists show beside the approval; the user's call, impl-people §4, Nov 12, 2026).
-    PakExpenseClaim: {
-        topic: "PeopleExpenseApproval",
-        sourceEntityName: EXPENSE_CLAIM,
-        sourceField: "invoiceId",
-        revision(sourceId) {
-            const claim = one(EXPENSE_CLAIM, {invoiceId: sourceId})
-            const revision = String(ms(claim?.lastUpdatedStamp) ?? 0)
-            return claim?.receiptRevisionId ? revision + ":" + claim.receiptRevisionId : revision
-        },
-        // SEC-BOS-119: who made the claim or changed it or its lines (an HR officer who entered an employee's amounts) decides
-        // it no more than the claimant
-        selfPartyIds(sourceId) {
-            const claim = one(EXPENSE_CLAIM, {invoiceId: sourceId})
-            const userIds = unique(
-                [claim?.createdByUserId].concat(
-                    String(claim?.changedByUserIds || "")
-                        .split(",")
-                        .map(value => value.trim())
-                )
-            ).filter(Boolean)
-            return userIds.length
-                ? unique(
-                      Array.from(find("moqui.security.UserAccount").condition("userId", "in", userIds).list())
-                          .map(account => account.partyId)
-                          .filter(Boolean)
-                  )
-                : []
-        },
-        describe(sourceId) {
-            const claim = one(EXPENSE_CLAIM, {invoiceId: sourceId})
-            if (!claim) return {label: "expense claim " + sourceId}
-            const personName = people.personNames([claim.partyId])[claim.partyId] || claim.partyId
-            const names = people.organizationNames([claim.organizationPartyId, claim.departmentPartyId].filter(Boolean))
-            const invoice = one("mantle.account.invoice.Invoice", {invoiceId: sourceId})
-            const currencyUomId = invoice?.currencyUomId || null
-            return {
-                label: "expense claim " + sourceId + " of " + personName,
-                message: {
-                    invoiceId: sourceId,
-                    summary: "Claim total",
-                    amount: ec.l10n
-                        .roundCurrency(toDecimal(invoice?.invoiceTotal ?? 0), currencyUomId)
-                        .setScale(2, "HALF_UP")
-                        .toString(),
-                    currencyUomId,
-                    partyId: claim.partyId,
-                    personName,
-                    subjectText: "the expense claim " + sourceId + " of " + personName,
-                    organizationName: names[claim.organizationPartyId] || claim.organizationPartyId || "",
-                    departmentName: claim.departmentPartyId ? names[claim.departmentPartyId] || "" : ""
-                }
-            }
-        }
-    },
-    // P15: an employee advance (ExpenseServices.request#Advance and decide#Advance), bound to the advance's last change. The notice
-    // names the person, the employer and department; no amount or purpose.
-    PakAdvance: {
-        topic: "PeopleAdvanceApproval",
-        sourceEntityName: EMPLOYEE_ADVANCE,
-        sourceField: "employeeAdvanceId",
-        describe(sourceId) {
-            const advance = one(EMPLOYEE_ADVANCE, {employeeAdvanceId: sourceId})
-            if (!advance) return {label: "employee advance " + sourceId}
-            const personName = people.personNames([advance.partyId])[advance.partyId] || advance.partyId
-            const names = people.organizationNames([advance.organizationPartyId, advance.departmentPartyId].filter(Boolean))
-            return {
-                label: "advance " + sourceId + " of " + personName,
-                message: {
-                    employeeAdvanceId: sourceId,
-                    partyId: advance.partyId,
-                    personName,
-                    subjectText: "an advance for " + personName,
-                    organizationName: names[advance.organizationPartyId] || advance.organizationPartyId || "",
-                    departmentName: advance.departmentPartyId ? names[advance.departmentPartyId] || "" : ""
-                }
-            }
-        }
-    },
-    // P17: an offer of employment (RecruitingServices change#OfferState submit, approve and refuse), bound to the offer's last
-    // change, so changed terms supersede it. With no rule the employer's HR officers decide it (defaultRole: the applicant has no
-    // manager and the recruiter may not decide their own). What the notice says: the position, the opening, the applicant, the
-    // employer and department (the title names the position alone); never pay.
-    PakOffer: {
-        topic: "PeopleOfferApproval",
-        sourceEntityName: EMPLOYMENT_OFFER,
-        sourceField: "employmentOfferId",
-        defaultRole: "ParHr",
-        // P17 review: who drafted the offer decides it no more than who submitted it or the applicant
-        selfPartyIds(sourceId) {
-            const offer = one(EMPLOYMENT_OFFER, {employmentOfferId: sourceId})
-            const creator = offer?.createdByUserId ? one("moqui.security.UserAccount", {userId: offer.createdByUserId}) : null
-            return creator?.partyId ? [creator.partyId] : []
-        },
-        describe(sourceId) {
-            const offer = one(EMPLOYMENT_OFFER, {employmentOfferId: sourceId})
-            if (!offer) return {label: "offer " + sourceId}
-            const personName = people.personNames([offer.partyId])[offer.partyId] || offer.partyId
-            const names = people.organizationNames([offer.organizationPartyId, offer.departmentPartyId].filter(Boolean))
-            const position = offer.emplPositionId ? one(POSITION, {emplPositionId: offer.emplPositionId}) : null
-            const positionName = position?.description || offer.emplPositionId || ""
-            const openingTitle = offers().openingTitleOf(offer)
-            return {
-                label: "offer of " + (positionName || openingTitle || "a position") + " to " + personName,
-                message: {
-                    employmentOfferId: sourceId,
-                    partyId: offer.partyId,
-                    personName,
-                    positionName,
-                    openingTitle,
-                    subjectText: "an offer of " + (positionName || openingTitle || "a position"),
-                    organizationName: names[offer.organizationPartyId] || offer.organizationPartyId || "",
-                    departmentName: offer.departmentPartyId ? names[offer.departmentPartyId] || "" : ""
-                }
-            }
-        }
-    },
-    // P19: a place in a training session the person asked for (DevelopmentServices.enroll#Training and decide#Enrollment), bound to
-    // the enrollment's last change, so a withdrawal or the session's cancellation supersedes it. The notice names the person, the
-    // course and the session's day, the employer and department; never the reason asked or a result.
-    PakTraining: {
-        topic: "PeopleTrainingApproval",
-        sourceEntityName: PERSON_TRAINING,
-        sourceField: "personTrainingId",
-        describe(sourceId) {
-            const enrollment = one(PERSON_TRAINING, {personTrainingId: sourceId})
-            if (!enrollment) return {label: "training " + sourceId}
-            const personName = people.personNames([enrollment.partyId])[enrollment.partyId] || enrollment.partyId
-            const names = people.organizationNames([enrollment.organizationPartyId, enrollment.departmentPartyId].filter(Boolean))
-            const course = one("mantle.humanres.ability.TrainingClass", {trainingClassId: enrollment.trainingClassId})
-            const event = one("mantle.work.effort.WorkEffort", {workEffortId: enrollment.workEffortId})
-            const courseText = course?.title || enrollment.trainingClassId || ""
-            const dayText = event?.estimatedStartDate ? ec.l10n.format(event.estimatedStartDate, "yyyy-MM-dd") : ""
-            return {
-                label: "training of " + personName + ": " + courseText,
-                message: {
-                    personTrainingId: sourceId,
-                    workEffortId: enrollment.workEffortId,
-                    partyId: enrollment.partyId,
-                    personName,
-                    subjectText: "training for " + personName + " (" + courseText + (dayText ? ", " + dayText : "") + ")",
-                    organizationName: names[enrollment.organizationPartyId] || enrollment.organizationPartyId || "",
-                    departmentName: enrollment.departmentPartyId ? names[enrollment.departmentPartyId] || "" : ""
-                }
-            }
-        }
-    },
-    // P20: the finalizing of a review whose template asks for approval (ReviewServices.change#ReviewState finalize, approve and
-    // refuse), bound to the review's last change. With no rule the employer's HR officers decide it (defaultRole: the person's
-    // manager is usually the reviewer who asks). What the notice says: the cycle, the employer and department in its title (no
-    // person), the person in its message; never a rating, an answer or a note.
-    PakReview: {
-        topic: "PeopleReviewStep",
-        sourceEntityName: PERFORMANCE_REVIEW,
-        sourceField: "performanceReviewId",
-        defaultRole: "ParHr",
-        describe(sourceId) {
-            const review = one(PERFORMANCE_REVIEW, {performanceReviewId: sourceId})
-            if (!review) return {label: "review " + sourceId}
-            const personName = people.personNames([review.partyId])[review.partyId] || review.partyId
-            const names = people.organizationNames([review.organizationPartyId, review.departmentPartyId].filter(Boolean))
-            const cycle = one("mantle.humanres.ability.ReviewCycle", {reviewCycleId: review.reviewCycleId})
-            const cycleText = cycle?.cycleName || review.reviewCycleId || ""
-            return {
-                label: "review of " + personName + ": " + cycleText,
-                message: {
-                    performanceReviewId: sourceId,
-                    partyId: review.partyId,
-                    personName,
-                    // the title is lock-screen safe (design §1.4): the cycle, never the person reviewed
-                    subjectText: "a review for " + cycleText,
-                    organizationName: names[review.organizationPartyId] || review.organizationPartyId || "",
-                    departmentName: review.departmentPartyId ? names[review.departmentPartyId] || "" : ""
-                }
-            }
-        }
-    },
-    // P22 review (the user's call of Nov 12, 2026): publishing payroll configuration (PayrollSetupServices publish#Component and
-    // publish#Structure ask; decide#Publication and the topic's services decide), which takes effect on approval. Two sources,
-    // each its own record: a pay component's draft term and a pay structure (its draft lines). Bound to the draft as drafted (the
-    // term and its examples; the structure and its lines), so a changed draft supersedes the request. With no rule the
-    // employer's payroll approvers (PAYROLL_APPROVE) and HR editors are the candidates, and whoever decides reads payroll
-    // configuration (PAYROLL_VIEW) and holds PAYROLL_APPROVE or PEOPLE_REQUEST_APPROVE; never who drafted it (selfPartyIds: each
-    // user who changed the draft) or asked to publish it. What the notice says: the component's code and name or the
-    // structure's name, and the employer; never an amount, a formula or a rate.
-    PakPayrollConfig: {
-        topic: "PeoplePayrollConfigApproval",
-        sourceEntityName: PAY_TERM,
-        sourceField: "payrollComponentTermId",
-        otherSources: {[PAY_STRUCTURE]: "payrollStructureId"},
-        defaultRole: "ParHr",
-        defaultBasis: "defaultPayroll",
-        defaultRoleText: "Payroll approver or HR officer",
-        defaultCandidates: (request, at) =>
-            unique(
-                holdersOf("PAYROLL_APPROVE", request.organizationPartyId, at).concat(hrEditorsOf(request.organizationPartyId, at))
-            ),
-        decidePermissions: ["PAYROLL_APPROVE", "PEOPLE_REQUEST_APPROVE"],
-        requiredPermissions: ["PAYROLL_VIEW"],
-        revision(sourceId, sourceEntityName) {
-            const stampOf = row => ms(row?.lastUpdatedStamp) ?? 0
-            const max = list => String(Math.max(0, ...list.map(stampOf)))
-            if (sourceEntityName === PAY_STRUCTURE)
-                return max(
-                    [one(PAY_STRUCTURE, {payrollStructureId: sourceId})].concat(rows(PAY_LINE, {payrollStructureId: sourceId}))
-                )
-            return max(
-                [one(PAY_TERM, {payrollComponentTermId: sourceId})].concat(rows(PAY_EXAMPLE, {payrollComponentTermId: sourceId}))
-            )
-        },
-        selfPartyIds(sourceId, sourceEntityName) {
-            const row =
-                sourceEntityName === PAY_STRUCTURE
-                    ? one(PAY_STRUCTURE, {payrollStructureId: sourceId})
-                    : one(PAY_TERM, {payrollComponentTermId: sourceId})
-            const userIds = String(row?.draftedByUserIds || "")
-                .split(",")
-                .map(value => value.trim())
-                .filter(Boolean)
-            if (!userIds.length) return []
-            return unique(
-                Array.from(find("moqui.security.UserAccount").condition("userId", "in", userIds).list())
-                    .map(account => account.partyId)
-                    .filter(Boolean)
-            )
-        },
-        describe(sourceId, sourceEntityName) {
-            if (sourceEntityName === PAY_STRUCTURE) {
-                const structure = one(PAY_STRUCTURE, {payrollStructureId: sourceId})
-                if (!structure) return {label: "pay structure " + sourceId}
-                const structureName = structure.structureName || sourceId
-                const names = people.organizationNames([structure.organizationPartyId])
-                return {
-                    label: "pay structure " + structureName,
-                    message: {
-                        // both keys, so the app's link template reads either (the other null)
-                        payrollStructureId: sourceId,
-                        payrollComponentId: null,
-                        sourceText: "the pay structure " + structureName,
-                        subjectText: "publishing the pay structure " + structureName,
-                        organizationName: names[structure.organizationPartyId] || structure.organizationPartyId || ""
-                    }
-                }
-            }
-            const term = one(PAY_TERM, {payrollComponentTermId: sourceId})
-            const component = term ? one(PAY_COMPONENT, {payrollComponentId: term.payrollComponentId}) : null
-            if (!component) return {label: "pay component term " + sourceId}
-            const componentText = component.componentCode + " (" + (component.componentName || component.componentCode) + ")"
-            const names = people.organizationNames([component.organizationPartyId])
-            return {
-                label: "pay component " + componentText,
-                message: {
-                    payrollStructureId: null,
-                    payrollComponentId: component.payrollComponentId,
-                    payrollComponentTermId: sourceId,
-                    sourceText: "the pay component " + componentText,
-                    subjectText: "publishing the pay component " + componentText,
-                    organizationName: names[component.organizationPartyId] || component.organizationPartyId || ""
-                }
-            }
-        }
-    },
-    // P24: a payroll editor's adjustment of an employment (PayrollInputServices store#Adjustment and decide#Adjustment): its first
-    // input, bound to every input of its series, so a change of any supersedes the request. With no rule the employer's payroll
-    // approvers decide (PAYROLL_APPROVE, reading payroll); never one who made or changed it, nor the person it pays. The notice
-    // names no person and no amount (a lock-screen-safe title, design §1.4), only that a pay adjustment of the employer waits.
-    PakPayAdjustment: {
-        topic: "PeoplePayAdjustmentApproval",
-        sourceEntityName: PAY_INPUT,
-        sourceField: "payrollInputId",
-        defaultRole: "ParHr",
-        defaultBasis: "defaultPayApprover",
-        defaultRoleText: "Payroll approver",
-        defaultCandidates: (request, at) => holdersOf("PAYROLL_APPROVE", request.organizationPartyId, at),
-        decidePermissions: ["PAYROLL_APPROVE"],
-        requiredPermissions: ["PAYROLL_VIEW"],
-        revision(sourceId) {
-            const lead = one(PAY_INPUT, {payrollInputId: sourceId})
-            if (!lead) return "0"
-            const series = lead.seriesInputId ? rows(PAY_INPUT, {seriesInputId: lead.seriesInputId}) : [lead]
-            return String(Math.max(0, ...series.map(stampOf)))
-        },
-        selfPartyIds(sourceId) {
-            const lead = one(PAY_INPUT, {payrollInputId: sourceId})
-            const userIds = String(lead?.changedByUserIds || lead?.createdByUserId || "")
-                .split(",")
-                .map(value => value.trim())
-                .filter(Boolean)
-            if (!userIds.length) return []
-            return unique(
-                Array.from(find("moqui.security.UserAccount").condition("userId", "in", userIds).list())
-                    .map(account => account.partyId)
-                    .filter(Boolean)
-            )
-        },
-        describe(sourceId) {
-            const lead = one(PAY_INPUT, {payrollInputId: sourceId})
-            if (!lead) return {label: "pay adjustment " + sourceId}
-            const names = people.organizationNames([lead.organizationPartyId])
-            return {
-                label: "pay adjustment " + sourceId,
-                message: {
-                    payrollInputId: sourceId,
-                    subjectText: "a pay adjustment",
-                    organizationName: names[lead.organizationPartyId] || lead.organizationPartyId || ""
-                }
-            }
-        }
-    },
-    // P25: a calculated pay run (PayrollRunServices submit#Run, approve#Run and return#Run): bound to the run's exact population,
-    // amounts and source revisions (PayrollRuns.js runRevision: a changed input, salary, rate, assignment or rule since makes it
-    // another revision, so a waiting request is superseded and an approval no longer holds). With no rule the employer's payroll
-    // approvers decide (PAYROLL_APPROVE, reading payroll); never one who selected the population or calculated it, nor who asked.
-    // The notice names the group and the period, never a person or an amount. P26 (P25 review's finding): nor anyone whose own pay
-    // the run holds (an employee of its population not excluded, a payroll approver employed in the group among them).
-    PakPayrollRun: {
-        topic: "PayrollRunApproval",
-        sourceEntityName: PAY_RUN,
-        sourceField: "payrollRunId",
-        defaultRole: "ParHr",
-        defaultBasis: "defaultPayApprover",
-        defaultRoleText: "Payroll approver",
-        defaultCandidates: (request, at) => holdersOf("PAYROLL_APPROVE", request.organizationPartyId, at),
-        decidePermissions: ["PAYROLL_APPROVE"],
-        requiredPermissions: ["PAYROLL_VIEW"],
-        revision(sourceId) {
-            return payRuns().runRevision(sourceId)
-        },
-        selfPartyIds(sourceId) {
-            const run = one(PAY_RUN, {payrollRunId: sourceId})
-            const userIds = String(run?.preparedByUserIds || "")
-                .split(",")
-                .map(value => value.trim())
-                .filter(Boolean)
-            const preparers = userIds.length
-                ? Array.from(find("moqui.security.UserAccount").condition("userId", "in", userIds).list())
-                      .map(account => account.partyId)
-                      .filter(Boolean)
-                : []
-            // the people whose pay the run holds
-            const paid = run
-                ? Array.from(
-                      find("mantle.humanres.payroll.PayrollRunEmployment")
-                          .condition("payrollRunId", run.payrollRunId)
-                          .condition("statusId", "not-equals", "PruExcluded")
-                          .selectField("partyId")
-                          .list()
-                  ).map(row => row.partyId)
-                : []
-            return unique(preparers.concat(paid).filter(Boolean))
-        },
-        describe(sourceId) {
-            const run = one(PAY_RUN, {payrollRunId: sourceId})
-            if (!run) return {label: "pay run " + sourceId}
-            const described = payRuns().runLabel(run)
-            const names = people.organizationNames([run.organizationPartyId])
-            return {
-                label: "pay run " + described.groupName + " " + described.periodText,
-                message: {
-                    payrollRunId: sourceId,
-                    subjectText: "a pay run",
-                    groupName: described.groupName,
-                    periodText: described.periodText,
-                    organizationName: names[run.organizationPartyId] || run.organizationPartyId || ""
-                }
-            }
-        }
-    }
-}
-function kindOf(approvalKindEnumId) {
-    const kind = kinds[approvalKindEnumId]
-    if (!kind) denied("KIND_INVALID", "Choose a kind of approval")
-    return kind
-}
-// A kind's source entity and its key: the kind's own, or (P22 review) one of its otherSources.
-function sourceOf(kind, sourceEntityName) {
-    if (!sourceEntityName || sourceEntityName === kind.sourceEntityName)
-        return {entityName: kind.sourceEntityName, field: kind.sourceField}
-    const field = kind.otherSources?.[sourceEntityName]
-    if (!field) denied("SOURCE_INVALID", sourceEntityName + " is not a source of this kind of approval")
-    return {entityName: sourceEntityName, field}
-}
-// a source's revision: its last change, what a request names
-function revisionOf(kind, sourceId, sourceEntityName = null) {
-    const source = sourceOf(kind, sourceEntityName)
-    if (kind.revision) return kind.revision(sourceId, source.entityName)
-    const row = one(source.entityName, {[source.field]: sourceId})
-    return String(ms(row?.lastUpdatedStamp) ?? 0)
-}
+// the most requests and notices one list reads
+const ownCap = 200
 
 const text = value => String(value ?? "").trim()
 const unique = people.unique
 const nowMs = () => ms(ec.user.nowTimestamp)
 const effective = value => (value == null || value === "" ? nowMs() : ec.user.timestampMillis(value))
 const stampOf = row => ms(row?.lastUpdatedStamp) ?? 0
+// People's kinds: the ApprovalKind rows whose hook is People's
+const hookService = "mantle.humanres.PeopleApprovalServices.answer#ApprovalKind"
+const peopleKinds = () =>
+    Array.from(find("mantle.approval.ApprovalKind", {hookServiceName: hookService}).selectField("approvalKindEnumId").list()).map(
+        row => row.approvalKindEnumId
+    )
+const isPeopleKind = approvalKindEnumId => peopleKinds().includes(text(approvalKindEnumId))
+function peopleKind(approvalKindEnumId) {
+    if (!isPeopleKind(approvalKindEnumId) || !Object.hasOwn(hooks.kinds, text(approvalKindEnumId)))
+        denied("KIND_INVALID", "Choose a kind of approval")
+    return engine.kindOf(approvalKindEnumId)
+}
 function enumTexts(enumIds) {
     const ids = unique(enumIds.filter(Boolean))
     if (!ids.length) return {}
@@ -661,6 +66,8 @@ function enumTexts(enumIds) {
         ])
     )
 }
+const roleTextOf = (roleEnumId, texts) => hooksRoleTexts[roleEnumId] || texts[roleEnumId] || roleEnumId
+const hooksRoleTexts = {AprPermission: "HR officer", AprParty: "Named person", AprFallback: "HR fallback"}
 
 // ===== scope =====
 function requireAny(permissions, what) {
@@ -675,734 +82,115 @@ function ruleReader(what) {
     return userScope
 }
 
-// ===== who may decide =====
-// The enabled accounts of the parties ({partyId: [userId]}): not disabled, not terminated.
-function accountsOf(partyIds) {
-    const found = {}
-    if (!partyIds.length) return found
-    const now = nowMs()
-    for (const row of Array.from(find("moqui.security.UserAccount").condition("partyId", "in", partyIds).list())) {
-        if (row.disabled === "Y" || (ms(row.terminateDate) ?? Infinity) <= now) continue
-        ;(found[row.partyId] || (found[row.partyId] = [])).push(row.userId)
-    }
-    return found
+// ===== the functions the domain modules call =====
+// A request of a People kind for a record at its revision (the engine's request): organizationPartyId (the employer),
+// departmentPartyId, subjectPartyId, effectiveDate, justification, operationKey.
+function request(p) {
+    peopleKind(p.approvalKindEnumId)
+    return engine.request(p)
 }
-// The users among userIds who hold one of the permissions through a group they are an active member of (ALL_USERS for all).
-function usersHolding(userIds, permissions) {
-    if (!userIds.length) return new Set()
-    const groupIds = unique(
-        Array.from(find("moqui.security.UserGroupPermission").condition("userPermissionId", "in", permissions).list())
-            .filter(row => lib.active(row))
-            .map(row => row.userGroupId)
-    )
-    if (!groupIds.length) return new Set()
-    if (groupIds.includes("ALL_USERS")) return new Set(userIds)
-    return new Set(
-        Array.from(
-            find("moqui.security.UserGroupMember")
-                .condition("userId", "in", userIds)
-                .condition("userGroupId", "in", groupIds)
-                .list()
-        )
-            .filter(row => lib.active(row))
-            .map(row => row.userId)
-    )
+// A request retried by its operation key: the first request's summary (repeated), or null.
+function retried(p) {
+    peopleKind(p.approvalKindEnumId)
+    return engine.retried(p)
 }
-// The parties among partyIds who may decide (an account holding one of the permissions), each with its user.
-function deciders(partyIds, permissions) {
-    const accounts = accountsOf(unique(partyIds.filter(Boolean)))
-    const holding = usersHolding(Object.values(accounts).flat(), permissions)
-    const found = []
-    for (const partyId of unique(partyIds.filter(Boolean))) {
-        const userId = (accounts[partyId] || []).find(id => holding.has(id))
-        if (userId) found.push({partyId, userId})
-    }
-    return found
+// A record changed (new terms): its requests waiting at an earlier revision are superseded (every one waiting with always).
+function recordChanged(approvalKindEnumId, recordId, always = false) {
+    peopleKind(approvalKindEnumId)
+    return engine.recordChanged(approvalKindEnumId, recordId, {always})
 }
-// The parties among partyIds who may decide a kind's step: an account holding one of its decide permissions (PEOPLE_REQUEST_APPROVE
-// unless the kind names its own) and every permission it requires (P22 review: a payroll configuration's decider reads it).
-function decidersOf(kind, partyIds) {
-    const found = deciders(partyIds, kind?.decidePermissions || approvePermissions)
-    const required = kind?.requiredPermissions || []
-    if (!required.length || !found.length) return found
-    const holding = required.map(permission =>
-        usersHolding(
-            found.map(row => row.userId),
-            [permission]
-        )
-    )
-    return found.filter(row => holding.every(users => users.has(row.userId)))
+// The latest request of a record as its record shows it, or null.
+function summary(approvalKindEnumId, recordId) {
+    peopleKind(approvalKindEnumId)
+    return engine.summary(approvalKindEnumId, recordId)
 }
-// The departments at and above a department, up to its employer (department rows only), on the date.
-function departmentChain(departmentPartyId, organizationPartyId, at) {
-    const chain = []
-    let current = departmentPartyId
-    for (let depth = 0; current && current !== organizationPartyId && depth < maxDepth; depth++) {
-        if (!one("mantle.party.PartyRole", {partyId: current, roleTypeId: "OrgDepartment"})) break
-        chain.push(current)
-        const parent = Array.from(
-            people
-                .current(find(RELATIONSHIP).condition({relationshipTypeEnumId: "PrtOrgRollup", fromPartyId: current}), at)
-                .list()
-        )[0]
-        current = parent?.toPartyId || null
-    }
-    return chain
+function keepWaiting(approvalKindEnumId, recordIds, work) {
+    peopleKind(approvalKindEnumId)
+    return engine.keepWaiting(approvalKindEnumId, recordIds, work)
 }
-// The lead of a unit on the date: its current Manager membership (P3).
-function leadOf(unitPartyId, at) {
-    const row = Array.from(
-        people
-            .current(
-                find(RELATIONSHIP).condition({
-                    relationshipTypeEnumId: "PrtMember",
-                    toPartyId: unitPartyId,
-                    fromRoleTypeId: "Manager"
-                }),
-                at
-            )
-            .orderBy("-fromDate")
-            .list()
-    )[0]
-    return row?.fromPartyId || null
+// The decisions of a record's requests of a kind, oldest first (a domain's "was it decided by" reads).
+function decisionsOf(approvalKindEnumId, recordId) {
+    const kind = peopleKind(approvalKindEnumId)
+    return engine.decisionsOfRecord(kind.recordEntityName, recordId, approvalKindEnumId)
 }
-// The people of the employer's staff (a current employee or agent of it) among partyIds.
-function staffOf(partyIds, organizationPartyId, at) {
-    if (!partyIds.length) return []
-    return unique(
-        Array.from(
-            people
-                .current(
-                    find(RELATIONSHIP)
-                        .condition("relationshipTypeEnumId", "in", ["PrtEmployee", "PrtAgent"])
-                        .condition("toPartyId", organizationPartyId)
-                        .condition("fromPartyId", "in", partyIds),
-                    at
-                )
-                .selectField("fromPartyId")
-                .list()
-        ).map(row => row.fromPartyId)
-    )
+// A user who made or changed a record that is, or will be, approved (an expense claim, a pay input, a draft term or structure, a
+// pay run): written in the transaction of the change, read by the self-approval rule.
+function contribute(recordEntityName, recordId, options = {}) {
+    return engine.contribute(recordEntityName, recordId, options)
 }
-// The employer's HR editors: the staff of the employer whose account holds PEOPLE_HR_EDIT.
-const hrEditorsOf = (organizationPartyId, at) => holdersOf("PEOPLE_HR_EDIT", organizationPartyId, at)
-// The staff of the employer whose account holds a permission (P22 review: the payroll approvers, PAYROLL_APPROVE).
-function holdersOf(permission, organizationPartyId, at) {
-    const groupIds = unique(
-        rows("moqui.security.UserGroupPermission", {userPermissionId: permission})
-            .filter(row => lib.active(row))
-            .map(row => row.userGroupId)
-    )
-    if (!groupIds.length) return []
-    const userIds = unique(
-        Array.from(find("moqui.security.UserGroupMember").condition("userGroupId", "in", groupIds).list())
-            .filter(row => lib.active(row))
-            .map(row => row.userId)
-    )
-    if (!userIds.length) return []
-    const partyIds = unique(
-        Array.from(find("moqui.security.UserAccount").condition("userId", "in", userIds).list())
-            .map(row => row.partyId)
-            .filter(Boolean)
-    )
-    return staffOf(partyIds, organizationPartyId, at)
-}
-
-// ===== routing =====
-// The rule rows in effect for an employer and kind on the date, steps first by sequenceNum.
-function rulesInEffect(organizationPartyId, approvalKindEnumId, at) {
-    return Array.from(
-        people
-            .current(find(POLICY).condition({organizationPartyId, approvalKindEnumId}), at)
-            .orderBy(["sequenceNum", "fromDate"])
-            .list()
-    )
-}
-// The rows that route a request: the employee's override, the nearest department's rule, the type rule, or none.
-function chooseRules(rules, request, at) {
-    const steps = rules.filter(row => row.approverRoleEnumId !== "ParHrFallback")
-    if (request.subjectPartyId) {
-        const override = steps.filter(row => row.employeePartyId === request.subjectPartyId)
-        if (override.length) return {basis: "employee", rows: override}
-    }
-    const general = steps.filter(row => !row.employeePartyId)
-    for (const departmentPartyId of departmentChain(request.departmentPartyId, request.organizationPartyId, at)) {
-        const departmentRows = general.filter(row => row.departmentPartyId === departmentPartyId)
-        if (departmentRows.length) return {basis: "department", rows: departmentRows, departmentPartyId}
-    }
-    const typeRows = general.filter(row => !row.departmentPartyId)
-    if (typeRows.length) return {basis: "type", rows: typeRows}
-    // no rule: the kind's own default (P17: an offer's, HR), else the person's manager, or for a request about no one (a
-    // position) the head of its department
-    const kind = kinds[request.approvalKindEnumId]
-    const role = kind?.defaultRole || (request.subjectPartyId ? "ParManager" : "ParDepartmentHead")
-    return {
-        basis: kind?.defaultBasis || (role === "ParHr" ? "defaultHr" : "default"),
-        // P22 review: a kind's own default candidates (a payroll configuration's: payroll approvers and HR editors)
-        rows: [{sequenceNum: 1, approverRoleEnumId: role, peopleApprovalPolicyId: null, kindDefault: !!kind?.defaultCandidates}]
-    }
-}
-const basisTexts = {
-    employee: "The rule for this employee",
-    department: "The department's rule",
-    type: "The employer's rule",
-    default: "No rule: the manager decides",
-    defaultHr: "No rule: HR decides",
-    defaultPayroll: "No rule: a payroll approver or HR officer who reads payroll decides",
-    defaultPayApprover: "No rule: a payroll approver decides",
-    defaultHead: "No rule: the head of the department decides"
-}
-// The candidates of a step's role, before who may decide: the department head (the lead of the nearest department with one), the
-// manager (the request's person's reporting lines at the employer; the department head for a request about no one), the named
-// person, HR (the designated officer, else the employer's HR editors).
-function roleCandidates(row, request, at) {
-    const headOf = () => {
-        for (const departmentPartyId of departmentChain(
-            row.departmentPartyId || request.departmentPartyId,
-            request.organizationPartyId,
-            at
-        )) {
-            const lead = leadOf(departmentPartyId, at)
-            if (lead) return {partyIds: [lead], of: departmentPartyId}
-        }
-        return {partyIds: [], of: row.departmentPartyId || request.departmentPartyId || null}
-    }
-    if (row.kindDefault) return {partyIds: kinds[request.approvalKindEnumId].defaultCandidates(request, at)}
-    switch (row.approverRoleEnumId) {
-        case "ParDepartmentHead":
-            return headOf()
-        case "ParManager":
-            if (!request.subjectPartyId) return headOf()
-            return {
-                partyIds: people
-                    .linesOf({reportPartyIds: [request.subjectPartyId]}, at)
-                    .filter(line => line.organizationPartyIds.includes(request.organizationPartyId))
-                    .map(line => line.managerPartyId),
-                of: request.subjectPartyId
-            }
-        case "ParPerson":
-            return {partyIds: row.approverPartyId ? [row.approverPartyId] : []}
-        case "ParHr":
-            return {
-                partyIds: row.approverPartyId ? [row.approverPartyId] : hrEditorsOf(request.organizationPartyId, at)
-            }
-    }
-    return {partyIds: []}
-}
-// The parties a kind keeps from deciding a request about its source beside the requester and the person it is about (P17: who
-// drafted an offer); none for a kind without its own rule or a request not yet made.
-function selfOfSource(request) {
-    const kind = kinds[request.approvalKindEnumId]
-    return kind?.selfPartyIds && request.sourceId ? kind.selfPartyIds(request.sourceId, request.sourceEntityName || null) : []
-}
-// The route of a request on the date: the basis of its rules and each step with who may decide it and how it was found (route,
-// alternate, fallback; none when unresolved). excludedByStep: the parties who decided each step (sequenceNum: [partyId]), so a
-// person decides one step of a request at most.
-function resolve(request, at, excludedByStep = {}) {
-    const rules = rulesInEffect(request.organizationPartyId, request.approvalKindEnumId, at)
-    const chosen = chooseRules(rules, request, at)
-    const fallbackPartyIds = rules
-        .filter(row => row.approverRoleEnumId === "ParHrFallback" && row.approverPartyId)
-        .map(row => row.approverPartyId)
-    const self = [request.requesterPartyId, request.subjectPartyId].concat(selfOfSource(request)).filter(Boolean)
-    const kind = kinds[request.approvalKindEnumId]
-    const steps = chosen.rows.map((row, index) => {
-        const sequenceNum = Number(row.sequenceNum || index + 1)
-        const others = Object.entries(excludedByStep)
-            .filter(([step]) => Number(step) !== sequenceNum)
-            .flatMap(([, partyIds]) => partyIds)
-        const excluded = new Set(self.concat(others))
-        const candidates = roleCandidates(row, request, at)
-        // who may decide: not excluded, working for the employer now (a leaver decides nothing), an account holding the permission
-        const pick = partyIds => {
-            const open = partyIds.filter(partyId => !excluded.has(partyId))
-            const staff = new Set(staffOf(unique(open), request.organizationPartyId, at))
-            return decidersOf(
-                kind,
-                open.filter(partyId => staff.has(partyId))
-            )
-        }
-        let approvers = pick(candidates.partyIds)
-        let via = approvers.length ? "route" : null
-        if (!approvers.length && row.alternatePartyId) {
-            approvers = pick([row.alternatePartyId])
-            if (approvers.length) via = "alternate"
-        }
-        if (!approvers.length && fallbackPartyIds.length) {
-            approvers = pick(fallbackPartyIds)
-            if (approvers.length) via = "fallback"
-        }
-        return {
-            sequenceNum,
-            peopleApprovalPolicyId: row.peopleApprovalPolicyId || null,
-            approverRoleEnumId: row.approverRoleEnumId,
-            roleText: row.kindDefault ? kind.defaultRoleText || null : null,
-            candidatePartyIds: candidates.partyIds,
-            candidateOf: candidates.of || null,
-            alternatePartyId: row.alternatePartyId || null,
-            selfExcluded: candidates.partyIds.some(partyId => self.includes(partyId)),
-            approvers,
-            via
-        }
-    })
-    return {basis: chosen.basis, departmentPartyId: chosen.departmentPartyId || null, steps, fallbackPartyIds}
-}
-// The steps as text for a preview and a summary: each step's role, who decides it and why.
-function explain(route, request) {
-    const partyIds = unique(
-        route.steps
-            .flatMap(step =>
-                step.candidatePartyIds.concat(
-                    step.approvers.map(row => row.partyId),
-                    [step.alternatePartyId, step.candidateOf]
-                )
-            )
-            .concat(route.fallbackPartyIds, [request.subjectPartyId, request.requesterPartyId])
-            .filter(Boolean)
-    )
-    const names = Object.assign({}, people.organizationNames(partyIds), people.personNames(partyIds))
-    const roleTexts = enumTexts(route.steps.map(step => step.approverRoleEnumId))
-    const nameOf = partyId => names[partyId] || partyId
-    return route.steps.map((step, index) => {
-        const roleText = step.roleText || roleTexts[step.approverRoleEnumId] || step.approverRoleEnumId
-        const of = step.candidateOf ? " of " + nameOf(step.candidateOf) : ""
-        const approverNames = step.approvers.map(row => nameOf(row.partyId))
-        const found = step.candidatePartyIds.map(nameOf)
-        let detail
-        if (step.via === "route") detail = approverNames.join(", ")
-        else {
-            const why = !found.length
-                ? "none"
-                : step.selfExcluded
-                  ? found.join(", ") + " may not decide their own request"
-                  : found.join(", ") + " may not decide"
-            detail =
-                why +
-                (step.via === "alternate"
-                    ? "; the alternate " + approverNames.join(", ") + " decides"
-                    : step.via === "fallback"
-                      ? "; the HR fallback " + approverNames.join(", ") + " decides"
-                      : "; no one may decide, so the request waits")
-        }
-        return {
-            sequenceNum: step.sequenceNum,
-            stepText: route.steps.length > 1 ? "Step " + (index + 1) + " of " + route.steps.length : "One step",
-            approverRoleEnumId: step.approverRoleEnumId,
-            roleText,
-            approverPartyIds: step.approvers.map(row => row.partyId),
-            approverNames: approverNames.join(", "),
-            via: step.via,
-            unresolved: !step.via,
-            explanation: roleText + of + ": " + detail
-        }
-    })
-}
-
-// ===== a request's state =====
-const requestOf = approval => ({
-    organizationPartyId: approval.organizationPartyId,
-    approvalKindEnumId: approval.approvalKindEnumId,
-    sourceEntityName: approval.sourceEntityName,
-    sourceId: approval.sourceId,
-    departmentPartyId: approval.departmentPartyId,
-    subjectPartyId: approval.subjectPartyId,
-    requesterPartyId: approval.requestedByPartyId
-})
-const decisionsOf = approval =>
-    rows(DECISION, {peopleApprovalId: approval.peopleApprovalId}).sort((a, b) => ms(a.decisionDate) - ms(b.decisionDate))
-// A waiting request whose source changed since is superseded, whatever its row says (the domain's change marks it).
-function statusOf(approval) {
-    if (approval.statusId !== "PapPending") return approval.statusId
-    const kind = kinds[approval.approvalKindEnumId]
-    return kind && revisionOf(kind, approval.sourceId, approval.sourceEntityName) !== approval.sourceRevision
-        ? "PapSuperseded"
-        : "PapPending"
-}
-// A request's route now, with its decisions: each step approved or not, the current step (the first not approved).
-function stateOf(approval, decisions = decisionsOf(approval)) {
-    const approvedBy = {}
-    for (const row of decisions)
-        if (row.decisionEnumId === "PpdApproved")
-            (approvedBy[row.sequenceNum] || (approvedBy[row.sequenceNum] = [])).push(row.decidedByPartyId)
-    const route = resolve(requestOf(approval), nowMs(), approvedBy)
-    const steps = route.steps.map(step => Object.assign({}, step, {done: !!approvedBy[step.sequenceNum]}))
-    return {route: Object.assign({}, route, {steps}), steps, current: steps.find(step => !step.done) || null, decisions}
-}
-const stepLabel = (steps, step) =>
-    steps.length > 1 ? "step " + (steps.indexOf(step) + 1) + " of " + steps.length : "one approval"
-
-// ===== notices =====
-function noticeQuery(approval) {
-    const kind = kinds[approval.approvalKindEnumId]
-    return find(MESSAGE).condition({
-        topic: kind.topic,
-        recordEntityName: approval.sourceEntityName || kind.sourceEntityName,
-        recordId: approval.sourceId
-    })
-}
-// The unread copies of a source's notices, marked read so the request leaves every approver's list.
-function clearNotices(approval) {
-    const messageIds = Array.from(noticeQuery(approval).selectField("notificationMessageId").list()).map(
-        row => row.notificationMessageId
-    )
-    if (!messageIds.length) return 0
-    let cleared = 0
-    for (const user of Array.from(
-        find(MESSAGE_USER).condition("notificationMessageId", "in", messageIds).condition("viewedDate", "is-null", null).list()
-    )) {
-        call("update#" + MESSAGE_USER, {
-            notificationMessageId: user.notificationMessageId,
-            userId: user.userId,
-            viewedDate: ec.user.nowTimestamp
-        })
-        cleared++
-    }
-    return cleared
-}
-// The step waiting, to its approvers: one message for the step, unless the unread notices already go to them. A request no one
-// may decide waits with no notice. To the approvers alone (directOnly): every kind is of a confidential record (a seat, a person's
-// employment change, leave, attendance, expenses, an advance, an offer, training), so a Tools subscription to every message of a
-// topic receives none (People follow-up 1). A failure is logged and the change stays.
-function notify(approval, state = null) {
-    try {
-        state = state || stateOf(approval)
-        const step = statusOf(approval) === "PapPending" ? state.current : null
-        const userIds = step ? unique(step.approvers.map(row => row.userId)) : []
-        const messageIds = Array.from(noticeQuery(approval).selectField("notificationMessageId").list()).map(
-            row => row.notificationMessageId
-        )
-        const unread = messageIds.length
-            ? unique(
-                  Array.from(
-                      find(MESSAGE_USER)
-                          .condition("notificationMessageId", "in", messageIds)
-                          .condition("viewedDate", "is-null", null)
-                          .list()
-                  ).map(row => row.userId)
-              )
-            : []
-        if (unread.length === userIds.length && unread.every(userId => userIds.includes(userId))) return {notifiedCount: 0}
-        clearNotices(approval)
-        if (!userIds.length) return {notifiedCount: 0}
-        const kind = kinds[approval.approvalKindEnumId]
-        const described = kind.describe(approval.sourceId, approval.sourceEntityName)
-        ec.makeNotificationMessage()
-            .topic(kind.topic)
-            .reason("approval")
-            .message(
-                Object.assign({}, described.message, {
-                    peopleApprovalId: approval.peopleApprovalId,
-                    sourceRevision: approval.sourceRevision,
-                    stepText: stepLabel(state.steps, step)
-                })
-            )
-            .record(approval.sourceEntityName || kind.sourceEntityName, approval.sourceId)
-            .actorUserId(approval.requestedByUserId || ec.user.userId)
-            .userIds(userIds)
-            .directOnly()
-            .send()
-        return {notifiedCount: userIds.length}
-    } catch (error) {
-        ec.logger.error("Approval notice of request " + approval.peopleApprovalId + " was not sent: " + error.message)
-        return {notifiedCount: 0}
-    }
-}
-// The waiting requests of an employer and kind (every kind when none is given) routed again after a rule, a reporting line or
-// an approver's employment changed: a request that had no approver is sent to the one it has now, and one whose approvers
-// changed to the new ones (the old notices read). P6's separation calls it for the leaver's employers, so a decision waiting
-// on them goes to the step's alternate, else the HR fallback, else waits. Each on its own: a failure is logged and the rest go
-// on.
+const contributorsOf = (recordEntityName, recordId, since = null) => engine.contributorsOf(recordEntityName, recordId, since)
+// The waiting requests of an employer and kind (every People kind when none is given) routed again after a rule, a reporting
+// line or an approver's employment changed. A separation calls it for the leaver's employers, so a decision waiting on them goes
+// to the step's alternate, else the HR fallback, else waits for an assignment.
 function reroute(organizationPartyId, approvalKindEnumId = null) {
-    let notified = 0
-    // P20: the employer's open reviews first (Reviews.js rerouteSteps: a leaver's or a changed line's reviewer replaced, a leaver's
-    // feedback withdrawn, the review of one who left excluded), each review in a transaction of its own (follow-up 2), before this
-    // transaction touches a review's approval below, so neither waits on the other's lock
+    // the employer's open reviews first (Reviews.js rerouteSteps), each in a transaction of its own, before this transaction
+    // touches a review's approval, so neither waits on the other's lock
     if (!approvalKindEnumId)
         try {
             reviews().rerouteSteps(organizationPartyId)
         } catch (error) {
             ec.logger.error("The reviews of " + organizationPartyId + " were not routed again: " + error.message)
         }
-    const conditions = {organizationPartyId, statusId: "PapPending"}
-    if (approvalKindEnumId) conditions.approvalKindEnumId = approvalKindEnumId
-    const pending = Array.from(find(APPROVAL).condition(conditions).limit(pendingCap).list())
-    for (const approval of pending) {
-        try {
-            if (statusOf(approval) === "PapPending") notified += notify(approval).notifiedCount
-        } catch (error) {
-            ec.logger.error("Approval request " + approval.peopleApprovalId + " was not routed again: " + error.message)
-        }
-    }
+    if (approvalKindEnumId) return engine.reroute(organizationPartyId, approvalKindEnumId)
+    let notified = 0
+    for (const kind of peopleKinds()) notified += engine.reroute(organizationPartyId, kind)
     return notified
 }
-
-// ===== requests (the domain services call these after their own checks) =====
-// A request of a kind for a source at its current revision; a retry with the same operation key answers the first, and a
-// source with a request waiting at this revision is refused (APPROVAL_PENDING). Routed and sent to the first step's approvers;
-// with none it waits.
-function request(p) {
-    const kind = kindOf(p.approvalKindEnumId)
-    const source = sourceOf(kind, p.sourceEntityName)
-    const sourceId = text(p.sourceId)
-    const operationKey = text(p.operationKey) || null
-    const requesterPartyId = ec.user.userAccount?.partyId || null
-    const existing = rows(APPROVAL, {sourceEntityName: source.entityName, sourceId})
-    if (operationKey) {
-        const first = existing.find(row => row.operationKey === operationKey && row.requestedByUserId === ec.user.userId)
-        if (first) return Object.assign(summaryOf(first), {repeated: true})
-    }
-    const revision = revisionOf(kind, sourceId, source.entityName)
-    for (const row of existing.filter(row => row.statusId === "PapPending")) {
-        if (row.sourceRevision === revision)
-            denied(
-                "APPROVAL_PENDING",
-                "This " + kind.describe(sourceId, source.entityName).label + " is already waiting for approval"
-            )
-        // a request at an earlier revision is superseded (its source changed outside the domain's change)
-        supersede(row)
-    }
-    const created = call("create#" + APPROVAL, {
-        approvalKindEnumId: p.approvalKindEnumId,
-        sourceEntityName: source.entityName,
-        sourceId,
-        sourceRevision: revision,
-        organizationPartyId: p.organizationPartyId,
-        departmentPartyId: p.departmentPartyId || null,
-        subjectPartyId: p.subjectPartyId || null,
-        requestedByUserId: ec.user.userId,
-        requestedByPartyId: requesterPartyId,
-        requestedDate: ec.user.nowTimestamp,
-        effectiveDate: p.effectiveDate == null || p.effectiveDate === "" ? null : new Date(effective(p.effectiveDate)),
-        justification: text(p.justification) || null,
-        statusId: "PapPending",
-        operationKey
-    })
-    const approval = one(APPROVAL, {peopleApprovalId: created.peopleApprovalId})
-    notify(approval)
-    return Object.assign(summaryOf(approval), {repeated: false})
-}
-function supersede(approval) {
-    call("update#" + APPROVAL, {
-        peopleApprovalId: approval.peopleApprovalId,
-        statusId: "PapSuperseded",
-        closedDate: ec.user.nowTimestamp
-    })
-    clearNotices(approval)
-}
-// Work on the sources' subject that leaves what was asked as it was (P9: a working schedule assigned to an employment whose
-// transfer or separation waits): the requests waiting at the sources' revision before the work are bound to the revision after it,
-// so the work neither supersedes them nor leaves them stale, and their step is sent again (the earlier notices, which name the
-// earlier revision, read). A request already stale before the work stays so. Answers what the work answers.
-function keepWaiting(approvalKindEnumId, sourceIds, work) {
-    const kind = kindOf(approvalKindEnumId)
-    const kept = []
-    for (const sourceId of unique(sourceIds || [])) {
-        const revision = revisionOf(kind, sourceId)
-        for (const approval of rows(APPROVAL, {sourceEntityName: kind.sourceEntityName, sourceId, statusId: "PapPending"}))
-            if (approval.sourceRevision === revision) kept.push(approval)
-    }
-    const result = work()
-    for (const approval of kept) {
-        call("update#" + APPROVAL, {
-            peopleApprovalId: approval.peopleApprovalId,
-            sourceRevision: revisionOf(kind, approval.sourceId)
-        })
-        clearNotices(approval)
-        notify(one(APPROVAL, {peopleApprovalId: approval.peopleApprovalId}))
-    }
-    return result
-}
-// A source changed (new terms): its requests waiting at an earlier revision are superseded and their notices read; the change
-// is asked for again. With always (P22 review: a pay component or structure ended), every request of it waiting is.
-function sourceChanged(approvalKindEnumId, sourceId, sourceEntityName = null, always = false) {
-    const kind = kindOf(approvalKindEnumId)
-    const source = sourceOf(kind, sourceEntityName)
-    const revision = revisionOf(kind, sourceId, source.entityName)
-    let superseded = 0
-    for (const approval of rows(APPROVAL, {sourceEntityName: source.entityName, sourceId, statusId: "PapPending"}))
-        if (always || approval.sourceRevision !== revision) {
-            supersede(approval)
-            superseded++
-        }
-    return superseded
-}
-// The latest request of a source as its record shows it: state, requester, dates, justification, each step with who decides it,
-// the decisions, and whether the caller may decide the step waiting. Null when it has none.
-function sourceSummary(approvalKindEnumId, sourceId, sourceEntityName = null) {
-    const kind = kindOf(approvalKindEnumId)
-    const source = sourceOf(kind, sourceEntityName)
-    const latest = Array.from(
-        find(APPROVAL).condition({sourceEntityName: source.entityName, sourceId}).orderBy("-requestedDate").limit(1).list()
-    )[0]
-    return latest ? summaryOf(latest) : null
-}
-function summaryOf(approval) {
-    const statusId = statusOf(approval)
-    const decisions = decisionsOf(approval)
-    const state = stateOf(approval, decisions)
-    const request = requestOf(approval)
-    const steps = explain(state.route, request).map((step, index) =>
-        Object.assign(step, {
-            done: state.steps[index].done,
-            stateText: state.steps[index].done ? "Approved" : state.steps[index] === state.current ? "Waiting" : "Next"
-        })
-    )
-    const partyIds = unique(
-        decisions
-            .map(row => row.decidedByPartyId)
-            .concat([approval.requestedByPartyId])
-            .filter(Boolean)
-    )
-    const names = people.personNames(partyIds)
-    const callerPartyId = ec.user.userAccount?.partyId || null
-    const current = statusId === "PapPending" ? state.current : null
-    const stepNumber = sequenceNum => {
-        const index = state.steps.findIndex(step => step.sequenceNum === Number(sequenceNum))
-        return index < 0 ? "" : state.steps.length > 1 ? "Step " + (index + 1) : ""
-    }
-    return {
-        peopleApprovalId: approval.peopleApprovalId,
-        approvalKindEnumId: approval.approvalKindEnumId,
-        sourceId: approval.sourceId,
-        sourceRevision: approval.sourceRevision,
-        statusId,
-        statusText: statusTexts[statusId] || statusId,
-        waiting: statusId === "PapPending",
-        unresolved: !!current && !current.via,
-        waitingText: !current
-            ? ""
-            : current.via
-              ? "Waiting for " + steps[state.steps.indexOf(current)].approverNames
-              : "Waiting: no one may decide " + stepLabel(state.steps, current) + " yet",
-        requestedByName: names[approval.requestedByPartyId] || approval.requestedByUserId || "",
-        requestedDateText: dateText(approval.requestedDate),
-        effectiveDateText: dateText(approval.effectiveDate),
-        justification: approval.justification || "",
-        closedDateText: dateText(approval.closedDate),
-        steps,
-        decisions: decisions.map(row => ({
-            peopleApprovalDecisionId: row.peopleApprovalDecisionId,
-            stepText: stepNumber(row.sequenceNum),
-            decidedByName: names[row.decidedByPartyId] || row.decidedByUserId || "",
-            decisionEnumId: row.decisionEnumId,
-            decisionText: decisionTexts[row.decisionEnumId] || row.decisionEnumId,
-            decisionDateText: dateText(row.decisionDate),
-            reason: row.reason || ""
-        })),
-        canDecide:
-            !!current &&
-            !!callerPartyId &&
-            current.approvers.some(row => row.partyId === callerPartyId && row.userId === ec.user.userId)
-    }
+// The route a request of a kind would take now, as a preview shows it (Leave.js preview#Request: no approver is a block).
+function previewRoute(p) {
+    peopleKind(p.approvalKindEnumId)
+    const route = engine.previewRoute(p)
+    return {steps: route.steps, unresolved: route.unresolved}
 }
 
 // ===== record#Decision =====
-// A decision of the step waiting of a request (by peopleApprovalId, else the latest of the kind's source), at the revision the
-// caller read (sourceRevision, from the notice): approve, or refuse with a reason. A decision this user already made of the
-// request answers the first (repeated). Refused: a caller without PEOPLE_REQUEST_APPROVE (PERMISSION_DENIED);
-// no request, or one of another source than the sourceId given (RECORD_UNAVAILABLE); another decision than the caller's first (ALREADY_DECIDED); a request no longer waiting
-// (NOT_PENDING); a notice of an earlier request or revision (REVISION_CHANGED); a source changed since the request
-// (SOURCE_CHANGED); a refusal with no reason (REASON_REQUIRED); the requester or the person it is about (SELF_APPROVAL); anyone
-// not an approver of the step waiting (NOT_APPROVER).
+// A decision of a People request's steps waiting (by approvalId, else the latest of the kind's record), at the revision the
+// caller read (recordRevision, from the notice): approve, refuse or return (each of those with a reason); the engine's decide.
+// Refused beside the engine's refusals: a caller without PEOPLE_REQUEST_APPROVE or PAYROLL_APPROVE (PERMISSION_DENIED); a kind
+// not People's (KIND_INVALID). An expense claim's approval checks the receipts reviewed are those submitted.
 function recordDecision(p) {
     requireAny(decidePermissionsOfAnyKind, "Deciding an approval")
-    const decision = text(p.decision) || "approve"
-    if (!["approve", "refuse"].includes(decision)) denied("DECISION_INVALID", "Approve or refuse")
-    const decisionEnumId = decision === "approve" ? "PpdApproved" : "PpdRefused"
-    let approval = text(p.peopleApprovalId) ? one(APPROVAL, {peopleApprovalId: text(p.peopleApprovalId)}) : null
-    if (!approval && text(p.sourceId) && kinds[p.approvalKindEnumId]) {
-        const source = sourceOf(kinds[p.approvalKindEnumId], text(p.sourceEntityName) || null)
-        approval = Array.from(
-            find(APPROVAL)
-                .condition({sourceEntityName: source.entityName, sourceId: text(p.sourceId)})
-                .orderBy("-requestedDate")
-                .limit(1)
-                .list()
-        )[0]
-    }
-    if (!approval || (p.approvalKindEnumId && approval.approvalKindEnumId !== p.approvalKindEnumId))
-        denied("RECORD_UNAVAILABLE", "This approval is not available")
-    // a request named by its id decides the record the caller acts on, never another one (SEC-BOS-91): with a sourceId, the
-    // request is that source's, of the entity asked (the kind's own when none is named)
-    if (text(p.sourceId)) {
-        const kind = kinds[approval.approvalKindEnumId]
-        const entityName = kind ? sourceOf(kind, text(p.sourceEntityName) || null).entityName : text(p.sourceEntityName)
-        if (approval.sourceId !== text(p.sourceId) || (entityName && approval.sourceEntityName !== entityName))
+    if (text(p.approvalKindEnumId)) peopleKind(p.approvalKindEnumId)
+    else if (text(p.approvalId)) {
+        const approval = one(APPROVAL, {approvalId: text(p.approvalId)})
+        if (!approval || !isPeopleKind(approval.approvalKindEnumId))
             denied("RECORD_UNAVAILABLE", "This approval is not available")
-    }
-    // the row is locked and read again, so two approvers of one step do not both record it and a decision made meanwhile (a
-    // refusal, the last approval, a supersession) is seen
-    approval = find(APPROVAL, {peopleApprovalId: approval.peopleApprovalId}).forUpdate(true).one()
-    const userId = ec.user.userId
-    const partyId = ec.user.userAccount?.partyId || null
-    const decisions = decisionsOf(approval)
-    const own = decisions.find(row => row.decidedByUserId === userId)
-    if (own) {
-        if (own.decisionEnumId !== decisionEnumId)
-            denied("ALREADY_DECIDED", "You already " + decisionTexts[own.decisionEnumId].toLowerCase() + " this request")
-        return answer(one(APPROVAL, {peopleApprovalId: approval.peopleApprovalId}), own, true)
-    }
-    const statusId = statusOf(approval)
-    if (statusId === "PapSuperseded" && approval.statusId === "PapPending")
-        denied("SOURCE_CHANGED", "It changed since approval was asked; it is asked for again at its new terms")
-    if (statusId !== "PapPending") denied("NOT_PENDING", "This request is " + (statusTexts[statusId] || statusId).toLowerCase())
-    if (text(p.sourceRevision) && text(p.sourceRevision) !== approval.sourceRevision)
-        denied("REVISION_CHANGED", "This notice is of an earlier version; open the request again")
-    const reason = text(p.reason) || null
-    if (decision === "refuse" && !reason) denied("REASON_REQUIRED", "Give the reason for refusing")
-    if (
-        partyId &&
-        [approval.requestedByPartyId, approval.subjectPartyId].concat(selfOfSource(requestOf(approval))).includes(partyId)
-    )
-        denied("SELF_APPROVAL", "You may not decide your own request; another approver decides it")
-    const state = stateOf(approval, decisions)
-    const step = state.current
-    if (!step || !step.approvers.some(row => row.userId === userId))
-        denied(
-            "NOT_APPROVER",
-            step && step.via ? "This step is decided by someone else" : "No one may decide this step yet; it waits"
-        )
-    // Direct decisions and claim-service decisions both rely on this receipt revision.
-    if (approval.approvalKindEnumId === "PakExpenseClaim" && decision === "approve") {
-        const claim = one(EXPENSE_CLAIM, {invoiceId: approval.sourceId})
-        ec.resource.script("component://mr-mantle/service/mantle/humanres/ExpenseReceipts.js").verify(claim)
-    }
-    const created = call("create#" + DECISION, {
-        peopleApprovalId: approval.peopleApprovalId,
-        sequenceNum: step.sequenceNum,
-        peopleApprovalPolicyId: step.peopleApprovalPolicyId,
-        approverRoleEnumId: step.approverRoleEnumId,
-        decisionEnumId,
-        decisionDate: ec.user.nowTimestamp,
-        decidedByUserId: userId,
-        decidedByPartyId: partyId,
-        sourceRevision: approval.sourceRevision,
-        reason,
-        operationKey: text(p.operationKey) || null
+    } else denied("RECORD_UNAVAILABLE", "This approval is not available")
+    const stepIds = Array.isArray(p.approvalStepIds)
+        ? p.approvalStepIds
+        : text(p.approvalStepIds)
+          ? text(p.approvalStepIds).split(",").map(text).filter(Boolean)
+          : []
+    return engine.decide(Object.assign({}, p, {approvalStepIds: stepIds}), {
+        beforeDecision(approval, state, decision) {
+            // direct decisions and claim-service decisions both rely on this receipt revision
+            if (approval.approvalKindEnumId === "PakExpenseClaim" && decision === "approve") {
+                const claim = one(EXPENSE_CLAIM, {invoiceId: approval.recordId})
+                ec.resource.script("component://mr-mantle/service/mantle/humanres/ExpenseReceipts.js").verify(claim)
+            }
+        }
     })
-    const recorded = one(DECISION, {peopleApprovalDecisionId: created.peopleApprovalDecisionId})
-    let nextStatusId = "PapPending"
-    if (decision === "refuse") nextStatusId = "PapRefused"
-    else if (!stateOf(approval).current) nextStatusId = "PapApproved"
-    if (nextStatusId !== "PapPending") {
-        call("update#" + APPROVAL, {
-            peopleApprovalId: approval.peopleApprovalId,
-            statusId: nextStatusId,
-            closedDate: ec.user.nowTimestamp
-        })
-        clearNotices(approval)
-    } else notify(approval)
-    return answer(one(APPROVAL, {peopleApprovalId: approval.peopleApprovalId}), recorded, false)
 }
-const answer = (approval, decision, repeated) => ({
-    peopleApprovalId: approval.peopleApprovalId,
-    peopleApprovalDecisionId: decision.peopleApprovalDecisionId,
-    decisionEnumId: decision.decisionEnumId,
-    statusId: approval.statusId,
-    complete: approval.statusId === "PapApproved",
-    sourceId: approval.sourceId,
-    repeated
-})
+
+// ===== assign#ApprovalStep =====
+// A waiting step no one may decide given to a user of the employer, with the reason: by the offboarding operator
+// (PEOPLE_APPROVAL_OWNER_CHANGE) or the employer's People administrator (PEOPLE_CONFIGURE in its scope); PERMISSION_DENIED
+// otherwise. The engine refuses the rest (assignStep).
+function assignApprovalStep(p) {
+    const step = one("mantle.approval.ApprovalStep", {approvalStepId: text(p.approvalStepId)})
+    const approval = step ? one(APPROVAL, {approvalId: step.approvalId}) : null
+    if (!approval || !isPeopleKind(approval.approvalKindEnumId))
+        denied("RECORD_UNAVAILABLE", "This approval step is not available")
+    if (!lib.access.has("PEOPLE_APPROVAL_OWNER_CHANGE")) {
+        const userScope = people.scopeOf()
+        if (!userScope.capabilities.configure || !userScope.organizationPartyIds.includes(approval.organizationPartyId))
+            denied(
+                "PERMISSION_DENIED",
+                "Giving a step to another approver needs PEOPLE_APPROVAL_OWNER_CHANGE, or PEOPLE_CONFIGURE of its employer"
+            )
+    }
+    return engine.assignStep(p)
+}
 
 // ===== find#Policies =====
 // The rule rows of the employers in the caller's scope (one employer and a kind asked for), in effect on the date, or every row
@@ -1412,10 +200,11 @@ function findPolicies(p) {
     const organizationPartyId = text(p.organizationPartyId)
     if (organizationPartyId) people.requireOrganization(userScope, organizationPartyId)
     const organizationPartyIds = organizationPartyId ? [organizationPartyId] : userScope.organizationPartyIds
-    if (!organizationPartyIds.length) return Object.assign(lib.pageList([], p, "policies"), {asOfDate: nowMs()})
+    if (!organizationPartyIds.length) return Object.assign(lib.pageList([], p, "policies"), {asOfDate: nowMs(), kindOptions: []})
     const at = people.asOfMillis(p.asOfDate)
-    let query = find(POLICY).condition("organizationPartyId", "in", organizationPartyIds)
-    if (text(p.approvalKindEnumId)) query = query.condition("approvalKindEnumId", text(p.approvalKindEnumId))
+    let query = find(POLICY)
+        .condition("organizationPartyId", "in", organizationPartyIds)
+        .condition("approvalKindEnumId", "in", text(p.approvalKindEnumId) ? [text(p.approvalKindEnumId)] : peopleKinds())
     if (!(p.includeEnded === true || p.includeEnded === "true")) {
         const factory = ec.entity.conditionFactory
         query = query.condition(
@@ -1432,7 +221,7 @@ function findPolicies(p) {
             .flatMap(row => [
                 row.organizationPartyId,
                 row.departmentPartyId,
-                row.employeePartyId,
+                row.subjectPartyId,
                 row.approverPartyId,
                 row.alternatePartyId
             ])
@@ -1446,26 +235,26 @@ function findPolicies(p) {
             const fromMs = ms(row.fromDate)
             const thruMs = ms(row.thruDate)
             const state = thruMs != null && thruMs <= at ? "ended" : fromMs != null && fromMs > at ? "future" : "current"
-            const scopeText = row.employeePartyId
-                ? "Employee " + (names[row.employeePartyId] || row.employeePartyId)
+            const scopeText = row.subjectPartyId
+                ? "Employee " + (names[row.subjectPartyId] || row.subjectPartyId)
                 : row.departmentPartyId
                   ? "Department " + (names[row.departmentPartyId] || row.departmentPartyId)
                   : "Whole employer"
             return {
-                peopleApprovalPolicyId: row.peopleApprovalPolicyId,
+                approvalPolicyId: row.approvalPolicyId,
                 organizationPartyId: row.organizationPartyId,
                 organizationName: names[row.organizationPartyId] || row.organizationPartyId,
                 approvalKindEnumId: row.approvalKindEnumId,
                 kindText: texts[row.approvalKindEnumId] || row.approvalKindEnumId,
                 departmentPartyId: row.departmentPartyId || null,
                 departmentName: row.departmentPartyId ? names[row.departmentPartyId] || row.departmentPartyId : "",
-                employeePartyId: row.employeePartyId || null,
-                employeeName: row.employeePartyId ? names[row.employeePartyId] || row.employeePartyId : "",
+                subjectPartyId: row.subjectPartyId || null,
+                employeeName: row.subjectPartyId ? names[row.subjectPartyId] || row.subjectPartyId : "",
                 scopeText,
                 sequenceNum: row.sequenceNum ?? null,
-                stepText: row.approverRoleEnumId === "ParHrFallback" ? "Fallback" : "Step " + (row.sequenceNum ?? 1),
+                stepText: row.approverRoleEnumId === "AprFallback" ? "Fallback" : "Step " + (row.sequenceNum ?? 1),
                 approverRoleEnumId: row.approverRoleEnumId,
-                roleText: texts[row.approverRoleEnumId] || row.approverRoleEnumId,
+                roleText: roleTextOf(row.approverRoleEnumId, texts),
                 approverPartyId: row.approverPartyId || null,
                 approverName: row.approverPartyId ? names[row.approverPartyId] || row.approverPartyId : "",
                 alternatePartyId: row.alternatePartyId || null,
@@ -1489,27 +278,33 @@ function findPolicies(p) {
                 (a.sequenceNum ?? 99) - (b.sequenceNum ?? 99) ||
                 (ms(a.fromDate) ?? 0) - (ms(b.fromDate) ?? 0)
         )
-    return Object.assign(lib.pageList(policyRows, p, "policies"), {asOfDate: at})
+    const kindTexts = enumTexts(peopleKinds())
+    const kindOptions = Array.from(
+        find("moqui.basic.Enumeration").condition("enumId", "in", peopleKinds()).orderBy("sequenceNum").list()
+    ).map(row => ({enumId: row.enumId, description: kindTexts[row.enumId] || row.enumId}))
+    return Object.assign(lib.pageList(policyRows, p, "policies"), {asOfDate: at, kindOptions})
 }
 
 // ===== store#Policy =====
 // A new rule row from a date (now when empty), a row's new terms (the row in effect ends on the change's date and the new one
 // starts; a row not yet in effect is changed in place), or a row's end (thruDate alone). Refused: a caller without
 // PEOPLE_CONFIGURE (PERMISSION_DENIED); no employer (ORGANIZATION_REQUIRED) or one outside the scope (ORGANIZATION_DENIED); a
-// kind not built (KIND_INVALID); a role that is not one (ROLE_INVALID); a named person's role without the person
+// kind not People's (KIND_INVALID); a role that is not one (ROLE_INVALID); a named person's role without the person
 // (APPROVER_REQUIRED); a department that is not one (NOT_A_DEPARTMENT) or not the employer's (DEPARTMENT_OUTSIDE); an employee,
 // approver or alternate the employer does not employ (NOT_EMPLOYED); a rule for an employee naming them to decide
-// (SELF_APPROVAL); a step at a place another row of the same scope holds then (STEP_EXISTS); an end on or before the start or a
-// change dated before the row (DATES_INVALID); a row outside the scope (RECORD_UNAVAILABLE); a revision other than the one read
-// (REVISION_CHANGED). The waiting requests of the employer and kind are routed again.
+// (SELF_APPROVAL); a step at a place another row of the same scope holds then (STEP_EXISTS: People's screens keep one row per
+// scope and step, though the model admits parallel rows); an end on or before the start or a change dated before the row
+// (DATES_INVALID); a row outside the scope (RECORD_UNAVAILABLE); a revision other than the one read (REVISION_CHANGED). The
+// waiting requests of the employer and kind are routed again.
 const policyFields = [
     "organizationPartyId",
     "approvalKindEnumId",
     "departmentPartyId",
-    "employeePartyId",
+    "subjectPartyId",
     "sequenceNum",
     "approverRoleEnumId",
     "approverPartyId",
+    "approverPermissionId",
     "alternatePartyId",
     "description"
 ]
@@ -1540,20 +335,21 @@ function checkEmployed(partyId, organizationPartyId, at, what) {
 // A person who works for the employer (a current employee or agent): who may be named to decide.
 function checkStaff(partyId, organizationPartyId, at, what) {
     if (!partyId) return null
-    if (!staffOf([partyId], organizationPartyId, at).length)
+    if (!engine.staffOf([partyId], organizationPartyId, at).length)
         denied("NOT_EMPLOYED", "The " + what + " does not work for this employer")
     return partyId
 }
 function validatePolicy(values, at) {
     const organizationPartyId = values.organizationPartyId
-    kindOf(values.approvalKindEnumId)
+    peopleKind(values.approvalKindEnumId)
     if (!roles.includes(values.approverRoleEnumId)) denied("ROLE_INVALID", "Choose who decides the step")
-    if (["ParPerson", "ParHrFallback"].includes(values.approverRoleEnumId) && !values.approverPartyId)
+    if (["AprParty", "AprFallback"].includes(values.approverRoleEnumId) && !values.approverPartyId)
         denied("APPROVER_REQUIRED", "Choose the person who decides")
-    if (!["ParPerson", "ParHr", "ParHrFallback"].includes(values.approverRoleEnumId)) values.approverPartyId = null
-    if (values.approverRoleEnumId === "ParHrFallback") {
+    if (!["AprParty", "AprFallback"].includes(values.approverRoleEnumId)) values.approverPartyId = null
+    values.approverPermissionId = values.approverRoleEnumId === "AprPermission" ? hrPermission : null
+    if (values.approverRoleEnumId === "AprFallback") {
         values.sequenceNum = null
-        values.employeePartyId = null
+        values.subjectPartyId = null
         values.departmentPartyId = null
         values.alternatePartyId = null
     } else {
@@ -1563,37 +359,36 @@ function validatePolicy(values, at) {
         values.sequenceNum = sequenceNum
     }
     values.departmentPartyId = checkDepartment(values.departmentPartyId, organizationPartyId, at)
-    checkEmployed(values.employeePartyId, organizationPartyId, at, "employee")
+    checkEmployed(values.subjectPartyId, organizationPartyId, at, "employee")
     checkStaff(values.approverPartyId, organizationPartyId, at, "approver")
     checkStaff(values.alternatePartyId, organizationPartyId, at, "alternate")
-    if (values.employeePartyId && [values.approverPartyId, values.alternatePartyId].includes(values.employeePartyId))
+    if (values.subjectPartyId && [values.approverPartyId, values.alternatePartyId].includes(values.subjectPartyId))
         denied("SELF_APPROVAL", "An employee's rule may not name them to decide their own requests")
     return values
 }
 // Another row of the same scope at the same place in effect in the period (a fallback's place is its person).
 function sameStep(values, fromMs, thruMs, exceptId) {
-    return rows(POLICY, {
-        organizationPartyId: values.organizationPartyId,
-        approvalKindEnumId: values.approvalKindEnumId
-    }).find(
+    return rows(POLICY, {organizationPartyId: values.organizationPartyId, approvalKindEnumId: values.approvalKindEnumId}).find(
         row =>
-            row.peopleApprovalPolicyId !== exceptId &&
-            (row.approverRoleEnumId === "ParHrFallback") === (values.approverRoleEnumId === "ParHrFallback") &&
-            (values.approverRoleEnumId === "ParHrFallback"
+            row.approvalPolicyId !== exceptId &&
+            (row.approverRoleEnumId === "AprFallback") === (values.approverRoleEnumId === "AprFallback") &&
+            (values.approverRoleEnumId === "AprFallback"
                 ? row.approverPartyId === values.approverPartyId
                 : (row.departmentPartyId || null) === (values.departmentPartyId || null) &&
-                  (row.employeePartyId || null) === (values.employeePartyId || null) &&
+                  (row.subjectPartyId || null) === (values.subjectPartyId || null) &&
                   Number(row.sequenceNum ?? 1) === values.sequenceNum) &&
             (ms(row.fromDate) ?? -Infinity) < (thruMs ?? Infinity) &&
             fromMs < (ms(row.thruDate) ?? Infinity)
     )
 }
+const valueOf = value => (value == null ? null : String(value))
 function storePolicy(p) {
     const userScope = people.scopeOf()
     if (!userScope.capabilities.configure) denied("PERMISSION_DENIED", "Changing approval rules needs PEOPLE_CONFIGURE")
     const given = field => p[field] != null
     const blankToNull = value => text(value) || null
-    if (!text(p.peopleApprovalPolicyId)) {
+    const reason = text(p.changeReason) || null
+    if (!text(p.approvalPolicyId)) {
         const organizationPartyId = text(p.organizationPartyId)
         if (!organizationPartyId) denied("ORGANIZATION_REQUIRED", "Choose the employer")
         people.requireOrganization(userScope, organizationPartyId)
@@ -1611,42 +406,47 @@ function storePolicy(p) {
             Object.assign(values, {
                 fromDate: new Date(fromMs),
                 thruDate: thruMs == null ? null : new Date(thruMs),
-                changedByUserId: ec.user.userId
+                changeReason: reason,
+                createdByUserId: ec.user.userId
             })
         )
         reroute(organizationPartyId, values.approvalKindEnumId)
-        const row = one(POLICY, {peopleApprovalPolicyId: created.peopleApprovalPolicyId})
-        return {peopleApprovalPolicyId: row.peopleApprovalPolicyId, revision: String(stampOf(row))}
+        const row = one(POLICY, {approvalPolicyId: created.approvalPolicyId})
+        return {approvalPolicyId: row.approvalPolicyId, revision: String(stampOf(row))}
     }
-    const row = one(POLICY, {peopleApprovalPolicyId: text(p.peopleApprovalPolicyId)})
-    if (!row || !userScope.organizationPartyIds.includes(row.organizationPartyId))
+    const row = one(POLICY, {approvalPolicyId: text(p.approvalPolicyId)})
+    if (!row || !userScope.organizationPartyIds.includes(row.organizationPartyId) || !isPeopleKind(row.approvalKindEnumId))
         denied("RECORD_UNAVAILABLE", "This rule is not available")
     const revision = String(stampOf(row))
     if (text(p.expectedRevision) !== revision)
         denied("REVISION_CHANGED", "This rule changed since you read it; open it again (revision " + revision + ")")
-    const reason = text(p.changeReason) || null
     const rowFromMs = ms(row.fromDate) ?? -Infinity
     const rowThruMs = ms(row.thruDate)
     if (rowThruMs != null && rowThruMs <= nowMs()) denied("RULE_ENDED", "This rule has ended")
-    const terms = policyFields.filter(field => field !== "organizationPartyId" && given(field))
-    const changed = terms.filter(field => (blankToNull(p[field]) ?? null) !== (row[field] == null ? null : String(row[field])))
+    const terms = policyFields.filter(field => !["organizationPartyId", "approverPermissionId"].includes(field) && given(field))
+    const changed = terms.filter(field => (blankToNull(p[field]) ?? null) !== valueOf(row[field]))
+    // a description alone is changed in place: the rule, and what was decided under it, are as they were
+    if (changed.length === 1 && changed[0] === "description" && !text(p.thruDate)) {
+        call("update#" + POLICY, {approvalPolicyId: row.approvalPolicyId, description: blankToNull(p.description)})
+        const described = one(POLICY, {approvalPolicyId: row.approvalPolicyId})
+        return {approvalPolicyId: described.approvalPolicyId, revision: String(stampOf(described))}
+    }
     // an end alone
     if (!changed.length) {
-        if (!text(p.thruDate)) return {peopleApprovalPolicyId: row.peopleApprovalPolicyId, revision}
+        if (!text(p.thruDate)) return {approvalPolicyId: row.approvalPolicyId, revision}
         // an end is never dated before now: the period a rule was in effect, and the decisions made under it, stay as they were
         const thruMs = Math.max(effective(p.thruDate), nowMs())
         if (thruMs <= rowFromMs) denied("DATES_INVALID", "A rule ends after it starts")
         call("update#" + POLICY, {
-            peopleApprovalPolicyId: row.peopleApprovalPolicyId,
+            approvalPolicyId: row.approvalPolicyId,
             thruDate: new Date(thruMs),
-            thruDate_changeReason: reason,
-            changedByUserId: ec.user.userId
+            thruDate_changeReason: reason
         })
         reroute(row.organizationPartyId, row.approvalKindEnumId)
-        const ended = one(POLICY, {peopleApprovalPolicyId: row.peopleApprovalPolicyId})
-        return {peopleApprovalPolicyId: ended.peopleApprovalPolicyId, revision: String(stampOf(ended))}
+        const ended = one(POLICY, {approvalPolicyId: row.approvalPolicyId})
+        return {approvalPolicyId: ended.approvalPolicyId, revision: String(stampOf(ended))}
     }
-    const values = Object.fromEntries(policyFields.map(field => [field, row[field] == null ? null : String(row[field])]))
+    const values = Object.fromEntries(policyFields.map(field => [field, valueOf(row[field])]))
     for (const field of changed) values[field] = blankToNull(p[field])
     values.organizationPartyId = row.organizationPartyId
     // a change takes effect from its date, never before now (the row's history stays as it was), or a row not yet in effect from
@@ -1654,45 +454,68 @@ function storePolicy(p) {
     const fromMs = rowFromMs > nowMs() ? rowFromMs : Math.max(effective(p.fromDate), nowMs())
     if (fromMs < rowFromMs) denied("DATES_INVALID", "A change starts on or after the rule's start")
     validatePolicy(values, Math.max(fromMs, nowMs()))
-    if (sameStep(values, fromMs, rowThruMs, row.peopleApprovalPolicyId))
+    if (sameStep(values, fromMs, rowThruMs, row.approvalPolicyId))
         denied("STEP_EXISTS", "Another rule holds this step then; change that rule instead")
-    let resultId = row.peopleApprovalPolicyId
+    let resultId = row.approvalPolicyId
     if (rowFromMs >= fromMs) {
         // a row not yet in effect is changed in place, each field audited with the reason
-        const changes = {peopleApprovalPolicyId: row.peopleApprovalPolicyId, changedByUserId: ec.user.userId}
+        const changes = {approvalPolicyId: row.approvalPolicyId}
         for (const field of policyFields)
-            if ((values[field] ?? null) !== (row[field] == null ? null : String(row[field]))) {
+            if ((values[field] ?? null) !== valueOf(row[field])) {
                 changes[field] = values[field]
                 changes[field + "_changeReason"] = reason
             }
         call("update#" + POLICY, changes)
     } else {
-        // the row in effect ends on the change's date and the next starts
+        // the row in effect ends on the change's date and the next starts, with the reason
         call("update#" + POLICY, {
-            peopleApprovalPolicyId: row.peopleApprovalPolicyId,
+            approvalPolicyId: row.approvalPolicyId,
             thruDate: new Date(fromMs),
-            thruDate_changeReason: reason,
-            changedByUserId: ec.user.userId
+            thruDate_changeReason: reason
         })
         resultId = call(
             "create#" + POLICY,
-            Object.assign(values, {fromDate: new Date(fromMs), thruDate: row.thruDate, changedByUserId: ec.user.userId})
-        ).peopleApprovalPolicyId
+            Object.assign(values, {
+                fromDate: new Date(fromMs),
+                thruDate: row.thruDate,
+                changeReason: reason,
+                createdByUserId: ec.user.userId
+            })
+        ).approvalPolicyId
     }
     reroute(row.organizationPartyId, row.approvalKindEnumId)
-    const stored = one(POLICY, {peopleApprovalPolicyId: resultId})
-    return {peopleApprovalPolicyId: stored.peopleApprovalPolicyId, revision: String(stampOf(stored))}
+    const stored = one(POLICY, {approvalPolicyId: resultId})
+    return {approvalPolicyId: stored.approvalPolicyId, revision: String(stampOf(stored))}
 }
 
 // ===== resolve#Approvers =====
+const basisTexts = {
+    subject: "The rule for this employee",
+    department: "The department's rule",
+    organization: "The employer's rule",
+    defaultManager: "No rule: the manager decides",
+    defaultHead: "No rule: the head of the department decides",
+    defaultHr: "No rule: HR decides",
+    defaultPayroll: "No rule: a payroll approver or HR officer who reads payroll decides",
+    defaultPayApprover: "No rule: a payroll approver decides"
+}
+const defaultBasis = {
+    PakOffer: "defaultHr",
+    PakReview: "defaultHr",
+    PakPayChange: "defaultPayApprover",
+    PakPayAdjustment: "defaultPayApprover",
+    PakPayrollRun: "defaultPayApprover",
+    PakPayrollConfig: "defaultPayroll",
+    PakPayrollStructure: "defaultPayroll"
+}
 // The route of an example request, explained (ResolvePreview): an employer and kind, the department (or a position's, which
 // gives its employer and department), the person it is about and who asks. Refused: a caller who reads no rule
 // (PERMISSION_DENIED); an employer outside the scope (ORGANIZATION_DENIED); a position outside it (RECORD_UNAVAILABLE); a
-// department not the employer's (DEPARTMENT_OUTSIDE, NOT_A_DEPARTMENT); a person or requester the employer does not employ
-// (NOT_EMPLOYED).
+// department not the employer's (DEPARTMENT_OUTSIDE, NOT_A_DEPARTMENT); a person the employer does not employ (NOT_EMPLOYED).
 function resolveApprovers(p) {
     const userScope = ruleReader("Approval routes")
-    kindOf(p.approvalKindEnumId || "PakPosition")
+    const approvalKindEnumId = text(p.approvalKindEnumId) || "PakPosition"
+    peopleKind(approvalKindEnumId)
     let organizationPartyId = text(p.organizationPartyId)
     let departmentPartyId = text(p.departmentPartyId) || null
     if (text(p.emplPositionId)) {
@@ -1707,33 +530,33 @@ function resolveApprovers(p) {
     const at = nowMs()
     checkDepartment(departmentPartyId, organizationPartyId, at)
     const subjectPartyId = checkEmployed(text(p.subjectPartyId) || null, organizationPartyId, at, "person")
-    const requesterPartyId = text(p.requesterPartyId) || null
-    const request = {
+    const route = engine.previewRoute({
+        approvalKindEnumId,
         organizationPartyId,
-        approvalKindEnumId: p.approvalKindEnumId || "PakPosition",
         departmentPartyId,
         subjectPartyId,
-        requesterPartyId
-    }
-    const route = resolve(request, at)
-    const steps = explain(route, request)
+        requesterPartyId: text(p.requesterPartyId) || null
+    })
+    const basis =
+        route.basis === "default"
+            ? defaultBasis[approvalKindEnumId] || (subjectPartyId ? "defaultManager" : "defaultHead")
+            : route.basis
     return {
         basis: route.basis,
         basisText:
-            basisTexts[route.basis === "default" && !subjectPartyId ? "defaultHead" : route.basis] +
+            (basisTexts[basis] || basis) +
             (route.departmentPartyId
                 ? " (" + (people.organizationNames([route.departmentPartyId])[route.departmentPartyId] || "") + ")"
                 : ""),
-        steps,
-        unresolved: steps.some(step => step.unresolved)
+        steps: route.steps,
+        unresolved: route.unresolved
     }
 }
 
 // ===== the lifecycle participant (find#OwnedApprovals, transfer#ApprovalOwner) =====
-// What a user owns of People's approvals: the requests waiting for their decision (decided by them or re-routed when the rule
-// or reporting line naming them changes; not transferable) and the rule rows in effect naming them to decide (approver,
-// alternate or HR fallback; handed to a new approver). Names only. The caller's own, or another user's with
-// PEOPLE_APPROVAL_OWNER_CHANGE.
+// What a user owns of People's approvals: the requests waiting for their decision (not transferable: a request follows its route)
+// and the rule rows not ended naming them to decide (approver, alternate or HR fallback; handed to a new approver). Names only.
+// The caller's own, or another user's with PEOPLE_APPROVAL_OWNER_CHANGE.
 function ownerAccount(userId) {
     if (!ec.user.userId) denied("PERMISSION_DENIED", "Sign in to see approvals")
     if (userId !== ec.user.userId && !lib.access.has("PEOPLE_APPROVAL_OWNER_CHANGE"))
@@ -1745,11 +568,11 @@ function findOwnedApprovals(p) {
     const partyId = account?.partyId
     const resourceList = []
     if (!partyId) return {resourceList}
-    const now = nowMs()
     const factory = ec.entity.conditionFactory
     // the rows not ended, those in effect and those starting later
     const named = Array.from(
         find(POLICY)
+            .condition("approvalKindEnumId", "in", peopleKinds())
             .condition(
                 factory.makeCondition(
                     [
@@ -1763,7 +586,7 @@ function findOwnedApprovals(p) {
                 factory.makeCondition(
                     factory.makeCondition("thruDate", "is-null", null),
                     "or",
-                    factory.makeCondition("thruDate", "greater", people.stamp(now))
+                    factory.makeCondition("thruDate", "greater", people.stamp(nowMs()))
                 )
             )
             .limit(policyCap)
@@ -1773,73 +596,56 @@ function findOwnedApprovals(p) {
     const texts = enumTexts(named.flatMap(row => [row.approvalKindEnumId, row.approverRoleEnumId]))
     for (const row of named)
         resourceList.push({
-            resourceId: "policy:" + row.peopleApprovalPolicyId,
+            resourceId: "policy:" + row.approvalPolicyId,
             resourceName:
                 (texts[row.approvalKindEnumId] || row.approvalKindEnumId) +
                 " rule of " +
                 (names[row.organizationPartyId] || row.organizationPartyId) +
-                (row.approverRoleEnumId === "ParHrFallback" ? ", HR fallback" : ", step " + (row.sequenceNum ?? 1)),
+                (row.approverRoleEnumId === "AprFallback" ? ", HR fallback" : ", step " + (row.sequenceNum ?? 1)),
             resourceKind: "approvalRule",
             transferable: true,
             note: row.alternatePartyId === partyId && row.approverPartyId !== partyId ? "Alternate" : "Approver"
         })
-    // P16 (impl-people P16 review): the draft and open openings they are the recruiting owner of, handed to a new owner
+    // the draft and open openings they are the recruiting owner of, handed to a new owner
     try {
         for (const row of Array.from(recruiting().execute("ownedOpenings", {partyId}).resourceList || [])) resourceList.push(row)
     } catch (error) {
         ec.logger.error("The openings owned by " + account.userId + " could not be read: " + error.message)
     }
-    // P21 (the user's call of Nov 12, 2026): the open confidential cases they handle, by name alone, not transferable: when they
-    // leave, each goes back to the employer's case intake handlers (PeopleCases.js rerouteCases)
+    // the open confidential cases they handle, by name alone, not transferable
     try {
         const cases = ec.resource.script("component://mr-mantle/service/mantle/request/PeopleCases.js")
         for (const row of cases.ownedCases(partyId)) resourceList.push(row)
     } catch (error) {
         ec.logger.error("The confidential cases handled by " + account.userId + " could not be read: " + error.message)
     }
-    // P20: the open reviews they review and the feedback asked of them, by name alone, not transferable: when they leave, each goes
-    // as Reviews.js rerouteSteps says
+    // the open reviews they review and the feedback asked of them, by name alone, not transferable
     try {
         for (const row of reviews().ownedSteps(partyId)) resourceList.push(row)
     } catch (error) {
         ec.logger.error("The reviews of " + account.userId + " could not be read: " + error.message)
     }
-    const pending = Array.from(find(APPROVAL).condition("statusId", "PapPending").limit(pendingCap).list())
-    for (const approval of pending) {
-        try {
-            if (statusOf(approval) !== "PapPending") continue
-            const current = stateOf(approval).current
-            if (!current || !current.approvers.some(row => row.partyId === partyId)) continue
-            resourceList.push({
-                resourceId: "approval:" + approval.peopleApprovalId,
-                resourceName:
-                    (enumTexts([approval.approvalKindEnumId])[approval.approvalKindEnumId] || "Approval") +
-                    ": " +
-                    kinds[approval.approvalKindEnumId].describe(approval.sourceId, approval.sourceEntityName).label,
-                resourceKind: "approval",
-                transferable: false,
-                note: "Waiting for their decision; routed to the new approver once the rule or reporting line naming them changes"
-            })
-        } catch (error) {
-            ec.logger.error(
-                "Approval request " + approval.peopleApprovalId + " could not be read for its owner: " + error.message
-            )
-        }
-    }
+    const kindTexts = enumTexts(peopleKinds())
+    for (const waiting of engine.waitingOnParty(partyId, peopleKinds()))
+        resourceList.push({
+            resourceId: "approval:" + waiting.approval.approvalId,
+            resourceName: (kindTexts[waiting.approval.approvalKindEnumId] || "Approval") + ": " + waiting.label,
+            resourceKind: "approval",
+            transferable: false,
+            note: "Waiting for their decision; routed to the new approver once the rule or reporting line naming them changes"
+        })
     return {resourceList}
 }
 // A rule row naming fromUserId's person to decide handed to toUserId's: the row in effect ends now and its copy names the new
 // person, with the reason (a row not yet in effect is changed in place); the waiting requests of its employer and kind are
-// routed again. With PEOPLE_APPROVAL_OWNER_CHANGE (the offboarding operator), or by fromUserId when they also change the
-// employer's rules (PEOPLE_CONFIGURE in its scope): a rule is the employer's, so its approver alone does not choose who decides
-// in their place (PERMISSION_DENIED). Refused: a resource that is not a rule row naming the person (RECORD_UNAVAILABLE), a waiting
-// request (NOT_TRANSFERABLE: it follows its route), a new owner with no enabled account and person (OWNER_INVALID), one the
-// employer does not employ (NOT_EMPLOYED) or the rule's own employee (SELF_APPROVAL).
+// routed again. With PEOPLE_APPROVAL_OWNER_CHANGE, or by fromUserId when they also change the employer's rules (PEOPLE_CONFIGURE
+// in its scope): an approver alone does not choose who decides in their place (PERMISSION_DENIED). Refused: a resource that is
+// not a rule row naming the person (RECORD_UNAVAILABLE), a waiting request (NOT_TRANSFERABLE), a new owner with no enabled
+// account and person (OWNER_INVALID), one the employer does not employ (NOT_EMPLOYED) or the rule's own employee (SELF_APPROVAL).
 function transferApprovalOwner(p) {
     const from = ownerAccount(text(p.fromUserId))
     const to = one("moqui.security.UserAccount", {userId: text(p.toUserId)})
     const resourceId = text(p.approvalResourceId)
-    // P16: an opening's recruiting owner (Recruiting.js transferOpening checks the operator or the employer's recruiter)
     if (resourceId.startsWith("opening:"))
         return recruiting().execute("transferOpening", {
             jobOpeningId: resourceId.slice("opening:".length),
@@ -1856,12 +662,11 @@ function transferApprovalOwner(p) {
             "NOT_TRANSFERABLE",
             "A review goes to the person's manager when its reviewer leaves; development may change the reviewer"
         )
-    const row = resourceId.startsWith("policy:")
-        ? one(POLICY, {peopleApprovalPolicyId: resourceId.slice("policy:".length)})
-        : null
+    const row = resourceId.startsWith("policy:") ? one(POLICY, {approvalPolicyId: resourceId.slice("policy:".length)}) : null
     const fromPartyId = from?.partyId
     if (
         !row ||
+        !isPeopleKind(row.approvalKindEnumId) ||
         !fromPartyId ||
         ![row.approverPartyId, row.alternatePartyId].includes(fromPartyId) ||
         (ms(row.thruDate) ?? Infinity) <= nowMs()
@@ -1878,17 +683,17 @@ function transferApprovalOwner(p) {
     if (!to || !to.partyId || to.disabled === "Y" || (ms(to.terminateDate) ?? Infinity) <= nowMs())
         denied("OWNER_INVALID", "The new approver needs an enabled account with a person")
     if (to.partyId === fromPartyId) denied("OWNER_INVALID", "The new approver is the current one")
-    const values = Object.fromEntries(policyFields.map(field => [field, row[field] == null ? null : String(row[field])]))
+    const values = Object.fromEntries(policyFields.map(field => [field, valueOf(row[field])]))
     if (values.approverPartyId === fromPartyId) values.approverPartyId = to.partyId
     if (values.alternatePartyId === fromPartyId) values.alternatePartyId = to.partyId
     const now = nowMs()
     checkStaff(to.partyId, row.organizationPartyId, now, "new approver")
-    if (values.employeePartyId && [values.approverPartyId, values.alternatePartyId].includes(values.employeePartyId))
+    if (values.subjectPartyId && [values.approverPartyId, values.alternatePartyId].includes(values.subjectPartyId))
         denied("SELF_APPROVAL", "An employee's rule may not name them to decide their own requests")
     const reason = text(p.reason) || "Handed over from " + (people.personNames([fromPartyId])[fromPartyId] || fromPartyId)
     if ((ms(row.fromDate) ?? -Infinity) > now) {
         // a row not yet in effect names the new person in place, audited with the reason
-        const changes = {peopleApprovalPolicyId: row.peopleApprovalPolicyId, changedByUserId: ec.user.userId}
+        const changes = {approvalPolicyId: row.approvalPolicyId}
         for (const field of ["approverPartyId", "alternatePartyId"])
             if (values[field] !== (row[field] ?? null)) {
                 changes[field] = values[field]
@@ -1896,138 +701,108 @@ function transferApprovalOwner(p) {
             }
         call("update#" + POLICY, changes)
     } else {
-        call("update#" + POLICY, {
-            peopleApprovalPolicyId: row.peopleApprovalPolicyId,
-            thruDate: new Date(now),
-            thruDate_changeReason: reason,
-            changedByUserId: ec.user.userId
-        })
+        call("update#" + POLICY, {approvalPolicyId: row.approvalPolicyId, thruDate: new Date(now), thruDate_changeReason: reason})
         call(
             "create#" + POLICY,
-            Object.assign(values, {fromDate: new Date(now), thruDate: row.thruDate, changedByUserId: ec.user.userId})
+            Object.assign(values, {
+                fromDate: new Date(now),
+                thruDate: row.thruDate,
+                changeReason: reason,
+                createdByUserId: ec.user.userId
+            })
         )
     }
     reroute(row.organizationPartyId, row.approvalKindEnumId)
     return {transferred: true}
 }
 
-// ===== the caller's own requests and the decisions waiting on them (P8; design §3 SelfService MyRequests, MyTeam Decisions) =====
-// the most requests and notices one list reads
-const ownCap = 200
-// A request's line as its requester or approver reads it: the kind, what it is about (the kind's own label, no pay), the
-// requester, the dates and the state.
-function lineOf(approval, statusId = statusOf(approval)) {
-    const kind = kinds[approval.approvalKindEnumId]
-    const described = kind ? kind.describe(approval.sourceId, approval.sourceEntityName) : {label: approval.sourceId}
-    return {
-        peopleApprovalId: approval.peopleApprovalId,
-        approvalKindEnumId: approval.approvalKindEnumId,
-        kindText: enumTexts([approval.approvalKindEnumId])[approval.approvalKindEnumId] || approval.approvalKindEnumId,
-        summary: described.label ? described.label.charAt(0).toUpperCase() + described.label.slice(1) : approval.sourceId,
-        message: described.message || {},
-        sourceEntityName: approval.sourceEntityName,
-        sourceId: approval.sourceId,
-        subjectPartyId: approval.subjectPartyId || null,
-        organizationPartyId: approval.organizationPartyId,
-        requestedDate: approval.requestedDate,
-        requestedDateText: dateText(approval.requestedDate),
-        effectiveDateText: dateText(approval.effectiveDate),
-        statusId,
-        statusText: statusTexts[statusId] || statusId
-    }
-}
+// ===== the caller's own requests and the decisions waiting on them (design §3 SelfService MyRequests, MyTeam Decisions) =====
 // find#MyRequests: the People requests the caller made (any kind, newest first; with openOnly those waiting), each with its
-// state, who decides the step waiting (or that no one may yet) and a refusal's reason, the requester's own to read. No supplied
-// user or party is read: they are the caller's.
+// state, who decides the step waiting (or that no one may yet) and a refusal's or return's reason. No supplied user or party is
+// read: they are the caller's.
 function findMyRequests(p) {
     if (!ec.user.userId) denied("PERMISSION_DENIED", "Your requests are not available")
-    let query = find(APPROVAL).condition("requestedByUserId", ec.user.userId)
-    if (p.openOnly === true || p.openOnly === "true") query = query.condition("statusId", "PapPending")
-    const found = Array.from(query.orderBy("-requestedDate").limit(ownCap).list())
+    let query = find(APPROVAL).condition("requestedByUserId", ec.user.userId).condition("approvalKindEnumId", "in", peopleKinds())
+    if (p.openOnly === true || p.openOnly === "true") query = query.condition("statusId", "ApvPending")
+    const found = Array.from(query.orderBy(["-requestedDate", "-approvalId"]).limit(ownCap).list())
     const requests = found.map(approval => {
-        const statusId = statusOf(approval)
-        const line = lineOf(approval, statusId)
+        const statusId = engine.statusOf(approval)
+        const line = engine.lineOf(approval, statusId)
         delete line.message
         let nextText = ""
         let returnReason = ""
-        if (statusId === "PapPending") {
-            const state = stateOf(approval)
-            const route = explain(state.route, requestOf(approval))
-            const index = state.current ? state.steps.indexOf(state.current) : -1
-            nextText = index < 0 ? "" : route[index].unresolved ? "No one may decide it yet" : route[index].approverNames
-        } else if (statusId === "PapRefused") {
-            const refused = decisionsOf(approval).filter(row => row.decisionEnumId === "PpdRefused")
-            returnReason = refused.length ? refused[refused.length - 1].reason || "" : ""
+        if (statusId === "ApvPending") {
+            const summary = engine.summaryOf(approval)
+            const waiting = summary.steps.filter(step => step.stateText === "Waiting")
+            nextText = !waiting.length
+                ? ""
+                : waiting.some(step => step.unresolved)
+                  ? "No one may decide it yet"
+                  : waiting.map(step => step.approverNames).join(", ")
+        } else if (statusId === "ApvRefused" || statusId === "ApvReturned") {
+            const closing = lib
+                .rows("mantle.approval.ApprovalDecision", {approvalId: approval.approvalId})
+                .filter(row => ["AdrRefused", "AdrReturned"].includes(row.decisionEnumId))
+            closing.sort((a, b) => (ms(a.decisionDate) ?? 0) - (ms(b.decisionDate) ?? 0))
+            returnReason = closing.length ? closing[closing.length - 1].reason || "" : ""
         }
         return Object.assign(line, {nextApproverText: nextText, returnReason})
     })
     return lib.pageList(requests, p, "requests")
 }
-// How many of the caller's own requests wait (get#SelfService's count).
+// How many of the caller's own People requests wait (get#SelfService's count).
 function openRequestCount() {
     if (!ec.user.userId) return 0
     return Array.from(
-        find(APPROVAL).condition({requestedByUserId: ec.user.userId, statusId: "PapPending"}).limit(ownCap).list()
-    ).filter(approval => statusOf(approval) === "PapPending").length
-}
-// The decisions waiting on the caller: the requests waiting whose notices reached them and whose step waiting they may decide
-// now (an approver of it, PEOPLE_REQUEST_APPROVE), newest first. Read from the notices, so a request whose route never reached
-// the caller is not read; each is checked against its route now, so a step another decided or one routed elsewhere is not theirs.
-// Each line's title names the request as its notice does (a separation names no one).
-function waitingFor(limit = 50) {
-    const userId = ec.user.userId
-    const partyId = ec.user.userAccount?.partyId || null
-    if (!userId || !partyId || !decidePermissionsOfAnyKind.some(permission => lib.access.has(permission))) return []
-    const topics = Object.values(kinds).map(kind => kind.topic)
-    const notices = Array.from(
-        find("moqui.security.user.NotificationMessageByUser", {userId})
-            .condition("topic", "in", topics)
-            .selectField(["notificationMessageId", "messageJson", "sentDate"])
-            .orderBy("-sentDate")
+        find(APPROVAL)
+            .condition({requestedByUserId: ec.user.userId, statusId: "ApvPending"})
+            .condition("approvalKindEnumId", "in", peopleKinds())
             .limit(ownCap)
             .list()
-    )
-    const approvalIds = unique(notices.map(row => lib.json(row.messageJson, {})?.peopleApprovalId).filter(Boolean))
-    if (!approvalIds.length) return []
-    const pending = Array.from(
-        find(APPROVAL).condition("peopleApprovalId", "in", approvalIds).condition("statusId", "PapPending").list()
-    )
-    const found = []
-    for (const approval of pending) {
-        if (found.length >= limit) break
-        try {
-            if (statusOf(approval) !== "PapPending") continue
-            const state = stateOf(approval)
-            if (!state.current || !state.current.approvers.some(row => row.partyId === partyId && row.userId === userId)) continue
-            const line = lineOf(approval)
-            const message = line.message
-            delete line.message
-            found.push(
-                Object.assign(line, {
-                    title: "Approve " + (message.subjectText || line.summary.charAt(0).toLowerCase() + line.summary.slice(1)),
-                    organizationName: message.organizationName || "",
-                    payrollComponentId: message.payrollComponentId || null,
-                    stepText: stepLabel(state.steps, state.current),
-                    requestedByName:
-                        people.personNames([approval.requestedByPartyId].filter(Boolean))[approval.requestedByPartyId] || ""
-                })
-            )
-        } catch (error) {
-            // one request that cannot be read is logged and the rest go on
-            ec.logger.error("People decision " + approval.peopleApprovalId + " could not be read: " + error.message)
-        }
-    }
-    return found.sort((a, b) => (ms(b.requestedDate) || 0) - (ms(a.requestedDate) || 0))
+    ).filter(approval => engine.statusOf(approval) === "ApvPending").length
 }
+// The People decisions waiting on the caller (find#DueWork, the Today source, MyTeam): the engine's inbox of People's kinds,
+// derived from who may decide each waiting step now, newest first ({lines, truncated}: truncated when the inbox left waiting
+// requests unread). Each line's title names the request as its notice does.
+function waitingForPage(limit = 50) {
+    if (
+        !ec.user.userId ||
+        !ec.user.userAccount?.partyId ||
+        !decidePermissionsOfAnyKind.some(permission => lib.access.has(permission))
+    )
+        return {lines: [], truncated: false}
+    const page = engine.inbox(limit, peopleKinds())
+    const lines = page.lines
+    const names = people.personNames(unique(lines.map(line => line.requestedByPartyId).filter(Boolean)))
+    return {
+        truncated: page.truncated,
+        lines: lines.map(line => {
+            const message = line.message || {}
+            delete line.message
+            return Object.assign(line, {
+                title: "Approve " + (message.subjectText || line.summary.charAt(0).toLowerCase() + line.summary.slice(1)),
+                organizationName: message.organizationName || "",
+                payrollComponentId: message.payrollComponentId || null,
+                requestedByName: names[line.requestedByPartyId] || ""
+            })
+        })
+    }
+}
+const waitingFor = (limit = 50) => waitingForPage(limit).lines
+
+// answer#ApprovalKind: People's hook (PeopleApprovalKinds.js)
+const answerKind = p => hooks.answer(p)
 
 const operations = {
     findPolicies,
     storePolicy,
     resolveApprovers,
     recordDecision,
+    assignApprovalStep,
     findOwnedApprovals,
     transferApprovalOwner,
-    findMyRequests
+    findMyRequests,
+    answerKind
 }
 function run(op, p) {
     if (!Object.hasOwn(operations, op)) throw new Error("Unknown approval operation " + op)
@@ -2035,21 +810,18 @@ function run(op, p) {
 }
 ;({
     execute: run,
-    // for the domain modules (Positions.js): a request of a source, its change, its summary and the kinds' sources
     request,
-    sourceChanged,
-    sourceSummary,
-    // P9: a change beside a waiting request that leaves what was asked as it was (a working schedule assigned)
+    retried,
+    recordChanged,
+    summary,
     keepWaiting,
-    // for P6's separation and manager change (People's employment changes): an employer's waiting requests routed again
+    decisionsOf,
+    contribute,
+    contributorsOf,
     reroute,
-    // P8: the decisions waiting on the caller (find#DueWork, the Today source, MyTeam) and their own open requests (get#SelfService)
     waitingFor,
+    waitingForPage,
+    peopleKinds,
     openRequestCount,
-    // P12: the route a request of a kind would take now, as a preview shows it (Leave.js preview#Request: no approver is a block)
-    previewRoute(request) {
-        kindOf(request.approvalKindEnumId)
-        const steps = explain(resolve(request, nowMs()), request)
-        return {steps, unresolved: !steps.length || steps.some(step => step.unresolved)}
-    }
+    previewRoute
 })

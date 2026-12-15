@@ -131,8 +131,8 @@ function notices(emplPositionId) {
         found[row.userId] = row.notificationMessageId
     return found
 }
-const decisionCount = peopleApprovalId =>
-    ec.entity.find("mantle.humanres.approval.PeopleApprovalDecision").condition({peopleApprovalId}).disableAuthz().count()
+const decisionCount = approvalId =>
+    ec.entity.find("mantle.approval.ApprovalDecision").condition({approvalId}).disableAuthz().count()
 
 spec({
     setupSpec() {
@@ -173,6 +173,7 @@ spec({
         state.team = unit("team", "Floor", state.stores)
         state.depot = unit("department", "Depot", orgA)
         state.shed = unit("department", "Shed", orgA)
+        state.dock = unit("department", "Dock", orgA)
         state.classId = run(state.hr, S + "store#JobClass", {title: "Apr spec clerk"}).emplPositionClassId
     },
     cleanupSpec() {
@@ -190,17 +191,17 @@ feature(
             const none = route({subjectPartyId: state.WORKER})
             out.none = [none.basis, approverIds(none.steps[0]), none.steps[0].via]
             // the employer's rule: a named person
-            const typeRule = policy({sequenceNum: 1, approverRoleEnumId: "ParPerson", approverPartyId: state.APPROVER})
+            const typeRule = policy({sequenceNum: 1, approverRoleEnumId: "AprParty", approverPartyId: state.APPROVER})
             const typed = route({departmentPartyId: state.backroom, subjectPartyId: state.WORKER})
             out.type = [typed.basis, approverIds(typed.steps[0])]
             // Stores' rule, the department head: Backroom has no lead, so its head is Stores' (HEAD)
-            const storesRule = policy({departmentPartyId: state.stores, approverRoleEnumId: "ParDepartmentHead"})
+            const storesRule = policy({departmentPartyId: state.stores, approverRoleEnumId: "AprDepartmentHead"})
             const departmental = route({departmentPartyId: state.backroom, subjectPartyId: state.WORKER})
             out.department = [departmental.basis, approverIds(departmental.steps[0]), departmental.steps[0].explanation]
             // the worker's override
             const overrideRule = policy({
-                employeePartyId: state.WORKER,
-                approverRoleEnumId: "ParPerson",
+                subjectPartyId: state.WORKER,
+                approverRoleEnumId: "AprParty",
                 approverPartyId: state.ALT
             })
             const overridden = route({departmentPartyId: state.backroom, subjectPartyId: state.WORKER})
@@ -209,11 +210,11 @@ feature(
             const own = route({departmentPartyId: state.stores, requesterPartyId: state.HEAD})
             out.own = [approverIds(own.steps[0]), own.steps[0].via, own.unresolved, own.steps[0].explanation]
             // the HR fallback takes it, then the step's alternate before the fallback
-            const fallbackRule = policy({approverRoleEnumId: "ParHrFallback", approverPartyId: state.FALLBACK})
+            const fallbackRule = policy({approverRoleEnumId: "AprFallback", approverPartyId: state.FALLBACK})
             const fellBack = route({departmentPartyId: state.stores, requesterPartyId: state.HEAD})
             out.fallback = [approverIds(fellBack.steps[0]), fellBack.steps[0].via]
             const withAlternate = policy({
-                peopleApprovalPolicyId: storesRule.peopleApprovalPolicyId,
+                approvalPolicyId: storesRule.approvalPolicyId,
                 alternatePartyId: state.MGR,
                 fromDate: null,
                 expectedRevision: storesRule.revision,
@@ -222,16 +223,16 @@ feature(
             const alternated = route({departmentPartyId: state.stores, requesterPartyId: state.HEAD})
             out.alternate = [approverIds(alternated.steps[0]), alternated.steps[0].via]
             out.refusals = {
-                hr: code(policy({approverRoleEnumId: "ParManager", sequenceNum: 2}, state.hr)),
-                other: code(policy({organizationPartyId: orgB, approverRoleEnumId: "ParManager"})),
-                team: code(policy({departmentPartyId: state.team, approverRoleEnumId: "ParManager"})),
-                person: code(policy({approverRoleEnumId: "ParPerson", sequenceNum: 3})),
-                outsider: code(policy({approverRoleEnumId: "ParPerson", sequenceNum: 3, approverPartyId: state.BETA})),
-                self: code(policy({employeePartyId: state.MGR, approverRoleEnumId: "ParPerson", approverPartyId: state.MGR})),
-                step: code(policy({sequenceNum: 1, approverRoleEnumId: "ParManager"})),
+                hr: code(policy({approverRoleEnumId: "AprManager", sequenceNum: 2}, state.hr)),
+                other: code(policy({organizationPartyId: orgB, approverRoleEnumId: "AprManager"})),
+                team: code(policy({departmentPartyId: state.team, approverRoleEnumId: "AprManager"})),
+                person: code(policy({approverRoleEnumId: "AprParty", sequenceNum: 3})),
+                outsider: code(policy({approverRoleEnumId: "AprParty", sequenceNum: 3, approverPartyId: state.BETA})),
+                self: code(policy({subjectPartyId: state.MGR, approverRoleEnumId: "AprParty", approverPartyId: state.MGR})),
+                step: code(policy({sequenceNum: 1, approverRoleEnumId: "AprManager"})),
                 revision: code(
                     policy({
-                        peopleApprovalPolicyId: storesRule.peopleApprovalPolicyId,
+                        approvalPolicyId: storesRule.approvalPolicyId,
                         alternatePartyId: "",
                         expectedRevision: "0"
                     })
@@ -247,7 +248,7 @@ feature(
             const end = row =>
                 code(
                     policy({
-                        peopleApprovalPolicyId: row.peopleApprovalPolicyId,
+                        approvalPolicyId: row.approvalPolicyId,
                         thruDate: ec.user.nowTimestamp,
                         expectedRevision: row.revision
                     })
@@ -256,19 +257,19 @@ feature(
             const before = ec.user.timestampMillis(ec.user.nowTimestamp) - 1000
             const backdated = code(
                 policy({
-                    peopleApprovalPolicyId: overrideRule.peopleApprovalPolicyId,
+                    approvalPolicyId: overrideRule.approvalPolicyId,
                     thruDate: "2001-01-01T00:00:00Z",
                     expectedRevision: overrideRule.revision
                 })
             )
             const overrideEnd = ec.entity
-                .find("mantle.humanres.approval.PeopleApprovalPolicy")
-                .condition("peopleApprovalPolicyId", overrideRule.peopleApprovalPolicyId)
+                .find("mantle.approval.ApprovalPolicy")
+                .condition("approvalPolicyId", overrideRule.approvalPolicyId)
                 .disableAuthz()
                 .one().thruDate
             out.ended = [end(typeRule), backdated, end(fallbackRule)]
             out.overrideEndedNow = ec.user.timestampMillis(overrideEnd) >= before
-            out.storesRule = withAlternate.peopleApprovalPolicyId
+            out.storesRule = withAlternate.approvalPolicyId
             return out
         },
         then({
@@ -286,17 +287,17 @@ feature(
             ended,
             overrideEndedNow
         }) {
-            none == ["default", state.MGR, "route"]
-            type == ["type", state.APPROVER]
+            none == ["default", state.MGR, "AviRoute"]
+            type == ["organization", state.APPROVER]
             department == ["department", state.HEAD, "Department head of Stores: Apr HEAD"]
-            employee == ["employee", state.ALT]
+            employee == ["subject", state.ALT]
             own[0] == ""
             own[1] == null
             own[2] == true
             own[3] ==
                 "Department head of Stores: Apr HEAD may not decide their own request; no one may decide, so the request waits"
-            fallback == [state.FALLBACK, "fallback"]
-            alternate == [state.MGR, "alternate"]
+            fallback == [state.FALLBACK, "AviFallback"]
+            alternate == [state.MGR, "AviAlternate"]
             refusals ==
                 {
                     hr: "PERMISSION_DENIED",
@@ -328,7 +329,7 @@ feature(
     "HR asks for a seat's activation and may not decide it; its department head approves it from the notice, which activates it, and the same decision retried answers the first",
     {
         when() {
-            policy({departmentPartyId: state.office, approverRoleEnumId: "ParDepartmentHead"})
+            policy({departmentPartyId: state.office, approverRoleEnumId: "AprDepartmentHead"})
             const position = seat(state.office, "Office clerk")
             const ask = (parameters = {}) =>
                 run(
@@ -357,11 +358,11 @@ feature(
             // their own requests with who decides it
             const dueOf = username =>
                 (run(username, "mantle.humanres.PeopleServices.find#DueWork", {kinds: "decision"}).dueWork || [])
-                    .filter(row => row.sourceId === position.emplPositionId)
+                    .filter(row => row.recordId === position.emplPositionId)
                     .map(row => row.title)
             const due = {head: dueOf(state.uHEAD), other: dueOf(state.uAPPROVER)}
             const mine = (run(state.hr, "mantle.humanres.PeopleServices.find#MyRequests").requests || [])
-                .filter(row => row.sourceId === position.emplPositionId)
+                .filter(row => row.recordId === position.emplPositionId)
                 .map(row => [row.statusText, row.nextApproverText].join(" | "))
             const message = ec.entity
                 .find("moqui.security.user.NotificationMessage")
@@ -396,7 +397,7 @@ feature(
                 mine,
                 refusals,
                 requested: [requested.error, requested.statusId, requested.unresolved, requested.waitingText],
-                retried: [retried.peopleApprovalId === requested.peopleApprovalId, retried.repeated],
+                retried: [retried.approvalId === requested.approvalId, retried.repeated],
                 again,
                 notified: Object.keys(waiting),
                 title: message?.titleText || message?.title || "",
@@ -410,7 +411,7 @@ feature(
                 decisions: afterApprove.approval.decisions.map(row => [row.decidedByName, row.decisionText]),
                 retriedDecision: retriedDecision.error,
                 direct: [direct.error, direct.repeated, direct.activated],
-                count: decisionCount(requested.peopleApprovalId),
+                count: decisionCount(requested.approvalId),
                 unread: Object.keys(notices(position.emplPositionId))
             }
         },
@@ -433,14 +434,14 @@ feature(
             unread
         }) {
             refusals == {justification: "JUSTIFICATION_REQUIRED", revision: "REVISION_CHANGED", reader: "PERMISSION_DENIED"}
-            requested == ["", "PapPending", false, "Waiting for Apr HEAD"]
+            requested == ["", "ApvPending", false, "Waiting for Apr HEAD"]
             retried == [true, true]
             again == "APPROVAL_PENDING"
             notified == [state.uHEAD]
             title.includes("Office clerk")
             deciders == {hr: "SELF_APPROVAL", other: "NOT_APPROVER", reader: "PERMISSION_DENIED", noReason: "REASON_REQUIRED"}
             approved == ""
-            position == ["EmpsActive", "PapApproved", false]
+            position == ["EmpsActive", "ApvApproved", false]
             decisions == [["Apr HEAD", "Approved"]]
             retriedDecision == ""
             direct == ["", true, false]
@@ -480,23 +481,23 @@ feature("new terms supersede a waiting request and its notice; a decision on a s
         return {
             superseded: [superseded.approval.statusId, superseded.position.canRequestApproval],
             onOldNotice,
-            again: [again.error, again.peopleApprovalId !== requested.peopleApprovalId],
+            again: [again.error, again.approvalId !== requested.approvalId],
             changedSince,
             after: [after.position.statusId, after.approval.statusId, after.approval.waiting]
         }
     },
     then({superseded, onOldNotice, again, changedSince, after}) {
-        superseded == ["PapSuperseded", true]
+        superseded == ["ApvSuperseded", true]
         onOldNotice == "NOT_PENDING"
         again == ["", true]
         changedSince == "SOURCE_CHANGED"
-        after == ["EmpsPlanned", "PapSuperseded", false]
+        after == ["EmpsPlanned", "ApvSuperseded", false]
     }
 })
 
 feature("a request no one may decide waits, approved by no one, and is sent once its rule names an alternate", {
     when() {
-        const labRule = policy({departmentPartyId: state.lab, approverRoleEnumId: "ParDepartmentHead"})
+        const labRule = policy({departmentPartyId: state.lab, approverRoleEnumId: "AprDepartmentHead"})
         const position = seat(state.lab, "Lab tech")
         const requested = run(state.hr, S + "request#PositionApproval", {
             emplPositionId: position.emplPositionId,
@@ -509,7 +510,7 @@ feature("a request no one may decide waits, approved by no one, and is sent once
             position: positionOf(position.emplPositionId)
         }
         policy({
-            peopleApprovalPolicyId: labRule.peopleApprovalPolicyId,
+            approvalPolicyId: labRule.approvalPolicyId,
             alternatePartyId: state.APPROVER,
             expectedRevision: labRule.revision
         })
@@ -528,7 +529,7 @@ feature("a request no one may decide waits, approved by no one, and is sent once
         }
     },
     then({requested, waiting, sent, decided}) {
-        requested == ["PapPending", true, "Waiting: no one may decide one approval yet"]
+        requested == ["ApvPending", true, "Waiting: no one may decide one approval yet"]
         waiting == [[], "NOT_APPROVER", "EmpsPlanned", true]
         sent == [state.uAPPROVER]
         decided == ["", true, "EmpsActive"]
@@ -537,8 +538,8 @@ feature("a request no one may decide waits, approved by no one, and is sent once
 
 feature("a two-step rule needs each step, decided by another approver; a refusal needs its reason and leaves the seat planned", {
     when() {
-        policy({departmentPartyId: state.yard, sequenceNum: 1, approverRoleEnumId: "ParDepartmentHead"})
-        policy({departmentPartyId: state.yard, sequenceNum: 2, approverRoleEnumId: "ParPerson", approverPartyId: state.APPROVER})
+        policy({departmentPartyId: state.yard, sequenceNum: 1, approverRoleEnumId: "AprDepartmentHead"})
+        policy({departmentPartyId: state.yard, sequenceNum: 2, approverRoleEnumId: "AprParty", approverPartyId: state.APPROVER})
         const position = seat(state.yard, "Yard hand")
         const requested = run(state.hr, S + "request#PositionApproval", {
             emplPositionId: position.emplPositionId,
@@ -551,7 +552,7 @@ feature("a two-step rule needs each step, decided by another approver; a refusal
         const first = decide(state.uHEAD)
         const afterFirst = positionOf(position.emplPositionId)
         const firstAgain = decide(state.uHEAD)
-        const countAfterRetry = decisionCount(requested.peopleApprovalId)
+        const countAfterRetry = decisionCount(requested.approvalId)
         const next = Object.keys(notices(position.emplPositionId))
         const noReason = code(decide(state.uAPPROVER, {decision: "refuse"}))
         const refused = decide(state.uAPPROVER, {decision: "refuse", reason: "No budget this year"})
@@ -570,7 +571,7 @@ feature("a two-step rule needs each step, decided by another approver; a refusal
     },
     then({early, first, steps, firstAgain, next, noReason, refused, after, unread}) {
         early == "NOT_APPROVER"
-        first == ["", "PapPending", false]
+        first == ["", "ApvPending", false]
         steps ==
             [
                 ["Step 1 of 2", "Approved", "Apr HEAD"],
@@ -579,7 +580,7 @@ feature("a two-step rule needs each step, decided by another approver; a refusal
         firstAgain == ["", true, 1]
         next == [state.uAPPROVER]
         noReason == "REASON_REQUIRED"
-        refused == ["", "PapRefused", "EmpsPlanned"]
+        refused == ["", "ApvRefused", "EmpsPlanned"]
         after ==
             [
                 "Refused",
@@ -733,7 +734,7 @@ feature(
     {
         when() {
             // Depot: decided by HR, its designated officer an HR editor without PEOPLE_REQUEST_APPROVE, so the request waits
-            policy({departmentPartyId: state.depot, approverRoleEnumId: "ParHr", approverPartyId: state.HRO})
+            policy({departmentPartyId: state.depot, approverRoleEnumId: "AprParty", approverPartyId: state.HRO})
             const depotSeat = seat(state.depot, "Depot clerk")
             const depot = run(state.hr, S + "request#PositionApproval", {
                 emplPositionId: depotSeat.emplPositionId,
@@ -744,7 +745,7 @@ feature(
             // Shed: a named approver who then leaves A (the employment ends), so the step goes to its alternate
             policy({
                 departmentPartyId: state.shed,
-                approverRoleEnumId: "ParPerson",
+                approverRoleEnumId: "AprParty",
                 approverPartyId: state.LEFT,
                 alternatePartyId: state.ALT
             })
@@ -775,12 +776,71 @@ feature(
             }
         },
         then({depot, hrDecision, before, after, leaverDecision, sent}) {
-            depot == ["PapPending", true]
+            depot == ["ApvPending", true]
             hrDecision == "PERMISSION_DENIED"
-            before == [state.LEFT, "route"]
-            after == [state.ALT, "alternate"]
+            before == [state.LEFT, "AviRoute"]
+            after == [state.ALT, "AviAlternate"]
             leaverDecision == "NOT_APPROVER"
             sent == [state.uALT]
         }
     }
 )
+
+feature("a rule's description changes in place, and a rule handed to another approver keeps the decision made under it", {
+    when() {
+        const first = policy({
+            departmentPartyId: state.dock,
+            sequenceNum: 1,
+            approverRoleEnumId: "AprParty",
+            approverPartyId: state.APPROVER
+        })
+        policy({departmentPartyId: state.dock, sequenceNum: 2, approverRoleEnumId: "AprParty", approverPartyId: state.ALT})
+        const position = seat(state.dock, "Dock hand")
+        const requested = run(state.hr, S + "request#PositionApproval", {
+            emplPositionId: position.emplPositionId,
+            expectedRevision: position.revision,
+            justification: "Unloading"
+        })
+        const decided = run(state.uAPPROVER, S + "decide#PositionApproval", {emplPositionId: position.emplPositionId})
+        const described = policy({
+            approvalPolicyId: first.approvalPolicyId,
+            description: "The dock's first look",
+            expectedRevision: first.revision
+        })
+        const handedOver = code(
+            run(state.owner, A + "transfer#ApprovalOwner", {
+                fromUserId: state.uAPPROVER,
+                toUserId: state.uMGR,
+                approvalResourceId: "policy:" + first.approvalPolicyId,
+                reason: "Leaving"
+            })
+        )
+        const after = positionOf(position.emplPositionId).approval
+        const steps = ec.entity
+            .find("mantle.approval.ApprovalStep")
+            .condition({approvalId: requested.approvalId})
+            .disableAuthz()
+            .count()
+        const last = run(state.uALT, S + "decide#PositionApproval", {emplPositionId: position.emplPositionId})
+        return {
+            decided: [decided.error, decided.statusId],
+            described: [described.error, described.approvalPolicyId === first.approvalPolicyId],
+            handedOver,
+            after: after.steps.map(step => [step.stepText, step.stateText, step.approverNames]),
+            steps,
+            last: [last.error, last.activated]
+        }
+    },
+    then({decided, described, handedOver, after, steps, last}) {
+        decided == ["", "ApvPending"]
+        described == ["", true]
+        handedOver == ""
+        after ==
+            [
+                ["Step 1 of 2", "Approved", "Apr APPROVER"],
+                ["Step 2 of 2", "Waiting", "Apr ALT"]
+            ]
+        steps == 2
+        last == ["", true]
+    }
+})

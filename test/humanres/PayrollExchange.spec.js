@@ -472,8 +472,8 @@ feature("a processor's results wait for a live group, then become a pay run appr
         const eveExecuted = run(state.payroll, X + "execute#Batch", {
             payrollExchangeBatchId: evePreviewed.payrollExchangeBatchId
         })
-        const firstAskState = one("mantle.humanres.approval.PeopleApproval", {
-            peopleApprovalId: firstAsk.peopleApprovalId
+        const firstAskState = one("mantle.approval.Approval", {
+            approvalId: firstAsk.approvalId
         })?.statusId
         const submitted = run(state.payroll, R + "submit#Run", {payrollRunId})
         const selfApproved = run(state.importer2, R + "approve#Run", {payrollRunId})
@@ -519,6 +519,10 @@ feature("a processor's results wait for a live group, then become a pay run appr
                 .sort(),
             payee: obligations.find(row => row.obligationKindEnumId === "PokPayee"),
             run: one(RUN, {payrollRunId}),
+            // who prepared the run: its contributors, who never approve it
+            preparers: rows("mantle.approval.ApprovalContributor", {recordEntityName: RUN, recordId: payrollRunId})
+                .map(row => row.userId)
+                .sort(),
             units: rows("mantle.humanres.payroll.PayrollRunEmployment", {payrollRunId}).length,
             input: one("mantle.humanres.payroll.PayrollInput", {payrollInputId: state.input}),
             slips: rows("mantle.humanres.payroll.Payslip", {payrollRunId}).map(slip => slip.statusId)
@@ -550,11 +554,11 @@ feature("a processor's results wait for a live group, then become a pay run appr
         found.firstAsk.error == ""
         found.eveExecuted.appliedCount == 1
         found.eveExecuted.payrollRunId == found.run.payrollRunId
-        found.firstAskState == "PapSuperseded"
+        found.firstAskState == "ApvSuperseded"
         found.submitted.error == ""
         code(found.selfApproved) == "SELF_APPROVAL"
         // the importer prepared the run, so they never approve it
-        found.run.preparedByUserIds == state.payroll + "," + state.importer2
+        found.preparers == [state.payroll, state.importer2].sort()
         found.approved.approved == true
         found.finalized.statusId == "PrnFinalized"
         // the same obligations as native pay: each net pay invoice, and the withholding to its payee

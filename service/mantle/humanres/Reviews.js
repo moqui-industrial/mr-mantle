@@ -156,16 +156,11 @@ const stepsOf = performanceReviewId => rows(STEP, {performanceReviewId})
 // whether the caller decided, or may decide now, the review's approval
 function approverOf(userScope, review) {
     if (!userScope.partyId) return {approver: false, summary: null}
-    const summary = approvals().sourceSummary(approvalKind, review.performanceReviewId)
+    const summary = approvals().summary(approvalKind, review.performanceReviewId)
     if (summary?.canDecide) return {approver: true, summary}
-    const decided = rows("mantle.humanres.approval.PeopleApproval", {
-        sourceEntityName: REVIEW,
-        sourceId: review.performanceReviewId
-    }).some(approval =>
-        rows("mantle.humanres.approval.PeopleApprovalDecision", {peopleApprovalId: approval.peopleApprovalId}).some(
-            row => row.decidedByPartyId === userScope.partyId
-        )
-    )
+    const decided = approvals()
+        .decisionsOf(approvalKind, review.performanceReviewId)
+        .some(row => row.decidedByPartyId === userScope.partyId)
     return {approver: decided, summary}
 }
 // How the caller reads a review: the person (self, which no staff reading of theirs widens), its reviewer while they work for its
@@ -834,7 +829,7 @@ function todoOf(userScope) {
     for (const line of approvals()
         .waitingFor(200)
         .filter(row => row.approvalKindEnumId === approvalKind))
-        add(line.sourceId, "Approve")
+        add(line.recordId, "Approve")
     return todo
 }
 // find#Reviews: the reviews the caller reads, by what they do: todo (the default: their step waiting, a decision, a release or an
@@ -1022,8 +1017,9 @@ function getReview(p) {
                   waiting: !!summary.waiting,
                   statusText: summary.statusText,
                   waitingText: summary.waitingText,
-                  peopleApprovalId: summary.waiting ? summary.peopleApprovalId : null,
-                  sourceRevision: summary.waiting ? summary.sourceRevision : null,
+                  approvalId: summary.waiting ? summary.approvalId : null,
+                  recordRevision: summary.waiting ? summary.recordRevision : null,
+                  approvalStepIds: summary.waiting ? summary.approvalStepIds : null,
                   decisions: summary.decisions
               }
             : null,
@@ -1311,7 +1307,7 @@ function finalize({review, access}) {
         const after = reviewOf(review.performanceReviewId)
         approvals().request({
             approvalKindEnumId: approvalKind,
-            sourceId: review.performanceReviewId,
+            recordId: review.performanceReviewId,
             organizationPartyId: review.organizationPartyId,
             departmentPartyId: review.departmentPartyId || null,
             subjectPartyId: review.partyId,
@@ -1334,11 +1330,12 @@ function decide(context, decision) {
     if (access.reviewer) denied("SELF_APPROVAL", "You give this review; another approver decides it")
     const decided = call("mantle.humanres.PeopleApprovalServices.record#Decision", {
         approvalKindEnumId: approvalKind,
-        peopleApprovalId: text(p.peopleApprovalId) || null,
-        sourceId: review.performanceReviewId,
+        approvalId: text(p.approvalId) || null,
+        recordId: review.performanceReviewId,
         decision,
         reason,
-        sourceRevision: text(p.sourceRevision) || null,
+        recordRevision: text(p.recordRevision) || null,
+        approvalStepIds: p.approvalStepIds || null,
         operationKey: text(p.operationKey) || null
     })
     if (decided.repeated) return {repeated: true}
@@ -1357,7 +1354,7 @@ function decide(context, decision) {
             review.performanceReviewId,
             "A review you gave for " + cycleNameOf(review) + " is approved: release it"
         )
-    } else if (decided.statusId === "PapRefused") {
+    } else if (decided.statusId === "ApvRefused") {
         const managerStep = stepsOf(review.performanceReviewId).find(step => step.stepKindEnumId === MANAGER)
         call("update#" + REVIEW, {
             performanceReviewId: review.performanceReviewId,
@@ -1464,7 +1461,7 @@ function excludeReview(review, reason) {
         statusEnumId_changeReason: reason,
         excludedReason: reason
     })
-    approvals().sourceChanged(approvalKind, review.performanceReviewId)
+    approvals().recordChanged(approvalKind, review.performanceReviewId)
 }
 function decideNotice(p, decision) {
     const message = p.message || {}
@@ -1472,8 +1469,9 @@ function decideNotice(p, decision) {
     return changeReviewState({
         performanceReviewId: p.recordId,
         action: decision,
-        peopleApprovalId: message.peopleApprovalId,
-        sourceRevision: message.sourceRevision,
+        approvalId: message.approvalId,
+        recordRevision: message.recordRevision,
+        approvalStepIds: message.approvalStepIds,
         reason: p.reason
     })
 }

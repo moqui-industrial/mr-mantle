@@ -573,9 +573,10 @@ const readinessChecks = [
         title: "Approval rules",
         run(organizationPartyId, asOf) {
             const fallbacks = current(
-                find("mantle.humanres.approval.PeopleApprovalPolicy")
+                find("mantle.approval.ApprovalPolicy")
                     .condition("organizationPartyId", organizationPartyId)
-                    .condition("approverRoleEnumId", "ParHrFallback"),
+                    .condition("approvalKindEnumId", "in", approvals().peopleKinds())
+                    .condition("approverRoleEnumId", "AprFallback"),
                 asOf
             ).count()
             return fallbacks
@@ -788,8 +789,9 @@ function dueWork(p) {
     const now = asOfMillis(null)
     const found = []
     const seen = new Set()
+    const decisions = kinds.includes("decision") ? approvals().waitingForPage(dueWorkCap) : {lines: [], truncated: false}
     if (kinds.includes("decision"))
-        for (const row of approvals().waitingFor(dueWorkCap))
+        for (const row of decisions.lines)
             found.push({
                 dueKind: "decision",
                 dueText: row.kindText,
@@ -802,10 +804,10 @@ function dueWork(p) {
                 whenText: "Asked " + row.requestedDateText,
                 overdue: false,
                 assigneeText: row.stepText,
-                peopleApprovalId: row.peopleApprovalId,
+                approvalId: row.approvalId,
                 approvalKindEnumId: row.approvalKindEnumId,
-                sourceEntityName: row.sourceEntityName,
-                sourceId: row.sourceId,
+                recordEntityName: row.recordEntityName,
+                recordId: row.recordId,
                 // P22 review: a pay component term's component, where its publishing is decided
                 payrollComponentId: row.payrollComponentId || null,
                 requestedDate: lib.ms(row.requestedDate)
@@ -864,7 +866,7 @@ function dueWork(p) {
             String(a.personName).localeCompare(String(b.personName)) ||
             String(a.title).localeCompare(String(b.title))
     )
-    return Object.assign(lib.pageList(found, p, "dueWork"), {kinds})
+    return Object.assign(lib.pageList(found, p, "dueWork"), {kinds, decisionsTruncated: decisions.truncated})
 }
 
 const operations = {scope, home, readiness, dueWork}

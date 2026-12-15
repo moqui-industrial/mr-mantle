@@ -451,9 +451,9 @@ feature(
                 reason: "Room closed"
             })
             out.waiting = read(ENROLLMENT, {personTrainingId: waiting.personTrainingId})[0]
-            out.approval = read("mantle.humanres.approval.PeopleApproval", {
-                sourceEntityName: ENROLLMENT,
-                sourceId: waiting.personTrainingId
+            out.approval = read("mantle.approval.Approval", {
+                recordEntityName: ENROLLMENT,
+                recordId: waiting.personTrainingId
             })[0]
             out.cancelledLine = run(state.ana.userId, D + "find#Training", {show: "past"}).sessions.find(
                 row => row.workEffortId == state.otherSessionId
@@ -485,7 +485,7 @@ feature(
             out.devB == "RECORD_UNAVAILABLE"
             out.dev.results.some(row => row.evidence == "Missed the recovery position")
             out.cancelReader == "PERMISSION_DENIED" && out.cancelled.workEffortId == state.otherSessionId
-            out.waiting.statusEnumId == "PtsCancelled" && out.approval.statusId == "PapSuperseded"
+            out.waiting.statusEnumId == "PtsCancelled" && out.approval.statusId == "ApvSuperseded"
             out.cancelledLine.stateText == "Cancelled"
             out.trainerLeft == "RECORD_UNAVAILABLE" && out.trainerLeftList == 0
         }

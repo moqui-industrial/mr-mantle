@@ -629,7 +629,7 @@ feature(
                 approvalKindEnumId: "PakPosition",
                 departmentPartyId: state.office,
                 sequenceNum: 1,
-                approverRoleEnumId: "ParPerson",
+                approverRoleEnumId: "AprParty",
                 approverPartyId: leaver,
                 alternatePartyId: state.ALT,
                 fromDate: since
@@ -645,7 +645,7 @@ feature(
                 expectedRevision: planned.revision,
                 justification: "Season"
             })
-            out.before = approverOf(request.peopleApprovalId)
+            out.before = approverOf(request.approvalId)
             // the separation, now: asked by HR, decided by the leaver's manager (BOSS)
             const asked = change(hired.partyRelationshipId, {
                 changeKind: "separation",
@@ -670,7 +670,7 @@ feature(
                 managersAt(report, orgA)
             ]
             // the waiting activation moved to the alternate, who is told
-            out.after = approverOf(request.peopleApprovalId)
+            out.after = approverOf(request.approvalId)
             out.altNotified = rows("moqui.security.user.NotificationMessage", {
                 topic: "PeoplePositionApproval",
                 recordId: planned.emplPositionId
@@ -699,11 +699,11 @@ feature(
 )
 
 // the parties who may decide a request's step waiting now
-function approverOf(peopleApprovalId) {
-    const approval = one("mantle.humanres.approval.PeopleApproval", {peopleApprovalId})
+function approverOf(approvalId) {
+    const approval = one("mantle.approval.Approval", {approvalId})
     const summary = ec.resource
         .script("component://mr-mantle/service/mantle/humanres/Approvals.js")
-        .sourceSummary(approval.approvalKindEnumId, approval.sourceId)
+        .summary(approval.approvalKindEnumId, approval.recordId)
     const waiting = (summary.steps || []).find(step => step.stateText === "Waiting")
     return (waiting?.approverPartyIds || []).join(",")
 }

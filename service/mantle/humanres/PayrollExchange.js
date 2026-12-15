@@ -1122,16 +1122,6 @@ function executeResults(batch) {
                     "Pay run " + existing.payrollRunId + " of this period is approved already: its results stay as approved"
                 )
             payrollRunId = existing.payrollRunId
-            // whoever imports into the run prepared it too, so they never approve it (as a calculation adds its user)
-            const preparers = text(existing.preparedByUserIds)
-                .split(",")
-                .map(id => id.trim())
-                .filter(Boolean)
-            const added = batchPreparers.filter(id => !preparers.includes(id))
-            if (added.length) {
-                preparers.push(...new Set(added))
-                call("update#" + RUN, {payrollRunId, preparedByUserIds: preparers.join(",")})
-            }
         } else
             payrollRunId = call("create#" + RUN, {
                 organizationPartyId: group.organizationPartyId,
@@ -1145,11 +1135,13 @@ function executeResults(batch) {
                 exchangeBatchId: batch.payrollExchangeBatchId,
                 description:
                     "Results of " + (batch.sourceSystem || "the processor") + ", exchange " + batch.payrollExchangeBatchId,
-                preparedByUserIds: [...new Set(batchPreparers)].join(",") || null,
                 createdByUserId: ec.user.userId || null,
                 createdDate: ec.user.nowTimestamp,
                 calculatedDate: ec.user.nowTimestamp
             }).payrollRunId
+        // whoever imports into the run prepared it, so they never approve it (as a calculation adds its user): its contributors,
+        // written in the transaction that makes or takes the run
+        for (const userId of new Set(batchPreparers)) approvals().contribute(RUN, payrollRunId, {userId})
     })
     const run = one(RUN, {payrollRunId})
     const payMs = ms(dayNoon(period.payDate))
@@ -1240,7 +1232,7 @@ function executeResults(batch) {
         if (run.statusId !== "PrnReview")
             call("update#" + RUN, {payrollRunId, statusId: "PrnReview", calculatedDate: ec.user.nowTimestamp})
         // a request waiting on the run asked for another population: superseded, as a change of a calculated run supersedes it
-        approvals().sourceChanged("PakPayrollRun", payrollRunId, RUN, true)
+        approvals().recordChanged("PakPayrollRun", payrollRunId, true)
     }
 }
 

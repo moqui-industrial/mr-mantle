@@ -426,8 +426,7 @@ feature(
             )
             out.asked = [asked.error, asked.statusId].join("/")
             const changeOf = id => rows("mantle.humanres.employment.EmploymentChange", {employmentChangeId: id})[0]
-            const approvalOf = id =>
-                rows("mantle.humanres.approval.PeopleApproval", {sourceId: id}).find(row => row.statusId === "PapPending")
+            const approvalOf = id => rows("mantle.approval.Approval", {recordId: id}).find(row => row.statusId === "ApvPending")
             const unread = id => {
                 const messageIds = rows("moqui.security.user.NotificationMessage", {
                     topic: "PeopleEmploymentChangeApproval",

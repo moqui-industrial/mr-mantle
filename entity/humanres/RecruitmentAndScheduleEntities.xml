@@ -109,7 +109,7 @@ along with this software (see the LICENSE.md file). If not, see
             of one application (the seat of its opening, the department, manager, work location and working schedule, the start
             and an optional end, when the offer expires, a note for the letter) and its proposed pay (payAmount in currencyUomId per
             timePeriodTypeId, a payroll period: set only with PAYROLL_VIEW and PAYROLL_EDIT and read only with PAYROLL_VIEW, on
-            every path). Its state: Draft, Waiting for approval (a PeopleApproval of kind PakOffer, bound to this row's revision, so
+            every path). Its state: Draft, Waiting for approval (an Approval of kind PakOffer, bound to this row's revision, so
             changed terms supersede it and the offer is a draft again), Approved, Issued (its letter stored once: EmploymentLetter),
             Accepted or Declined by the candidate, Hired (consumed by PeopleServices.hire#Employee, exactly once) or Withdrawn; an
             issued offer past its expiry reads expired. Accepted is not hired, and an offer grants no account or pay record. Written
@@ -187,7 +187,6 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="OfrIssued" toStatusId="OfrWithdrawn" transitionName="Withdraw"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="OfrAccepted" toStatusId="OfrWithdrawn" transitionName="Withdraw"/>
             <!-- the kind of People approval of entity/humanres/ApprovalAndChecklistAndExpenseEntities.xml, seeded with the phase that builds its decision service -->
-            <moqui.basic.Enumeration enumId="PakOffer" description="Offer of employment" sequenceNum="7" enumTypeId="PeopleApprovalKind"/>
         </seed-data>
     </entity>
 

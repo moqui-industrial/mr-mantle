@@ -599,7 +599,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="apply" noun="EmploymentChange" allow-remote="false">
         <description>An employment change from its effective date (design §4 EmploymentChange), at the employment's revision read
             (expectedRevision): a manager change, a leave of absence (to an optional return date) and a return are applied now; a
-            transfer and a separation wait for approval (a PeopleApproval of kind PakEmploymentChange, routed by the employer's
+            transfer and a separation wait for approval (an Approval of kind PakEmploymentChange, routed by the employer's
             rules, the person's manager by default, never the requester or the person; sent on the PeopleEmploymentChangeApproval
             topic; with no one who may decide it waits) and are applied by the last approval (decide#EmploymentChange). Applied: the
             assignment in effect ends on the date and the next starts, the department membership, position occupancy and reporting
@@ -634,7 +634,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="statusText"/>
             <parameter name="applied" type="Boolean"/>
             <parameter name="employmentAssignmentId"/>
-            <parameter name="peopleApprovalId"/>
+            <parameter name="approvalId"/>
             <parameter name="waitingText"/>
             <parameter name="unresolved" type="Boolean"/>
             <parameter name="repeated" type="Boolean"/>
@@ -647,7 +647,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="statusText" from="changed.statusText"/>
             <set field="applied" from="!!changed.applied"/>
             <set field="employmentAssignmentId" from="changed.employmentAssignmentId"/>
-            <set field="peopleApprovalId" from="changed.peopleApprovalId"/>
+            <set field="approvalId" from="changed.approvalId"/>
             <set field="waitingText" from="changed.waitingText"/>
             <set field="unresolved" from="!!changed.unresolved"/>
             <set field="repeated" from="!!changed.repeated"/>
@@ -655,24 +655,25 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="decide" noun="EmploymentChange" allow-remote="false">
         <description>The decision service of an employment change (design §12's PeopleEmploymentChangeApproval): the step waiting
-            of the change's request (peopleApprovalId, else the change's latest) approved, or refused with a reason, through
+            of the change's request (approvalId, else the change's latest) approved, or refused with a reason, through
             PeopleApprovalServices.record#Decision, which rechecks that the caller is an approver of that step (never the
             requester or the person) and that neither the change nor the employment has changed since the request
-            (SOURCE_CHANGED; sourceRevision, the notice's, when given). The last step's approval applies the change, checked again
+            (SOURCE_CHANGED; recordRevision, the notice's, when given). The last step's approval applies the change, checked again
             as apply#EmploymentChange checks it; a refusal refuses it. A decision the caller already made answers the first
             (repeated) and applies nothing again. Refuses as record#Decision does, and as apply#EmploymentChange's checks do
             when the change no longer fits the employment.</description>
         <in-parameters>
             <parameter name="employmentChangeId"/>
-            <parameter name="peopleApprovalId"/>
+            <parameter name="approvalId"/>
             <parameter name="decision" default-value="approve"><description>approve or refuse</description></parameter>
             <parameter name="reason"/>
-            <parameter name="sourceRevision"/>
+            <parameter name="recordRevision"/>
+            <parameter name="approvalStepIds"/>
             <parameter name="operationKey"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="peopleApprovalId"/>
-            <parameter name="peopleApprovalDecisionId"/>
+            <parameter name="approvalId"/>
+            <parameter name="approvalDecisionId"/>
             <parameter name="statusId"/>
             <parameter name="employmentChangeId"/>
             <parameter name="changeStatusId"/>
@@ -681,8 +682,8 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <set field="decided" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Employment.js').execute('decideEmploymentChange', context)"/>
-            <set field="peopleApprovalId" from="decided.peopleApprovalId"/>
-            <set field="peopleApprovalDecisionId" from="decided.peopleApprovalDecisionId"/>
+            <set field="approvalId" from="decided.approvalId"/>
+            <set field="approvalDecisionId" from="decided.approvalDecisionId"/>
             <set field="statusId" from="decided.statusId"/>
             <set field="employmentChangeId" from="decided.employmentChangeId"/>
             <set field="changeStatusId" from="decided.changeStatusId"/>
@@ -1236,8 +1237,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="pageSize" type="Integer"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="requests" type="List"><description>peopleApprovalId, approvalKindEnumId, kindText, summary,
-                sourceEntityName, sourceId, subjectPartyId, requestedDateText, effectiveDateText, statusId, statusText,
+            <parameter name="requests" type="List"><description>approvalId, approvalKindEnumId, kindText, summary,
+                recordEntityName, recordId, subjectPartyId, requestedDateText, effectiveDateText, statusId, statusText,
                 nextApproverText, returnReason</description></parameter>
             <parameter name="requestsCount" type="Integer"/>
             <parameter name="requestsPageIndex" type="Integer"/>
@@ -1292,9 +1293,11 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="dueWork" type="List"><description>dueKind, dueText, title, partyId, personName, organizationPartyId,
-                organizationName, whenText, overdue, assigneeText, workEffortId (a task's), peopleApprovalId, approvalKindEnumId and
-                sourceId (a decision's)</description></parameter>
+                organizationName, whenText, overdue, assigneeText, workEffortId (a task's), approvalId, approvalKindEnumId and
+                recordId (a decision's)</description></parameter>
             <parameter name="kinds" type="List"><description>The kinds read</description></parameter>
+            <parameter name="decisionsTruncated" type="Boolean"><description>Some waiting requests were not read for the decisions
+                (the inbox's evaluation cap): there may be more</description></parameter>
             <parameter name="dueWorkCount" type="Integer"/>
             <parameter name="dueWorkPageIndex" type="Integer"/>
             <parameter name="dueWorkPageSize" type="Integer"/>
@@ -1306,6 +1309,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="found" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/People.js').execute('dueWork', context)"/>
             <set field="dueWork" from="found.dueWork"/>
             <set field="kinds" from="found.kinds"/>
+            <set field="decisionsTruncated" from="!!found.decisionsTruncated"/>
             <set field="dueWorkCount" from="found.dueWorkCount"/>
             <set field="dueWorkPageIndex" from="found.dueWorkPageIndex"/>
             <set field="dueWorkPageSize" from="found.dueWorkPageSize"/>

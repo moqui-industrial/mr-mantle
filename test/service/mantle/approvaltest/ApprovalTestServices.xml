@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- Test runs only (test/MoquiConf.xml): the hook of the ApprovalEngine spec's kind with contributors per rule. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="answer" noun="ApprovalKind" allow-remote="false">
+        <description>A test kind's hook: a rule whose description is "authors: USER_ID ..." covers what those users wrote (facts
+            contributorsByPolicy), as a sales rule covers its lines' authors; every other operation answers nothing.</description>
+        <implements service="mantle.approval.ApprovalServices.define#Kind"/>
+        <actions>
+            <script>
+                if (hookOperation === 'facts') {
+                    const byPolicy = {}
+                    for (const approvalPolicyId of Array.from(approvalPolicyIds || [])) {
+                        const policy = ec.entity.find('mantle.approval.ApprovalPolicy').condition({approvalPolicyId}).disableAuthz().one()
+                        const text = String(policy?.description || '')
+                        if (text.startsWith('authors:')) byPolicy[approvalPolicyId] = text.slice(8).trim().split(/\s+/).filter(Boolean)
+                    }
+                    ec.context.put('contributorsByPolicy', byPolicy)
+                }
+            </script>
+        </actions>
+    </service>
+</services>

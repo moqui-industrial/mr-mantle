@@ -120,21 +120,19 @@ function accessKinds(userScope, partyId, organizationPartyId) {
     if (managedEmployers(userScope).includes(organizationPartyId)) kinds.push("manage")
     return kinds
 }
-// whether a party decided a step of a source's approval requests
-function decidedBy(kind, sourceEntityName, sourceId, partyId) {
+// whether a party decided a step of a record's approval requests
+function decidedBy(kind, recordId, partyId) {
     if (!partyId) return false
-    return rows("mantle.humanres.approval.PeopleApproval", {sourceEntityName, sourceId}).some(approval =>
-        rows("mantle.humanres.approval.PeopleApprovalDecision", {peopleApprovalId: approval.peopleApprovalId}).some(
-            row => row.decidedByPartyId === partyId
-        )
-    )
+    return approvals()
+        .decisionsOf(kind, recordId)
+        .some(row => row.decidedByPartyId === partyId)
 }
 // The ways the caller reads a claim (or an advance): their access kinds, and approver when they may decide its step waiting or
 // decided one; with its approval summary.
-function recordAccess(userScope, record, kind, sourceEntityName, sourceId) {
+function recordAccess(userScope, record, kind, recordId) {
     const kinds = accessKinds(userScope, record.partyId, record.organizationPartyId)
-    const summary = approvals().sourceSummary(kind, sourceId)
-    if (summary?.canDecide || decidedBy(kind, sourceEntityName, sourceId, userScope.partyId)) kinds.push("approver")
+    const summary = approvals().summary(kind, recordId)
+    if (summary?.canDecide || decidedBy(kind, recordId, userScope.partyId)) kinds.push("approver")
     return {kinds, summary}
 }
 // who changes a claim or asks an advance for a person: the person themselves, or a holder of PEOPLE_EXPENSE_MANAGE at the employer
@@ -149,7 +147,7 @@ function departmentAt(partyRelationshipId, atMs) {
 }
 function readableClaim(userScope, invoiceId) {
     const claim = text(invoiceId) ? one(CLAIM, {invoiceId: text(invoiceId)}) : null
-    const access = claim ? recordAccess(userScope, claim, claimKind, CLAIM, claim.invoiceId) : {kinds: []}
+    const access = claim ? recordAccess(userScope, claim, claimKind, claim.invoiceId) : {kinds: []}
     if (!claim || !access.kinds.length) denied("RECORD_UNAVAILABLE", "Expense claim " + text(invoiceId) + " is not available")
     return Object.assign({claim}, access)
 }
@@ -163,14 +161,11 @@ function changeableClaim(userScope, invoiceId) {
         denied("CLAIM_LOCKED", "This claim is " + (claimStatusTexts[claim.statusEnumId] || claim.statusEnumId).toLowerCase())
     return Object.assign(found, {claim})
 }
-// a change of the claim or its lines moves its revision, so a request names what it was made at, and names its user among the
-// claim's changers, who do not decide it (SEC-BOS-119: Approvals' PakExpenseClaim selfPartyIds)
-const touch = invoiceId =>
-    call("update#" + CLAIM, Object.assign({invoiceId, changedDate: ec.user.nowTimestamp}, changers(invoiceId)))
-function changers(invoiceId) {
-    const ids = text(one(CLAIM, {invoiceId})?.changedByUserIds).split(",").map(text).filter(Boolean)
-    if (ec.user.userId && !ids.includes(ec.user.userId)) ids.push(ec.user.userId)
-    return ids.length ? {changedByUserIds: ids.join(",")} : {}
+// a change of the claim or its lines moves its revision, so a request names what it was made at, and makes its user a contributor
+// of the claim, who does not decide it (SEC-BOS-119: an ApprovalContributor of the claim)
+function touch(invoiceId) {
+    call("update#" + CLAIM, {invoiceId, changedDate: ec.user.nowTimestamp})
+    approvals().contribute(CLAIM, invoiceId)
 }
 
 // ===== the claim's stage, as the lists and the claim show it =====
@@ -320,6 +315,7 @@ function writeClaim(invoiceId, employment, values) {
         changedDate: ec.user.nowTimestamp,
         operationKey: values.operationKey || null
     })
+    approvals().contribute(CLAIM, invoiceId, {creator: true})
 }
 // a project the claimant works on now (a current party of a project), else PROJECT_UNAVAILABLE
 function checkProject(workEffortId, partyId) {
@@ -358,10 +354,8 @@ function storeClaim(p) {
         invoiceChanges.currencyUomId = text(p.currencyUomId)
     }
     if (Object.keys(invoiceChanges).length) call("update#" + INVOICE, Object.assign({invoiceId: claim.invoiceId}, invoiceChanges))
-    call(
-        "update#" + CLAIM,
-        Object.assign({invoiceId: claim.invoiceId, changedDate: ec.user.nowTimestamp}, changers(claim.invoiceId), changesOf)
-    )
+    call("update#" + CLAIM, Object.assign({invoiceId: claim.invoiceId, changedDate: ec.user.nowTimestamp}, changesOf))
+    approvals().contribute(CLAIM, claim.invoiceId)
     return {invoiceId: claim.invoiceId}
 }
 
@@ -590,7 +584,7 @@ function submitClaim(p) {
     claim = one(CLAIM, {invoiceId: claim.invoiceId})
     approvals().request({
         approvalKindEnumId: claimKind,
-        sourceId: claim.invoiceId,
+        recordId: claim.invoiceId,
         organizationPartyId: claim.organizationPartyId,
         departmentPartyId: claim.departmentPartyId || null,
         subjectPartyId: claim.partyId,
@@ -619,14 +613,14 @@ function decideClaim(p) {
     const known = text(p.invoiceId) ? one(CLAIM, {invoiceId: text(p.invoiceId)}) : null
     if (!known) denied("RECORD_UNAVAILABLE", "Expense claim " + text(p.invoiceId) + " is not available")
     let claim = lockClaim(known.invoiceId)
-    const {kinds} = recordAccess(userScope, claim, claimKind, CLAIM, claim.invoiceId)
+    const {kinds} = recordAccess(userScope, claim, claimKind, claim.invoiceId)
     if (!kinds.length) denied("RECORD_UNAVAILABLE", "Expense claim " + claim.invoiceId + " is not available")
     if (action === "withdraw") {
         if (!kinds.includes("self") && claim.createdByUserId !== ec.user.userId)
             denied("NOT_YOURS", "The claimant or who made it withdraws a claim")
         if (claim.statusEnumId !== "EcsSubmitted") denied("NOT_PENDING", "Only a claim waiting for approval is withdrawn")
         call("update#" + CLAIM, {invoiceId: claim.invoiceId, statusEnumId: "EcsDraft", changedDate: ec.user.nowTimestamp})
-        approvals().sourceChanged(claimKind, claim.invoiceId)
+        approvals().recordChanged(claimKind, claim.invoiceId)
         return Object.assign(claimAnswer(one(CLAIM, {invoiceId: claim.invoiceId})), {repeated: false})
     }
     if (action === "cancel") {
@@ -642,11 +636,12 @@ function decideClaim(p) {
     const reason = text(p.reason) || null
     const decided = call("mantle.humanres.PeopleApprovalServices.record#Decision", {
         approvalKindEnumId: claimKind,
-        peopleApprovalId: text(p.peopleApprovalId) || null,
-        sourceId: claim.invoiceId,
-        decision: action === "approve" ? "approve" : "refuse",
+        approvalId: text(p.approvalId) || null,
+        recordId: claim.invoiceId,
+        decision: action,
         reason,
-        sourceRevision: text(p.sourceRevision) || null,
+        recordRevision: text(p.recordRevision) || null,
+        approvalStepIds: p.approvalStepIds || null,
         operationKey: text(p.operationKey) || null
     })
     if (decided.repeated) return Object.assign(claimAnswer(one(CLAIM, {invoiceId: claim.invoiceId})), {repeated: true})
@@ -658,10 +653,10 @@ function decideClaim(p) {
             decidedDate: ec.user.nowTimestamp,
             decisionReason: null
         })
-    else if (decided.statusId === "PapRefused") {
+    else if (decided.statusId === "ApvRefused" || decided.statusId === "ApvReturned") {
         call("update#" + CLAIM, {
             invoiceId: claim.invoiceId,
-            statusEnumId: action === "refuse" ? "EcsRefused" : "EcsReturned",
+            statusEnumId: decided.statusId === "ApvRefused" ? "EcsRefused" : "EcsReturned",
             decidedDate: ec.user.nowTimestamp,
             decisionReason: reason,
             changedDate: ec.user.nowTimestamp
@@ -680,8 +675,9 @@ function decideClaimNotice(p, decision) {
     if (p.recordEntityName && p.recordEntityName !== CLAIM) denied("SOURCE_INVALID", "Not an expense claim approval")
     return decideClaim({
         invoiceId: p.recordId,
-        peopleApprovalId: message.peopleApprovalId,
-        sourceRevision: message.sourceRevision,
+        approvalId: message.approvalId,
+        recordRevision: message.recordRevision,
+        approvalStepIds: message.approvalStepIds,
         decision,
         reason: p.reason
     })
@@ -716,7 +712,7 @@ const toDecideOf = kind =>
         approvals()
             .waitingFor(listCap)
             .filter(row => row.approvalKindEnumId === kind)
-            .map(row => row.sourceId)
+            .map(row => row.recordId)
     )
 function claimLine(claim, invoice, names, organizations, projects, deciding) {
     const stage = stageOf(claim, invoice)
@@ -1283,7 +1279,7 @@ function requestAdvance(p) {
     const advance = one(ADVANCE, {employeeAdvanceId: created.employeeAdvanceId})
     approvals().request({
         approvalKindEnumId: advanceKind,
-        sourceId: advance.employeeAdvanceId,
+        recordId: advance.employeeAdvanceId,
         organizationPartyId: advance.organizationPartyId,
         departmentPartyId: advance.departmentPartyId || null,
         subjectPartyId: advance.partyId,
@@ -1306,7 +1302,7 @@ function decideAdvance(p) {
     const known = text(p.employeeAdvanceId) ? one(ADVANCE, {employeeAdvanceId: text(p.employeeAdvanceId)}) : null
     if (!known) denied("RECORD_UNAVAILABLE", "Advance " + text(p.employeeAdvanceId) + " is not available")
     const advance = lockAdvance(known.employeeAdvanceId)
-    const {kinds} = recordAccess(userScope, advance, advanceKind, ADVANCE, advance.employeeAdvanceId)
+    const {kinds} = recordAccess(userScope, advance, advanceKind, advance.employeeAdvanceId)
     if (!kinds.length) denied("RECORD_UNAVAILABLE", "Advance " + advance.employeeAdvanceId + " is not available")
     if (action === "withdraw") {
         if (!kinds.includes("self") && advance.requestedByUserId !== ec.user.userId)
@@ -1317,24 +1313,25 @@ function decideAdvance(p) {
             statusEnumId: "EasWithdrawn",
             decidedDate: ec.user.nowTimestamp
         })
-        approvals().sourceChanged(advanceKind, advance.employeeAdvanceId)
+        approvals().recordChanged(advanceKind, advance.employeeAdvanceId)
         return Object.assign(advanceAnswer(one(ADVANCE, {employeeAdvanceId: advance.employeeAdvanceId})), {repeated: false})
     }
     const asked = advance.statusEnumId
     const reason = text(p.reason) || null
     const decided = call("mantle.humanres.PeopleApprovalServices.record#Decision", {
         approvalKindEnumId: advanceKind,
-        peopleApprovalId: text(p.peopleApprovalId) || null,
-        sourceId: advance.employeeAdvanceId,
+        approvalId: text(p.approvalId) || null,
+        recordId: advance.employeeAdvanceId,
         decision: action,
         reason,
-        sourceRevision: text(p.sourceRevision) || null,
+        recordRevision: text(p.recordRevision) || null,
+        approvalStepIds: p.approvalStepIds || null,
         operationKey: text(p.operationKey) || null
     })
     if (decided.repeated)
         return Object.assign(advanceAnswer(one(ADVANCE, {employeeAdvanceId: advance.employeeAdvanceId})), {repeated: true})
     if (asked !== "EasRequested") denied("NOT_PENDING", "This advance is " + (advanceStatusTexts[asked] || asked).toLowerCase())
-    if (decided.complete || decided.statusId === "PapRefused")
+    if (decided.complete || decided.statusId === "ApvRefused")
         call("update#" + ADVANCE, {
             employeeAdvanceId: advance.employeeAdvanceId,
             statusEnumId: decided.complete ? "EasApproved" : "EasRefused",
@@ -1349,8 +1346,9 @@ function decideAdvanceNotice(p, decision) {
     if (p.recordEntityName && p.recordEntityName !== ADVANCE) denied("SOURCE_INVALID", "Not an advance approval")
     return decideAdvance({
         employeeAdvanceId: p.recordId,
-        peopleApprovalId: message.peopleApprovalId,
-        sourceRevision: message.sourceRevision,
+        approvalId: message.approvalId,
+        recordRevision: message.recordRevision,
+        approvalStepIds: message.approvalStepIds,
         decision,
         reason: p.reason
     })

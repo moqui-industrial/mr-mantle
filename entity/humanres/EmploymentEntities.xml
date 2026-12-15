@@ -286,7 +286,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A hire or a dated change of an employment (IronStone People design §4 HireEmployee and EmploymentChange, PE-02;
             impl-people P6), a fact of its own: what changes (a transfer, a manager change, a leave of absence, a separation), from
             when, the new terms (with the working schedule, P9), why, who asked and when, the operation key a retry answers with, and its state. A transfer and a
-            separation wait for approval (a PeopleApproval of kind PakEmploymentChange, bound to this row and the employment's
+            separation wait for approval (an Approval of kind PakEmploymentChange, bound to this row and the employment's
             revision, so a change of the employment meanwhile supersedes it) and are applied by the last approval; a hire, a
             manager change and a leave of absence are applied at once. Applied, the change has started the assignment
             employmentAssignmentId (a separation ends the employment's). P23: a pay change (payroll's part of a change: a new salary

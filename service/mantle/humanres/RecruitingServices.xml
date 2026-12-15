@@ -621,7 +621,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>An offer moved, under its lock (design §5 OfferDecision). submit: a draft asks for approval (a People approval
             of kind PakOffer, PeopleOfferApproval to the first step's approvers: the employer's HR officers unless a rule says
             otherwise; never who submitted it or the applicant; with none it waits), its terms checked again. approve and refuse
-            (a reason): the step waiting, through PeopleApprovalServices.record#Decision at the offer's revision (sourceRevision from a
+            (a reason): the step waiting, through PeopleApprovalServices.record#Decision at the offer's revision (recordRevision from a
             notice); the last approval approves it, a refusal makes it a draft again with the reason. withdraw: an open offer (its
             approval superseded). issue: an approved offer with an expiry to come (EXPIRY_REQUIRED, EXPIRY_PAST), its terms checked
             again; its letter is rendered and stored once (EmploymentLetter, never rendered again) and, once the issue commits, emailed to
@@ -636,8 +636,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="action" required="true"><description>submit, approve, refuse, withdraw, issue, accept or decline</description></parameter>
             <parameter name="reason" allow-html="none"/>
             <parameter name="revision"/>
-            <parameter name="peopleApprovalId"/>
-            <parameter name="sourceRevision"/>
+            <parameter name="approvalId"/>
+            <parameter name="recordRevision"/>
+            <parameter name="approvalStepIds"/>
             <parameter name="operationKey"/>
             <parameter name="responseDate"/>
             <parameter name="responseNote" allow-html="none"/>

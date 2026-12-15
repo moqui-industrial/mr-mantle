@@ -363,7 +363,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- P5: a planned seat's activation (design §5 PositionDetail's Requisition, §12 ApprovalPolicies; impl-people P5) -->
     <service verb="request" noun="PositionApproval" allow-remote="false">
-        <description>Ask for a planned position's activation (design §5 Requisition): a PeopleApproval of kind PakPosition at the
+        <description>Ask for a planned position's activation (design §5 Requisition): an Approval of kind PakPosition at the
             position's revision read (expectedRevision), with the effective date and the justification, routed by the
             employer's approval rules for the position's department (PeopleApprovalServices; never to the requester) and sent
             to the first step's approvers on the PeoplePositionApproval topic; with no one who may decide it waits, and nothing
@@ -379,7 +379,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="operationKey"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="peopleApprovalId"/>
+            <parameter name="approvalId"/>
             <parameter name="statusId"/>
             <parameter name="unresolved" type="Boolean"/>
             <parameter name="waitingText"/>
@@ -387,7 +387,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <set field="requested" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Positions.js').execute('requestPositionApproval', context)"/>
-            <set field="peopleApprovalId" from="requested.peopleApprovalId"/>
+            <set field="approvalId" from="requested.approvalId"/>
             <set field="statusId" from="requested.statusId"/>
             <set field="unresolved" from="!!requested.unresolved"/>
             <set field="waitingText" from="requested.waitingText"/>
@@ -396,22 +396,23 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="decide" noun="PositionApproval" allow-remote="false">
         <description>The decision service of a position's activation (design §12's PeoplePositionApproval): the step waiting of
-            the request (peopleApprovalId, else the position's latest) approved, or refused with a reason, through
+            the request (approvalId, else the position's latest) approved, or refused with a reason, through
             PeopleApprovalServices.record#Decision, which rechecks that the caller is an approver of that step (never the
-            requester) and that the position has not changed since the request (sourceRevision, the notice's, when given).
+            requester) and that the position has not changed since the request (recordRevision, the notice's, when given).
             The last step's approval activates the planned position (EmpsActive); a refusal leaves it planned. A decision the
             caller already made answers the first (repeated) and activates nothing again. Refuses as record#Decision does.</description>
         <in-parameters>
             <parameter name="emplPositionId"/>
-            <parameter name="peopleApprovalId"/>
+            <parameter name="approvalId"/>
             <parameter name="decision" default-value="approve"><description>approve or refuse</description></parameter>
             <parameter name="reason"/>
-            <parameter name="sourceRevision"/>
+            <parameter name="recordRevision"/>
+            <parameter name="approvalStepIds"/>
             <parameter name="operationKey"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="peopleApprovalId"/>
-            <parameter name="peopleApprovalDecisionId"/>
+            <parameter name="approvalId"/>
+            <parameter name="approvalDecisionId"/>
             <parameter name="statusId"/>
             <parameter name="emplPositionId"/>
             <parameter name="positionStatusId"/>
@@ -420,8 +421,8 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <set field="decided" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Positions.js').execute('decidePositionApproval', context)"/>
-            <set field="peopleApprovalId" from="decided.peopleApprovalId"/>
-            <set field="peopleApprovalDecisionId" from="decided.peopleApprovalDecisionId"/>
+            <set field="approvalId" from="decided.approvalId"/>
+            <set field="approvalDecisionId" from="decided.approvalDecisionId"/>
             <set field="statusId" from="decided.statusId"/>
             <set field="emplPositionId" from="decided.emplPositionId"/>
             <set field="positionStatusId" from="decided.positionStatusId"/>

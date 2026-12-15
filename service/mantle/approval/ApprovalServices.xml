@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- The one approval model (plans/Data-Model-Review.md M5; entity/approval/ApprovalEntities.xml; the engine is
+    mantle/approval/Approvals.js, which a domain's module calls after its own checks). This file holds the contract a kind's
+    hook service implements. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+
+    <service verb="define" noun="Kind" type="interface">
+        <description>The hook of a kind of approval (ApprovalKind.hookServiceName): one service per domain, called by the engine
+            with authorization disabled, for the kind named and one hookOperation. A domain adds a kind as an Enumeration of type
+            ApprovalKind, an ApprovalKind row naming its subject's entity and this service, and its rules as ApprovalPolicy rows
+            (with an extension keyed by approvalPolicyId for its own match facts). An operation the hook does not implement answers
+            nothing, and the engine's default applies. The operations:
+            kind: what the kind says of itself, read once a run: decidePermissionIds (any of these beside the kind's
+            decidePermissionId lets a person decide), readPermissionIds (each of these too, beside readPermissionId),
+            defaultRoleText (the default step's role in words), roleTexts (a map of ApprovalApproverRole to the domain's word for
+            it, AprFallback's included).
+            revision: the record's revision, what a request is bound to and a decision checked against (default: the record's
+            lastUpdatedStamp in milliseconds); a value over 255 characters is stored as its hash.
+            describe: label (the record in words, for lists) and message (the notice's fields: never an amount on a lock screen).
+            facts: for the request's facts (organizationPartyId, departmentPartyId, subjectPartyId, requestedByPartyId, amount,
+            currencyUomId) and the ids of the organization's rules that met the base scope (approvalPolicyIds): matchedPolicies
+            (each {approvalPolicyId, rank}: the rules whose domain facts fit the record and how specific each is, the most
+            specific rank kept; null leaves the base match as it is), excludedPartyIds (who may never decide it whatever a rule
+            allows: a review's reviewer, everyone a pay run pays), contributorsSince (count the record's ApprovalContributor
+            rows from this time only, for a kind whose content starts again, as a pay term does at its publication) and
+            contributorsByPolicy (a map of approvalPolicyId, or "default" for the kind's default step, to the userIds who wrote what
+            that rule covers: a sales rule's line authors; a rule the map leaves out has every contributor of the record).
+            candidates: the default step's candidates (candidatePartyIds, before the engine's checks of staff, account,
+            permission and exclusion), or null for the default role's own.
+            completed: an approval became approved (approvalId); what the kind does then. A domain whose own decision service
+            acts on the engine's answer does nothing here.</description>
+        <in-parameters>
+            <parameter name="approvalKindEnumId" required="true"/>
+            <parameter name="hookOperation" required="true"><description>kind, revision, describe, facts, candidates or
+                completed</description></parameter>
+            <parameter name="recordEntityName"/>
+            <parameter name="recordId"/>
+            <parameter name="approvalId"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="departmentPartyId"/>
+            <parameter name="subjectPartyId"/>
+            <parameter name="requestedByPartyId"/>
+            <parameter name="amount" type="BigDecimal"/>
+            <parameter name="currencyUomId"/>
+            <parameter name="approvalPolicyIds" type="List"/>
+            <parameter name="at" type="Timestamp"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="decidePermissionIds" type="List"/>
+            <parameter name="readPermissionIds" type="List"/>
+            <parameter name="defaultRoleText"/>
+            <parameter name="roleTexts" type="Map"/>
+            <parameter name="revision"/>
+            <parameter name="label"/>
+            <parameter name="message" type="Map"/>
+            <parameter name="matchedPolicies" type="List"/>
+            <parameter name="excludedPartyIds" type="List"/>
+            <parameter name="contributorsSince" type="Timestamp"/>
+            <parameter name="contributorsByPolicy" type="Map"/>
+            <parameter name="candidatePartyIds" type="List"/>
+        </out-parameters>
+    </service>
+</services>

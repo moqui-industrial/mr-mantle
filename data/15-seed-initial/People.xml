@@ -7,7 +7,7 @@
         approve#NotificationMessage and refuse#NotificationMessage call mantle.humanres.PositionServices approve#PositionApproval
         and refuse#PositionApproval as the user, which decide the request at the position's revision in the message
         (decide#PositionApproval over PeopleApprovalServices.record#Decision): the last step's approval activates the position,
-        a refusal needs a reason. The message holds peopleApprovalId, emplPositionId, sourceRevision, positionName,
+        a refusal needs a reason. The message holds approvalId, approvalStepIds, emplPositionId, recordRevision, positionName,
         organizationName, departmentName and stepText, and no pay. The app that shows them sets the link (IronStone People:
         BossSetupData14PeopleAccess.xml). Later phases add PeopleLeaveApproval, PeopleExpenseApproval and the others of design §12. -->
     <moqui.security.user.NotificationTopic topic="PeoplePositionApproval" inboxEnumId="NinNotifications"
@@ -21,7 +21,7 @@
         approvers of the step waiting; approve#NotificationMessage and refuse#NotificationMessage call mantle.humanres.PeopleServices
         approve#EmploymentChange and refuse#EmploymentChange as the user, which decide the request at the revision in the message
         (decide#EmploymentChange over record#Decision): the last step's approval applies the change, a refusal needs a reason.
-        The message holds peopleApprovalId, employmentChangeId, sourceRevision, changeText, subjectText, organizationName,
+        The message holds approvalId, approvalStepIds, employmentChangeId, recordRevision, changeText, subjectText, organizationName,
         departmentName and stepText, and no pay; the title of a separation names no one (it may show on a locked screen). -->
     <moqui.security.user.NotificationTopic topic="PeopleEmploymentChangeApproval" inboxEnumId="NinNotifications"
             description="Employment change to approve" typeString="info" showAlert="Y" persistOnSend="Y"
@@ -36,7 +36,7 @@
         refuse#Request as the user, which decide it at the request's revision in the message (decide#Request over record#Decision):
         the last approval recounts the days, checks overlaps and the balance with the other reservations under the employment's
         lock and posts the leave taken once (a cancellation its reversal once), a refusal needs a reason. The message holds
-        peopleApprovalId, leaveRequestId, sourceRevision, personName, datesText, chargedText, subjectText, organizationName,
+        approvalId, approvalStepIds, leaveRequestId, recordRevision, personName, datesText, chargedText, subjectText, organizationName,
         departmentName and stepText: never the leave type or the person's reason. -->
     <moqui.security.user.NotificationTopic topic="PeopleLeaveApproval" inboxEnumId="NinNotifications"
             description="Leave to approve" typeString="info" showAlert="Y" persistOnSend="Y"
@@ -67,7 +67,7 @@
         rule says otherwise); approve#NotificationMessage and refuse#NotificationMessage call mantle.humanres.AttendanceServices
         approve#Correction and refuse#Correction as the user, which decide it at the correction's revision in the message
         (decide#Correction over PeopleApprovalServices.record#Decision): the last approval makes it the day's attendance, a refusal
-        needs a reason. The message holds peopleApprovalId, attendanceCorrectionId, attendanceDayId, sourceRevision, personName,
+        needs a reason. The message holds approvalId, approvalStepIds, attendanceCorrectionId, attendanceDayId, recordRevision, personName,
         dayText, workedText, subjectText, organizationName, departmentName and stepText: never the reason. The app that shows them sets
         the link (IronStone People: BossSetupData15PeopleTimeAndPayroll.xml). -->
     <moqui.security.user.NotificationTopic topic="PeopleAttendanceApproval" inboxEnumId="NinNotifications"
@@ -166,11 +166,10 @@
         approvers of the step waiting (the person's manager unless a rule says otherwise; never the person or who asked).
         approve#NotificationMessage and refuse#NotificationMessage call the topic's approve and refuse services as the user, which
         decide it at the revision in the message (decide#Enrollment over PeopleApprovalServices.record#Decision): the last approval
-        enrolls the person (an attendee of the session's event), a refusal needs its reason. The message holds peopleApprovalId,
-        personTrainingId, workEffortId, sourceRevision, partyId, personName, subjectText (the course and the session's day),
+        enrolls the person (an attendee of the session's event), a refusal needs its reason. The message holds approvalId, approvalStepIds,
+        personTrainingId, workEffortId, recordRevision, partyId, personName, subjectText (the course and the session's day),
         organizationName, departmentName and stepText: no reason, result or score. The app that shows them sets the link
         (IronStone People: BossSetupData15PeopleTimeAndPayroll.xml). -->
-    <moqui.basic.Enumeration enumId="PakTraining" description="Training enrollment" sequenceNum="8" enumTypeId="PeopleApprovalKind"/>
     <moqui.security.user.NotificationTopic topic="PeopleTrainingApproval" inboxEnumId="NinNotifications"
             description="Training place to approve" typeString="info" showAlert="Y" persistOnSend="Y"
             receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
@@ -284,7 +283,7 @@
         never who submitted it or the applicant; with none it waits). approve#NotificationMessage and refuse#NotificationMessage call
         the topic's approve#Offer and refuse#Offer as the user, which decide it at the offer's revision in the message (change#OfferState
         over PeopleApprovalServices.record#Decision): the last approval approves the offer for issue, a refusal (its reason required)
-        makes it a draft again. The message holds peopleApprovalId, employmentOfferId, sourceRevision, partyId, personName, the
+        makes it a draft again. The message holds approvalId, approvalStepIds, employmentOfferId, recordRevision, partyId, personName, the
         opening's and position's names, subjectText, organizationName, departmentName and stepText: never pay. The app that shows them
         sets the link (IronStone People: BossSetupData15PeopleTimeAndPayroll.xml). -->
     <moqui.security.user.NotificationTopic topic="PeopleOfferApproval" inboxEnumId="NinNotifications"
@@ -312,11 +311,10 @@
         reviewed; with none it waits). approve#NotificationMessage and refuse#NotificationMessage call the topic's approve and refuse
         services as the user, which decide it at the review's revision in the message (change#ReviewState over
         PeopleApprovalServices.record#Decision): the last approval finalizes the review, a refusal (its reason required) returns the
-        reviewer's assessment to them. The message holds peopleApprovalId, performanceReviewId, sourceRevision, partyId, personName,
+        reviewer's assessment to them. The message holds approvalId, approvalStepIds, performanceReviewId, recordRevision, partyId, personName,
         subjectText (the cycle: a lock-screen-safe title names no person, design-people §1.4), organizationName, departmentName and
         stepText: never a rating, an answer or a note.
         The app that shows them sets the link (IronStone People: BossSetupData15PeopleTimeAndPayroll.xml). -->
-    <moqui.basic.Enumeration enumId="PakReview" description="Review" sequenceNum="9" enumTypeId="PeopleApprovalKind"/>
     <moqui.security.user.NotificationTopic topic="PeopleReviewStep" inboxEnumId="NinNotifications"
             description="Review to approve" typeString="info" showAlert="Y" persistOnSend="Y"
             receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"

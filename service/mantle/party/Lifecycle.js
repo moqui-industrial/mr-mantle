@@ -935,17 +935,11 @@ function hrEditorOf(organizationPartyId) {
     return people.scopeOf().organizationPartyIds.includes(organizationPartyId)
 }
 function decidedBy(employmentChangeId) {
-    const approvalIds = rows("mantle.humanres.approval.PeopleApproval", {
-        approvalKindEnumId: "PakEmploymentChange",
-        sourceId: employmentChangeId
-    }).map(row => row.peopleApprovalId)
-    return (
-        approvalIds.length > 0 &&
-        find("mantle.humanres.approval.PeopleApprovalDecision")
-            .condition("peopleApprovalId", "in", approvalIds)
-            .condition("decidedByUserId", ec.user.userId)
-            .count() > 0
-    )
+    if (!ec.user.userId) return false
+    return ec.resource
+        .script("component://mr-mantle/service/mantle/humanres/Approvals.js")
+        .decisionsOf("PakEmploymentChange", employmentChangeId)
+        .some(row => row.decidedByUserId === ec.user.userId)
 }
 // whether the caller runs the steps now: an identity operator of the organization (never of their own account)
 function canOperate(organizationPartyId) {

@@ -2095,7 +2095,7 @@ function submitRequest(p) {
 function askApproval(request) {
     return approvals().request({
         approvalKindEnumId: leaveKind,
-        sourceId: request.leaveRequestId,
+        recordId: request.leaveRequestId,
         organizationPartyId: request.organizationPartyId,
         departmentPartyId: request.departmentPartyId || null,
         subjectPartyId: request.partyId,
@@ -2134,17 +2134,15 @@ function requestAccess(userScope, request, summary) {
 }
 function readableRequest(userScope, leaveRequestId) {
     const request = requestRow(text(leaveRequestId))
-    const summary = request ? approvals().sourceSummary(leaveKind, request.leaveRequestId) : null
+    const summary = request ? approvals().summary(leaveKind, request.leaveRequestId) : null
     const kinds = requestAccess(userScope, request, summary && summaryDeciders(request, summary))
     if (!request || !kinds.length) denied("RECORD_UNAVAILABLE", "Leave request " + text(leaveRequestId) + " is not available")
     return {request, summary, kinds}
 }
-// the approval summary with the deciders' parties (sourceSummary names them): the parties of the request's decisions
+// the approval summary with the deciders' parties (the summary names them): the parties of the request's decisions
 function summaryDeciders(request, summary) {
-    const decided = rows("mantle.humanres.approval.PeopleApproval", {sourceEntityName: REQUEST, sourceId: request.leaveRequestId})
-        .flatMap(approval =>
-            rows("mantle.humanres.approval.PeopleApprovalDecision", {peopleApprovalId: approval.peopleApprovalId})
-        )
+    const decided = approvals()
+        .decisionsOf(leaveKind, request.leaveRequestId)
         .map(row => ({decidedByPartyId: row.decidedByPartyId}))
     return {canDecide: summary.canDecide, decisions: decided}
 }
@@ -2161,11 +2159,7 @@ function getRequest(p) {
     const found = assess(userScope, {}, request)
     const status = request.statusEnumId
     const own = kinds.includes("self") || kinds.includes("requester")
-    const decided = rows("mantle.humanres.approval.PeopleApproval", {sourceEntityName: REQUEST, sourceId: request.leaveRequestId})
-        .flatMap(approval =>
-            rows("mantle.humanres.approval.PeopleApprovalDecision", {peopleApprovalId: approval.peopleApprovalId})
-        )
-        .sort((a, b) => (ms(a.decisionDate) || 0) - (ms(b.decisionDate) || 0))
+    const decided = approvals().decisionsOf(leaveKind, request.leaveRequestId)
     const last = decided[decided.length - 1] || null
     const names = people.personNames(unique(decided.map(row => row.decidedByPartyId).filter(Boolean)))
     // HR's cancellation at once is its own notice (who, when and why); the others are the last decision's
@@ -2186,7 +2180,7 @@ function getRequest(p) {
                     outcomeText: requestStatusTexts[status],
                     decidedByName: names[last.decidedByPartyId] || last.decidedByUserId || "",
                     decidedDateText: dateText(last.decisionDate),
-                    reason: last.decisionEnumId === "PpdRefused" ? last.reason || "" : ""
+                    reason: last.decisionEnumId === "AdrRefused" ? last.reason || "" : ""
                 }
               : null
     const charged = num(request.chargedAmount) || 0
@@ -2264,7 +2258,7 @@ function decideRequest(p) {
     lockEmployment(request.partyRelationshipId)
     request = requestRow(request.leaveRequestId)
     // one who reads no part of it is answered as for a missing request, whatever they ask
-    const summary = approvals().sourceSummary(leaveKind, request.leaveRequestId)
+    const summary = approvals().summary(leaveKind, request.leaveRequestId)
     const kinds = requestAccess(userScope, request, summary && summaryDeciders(request, summary))
     if (!kinds.length) denied("RECORD_UNAVAILABLE", "Leave request " + request.leaveRequestId + " is not available")
     if (action === "approve" || action === "refuse") return decideApproval(userScope, request, action, p)
@@ -2275,7 +2269,7 @@ function decideRequest(p) {
             denied("NOT_YOURS", "Only the person or who asked for it withdraws a request")
         if (request.statusEnumId !== "LrsRequested") denied("NOT_PENDING", "Only a request waiting for approval is withdrawn")
         setStatus(request, {statusEnumId: "LrsWithdrawn", cancelledDate: ec.user.nowTimestamp})
-        approvals().sourceChanged(leaveKind, request.leaveRequestId)
+        approvals().recordChanged(leaveKind, request.leaveRequestId)
         return Object.assign(requestAnswer(requestRow(request.leaveRequestId)), {repeated: false})
     }
     // cancel
@@ -2288,7 +2282,7 @@ function decideRequest(p) {
         const reason = text(p.reason)
         if (!reason) denied("REASON_REQUIRED", "Give the reason for cancelling")
         cancelTaken(request, {cancelledByUserId: ec.user.userId || null, cancelReason: reason})
-        if (request.statusEnumId === "LrsCancelRequested") approvals().sourceChanged(leaveKind, request.leaveRequestId)
+        if (request.statusEnumId === "LrsCancelRequested") approvals().recordChanged(leaveKind, request.leaveRequestId)
         tellPerson(requestRow(request.leaveRequestId), "Cancelled by HR")
         return Object.assign(requestAnswer(requestRow(request.leaveRequestId)), {repeated: false})
     }
@@ -2305,11 +2299,12 @@ function decideApproval(userScope, request, action, p) {
     const asked = request.statusEnumId
     const decided = call("mantle.humanres.PeopleApprovalServices.record#Decision", {
         approvalKindEnumId: leaveKind,
-        peopleApprovalId: text(p.peopleApprovalId) || null,
-        sourceId: request.leaveRequestId,
+        approvalId: text(p.approvalId) || null,
+        recordId: request.leaveRequestId,
         decision: action,
         reason: text(p.reason) || null,
-        sourceRevision: text(p.sourceRevision) || null,
+        recordRevision: text(p.recordRevision) || null,
+        approvalStepIds: p.approvalStepIds || null,
         operationKey: text(p.operationKey) || null
     })
     if (decided.repeated) return Object.assign(requestAnswer(requestRow(request.leaveRequestId)), {repeated: true})
@@ -2321,7 +2316,7 @@ function decideApproval(userScope, request, action, p) {
             if (blocking.length) denied(blocking[0].code, blocking.map(item => item.message).join("; "))
             takeLeave(request, found)
             tellPerson(requestRow(request.leaveRequestId), "Approved")
-        } else if (decided.statusId === "PapRefused") {
+        } else if (decided.statusId === "ApvRefused") {
             setStatus(request, {statusEnumId: "LrsRefused", decidedDate: ec.user.nowTimestamp})
             tellPerson(requestRow(request.leaveRequestId), "Refused")
         }
@@ -2329,7 +2324,7 @@ function decideApproval(userScope, request, action, p) {
         if (decided.complete) {
             cancelTaken(request)
             tellPerson(requestRow(request.leaveRequestId), "Cancelled")
-        } else if (decided.statusId === "PapRefused") {
+        } else if (decided.statusId === "ApvRefused") {
             setStatus(request, {statusEnumId: "LrsApproved"})
             tellPerson(requestRow(request.leaveRequestId), "Cancellation refused")
         }
@@ -2488,8 +2483,9 @@ function decideNotice(p, decision) {
     if (p.recordEntityName && p.recordEntityName !== REQUEST) denied("SOURCE_INVALID", "Not a leave approval")
     return decideRequest({
         leaveRequestId: p.recordId,
-        peopleApprovalId: message.peopleApprovalId,
-        sourceRevision: message.sourceRevision,
+        approvalId: message.approvalId,
+        recordRevision: message.recordRevision,
+        approvalStepIds: message.approvalStepIds,
         decision,
         reason: p.reason
     })
@@ -2532,7 +2528,7 @@ function findRequests(p) {
             approvals()
                 .waitingFor(requestCap)
                 .filter(row => row.approvalKindEnumId === leaveKind)
-                .map(row => row.sourceId)
+                .map(row => row.recordId)
         )
         if (waiting.size) reach.push(factory.makeCondition("leaveRequestId", "in", Array.from(waiting)))
     }

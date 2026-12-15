@@ -211,7 +211,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="decide" noun="Adjustment" allow-remote="false">
         <description>A decision of the waiting request of an adjustment (payrollInputId: any input of it), by an approver of its
             step who reads payroll (PAYROLL_VIEW; with no rule the employer's payroll approvers, PAYROLL_APPROVE): approve, or
-            refuse with a reason, through PeopleApprovalServices.record#Decision at the revision asked (sourceRevision, from the
+            refuse with a reason, through PeopleApprovalServices.record#Decision at the revision asked (recordRevision, from the
             notice). The last approval approves every input of the adjustment; a refusal refuses them and frees their
             entitlement. Refuses a caller without PAYROLL_VIEW (PERMISSION_DENIED), another employer's input
             (RECORD_UNAVAILABLE), a prepared input (NOT_ADJUSTMENT), one who made or changed it or the person it pays
@@ -221,13 +221,14 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="payrollInputId" required="true"/>
             <parameter name="decision" default-value="approve"><description>approve or refuse</description></parameter>
             <parameter name="reason"/>
-            <parameter name="peopleApprovalId"/>
-            <parameter name="sourceRevision"/>
+            <parameter name="approvalId"/>
+            <parameter name="recordRevision"/>
+            <parameter name="approvalStepIds"/>
             <parameter name="operationKey"/>
         </in-parameters>
         <out-parameters>
             <parameter name="payrollInputId"/>
-            <parameter name="peopleApprovalId"/>
+            <parameter name="approvalId"/>
             <parameter name="statusId"/>
             <parameter name="approved" type="Boolean"/>
             <parameter name="repeated" type="Boolean"/>
@@ -235,7 +236,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/PayInputs.js').execute('decideAdjustment', context)"/>
             <set field="payrollInputId" from="out.payrollInputId"/>
-            <set field="peopleApprovalId" from="out.peopleApprovalId"/>
+            <set field="approvalId" from="out.approvalId"/>
             <set field="statusId" from="out.statusId"/>
             <set field="approved" from="out.approved"/>
             <set field="repeated" from="out.repeated"/>

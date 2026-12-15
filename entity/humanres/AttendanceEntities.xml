@@ -123,7 +123,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="AttendanceCorrection" package="mantle.humanres.attendance" cache="never">
         <description>A correction of an employment's day: the intervals worked that day (AttendanceCorrectionInterval), their
             minutes, the reason, who asked and when, and its state (AttendanceCorrectionStatus: waiting for approval, approved,
-            refused, withdrawn). It waits for a People approval of kind PakAttendance (PeopleApproval, bound to the correction's
+            refused, withdrawn). It waits for a People approval of kind PakAttendance (an Approval, bound to the correction's
             revision); approved, it is the day's attendance. The punches it corrects are never changed.</description>
         <field name="attendanceCorrectionId" type="id" is-pk="true"/>
         <field name="attendanceDayId" type="id"/>

@@ -699,7 +699,7 @@ function supersedeWaiting(partyRelationshipId, exceptId = null, kindEnumId = nul
         if (kindEnumId && kindEnumId !== "EckSeparation" && (row.changeKindEnumId === payKind) !== (kindEnumId === payKind))
             continue
         call("update#" + CHANGE, {employmentChangeId: row.employmentChangeId, statusId: "EchSuperseded"})
-        approvals().sourceChanged(kindOfChange(row), row.employmentChangeId)
+        approvals().recordChanged(kindOfChange(row), row.employmentChangeId)
         superseded++
     }
     return superseded
@@ -967,19 +967,11 @@ function noteAccessRequestFailure(p) {
     if (!change || change.statusId !== "EchApplied" || !["EckHire", "EckSeparation"].includes(change.changeKindEnumId))
         unavailable()
     const userScope = people.scopeOf()
-    const decided = () => {
-        const approvalIds = rows("mantle.humanres.approval.PeopleApproval", {
-            approvalKindEnumId: approvalKind,
-            sourceId: change.employmentChangeId
-        }).map(row => row.peopleApprovalId)
-        return (
-            approvalIds.length > 0 &&
-            find("mantle.humanres.approval.PeopleApprovalDecision")
-                .condition("peopleApprovalId", "in", approvalIds)
-                .condition("decidedByUserId", ec.user.userId)
-                .count() > 0
-        )
-    }
+    const decided = () =>
+        !!ec.user.userId &&
+        approvals()
+            .decisionsOf(approvalKind, change.employmentChangeId)
+            .some(row => row.decidedByUserId === ec.user.userId)
     const allowed =
         (!!ec.user.userId && change.requestedByUserId === ec.user.userId) ||
         (userScope.capabilities.hrEdit && userScope.organizationPartyIds.includes(change.organizationPartyId)) ||
@@ -2149,7 +2141,7 @@ function applyEmploymentChange(p) {
         const employmentChangeId = createChange(employment, plan.kindEnumId, values)
         approvals().request({
             approvalKindEnumId: plan.kindEnumId === payKind ? payApprovalKind : approvalKind,
-            sourceId: employmentChangeId,
+            recordId: employmentChangeId,
             organizationPartyId: employment.organizationPartyId,
             departmentPartyId: plan.before.departmentPartyId,
             subjectPartyId: employment.partyId,
@@ -2174,12 +2166,12 @@ function changeAnswer(change) {
         statusText: statusTexts[change.statusId] || change.statusId,
         applied: change.statusId === "EchApplied",
         employmentAssignmentId: change.employmentAssignmentId || null,
-        peopleApprovalId: summary?.peopleApprovalId || null,
+        approvalId: summary?.approvalId || null,
         waitingText: summary?.waitingText || "",
         unresolved: !!summary?.unresolved
     }
 }
-const approvalOf = change => approvals().sourceSummary(kindOfChange(change), change.employmentChangeId)
+const approvalOf = change => approvals().summary(kindOfChange(change), change.employmentChangeId)
 
 // ===== decide#EmploymentChange and the topic's services =====
 // The step waiting of a change's request decided (record#Decision rechecks the decider and the change's and employment's
@@ -2189,8 +2181,8 @@ function decideEmploymentChange(p) {
     // P23 review: the kind of the change's request (a pay change's is PakPayChange), from the change or the request named
     const named = text(p.employmentChangeId) ? changeOf(text(p.employmentChangeId)) : null
     const asked =
-        !named && text(p.peopleApprovalId)
-            ? one("mantle.humanres.approval.PeopleApproval", {peopleApprovalId: text(p.peopleApprovalId)})
+        !named && text(p.approvalId)
+            ? one("mantle.approval.Approval", {approvalId: text(p.approvalId)})
             : null
     const kindEnumId = named
         ? kindOfChange(named)
@@ -2199,33 +2191,34 @@ function decideEmploymentChange(p) {
           : approvalKind
     // Keep the same lock order as applyEmploymentChange. A repair cannot slip between the salary revision check and apply.
     if (kindEnumId === payApprovalKind) {
-        const payChange = named || changeOf(asked.sourceId)
+        const payChange = named || changeOf(asked.recordId)
         if (payChange) find(RELATIONSHIP, {partyRelationshipId: payChange.partyRelationshipId}).forUpdate(true).one()
     }
     const decided = call("mantle.humanres.PeopleApprovalServices.record#Decision", {
         approvalKindEnumId: kindEnumId,
-        peopleApprovalId: text(p.peopleApprovalId) || null,
-        sourceId: text(p.employmentChangeId) || null,
+        approvalId: text(p.approvalId) || null,
+        recordId: text(p.employmentChangeId) || null,
         decision: text(p.decision) || "approve",
         reason: text(p.reason) || null,
-        sourceRevision: text(p.sourceRevision) || null,
+        recordRevision: text(p.recordRevision) || null,
+        approvalStepIds: p.approvalStepIds || null,
         operationKey: text(p.operationKey) || null
     })
-    const change = changeOf(decided.sourceId)
+    const change = changeOf(decided.recordId)
     let applied = false
     if (change && !decided.repeated && change.statusId === "EchRequested") {
         if (decided.complete) {
             applyChange(change)
             applied = true
-        } else if (decided.statusId === "PapRefused")
+        } else if (decided.statusId === "ApvRefused")
             call("update#" + CHANGE, {employmentChangeId: change.employmentChangeId, statusId: "EchRefused"})
     }
-    const after = changeOf(decided.sourceId)
+    const after = changeOf(decided.recordId)
     return {
-        peopleApprovalId: decided.peopleApprovalId,
-        peopleApprovalDecisionId: decided.peopleApprovalDecisionId,
+        approvalId: decided.approvalId,
+        approvalDecisionId: decided.approvalDecisionId,
         statusId: decided.statusId,
-        employmentChangeId: decided.sourceId,
+        employmentChangeId: decided.recordId,
         changeStatusId: after?.statusId || null,
         applied,
         repeated: decided.repeated
@@ -2236,8 +2229,9 @@ function decideNotice(p, decision) {
     if (p.recordEntityName && p.recordEntityName !== CHANGE) denied("SOURCE_INVALID", "Not an employment change approval")
     return decideEmploymentChange({
         employmentChangeId: p.recordId,
-        peopleApprovalId: message.peopleApprovalId,
-        sourceRevision: message.sourceRevision,
+        approvalId: message.approvalId,
+        recordRevision: message.recordRevision,
+        approvalStepIds: message.approvalStepIds,
         decision,
         reason: p.reason
     })

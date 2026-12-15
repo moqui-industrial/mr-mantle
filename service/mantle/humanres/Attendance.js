@@ -694,7 +694,7 @@ function daysToDecide() {
     const found = {}
     for (const row of approvals().waitingFor(listCap)) {
         if (row.approvalKindEnumId !== attendanceKind) continue
-        const correction = one(CORRECTION, {attendanceCorrectionId: row.sourceId})
+        const correction = one(CORRECTION, {attendanceCorrectionId: row.recordId})
         if (correction) found[correction.attendanceDayId] = correction.attendanceCorrectionId
     }
     return found
@@ -758,7 +758,7 @@ function correctionLine(correction, zone, date, names) {
     const intervals = Array.from(
         find(INTERVAL, {attendanceCorrectionId: correction.attendanceCorrectionId}).orderBy("fromDate").list()
     )
-    const summary = approvals().sourceSummary(attendanceKind, correction.attendanceCorrectionId)
+    const summary = approvals().summary(attendanceKind, correction.attendanceCorrectionId)
     const requester = correction.requestedByUserId
         ? one("moqui.security.UserAccount", {userId: correction.requestedByUserId})
         : null
@@ -782,7 +782,7 @@ function dayAccess(userScope, day) {
     const kinds = accessKinds(userScope, {partyId: day.partyId, organizationPartyId: day.organizationPartyId})
     const partyId = userScope.partyId
     for (const correction of rows(CORRECTION, {attendanceDayId: day.attendanceDayId})) {
-        const summary = approvals().sourceSummary(attendanceKind, correction.attendanceCorrectionId)
+        const summary = approvals().summary(attendanceKind, correction.attendanceCorrectionId)
         if (summary?.canDecide || (partyId && approvalDecidedBy(correction.attendanceCorrectionId, partyId))) {
             kinds.push("approver")
             break
@@ -791,12 +791,9 @@ function dayAccess(userScope, day) {
     return kinds
 }
 function approvalDecidedBy(attendanceCorrectionId, partyId) {
-    return rows("mantle.humanres.approval.PeopleApproval", {sourceEntityName: CORRECTION, sourceId: attendanceCorrectionId}).some(
-        approval =>
-            rows("mantle.humanres.approval.PeopleApprovalDecision", {peopleApprovalId: approval.peopleApprovalId}).some(
-                row => row.decidedByPartyId === partyId
-            )
-    )
+    return approvals()
+        .decisionsOf(attendanceKind, attendanceCorrectionId)
+        .some(row => row.decidedByPartyId === partyId)
 }
 function readableDay(userScope, attendanceDayId) {
     const day = text(attendanceDayId) ? one(DAY, {attendanceDayId: text(attendanceDayId)}) : null
@@ -953,7 +950,7 @@ function requestCorrection(p) {
     const correction = one(CORRECTION, {attendanceCorrectionId: created.attendanceCorrectionId})
     approvals().request({
         approvalKindEnumId: attendanceKind,
-        sourceId: correction.attendanceCorrectionId,
+        recordId: correction.attendanceCorrectionId,
         organizationPartyId: correction.organizationPartyId,
         departmentPartyId: correction.departmentPartyId || null,
         subjectPartyId: correction.partyId,
@@ -996,7 +993,7 @@ function decideCorrection(p) {
             statusEnumId: "AcsWithdrawn",
             decidedDate: ec.user.nowTimestamp
         })
-        approvals().sourceChanged(attendanceKind, correction.attendanceCorrectionId)
+        approvals().recordChanged(attendanceKind, correction.attendanceCorrectionId)
         settleDay(day.attendanceDayId)
         return Object.assign(correctionAnswer(one(CORRECTION, {attendanceCorrectionId: correction.attendanceCorrectionId})), {
             repeated: false
@@ -1005,11 +1002,12 @@ function decideCorrection(p) {
     const asked = correction.statusEnumId
     const decided = call("mantle.humanres.PeopleApprovalServices.record#Decision", {
         approvalKindEnumId: attendanceKind,
-        peopleApprovalId: text(p.peopleApprovalId) || null,
-        sourceId: correction.attendanceCorrectionId,
+        approvalId: text(p.approvalId) || null,
+        recordId: correction.attendanceCorrectionId,
         decision: action,
         reason: text(p.reason) || null,
-        sourceRevision: text(p.sourceRevision) || null,
+        recordRevision: text(p.recordRevision) || null,
+        approvalStepIds: p.approvalStepIds || null,
         operationKey: text(p.operationKey) || null
     })
     if (decided.repeated)
@@ -1026,7 +1024,7 @@ function decideCorrection(p) {
         })
         call("update#" + DAY, {attendanceDayId: day.attendanceDayId, attendanceCorrectionId: correction.attendanceCorrectionId})
         settleDay(day.attendanceDayId)
-    } else if (decided.statusId === "PapRefused") {
+    } else if (decided.statusId === "ApvRefused") {
         call("update#" + CORRECTION, {
             attendanceCorrectionId: correction.attendanceCorrectionId,
             statusEnumId: "AcsRefused",
@@ -1055,8 +1053,9 @@ function decideNotice(p, decision) {
     if (p.recordEntityName && p.recordEntityName !== CORRECTION) denied("SOURCE_INVALID", "Not an attendance approval")
     return decideCorrection({
         attendanceCorrectionId: p.recordId,
-        peopleApprovalId: message.peopleApprovalId,
-        sourceRevision: message.sourceRevision,
+        approvalId: message.approvalId,
+        recordRevision: message.recordRevision,
+        approvalStepIds: message.approvalStepIds,
         decision,
         reason: p.reason
     })
