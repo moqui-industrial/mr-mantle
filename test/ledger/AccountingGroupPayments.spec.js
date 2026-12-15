@@ -293,7 +293,8 @@ feature("a shared payment reconciles in each seller's book, and a missing postin
                     .condition({paymentId, organizationPartyId: org, direction: "receivable"})
                     .condition("debitGlAccountClassEnumId", "ACCOUNTS_RECEIVABLE")
                     .condition("creditGlAccountClassEnumId", "ACCOUNTS_RECEIVABLE")
-                    .condition("appliedDate", "less-equals", ec.user.nowTimestamp)
+                    // the fixtures' noon, not now: a run before noon would leave today's application out
+                    .condition("appliedDate", "less-equals", lead.timestamp)
                     .selectField("paymentId,amountApplied,debitMinusCredit,creditMinusDebit").list()
             )
             const period = h.lib.find("mantle.party.time.TimePeriod", {partyId: org, timePeriodTypeId: "FiscalMonth"})
