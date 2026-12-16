@@ -751,3 +751,50 @@ feature("a paid break's child entry and a deletion with its child entries ask wh
         patEntry != null
     }
 })
+
+feature("a new task's organization is its facility's too, as OrganizationScope assigns it: another organization's is refused", {
+    when() {
+        const T = "mantle.work.TaskServices.create#Task",
+            S = "mantle.work.TaskServices.create#SimpleTask"
+        for (const [facilityId, ownerPartyId] of [
+            ["WTA_ORG_FAC", "WTA_ORG"],
+            ["WTA_ORG2_FAC", "WTA_ORG2"]
+        ])
+            call("create#mantle.facility.Facility", {
+                facilityId,
+                ownerPartyId,
+                facilityName: facilityId,
+                facilityTypeEnumId: "FcTpWarehouse"
+            })
+        const elsewhere = {facilityId: "WTA_ORG2_FAC", assignToPartyId: parties.Pat}
+        // a task with no owner, a maintenance task and a production run take the facility's organization
+        const noOwner = errorOfAs("wta.pat", S, Object.assign({workEffortName: "Unowned elsewhere"}, elsewhere))
+        const maintenance = errorOfAs(
+            "wta.pat",
+            T,
+            Object.assign({workEffortName: "Upkeep elsewhere", purposeEnumId: "WepMaintenance"}, elsewhere)
+        )
+        const production = errorOfAs(
+            "wta.pat",
+            T,
+            Object.assign({workEffortName: "Run elsewhere", purposeEnumId: "WepProductionRun"}, elsewhere)
+        )
+        const home = as(
+            "wta.pat",
+            () =>
+                call(S, {workEffortName: "Unowned at home", facilityId: "WTA_ORG_FAC", assignToPartyId: parties.Pat}).workEffortId
+        )
+        const made = ec.entity
+            .find("mantle.work.effort.WorkEffort")
+            .condition("workEffortName", "in", ["Unowned elsewhere", "Upkeep elsewhere", "Run elsewhere"])
+            .count()
+        return {noOwner, maintenance, production, home: we(home), made}
+    },
+    then({noOwner, maintenance, production, home, made}) {
+        noOwner.includes("PERMISSION_DENIED")
+        maintenance.includes("PERMISSION_DENIED")
+        production.includes("PERMISSION_DENIED")
+        made == 0
+        home.organizationPartyId == "WTA_ORG"
+    }
+})

@@ -95,13 +95,15 @@ function managesUnprojected(ownerPartyId, organizationPartyId) {
     const userOrgs = orgsOf(me())
     return !taskOrgs.length || taskOrgs.some(id => userOrgs.includes(id))
 }
-/* the organization a new task is in: the one named, else its owner when the owner is an organization (OrganizationScope.js
- * assigns it so), else none */
+/* the organization a new task is in, as OrganizationScope.js assigns it (newWorkOrganization: the one named, else its owner
+ * when an internal organization, else its facility's for a maintenance task, a production run or a task with no owner); a
+ * parent's is the parent's, which requireCreate's parent and project rules decide */
 function taskOrganization(p) {
-    if (p.organizationPartyId) return String(p.organizationPartyId)
-    if (!p.ownerPartyId) return null
-    const owner = ec.entity.find("mantle.party.Party").condition("partyId", String(p.ownerPartyId)).disableAuthz().one()
-    return owner?.partyTypeEnumId === "PtyOrganization" ? owner.partyId : null
+    const parent = p.parentWorkEffortId || p.rootWorkEffortId
+    if (parent) return p.organizationPartyId ? String(p.organizationPartyId) : null
+    return ec.resource
+        .script("component://mr-mantle/service/mantle/OrganizationScope.js")
+        .newWorkOrganization(Object.assign({}, p, {workEffortTypeEnumId: "WetTask"}))
 }
 /* true when the user may create the task (p: create#Task's or create#SimpleTask's parameters); else an error is added and
  * false is answered. A task in an organization (taskOrganization) only of one of the user's organizations, but for ADMIN.
