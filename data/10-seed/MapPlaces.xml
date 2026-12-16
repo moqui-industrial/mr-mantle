@@ -4,22 +4,22 @@
     <!-- Mantle's map adapters (mr-moqui docs/tools/Maps.md "Record adapters"; service/mantle/other/MapPlaceServices.xml,
         MapPlaces.js): the framework's local-map dialog and record layers resolve these keys to their services, and a browser sends
         only the key. The registration grants nothing: each service checks the caller itself. -->
-    <moqui.maps.MapAdapter adapterKey="postalAddress" description="Postal address" sequenceNum="100"
+    <moqui.maps.MapAdapter mapAdapterKey="postalAddress" description="Postal address" sequenceNum="100"
             contextServiceName="mantle.other.MapPlaceServices.get#PostalAddressPlace"
             storeServiceName="mantle.other.MapPlaceServices.store#PostalAddressPlace"/>
-    <moqui.maps.MapAdapter adapterKey="party" description="Party" sequenceNum="110"
+    <moqui.maps.MapAdapter mapAdapterKey="party" description="Party" sequenceNum="110"
             contextServiceName="mantle.other.MapPlaceServices.get#PartyPlace"
             storeServiceName="mantle.other.MapPlaceServices.store#PartyPlace"/>
-    <moqui.maps.MapAdapter adapterKey="facility" description="Facility" sequenceNum="120"
+    <moqui.maps.MapAdapter mapAdapterKey="facility" description="Facility" sequenceNum="120"
             contextServiceName="mantle.other.MapPlaceServices.get#FacilityPlace"
             storeServiceName="mantle.other.MapPlaceServices.store#FacilityPlace"
             featuresServiceName="mantle.other.MapPlaceServices.find#FacilityPlaces"/>
-    <moqui.maps.MapAdapter adapterKey="asset" description="Asset" sequenceNum="130"
+    <moqui.maps.MapAdapter mapAdapterKey="asset" description="Asset" sequenceNum="130"
             contextServiceName="mantle.other.MapPlaceServices.get#AssetPlace"
             storeServiceName="mantle.other.MapPlaceServices.store#AssetPlace"
             featuresServiceName="mantle.other.MapPlaceServices.find#AssetPlaces"/>
     <!-- read only (no store service): an order's, a shipment's or an invoice's own address, located on its party's address -->
-    <moqui.maps.MapAdapter adapterKey="transactionAddress" description="Transaction address" sequenceNum="140"
+    <moqui.maps.MapAdapter mapAdapterKey="transactionAddress" description="Transaction address" sequenceNum="140"
             contextServiceName="mantle.other.MapPlaceServices.get#TransactionAddressPlace"/>
 
     <!-- Their grants, and PARTY_LOCATION_EDIT, are initial settings: data/15-seed-initial/Access.xml. -->

@@ -143,7 +143,7 @@
         org.moqui.admin.DataTransferServices. Its owner batch stays ProductCatalogOperation and its five steps
         ProductImportServices', each with its own authority (the kinds above name each kind's permission), so the
         registration names no permission of its own and adds no right. -->
-    <moqui.server.TransferTarget targetId="catalog" direction="import" targetMode="steps" title="Product import"
+    <moqui.server.TransferTarget transferTargetId="catalog" direction="import" targetMode="steps" title="Product import"
             description="Products, identifiers, categories, features, prices and supplier prices, by import kind"
             effectsNote="Each ready row creates or updates one catalog record through its own service, with its permission and effective dates."
             ownerApp="Products" targetVersion="1" fieldLabel="Catalog field" scopeLabel="Organization"

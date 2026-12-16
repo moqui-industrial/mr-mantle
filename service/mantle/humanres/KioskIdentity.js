@@ -452,7 +452,7 @@ function setMyPin(p) {
 // The registered device of this request, whose display account is the user, with PEOPLE_KIOSK_PUNCH; else refused.
 function deviceOfRequest() {
     const current = UserSecurityChecks.currentDevice()
-    const device = current?.deviceId ? one(DEVICE, {deviceId: current.deviceId}) : null
+    const device = current?.deviceId ? one(DEVICE, {deviceCredentialId: current.deviceId}) : null
     if (!device || !ec.user.userId || device.displayUserId !== ec.user.userId)
         denied("DEVICE_REQUIRED", "A kiosk punch is recorded only at a registered clocking device")
     if (!ec.user.hasPermission("PEOPLE_KIOSK_PUNCH")) denied("PERMISSION_DENIED", "This device does not record punches")
@@ -475,7 +475,7 @@ const recordAttempt = (deviceId, reasonCode, kioskBadgeId) =>
 function recentRefusals(device, at) {
     const recent = () =>
         find(ATTEMPT)
-            .condition("deviceId", device.deviceId)
+            .condition("deviceId", device.deviceCredentialId)
             .condition("attemptDate", "greater-equals", stamp(at - deviceWindowMs))
     const count = recent().count()
     const last = count ? first(recent().orderBy("-attemptDate")) : null
@@ -555,10 +555,10 @@ function noticeBurst(device, at) {
         const {count} = recentRefusals(device, at)
         if (count < noticeAt) return
         ec.transaction.runRequireNew(null, "Telling HR of a clocking kiosk's refused attempts", () => {
-            const row = find(NOTICE, {deviceId: device.deviceId}).forUpdate(true).one()
+            const row = find(NOTICE, {deviceId: device.deviceCredentialId}).forUpdate(true).one()
             if (row && ms(row.lastNoticeDate) > at - noticeEveryMs) return
             call((row ? "update#" : "create#") + NOTICE, {
-                deviceId: device.deviceId,
+                deviceId: device.deviceCredentialId,
                 lastNoticeDate: ec.user.nowTimestamp,
                 lastRefusalCount: count
             })
@@ -567,18 +567,18 @@ function noticeBurst(device, at) {
                 new Set(hrEditorUsers(organizationPartyIds, at).concat(accessAdminUsers(organizationPartyIds, at)))
             )
             if (!userIds.length) {
-                ec.logger.warn("Clocking device " + device.deviceId + " had " + count + " refused attempts: no one to tell")
+                ec.logger.warn("Clocking device " + device.deviceCredentialId + " had " + count + " refused attempts: no one to tell")
                 return
             }
             ec.makeNotificationMessage()
                 .topic("PeopleKioskRefusals")
                 .message({
-                    deviceId: device.deviceId,
-                    deviceName: device.deviceName || device.deviceId,
+                    deviceId: device.deviceCredentialId,
+                    deviceName: device.deviceName || device.deviceCredentialId,
                     refusalCount: count,
                     windowMinutes: deviceWindowMs / minuteMs
                 })
-                .record(DEVICE, device.deviceId)
+                .record(DEVICE, device.deviceCredentialId)
                 .userIds(userIds)
                 .directOnly()
                 .send()
@@ -586,14 +586,14 @@ function noticeBurst(device, at) {
         })
     } catch (error) {
         ec.message.clearErrors()
-        ec.logger.error("The refused attempts notice of clocking device " + device.deviceId + " was not sent: " + error.message)
+        ec.logger.error("The refused attempts notice of clocking device " + device.deviceCredentialId + " was not sent: " + error.message)
     }
 }
 // A refusal of a proof, counted at the device in a transaction of its own (with the badge's count, when the update is given), a
 // burst told to HR.
 function refuse(device, reasonCode, message, kioskBadgeId) {
     ec.transaction.runRequireNew(null, "Recording a refused kiosk attempt", () =>
-        recordAttempt(device.deviceId, reasonCode, kioskBadgeId)
+        recordAttempt(device.deviceCredentialId, reasonCode, kioskBadgeId)
     )
     noticeBurst(device, nowMs())
     denied(reasonCode, message)
@@ -613,7 +613,7 @@ function identify(device, badgeText, pin) {
     ec.transaction.runRequireNew(null, "Checking a kiosk badge and PIN", () => {
         badge = find(BADGE, {kioskBadgeId: found.kioskBadgeId}).forUpdate(true).one()
         const refused = (reasonCode, message) => {
-            recordAttempt(device.deviceId, reasonCode, badge.kioskBadgeId)
+            recordAttempt(device.deviceCredentialId, reasonCode, badge.kioskBadgeId)
             refusal = [reasonCode, message]
         }
         if (badge.revokedDate) return refused("BADGE_REVOKED", "This badge is no longer valid: ask HR for a new one")
@@ -625,7 +625,7 @@ function identify(device, badgeText, pin) {
             return refused("PIN_NOT_SET", "Set your PIN in self-service first: this badge works once you have")
         if (!validPin(pin) || !ec.user.passwordsMatch(text(pin), badge.pinHash, null, null, false)) {
             // the attempt is kept by the count
-            const counted = countWrongPin(badge, at, device.deviceId)
+            const counted = countWrongPin(badge, at, device.deviceCredentialId)
             stopped = counted.disabled
             refusal = ["PIN_WRONG", wrongPinText(counted, "The PIN is not right")]
             return
@@ -636,7 +636,7 @@ function identify(device, badgeText, pin) {
             failedCount: 0,
             lockCount: 0,
             lastUsedDate: ec.user.nowTimestamp,
-            lastDeviceId: device.deviceId
+            lastDeviceId: device.deviceCredentialId
         })
     })
     if (refusal) {

@@ -959,11 +959,11 @@ kit => {
     /* An artifact of a run of the release's tag (releasable), with the run; null for one of another run, commit or
        repository. */
     function tagArtifact(r, ref, artifactId) {
-        const artifact = one("moqui.resource.GitRunArtifact", {artifactId})
+        const artifact = one("moqui.resource.GitRunArtifact", {gitRunArtifactId: artifactId})
         if (!artifact || artifact.artifactKind !== "artifact" || artifact.repositoryId !== r.repo.repositoryId) return null
         const run = artifact.pipelineRunId ? one("moqui.resource.GitPipelineRun", {pipelineRunId: artifact.pipelineRunId}) : null
         if (!releasable(r, ref, run)) return null
-        return {artifact: {...artifact, fileName: text(artifact.name) + ".tar.gz"}, run}
+        return {artifact: {...artifact, artifactId: artifact.gitRunArtifactId, fileName: text(artifact.name) + ".tar.gz"}, run}
     }
     /* A run's artifact as a release's file. The file is not copied: the asset names the artifact, which is kept past its
        expiry while an asset names it (GitRunArtifact.keep), and is sent from the engine's content when downloaded
@@ -973,7 +973,7 @@ kit => {
         if (size > ASSET_LIMIT) invalid("notAvailable: A file over " + ASSET_LIMIT + " bytes is not a release's")
         nameFree(r.repo.repositoryId, release.workEffortId, name)
         roomFor(r.repo, size)
-        const row = one("moqui.resource.GitRunArtifact", {artifactId: artifact.artifactId}, true)
+        const row = one("moqui.resource.GitRunArtifact", {gitRunArtifactId: artifact.artifactId}, true)
         if (!row || !row.blobId) invalid("notAvailable: The run's file is no longer there")
         if (row.keep !== "Y") update(row, {keep: "Y"})
         return makeAsset(r, release, ref, {
@@ -1095,7 +1095,7 @@ kit => {
             const others = find(M + "SmithyReleaseAsset", {artifactId: asset.artifactId})
                 .condition("assetId", "not-equals", asset.assetId)
                 .count()
-            const artifact = others ? null : one("moqui.resource.GitRunArtifact", {artifactId: asset.artifactId})
+            const artifact = others ? null : one("moqui.resource.GitRunArtifact", {gitRunArtifactId: asset.artifactId})
             if (artifact && artifact.keep === "Y") update(artifact, {keep: "N"})
         }
         // only a file this site keeps under the content root is removed, never another stored location (SEC-PFS-82)

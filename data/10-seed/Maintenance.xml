@@ -102,7 +102,7 @@
         showing the run maps (IronStone: Admin.js mountRoutes). -->
     <moqui.basic.Enumeration enumId="AitMntSourceKey" enumTypeId="AssetIdentificationType"
             description="Maintenance import source and key"/>
-    <moqui.server.TransferTarget targetId="equipment" direction="import" targetMode="rows" title="Equipment"
+    <moqui.server.TransferTarget transferTargetId="equipment" direction="import" targetMode="rows" title="Equipment"
             description="Equipment registered in an organization, with its location, custodian, supplier warranty and starting meter reading"
             effectsNote="Each row registers one piece of equipment, or changes the one its source key or ID names, as New equipment does: its location, custodian and starting reading. No cost, book value or maintenance history is imported."
             ownerApp="Maintenance" targetVersion="1" fieldLabel="Equipment field" scopeLabel="Organization"

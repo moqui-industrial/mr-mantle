@@ -90,7 +90,7 @@ feature("an identity operator makes a display account of its own organization, w
         person("One", "sdv.one", orgId)
         person("Two", "sdv.two", otherOrgId)
         call("create#moqui.security.ArtifactGroup", {artifactGroupId: "SDV_SCREENS", description: "Spec wall screens"})
-        call("create#moqui.security.DeviceRouteGroup", {routeGroupId: "SDV_WALLS", description: "Spec walls", artifactGroupId: "SDV_SCREENS"})
+        call("create#moqui.security.DeviceRouteGroup", {deviceRouteGroupId: "SDV_WALLS", description: "Spec walls", artifactGroupId: "SDV_SCREENS"})
         const out = as("sdv.one", () => ({
             foreign: result(S + "create#DisplayAccount", {displayName: "Other wall", organizationPartyId: otherOrgId, bundleGroupIdList: ["SDV_READERS"]}),
             privileged: result(S + "create#DisplayAccount", {displayName: "Root wall", organizationPartyId: orgId, bundleGroupIdList: ["ADMIN"]}),
@@ -139,7 +139,7 @@ feature("a device is registered, shown its code once, listed and revoked only wi
             reveal: result(S + "reveal#SharedDeviceCode", {deviceId: registered.deviceId}),
             revoke: result(S + "revoke#SharedDevice", {deviceId: registered.deviceId})
         }))
-        out.afterForeign = rows("moqui.security.DeviceCredential", {deviceId: registered.deviceId})[0].revokedDate
+        out.afterForeign = rows("moqui.security.DeviceCredential", {deviceCredentialId: registered.deviceId})[0].revokedDate
         Object.assign(
             out,
             as("sdv.one", () => ({
@@ -166,6 +166,6 @@ feature("a device is registered, shown its code once, listed and revoked only wi
         devices.deviceList.length == 1 && devices.deviceList[0].organizations == "Device One Co" && devices.deviceList[0].state == "pending"
         !JSON.stringify(devices).includes(shown.registrationCode)
         revoked.applied === true
-        rows("moqui.security.DeviceCredential", {deviceId: registered.deviceId})[0].revokedDate != null
+        rows("moqui.security.DeviceCredential", {deviceCredentialId: registered.deviceId})[0].revokedDate != null
     }
 })

@@ -85,7 +85,7 @@ function workOrder(key, repair, owner = org, assignees = [state.tech], endHours 
         call("create#mantle.work.effort.WorkEffortParty", {workEffortId, partyId, roleTypeId: "Assignee", fromDate: since})
     return workEffortId
 }
-const shareOf = shareId => one("moqui.maps.LocationShare", {shareId})
+const shareOf = shareId => one("moqui.maps.LocationShare", {locationShareId: shareId})
 const partsOf = linkUrl => {
     const found = /\/location\/([A-Za-z0-9_-]+)#(.+)$/.exec(String(linkUrl || "")) || []
     return {selector: found[1], secret: found[2]}
@@ -230,7 +230,7 @@ feature("the guest link alone taken out blanks its mail, the share going on; an 
         const link = partsOf(made.linkUrl)
         const sent = run(state.tech, "send", {shareId: made.shareId, linkSecret: link.secret})
         const before = mailsOf(link.selector).map(row => String(row.body))
-        const entry = one("moqui.maps.LocationShareAudience", {shareId: made.shareId, audienceTypeEnumId: "LsaLink"})
+        const entry = one("moqui.maps.LocationShareAudience", {locationShareId: made.shareId, audienceTypeEnumId: "LsaLink"})
         login(state.tech)
         ec.service.sync().name(F + "revoke#Audience").parameters({shareId: made.shareId, audienceSeqId: entry.audienceSeqId}).call()
         ec.message.clearErrors()

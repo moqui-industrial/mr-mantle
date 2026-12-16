@@ -194,7 +194,7 @@ spec({
                 nameIsPattern: "N"
             })
             make("moqui.security.DeviceRouteGroup", {
-                routeGroupId: prefix,
+                deviceRouteGroupId: prefix,
                 description: "Check-in spec doors",
                 artifactGroupId: prefix,
                 homePath: "/apps/AppList",
@@ -230,7 +230,7 @@ spec({
         login(lib.OPERATOR)
         system(() => {
             ec.entity.find("moqui.security.DeviceCredential").condition("displayUserId", state.display).deleteAll()
-            ec.entity.find("moqui.security.DeviceRouteGroup").condition("routeGroupId", prefix).deleteAll()
+            ec.entity.find("moqui.security.DeviceRouteGroup").condition("deviceRouteGroupId", prefix).deleteAll()
             // its Marketing bundle row and its groups' MARKETING_CHECKIN grants, so Admin's registry of Marketing's bundles and the
             // permission's holders are the seeded ones for a later spec of the worker (MarketingAccess; follow-up 7)
             ec.entity

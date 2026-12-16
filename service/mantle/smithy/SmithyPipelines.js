@@ -712,11 +712,11 @@ kit => {
         pipelinesShown(r)
         const a = core.actor()
         if (!text(p.artifactId)) missing()
-        const artifact = one("moqui.resource.GitRunArtifact", {artifactId: text(p.artifactId)})
+        const artifact = one("moqui.resource.GitRunArtifact", {gitRunArtifactId: text(p.artifactId)})
         if (!artifact || !["artifact", "report"].includes(artifact.artifactKind)) missing()
         if (artifact.repositoryId !== r.repo.repositoryId) missing()
         const owning = artifact.pipelineRunId ? one("moqui.resource.GitPipelineRun", {pipelineRunId: artifact.pipelineRunId}) : null
-        const job = artifact.jobRunId ? one("moqui.resource.GitJobRun", {jobRunId: artifact.jobRunId}) : null
+        const job = artifact.gitJobRunId ? one("moqui.resource.GitJobRun", {gitJobRunId: artifact.gitJobRunId}) : null
         if (!owning || owning.repositoryId !== r.repo.repositoryId || job?.pipelineRunId !== owning.pipelineRunId) missing()
         if (!visible(r, owning, a)) missing()
         const report = artifact.artifactKind === "report"
@@ -730,13 +730,13 @@ kit => {
         }
         // the REST servlet's request: the engine sends it as this response, with Range, ETag and If-Range
         if (ec.web?.response) {
-            const {problem} = engine("send#RunArtifact", {artifactId: artifact.artifactId, inline: false, includeHidden: true})
+            const {problem} = engine("send#RunArtifact", {artifactId: artifact.gitRunArtifactId, inline: false, includeHidden: true})
             if (problem != null) missing()
             return {sent: true, file, sha256: artifact.contentHash || null}
         }
         // over the PASS gRPC path (and any caller with no response): the artifact's read-only ci-artifact:// location,
         // which the transport opens as the authority (Pipelines.md, An artifact's location)
-        const location = artifactLocation(artifact.artifactId, engine)
+        const location = artifactLocation(artifact.gitRunArtifactId, engine)
         if (!location) missing()
         return {file, sha256: artifact.contentHash || null, location}
     }
@@ -1423,8 +1423,8 @@ kit => {
             : null
         if (!repo || !deployment || deployment.repositoryId !== repositoryId || deployment.statusId !== "waiting-approval")
             return {notified: 0}
-        const environment = deployment.environmentId
-            ? one("moqui.resource.GitCiEnvironment", {environmentId: deployment.environmentId})
+        const environment = deployment.gitCiEnvironmentId
+            ? one("moqui.resource.GitCiEnvironment", {gitCiEnvironmentId: deployment.gitCiEnvironmentId})
             : null
         // an environment with an approver group (not one Smithy made: it names none) has its group told by the engine
         if (!environment || environment.approverUserGroupId) return {notified: 0}

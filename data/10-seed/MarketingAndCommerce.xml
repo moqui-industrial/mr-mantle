@@ -24,14 +24,14 @@
         - marketingAudienceMembers: a list's members as rows of the framework's export (a file written here, its record kept and bounded
           as every export's), asking MARKETING_AUDIENCE_EXPORT alone; the address is a field of its own, given to a holder of
           MARKETING_AUDIENCE_VIEW only. The owner places are keys the app showing them resolves (IronStone: Admin.js mountRoutes). -->
-    <moqui.server.TransferTarget targetId="marketingAudience" direction="import" targetMode="wizard" title="Marketing audience members"
+    <moqui.server.TransferTarget transferTargetId="marketingAudience" direction="import" targetMode="wizard" title="Marketing audience members"
             description="Contacts for a Marketing list, with their consent evidence, previewed and imported in Marketing's audience import"
             effectsNote="Each row files one subscription request for the list, pending until the person confirms or accepted with the evidence you give; a withdrawal or a suppression is never cleared. A contact is matched by the list's address alone, or made."
             ownerApp="Marketing" targetVersion="1" scopeLabel="Organization"
             findService="mantle.marketing.AudienceServices.find#AudienceImportRuns"
             importPermission="MARKETING_AUDIENCE_IMPORT,MARKETING_AUDIENCE_EDIT" viewPermission="MARKETING_AUDIENCE_VIEW"
             ownerRoute="marketingAudienceImport" sequenceNum="72"/>
-    <moqui.server.TransferTarget targetId="marketingAudienceMembers" direction="export" targetMode="rows" title="Marketing list members"
+    <moqui.server.TransferTarget transferTargetId="marketingAudienceMembers" direction="export" targetMode="rows" title="Marketing list members"
             description="The members of a Marketing list with their state, as a file"
             ownerApp="Marketing" targetVersion="1" scopeLabel="List"
             columnsJson="[{&quot;name&quot;:&quot;partyId&quot;,&quot;label&quot;:&quot;Contact ID&quot;,&quot;required&quot;:true},{&quot;name&quot;:&quot;partyName&quot;,&quot;label&quot;:&quot;Name&quot;},{&quot;name&quot;:&quot;status&quot;,&quot;label&quot;:&quot;State&quot;,&quot;required&quot;:true},{&quot;name&quot;:&quot;fromDate&quot;,&quot;label&quot;:&quot;Since&quot;},{&quot;name&quot;:&quot;thruDate&quot;,&quot;label&quot;:&quot;Until&quot;,&quot;selected&quot;:false},{&quot;name&quot;:&quot;address&quot;,&quot;label&quot;:&quot;Address&quot;,&quot;permission&quot;:&quot;MARKETING_AUDIENCE_VIEW&quot;}]"
@@ -324,7 +324,7 @@
         framework's org.moqui.admin.DataTransferServices. Its batches stay SystemMessages committed through the channel
         intake in Commerce's own wizard, so only the result contract is registered: the batches of the stores the caller
         operates, each with the place that opens it. -->
-    <moqui.server.TransferTarget targetId="channelOrders" direction="import" targetMode="wizard" title="Channel orders"
+    <moqui.server.TransferTarget transferTargetId="channelOrders" direction="import" targetMode="wizard" title="Channel orders"
             description="Order files of a sales channel, previewed and committed in Commerce's ChannelImport"
             effectsNote="Each order is received through the store's channel intake, as an order the channel sent."
             ownerApp="Commerce" targetVersion="1" scopeLabel="Organization"

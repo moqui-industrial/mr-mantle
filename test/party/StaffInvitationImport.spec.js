@@ -187,7 +187,7 @@ feature(
             has(out.badOption.error, /whole number from 1 to 30/)
             has(operator.error, /ADMIN_TRANSFER_RUN is required/)
             invitationsOf("pw").length == 0
-            rows("moqui.server.TransferBatch", {targetId: TARGET}).length == 0
+            rows("moqui.server.TransferBatch", {transferTargetId: TARGET}).length == 0
         }
     }
 )
@@ -228,7 +228,7 @@ feature(
             })
             // an apply that stopped before a row's result was kept: the row reads valid again, and its invitation is there
             const item = ec.entity.makeValue("moqui.server.TransferItem")
-            item.setFields({transferId: out.staged.operationKey, itemSeqId: 1, result: "valid"}, true, null, null)
+            item.setFields({transferBatchId: out.staged.operationKey, itemSeqId: 1, result: "valid"}, true, null, null)
             item.update()
             as("sinvi.importer." + run, () => {
                 const current = step("get#Transfer", {operationKey: out.staged.operationKey})

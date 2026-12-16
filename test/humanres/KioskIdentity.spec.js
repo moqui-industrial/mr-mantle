@@ -177,7 +177,7 @@ spec({
             nameIsPattern: "N"
         })
         call("create#moqui.security.DeviceRouteGroup", {
-            routeGroupId: prefix,
+            deviceRouteGroupId: prefix,
             description: "Kiosk spec clocks",
             artifactGroupId: prefix,
             homePath: "/apps/AppList"
@@ -204,7 +204,7 @@ spec({
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         ec.entity.find("moqui.security.DeviceCredential").condition("displayUserId", state.display).disableAuthz().deleteAll()
-        ec.entity.find("moqui.security.DeviceRouteGroup").condition("routeGroupId", prefix).disableAuthz().deleteAll()
+        ec.entity.find("moqui.security.DeviceRouteGroup").condition("deviceRouteGroupId", prefix).disableAuthz().deleteAll()
     }
 })
 

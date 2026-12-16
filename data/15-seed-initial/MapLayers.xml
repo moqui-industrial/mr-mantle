@@ -5,8 +5,8 @@
         assets with their own point, each viewport read by the adapter in the viewer's scope. In no profile: a map shows one when
         it asks for it by ID (layerIds), or when an administrator adds it to a profile. Initial data, so an administrator's change
         is kept by a later load. -->
-    <moqui.maps.MapLayer layerId="MANTLE_FACILITIES" layerName="Facilities" formatEnumId="MLF_ADAPTER" adapterKey="facility"
+    <moqui.maps.MapLayer layerId="MANTLE_FACILITIES" layerName="Facilities" formatEnumId="MLF_ADAPTER" mapAdapterKey="facility"
             description="The facilities of your organizations that have a location of their own"/>
-    <moqui.maps.MapLayer layerId="MANTLE_ASSETS" layerName="Assets" formatEnumId="MLF_ADAPTER" adapterKey="asset"
+    <moqui.maps.MapLayer layerId="MANTLE_ASSETS" layerName="Assets" formatEnumId="MLF_ADAPTER" mapAdapterKey="asset"
             description="The assets of your organizations that have a location of their own"/>
 </entity-facade-xml>

@@ -228,7 +228,7 @@
           check of a mail rule's createLead action every rule save runs (SalesIntake.secas.xml);
         - the lost reason the intake purge closes an untouched lead with (the user's call of Nov 13), ended from the start so it is
           offered to no one. -->
-    <moqui.server.TransferTarget targetId="opportunities" direction="import" targetMode="rows" title="Leads and opportunities"
+    <moqui.server.TransferTarget transferTargetId="opportunities" direction="import" targetMode="rows" title="Leads and opportunities"
             description="Leads and opportunities of an organization, each with its stage, owner, account and amount"
             effectsNote="Each row makes one lead or opportunity, or changes the one its source key or ID names when you choose to update matched deals, as New lead and New opportunity do. No account is made: a row names an existing account or none."
             ownerApp="Sales" targetVersion="1" fieldLabel="Deal field" scopeLabel="Organization"

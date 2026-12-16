@@ -213,13 +213,13 @@
         cutover's opening items), so only its result contract is registered: the service that answers, for the caller and
         by Accounting's own authority and organization scope, the runs to list with the place that opens each. Nothing is
         staged or applied through the registration, and it adds no right. -->
-    <moqui.server.TransferTarget targetId="statementImports" direction="import" targetMode="wizard" title="Bank statements"
+    <moqui.server.TransferTarget transferTargetId="statementImports" direction="import" targetMode="wizard" title="Bank statements"
             description="Statement files of a bank account (BAI2, OFX, CSV), reviewed and committed in Accounting's Banking"
             effectsNote="Committed lines become bank lines of the account, to reconcile; nothing is posted by the import."
             ownerApp="Accounting" targetVersion="1" scopeLabel="Organization"
             findService="mantle.account.ReconciliationServices.find#StatementImportRuns"
             ownerRoute="accountingStatementImport" sequenceNum="40"/>
-    <moqui.server.TransferTarget targetId="openingOpenItems" direction="import" targetMode="wizard" title="Opening open items"
+    <moqui.server.TransferTarget transferTargetId="openingOpenItems" direction="import" targetMode="wizard" title="Opening open items"
             description="The open customer invoices and supplier bills at an organization's cutover, a step of Accounting's setup"
             effectsNote="Each row becomes an open invoice or bill dated before the opening date; the setup run keeps the latest import's result."
             ownerApp="Accounting" targetVersion="1" scopeLabel="Organization"

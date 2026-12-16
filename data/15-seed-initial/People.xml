@@ -118,7 +118,7 @@
         permission PEOPLE_IMPORT with PEOPLE_HR_VIEW and PEOPLE_HR_EDIT, which the services check again with the employer; no ADMIN_*
         permission; its runs are read with PEOPLE_HR_VIEW and People's scope, which find#ImportRuns checks again. Nothing is staged or applied through the registration, and it adds no
         right. Its owner place is People's TimeImport (the app maps ownerRoute). -->
-    <moqui.server.TransferTarget targetId="timeAndAttendance" direction="import" targetMode="wizard" title="Time and attendance"
+    <moqui.server.TransferTarget transferTargetId="timeAndAttendance" direction="import" targetMode="wizard" title="Time and attendance"
             description="Clock events of a device or time system (worker, time, in or out), previewed and recorded in People's Time import"
             effectsNote="Each new event becomes a raw attendance punch of the worker's employment; events already recorded are skipped. Nothing is approved and no timesheet changes."
             ownerApp="People" targetVersion="1" scopeLabel="Employer"

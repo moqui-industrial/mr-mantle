@@ -191,7 +191,7 @@ function sendLink(p) {
     if (!ec.user.userId) denied("PERMISSION_DENIED", "Sign in first")
     // two sends at once cannot both mail the link: the service's semaphore (by shareId) makes the second wait, then it
     // finds the first's mail. Not a lock of the share's row, which a transaction would hold through the SMTP session.
-    const share = find(SHARE).condition("shareId", text(p.shareId) || "").one()
+    const share = find(SHARE).condition("locationShareId", text(p.shareId) || "").one()
     if (!share || share.ownerUserId !== ec.user.userId || share.recordAdapterKey !== ADAPTER_KEY)
         denied("SHARE_NOT_FOUND", "Location share not found")
     const now = ms(ec.user.nowTimestamp)
@@ -203,7 +203,7 @@ function sendLink(p) {
         recordKey = null
     }
     const record = workOrderFor(recordKey?.workEffortId)
-    const link = find(AUDIENCE).condition({shareId: share.shareId, audienceTypeEnumId: "LsaLink"}).condition("revokedDate", null).one()
+    const link = find(AUDIENCE).condition({locationShareId: share.locationShareId, audienceTypeEnumId: "LsaLink"}).condition("revokedDate", null).one()
     const secret = text(p.linkSecret) || ""
     if (!link || !LINK_PART.test(secret) || ec.user.singleUseCodeHash(link.tokenSelector + "." + secret) !== link.tokenHash)
         denied("LINK_MISMATCH", "That is not this share's link")
@@ -286,7 +286,7 @@ function blankMail(p) {
     let blanked = 0
     try {
         // the share's links, or the one link revoked (audienceSeqId)
-        let links = find(AUDIENCE).condition({shareId: text(p.shareId) || "", audienceTypeEnumId: "LsaLink"})
+        let links = find(AUDIENCE).condition({locationShareId: text(p.shareId) || "", audienceTypeEnumId: "LsaLink"})
         if (text(p.audienceSeqId)) links = links.condition("audienceSeqId", text(p.audienceSeqId))
         links = Array.from(links.list())
         for (const link of links) {

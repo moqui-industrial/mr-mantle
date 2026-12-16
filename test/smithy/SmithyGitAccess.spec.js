@@ -176,7 +176,7 @@ feature("an account with no password to give again signs in again instead", {
             try {
                 const row = ec.entity.makeValue("moqui.security.public.DelegatedSession")
                 row.setFields({
-                    delegationId: "SGA_DEL_" + token.slice(4, 7),
+                    delegatedSessionId: "SGA_DEL_" + token.slice(4, 7),
                     userId: "SGA_PROVIDER",
                     clientId: "sgaspec",
                     siteId: SITE,

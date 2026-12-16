@@ -193,20 +193,20 @@ function registerSharedDevice(p) {
 // ===== reveal#SharedDeviceCode =====
 function revealSharedDeviceCode(p) {
     requireAny(["ADMIN_ACCESS_MANAGE"])
-    const device = text(p.deviceId) ? one(DEVICE, {deviceId: text(p.deviceId)}) : null
+    const device = text(p.deviceId) ? one(DEVICE, {deviceCredentialId: text(p.deviceId)}) : null
     if (!device || !scopedDisplays().found.has(device.displayUserId))
         return refused("DEVICE_UNAVAILABLE", "That device is not available")
-    return callAuthorized(D + "issue#DeviceCode", {deviceId: device.deviceId, codeMinutes: p.codeMinutes})
+    return callAuthorized(D + "issue#DeviceCode", {deviceId: device.deviceCredentialId, codeMinutes: p.codeMinutes})
 }
 
 // ===== revoke#SharedDevice =====
 function revokeSharedDevice(p) {
     requireAny(["ADMIN_ACCESS_MANAGE"])
-    const device = text(p.deviceId) ? one(DEVICE, {deviceId: text(p.deviceId)}) : null
+    const device = text(p.deviceId) ? one(DEVICE, {deviceCredentialId: text(p.deviceId)}) : null
     // a device whose display account is out of scope is not available, as one that does not exist
     if (!device || !scopedDisplays().found.has(device.displayUserId))
         return refused("DEVICE_UNAVAILABLE", "That device is not available")
-    return callAuthorized(D + "revoke#Device", {deviceId: device.deviceId, reason: p.reason})
+    return callAuthorized(D + "revoke#Device", {deviceId: device.deviceCredentialId, reason: p.reason})
 }
 
 const operations = {

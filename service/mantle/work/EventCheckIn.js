@@ -73,9 +73,9 @@ const timeText = (value, zone) =>
 // The request's door tablet: its credential row and route group, or null outside a device's request.
 function currentDevice() {
     const current = UserSecurityChecks.currentDevice()
-    const device = current?.deviceId ? one(DEVICE, {deviceId: current.deviceId}) : null
+    const device = current?.deviceId ? one(DEVICE, {deviceCredentialId: current.deviceId}) : null
     if (!device) return null
-    return {device, routeGroup: one(ROUTE_GROUP, {routeGroupId: device.routeGroupId})}
+    return {device, routeGroup: one(ROUTE_GROUP, {deviceRouteGroupId: device.deviceRouteGroupId})}
 }
 // The organizations a display account serves: those of its party.
 function displayOrganizations() {
@@ -112,7 +112,7 @@ function doorOf(eventRegistrationOfferId) {
 }
 // A lookup or check-in counted against the door's limit (the device's, or the staff user's); past it refused, looking nothing up.
 function throttle(door) {
-    const key = "mkt-checkin:" + (door.device ? "d:" + door.device.deviceId : "u:" + ec.user.userId)
+    const key = "mkt-checkin:" + (door.device ? "d:" + door.device.deviceCredentialId : "u:" + ec.user.userId)
     const allowed = !!ec.service
         .sync()
         .throwOnError(true)
@@ -353,7 +353,7 @@ function checkInRegistration(p) {
         statusIdAtCheckIn: row.statusId,
         credentialRevision: asked.byCode ? (row.credentialRevision ?? null) : null,
         reason,
-        deviceId: door.device?.deviceId || null,
+        deviceId: door.device?.deviceCredentialId || null,
         checkInByUserId: ec.user.userId || null,
         checkInDate: ec.user.nowTimestamp,
         operationKey

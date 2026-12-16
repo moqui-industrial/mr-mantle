@@ -242,7 +242,7 @@
         registration asks for ADMIN_TRANSFER_RUN besides, and ADMIN_TRANSFER_VIEW to read the records of others' exports of a
         book the reader may view. No field names a permission of its own: what a viewer of a book reads of a contact is the
         whole card (Commons' own export gives the same). -->
-    <moqui.server.TransferTarget targetId="contactBookVCard" direction="export" targetMode="file" title="Contact book (vCard)"
+    <moqui.server.TransferTarget transferTargetId="contactBookVCard" direction="export" targetMode="file" title="Contact book (vCard)"
             description="The contacts of a contact book you may view, as a vCard file other address books read"
             ownerApp="Commons" targetVersion="1" scopeLabel="Contact book"
             columnsJson="[{&quot;name&quot;:&quot;name&quot;,&quot;label&quot;:&quot;Name&quot;,&quot;required&quot;:true},{&quot;name&quot;:&quot;organization&quot;,&quot;label&quot;:&quot;Organization and title&quot;},{&quot;name&quot;:&quot;emails&quot;,&quot;label&quot;:&quot;Email addresses&quot;},{&quot;name&quot;:&quot;phones&quot;,&quot;label&quot;:&quot;Phone numbers&quot;},{&quot;name&quot;:&quot;addresses&quot;,&quot;label&quot;:&quot;Postal addresses&quot;},{&quot;name&quot;:&quot;websites&quot;,&quot;label&quot;:&quot;Websites&quot;},{&quot;name&quot;:&quot;groups&quot;,&quot;label&quot;:&quot;Groups and favorites&quot;},{&quot;name&quot;:&quot;birthday&quot;,&quot;label&quot;:&quot;Birthdays&quot;,&quot;selected&quot;:false},{&quot;name&quot;:&quot;notes&quot;,&quot;label&quot;:&quot;Notes&quot;,&quot;selected&quot;:false}]"
@@ -292,7 +292,7 @@
         with a column named like a password, a factor, a token, a group, a permission or a user id is refused whole. Each row is
         validated by invite#User's own checks and applied by invite#User as the importer, in a transaction of its own.
         Besides ADMIN_IDENTITY_MANAGE, which the row services check, the registration asks for ADMIN_TRANSFER_RUN. -->
-    <moqui.server.TransferTarget targetId="staffInvitations" direction="import" targetMode="rows" title="Staff invitations"
+    <moqui.server.TransferTarget transferTargetId="staffInvitations" direction="import" targetMode="rows" title="Staff invitations"
             description="Invitations of staff to an organization, each with the access it proposes"
             effectsNote="Each row sends one invitation by email, as Invite users does. A person gets the organization and the access when they accept."
             ownerApp="Admin" targetVersion="1" fieldLabel="Invitation field" scopeLabel="Organization"

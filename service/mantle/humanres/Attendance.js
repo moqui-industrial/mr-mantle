@@ -432,7 +432,7 @@ function recordKioskPunch(p) {
             punchTimeText: timeIn(ms(punch.punchDate), punch.timeZone)
         })
     const operationKey = text(p.operationKey) || null
-    const sourceKey = operationKey ? "kiosk:" + device.deviceId + ":" + operationKey : null
+    const sourceKey = operationKey ? "kiosk:" + device.deviceCredentialId + ":" + operationKey : null
     const knownOf = () => {
         const known = sourceKey ? first(find(PUNCH, {sourceKey})) : null
         // an event key of the device is the worker's who recorded it: another worker's retry with it records nothing
@@ -461,9 +461,9 @@ function recordKioskPunch(p) {
         zone,
         sourceEnumId: "AtsKiosk",
         sourceSystem: device.deviceName || "Clocking kiosk",
-        sourceKey: sourceKey || "kiosk:" + device.deviceId + ":" + now + ":" + employment.partyRelationshipId,
+        sourceKey: sourceKey || "kiosk:" + device.deviceCredentialId + ":" + now + ":" + employment.partyRelationshipId,
         facilityId: device.facilityId || null,
-        deviceId: device.deviceId,
+        deviceId: device.deviceCredentialId,
         kioskBadgeId: proved.badge.kioskBadgeId
     })
     return answer(recorded.punch, recorded.repeated)

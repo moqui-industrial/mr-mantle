@@ -44,7 +44,7 @@ spec({
             finishedDate: at
         })
         lib.make("moqui.resource.GitJobRun", {
-            jobRunId: "SST_JOB",
+            gitJobRunId: "SST_JOB",
             pipelineRunId: "SST_RUN",
             repositoryId: ids.repositoryId,
             jobName: "build",
@@ -54,8 +54,8 @@ spec({
             finishedDate: at
         })
         lib.make("moqui.resource.GitRunArtifact", {
-            artifactId: "SST_ARTIFACT",
-            jobRunId: "SST_JOB",
+            gitRunArtifactId: "SST_ARTIFACT",
+            gitJobRunId: "SST_JOB",
             pipelineRunId: "SST_RUN",
             repositoryId: ids.repositoryId,
             artifactKind: "artifact",
@@ -183,7 +183,7 @@ feature("an asset downloads for who views the release, and is Not Found to a str
             download,
             closed,
             maintainer,
-            artifact: lib.row("moqui.resource.GitRunArtifact", {artifactId: "SST_ARTIFACT"})
+            artifact: lib.row("moqui.resource.GitRunArtifact", {gitRunArtifactId: "SST_ARTIFACT"})
         }
     },
     then({asset, image, taken, open, download, closed, maintainer, artifact}) {
@@ -243,7 +243,7 @@ feature("notes keep the site's rules, an artifact of another commit is not a rel
             finishedDate: at
         })
         lib.make("moqui.resource.GitJobRun", {
-            jobRunId: "SST_JOB_OLD",
+            gitJobRunId: "SST_JOB_OLD",
             pipelineRunId: "SST_RUN_OLD",
             repositoryId: ids.repositoryId,
             jobName: "build",
@@ -251,8 +251,8 @@ feature("notes keep the site's rules, an artifact of another commit is not a rel
             statusId: "success"
         })
         lib.make("moqui.resource.GitRunArtifact", {
-            artifactId: "SST_ARTIFACT_OLD",
-            jobRunId: "SST_JOB_OLD",
+            gitRunArtifactId: "SST_ARTIFACT_OLD",
+            gitJobRunId: "SST_JOB_OLD",
             pipelineRunId: "SST_RUN_OLD",
             repositoryId: ids.repositoryId,
             artifactKind: "artifact",

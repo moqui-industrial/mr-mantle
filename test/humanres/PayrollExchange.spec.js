@@ -280,7 +280,7 @@ feature("a group in external processing exports its approved inputs with a manif
         reconciled.statusId == "PxbReconciled"
         executed.statusId == "PxbExecuted"
         // the framework kept its record of the file, as for any export of the target
-        one("moqui.server.TransferBatch", {transferId: executed.transferId}).targetId == "payrollExchangeInputs"
+        one("moqui.server.TransferBatch", {transferBatchId: executed.transferId}).transferTargetId == "payrollExchangeInputs"
         read.rows[0].outcome == "exported"
         fileText.includes(prefix + ":HOURS:ANN")
         fileText.includes("Worked hours")
