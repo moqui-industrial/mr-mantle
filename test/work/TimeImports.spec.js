@@ -165,3 +165,31 @@ feature("time files are uploaded: the summary and the detail", {
         after.some(e => n(e.hours) == 3.5)
     },
 })
+
+feature("a person without PEOPLE_IMPORT imports and uploads no time file", {
+    when() {
+        call("create#moqui.security.UserAccount", { userId: "TIMP_NO_IMPORT", username: "timp.no.import", partyId: workerB,
+            currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394", passwordHashType: "SHA" })
+        const before = entriesOf(workerA).length
+        if (!ec.user.internalLoginUser("timp.no.import")) throw new Error("sign-in failed")
+        try {
+            return {
+                summary: errorOf("mantle.work.TimeServices.import#TimeSummaryFile", { clientPartyId: clientId, fileText: `${workerA},,5,,,,,\n` }),
+                detail: errorOf("mantle.work.TimeServices.import#TimeDetailFile", { clientPartyId: clientId, fileText: `${workerA},,Standard,,,5,\n` }),
+                upload: errorOf("mantle.work.TimeServices.upload#TimeSummaryFile", { clientPartyId: clientId,
+                    timeFile: uploadedFile("summary.csv", `${workerA},,5,,,,,\n`, "text/csv") }),
+                uploadDetail: errorOf("mantle.work.TimeServices.upload#TimeDetailFile", { clientPartyId: clientId,
+                    timeFile: uploadedFile("detail.csv", `${workerA},,Standard,,,5,\n`, "text/csv") }),
+                before,
+                after: entriesOf(workerA).length,
+            }
+        } finally { login("john.doe") }
+    },
+    then({ summary, detail, upload, uploadDetail, before, after }) {
+        summary.includes("PERMISSION_DENIED")
+        detail.includes("PERMISSION_DENIED")
+        upload.includes("PERMISSION_DENIED")
+        uploadDetail.includes("PERMISSION_DENIED")
+        after == before
+    },
+})

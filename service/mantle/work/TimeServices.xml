@@ -1585,6 +1585,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="timeFile" type="FileItem" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's import of others' time needs PEOPLE_IMPORT (a Mantle service calling checks its own) -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall() &amp;&amp; !ec.user.hasPermission('PEOPLE_IMPORT')">
+                <return error="true" message="PERMISSION_DENIED: Importing a time file needs PEOPLE_IMPORT"/></if>
             <set field="fileText" from="timeFile.getString('UTF-8')"/>
             <service-call name="mantle.work.TimeServices.import#TimeSummaryFile" in-map="context"/>
         </actions>
@@ -1596,6 +1599,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="fileText" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's import of others' time needs PEOPLE_IMPORT (a Mantle service calling checks its own) -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall() &amp;&amp; !ec.user.hasPermission('PEOPLE_IMPORT')">
+                <return error="true" message="PERMISSION_DENIED: Importing a time file needs PEOPLE_IMPORT"/></if>
             <script>
             recordsLoaded = ec.entity.makeDataLoader().csvText(fileText)
                     .csvEntityName("mantle.work.TimeServices.import#TimeSummaryRecord")
@@ -1648,6 +1654,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="timeFile" type="FileItem" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's import of others' time needs PEOPLE_IMPORT (a Mantle service calling checks its own) -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall() &amp;&amp; !ec.user.hasPermission('PEOPLE_IMPORT')">
+                <return error="true" message="PERMISSION_DENIED: Importing a time file needs PEOPLE_IMPORT"/></if>
             <set field="fileText" from="timeFile.getString('UTF-8')"/>
             <service-call name="mantle.work.TimeServices.import#TimeDetailFile" in-map="context"/>
         </actions>
@@ -1659,6 +1668,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="fileText" required="true"/>
         </in-parameters>
         <actions>
+            <!-- a person's import of others' time needs PEOPLE_IMPORT (a Mantle service calling checks its own) -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall() &amp;&amp; !ec.user.hasPermission('PEOPLE_IMPORT')">
+                <return error="true" message="PERMISSION_DENIED: Importing a time file needs PEOPLE_IMPORT"/></if>
             <script>
             recordsLoaded = ec.entity.makeDataLoader().csvText(fileText)
                     .csvEntityName("mantle.work.TimeServices.import#TimeDetailRecord")
