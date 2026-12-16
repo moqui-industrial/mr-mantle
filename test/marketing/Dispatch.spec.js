@@ -273,7 +273,20 @@ feature("a release needs dispatch, approval and a ready profile; each message ca
         const statusRows = rows("mantle.marketing.contact.ContactListCommStatus", {
             communicationEventId: sendRow(campaignSendId).communicationEventId
         })
+        // 12 #47: no ContactListCommStatus row; an unsubscribe by a sent message's Message-ID finds its list and party in the ledger
+        const annDelivery = deliveriesOf(campaignSendId).find(d => d.toAddress == addressOf("Ann"))
+        const byMessage = system(() =>
+            run("mantle.party.ConsentServices.create#UnsubscribeToken", {
+                messageId: annDelivery?.providerMessageId,
+                baseUrl: "https://mkd.example.test"
+            })
+        )
+        const byMessageRow = byMessage?.contactListTokenId
+            ? rows("mantle.marketing.contact.ContactListToken", {contactListTokenId: byMessage.contactListTokenId})[0]
+            : null
         return {
+            byMessageRow,
+            annDelivery,
             unapproved,
             byApprover,
             byAuthor,
@@ -305,7 +318,9 @@ feature("a release needs dispatch, approval and a ready profile; each message ca
         mail,
         shown,
         statusRows,
-        campaignSendId
+        campaignSendId,
+        byMessageRow,
+        annDelivery
     }) {
         unapproved.refusal.includes("STATUS_INVALID")
         byApprover.refusal.includes("SELF_DISPATCH")
@@ -330,8 +345,10 @@ feature("a release needs dispatch, approval and a ready profile; each message ca
         mail.bodyText.includes("Unsubscribe: ")
         mail.bounceAddress.startsWith("bounces+")
         mail.replyTo.includes("send-reply@mkd.example.test")
-        statusRows.length == 5
-        statusRows.every(r => r.statusId == "CeSent" && r.messageId)
+        statusRows.length == 0
+        byMessageRow.contactListId == sendRow(campaignSendId).contactListId
+        byMessageRow.partyId == annDelivery.recipientPartyId
+        byMessageRow.communicationEventId == sendRow(campaignSendId).communicationEventId
         // a dispatcher without the audience permission sees masked addresses only
         shown.recipientList.length == 5
         shown.unmasked == false

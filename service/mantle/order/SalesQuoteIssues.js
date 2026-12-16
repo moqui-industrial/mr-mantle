@@ -593,7 +593,8 @@ const ledgerStates = {
     MdsSent: "sent",
     MdsFailed: "failed",
     MdsUncertain: "uncertain",
-    MdsSuppressed: "suppressed"
+    MdsSuppressed: "suppressed",
+    MdsSending: "sending"
 }
 // One recipient by the rep's own account: a mail client draft with the PDF attached, sent through send#EmailDraft and filed on the
 // order, recorded as an OrderEmailMessage of the issue's PDF.

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- CC0 1.0 Universal plus Grant of Patent License. See LICENSE.md. -->
+<!-- An invoice's delivery through the outbound ledger (plans/Data-Model-Review.md M7, Invoice delivery; Accounting.md, "Invoice
+    delivery"; service/mantle/account/InvoiceDelivery.js): the ledger's two sources' builds (send#Invoice's message as issued, a
+    store's finalized notice), the attempts after a send commits, each destination's outcome for the invoice's screens, and the
+    link of a sent message to its invoice. Internal but find#InvoiceDeliveries, which reads with the invoice's own authority. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="build" noun="InvoiceMessage" allow-remote="false">
+        <description>The ledger's MdsrcInvoice build, at each attempt: the subject, sender and body send#Invoice made, read from
+            where it kept them and checked against their digest, with the issued PDF and supporting files from their protected
+            versions, verified; suppressed once the invoice is cancelled or gone.</description>
+        <in-parameters>
+            <parameter name="deliveryId" required="true"/>
+            <parameter name="eventKey"/>
+            <parameter name="recipientPartyId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="bodyParameters" type="Map"/>
+            <parameter name="body" allow-html="any"/>
+            <parameter name="bodyText" allow-html="any"/>
+            <parameter name="attachments" type="List"/>
+            <parameter name="suppress"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceDelivery.js').execute('buildMessage', context))</script></actions>
+    </service>
+    <service verb="build" noun="InvoiceStoreMessage" allow-remote="false">
+        <description>The ledger's MdsrcInvoiceStoreEmail build, at each attempt: the store template's parameters as queued and the
+            message's type (the store email type); suppressed once the invoice is cancelled or gone.</description>
+        <in-parameters>
+            <parameter name="deliveryId" required="true"/>
+            <parameter name="eventKey"/>
+            <parameter name="recipientPartyId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="bodyParameters" type="Map"/>
+            <parameter name="emailTypeEnumId"/>
+            <parameter name="suppress"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceDelivery.js').execute('buildStoreMessage', context))</script></actions>
+    </service>
+    <service verb="attempt" noun="InvoiceDeliveries" allow-remote="false" transaction="ignore">
+        <description>After a send commits: each delivery given attempted once, each in its own transactions (the ledger's
+            attempt#Delivery); one that fails is logged by its id and the rest go on. A missed run is the ledger's job's
+            (run#Deliveries).</description>
+        <in-parameters><parameter name="deliveryIdList" type="List"/></in-parameters>
+        <out-parameters><parameter name="attempted" type="Integer"/></out-parameters>
+        <actions><set field="attempted" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceDelivery.js').execute('attemptDeliveries', context).attempted"/></actions>
+    </service>
+    <service verb="find" noun="InvoiceDeliveries" allow-remote="false">
+        <description>Each destination of an invoice's deliveries (its sends and its store notices) from the reader's organization,
+            newest first: the address, the kind, the ledger's current state in words (queued, sending, waiting to be tried again,
+            sent, failed, suppressed, uncertain and waiting for review), the attempts, why one is not sent (in words of its state; the
+            provider's own text only to a holder of MESSAGE_DELIVERY_REVIEW), the later receipt (delivered, bounced) and the times. Needs a read of the invoice (the invoice's scope, as get#InvoiceFinanceDetail).</description>
+        <in-parameters>
+            <parameter name="invoiceId" required="true"/>
+            <parameter name="organizationPartyId"/>
+        </in-parameters>
+        <out-parameters><parameter name="deliveryList" type="List"><parameter name="delivery" type="Map"/></parameter></out-parameters>
+        <actions><set field="deliveryList" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceDelivery.js').execute('findDeliveries', context).deliveryList"/></actions>
+    </service>
+    <service verb="link" noun="InvoiceDeliveryMessage" allow-remote="false">
+        <description>The InvoiceDeliveryMessage entity rule's step: an attempt of an invoice's delivery that recorded its stored
+            message files it with the invoice (InvoiceEmailMessage), once.</description>
+        <in-parameters>
+            <parameter name="deliveryId" required="true"/>
+            <parameter name="emailMessageId"/>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceDelivery.js').execute('linkMessage', context)</script></actions>
+    </service>
+</services>

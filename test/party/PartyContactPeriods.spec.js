@@ -169,9 +169,11 @@ feature("a replacement binds to the selected purpose and carries a scheduled exp
         r.created.postalPartyContactMechId === r.postal.partyContactMechId
         Number(r.rows[0].thruDate) === now
         r.rows[1].thruDate == null
-        r.rows[0].allowSolicitation === "Y"
+        // one address's flag on each of its rows is its consent's (12 #26): the later N, a withdrawal of the address
+        r.rows[0].allowSolicitation === "N"
         r.rows[1].allowSolicitation === "N"
-        r.rows[2].allowSolicitation == null
+        // the replaced address's refusal applies to the new one: a withdrawal recorded for it
+        r.rows[2].allowSolicitation === "N"
         r.rows[2].contactMechId === r.updated.emailContactMechId
         Number(r.rows[2].thruDate) === now + 100
     }

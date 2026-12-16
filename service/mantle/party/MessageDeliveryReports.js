@@ -138,7 +138,7 @@ function reportRow(emailMessageId, kind, received) {
         emailMessageId,
         reportKindEnumId: kind,
         statusEnumId: "MrsFailed",
-        attempts: 0,
+        attemptCount: 0,
         receivedDate: received || ec.user.nowTimestamp
     })
     return one(REPORT, {reportId: made.reportId})
@@ -147,7 +147,7 @@ function finish(row, values) {
     call(
         "update#" + REPORT,
         Object.assign(
-            {reportId: row.reportId, attempts: Number(row.attempts || 0) + 1, processedDate: ec.user.nowTimestamp},
+            {reportId: row.reportId, attemptCount: Number(row.attemptCount || 0) + 1, processedDate: ec.user.nowTimestamp},
             values,
             {reasonText: values.reasonText ? String(values.reasonText).slice(0, 255) : null}
         )
@@ -283,7 +283,7 @@ function processApart(emailMessageId) {
             if (row)
                 call("update#" + REPORT, {
                     reportId: row.reportId,
-                    attempts: Number(row.attempts || 0) + 1,
+                    attemptCount: Number(row.attemptCount || 0) + 1,
                     reasonText: String(error.message).slice(0, 255)
                 })
         } catch (inner) {
@@ -344,7 +344,7 @@ function run(p) {
     for (const emailMessageId of candidates) {
         if (read >= limit) break
         const known = one(REPORT, {emailMessageId})
-        if (known && (known.statusEnumId !== "MrsFailed" || Number(known.attempts || 0) >= limits.tries)) continue
+        if (known && (known.statusEnumId !== "MrsFailed" || Number(known.attemptCount || 0) >= limits.tries)) continue
         read++
         const out = processApart(emailMessageId)
         if (out.statusEnumId === "MrsApplied") applied++

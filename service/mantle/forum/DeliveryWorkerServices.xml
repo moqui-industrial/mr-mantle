@@ -54,7 +54,7 @@
     </actions>
   </service>
   <service verb="send" noun="Digests" authenticate="false" allow-remote="false">
-    <description>Prepare each member's due forum digest as a pending delivery; dispatch#Outbox sends it.</description>
+    <description>Prepare each member's due forum digest, its email queued on the delivery ledger; dispatch#Outbox sends it.</description>
     <out-parameters>
       <parameter name="result" type="Map"/>
     </out-parameters>
@@ -74,18 +74,44 @@
       <script>result = ec.resource.script('component://mr-mantle/service/mantle/forum/DeliveryWorker.js').execute('prepareDigest',{siteId:siteId,partyId:partyId})</script>
     </actions>
   </service>
-  <service verb="find" noun="MailOutcomeOwners" allow-remote="false">
-    <description>For the framework's mail queue (moqui.server.MailOutcomeOwner forumDeliveries; mr-boss impl-admin P12 R1):
-      which of the given EmailMessages are forum notices (a stored message of a site's ForumMailSettings template). The
-      delivery worker tries a failed notice again itself, so it offers no retry and no reconciliation here. No address or
-      content is returned. Every user may call it (MantleOperationOwners, mr-mantle data/10-seed/PartyAndIdentity.xml), as the mail
-      queue's services call it as the caller; refused (PERMISSION_DENIED) to a caller who does not read the mail queue:
-      ADMIN_OPERATION_VIEW or _MANAGE, ADMIN_CONNECTION_VIEW or _MANAGE.</description>
-    <implements service="org.moqui.admin.OperationServices.find#MailOutcomeOwners"/>
+  <service verb="build" noun="ForumNotice" authenticate="false" allow-remote="false">
+    <description>The delivery ledger's source MdsrcForumNotice (decision R11), at each attempt: a post's email to a member, its audience decided again (suppressed when the member no longer hears of the post by email, an address not verified), with a fresh unsubscribe token of the scope that caused it, the List-Unsubscribe, List-Id and list headers, the thread (In-Reply-To and References from the member's earlier mail of the topic and the parent post) and the scoped reply address. The site's mail settings, the recipient or the site's mounts missing is an error: the ledger fails the delivery.</description>
+    <in-parameters>
+      <parameter name="deliveryId" required="true"/>
+      <parameter name="eventKey"/>
+      <parameter name="recipientPartyId"/>
+    </in-parameters>
+    <out-parameters>
+      <parameter name="bodyParameters" type="Map"/>
+      <parameter name="toAddress"/>
+      <parameter name="extraHeaders" type="Map"/>
+      <parameter name="inReplyTo" allow-html="any"/>
+      <parameter name="references" allow-html="any"/>
+      <parameter name="replyToAddresses" allow-html="any"/>
+      <parameter name="suppress"/>
+    </out-parameters>
     <actions>
-      <if condition="!['ADMIN_OPERATION_VIEW', 'ADMIN_OPERATION_MANAGE', 'ADMIN_CONNECTION_VIEW', 'ADMIN_CONNECTION_MANAGE'].some(permission => ec.user.hasPermission(permission))">
-        <return error="true" message="PERMISSION_DENIED: Asking who owns a mail message needs ADMIN_OPERATION_VIEW"/></if>
-      <script>ownerList = ec.resource.script('component://mr-mantle/service/mantle/forum/DeliveryWorker.js').execute('mailOutcomeOwners',{emailMessageIdList:emailMessageIdList}).ownerList</script>
+      <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/forum/DeliveryWorker.js').execute('buildNotice', {deliveryId}))</script>
+    </actions>
+  </service>
+  <service verb="build" noun="ForumDigest" authenticate="false" allow-remote="false">
+    <description>The delivery ledger's source MdsrcForumDigest (decision R11), at each attempt: a member's digest of the topics it named that the member may still read and still gets as a digest (suppressed when none is left), with a fresh unsubscribe token for the site.</description>
+    <in-parameters>
+      <parameter name="deliveryId" required="true"/>
+      <parameter name="eventKey"/>
+      <parameter name="recipientPartyId"/>
+    </in-parameters>
+    <out-parameters>
+      <parameter name="bodyParameters" type="Map"/>
+      <parameter name="toAddress"/>
+      <parameter name="extraHeaders" type="Map"/>
+      <parameter name="inReplyTo" allow-html="any"/>
+      <parameter name="references" allow-html="any"/>
+      <parameter name="replyToAddresses" allow-html="any"/>
+      <parameter name="suppress"/>
+    </out-parameters>
+    <actions>
+      <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/forum/DeliveryWorker.js').execute('buildDigest', {deliveryId}))</script>
     </actions>
   </service>
 </services>

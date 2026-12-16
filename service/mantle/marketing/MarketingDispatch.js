@@ -25,7 +25,7 @@
 //   else the server's /u/ page under a configured root, unsubscribeLink), the attachments copied at preparation, the send's reply-to;
 //   suppressed when the recipient left the topic, the address changed or the link has no address.
 // - Completion: once no recipient waits and no handed-off delivery is queued, retrying or uncertain, the send is Completed (with
-//   failures when a delivery failed); a single-use list is then consumed. ContactListCommStatus rows follow the deliveries' Message-IDs.
+//   failures when a delivery failed); a single-use list is then consumed. No ContactListCommStatus row is written (12 #47).
 // - Pause and cancel (pause#Send, cancel#Send): new claims stop; what the ledger holds already may finish (inFlightCount says how much).
 //   Cancel with nothing handed off frees a single-use list.
 // - Recovery: retry#Recipients asks the ledger to try again the recipients whose delivery failed after its retryable tries, if they
@@ -58,10 +58,10 @@ const D = "mantle.party.MessageDelivery"
 const ATTEMPT = "mantle.party.MessageDeliveryAttempt"
 const SOURCE = "MdsrcCampaignSend"
 const TEMPLATE_KEY = "MANTLE_CAMPAIGN_SEND"
-const limits = {pageSize: 100, maxPageSize: 500, pagesPerRun: 20, sendsPerRun: 20, leaseMinutes: 15, sweepRows: 2000}
+const limits = {pageSize: 100, maxPageSize: 500, pagesPerRun: 20, sendsPerRun: 20, leaseMinutes: 15}
 const releasedStatuses = ["CsScheduled", "CsSending", "CsPaused", "CsSampleSent", "CsCompleted", "CsCompletedFailures"]
 const stoppableStatuses = ["CsScheduled", "CsSending"]
-const openDeliveryStates = ["MdsQueued", "MdsRetry", "MdsUncertain"]
+const openDeliveryStates = ["MdsQueued", "MdsRetry", "MdsSending", "MdsUncertain"]
 const accepted = ["CLPT_ACCEPTED", "CLPT_IN_USE"]
 const recipientTexts = {
     CrsSelected: "Waiting to be handed off",
@@ -140,7 +140,7 @@ const preparedCount = row =>
         .count()
 // The deliveries of a send in the ledger, counted by state (one query by the send's event key).
 function deliveryCounts(campaignSendId) {
-    const counts = {MdsQueued: 0, MdsRetry: 0, MdsSent: 0, MdsFailed: 0, MdsUncertain: 0, MdsSuppressed: 0}
+    const counts = {MdsQueued: 0, MdsRetry: 0, MdsSending: 0, MdsSent: 0, MdsFailed: 0, MdsUncertain: 0, MdsSuppressed: 0}
     for (const state of Object.keys(counts))
         counts[state] = find(D, {sourceEnumId: SOURCE, stateEnumId: state})
             .condition("eventKey", "like", eventPrefix(campaignSendId) + "%")
@@ -177,7 +177,7 @@ function controlOf(userScope, row) {
               failedCount: deliveries.MdsFailed,
               uncertainCount: deliveries.MdsUncertain,
               suppressedCount: deliveries.MdsSuppressed,
-              inFlightCount: deliveries.MdsQueued + deliveries.MdsRetry,
+              inFlightCount: deliveries.MdsQueued + deliveries.MdsRetry + deliveries.MdsSending,
               completedDateText: row.completedDate ? lib.dateText(row.completedDate) : "",
               cancelledDateText: row.cancelledDate ? lib.dateText(row.cancelledDate) : "",
               cancelReason: row.cancelReason || "",
@@ -656,7 +656,7 @@ function checkRecipients(row, recipients, keyOf) {
                     "in",
                     recipients.map(recipient => recipient.partyId)
                 )
-                .condition("stateEnumId", "in", ["MdsQueued", "MdsRetry", "MdsSent", "MdsUncertain"])
+                .condition("stateEnumId", "in", ["MdsQueued", "MdsRetry", "MdsSending", "MdsSent", "MdsUncertain"])
                 .condition("createdDate", "greater-equals", since)
                 .selectField("recipientPartyId")
                 .selectField("eventKey")
@@ -727,14 +727,8 @@ function handOffRecipient(recipient, row, verdict) {
         consentOrganizationPartyId: row.organizationPartyId,
         consentContactMechId: recipient.contactMechId
     })
-    if (row.communicationEventId && recipient.contactMechId)
-        call("store#mantle.marketing.contact.ContactListCommStatus", {
-            contactListId: row.contactListId,
-            communicationEventId: row.communicationEventId,
-            contactMechId: recipient.contactMechId,
-            partyId: recipient.partyId,
-            statusId: "CeReady"
-        })
+    // no ContactListCommStatus row (plans/Data-Model-Review.md 12 #47): the delivery holds the list, the party, the address and,
+    // once sent, the Message-ID an unsubscribe by message finds (create#UnsubscribeToken)
     call("update#" + RECIPIENT, {
         campaignRecipientId: recipient.campaignRecipientId,
         statusId: "CrsHandedOff",
@@ -744,58 +738,13 @@ function handOffRecipient(recipient, row, verdict) {
     })
     return {deliveryId: queued.deliveryId, created: !!queued.created}
 }
-// sweep#Send: the list rows of sent deliveries given their Message-IDs; a sending send with no recipient waiting and no delivery
+// sweep#Send: a sending send with no recipient waiting and no delivery
 // queued, retrying or uncertain completed (with failures when one failed), its single-use lists consumed. {completed}.
 function sweep(p) {
     const row = find(SEND, {campaignSendId: text(p.campaignSendId)})
         .forUpdate(true)
         .one()
     if (!row) return {completed: false}
-    if (row.communicationEventId) {
-        const pending = Array.from(
-            find("mantle.marketing.contact.ContactListCommStatus", {
-                communicationEventId: row.communicationEventId,
-                statusId: "CeReady"
-            })
-                .limit(limits.sweepRows)
-                .list()
-        )
-        if (pending.length) {
-            const byMech = new Map(pending.map(status => [status.contactMechId, status]))
-            const handed = Array.from(
-                find(RECIPIENT, {campaignSendId: row.campaignSendId, statusId: "CrsHandedOff"})
-                    .condition("contactMechId", "in", Array.from(byMech.keys()))
-                    .list()
-            )
-            const deliveries = new Map(
-                handed.length
-                    ? Array.from(
-                          find(D, {stateEnumId: "MdsSent"})
-                              .condition("deliveryId", "in", handed.map(recipient => recipient.messageDeliveryId).filter(Boolean))
-                              .list()
-                      ).map(delivery => [delivery.deliveryId, delivery])
-                    : []
-            )
-            for (const recipient of handed) {
-                const delivery = deliveries.get(recipient.messageDeliveryId)
-                if (!delivery?.providerMessageId) continue
-                try {
-                    call("update#mantle.marketing.contact.ContactListCommStatus", {
-                        contactListId: row.contactListId,
-                        communicationEventId: row.communicationEventId,
-                        contactMechId: recipient.contactMechId,
-                        messageId: delivery.providerMessageId,
-                        statusId: "CeSent"
-                    })
-                } catch (error) {
-                    ec.message.clearErrors()
-                    ec.logger.warn(
-                        "Send " + row.campaignSendId + ": a list row was not updated: " + String(error.message).split("\n")[0]
-                    )
-                }
-            }
-        }
-    }
     if (row.statusId !== "CsSending") return {completed: false}
     const waiting = find(RECIPIENT, {campaignSendId: row.campaignSendId, statusId: "CrsSelected"})
         .condition("preparedRevision", Number(row.preparedRevision || 0))
@@ -866,7 +815,7 @@ function pauseSend(p) {
 }
 const inFlight = row => {
     const counts = deliveryCounts(row.campaignSendId)
-    return counts.MdsQueued + counts.MdsRetry
+    return counts.MdsQueued + counts.MdsRetry + (counts.MdsSending || 0)
 }
 function cancelSend(p) {
     const userScope = sends().readScope()
@@ -931,7 +880,7 @@ function findRecipients(p) {
         sent: ["MdsSent"],
         failed: ["MdsFailed"],
         uncertain: ["MdsUncertain"],
-        inFlight: ["MdsQueued", "MdsRetry"],
+        inFlight: ["MdsQueued", "MdsRetry", "MdsSending"],
         suppressed: ["MdsSuppressed"]
     }
     if (recipientStates[state]) query = query.condition("statusId", recipientStates[state])
@@ -988,7 +937,7 @@ function recipientRows(recipientRows, unmasked) {
             statusText: recipientTexts[recipient.statusId] || recipient.statusId,
             deliveryStateEnumId: delivery?.stateEnumId || null,
             deliveryStateText: delivery ? deliveryStateTexts[delivery.stateEnumId] || delivery.stateEnumId : "",
-            attempts: delivery ? Number(delivery.attempts || 0) : 0,
+            attempts: delivery ? Number(delivery.attemptCount || 0) : 0,
             receiptText: delivery?.receiptEnumId
                 ? one("moqui.basic.Enumeration", {enumId: delivery.receiptEnumId})?.description || ""
                 : "",
@@ -1007,7 +956,7 @@ function recipientRows(recipientRows, unmasked) {
     })
 }
 const lastOutcome = delivery =>
-    one(ATTEMPT, {deliveryId: delivery.deliveryId, attemptSeqId: String(Number(delivery.attempts || 0)).padStart(3, "0")})
+    one(ATTEMPT, {deliveryId: delivery.deliveryId, attemptSeqId: String(Number(delivery.attemptCount || 0)).padStart(3, "0")})
         ?.outcome || null
 // A recipient of the scope's send (RECORD_UNAVAILABLE otherwise).
 function recipientOf(userScope, campaignRecipientId, lock = false) {
@@ -1343,8 +1292,12 @@ function buildDelivery(p) {
     for (const file of lib.json(row.preparedAttachmentsJson, []) || []) {
         const files = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
         const saved = files.one(SEND, row.campaignSendId, file.recordContentId)
-        if (!saved || saved.isImmutable !== "Y" || saved.contentHash !== file.contentHash ||
-                saved.recordRevision !== String(row.preparedRevision))
+        if (
+            !saved ||
+            saved.isImmutable !== "Y" ||
+            saved.contentHash !== file.contentHash ||
+            saved.recordRevision !== String(row.preparedRevision)
+        )
             return {suppress: "An attachment of the prepared send cannot be verified"}
         const contentBytes = files.bytes(SEND, row.campaignSendId, file.recordContentId, "prepared-attachment")
         attachments.push({fileName: file.fileName, contentType: file.contentType, contentBytes})

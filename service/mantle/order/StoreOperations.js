@@ -553,7 +553,7 @@ const deliveryRow = row => ({
     stateEnumId: row.stateEnumId,
     stateText: enumText(row.stateEnumId),
     exception: deliveryExceptions.includes(row.stateEnumId),
-    attempts: num(row.attempts),
+    attempts: num(row.attemptCount),
     lastError: row.lastError ? String(row.lastError).slice(0, 200) : "",
     createdText: dateText(row.createdDate),
     sentText: dateText(row.sentDate),

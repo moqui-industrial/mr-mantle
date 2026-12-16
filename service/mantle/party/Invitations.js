@@ -275,45 +275,72 @@ function acceptUrl(token, baseUrl) {
     }
     return root.replace(/\/+$/, "") + "/i/" + token
 }
-// Mail the token's link; the outcome, never an error (a failed send leaves the invitation pending, to resend). No
-// EmailMessage record is made, so the link is not stored.
-function sendMail(row, token, baseUrl) {
-    try {
-        const out =
-            ec.service
-                .sync()
-                .name("org.moqui.mail.EmailServices.send#EmailTemplate")
-                .parameters({
-                    emailTemplateId: TEMPLATE,
-                    toAddresses: row.emailAddress,
-                    createEmailMessage: false,
-                    bodyParameters: {
-                        organizationName: partyName(row.organizationPartyId),
-                        inviterName: userName(row.inviterUserId),
-                        bundleSummary: bundleSummary(bundleIds(row))
-                            .map(bundle => bundle.description)
-                            .join(", "),
-                        message: row.message || null,
-                        expiresText: new Date(ms(row.expiresDate)).toISOString().slice(0, 10),
-                        acceptUrl: acceptUrl(token, baseUrl)
-                    }
-                })
-                .call() || {}
-        if (ec.message.hasError() || out.sendError) {
-            const error = out.sendError || ec.message.getErrorsString()
-            ec.message.clearErrors()
-            ec.logger.warn("Invitation " + row.invitationId + " was not mailed: " + error)
-            return false
+// The invitation's mail through the outbound ledger (plans/Data-Model-Review.md M7, 12 #41): one delivery a send (its event key the
+// invitation and its send number), queued in the issuing transaction and attempted once it commits; the ledger tries it again and
+// keeps its outcome. The link's token is made by the build at each attempt and only its hash kept, and no stored message keeps it.
+const SOURCE = "MdsrcUserInvitation"
+const eventOf = (invitationId, sendCount) => "UserInvitation:" + invitationId + ":" + sendCount
+function queueMail(row, baseUrl) {
+    const queued = lib.call("mantle.party.MessageServices.queue#Delivery", {
+        eventKey: eventOf(row.invitationId, row.sendCount),
+        sourceEnumId: SOURCE,
+        recipientPartyId: row.partyId || "_NA_",
+        toAddress: row.emailAddress,
+        templateKey: TEMPLATE,
+        organizationPartyId: row.organizationPartyId,
+        transactional: true,
+        recordEntityName: INVITATION,
+        recordId: row.invitationId,
+        inTransaction: true,
+        bodyParameters: {invitationId: row.invitationId, sendCount: Number(row.sendCount), baseUrl: text(baseUrl) || null}
+    })
+    ec.service
+        .special()
+        .name("mantle.party.MessageServices.attempt#Delivery")
+        .parameters({deliveryId: queued.deliveryId})
+        .registerOnCommit()
+    return queued.deliveryId
+}
+// build#InvitationMessage (the ledger's MdsrcUserInvitation, each attempt): suppressed once the invitation is no longer pending
+// or a later send replaced this one; else a new token, its hash kept on the invitation (the link of an earlier attempt that did
+// not go out no longer works), and the message with the link, kept out of the stored messages.
+function buildMessage(p) {
+    const delivery = one("mantle.party.MessageDelivery", {deliveryId: p.deliveryId})
+    const queued = lib.json(delivery?.parametersJson, {}) || {}
+    const row = queued.invitationId ? locked(one(INVITATION, {invitationId: queued.invitationId})) : null
+    if (!row) return {suppress: "The invitation is gone"}
+    if (stateOf(row) !== "pending") return {suppress: "The invitation is " + stateNames[stateOf(row)].toLowerCase()}
+    if (Number(row.sendCount || 0) !== Number(queued.sendCount))
+        return {suppress: "A later send of the invitation replaced this one"}
+    const token = newToken()
+    update(INVITATION, {invitationId: row.invitationId, tokenHash: ec.user.singleUseCodeHash(token)})
+    return {
+        toAddress: row.emailAddress,
+        storeMessage: false,
+        bodyParameters: {
+            organizationName: partyName(row.organizationPartyId),
+            inviterName: userName(row.inviterUserId),
+            bundleSummary: bundleSummary(bundleIds(row))
+                .map(bundle => bundle.description)
+                .join(", "),
+            message: row.message || null,
+            expiresText: new Date(ms(row.expiresDate)).toISOString().slice(0, 10),
+            acceptUrl: acceptUrl(token, queued.baseUrl)
         }
-        return true
-    } catch (error) {
-        ec.message.clearErrors()
-        ec.logger.warn("Invitation " + row.invitationId + " was not mailed: " + error.message)
-        return false
     }
 }
-// A new token for the invitation, mailed when the instance can send mail; else the issuer reveals its link once
-// (reveal#InvitationLink). Its expiry from now, expireDays (7 by default, 1 to 30).
+// The ledger's state of the invitation's current send: queued, sent, waiting, failed or uncertain.
+function mailStateOf(row) {
+    const delivery = Array.from(
+        find("mantle.party.MessageDelivery", {eventKey: eventOf(row.invitationId, row.sendCount), sourceEnumId: SOURCE})
+            .limit(1)
+            .list()
+    )[0]
+    return delivery?.stateEnumId || null
+}
+// A new token for the invitation, its mail queued when the instance can send mail; else the issuer reveals its link once
+// (reveal#InvitationLink). Its expiry from now, expireDays (7 by default, 1 to 30). mailSent: the current send goes by mail
+// (queued on the ledger, which keeps its outcome).
 function issue(row, p) {
     const now = nowMs()
     const days = Math.min(Math.max(Number(p.expireDays || 7), 1), 30)
@@ -325,15 +352,14 @@ function issue(row, p) {
         expiresDate: iso(now + days * DAY),
         sentDate: iso(now),
         sendCount: Number(row.sendCount || 0) + 1,
-        mailSent: "N",
+        mailSent: mail ? "Y" : "N",
         linkShownDate: null,
         inviterUserId: ec.user.userId
     }
     update(INVITATION, fields)
     const current = Object.assign({}, row, fields)
-    const mailSent = mail ? sendMail(current, token, p.baseUrl) : false
-    if (mailSent) update(INVITATION, {invitationId: row.invitationId, mailSent: "Y"})
-    return {mailSent, linkPending: !mail, expiresDate: ms(fields.expiresDate)}
+    const deliveryId = mail ? queueMail(current, p.baseUrl) : null
+    return {mailSent: mail, deliveryId, linkPending: !mail, expiresDate: ms(fields.expiresDate)}
 }
 
 // ===== invite#User =====
@@ -643,6 +669,8 @@ function findInvitations(p) {
             sentDate: ms(row.sentDate),
             sendCount: Number(row.sendCount || 0),
             mailSent: row.mailSent === "Y",
+            // the ledger's state of the current send's mail (queued, sent, waiting, failed, uncertain), when it went by mail
+            mailStateEnumId: row.mailSent === "Y" ? mailStateOf(row) : null,
             linkShown: !!row.linkShownDate,
             acceptedDate: ms(row.acceptedDate),
             revokedDate: ms(row.revokedDate),
@@ -992,6 +1020,7 @@ const operations = {
     resendInvitation,
     revokeInvitation,
     revealInvitationLink,
+    buildMessage,
     checkInvitationToken,
     getInvitationSummary,
     acceptInvitation,

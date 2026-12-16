@@ -252,7 +252,7 @@ feature("the profile's quiet hours make a delivery wait, untried; a stale change
         waiting.stateEnumId == "MdsQueued"
         sent == 0
         const delivery = row("mantle.party.MessageDelivery", {deliveryId: waiting.deliveryId})
-        Number(delivery.attempts || 0) == 0 && ms(delivery.nextAttemptDate) > Date.now() + 30 * 60000
+        Number(delivery.attemptCount || 0) == 0 && ms(delivery.nextAttemptDate) > Date.now() + 30 * 60000
         rows("mantle.party.MessageDeliveryAttempt", {deliveryId: waiting.deliveryId}).length == 0
         stale.refusal.includes("STALE_RECORD")
     }

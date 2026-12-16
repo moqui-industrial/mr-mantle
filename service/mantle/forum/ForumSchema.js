@@ -366,6 +366,8 @@
             'expectedRevision',
             'digestPeriod',
             'includeOwn',
+            'clearWatch',
+            'clearEmail',
         ],
     },
     findDeliveries: {

@@ -112,7 +112,9 @@ function purposeState(consents, purposeEnumId, contactMechId, organizationPartyI
     const global = relevant.find(row => !row.organizationPartyId) || null
     const scoped = relevant.find(row => row.organizationPartyId === organizationPartyId) || null
     const withdrawn = global?.statusId === "PconWithdrawn" || scoped?.statusId === "PconWithdrawn"
-    return {withdrawn, granted: !withdrawn && (scoped || global)?.statusId === "PconGranted"}
+    // the address's own withdrawal: its solicitation refused (12 #26: what allowSolicitation N is derived from)
+    const byAddress = global?.statusId === "PconWithdrawn" && !!contactMechId && global.contactMechId === contactMechId
+    return {withdrawn, byAddress, granted: !withdrawn && (scoped || global)?.statusId === "PconGranted"}
 }
 
 // ===== the rule: classify#Recipients =====
@@ -216,15 +218,16 @@ function classifyPeople(o) {
         )
         const purpose = purposeState(person.consents, purposeEnumId, person.info.contactMechId, org)
         const status = person.membership?.statusId || null
+        // the address's refusal is its consent's (12 #26), not its allowSolicitation flag, which is derived from it
         const withdrawal = purpose.withdrawn
-            ? "PURPOSE_WITHDRAWN"
+            ? purpose.byAddress
+                ? "SOLICITATION_REFUSED"
+                : "PURPOSE_WITHDRAWN"
             : listRow?.statusId === "PconWithdrawn"
               ? "LIST_WITHDRAWN"
-              : person.info.allowSolicitation === "N"
-                ? "SOLICITATION_REFUSED"
-                : status && !accepted.includes(status) && status !== "CLPT_PENDING"
-                  ? "UNSUBSCRIBED"
-                  : null
+              : status && !accepted.includes(status) && status !== "CLPT_PENDING"
+                ? "UNSUBSCRIBED"
+                : null
         person.withdrew = !!withdrawal
         if (withdrawal) {
             set("withdrawn", withdrawal)
@@ -650,7 +653,11 @@ function countAudience(p) {
         eligibleCount: found.eligibleCount,
         untrackedEligibleCount: found.untrackedEligibleCount,
         bucketList: found.bucketList.map(entry => ({bucket: entry.bucket, label: entry.label, count: entry.count})),
-        reasonList: found.reasonList.map(entry => ({reasonCode: entry.reasonCode, reasonText: entry.reasonText, count: entry.count}))
+        reasonList: found.reasonList.map(entry => ({
+            reasonCode: entry.reasonCode,
+            reasonText: entry.reasonText,
+            count: entry.count
+        }))
     }
 }
 const operations = {previewAudience, classifyRecipients, countAudience}

@@ -447,12 +447,59 @@ const encode = value =>
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
-// One invitation's email in its own error frame: the message id and whether it went (sent or queued).
-function mail(invitation, url, reminder) {
+// The invitation's email through the outbound ledger (plans/Data-Model-Review.md M7, 12 #41): one delivery a send (its event key
+// the invitation and its send number: the first, then each reminder), queued in the job's transaction with the invitation's own
+// schedule and attempted once it commits; the ledger tries it again and keeps its outcome. The invitation keeps what is its own:
+// the schedule, the reminders and the response.
+const SOURCE = "MdsrcFormInvitation"
+function queueMail(invitation, sendNumber, reminder) {
+    const queued = call("mantle.party.MessageServices.queue#Delivery", {
+        eventKey: "FormInvitation:" + invitation.invitationId + ":" + sendNumber,
+        sourceEnumId: SOURCE,
+        recipientPartyId: invitation.contactPartyId || invitation.partyId,
+        toAddress: invitation.emailAddress,
+        templateKey: TEMPLATE,
+        organizationPartyId: invitation.organizationPartyId,
+        transactional: true,
+        recordEntityName: INVITATION,
+        recordId: invitation.invitationId,
+        inTransaction: true,
+        bodyParameters: {invitationId: invitation.invitationId, sendNumber: Number(sendNumber), reminder: !!reminder}
+    })
+    ec.service
+        .special()
+        .name("mantle.party.MessageServices.attempt#Delivery")
+        .parameters({deliveryId: queued.deliveryId})
+        .registerOnCommit()
+    return queued.deliveryId
+}
+// build#InvitationMessage (the ledger's MdsrcFormInvitation, each attempt): suppressed once the invitation is answered, withdrawn
+// or expired, or when a later send (a reminder) replaced this one; else its link, a capability made for this attempt that ends
+// the invitation's earlier ones (one link in force), and the message from the organization, which no stored message keeps (its
+// token is the link).
+function buildMessage(p) {
+    const delivery = one("mantle.party.MessageDelivery", {deliveryId: p.deliveryId})
+    const queued = lib.json(delivery?.parametersJson, {}) || {}
+    const invitation = queued.invitationId ? one(INVITATION, {invitationId: queued.invitationId}) : null
+    if (!invitation) return {suppress: "The invitation is gone"}
+    if (invitation.formResponseId || invitation.statusEnumId !== "FinSent")
+        return {suppress: "The invitation is " + (invitation.formResponseId ? "answered" : "no longer open")}
+    if (Number(ms(invitation.expireDate)) <= nowMs()) return {suppress: "The invitation expired"}
+    if (Number(invitation.reminderCount || 0) !== Number(queued.sendNumber ?? 0))
+        return {suppress: "A later send of the invitation replaced this one"}
+    externalAccess().revokeActive(RECORD_TYPE, invitation.invitationId, SCOPE)
+    const issued = externalAccess().create({
+        recordType: RECORD_TYPE,
+        recordId: invitation.invitationId,
+        scopes: SCOPE,
+        thruDate: invitation.expireDate
+    })
+    if (!issued.url) throw new Error("The organization has no published site with the Support app")
+    const reminder = queued.reminder === true
     const organizationName = cases.partyName(invitation.organizationPartyId)
     const request = one(REQUEST, {requestId: invitation.recordId})
-    const fromAddress = senderOf(invitation.organizationPartyId, url)
-    if (!fromAddress) return {went: false, error: "The organization has no email address to send from"}
+    const fromAddress = senderOf(invitation.organizationPartyId, issued.url)
+    if (!fromAddress) throw new Error("The organization has no email address to send from")
     const subject =
         (reminder ? L("Reminder") + ": " : "") +
         L("How did we do?") +
@@ -468,41 +515,23 @@ function mail(invitation, url, reminder) {
         " " +
         encode(L("is resolved. Would you tell us how we handled it? It takes a minute.")) +
         '</p><p><a href="' +
-        encode(url) +
+        encode(issued.url) +
         '">' +
         encode(L("Rate our service")) +
         "</a></p><p><small>" +
         encode(L("The link works until") + " " + dateText(invitation.expireDate) + ". " + L("You can answer once.")) +
         "</small></p>"
-    let emailMessageId = null,
-        error = null
-    ec.message.pushErrors()
-    try {
-        const out =
-            ec.service
-                .sync()
-                .name("org.moqui.mail.EmailServices.send#EmailTemplate")
-                .parameters({
-                    emailTemplateId: TEMPLATE,
-                    toAddresses: invitation.emailAddress,
-                    bodyParameters: {subject, fromAddress, fromName: organizationName},
-                    body
-                })
-                .requireNewTransaction(true)
-                .disableAuthz()
-                .call() || {}
-        if (ec.message.hasError()) error = ec.message.getErrorsString()
-        else emailMessageId = out.emailMessageId || null
-    } catch (thrown) {
-        error = thrown.message
-    } finally {
-        ec.message.clearErrors()
-        ec.message.popErrors()
+    return {
+        toAddress: invitation.emailAddress,
+        storeMessage: false,
+        bodyParameters: {subject, fromAddress, fromName: organizationName},
+        body
     }
-    const message = emailMessageId ? one(MESSAGE, {emailMessageId}) : null
-    const went = ["ES_SENT", "ES_READY", "ES_SCHEDULED"].includes(message?.statusId)
-    return {went, emailMessageId, error: went ? null : error || "The email was not sent"}
 }
+// Whether the organization has a published site with the Support app, where the link opens.
+const hasSupportSite = organizationPartyId =>
+    ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js").sitesFor("support", organizationPartyId)
+        .length > 0
 // send#Invitation: one invitation, locked, in the job's new transaction: a scheduled one due is sent (a case reopened since
 // is not), a sent one due a reminder is reminded; anything else is left as it is, so a rerun sends nothing twice.
 function sendInvitation(p) {
@@ -541,23 +570,10 @@ function sendInvitation(p) {
         })
         return {done: "failed", error}
     }
-    const issued = (() => {
-        try {
-            return externalAccess().create({
-                recordType: RECORD_TYPE,
-                recordId: invitation.invitationId,
-                scopes: SCOPE,
-                thruDate: invitation.expireDate
-            })
-        } catch (error) {
-            ec.message.clearErrors()
-            return {error: error.message}
-        }
-    })()
-    if (!issued.url) return notSent(issued.error || L("The organization has no published site with the Support app"))
-    const sent = mail(invitation, issued.url, reminder)
+    // the link is made by each attempt of the mail; no site to open it: tried again on the next runs
+    if (!hasSupportSite(invitation.organizationPartyId))
+        return notSent(L("The organization has no published site with the Support app"))
     const policy = one(POLICY, {feedbackPolicyId: invitation.policyId})
-    if (!sent.went) return notSent(sent.error)
     const reminders = Number(invitation.reminderCount || 0) + (reminder ? 1 : 0)
     const nextMs = at + Number(policy?.reminderDays || 3) * dayMs
     set({
@@ -567,9 +583,10 @@ function sendInvitation(p) {
         reminderCount: reminders,
         nextReminderDate:
             reminders < Number(policy?.reminderCount ?? 0) && nextMs < Number(ms(invitation.expireDate)) ? stamp(nextMs) : null,
-        emailMessageId: sent.emailMessageId,
         lastError: null
     })
+    // queued with the invitation's sent state, attempted once this commits
+    queueMail(invitation, reminders, reminder)
     return {done: reminder ? "reminded" : "sent"}
 }
 // expire#Invitation: one sent, unanswered invitation past its expiry, locked in the job's new transaction, marked expired;
@@ -922,6 +939,7 @@ const operations = {
     queueInvitation,
     createInvitation,
     sendInvitation,
+    buildMessage,
     expireInvitation,
     sendInvitations,
     getInvitation,

@@ -914,7 +914,8 @@ const deliveryStateTexts = {
     MdsSent: "Sent",
     MdsFailed: "Failed",
     MdsUncertain: "Uncertain",
-    MdsSuppressed: "Refused: the address is suppressed or the message could not be made"
+    MdsSuppressed: "Refused: the address is suppressed or the message could not be made",
+    MdsSending: "Sending"
 }
 const statusOfDelivery = stateEnumId => deliveryStateTexts[stateEnumId] || stateEnumId || "Queued"
 // build#TestDelivery (the ledger's MdsrcCampaignSendTest): the send's content as it is now with synthetic values, the subject

@@ -57,6 +57,14 @@
         memberStateFor,
         memberBlocks,
     } = core
+    /* The site's forum mail on the delivery ledger in these states (decision R11). */
+    const forumMail = (siteId, states) =>
+        find('mantle.party.MessageDelivery', { siteId })
+            .condition('sourceEnumId', 'in', [
+                'MdsrcForumNotice',
+                'MdsrcForumDigest',
+            ])
+            .condition('stateEnumId', 'in', states)
     /* What a decision on a held message does: ForumLists.js gives it (Forum.js, once both are made). */
     let heldDecider = null
     methods.flagPost = (p) =>
@@ -1108,13 +1116,12 @@
                 siteId: p.siteId,
                 state: 'pending',
             }).count(),
-            failedDeliveries: find(F + 'ForumDelivery', {
-                siteId: p.siteId,
-                state: 'failed',
-            }).count(),
-            uncertainDeliveries: find(F + 'ForumDelivery', { siteId: p.siteId })
-                .condition('state', 'in', ['uncertain', 'sending'])
-                .count(),
+            // the forum's mail on the delivery ledger (decision R11)
+            failedDeliveries: forumMail(p.siteId, ['MdsFailed']).count(),
+            uncertainDeliveries: forumMail(p.siteId, [
+                'MdsUncertain',
+                'MdsSending',
+            ]).count(),
             conversionFailures: find(F + 'ForumJobRun', {
                 siteId: p.siteId,
                 state: 'failed',

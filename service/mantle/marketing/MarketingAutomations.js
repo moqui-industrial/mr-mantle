@@ -847,7 +847,7 @@ function inFlight(row) {
     for (const campaignSendId of sendIds)
         count += find("mantle.party.MessageDelivery", {sourceEnumId: dispatch().SOURCE})
             .condition("eventKey", "like", dispatch().eventPrefix(campaignSendId) + "%")
-            .condition("stateEnumId", "in", ["MdsQueued", "MdsRetry"])
+            .condition("stateEnumId", "in", ["MdsQueued", "MdsRetry", "MdsSending"])
             .count()
     return count
 }

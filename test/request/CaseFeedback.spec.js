@@ -307,15 +307,33 @@ feature("a resolved case is invited once after the commit; an organization with 
 
 feature("the job sends the invitation once with its Support link, and a rerun sends nothing", {
     when() {
+        // the instance's mail captured (the spec's server has no SMTP host)
+        const capture = ec.factory.getTool("MailCapture")
+        capture.enable()
         const first = run("john.doe", F + "send#Invitations", {invitationIds: state.invitationId})
+        // the mail is a delivery of the outbound ledger, attempted once the send commits (M7, #41): its attempt makes the link
+        assert(ec.factory.waitWorkerPoolEmpty(50), "Feedback mail worker pool did not drain")
         const sent = one(INVITATION, {invitationId: state.invitationId})
         const links = rows(CAPABILITY, {recordType: "FormInvitation", recordId: state.invitationId})
         const rerun = run("john.doe", F + "send#Invitations", {invitationIds: state.invitationId})
-        const message = sent.emailMessageId ? one("moqui.basic.email.EmailMessage", {emailMessageId: sent.emailMessageId}) : null
-        return {first, sent, links, rerun, message}
+        assert(ec.factory.waitWorkerPoolEmpty(50), "Feedback mail worker pool did not drain")
+        const deliveries = rows("mantle.party.MessageDelivery", {recordEntityName: INVITATION, recordId: state.invitationId})
+        const attempt = deliveries.length
+            ? rows("mantle.party.MessageDeliveryAttempt", {deliveryId: deliveries[0].deliveryId})[0]
+            : null
+        // the link is the message's token: no stored message keeps it, so the captured one is read
+        const message =
+            Array.from(capture.getMessages()).find(mail =>
+                Array.from(mail.toList || []).includes("buyer@feedback-customer.example.test")
+            ) || null
+        capture.reset()
+        return {first, sent, links, rerun, deliveries, attempt, message}
     },
-    then({first, sent, links, rerun, message}) {
+    then({first, sent, links, rerun, deliveries, attempt, message}) {
+        attempt.emailMessageId == null
         first.sent == 1
+        deliveries.length == 1
+        deliveries[0].sourceEnumId == "MdsrcFormInvitation" && deliveries[0].stateEnumId == "MdsSent"
         sent.statusEnumId == "FinSent"
         sent.nextReminderDate != null
         links.length == 1
@@ -453,5 +471,49 @@ feature("the follow-up is the manager's or its team's; the framework services ca
         plainValue == "3"
         !plainDelete.error
         plainGone == true
+    }
+})
+
+// review of #41: a reminder's link ends the earlier one (one link in force), and a retry of the send it replaced sends nothing
+feature("a reminder's link ends the first, and the replaced send's retry is suppressed", {
+    when() {
+        const capture = ec.factory.getTool("MailCapture")
+        capture.enable()
+        try {
+            const requestId = resolvedCase()
+            const invitationId = waitFor(() => invitationOf(requestId))?.invitationId
+            run("john.doe", F + "send#Invitations", {invitationIds: invitationId})
+            assert(ec.factory.waitWorkerPoolEmpty(50), "Feedback mail worker pool did not drain")
+            ec.artifactExecution.disableAuthz()
+            call("update#" + INVITATION, {invitationId, nextReminderDate: new Date(Date.now() - 60000)})
+            const reminded = run("john.doe", F + "send#Invitations", {invitationIds: invitationId})
+            assert(ec.factory.waitWorkerPoolEmpty(50), "Feedback mail worker pool did not drain")
+            const links = rows(CAPABILITY, {recordType: "FormInvitation", recordId: invitationId})
+            const deliveries = rows("mantle.party.MessageDelivery", {recordEntityName: INVITATION, recordId: invitationId})
+            const firstSend = deliveries.find(row => row.eventKey.endsWith(":0"))
+            call("update#mantle.party.MessageDelivery", {
+                deliveryId: firstSend.deliveryId,
+                stateEnumId: "MdsRetry",
+                nextAttemptDate: new Date()
+            })
+            call("mantle.party.MessageServices.attempt#Delivery", {deliveryId: firstSend.deliveryId})
+            return {
+                reminded,
+                links,
+                deliveries,
+                retried: rows("mantle.party.MessageDelivery", {deliveryId: firstSend.deliveryId})[0],
+                linksAfter: rows(CAPABILITY, {recordType: "FormInvitation", recordId: invitationId})
+            }
+        } finally {
+            capture.reset()
+        }
+    },
+    then({reminded, links, deliveries, retried, linksAfter}) {
+        reminded.reminded == 1
+        deliveries.length == 2 && deliveries.every(row => row.stateEnumId == "MdsSent")
+        links.length == 2
+        links.filter(row => !row.revokedDate).length == 1
+        retried.stateEnumId == "MdsSuppressed"
+        linksAfter.length == 2
     }
 })

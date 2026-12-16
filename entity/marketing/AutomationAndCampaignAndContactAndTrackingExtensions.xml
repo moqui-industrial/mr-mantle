@@ -62,7 +62,7 @@ along with this software (see the LICENSE.md file). If not, see
             flag, with fewer than 500 recipients counted at the release</description></field>
         <field name="releasedCount" type="number-integer"><description>The recipients counted at the release</description></field>
         <field name="communicationEventId" type="id"><description>The send's CommunicationEvent (the approved subject and body), which
-            each recipient's ContactListCommStatus and unsubscribe token name</description></field>
+            each recipient's unsubscribe token names (no ContactListCommStatus row is written, 12 #47)</description></field>
         <field name="unsubscribeBaseUrl" type="text-medium"><description>The conf webapp's root at the release (ec.web.getWebappRootUrl), for
             the /u/ page when the sending profile has no site with Account and no configured root (its relay's web base URL, the send
             template's)</description></field>

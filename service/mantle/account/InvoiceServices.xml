@@ -3166,15 +3166,19 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="send" noun="InvoiceStoreEmail" authenticate="anonymous-view">
         <description>
-            Send an email for Finalized receivable invoices. By default sends to all EmailBilling email addresses, if
-            alsoPrimaryEmails true also include EmailPrimary addresses.
+            Queue an email for Finalized receivable invoices, one delivery of the outbound ledger for each store email of the
+            type and each address (plans/Data-Model-Review.md M7: the MdsrcInvoiceStoreEmail source), in the caller's
+            transaction; the deliveries are attempted once it commits (attempt#InvoiceDeliveries) and the ledger's job tries
+            what a missed run left. By default to all EmailBilling email addresses, if alsoPrimaryEmails true also the
+            EmailPrimary addresses. A finalized invoice with one delivery queued becomes Sent (setFinalizedInvoiceSent).
 
-            Called by SECA rule in AccountingInvoice.secas.xml on tx-commit so runs async from triggering thread.
-            May also be called directly with toAddresses specified to send to other email address.
+            Called by the SECA rule InvoiceFinalizedSendEmail (AccountingInvoice.secas.xml) in the finalizing transaction, so the
+            finalized invoice and the work of its notice commit together. May also be called directly with toAddresses
+            specified to send to other email address.
 
-            With no toAddresses or toAddressList and forceByType false (the rule's call), an address that already has a
-            message of this type for the invoice, ready or sent, is skipped: the rule runs again from its ServiceOutbox
-            row when its first run did not commit, and must not send a second time.
+            With no toAddresses or toAddressList and forceByType false (the rule's call), each store email and address is one
+            delivery for the invoice and type (its event key): a second call queues nothing again. Otherwise each call is a
+            send of its own.
         </description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
@@ -3214,47 +3218,59 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
                 <if condition="!toAddressesList.length"><return type="warning" message="No email addresses specified or found"/></if>
 
-                <!-- send email for each configured -->
+                <!-- one delivery for each store email configured and each address, queued in this transaction (M7) -->
+                <set field="deliveryIdList" from="[]"/>
+                <set field="sendKey" from="skipSent ? '' : ':' + ec.user.randomString(12).replace(/[^A-Za-z0-9]/g, '')"/>
                 <iterate list="storeEmailList" entry="storeEmail">
                     <entity-find-one entity-name="mantle.product.store.ProductStore" value-field="productStore">
                         <field-map field-name="productStoreId" from="storeEmail.productStoreId"/></entity-find-one>
                     <!-- simple bodyParameters, let the screen do data prep -->
-                    <set field="bodyParameters" from="{invoiceId:invoiceId, orderIdSet:orderIdSet,
+                    <set field="bodyParameters" from="{invoiceId:invoiceId, orderIdSet:Array.from(orderIdSet ?? []),
                             storeDomain:productStore.storeDomain, profileUrlPath:productStore.profileUrlPath,
-                            headerImagePath:storeEmail.headerImagePath, detailLinkPath:storeEmail.detailLinkPath}"/>
+                            headerImagePath:storeEmail.headerImagePath, detailLinkPath:storeEmail.detailLinkPath,
+                            emailTypeEnumId:emailTypeEnumId}"/>
                     <if condition="!storeEmail.emailTemplateId"><continue/></if>
+                    <if condition="!toPartyId"><message type="warning">Not sending ${emailTypeEnumId} email for invoice ${invoiceId}: it has no customer</message><continue/></if>
 
                     <iterate list="toAddressesList" entry="toAddressesCur">
-                        <if condition="skipSent">
-                            <entity-find-count entity-name="mantle.account.invoice.InvoiceEmailMessageDetail" count-field="sentCount">
-                                <econdition field-name="invoiceId"/><econdition field-name="emailTypeEnumId"/>
-                                <econdition field-name="toAddresses" from="toAddressesCur"/>
-                                <econdition field-name="statusId" operator="in" value="ES_READY,ES_SENT,ES_RECEIVED,ES_VIEWED"/>
-                            </entity-find-count>
-                            <if condition="sentCount">
-                                <message type="warning">Not sending ${emailTypeEnumId} email for invoice ${invoiceId} to ${toAddressesCur}, already sent</message>
-                                <continue/>
-                            </if>
-                        </if>
-                        <service-call name="org.moqui.mail.EmailServices.send#EmailTemplate" out-map="sendOut" out-map-add-to-existing="false"
-                                in-map="{emailTemplateId:storeEmail.emailTemplateId, emailTypeEnumId:emailTypeEnumId,
-                                    toAddresses:toAddressesCur, bodyParameters:bodyParameters, toUserId:toUserId}"/>
-                        <!-- the link in a transaction of its own, as send#EmailTemplate stores the message, so a run that rolls
-                            back after the send still finds it -->
-                        <if condition="sendOut.emailMessageId"><script><![CDATA[
-                            ec.service.sync().name("create#mantle.account.invoice.InvoiceEmailMessage")
-                                .parameter("invoiceId", invoiceId).parameter("emailMessageId", sendOut.emailMessageId)
-                                .requireNewTransaction(true).disableAuthz().call()
-                            if (setFinalizedInvoiceSent && invoice.statusId === 'InvoiceFinalized') {
-                                ec.service.sync().name("update#mantle.account.invoice.Invoice")
-                                    .parameter("invoiceId", invoiceId).parameter("statusId", "InvoiceSent").disableAuthz().call()
-                                // only try to change status once
-                                setFinalizedInvoiceSent = false
+                        <!-- the notice is independent of the finalize it follows (AGENTS.md, failure tolerance): one that cannot be
+                            queued is logged with its invoice and type and the rest go on, never a rollback of the finalize; the
+                            ledger's queue is called as a function, so a refusal leaves no error in this transaction -->
+                        <script><![CDATA[
+                            queued = null
+                            try {
+                                queued = ec.resource.script('component://mr-mantle/service/mantle/party/MessageDeliveries.js').execute('queue', {
+                                    eventKey: 'InvoiceStoreEmail:' + invoiceId + ':' + emailTypeEnumId + ':' +
+                                        ec.resource.digestText(String(toAddressesCur).trim().toLowerCase()).slice(0, 24) + sendKey,
+                                    sourceEnumId: 'MdsrcInvoiceStoreEmail', recipientPartyId: toPartyId, toAddress: toAddressesCur,
+                                    templateKey: storeEmail.emailTemplateId, productStoreId: storeEmail.productStoreId,
+                                    organizationPartyId: productStore?.organizationPartyId || null, transactional: true,
+                                    recordEntityName: 'mantle.account.invoice.Invoice', recordId: invoiceId, inTransaction: true,
+                                    bodyParameters: bodyParameters})
+                            } catch (error) {
+                                ec.logger.error('The ' + emailTypeEnumId + ' notice of invoice ' + invoiceId + ' was not queued: ' +
+                                    String(error.message).split('\n')[0])
                             }
-                        ]]></script></if>
-                        <set field="sentTo" from="toAddressesCur"/><message>Email sent to ${sentTo}${sendOut.emailMessageId ? ', message ID ' + sendOut.emailMessageId : ''}</message>
+                        ]]></script>
+                        <if condition="!queued"><continue/></if>
+                        <if condition="!queued.created">
+                            <message type="warning">Not sending ${emailTypeEnumId} email for invoice ${invoiceId} to ${toAddressesCur}, already queued</message>
+                            <continue/>
+                        </if>
+                        <script>deliveryIdList.push(queued.deliveryId)</script>
+                        <set field="sentTo" from="toAddressesCur"/><message>Email queued to ${sentTo}, delivery ${queued.deliveryId}</message>
                     </iterate>
                 </iterate>
+                <if condition="deliveryIdList.length">
+                    <!-- one destination queued: a finalized invoice is sent (M6, M7) -->
+                    <if condition="setFinalizedInvoiceSent &amp;&amp; invoice.statusId === 'InvoiceFinalized'">
+                        <service-call name="update#mantle.account.invoice.Invoice" disable-authz="true"
+                                in-map="{invoiceId:invoiceId, statusId:'InvoiceSent'}"/>
+                    </if>
+                    <!-- dispatch after the commit -->
+                    <script>ec.service.special().name('mantle.account.InvoiceDeliveryServices.attempt#InvoiceDeliveries')
+                        .parameters({deliveryIdList}).registerOnCommit()</script>
+                </if>
             </if>
         </actions>
     </service>
@@ -3599,8 +3615,10 @@ along with this software (see the LICENSE.md file). If not, see
             intercompany bill (the payable side of an invoice between two of the organizations, its seller's Finalized or
             Sent) is approved from there, as the InvoicePayable flow allows (never received, which would put a posted
             invoice back in a draft status): the approval checks the buying organization's posting, the approver (not its
-            drafter or a changer) and an open hold, and records the buyer's approval in its own fields
-            in InvoiceOrganization, leaving the seller's approval intact. It refuses a
+            drafter or a changer) and an open hold, and records the buyer's approval of its own book (AakPayable), leaving
+            the seller's approval intact. An approval goes through the approval model where the organization's rules or
+            the default step ask one (mantle.approval): with another approver's step waiting the user's decision is kept,
+            the invoice stays as it is and reasonCode is APPROVAL_WAITING. It refuses a
             stale revision (lastUpdatedStamp, or the sourceVersion reviewed), a closed period or an accounting lock on the
             invoice date, and a user without the side's edit permission (INVOICE_APPROVE to approve). The same operationKey
             and request answers the first result.</description>
@@ -3642,7 +3660,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="InvoiceDraft" allow-remote="false">
         <description>Change the header of a draft invoice through update#Invoice: dates, term, reference, description and
             message; a new date or term sets the due date again, and the user is recorded among its changers, who do not approve it
-            (draftChangedByUserIds, SEC-BOS-126). Refuses a stale lastUpdatedStamp, a posted invoice, an unknown
+            (its ApprovalContributor rows, SEC-BOS-126). Refuses a stale lastUpdatedStamp, a posted invoice, an unknown
             term, and a closed period or lock on the new date. Needs the side's edit permission.</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
@@ -3691,7 +3709,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Add a line to a draft invoice through create#InvoiceItem, or change one (invoiceItemSeqId with its
             lastUpdatedStamp) through update#InvoiceItem: an ItemType type, an existing product, a positive quantity, the
             amount rounded to the invoice currency; a customer credit's line posts to the item's outgoing sales account. The
-            invoice's approval is cleared, the user is recorded among its changers (draftChangedByUserIds), who do not approve it
+            invoice's approval is voided, the user is recorded among its changers (ApprovalContributor), who do not approve it
             (SEC-BOS-126), and a linked credit stays within its original. Refuses a posted invoice, a closed
             period or lock, and a stale line. Needs the side's edit permission.</description>
         <in-parameters>
@@ -4277,12 +4295,17 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Send a customer invoice by email, as send#InvoiceStoreEmail does for a store's: a draft is finalized
             first (change#InvoiceState); its print (get#InvoiceOutput) is frozen as an immutable PDF RecordContent, with
             copies of the supporting files the sender reviewed (by their versions); each recipient (toAddresses, else the
-            customer's billing addresses) gets it through send#EmailTemplate (emailTemplateId, MANTLE_INVOICE_EMAIL by
-            default), recorded in InvoiceEmailMessage; a finalized invoice sent to anyone becomes Sent. A bad address is named
-            in recipientResults and the others are sent. The same operationKey and request answers the first result. A
-            caller with its own print of the invoice names it in printLocation, which Mantle renders. When the organization
-            has a published Billing site, the email carries the invoice's pay link (issue#InvoiceAccess). Refuses a stale
-            lastUpdatedStamp or sourceVersion, a payable, and a user without RECEIVABLE_EDIT.</description>
+            customer's billing addresses) is queued one delivery of the outbound ledger (plans/Data-Model-Review.md M7: the
+            MdsrcInvoice source, emailTemplateId, MANTLE_INVOICE_EMAIL by default) in this transaction, with the issued
+            version and the operation's result, so a rollback leaves nothing to send; a finalized invoice with one destination
+            queued becomes Sent. The deliveries are attempted once this commits (attempt#InvoiceDeliveries), and the ledger's
+            job tries what a missed run left; each destination's later outcome is find#InvoiceDeliveries', and a sent message
+            is filed in InvoiceEmailMessage. A bad address is named in recipientResults and the others are queued. The
+            operation key is claimed before anything is issued; the same operationKey and request answers the first result
+            (with its deliveries), another request with it is refused. A caller with its own print of the invoice names it in
+            printLocation, which Mantle renders. When the organization has a published Billing site, the email carries the
+            invoice's pay link (issue#InvoiceAccess). Refuses a stale lastUpdatedStamp or sourceVersion, a payable, and a user
+            without RECEIVABLE_EDIT.</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="organizationPartyId"/>
@@ -4360,17 +4383,20 @@ along with this software (see the LICENSE.md file). If not, see
                 emailTemplateId:emailTemplateId, printLocation:printLocation || null,
                 attachmentContentIdList:Array.from(attachmentContentIdList ?? []).map(String).sort(),
                 attachmentVersions:attachmentVersions ?? {}, ...(copyOnly ? {copyOnly:true} : {}), ...(projectBilling ? {projectBilling:true} : {})}"/>
-            <set field="replay" from="ec.resource.script(workflow).execute('replay', {operationKey:operationKey,
-                operationType:'InvoiceSend', organizationPartyId:scope.organizationPartyId, request:request})"/>
-            <if condition="replay.previous">
-                <set field="invoiceContentId" from="replay.previous.invoiceContentId"/>
-                <set field="sourceVersion" from="replay.previous.sourceVersion"/>
-                <set field="contentHash" from="replay.previous.contentHash"/>
-                <set field="recipientResults" from="replay.previous.recipientResults"/>
-                <set field="attachmentRows" from="replay.previous.attachmentRows"/>
-                <set field="successCount" from="replay.previous.successCount"/>
-                <set field="failureCount" from="replay.previous.failureCount"/>
-                <set field="statusId" from="replay.previous.statusId"/>
+            <!-- the scoped operation key claimed now, in this transaction (M6, M7): a second request with it waits for the first
+                and is answered or refused, never issued or queued twice -->
+            <set field="entityLib" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')"/>
+            <set field="operation" from="entityLib.operation({operationKey:operationKey}, 'InvoiceSend', scope.organizationPartyId, request)"/>
+            <set field="previousResult" from="entityLib.previous(operation)"/>
+            <if condition="previousResult">
+                <set field="invoiceContentId" from="previousResult.invoiceContentId"/>
+                <set field="sourceVersion" from="previousResult.sourceVersion"/>
+                <set field="contentHash" from="previousResult.contentHash"/>
+                <set field="recipientResults" from="previousResult.recipientResults"/>
+                <set field="attachmentRows" from="previousResult.attachmentRows"/>
+                <set field="successCount" from="previousResult.successCount"/>
+                <set field="failureCount" from="previousResult.failureCount"/>
+                <set field="statusId" from="previousResult.statusId"/>
                 <set field="alreadyApplied" from="true"/>
                 <return/>
             </if>
@@ -4384,10 +4410,12 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="STALE_PREVIEW: Invoice changed; review it before sending"/></if>
             <set field="sourceVersion" from="scope.sourceVersion"/>
 
+            <!-- the issued message is this invoice's notice: its finalize, by its reason, queues no store notice -->
+            <set field="invoiceDelivery" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceDelivery.js')"/>
             <if condition="draftStatuses.includes(scope.invoice.statusId)">
                 <service-call name="mantle.account.InvoiceServices.change#InvoiceState" disable-authz="true"
                         in-map="{invoiceId:invoiceId, organizationPartyId:scope.organizationPartyId, action:'finalize',
-                            sourceVersion:sourceVersion, changeReason:'Finalize invoice for delivery'}"/>
+                            sourceVersion:sourceVersion, changeReason:invoiceDelivery.ISSUE_REASON}"/>
             </if>
 
             <!-- the issued PDF: one for each version of the print, kept as an immutable file of the invoice -->
@@ -4452,7 +4480,14 @@ along with this software (see the LICENSE.md file). If not, see
                 {note:note, printHtml:output.printHtml, payUrl:payUrl})"/>
             <set field="bodyText" from="[note || '', payUrl ? 'Pay online: ' + payUrl : '', output.summaryText]
                 .filter((text) => text).join('\n\n')"/>
+            <!-- the message as issued, kept with its digest, and the files by their protected versions: each attempt sends these -->
+            <set field="kept" from="invoiceDelivery.keepMessage({invoiceId:invoiceId, key:'InvoiceSend:' + scope.organizationPartyId + ':' + operationKey,
+                subject:emailParameters.subject, fromAddress:emailParameters.fromAddress, fromName:emailParameters.fromName, body:body, bodyText:bodyText})"/>
+            <set field="deliveryFiles" from="[{recordContentId:invoiceContentId, purpose:'invoice-pdf', fileName:pdfFileName, contentType:'application/pdf'}]
+                .concat(Array.from(attachmentRows ?? []).map((row) => ({recordContentId:row.invoiceContentId, purpose:'invoice-support',
+                    fileName:row.fileName, contentType:row.contentType})))"/>
             <set field="recipientResults" from="[]"/>
+            <set field="deliveryIdList" from="[]"/>
             <iterate list="recipientList" entry="recipient">
                 <set field="validAddress" from="/^[^\s&lt;&gt;@,;]+@[^\s&lt;&gt;@,;]+\.[^\s&lt;&gt;@,;]+$/.test(recipient)"/>
                 <if condition="!validAddress">
@@ -4460,24 +4495,16 @@ along with this software (see the LICENSE.md file). If not, see
                         errorMessage:'Invalid recipient address'})</script>
                     <continue/>
                 </if>
-                <!-- each address its own message, in its own transaction: one that fails is named and the others go out -->
-                <service-call name="org.moqui.mail.EmailServices.send#EmailTemplate" out-map="sendOut"
-                        out-map-add-to-existing="false" transaction="force-new" ignore-error="true"
-                        in-map="{emailTemplateId:emailTemplateId, toAddresses:recipient, bodyParameters:emailParameters,
-                            body:body, bodyText:bodyText, attachments:attachmentList}"/>
-                <set field="emailMessage" from="null"/>
-                <if condition="sendOut?.emailMessageId">
-                    <service-call name="create#mantle.account.invoice.InvoiceEmailMessage" disable-authz="true"
-                            in-map="{invoiceId:invoiceId, emailMessageId:sendOut.emailMessageId,
-                                organizationPartyId:scope.organizationPartyId}"/>
-                    <entity-find-one entity-name="moqui.basic.email.EmailMessage" value-field="emailMessage" disable-authz="true">
-                        <field-map field-name="emailMessageId" from="sendOut.emailMessageId"/></entity-find-one>
-                </if>
-                <set field="sendStatus" from="emailMessage?.statusId == 'ES_SENT' ? 'sent' :
-                    ['ES_READY', 'ES_SCHEDULED'].includes(emailMessage?.statusId) ? 'queued' : 'failed'"/>
-                <script>recipientResults.push({recipient:recipient, emailMessageId:emailMessage?.emailMessageId ?? null,
-                    status:sendStatus, reasonCode:(sendStatus == 'failed' ? 'DELIVERY_FAILED' : sendStatus.toUpperCase()),
-                    errorMessage:(sendStatus == 'failed' ? 'The email could not be sent' : null)})</script>
+                <!-- each address one delivery, queued in this transaction (M7); a destination's later failure is its own -->
+                <service-call name="mantle.party.MessageServices.queue#Delivery" out-map="queued" out-map-add-to-existing="false"
+                        disable-authz="true" in-map="{eventKey:'InvoiceSend:' + invoiceId + ':' + operationKey + ':' + recipientResults.length,
+                            sourceEnumId:'MdsrcInvoice', recipientPartyId:scope.partyId, toAddress:recipient, templateKey:emailTemplateId,
+                            organizationPartyId:scope.organizationPartyId, transactional:true, recordEntityName:'mantle.account.invoice.Invoice',
+                            recordId:invoiceId, inTransaction:true, bodyParameters:{invoiceId:invoiceId, messageLocation:kept.location,
+                                messageHash:kept.hash, files:deliveryFiles}}"/>
+                <script>deliveryIdList.push(queued.deliveryId)
+                    recipientResults.push({recipient:recipient, deliveryId:queued.deliveryId, emailMessageId:null, status:'queued',
+                        reasonCode:'QUEUED', errorMessage:null})</script>
             </iterate>
             <set field="successCount" from="recipientResults.filter((row) => row.status != 'failed').length"/>
             <set field="failureCount" from="recipientResults.length - successCount"/>
@@ -4490,11 +4517,14 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="statusId" value="InvoiceSent"/>
             </if>
             <set field="alreadyApplied" from="false"/>
-            <script>ec.resource.script(workflow).execute('record', {operationKey:operationKey, operationType:'InvoiceSend',
-                organizationPartyId:scope.organizationPartyId, requestHash:replay.requestHash,
-                resultEntityName:'mantle.record.RecordContent', resultId:invoiceContentId,
-                result:{invoiceId, invoiceContentId, sourceVersion, contentHash, pdfHash:issue.pdfHash, contentUseId:issue.contentUseId, recipientResults, attachmentRows, successCount,
-                    failureCount, statusId}})</script>
+            <script>entityLib.complete(operation, 'mantle.record.RecordContent', invoiceContentId,
+                {invoiceId, invoiceContentId, sourceVersion, contentHash, pdfHash:issue.pdfHash, contentUseId:issue.contentUseId, recipientResults, attachmentRows, successCount,
+                    failureCount, statusId})</script>
+            <!-- dispatch after the commit -->
+            <if condition="deliveryIdList.length">
+                <script>ec.service.special().name('mantle.account.InvoiceDeliveryServices.attempt#InvoiceDeliveries')
+                    .parameters({deliveryIdList}).registerOnCommit()</script>
+            </if>
         </actions>
     </service>
     <service verb="process" noun="InvoiceBatch" allow-remote="false" transaction="ignore">
@@ -4859,7 +4889,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="statusId" from="decision.statusId"/>
             <set field="payables" value="component://mr-mantle/service/mantle/account/Payables.js"/>
             <script>ec.resource.script(payables).execute('clearNotices', {topic:'BillApproval', invoiceId:invoiceId})</script>
-            <set field="isSelfApproved" from="decision.isSelfApproved"/>
+            <set field="isSelfApproved" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceApprovals.js').bookApproval(decision).isSelfApproved"/>
             <set field="lastUpdatedStamp" from="approved.lastUpdatedStamp"/>
         </actions>
     </service>
