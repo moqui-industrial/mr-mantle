@@ -1302,7 +1302,7 @@ candidateList = []
             const vis = ec.service.sync().name('mantle.work.ProjectServices.get#VisibleProjectInfo').call() || {}
             const all = !!vis.allProjects
             const visible = new Set(Array.from(vis.visibleProjectIds || []))
-            const showRates = !!withRates && (ec.user.isInGroup('ADMIN') || ec.user.hasPermission('TIME_ENTRY_RATE'))
+            const showRates = !!withRates && !!ec.service.sync().name('mantle.work.ProjectBillingServices.check#Money').parameters({need: 'none'}).disableAuthz().call()?.managesMoney
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
                 const pool = new Set(Array.from(ec.service.sync().name('mantle.work.TimesheetServices.get#TimeKeepers').call()?.partyIdList || []))

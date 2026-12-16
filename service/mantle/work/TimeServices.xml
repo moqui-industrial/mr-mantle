@@ -365,7 +365,8 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <set field="hasModifiedRates" value="N"/>
-            <if condition="ec.user.hasPermission('TIME_ENTRY_RATE')"><then>
+            <!-- the rates given are kept only for one who manages money (check#Money: never a client) -->
+            <if condition="!!ec.service.sync().name('mantle.work.ProjectBillingServices.check#Money').parameters({need: 'none'}).disableAuthz().call()?.managesMoney"><then>
                 <script><![CDATA[
                     // a rate is modified when it is given and either the entry was already modified or the rate differs from the stored one
                     const rateModified = (rate, stored) => rate != null && !toDecimal(rate).isZero() &&
@@ -549,7 +550,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .conditionDate('fromDate', 'thruDate', null).disableAuthz().count() > 0
             if (projectId && onProject() && quiet('mantle.work.ProjectServices.get#ProjectAccess', {workEffortId: projectId, need: 'none'}).canManage) return
             // the rate alone, by one who keeps rates in the person's organization
-            if (rateOnly && ec.user.hasPermission('TIME_ENTRY_RATE')) {
+            if (rateOnly && quiet('mantle.work.ProjectBillingServices.check#Money', {need: 'none'}).managesMoney) {
                 const orgsOf = (id) => Array.from(quiet('mantle.party.PartyServices.get#PartyOrganizationInfo', {partyId: id}).filterOrgIds || [])
                 const mine = me ? orgsOf(me) : []
                 if (orgsOf(partyId).some((id) => mine.includes(id))) return
@@ -1833,7 +1834,7 @@ along with this software (see the LICENSE.md file). If not, see
             const cf = ec.entity.conditionFactory
             const me = ec.user.userAccount?.partyId || null
             const isAdmin = ec.resource.script('component://mr-mantle/service/mantle/Access.js').has('PROJECT_ALL_ORGANIZATIONS')
-            ratesShown = !!withRates && (isAdmin || ec.user.hasPermission('TIME_ENTRY_RATE'))
+            ratesShown = !!withRates && !!ec.service.sync().name('mantle.work.ProjectBillingServices.check#Money').parameters({need: 'none'}).disableAuthz().call()?.managesMoney
             const size = Math.max(1, Math.min(Number(pageSize) || 50, 500))
             const index = Math.max(0, Number(pageIndex) || 0)
             const toMillis = (value) => value == null || value === '' ? null : (value instanceof Date ? value.getTime() : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value))))

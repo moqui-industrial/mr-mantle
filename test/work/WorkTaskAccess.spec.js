@@ -1051,3 +1051,30 @@ feature("PROJECT_ALL_ORGANIZATIONS, not the ADMIN group, is every organization's
         mia.update == false
     }
 })
+
+feature("money is never a client's: a user holding TIME_ENTRY_RATE and PROJECT_CLIENT sees no money in Mantle's reads (check#Money), one holding the rate alone does", {
+    when() {
+        const {userGroupMemberId} = call("create#moqui.security.UserGroupMember", {userGroupId: "WTA_CLIENTS", userId: users.Quinn, fromDate: 0})
+        const reads = first =>
+            as(`wta.${first.toLowerCase()}`, () => ({
+                money: !!call("mantle.work.ProjectBillingServices.check#Money", {need: "none"}).managesMoney,
+                report: !!call("mantle.work.ProjectReportServices.get#ReportScope", {}).moneyShown,
+                rates: !!call("mantle.work.TimeServices.find#TimeEntries", {withRates: true, pageSize: 1}).ratesShown,
+                summary: errorOf("mantle.work.ProjectServices.get#ProjectMoneySummary", {workEffortId: "WTAWG"})
+            }))
+        const quinn = reads("Quinn"),
+            nate = reads("Nate")
+        call("delete#moqui.security.UserGroupMember", {userGroupMemberId})
+        return {quinn, nate}
+    },
+    then({quinn, nate}) {
+        quinn.money == false
+        quinn.report == false
+        quinn.rates == false
+        String(quinn.summary).includes("manage money")
+        nate.money == true
+        nate.report == true
+        nate.rates == true
+        !String(nate.summary).includes("manage money")
+    }
+})
