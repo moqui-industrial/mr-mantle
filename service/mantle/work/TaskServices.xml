@@ -1591,6 +1591,21 @@ along with this software (see the LICENSE.md file). If not, see
                 order's time is recorded through MaintenanceServices' own entry points (F66), and a template takes none -->
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <!-- another person's time (check#TimeEntryPerson): store#TimeEntry beneath leaves it to this service, its caller -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <if condition="timeEntryId">
+                    <entity-find-one entity-name="mantle.work.time.TimeEntry" value-field="checkedEntry" disable-authz="true"/>
+                    <if condition="checkedEntry?.partyId">
+                        <service-call name="mantle.work.TimeServices.check#TimeEntryPerson"
+                                in-map="{partyId:checkedEntry.partyId, date:(checkedEntry.fromDate ?? checkedEntry.thruDate)}"/>
+                        <if condition="ec.message.hasError()"><return/></if>
+                    </if>
+                </if>
+                <if condition="partyId">
+                    <service-call name="mantle.work.TimeServices.check#TimeEntryPerson" in-map="{partyId:partyId, date:fromDate}"/>
+                    <if condition="ec.message.hasError()"><return/></if>
+                </if>
+            </if>
             <service-call name="mantle.work.TimeServices.store#TimeEntry" in-map="context" out-map="context"/>
         </actions>
     </service>

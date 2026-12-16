@@ -484,7 +484,8 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="check" noun="TimeEntryPerson" allow-remote="false">
-        <description>Whether the user may record a person's time on a day (store#TimeEntry, create#TimeEntryClockIn): their own, or as one who approves that person's week
+        <description>Whether the user may record a person's time on a day (store#TimeEntry, create#TimeEntryClockIn, delete#TimeEntry,
+            add#TaskTime, store#WorkEffortPartyTime): their own, or as one who approves that person's week
             (mantle.work.TimesheetServices get#TimesheetAccess isApprover: ADMIN, an approver of the week, or under the policy any
             a holder of TIMESHEET_APPROVE who works for the person's organization), as get#TimerAccess asks of one who stops
             another's timer. Its callers ask it of a person's call only (EntityLib.personCall, asked in the caller's own
@@ -579,6 +580,13 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.work.time.TimeEntry" value-field="timeEntry"/>
             <if condition="!timeEntry"><return/></if>
+            <!-- another person's entry only by one who approves their week (check#TimeEntryPerson, as store#TimeEntry); a Mantle
+                service calling (stop#Timer's discard) checks its own -->
+            <if condition="timeEntry.partyId &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <service-call name="mantle.work.TimeServices.check#TimeEntryPerson"
+                        in-map="{partyId:timeEntry.partyId, date:(timeEntry.fromDate ?? timeEntry.thruDate)}"/>
+                <if condition="ec.message.hasError()"><return/></if>
+            </if>
 
             <if condition="timeEntry.invoiceId || timeEntry.vendorInvoiceId">
                 <return error="true" message="Cannot delete time entry ${timeEntryId}. It has already been invoiced."/></if>
@@ -711,6 +719,21 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="workEffortId"/></out-parameters>
         <actions>
             <if condition="!partyId"><return/></if>
+            <!-- another person's time (check#TimeEntryPerson): store#TimeEntry beneath leaves it to this service, its caller -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <if condition="timeEntryId">
+                    <entity-find-one entity-name="mantle.work.time.TimeEntry" value-field="checkedEntry" disable-authz="true"/>
+                    <if condition="checkedEntry?.partyId">
+                        <service-call name="mantle.work.TimeServices.check#TimeEntryPerson"
+                                in-map="{partyId:checkedEntry.partyId, date:(checkedEntry.fromDate ?? checkedEntry.thruDate)}"/>
+                        <if condition="ec.message.hasError()"><return/></if>
+                    </if>
+                </if>
+                <if condition="partyId">
+                    <service-call name="mantle.work.TimeServices.check#TimeEntryPerson" in-map="{partyId:partyId, date:fromDate}"/>
+                    <if condition="ec.message.hasError()"><return/></if>
+                </if>
+            </if>
 
             <!-- TODO Should we allow negative numbers? -->
             <entity-find-one entity-name="mantle.party.Party" value-field="party"/>

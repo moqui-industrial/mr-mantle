@@ -561,16 +561,22 @@ feature(
             const olgaClock = errorOfAs("wta.olga", CLOCK, {partyId: parties.Mia, workEffortId: "WTAWG-1"})
             const patStore = errorOfAs("wta.pat", STORE, forMia)
             const olgaStore = errorOfAs("wta.olga", STORE, forMia)
+            // and through Mantle's own time services a person calls (a Marble form, REST)
+            const patTaskTime = errorOfAs("wta.pat", "mantle.work.TaskServices.add#TaskTime", forMia)
+            const patPartyTime = errorOfAs("wta.pat", "mantle.work.TimeServices.store#WorkEffortPartyTime", forMia)
             const refusedEntries = miaEntries()
             const nateStore = as("wta.nate", () => call(STORE, forMia).timeEntryId)
             // Mia's entry is not changed by Pat, nor Pat's own moved onto Mia
             const patChange = errorOfAs("wta.pat", STORE, {timeEntryId: nateStore, hours: 2})
             const patOwn = as("wta.pat", () => call(STORE, {fromDate: past, hours: 1}).timeEntryId)
             const patMove = errorOfAs("wta.pat", STORE, {timeEntryId: patOwn, partyId: parties.Mia})
+            const patDelete = errorOfAs("wta.pat", "mantle.work.TimeServices.delete#TimeEntry", {timeEntryId: nateStore})
             const nateClock = as("wta.nate", () => call(CLOCK, {partyId: parties.Mia}).timeEntryId)
             const entry = id => ec.entity.find("mantle.work.time.TimeEntry").condition("timeEntryId", id).useCache(false).one()
             made.miaClock = nateClock
             return {
+                patTaskTime,
+                patPartyTime,
                 patClock,
                 olgaClock,
                 patStore,
@@ -578,12 +584,15 @@ feature(
                 refusedEntries,
                 patChange,
                 patMove,
+                patDelete,
                 nateStore: entry(nateStore),
                 patOwn: entry(patOwn),
                 nateClock: entry(nateClock)
             }
         },
         then({
+            patTaskTime,
+            patPartyTime,
             patClock,
             olgaClock,
             patStore,
@@ -591,10 +600,13 @@ feature(
             refusedEntries,
             patChange,
             patMove,
+            patDelete,
             nateStore,
             patOwn,
             nateClock
         }) {
+            patTaskTime.includes("PERMISSION_DENIED")
+            patPartyTime.includes("PERMISSION_DENIED")
             patClock.includes("PERMISSION_DENIED")
             olgaClock.includes("PERMISSION_DENIED")
             patStore.includes("PERMISSION_DENIED")
@@ -602,6 +614,7 @@ feature(
             refusedEntries == 0
             patChange.includes("PERMISSION_DENIED")
             patMove.includes("PERMISSION_DENIED")
+            patDelete.includes("PERMISSION_DENIED")
             nateStore.partyId == parties.Mia
             Number(String(nateStore.hours)) == 1
             patOwn.partyId == parties.Pat
