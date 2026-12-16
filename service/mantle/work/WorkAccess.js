@@ -75,30 +75,49 @@ function orgsOf(partyId) {
           )
         : []
 }
-/* the projects rule for a work item of no project, by its owner: ADMIN, or PROJECT_MANAGE (never a client contact) when the
- * owner is of one of the user's organizations, or of none (get#TaskAccess's rule) */
-function managesUnprojected(ownerPartyId) {
+/* the projects rule for a work item of no project, by its organization (organizationPartyId) else its owner: ADMIN, or
+ * PROJECT_MANAGE (never a client contact) when that is one of the user's organizations, or none (get#TaskAccess's rule) */
+function managesUnprojected(ownerPartyId, organizationPartyId) {
     if (ec.user.hasPermission("PROJECT_CLIENT")) return false
     if (ec.user.isInGroup("ADMIN")) return true
     if (!ec.user.hasPermission("PROJECT_MANAGE")) return false
-    const owner = ownerPartyId
-        ? ec.entity.find("mantle.party.Party").condition("partyId", String(ownerPartyId)).disableAuthz().one()
-        : null
-    const taskOrgs = !owner ? [] : owner.partyTypeEnumId === "PtyOrganization" ? [owner.partyId] : orgsOf(owner.partyId)
+    const owner =
+        !organizationPartyId && ownerPartyId
+            ? ec.entity.find("mantle.party.Party").condition("partyId", String(ownerPartyId)).disableAuthz().one()
+            : null
+    const taskOrgs = organizationPartyId
+        ? [String(organizationPartyId)]
+        : !owner
+          ? []
+          : owner.partyTypeEnumId === "PtyOrganization"
+            ? [owner.partyId]
+            : orgsOf(owner.partyId)
     const userOrgs = orgsOf(me())
     return !taskOrgs.length || taskOrgs.some(id => userOrgs.includes(id))
 }
+/* the organization a new task is in: the one named, else its owner when the owner is an organization (OrganizationScope.js
+ * assigns it so), else none */
+function taskOrganization(p) {
+    if (p.organizationPartyId) return String(p.organizationPartyId)
+    if (!p.ownerPartyId) return null
+    const owner = ec.entity.find("mantle.party.Party").condition("partyId", String(p.ownerPartyId)).disableAuthz().one()
+    return owner?.partyTypeEnumId === "PtyOrganization" ? owner.partyId : null
+}
 /* true when the user may create the task (p: create#Task's or create#SimpleTask's parameters); else an error is added and
- * false is answered. In a project, one who works in it (get#ProjectAccess update: a member or one who manages it, never a
- * client contact, never in a closed project; BOSS Projects' quick add asks the same); of no project, a personal task (the
- * user its owner or its assignee), or ADMIN or PROJECT_MANAGE in its owner's organization; under a parent, a task the user
- * may change (get#TaskAccess, the projects or the Commons rule). */
+ * false is answered. A task in an organization (taskOrganization) only of one of the user's organizations, but for ADMIN.
+ * In a project, one who works in it (get#ProjectAccess update: a member or one who manages it, never a client contact,
+ * never in a closed project; BOSS Projects' quick add asks the same); of no project, a personal task (the user its owner or
+ * its assignee), or ADMIN or PROJECT_MANAGE in its organization (managesUnprojected); under a parent, a task the user may
+ * change (get#TaskAccess, the projects or the Commons rule). */
 function requireCreate(p) {
     if (!ec.user.userId || ec.artifactExecution.authzDisabled() || mantleCaller()) return true
     const refuse = message => {
         ec.message.addError("PERMISSION_DENIED: " + message)
         return false
     }
+    const organization = taskOrganization(p)
+    if (organization && !ec.user.isInGroup("ADMIN") && !orgsOf(me()).includes(organization))
+        return refuse("A task of organization " + organization + " is made by one who works for it")
     if (p.parentWorkEffortId) {
         const access = app =>
             quiet("mantle.work.TaskServices.get#TaskAccess", {workEffortId: p.parentWorkEffortId, need: "check", app})
@@ -116,7 +135,11 @@ function requireCreate(p) {
         return refuse("You may not add a task to project " + p.rootWorkEffortId)
     }
     const self = me()
-    if ((!!self && (p.ownerPartyId === self || p.assignToPartyId === self)) || managesUnprojected(p.ownerPartyId)) return true
+    if (
+        (!!self && (p.ownerPartyId === self || p.assignToPartyId === self)) ||
+        managesUnprojected(p.ownerPartyId, p.organizationPartyId)
+    )
+        return true
     return refuse("A task of no project is made by its owner or assignee, or by one who manages projects")
 }
 /* true when the user may add the party (p: add#WorkEffortParty's parameters); else an error is added and false is answered */

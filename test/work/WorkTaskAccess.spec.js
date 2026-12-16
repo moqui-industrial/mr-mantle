@@ -647,3 +647,58 @@ feature("one running time entry a person: a second clock-in is refused naming th
         afterScan == [scan.timeEntryId]
     }
 })
+
+feature(
+    "a task's organization is one of the user's: one in another organization assigned to oneself is refused, in one's own made",
+    {
+        when() {
+            const T = "mantle.work.TaskServices.create#Task",
+                S = "mantle.work.TaskServices.create#SimpleTask"
+            // a task owned by an organization is in it (OrganizationScope.js); its assignee is the one who made it
+            const patOther = errorOfAs("wta.pat", T, {
+                workEffortName: "Pat's elsewhere",
+                ownerPartyId: "WTA_ORG2",
+                assignToPartyId: parties.Pat
+            })
+            const patNamed = errorOfAs("wta.pat", T, {
+                workEffortName: "Pat's named elsewhere",
+                ownerPartyId: "WTA_ORG2",
+                organizationPartyId: "WTA_ORG2",
+                assignToPartyId: parties.Pat
+            })
+            const patSimpleOther = errorOfAs("wta.pat", S, {
+                workEffortName: "Pat's simple elsewhere",
+                ownerPartyId: "WTA_ORG2",
+                assignToPartyId: parties.Pat
+            })
+            const patOwn = as(
+                "wta.pat",
+                () =>
+                    call(T, {workEffortName: "Pat's at home", ownerPartyId: "WTA_ORG", assignToPartyId: parties.Pat}).workEffortId
+            )
+            const olgaOwn = as(
+                "wta.olga",
+                () =>
+                    call(S, {
+                        workEffortName: "Olga's at home",
+                        ownerPartyId: "WTA_ORG2",
+                        organizationPartyId: "WTA_ORG2",
+                        assignToPartyId: parties.Olga
+                    }).workEffortId
+            )
+            const elsewhere = ec.entity
+                .find("mantle.work.effort.WorkEffort")
+                .condition("workEffortName", "in", ["Pat's elsewhere", "Pat's named elsewhere", "Pat's simple elsewhere"])
+                .count()
+            return {patOther, patNamed, patSimpleOther, patOwn: we(patOwn), olgaOwn: we(olgaOwn), elsewhere}
+        },
+        then({patOther, patNamed, patSimpleOther, patOwn, olgaOwn, elsewhere}) {
+            patOther.includes("PERMISSION_DENIED")
+            patNamed.includes("PERMISSION_DENIED")
+            patSimpleOther.includes("PERMISSION_DENIED")
+            elsewhere == 0
+            patOwn.organizationPartyId == "WTA_ORG"
+            olgaOwn.organizationPartyId == "WTA_ORG2"
+        }
+    }
+)
