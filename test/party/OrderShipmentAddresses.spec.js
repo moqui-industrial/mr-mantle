@@ -192,6 +192,17 @@ spec({
             destinationFacilityId: facility
         })
         party(prefix + "_SUPP2", "Supplier")
+        call("create#mantle.account.method.PaymentMethod", {
+            paymentMethodId: prefix + "_S2BANK",
+            ownerPartyId: prefix + "_SUPP2",
+            paymentMethodTypeEnumId: "PmtBankAccount",
+            fromDate: 0
+        })
+        call("create#mantle.account.method.BankAccount", {
+            paymentMethodId: prefix + "_S2BANK",
+            bankName: "Spec Bank",
+            routingNumber: "123456780"
+        })
         // a facility editor (Marble's Stock holds FACILITY_EDIT)
         keeper = user(prefix + "_KEEPER", ["FACILITY_EDIT"])
         account = user(prefix + "_ACCOUNT", ["SALES_ACCOUNT_EDIT"])
@@ -864,3 +875,53 @@ feature(
         }
     }
 )
+
+const paymentOf = paymentId =>
+    ec.entity.find("mantle.account.payment.Payment").condition({paymentId}).useCache(false).disableAuthz().one()
+feature("a person's payment update keeps its parties and status, its amount while promised; a new party is one they read", {
+    when() {
+        const pay = parameters => as(buyer, "mantle.account.PaymentServices.update#Payment", parameters)
+        return {
+            // another payee with its own bank account in the same call
+            payee: pay({paymentId: prefix + "_POPAY", toPartyId: prefix + "_SUPP2", toPaymentMethodId: prefix + "_S2BANK"}),
+            status: pay({paymentId: prefix + "_POPAY", statusId: "PmntDelivered"}),
+            deliveredAmount: pay({paymentId: prefix + "_POPAY2", amount: 50}),
+            promisedAmount: pay({paymentId: prefix + "_POPAY", amount: 12}),
+            // a new party of a shipment, an order part or a part's role is one the user reads
+            shipmentParty: as(stock, S + "update#ShipmentAndRouteSegment", {
+                shipmentId: prefix + "_IN",
+                fromPartyId: otherCustomer
+            }),
+            partCustomer: as(seller, O + "update#OrderPart", {
+                orderId: SALE,
+                orderPartSeqId: "02",
+                customerPartyId: otherCustomer
+            }),
+            shipTo: as(seller, O + "add#OrderPartParty", {
+                orderId: SALE,
+                orderPartSeqId: "01",
+                partyId: otherCustomer,
+                roleTypeId: "CustomerShipTo"
+            }),
+            // a part's facility is one of the user's organizations'
+            facility: as(seller, O + "update#OrderPart", {orderId: SALE, orderPartSeqId: "01", facilityId: otherFacility}),
+            // an empty email purpose is not an email: the seller stores the ship-to
+            purposeOnly: as(seller, O + "store#OrderPartAddress", {
+                orderId: SALE,
+                orderPartSeqId: "01",
+                contactInfo: {...contactOf("29 Seller Street"), emailContactMechPurposeId: "EmailPrimary", emailAddress: ""}
+            })
+        }
+    },
+    then(r) {
+        r.payee.error.includes("PAYMENT_PARTY_FIXED") && paymentOf(prefix + "_POPAY").toPartyId == prefix + "_SUPP"
+        r.status.error.includes("STATUS_FLOW") && paymentOf(prefix + "_POPAY").statusId == "PmntPromised"
+        r.deliveredAmount.error.includes("PAYMENT_NOT_EDITABLE")
+        r.promisedAmount.error == ""
+        r.shipmentParty.error.includes("PARTY_UNAVAILABLE")
+        r.partCustomer.error.includes("PARTY_UNAVAILABLE") && partOf(SALE, "02").customerPartyId == customer
+        r.shipTo.error.includes("PARTY_UNAVAILABLE")
+        r.facility.error.includes("FACILITY_UNAVAILABLE")
+        r.purposeOnly.error == "" && lineOf(partOf(SALE).postalContactMechId) == "29 Seller Street"
+    }
+})

@@ -13,6 +13,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const purchaseOrders = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrders.js")
 const orderBatch = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderBatch.js")
+const partyNotes = () => ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
 const {one, rows, call, denied} = lib
 
 const ORDER = "mantle.order.OrderHeader"
@@ -88,6 +89,8 @@ function addPartParty(p) {
     const partyId = text(p.partyId),
         roleTypeId = text(p.roleTypeId)
     if (!partyId || !one("mantle.party.Party", {partyId})) denied("PARTY_UNAVAILABLE", "Choose an existing party")
+    // one the user reads (PartyNotes.readable), since a ship-to party's addresses are then the part's
+    partyNotes().readable(partyId)
     if (!roleTypeId || !one("mantle.party.RoleType", {roleTypeId})) denied("ROLE_INVALID", "Choose a role")
     const key = {orderId: p.orderId, orderPartSeqId: p.orderPartSeqId, partyId, roleTypeId}
     if (one(PART_PARTY, key)) return {alreadyAdded: true}
@@ -194,9 +197,8 @@ function storePartAddress(p) {
         denied("PARTY_UNAVAILABLE", "Party " + (partyId || "") + " is not the order's customer or ship-to party")
     // the shipping address and phone only, the address changed only when the parts ship to it now; anything else is the
     // party's own (requirePartyEdit)
-    const partyNotes = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
-    const {contact, extras} = partyNotes.shipToContact(info, parts.map(part => part.postalContactMechId).filter(Boolean))
-    if (extras.length && lib.personCall()) partyNotes.requirePartyEdit(partyId)
+    const {contact, extras} = partyNotes().shipToContact(info, parts.map(part => part.postalContactMechId).filter(Boolean))
+    if (extras.length && lib.personCall()) partyNotes().requirePartyEdit(partyId)
     const stored = call("mantle.party.ContactServices.store#PartyContactInfo", Object.assign(contact, {partyId}))
     if (!stored.postalContactMechId) return {orderPartSeqIds: []}
     const out = setPartAddress({
@@ -296,6 +298,9 @@ function requirePartChange(orderId, orderPartSeqId, changes) {
         customerPartyId: changed("customerPartyId") ? text(changes.customerPartyId) : part.customerPartyId
     })
     if (changed("vendorPartyId") || changed("customerPartyId")) {
+        // a party the user reads (PartyNotes.readable: PARTY_UNAVAILABLE), whose addresses the part may then take
+        for (const name of ["vendorPartyId", "customerPartyId"])
+            if (changed(name) && next[name]) partyNotes().readable(next[name])
         orderBatch().requireEdit(orderId, [next])
         const userScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js").scope()
         for (const partyId of [next.vendorPartyId, next.customerPartyId])
@@ -310,6 +315,13 @@ function requirePartChange(orderId, orderPartSeqId, changes) {
     }
     if (SHIP_TO.some(changed)) {
         if (closed(part)) denied("PART_NOT_EDITABLE", "Order part " + orderId + ":" + orderPartSeqId + " is " + part.statusId)
+        // a facility of the user's organizations, as the facility checks take it
+        if (changed("facilityId") && !blank(changes.facilityId)) {
+            const scopes = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+            const facility = one("mantle.facility.Facility", {facilityId: text(changes.facilityId)})
+            if (!facility || !scopes.ownsFacility(scopes.scope(), facility))
+                denied("FACILITY_UNAVAILABLE", "Facility " + changes.facilityId + " is not available")
+        }
         if (changed("postalContactMechId") && !blank(changes.postalContactMechId))
             requireAddress([next], String(changes.postalContactMechId), null, text(changes.facilityId))
     }

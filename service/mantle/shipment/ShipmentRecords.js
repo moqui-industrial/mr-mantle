@@ -186,6 +186,8 @@ function requirePersonUpdate(p) {
                 "Shipment " + shipment.shipmentId + " is " + shipment.statusId + "; its " + field + " stays"
             )
         const partyId = blank(p[field]) ? null : String(p[field])
+        // a party the user reads (PartyNotes.readable: PARTY_UNAVAILABLE), whose addresses the shipment may then take
+        if (partyId) ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js").readable(partyId)
         if (
             partyId &&
             one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"}) &&

@@ -1041,4 +1041,39 @@ function requireMethods({payment, payers, payee, outgoing}, changes) {
         if (outgoing && supplierBank(payee)?.paymentMethodId !== id) unavailable("Payment method", id)
     }
 }
-;({execute: run, version, supplierBank, requireMethods})
+// update#Payment's check for a person's call (Order Detail's and Edit Payment's Update, REST): the payment keeps its from
+// and to party (PAYMENT_PARTY_FIXED) and its status, which change#PaymentState changes (STATUS_FLOW); its amount changes
+// only while it is proposed or promised, as PaymentLifecycle edits it (PAYMENT_NOT_EDITABLE); its methods are checked
+// against its stored parties (requireMethods). A system administrator keeps the legacy update of its parties, status and
+// amount.
+function requirePersonUpdate(payment, p) {
+    if (!payment) return
+    const changed = name => p[name] != null && String(p[name]) !== String(payment[name] ?? "")
+    // a system administrator keeps Mantle's legacy update of a payment's parties, status and amount (the ported flows, REST);
+    // its methods are checked for anyone
+    const admin = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js").systemAdmin()
+    for (const name of admin ? [] : ["fromPartyId", "toPartyId"])
+        if (changed(name))
+            denied("PAYMENT_PARTY_FIXED", "Payment " + payment.paymentId + "'s " + name + " is not changed by an update")
+    if (!admin && changed("statusId"))
+        denied("STATUS_FLOW", "Payment " + payment.paymentId + "'s status changes through change#PaymentState, not an update")
+    if (
+        !admin &&
+        p.amount != null &&
+        String(p.amount) !== "" &&
+        (payment.amount == null || !toDecimal(p.amount).eq(toDecimal(payment.amount))) &&
+        !["PmntProposed", "PmntPromised"].includes(payment.statusId)
+    )
+        denied("PAYMENT_NOT_EDITABLE", "Payment " + payment.paymentId + " is " + payment.statusId + "; its amount stays")
+    const internal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+    requireMethods(
+        {
+            payment,
+            payers: new Set([payment.fromPartyId].filter(Boolean)),
+            payee: payment.toPartyId,
+            outgoing: internal(payment.fromPartyId) && !internal(payment.toPartyId)
+        },
+        p
+    )
+}
+;({execute: run, version, supplierBank, requireMethods, requirePersonUpdate})

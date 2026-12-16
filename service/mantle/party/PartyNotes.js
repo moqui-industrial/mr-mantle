@@ -213,7 +213,12 @@ function shipToContact(info, currentIds) {
         for (const name of SHIP_TO_PHONE) if (info[name] != null) contact[name] = info[name]
         contact.telecomContactMechPurposeId = "PhoneShippingDest"
     }
-    const extras = Object.keys(info).filter(name => !SHIP_TO_KEYS.includes(name) && !blank(info[name]))
+    // an email's, a web address's or another contact's purpose or id counts only with its value given
+    const valueOf = {email: "emailAddress", web: "webAddress", other: "otherInfoString"}
+    const kindOf = name => Object.keys(valueOf).find(kind => name.startsWith(kind) && name !== valueOf[kind])
+    const extras = Object.keys(info).filter(
+        name => !SHIP_TO_KEYS.includes(name) && !blank(info[name]) && !(kindOf(name) && blank(info[valueOf[kindOf(name)]]))
+    )
     for (const name of extras) contact[name] = info[name]
     return {contact, extras}
 }
