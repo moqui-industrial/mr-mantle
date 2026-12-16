@@ -174,6 +174,24 @@ spec({
         // the account administrator, holding what the seller's account holds
         identity = user(prefix + "_IDENTITY", ["ADMIN_IDENTITY_MANAGE", "SALES_ORDER_EDIT"])
         settings = user(prefix + "_SETTINGS", ["ADMIN_SETTINGS_MANAGE"])
+        // an ordinary user, and an administrator (the privileged ADMIN group, which a contact admin is not in)
+        user(prefix + "_PLAIN", [])
+        user(prefix + "_ADMIN", [])
+        call("create#moqui.security.UserGroupMember", {userId: prefix + "_ADMIN", userGroupId: "ADMIN", fromDate: 0})
+        // an incoming shipment from the supplier into the facility, unshipped
+        call("create#mantle.shipment.Shipment", {
+            shipmentId: prefix + "_IN",
+            shipmentTypeEnumId: "ShpTpPurchase",
+            statusId: "ShipInput",
+            fromPartyId: prefix + "_SUPP",
+            toPartyId: org
+        })
+        call("create#mantle.shipment.ShipmentRouteSegment", {
+            shipmentId: prefix + "_IN",
+            shipmentRouteSegmentSeqId: "01",
+            destinationFacilityId: facility
+        })
+        party(prefix + "_SUPP2", "Supplier")
         // a facility editor (Marble's Stock holds FACILITY_EDIT)
         keeper = user(prefix + "_KEEPER", ["FACILITY_EDIT"])
         account = user(prefix + "_ACCOUNT", ["SALES_ACCOUNT_EDIT"])
@@ -427,7 +445,10 @@ feature("a person changes a party's contact information only with the right to t
             }),
             // another user's account: only its administrator
             accountByStock: store(stock, email(prefix + "_SELLER", "stock.seller@example.com")),
+            // a contact admin changes an ordinary user's (the seller's too), not an administrator's (heldBeyond)
             accountBySetup: store(setup, email(prefix + "_SELLER", "setup.seller@example.com")),
+            plainBySetup: store(setup, email(prefix + "_PLAIN", "setup.plain@example.com")),
+            adminBySetup: store(setup, email(prefix + "_ADMIN", "setup.admin@example.com")),
             accountByIdentity: store(identity, email(prefix + "_SELLER", "identity.seller@example.com")),
             customerBySetup: store(setup, email(customer, "setup.customer@example.com")),
             otherCustomerBySetup: store(setup, email(otherCustomer, "setup.other@example.com")),
@@ -443,7 +464,9 @@ feature("a person changes a party's contact information only with the right to t
         r.postalByStock.error.includes("PERMISSION_DENIED") && stored("11 Stock Street") == 0
         r.updateByStock.error.includes("PERMISSION_DENIED") && stored("12 Stock Street") == 0
         r.accountByStock.error.includes("PERMISSION_DENIED")
-        r.accountBySetup.error.includes("PERMISSION_DENIED")
+        r.accountBySetup.error == ""
+        r.plainBySetup.error == ""
+        r.adminBySetup.error.includes("PERMISSION_DENIED")
         r.accountByIdentity.error == ""
         r.customerBySetup.error == ""
         r.otherCustomerBySetup.error.includes("PARTY_UNAVAILABLE")
@@ -797,32 +820,47 @@ feature("a purchase order's payment goes only to the supplier's bank account, wh
     }
 })
 
-feature("a person's shipment update keeps its parties, a blank address counts as a change, a shared party is a contact admin's", {
-    when() {
-        const update = (username, parameters) => as(username, S + "update#ShipmentAndRouteSegment", parameters)
-        return {
-            toParty: update(stock, {shipmentId: SHIP, toPartyId: otherCustomer}),
-            clearShipped: update(stock, {shipmentId: SHIPPED, destPostalContactMechId: ""}),
-            shared: as(account, C + "store#PartyContactInfo", email(prefix + "_SHARED", "account.shared@example.com")),
-            owned: as(account, C + "store#PartyContactInfo", email(customer, "account.owned@example.com")),
-            // a person's validation writes the party's address: the right to the party, or the shipment's for its party
-            validateOther: as(stock, "mantle.shipment.CarrierServices.validate#PostalAddress", {
-                contactMechId: ids.old,
-                partyId: prefix + "_SELLER"
-            }),
-            validateShipment: as(stock, "mantle.shipment.CarrierServices.validate#PostalAddress", {
-                contactMechId: ids.old,
-                partyId: customer,
-                shipmentId: SHIP
-            })
+feature(
+    "a person's shipment update changes its parties only unshipped, a blank address counts as a change, a shared party is a contact admin's",
+    {
+        when() {
+            const update = (username, parameters) => as(username, S + "update#ShipmentAndRouteSegment", parameters)
+            return {
+                // an unshipped incoming shipment's supplier changes; another internal organization, or a shipped one's party, not
+                supplier: update(stock, {shipmentId: prefix + "_IN", fromPartyId: prefix + "_SUPP2"}),
+                otherOrgParty: update(stock, {shipmentId: prefix + "_IN", fromPartyId: otherOrg}),
+                toParty: update(stock, {shipmentId: SHIPPED, toPartyId: otherCustomer}),
+                clearShipped: update(stock, {shipmentId: SHIPPED, destPostalContactMechId: ""}),
+                shared: as(account, C + "store#PartyContactInfo", email(prefix + "_SHARED", "account.shared@example.com")),
+                owned: as(account, C + "store#PartyContactInfo", email(customer, "account.owned@example.com")),
+                // a person's validation writes the party's address: the right to the party, or the shipment's for its party
+                validateOther: as(stock, "mantle.shipment.CarrierServices.validate#PostalAddress", {
+                    contactMechId: ids.old,
+                    partyId: prefix + "_SELLER"
+                }),
+                validateShipment: as(stock, "mantle.shipment.CarrierServices.validate#PostalAddress", {
+                    contactMechId: ids.old,
+                    partyId: customer,
+                    shipmentId: SHIP
+                })
+            }
+        },
+        then(r) {
+            r.supplier.error == "" &&
+                ec.entity
+                    .find("mantle.shipment.Shipment")
+                    .condition({shipmentId: prefix + "_IN"})
+                    .useCache(false)
+                    .disableAuthz()
+                    .one().fromPartyId ==
+                    prefix + "_SUPP2"
+            r.otherOrgParty.error.includes("PARTY_UNAVAILABLE")
+            r.toParty.error.includes("SHIPMENT_PARTY_FIXED")
+            r.clearShipped.error.includes("SHIPMENT_SHIPPED") && segmentOf(SHIPPED).destPostalContactMechId == ids.old
+            r.shared.error.includes("PERMISSION_DENIED")
+            r.owned.error == ""
+            r.validateOther.error.includes("PERMISSION_DENIED")
+            r.validateShipment.error == ""
         }
-    },
-    then(r) {
-        r.toParty.error.includes("SHIPMENT_PARTY_FIXED")
-        r.clearShipped.error.includes("SHIPMENT_SHIPPED") && segmentOf(SHIPPED).destPostalContactMechId == ids.old
-        r.shared.error.includes("PERMISSION_DENIED")
-        r.owned.error == ""
-        r.validateOther.error.includes("PERMISSION_DENIED")
-        r.validateShipment.error == ""
     }
-})
+)

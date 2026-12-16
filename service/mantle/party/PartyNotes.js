@@ -17,8 +17,8 @@
 //
 // A party's contact information is changed by a person (requirePartyEdit; each ContactServices create#, update#, store#,
 // delete# and undelete# for a party, mr-moqui plans/Big-Reviews1.md 2.1) on their own party and their own personal contact;
-// another user's party only by the account administrator (ADMIN_IDENTITY_MANAGE, and not an account holding access the user
-// lacks); any other party they read (PARTY_UNAVAILABLE): an internal organization or a unit under one by its settings
+// another user's party only by the account administrator or a contact admin (ADMIN_IDENTITY_MANAGE or CONTACT_ADMIN, the
+// owner's call; and not an account holding access the user lacks); any other party they read (PARTY_UNAVAILABLE): an internal organization or a unit under one by its settings
 // manager who works in it (ADMIN_SETTINGS_MANAGE, as BOSS's check#ContactAccess and MapPlaces.partyAccess), a shared party
 // (no owner) by CONTACT_ADMIN alone, anything else by CONTACT_ADMIN, the permission of one of its role kinds above, or
 // Sales' account editor for a contact of an account of their scope (as check#ContactAccess's isSalesEditor). CC0 plus
@@ -132,7 +132,8 @@ function requirePartyEdit(partyId) {
     readable(id)
     const accounts = rows("moqui.security.UserAccount", {partyId: id}).filter(row => row.userId !== ec.user.userId)
     if (accounts.length) {
-        if (!access.has("ADMIN_IDENTITY_MANAGE")) refused(id, "ADMIN_IDENTITY_MANAGE: it is another user's account")
+        if (!access.has("ADMIN_IDENTITY_MANAGE") && !access.has("CONTACT_ADMIN"))
+            refused(id, "ADMIN_IDENTITY_MANAGE or CONTACT_ADMIN: it is another user's account")
         for (const account of accounts) {
             const held = ec.user.heldBeyond(account.userId)
             if (held) denied("PERMISSION_DENIED", held + ": the account of party " + id + " is not yours to change")

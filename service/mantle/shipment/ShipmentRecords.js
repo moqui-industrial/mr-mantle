@@ -152,8 +152,9 @@ function coversParty(shipmentId, partyId) {
 // update#ShipmentAndRouteSegment's check for a person's call (Shipment Detail's Update, REST): one of the warehouse
 // permissions and a shipment of the user's organizations; a facility given of them too; a change of its route segment's
 // addresses or facilities (a blank given clears one: a change) only while it is unshipped, and an address of its parties or
-// facilities; no status, which its own services change (schedule, pick, pack, ship, cancel), and no other from or to party
-// (SHIPMENT_PARTY_FIXED). Mantle's own callers beneath pass.
+// facilities; no status, which its own services change (schedule, pick, pack, ship, cancel); another from or to party only
+// while unshipped (SHIPMENT_PARTY_FIXED), and no internal organization but the user's (PARTY_UNAVAILABLE). Mantle's own
+// callers beneath pass.
 const SEGMENT_ADDRESSES = [
     "originPostalContactMechId",
     "destPostalContactMechId",
@@ -175,9 +176,23 @@ function requirePersonUpdate(p) {
         : segments.find(row => row.shipmentRouteSegmentSeqId === String(p.shipmentRouteSegmentSeqId))
     // a blank given clears the field (the update writes it as null), so it is a change too
     const changed = field => p[field] != null && String(p[field]) !== String(segment?.[field] ?? "")
-    for (const field of ["fromPartyId", "toPartyId"])
-        if (p[field] != null && String(p[field]) !== String(shipment[field] ?? ""))
-            denied("SHIPMENT_PARTY_FIXED", "Shipment " + shipment.shipmentId + "'s " + field + " is not changed by an update")
+    // its from or to party (an incoming shipment's supplier) while it is unshipped, and never to another of our internal
+    // organizations than the user's (the owner's call)
+    for (const field of ["fromPartyId", "toPartyId"]) {
+        if (p[field] == null || String(p[field]) === String(shipment[field] ?? "")) continue
+        if (!UNSHIPPED.includes(shipment.statusId))
+            denied(
+                "SHIPMENT_PARTY_FIXED",
+                "Shipment " + shipment.shipmentId + " is " + shipment.statusId + "; its " + field + " stays"
+            )
+        const partyId = blank(p[field]) ? null : String(p[field])
+        if (
+            partyId &&
+            one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"}) &&
+            !facilityScope.owns(posting.scope(), partyId)
+        )
+            denied("PARTY_UNAVAILABLE", "Organization " + partyId + " is not available")
+    }
     const facilities = SEGMENT_FACILITIES.filter(changed)
     const addresses = SEGMENT_ADDRESSES.filter(changed)
     if (!facilities.length && !addresses.length) return
