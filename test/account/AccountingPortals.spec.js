@@ -50,10 +50,7 @@ function gateway(id, authorize, details) {
     })
 }
 const payThrough = paymentGatewayConfigId =>
-    settlement().call("update#mantle.ledger.config.PartyAcctgPreference", {
-        organizationPartyId: f.org,
-        invoicePayGatewayConfigId: paymentGatewayConfigId
-    })
+    settlement().call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: f.org, settings: {invoicePayGatewayConfigId: paymentGatewayConfigId}, changeReason: "Spec switch"})
 function publicSite(siteId, org, hostname) {
     const c = settlement().call
     c("create#mantle.public.PublicSite", {

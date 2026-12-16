@@ -22,8 +22,8 @@ along with this software (see the LICENSE.md file). If not, see
     </extend-entity>
 
     <extend-entity entity-name="Invoice" package="mantle.account.invoice">
-        <field name="exchangeRate" type="text-short" enable-audit-log="update">
-            <description>The decimal rate the invoice posted at, to exchangeRateToUomId; kept so its applications and
+        <field name="exchangeRate" type="number-rate" enable-audit-log="update">
+            <description>The rate the invoice posted at, at 12 places, to exchangeRateToUomId; kept so its applications and
                 adjustments use the same rate. Later rate changes affect later documents only.</description></field>
         <field name="exchangeRateDate" type="date-time" enable-audit-log="update"/>
         <field name="exchangeRateSource" type="text-medium" enable-audit-log="update"/>

@@ -473,8 +473,9 @@ feature("a supplier credit consumes the buyer's write-off tolerance", {
     when() {
         const h = settle()
         const original = h.invoice(f, "10", "payable")
-        const preference = {organizationPartyId: f.org, writeOffToleranceAmount: "4"}
-        h.call("update#mantle.ledger.config.PartyAcctgPreference", preference)
+        const tolerance = value =>
+            h.call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: f.org, settings: {writeOffToleranceAmount: value}, changeReason: "Spec tolerance"})
+        tolerance("4")
         try {
             h.call("create#mantle.account.invoice.Invoice", {
                 invoiceTypeEnumId: "InvoiceCreditMemo",
@@ -489,7 +490,7 @@ feature("a supplier credit consumes the buyer's write-off tolerance", {
             const above = h.lib.writeOffTolerated(f.org, "2", "USD", original)
             return {within, above}
         } finally {
-            h.call("update#mantle.ledger.config.PartyAcctgPreference", {...preference, writeOffToleranceAmount: null})
+            tolerance(null)
         }
     },
     then({within, above}) {

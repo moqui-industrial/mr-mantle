@@ -51,10 +51,7 @@ feature("native finance fixtures with an adopted posting guard", {
             organizationPartyId: org,
             baseCurrencyUomId: "USD",
         })
-        lib().call("update#mantle.ledger.config.PartyAcctgPreference", {
-            organizationPartyId: org,
-            postingGuardEnabled: "Y",
-        })
+        lib().call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: org, settings: {postingGuardEnabled: "Y"}, changeReason: "Spec switch"})
         const accounts = lib()
             .rows("mantle.ledger.account.GlAccountAndOrganization", {
                 organizationPartyId: org,
@@ -892,10 +889,7 @@ feature(
     {
         when() {
             const id = balanced("Required dimensions")
-            lib().call("update#mantle.ledger.config.PartyAcctgPreference", {
-                organizationPartyId: org,
-                requiredLedgerDimensionsEnabled: "Y",
-            })
+            lib().call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: org, settings: {requiredLedgerDimensionsEnabled: "Y"}, changeReason: "Spec switch"})
             lib().call("update#mantle.ledger.account.GlAccountOrganization", {
                 organizationPartyId: org,
                 glAccountId: cash,
@@ -949,12 +943,8 @@ feature(
                     changeReason: "Stale clone",
                 }),
             )
-            const pref = lib().one(
-                "mantle.ledger.config.PartyAcctgPreference",
-                {
-                    organizationPartyId: org,
-                },
-            )
+            // the page's revision (the preference's and the organization's dated switches', R42)
+            const pref = native("SetupServices.get#Preferences", { organizationPartyId: org }).settings
             const currency = rejected("SetupServices.store#Preferences", {
                 organizationPartyId: org,
                 lastUpdatedStamp: pref.lastUpdatedStamp,
@@ -1047,16 +1037,17 @@ feature(
     },
 )
 // Marble's Org Settings › Asset Types (MR-Upgrade §6.11 C): an asset mapping's receipt and issuance transaction types are its
-// own fields, kept by store#PostingDefault, and one that is not an accounting transaction type is refused
+// own fields, kept by store#PostingDefault, and one that is not an accounting transaction type is refused; a type with no
+// mapping of the organization, so its inventory mapping stays as it is
 feature(
-    "an asset mapping keeps its receipt and issuance transaction types and refuses another kind of value",
+    "an asset mapping keeps its receipt and issuance transaction types and refuses another kind of value or a second row of its type",
     {
         when() {
             const mapping = (receiptTransTypeEnumId) => ({
                 organizationPartyId: org,
                 mappingKind: "asset",
                 mapping: {
-                    assetTypeEnumId: "AstTpInventory",
+                    assetTypeEnumId: "AstTpIntangible",
                     assetGlAccountId: cash,
                     receiptTransTypeEnumId,
                     issuanceTransTypeEnumId: "AttInventoryIssuance",
@@ -1067,22 +1058,197 @@ feature(
             const stored = lib()
                 .rows("mantle.ledger.config.AssetTypeGlAccount", {
                     organizationPartyId: org,
-                    assetTypeEnumId: "AstTpInventory",
+                    assetTypeEnumId: "AstTpIntangible",
                 })
                 .find((row) => row.receiptTransTypeEnumId)
             const invalid = rejected(
                 "SetupServices.store#PostingDefault",
                 mapping("GatInventoryRevaluation"),
             )
-            return { stored, invalid }
+            // one row per asset type, class and asset (K2): a new one of the same is refused, not added beside it
+            const second = rejected(
+                "SetupServices.store#PostingDefault",
+                mapping("AttInventoryReceipt"),
+            )
+            return { stored, invalid, second }
         },
-        then({ stored, invalid }) {
+        then({ stored, invalid, second }) {
             stored.receiptTransTypeEnumId == "AttInventoryReceipt"
             stored.issuanceTransTypeEnumId == "AttInventoryIssuance"
             invalid.includes("PREFERENCE_VALUE_INVALID")
+            second.includes("MAPPING_EXISTS")
         },
     },
 )
+// The match tables have an id of their own (plans/Data-Model-Review.md K2): store#PostingDefault finds a row by its dimensions,
+// so a save edits the one row of a combination, and the chart template's copy and a clone make rows of their own ids
+feature(
+    "a match table keeps one row per combination, and a template copy and a clone give new ids",
+    {
+        when() {
+            const target = "FIN_K2_ORG",
+                ITEM = "mantle.ledger.config.ItemTypeGlAccount",
+                VARIANCE = "mantle.ledger.config.VarianceReasonGlAccount"
+            lib().call("create#mantle.party.Party", { partyId: target, partyTypeEnumId: "PtyOrganization" })
+            lib().call("create#mantle.party.Organization", { partyId: target, organizationName: "K2 organization" })
+            lib().call("create#mantle.party.PartyRole", { partyId: target, roleTypeId: "OrgInternal" })
+            native("LedgerServices.init#PartyAccountingConfiguration", {
+                sourcePartyId: "DefaultSettings",
+                organizationPartyId: target,
+                baseCurrencyUomId: "USD",
+            })
+            const ids = (entity, organizationPartyId) =>
+                lib().rows(entity, { organizationPartyId }).map((row) => row.itemTypeGlAccountId || row.varianceReasonGlAccountId)
+            const template = ids(ITEM, "DefaultSettings"),
+                copied = ids(ITEM, target)
+            const store = (glAccountId, lastUpdatedStamp) => ({
+                organizationPartyId: org,
+                mappingKind: "variance",
+                mapping: { varianceReasonEnumId: "InVrLost", glAccountId },
+                changeReason: "Lost stock account",
+                lastUpdatedStamp,
+            })
+            const lost = () => lib().rows(VARIANCE, { organizationPartyId: org, varianceReasonEnumId: "InVrLost" })
+            native("SetupServices.store#PostingDefault", store(cash))
+            const first = lost()
+            const stale = rejected("SetupServices.store#PostingDefault", store(expense))
+            native("SetupServices.store#PostingDefault", store(expense, first[0].lastUpdatedStamp))
+            const saved = lost()
+            const p = { organizationPartyId: target, sourceOrganizationPartyId: org, mappingKinds: ["variance"] }
+            const view = native("SetupServices.clone#Preferences", p)
+            native(
+                "SetupServices.clone#Preferences",
+                Object.assign({}, p, { apply: true, inputFingerprint: view.inputFingerprint, changeReason: "K2 clone" }),
+            )
+            const cloned = lib().rows(VARIANCE, { organizationPartyId: target, varianceReasonEnumId: "InVrLost" })
+            return { template, copied, first, stale, saved, cloned }
+        },
+        then({ template, copied, first, stale, saved, cloned }) {
+            copied.length == template.length && copied.length > 0
+            !copied.some((id) => template.includes(id))
+            first.length == 1 && first[0].glAccountId == cash
+            stale.includes("STALE_REVISION")
+            saved.length == 1 && saved[0].varianceReasonGlAccountId == first[0].varianceReasonGlAccountId
+            saved[0].glAccountId == expense
+            cloned.length == 1 && cloned[0].glAccountId == expense
+            cloned[0].varianceReasonGlAccountId != saved[0].varianceReasonGlAccountId
+        },
+    },
+)
+// The six match tables have one writer (LedgerConfigStore.js), which refuses a second row of a combination or, asked to keep,
+// answers the one there is; a category mapping that would map a product of two categories differently is refused at save
+feature("a match table's one writer keeps one row per combination, and a conflicting category mapping is refused at save", {
+    when() {
+        const configStore = ec.resource.script("component://mr-mantle/service/mantle/ledger/LedgerConfigStore.js")
+        // each write in a transaction of its own, as a service runs it (the writer locks the organization)
+        const store = {
+            create: (entity, values, options) => {
+                let out
+                ec.transaction.runRequireNew(null, "Spec mapping", () => {
+                    out = configStore.create(entity, values, options)
+                })
+                return out
+            },
+        }
+        const VARIANCE = "mantle.ledger.config.VarianceReasonGlAccount"
+        const values = { organizationPartyId: org, varianceReasonEnumId: "InVrDamaged", glAccountId: expense }
+        const first = store.create(VARIANCE, values, { keep: true })
+        const kept = store.create(VARIANCE, values, { keep: true })
+        const second = (() => {
+            try {
+                store.create(VARIANCE, values)
+                return ""
+            } catch (error) {
+                return String(error.message)
+            }
+        })()
+        const count = lib().rows(VARIANCE, { organizationPartyId: org, varianceReasonEnumId: "InVrDamaged" }).length
+        for (const productCategoryId of ["FIN_CAT_A", "FIN_CAT_B"]) {
+            lib().call("create#mantle.product.category.ProductCategory", {
+                productCategoryId,
+                categoryName: productCategoryId,
+                ownerPartyId: org,
+            })
+            lib().call("create#mantle.product.category.ProductCategoryMember", {
+                productCategoryId,
+                productId: "DEMO_1_1",
+                fromDate: Number(ec.user.nowTimestamp) - 86400000,
+            })
+        }
+        const category = (productCategoryId, glAccountId) => ({
+            organizationPartyId: org,
+            mappingKind: "category",
+            mapping: { productCategoryId, glAccountTypeEnumId: "GatSales", glAccountId },
+            changeReason: "Spec category account",
+        })
+        native("SetupServices.store#PostingDefault", category("FIN_CAT_A", cash))
+        const conflict = rejected("SetupServices.store#PostingDefault", category("FIN_CAT_B", expense))
+        const same = native("SetupServices.store#PostingDefault", category("FIN_CAT_B", cash))
+        return { first, kept, second, count, conflict, same }
+    },
+    then({ first, kept, second, count, conflict, same }) {
+        first.created == true && kept.created == false
+        kept.varianceReasonGlAccountId == first.varianceReasonGlAccountId
+        second.includes("MAPPING_EXISTS") && second.includes(first.varianceReasonGlAccountId)
+        count == 1
+        conflict.includes("CATEGORY_MAPPING_CONFLICT") && conflict.includes("DEMO_1_1")
+        same.complete == true
+    },
+})
+// A clone copies a maintenance expense row with its own dates (an ended one stays ended) and the clone's reason; only the dated
+// switch rows (AccountingPolicy, DocumentPolicy) start at the clone
+feature("a clone keeps the dates of the maintenance expense rows it copies", {
+    when() {
+        const target = "FIN_MCP_ORG",
+            POLICY = "mantle.ledger.config.MaintenanceCostPolicy"
+        lib().call("create#mantle.party.Party", { partyId: target, partyTypeEnumId: "PtyOrganization" })
+        lib().call("create#mantle.party.Organization", { partyId: target, organizationName: "Maintenance clone organization" })
+        lib().call("create#mantle.party.PartyRole", { partyId: target, roleTypeId: "OrgInternal" })
+        native("LedgerServices.init#PartyAccountingConfiguration", {
+            sourcePartyId: "DefaultSettings",
+            organizationPartyId: target,
+            baseCurrencyUomId: "USD",
+        })
+        const day = 86400000,
+            now = Number(ec.user.nowTimestamp)
+        for (const row of Array.from(lib().rows(POLICY, { organizationPartyId: org })))
+            lib().call("delete#" + POLICY, { maintenanceCostPolicyId: row.maintenanceCostPolicyId })
+        lib().call("create#" + POLICY, {
+            organizationPartyId: org,
+            glAccountId: expense,
+            fromDate: now - 30 * day,
+            thruDate: now - 10 * day,
+            changeReason: "Old routing",
+        })
+        lib().call("create#" + POLICY, {
+            organizationPartyId: org,
+            glAccountId: expense,
+            fromDate: now - 10 * day,
+            changeReason: "Current routing",
+        })
+        const p = { organizationPartyId: target, sourceOrganizationPartyId: org, mappingKinds: ["maintenance"] }
+        const view = native("SetupServices.clone#Preferences", p)
+        native(
+            "SetupServices.clone#Preferences",
+            Object.assign({}, p, { apply: true, inputFingerprint: view.inputFingerprint, changeReason: "Maintenance clone" }),
+        )
+        const dates = (organizationPartyId) =>
+            lib()
+                .rows(POLICY, { organizationPartyId })
+                .map((row) => [Number(row.fromDate), row.thruDate == null ? null : Number(row.thruDate)])
+                .sort((a, b) => a[0] - b[0])
+        return {
+            source: dates(org),
+            cloned: dates(target),
+            reasons: lib().rows(POLICY, { organizationPartyId: target }).map((row) => row.changeReason),
+        }
+    },
+    then({ source, cloned, reasons }) {
+        source.length == 2
+        JSON.stringify(cloned) == JSON.stringify(source)
+        reasons.every((reason) => reason == "Maintenance clone")
+    },
+})
 feature(
     "a closed fiscal parent refuses a reversal atomically despite a soft exception",
     {
@@ -1177,10 +1343,7 @@ feature("opt-in issuance adjustments preserve posted history and retry once", {
             yesterday = new Date(
                 Number(ec.user.nowTimestamp) - 86400000,
             ).toISOString()
-        lib().call("update#mantle.ledger.config.PartyAcctgPreference", {
-            organizationPartyId: org,
-            forwardIssuanceRepostEnabled: "Y",
-        })
+        lib().call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: org, settings: {forwardIssuanceRepostEnabled: "Y"}, changeReason: "Spec switch"})
         lib().call("create#mantle.product.asset.Asset", {
             assetId,
             ownerPartyId: org,
@@ -1680,8 +1843,8 @@ feature("currencies, rate imports and finance settings are read and kept through
         })
         const badFlag = rejected("SetupServices.store#Preferences", {
             organizationPartyId: org,
-            // impl-customer-service F111: orderConfirmationOnPlace is one of the flags
-            settings: { orderConfirmationOnPlace: "X" },
+            // a dated switch of AccountingPolicy is one of the flags (R42)
+            settings: { returnSettlementRequired: "X" },
             lastUpdatedStamp: stored.settings.lastUpdatedStamp,
             changeReason: "Spec flag",
         })
@@ -1716,7 +1879,7 @@ feature("currencies, rate imports and finance settings are read and kept through
         preferences.inherited == false
         preferences.settings.baseCurrencyUomId == "USD"
         stored.settings.invoiceIdPrefix == "NFC"
-        stored.settings.orderConfirmationOnPlace == "N"
+        stored.settings.returnSettlementRequired == "N"
         badFlag.includes("Enabled or Disabled")
         setup.currenciesCount > 0
         setup.currencies.length == Math.min(25, setup.currenciesCount)
@@ -1858,7 +2021,7 @@ feature("a posting lock holds while the posting guard is off", {
             organizationPartyId: off,
             baseCurrencyUomId: "USD",
         })
-        const guard = lib().one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: off}).postingGuardEnabled
+        const guard = lib().accountingPolicy(off).postingGuardEnabled
         const accounts = lib()
             .rows("mantle.ledger.account.GlAccountAndOrganization", {organizationPartyId: off})
             .filter((r) => r.disallowPosting !== "Y")

@@ -584,18 +584,20 @@ function getStoreSites(p) {
     return {productStoreId: store.productStoreId, sites}
 }
 
-// The organization's defaults for a new store: its base currency and document locale (find#PartyAcctgPreference), else the
-// user's locale; never a fixed currency or language.
+// The organization's defaults for a new store: its base currency (find#PartyAcctgPreference) and document locale
+// (find#DocumentPolicy), else the user's locale; never a fixed currency or language.
 function organizationDefaults(organizationPartyId) {
-    let preference = null
+    let preference = null,
+        documents = null
     try {
         preference = call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId}).partyAcctgPreference
+        documents = call("mantle.ledger.LedgerServices.find#DocumentPolicy", {organizationPartyId}).documentPolicy
     } catch (error) {
         ec.logger.warn("Store defaults of organization " + organizationPartyId + ": " + error.message)
     }
     return {
         defaultCurrencyUomId: preference?.baseCurrencyUomId || null,
-        defaultLocale: preference?.documentLocale || ec.user.locale?.toString?.() || null
+        defaultLocale: documents?.documentLocale || ec.user.locale?.toString?.() || null
     }
 }
 function checkStoreValues(changes) {

@@ -110,10 +110,9 @@ function editableQuote(userScope, orderId, lock = false) {
 function policyOf(organizationPartyId) {
     return approvals().policyOf(organizationPartyId) || {}
 }
-// The seller's effective commercial revision flag (X2, F9; a parent organization's preference when it has none of its own).
+// The seller's commercial revision flag (X2, F9): its SalesPolicy in effect (R42).
 function commercialRevisionOn(organizationPartyId) {
-    const found = call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId}).partyAcctgPreference
-    return found?.salesCommercialRevisionOnly === "Y"
+    return approvals().switchOn(organizationPartyId, "salesCommercialRevisionOnly")
 }
 function ownerOf(order) {
     return rows(PART_PARTY, {orderId: order.orderId, roleTypeId: salesAccess.quoteRoles.owner})[0]?.partyId || null
@@ -1354,6 +1353,7 @@ const operations = {
     resultOf,
     respondTo,
     policyOf,
+    commercialRevisionOn,
     printOf,
     offerOf,
     storedText,

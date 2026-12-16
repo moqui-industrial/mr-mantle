@@ -403,8 +403,9 @@ function status(p) {
     }
 }
 
-// Store a customer's policy (or, isDefault, the organization's default): the row in effect ends and the next starts,
-// unless nothing changed; ended ends it.
+// Store a customer's policy (or, isDefault, the organization's default): the row in effect ends and the next starts, with the
+// reason and each setting not sent kept, unless nothing changed; ended ends it. Why a row ended is the change reason of its thruDate in the audit log; its own
+// reason stays (createdByUserId, filled on create, is who started it).
 function store(p) {
     const isDefault = !!p.isDefault
     const organizationPartyId = lib.organization(p.organizationPartyId, isDefault ? "ACCOUNTING_ADMIN" : null)
@@ -418,6 +419,12 @@ function store(p) {
     }
     const changeReason = String(p.changeReason || "").trim()
     if (!changeReason) denied("CHANGE_REASON_REQUIRED", "Give the reason for the change")
+    const reasons = Object.fromEntries(
+        ["currencyUomId", "creditLimit", "overdueDaysLimit", "actionEnumId", "fromDate", "thruDate", "changeReason"].map(field => [
+            field + "_changeReason",
+            changeReason
+        ])
+    )
     const lockKey = {organizationPartyId}
     find("mantle.party.Party", {partyId: organizationPartyId}).forNoKeyUpdate(true).one()
     let query = find(POLICY, lockKey).condition(cf().makeConditionDate("fromDate", "thruDate", ec.user.nowTimestamp))
@@ -430,13 +437,25 @@ function store(p) {
             call("update#" + POLICY, {
                 customerCreditPolicyId: row.customerCreditPolicyId,
                 thruDate: ec.user.nowTimestamp,
-                changeReason
+                thruDate_changeReason: changeReason
             })
     }
     if (p.ended === "Y") {
         end()
         return {customerCreditPolicyId: null, changed: current.length > 0}
     }
+    // a setting not sent is the one of the row in effect (M4); one sent empty is cleared. A service's parameter that was not passed
+    // reads as null, so a sent one is told by its presence (Object.hasOwn), not by its value. A request that sends none stores
+    // nothing.
+    const settings = ["currencyUomId", "actionEnumId", "creditLimit", "overdueDaysLimit"]
+    if (!settings.some(field => Object.hasOwn(p, field))) denied("POLICY_EMPTY", "Give a credit limit or overdue days")
+    p = Object.assign(
+        {},
+        p,
+        Object.fromEntries(
+            settings.map(field => [field, Object.hasOwn(p, field) || current.length !== 1 ? p[field] : current[0][field]])
+        )
+    )
     const preference = lib.policy.preference(organizationPartyId)
     const currencyUomId = p.currencyUomId || preference.baseCurrencyUomId
     if (!currencyUomId) denied("CURRENCY_REQUIRED", "Choose the currency of the limit")
@@ -472,7 +491,7 @@ function store(p) {
         actionEnumId,
         fromDate: ec.user.nowTimestamp,
         changeReason,
-        changedByUserId: ec.user.userId
+        ...reasons
     })
     return {customerCreditPolicyId: created.customerCreditPolicyId, changed: true}
 }

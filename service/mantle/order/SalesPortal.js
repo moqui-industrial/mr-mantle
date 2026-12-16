@@ -399,15 +399,11 @@ function respondCustomerQuote(p) {
 // defaults and the commercial revision a quote's issue binds, and the site's canonical host, from which every link is made.
 function appReadiness(p) {
     const organization = !!p.targetId && !!one("mantle.party.PartyRole", {partyId: p.targetId, roleTypeId: "OrgInternal"})
-    const preference = organization
-        ? lib.call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId: p.targetId})
-              .partyAcctgPreference
-        : null
     return {
         checks: [
             {name: "organization", ready: organization},
             {name: "sales defaults", ready: organization && !!issues.policyOf(p.targetId)?.salesPolicyId},
-            {name: "commercial revision", ready: organization && preference?.salesCommercialRevisionOnly === "Y"},
+            {name: "commercial revision", ready: organization && issues.commercialRevisionOn(p.targetId)},
             {name: "canonical host", ready: !!apps().pageUrl(p.siteId, p.app || "sales", "/")}
         ]
     }

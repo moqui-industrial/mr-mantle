@@ -37,7 +37,9 @@ const operationFields = [
     "backorderEnumId",
     "blindCount",
     "autoPrint",
-    "inventoryRequestCheck"
+    "inventoryRequestCheck",
+    // moved from PartyAcctgPreference (R42): a kit assembled at pack is received at its components' cost (KitCost.js)
+    "kitCostFromComponents"
 ]
 const reservationFields = ["reservationOrderEnumId", "reservationAutoEnumId"]
 // Each family: its fields, its built-in defaults (Mantle's behavior with no row) and its label in messages.
@@ -71,7 +73,8 @@ const families = {
             backorderEnumId: "WhBoBackorder",
             blindCount: "N",
             autoPrint: "N",
-            inventoryRequestCheck: "N"
+            inventoryRequestCheck: "N",
+            kitCostFromComponents: "N"
         }
     },
     reservation: {
@@ -322,6 +325,7 @@ const validators = {
         checkIndicator(data, "blindCount")
         checkIndicator(data, "autoPrint")
         checkIndicator(data, "inventoryRequestCheck")
+        checkIndicator(data, "kitCostFromComponents")
         for (const [field, locationTypeEnumId] of Object.entries(locationTypes)) {
             if (data[field] == null) continue
             if (g.facilityId === "_NA_") denied("POLICY_INVALID", "Default locations are set for a facility")

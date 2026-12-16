@@ -4220,14 +4220,14 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="issuerPartyId" from="scope.receivable ? scope.organizationPartyId : scope.invoice.fromPartyId"/>
             <set field="issuerIsFrom" from="issuerPartyId == scope.invoice.fromPartyId"/>
             <set field="fromName" from="issuerIsFrom ? scope.invoice.fromName : scope.invoice.toName"/>
-            <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="preferenceOut"
+            <service-call name="mantle.ledger.LedgerServices.find#DocumentPolicy" out-map="documentOut"
                     in-map="{organizationPartyId:scope.organizationPartyId}" disable-authz="true"/>
             <set field="printData" from="Object.assign({}, printInfo, {invoiceId:invoiceId, issuerName:fromName,
                 recipientName:(issuerIsFrom ? scope.invoice.toName : scope.invoice.fromName),
                 issuerContactInfo:(issuerIsFrom ? printInfo.fromContactInfo : printInfo.toContactInfo),
                 recipientContactInfo:(issuerIsFrom ? printInfo.toContactInfo : printInfo.fromContactInfo),
                 isCredit:scope.invoice.invoiceTypeEnumId == 'InvoiceCreditMemo', invoiceDateText:scope.invoice.invoiceDateText,
-                dueDateText:scope.invoice.dueDateText, documentFooter:preferenceOut.partyAcctgPreference?.documentFooter})"/>
+                dueDateText:scope.invoice.dueDateText, documentFooter:documentOut.documentPolicy?.documentFooter})"/>
             <set field="printHtml" from="ec.resource.template(templateLocation, printData)"/>
             <set field="currencyUomId" from="scope.invoice.currencyUomId"/>
             <set field="lineTexts" from="Array.from(printInfo.invoiceItemList ?? [])
@@ -5000,7 +5000,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="payableCapabilities" from="read.payableCapabilities"/>
         </actions>
     </service>
-    <!-- The sales invoice between pack and ship (D3, behind PartyAcctgPreference.salesInvoiceFinalizedAtShip): the pack
+    <!-- The sales invoice between pack and ship (D3, behind SalesPolicy.salesInvoiceFinalizedAtShip): the pack
         SECA leaves it in process, the ship SECA finalizes it, and a package reopened before ship takes its lines off. -->
     <service verb="finalize" noun="ShipmentInvoices" allow-remote="false">
         <description>Finalize the shipment's sales invoices still in process, as create#SalesShipmentInvoices does at pack

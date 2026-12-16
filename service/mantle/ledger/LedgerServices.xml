@@ -33,6 +33,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="sourcePartyId" required="true"/>
             <parameter name="organizationPartyId" required="true"/>
             <auto-parameters entity-name="mantle.ledger.config.PartyAcctgPreference" include="nonpk"/>
+            <parameter name="postingGuardEnabled"><description>Y or N: the organization's first AccountingPolicy has the posting guard
+                on or off; empty, as the source's</description></parameter>
             <parameter name="startYear" format="0000">
                 <description>If specified creates fiscal time periods (year, quarter, month) starting that
                 year and through the following year, otherwise starts now and creates current and next year, quarter, and month</description>
@@ -67,13 +69,29 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!ec.user.hasPermission('ACCOUNTING_SELF_APPROVAL')">
                 <set field="partyAcctgPreference.allowAccountingSelfApproval" value="N"/></if>
             <service-call name="create#mantle.ledger.config.PartyAcctgPreference" in-map="Object.assign({}, partyAcctgPreference, {organizationPartyId:organizationPartyId, errorGlJournalId:errorGlJournalId})"/>
+            <!-- the source's dated switches in effect (AccountingPolicy, DocumentPolicy: R42) as the organization's first, with the
+                posting guard as asked -->
+            <script><![CDATA[
+                const organizationPolicies = ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
+                for (const [kind, policyKind] of Object.entries(organizationPolicies.kinds)) {
+                    const sourcePolicy = organizationPolicies.rowOf(kind, sourcePartyId).row
+                    const values = {}
+                    if (sourcePolicy) for (const field of [...policyKind.flags, ...policyKind.values]) values[field] = sourcePolicy[field] ?? null
+                    if (kind === 'accounting' && postingGuardEnabled) values.postingGuardEnabled = postingGuardEnabled
+                    if (Object.keys(values).length) organizationPolicies.store(kind, organizationPartyId, values, 'Accounting setup')
+                }
+            ]]></script>
             <!-- copy the source's chart assignments and account mappings the organization does not have: its own (an account
                 assigned or a mapping saved before this setup) are kept, and a new assignment starts with no posted balance. An
-                asset mapping has an id of its own and is the same one when it is for the same asset type, class and asset. The
+                asset mapping and the six match tables (K2) have an id of their own, and a row is the same one when it is for the same
+                dimensions (an asset's type, class and asset). The
                 last two are a template's inventory variance reason and tax authority accounts (an accounting setup chart
                 template, SetupServices.store#SetupRun) -->
             <script><![CDATA[
                 const config = 'mantle.ledger.config.'
+                const configStore = ec.resource.script('component://mr-mantle/service/mantle/ledger/LedgerConfigStore.js')
+                const sequenced = ['AssetTypeGlAccount', 'InvoiceTypeTransType', 'ItemTypeGlAccount', 'PaymentTypeGlAccount',
+                    'PaymentInstrumentGlAccount', 'VarianceReasonGlAccount', 'TaxAuthorityGlAccount'].map(name => config + name)
                 for (const [entityName, keyFields, cleared] of [
                     ['mantle.ledger.account.GlAccountOrganization', ['glAccountId'], ['postedBalance', 'balanceLastUpdated']],
                     [config + 'AssetTypeGlAccount', ['assetTypeEnumId', 'classEnumId', 'assetId']],
@@ -94,8 +112,13 @@ along with this software (see the LICENSE.md file). If not, see
                         if (kept.has(keyOf(row))) continue
                         const copy = row.cloneValue().set('organizationPartyId', organizationPartyId)
                         for (const name of cleared || []) copy.set(name, null)
-                        if (entityName === config + 'AssetTypeGlAccount') copy.setSequencedIdPrimary()
-                        copy.create()
+                        // a row of the six match tables (K2) through their one writer, under a new id and one per combination; an
+                        // asset mapping under a new id
+                        if (configStore.tableOf(entityName)) configStore.create(entityName, copy.getMap(), {keep: true})
+                        else {
+                            if (sequenced.includes(entityName)) copy.setSequencedIdPrimary()
+                            copy.create()
+                        }
                     }
                 }
             ]]></script>
@@ -169,6 +192,50 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="rollupDate" from="null"/>
                 </if>
             </if>
+        </actions>
+    </service>
+    <service verb="find" noun="AccountingPolicy" read-only="true">
+        <description>The organization's accounting switches in effect now (or at asOfDate): the AccountingPolicy row of the
+            organization whose PartyAcctgPreference governs it, its own else the one it inherits (OrganizationPolicies.js); with
+            none every flag is N. Internal: it checks no permission.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="asOfDate" type="Timestamp"/>
+        </in-parameters>
+        <out-parameters><parameter name="accountingPolicy" type="Map"/></out-parameters>
+        <actions>
+            <set field="accountingPolicy" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
+                    .accounting(organizationPartyId, asOfDate || ec.user.nowTimestamp)"/>
+        </actions>
+    </service>
+    <service verb="store" noun="OrganizationSwitches" allow-remote="false">
+        <description>Set an organization's switches wherever they are kept, from now, keeping the rest (OrganizationPolicies.js
+            storeSwitches): the accounting ones on AccountingPolicy, the documents' on DocumentPolicy, the order confirmation at
+            placement, the sales invoice finalized at ship and the commercial revision on SalesPolicy, and the kit cost on its
+            organization operation policy (R42). For Mantle's own writers (an accounting setup, a data load, a demo, a spec):
+            it checks no permission and no value; people's saves are SetupServices.store#Preferences, store#SalesPolicy and
+            store#OperationPolicy.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="settings" type="Map" required="true"/>
+            <parameter name="changeReason" default-value="Organization settings"/>
+        </in-parameters>
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
+                .storeSwitches(organizationPartyId, settings, changeReason)</script>
+        </actions>
+    </service>
+    <service verb="find" noun="DocumentPolicy" read-only="true">
+        <description>The organization's document settings in effect now (or at asOfDate): the DocumentPolicy row of the
+            organization whose PartyAcctgPreference governs it, its own else the one it inherits (OrganizationPolicies.js). Internal: it checks no permission.</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="asOfDate" type="Timestamp"/>
+        </in-parameters>
+        <out-parameters><parameter name="documentPolicy" type="Map"/></out-parameters>
+        <actions>
+            <set field="documentPolicy" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
+                    .document(organizationPartyId, asOfDate || ec.user.nowTimestamp)"/>
         </actions>
     </service>
     <service verb="find" noun="RootGlAccountClassEnum">

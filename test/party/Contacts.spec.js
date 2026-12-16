@@ -437,6 +437,28 @@ feature("delete#Contact: Erin removes her personal contact with nothing referrin
     },
 })
 
+// the dated switches and the payment term lines name their organization (R42): a party they name is kept, as any reference is
+feature("delete#Contact: a party a dated switch or payment term line names is disabled, not removed", {
+    when() {
+        at(7)
+        return as("ctc.erin", () => {
+            const named = call("mantle.party.ContactBookServices.create#PersonalContact", { firstName: "Policy", lastName: "Named" })
+            const was = ec.artifactExecution.disableAuthz()
+            try {
+                call("create#mantle.ledger.config.DocumentPolicy", { organizationPartyId: named.partyId, fromDate: 0,
+                        documentFooter: "Spec footer", changeReason: "Spec reference" })
+            } finally {
+                if (!was) ec.artifactExecution.enableAuthz()
+            }
+            return call("mantle.party.ContactBookServices.delete#Contact", { partyId: named.partyId })
+        })
+    },
+    then(out) {
+        out.removed == false && out.disabled == true
+        out.referencedByList == ["mantle.ledger.config.DocumentPolicy.organizationPartyId"]
+    },
+})
+
 feature("delete#Contact: a directory party needs the contact admin permission, never a user's or an internal organization", {
     when() {
         at(7)

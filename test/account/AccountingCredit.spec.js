@@ -132,6 +132,21 @@ feature("a credit manager sets a customer's limit as dated rows; AR and the defa
     when() {
         const first = policy(f.customer, {creditLimit: 20, actionEnumId: "CpaHold"})
         const same = policy(f.customer, {creditLimit: 20, actionEnumId: "CpaHold"})
+        // a change starts a row with its own reason and its author; the row it ends keeps why it started (M4)
+        const raised = policy(f.customer, {creditLimit: 25, actionEnumId: "CpaHold", changeReason: "Raise"})
+        const keptRow = one("mantle.account.billing.CustomerCreditPolicy", {
+            customerCreditPolicyId: raised.customerCreditPolicyId
+        })
+        const endedRow = one("mantle.account.billing.CustomerCreditPolicy", {
+            customerCreditPolicyId: first.customerCreditPolicyId
+        })
+        // a save that sends one setting keeps the others (M4): the overdue days alone, then the limit alone back to 20
+        const overdue = policy(f.customer, {overdueDaysLimit: 45, changeReason: "Overdue limit"})
+        const overdueRow = one("mantle.account.billing.CustomerCreditPolicy", {
+            customerCreditPolicyId: overdue.customerCreditPolicyId
+        })
+        const back = policy(f.customer, {creditLimit: 20, overdueDaysLimit: "", changeReason: "Back to 20"})
+        const backRow = one("mantle.account.billing.CustomerCreditPolicy", {customerCreditPolicyId: back.customerCreditPolicyId})
         login(f.users.ar)
         const denied = refused("mantle.account.CreditServices.store#Policy", {
             organizationPartyId: f.org,
@@ -162,10 +177,17 @@ feature("a credit manager sets a customer's limit as dated rows; AR and the defa
             changeReason: "No default",
             ended: "Y"
         })
-        return {first, same, denied, noDefault, empty, defaults, ended}
+        return {first, same, keptRow, endedRow, overdueRow, backRow, denied, noDefault, empty, defaults, ended}
     },
-    then({first, same, denied, noDefault, empty, defaults, ended}) {
+    then({first, same, keptRow, endedRow, overdueRow, backRow, denied, noDefault, empty, defaults, ended}) {
+        toDecimal(overdueRow.creditLimit).compare(toDecimal(25)) == 0 && overdueRow.actionEnumId == "CpaHold"
+        overdueRow.overdueDaysLimit == 45
+        // the limit sent, the overdue days sent empty and cleared, the action kept
+        toDecimal(backRow.creditLimit).compare(toDecimal(20)) == 0 && backRow.overdueDaysLimit == null
+        backRow.actionEnumId == "CpaHold"
         first.changed == true
+        toDecimal(keptRow.creditLimit).compare(toDecimal(25)) == 0 && keptRow.changeReason == "Raise" && !!keptRow.createdByUserId
+        endedRow.changeReason == "Credit review" && endedRow.thruDate != null
         same.changed == false
         same.customerCreditPolicyId == first.customerCreditPolicyId
         denied.includes("PERMISSION_DENIED")

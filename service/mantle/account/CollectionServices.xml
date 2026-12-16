@@ -322,16 +322,19 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Add a dunning level, change one (its row ends and a new one starts, the fields audit-logged) or end
             it (ended Y): its wording, the days overdue it starts at, the days before the same customer is reminded at the
             level again, its email template and whether disputed invoices are left out. Refuses a level under one day
-            overdue, a cadence under one day, an unknown template and two levels starting at the same days. Needs
-            ACCOUNTING_ADMIN in the organization.</description>
+            overdue, a cadence under one day, an unknown template and two levels starting at the same days. A change keeps
+            what it is not given; the new row holds the reason it started for and who made it (createdByUserId), and the
+            row it ends keeps its own (why it ended is the audit log's). Needs ACCOUNTING_ADMIN in the organization.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="dunningLevelId"/>
             <parameter name="description"/>
             <parameter name="daysOverdueFrom" type="Integer"/>
-            <parameter name="cadenceDays" type="Integer" default="7"/>
+            <parameter name="cadenceDays" type="Integer"><description>7 for a new level; a change keeps its own when not
+                given</description></parameter>
             <parameter name="emailTemplateId"/>
-            <parameter name="excludeDisputed" default-value="Y"/>
+            <parameter name="excludeDisputed"><description>Y for a new level; a change keeps its own when not
+                given</description></parameter>
             <parameter name="changeReason"/>
             <parameter name="ended" default-value="N"/>
         </in-parameters>

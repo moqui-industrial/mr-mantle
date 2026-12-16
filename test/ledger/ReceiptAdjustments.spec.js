@@ -1,5 +1,5 @@
 // The forward receipt repost (impl-manufacturing P9, F31, F32; ReceiptAdjustments.js): with the owner's
-// PartyAcctgPreference.forwardReceiptRepostEnabled off a changed receipt reposts as before (its transaction unposted, deleted and
+// AccountingPolicy.forwardReceiptRepostEnabled off a changed receipt reposts as before (its transaction unposted, deleted and
 // posted again at the received date; under a hard lock its new posting is refused, so the posted history is lost, F-P9-2,
 // Accounting's); with it on the posted history stays and one transaction dated now carries the difference, once, in an open
 // period and with the receipt's day under a hard lock. The organization is the spec's own.
@@ -25,8 +25,13 @@ function invoke(service, parameters) {
         ec.message.popErrors()
     }
 }
+// the organization's switches, wherever each is kept (AccountingPolicy, SalesPolicy, WarehousePolicy: R42)
 const preference = fields =>
-    call("update#mantle.ledger.config.PartyAcctgPreference", Object.assign({organizationPartyId: org}, fields))
+    call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
+        organizationPartyId: org,
+        settings: fields,
+        changeReason: "Spec switch"
+    })
 // 3 units at 10 received from the work effort on a date, posted Dr inventory / Cr WIP
 function received(daysAgo) {
     const out = call("mantle.product.AssetServices.receive#Asset", {

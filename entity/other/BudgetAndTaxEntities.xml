@@ -248,8 +248,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="description" type="text-medium"/>
-        <field name="changeReason" type="text-medium" enable-audit-log="true"/>
-        <field name="changedByUserId" type="id"/>
+        <field name="changeReason" type="text-long" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.other.budget.Budget"/>
@@ -471,6 +471,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="taxPercentage" type="number-decimal" enable-audit-log="update"/>
         <field name="fromDate" type="date-time" enable-audit-log="update"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
+        <field name="changeReason" type="text-long" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <field name="description" type="text-medium"/>
         <relationship type="one" related="mantle.other.tax.TaxAuthority"/>
         <relationship type="one" title="TaxAuthorityRateType" related="moqui.basic.Enumeration">

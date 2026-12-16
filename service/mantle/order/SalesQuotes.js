@@ -712,10 +712,8 @@ function taxNote(quote) {
         : null
     const configId = store
         ? store.taxGatewayConfigId
-        : (
-              call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId: quote.organizationPartyId})
-                  .partyAcctgPreference || {}
-          ).taxGatewayConfigId
+        : call("mantle.ledger.LedgerServices.find#AccountingPolicy", {organizationPartyId: quote.organizationPartyId})
+              .accountingPolicy?.taxGatewayConfigId
     const config = configId ? one("mantle.other.tax.TaxGatewayConfig", {taxGatewayConfigId: configId}) : null
     if (!config) return L("No tax: the seller has no tax gateway")
     const note =

@@ -183,11 +183,8 @@ spec({
             organizationPartyId: org,
             filterDate: ec.user.nowTimestamp
         })
-        call("update#mantle.ledger.config.PartyAcctgPreference", {
-            organizationPartyId: org,
-            salesInvoiceFinalizedAtShip: "Y",
-            salesCommercialRevisionOnly: "Y"
-        })
+        call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: org, settings: {salesInvoiceFinalizedAtShip: "Y",
+            salesCommercialRevisionOnly: "Y"}, changeReason: "Spec switch"})
         party(customer, "Order Change Customer", "Customer")
         state.address = call("mantle.party.ContactServices.create#PostalAddress", {
             partyId: customer,

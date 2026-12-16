@@ -190,6 +190,7 @@ function allocationPlan(scope, source, target, amount, postingByKey, recordByKey
 }
 function validatePolicy(scope, date, plans, lock = false) {
     const pref = policy.preference(scope.organizationPartyId)
+    const switches = policy.accountingPolicy(scope.organizationPartyId)
     if (pref.baseCurrencyUomId !== scope.currencyUomId)
         denied("CURRENCY_MISMATCH", "Settlement requires the organization's base currency")
     const fiscal = guard.fiscal(scope.organizationPartyId, date.timestamp, lock, [], date.day)
@@ -206,7 +207,7 @@ function validatePolicy(scope, date, plans, lock = false) {
     const accounts = accountIds.map(id => {
         const checked = policy.account(scope.organizationPartyId, id, date.timestamp)
         if (
-            pref.requiredLedgerDimensionsEnabled === "Y" &&
+            switches.requiredLedgerDimensionsEnabled === "Y" &&
             (checked.assignment.facilityRequired === "Y" || checked.assignment.costCenterRequired === "Y")
         )
             denied("DIMENSION_REQUIRED", "Settlement account " + id + " requires ledger dimensions")
@@ -216,7 +217,10 @@ function validatePolicy(scope, date, plans, lock = false) {
         }
     })
     return {
-        preference: policy.pick(map(pref), ["baseCurrencyUomId", "postingGuardEnabled", "requiredLedgerDimensionsEnabled"]),
+        preference: Object.assign(
+            policy.pick(map(pref), ["baseCurrencyUomId"]),
+            policy.pick(switches, ["postingGuardEnabled", "requiredLedgerDimensionsEnabled"])
+        ),
         periods: fiscal.periods.map(row => policy.pick(map(row), ["timePeriodId", "isClosed"])),
         locks: lockOut.locks.map(row => policy.pick(map(row), ["accountingLockId", "lockThroughDate", "isHard"])),
         accounts

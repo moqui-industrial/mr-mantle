@@ -591,9 +591,17 @@ feature("closing a return remainder keeps only handled shipment quantities and c
         const open = prepare(1, productA)
         const waiting = close(open)
         waiting.lines = rows("mantle.shipment.ShipmentItem", {shipmentId: open.shipmentId})
-        const preferences = "mantle.ledger.config.PartyAcctgPreference"
-        const original = one(preferences, {organizationPartyId: org}).returnSettlementRequired
-        svc("update#" + preferences, {organizationPartyId: org, returnSettlementRequired: "Y"})
+        // the organization's AccountingPolicy (R42)
+        const switches = returnSettlementRequired =>
+            svc("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
+                organizationPartyId: org,
+                settings: {returnSettlementRequired},
+                changeReason: "Spec settlement"
+            })
+        const original = ec.resource
+            .script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js")
+            .accounting(org).returnSettlementRequired
+        switches("Y")
         try {
             const partial = prepare(2)
             const received = run(users.receiver, "mantle.shipment.WarehouseTaskServices.receive#ReturnItems", {
@@ -603,7 +611,7 @@ feature("closing a return remainder keeps only handled shipment quantities and c
             })
             return {empty, waiting, received, partial: close(partial)}
         } finally {
-            svc("update#" + preferences, {organizationPartyId: org, returnSettlementRequired: original})
+            switches(original)
         }
     },
     then({empty, waiting, received, partial}) {

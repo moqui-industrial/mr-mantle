@@ -188,11 +188,11 @@ function local(p) {
     return {taxResults: results}
 }
 
-// The gateway of a sale: its store's when the store has one, else the organization's (PartyAcctgPreference).
+// The gateway of a sale: its store's when the store has one, else the organization's (AccountingPolicy).
 function gateway(organizationPartyId, productStoreId) {
     const store = productStoreId ? one("mantle.product.store.ProductStore", {productStoreId}) : null
     let taxGatewayConfigId = store?.taxGatewayConfigId
-    if (!taxGatewayConfigId && organizationPartyId) taxGatewayConfigId = policy.preference(organizationPartyId).taxGatewayConfigId
+    if (!taxGatewayConfigId && organizationPartyId) taxGatewayConfigId = policy.accountingPolicy(organizationPartyId).taxGatewayConfigId
     return taxGatewayConfigId ? one("mantle.other.tax.TaxGatewayConfig", {taxGatewayConfigId}) : null
 }
 // The customer's postal address for tax: shipping, else billing, else primary.
@@ -382,7 +382,7 @@ function sample(organizationPartyId, p) {
 }
 
 // ===== X1: a storeless order's tax (impl-sales P7; design-sales §5, CX-PRICING) =====
-// The gateway of a storeless order part: its seller's (the part's internal vendor, PartyAcctgPreference.taxGatewayConfigId,
+// The gateway of a storeless order part: its seller's (the part's internal vendor, AccountingPolicy.taxGatewayConfigId,
 // gateway() as an invoice's), or null for a purchase part or a seller without one.
 function orderPartGateway(part) {
     if (!part?.vendorPartyId) return null

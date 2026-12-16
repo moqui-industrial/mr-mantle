@@ -44,7 +44,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPartyId" type="id"/>
         <field name="uomId" type="id"/>
         <field name="toUomId" type="id"/>
-        <field name="conversionFactor" type="text-short"><description>The proposed decimal rate, as text</description></field>
+        <field name="conversionFactor" type="number-rate"><description>The proposed rate, at 12 places</description></field>
         <field name="rateDate" type="date-time"><description>The day the provider's rate is for, from its
             start</description></field>
         <field name="rateSource" type="text-medium"/>
@@ -276,10 +276,17 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.ledger.account.GlAccount"/>
     </entity>
 
+    <!-- The match tables of posting (plans/Data-Model-Review.md K2, R5): InvoiceTypeTransType, ItemTypeGlAccount,
+        PaymentInstrumentGlAccount, PaymentTypeGlAccount, TaxAuthorityGlAccount and VarianceReasonGlAccount have an id of their
+        own and their dimensions as fields, so a dimension can be added without a key change. E (either) is the stored "any" of
+        the Y/N and direction flags. The one store (AccountingSetup.js storeMapping) keeps one row per combination; a lookup
+        takes its row through LedgerConfigRank.js: the posting organization before its parents, nearest first, then the most
+        specific row within that organization, and two rows of one rank with different accounts are refused as a conflict. -->
     <entity entity-name="InvoiceTypeTransType" package="mantle.ledger.config" use="configuration">
-        <field name="invoiceTypeEnumId" type="id" is-pk="true"/>
-        <field name="organizationPartyId" type="id" is-pk="true"/>
-        <field name="isPayable" type="text-indicator" is-pk="true"><description>If Y is Payable, N is Receivable.</description></field>
+        <field name="invoiceTypeTransTypeId" type="id" is-pk="true"/>
+        <field name="invoiceTypeEnumId" type="id"/>
+        <field name="organizationPartyId" type="id"/>
+        <field name="isPayable" type="text-indicator"><description>If Y is Payable, N is Receivable.</description></field>
         <field name="acctgTransTypeEnumId" type="id"/>
         <field name="glAccountId" type="id"><description>If not specified uses the GlAccountTypeDefault setting for
             GatAccountsReceivable or GatAccountsPayable</description></field>
@@ -290,12 +297,14 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="AcctgTransType" related="moqui.basic.Enumeration">
             <key-map field-name="acctgTransTypeEnumId"/></relationship>
         <relationship type="one" related="mantle.ledger.account.GlAccount"/>
+        <index name="INV_TT_ORG_TYPE"><index-field name="organizationPartyId"/><index-field name="invoiceTypeEnumId"/></index>
     </entity>
 
     <entity entity-name="ItemTypeGlAccount" package="mantle.ledger.config" use="configuration">
-        <field name="itemTypeEnumId" type="id" is-pk="true"/>
-        <field name="organizationPartyId" type="id" is-pk="true"/>
-        <field name="direction" type="text-indicator" is-pk="true"><description>If I for Incoming (Purchase) Invoices
+        <field name="itemTypeGlAccountId" type="id" is-pk="true"/>
+        <field name="itemTypeEnumId" type="id"/>
+        <field name="organizationPartyId" type="id"/>
+        <field name="direction" type="text-indicator"><description>If I for Incoming (Purchase) Invoices
             and if O for Outgoing (Sales) Invoices. If E is for either.</description></field>
         <field name="glAccountId" type="id"/>
         <relationship type="one" title="ItemType" related="moqui.basic.Enumeration">
@@ -303,25 +312,29 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId"/></relationship>
         <relationship type="one" related="mantle.ledger.account.GlAccount"/>
+        <index name="ITEM_GLA_ORG_TYPE"><index-field name="organizationPartyId"/><index-field name="itemTypeEnumId"/></index>
     </entity>
 
     <entity entity-name="PaymentInstrumentGlAccount" package="mantle.ledger.config" use="configuration">
-        <field name="paymentInstrumentEnumId" type="id" is-pk="true"/>
-        <field name="organizationPartyId" type="id" is-pk="true"/>
-        <field name="isPayable" type="text-indicator" is-pk="true"><description>If Y is Payable, N is Receivable, E for either.</description></field>
+        <field name="paymentInstrumentGlAccountId" type="id" is-pk="true"/>
+        <field name="paymentInstrumentEnumId" type="id"/>
+        <field name="organizationPartyId" type="id"/>
+        <field name="isPayable" type="text-indicator"><description>If Y is Payable, N is Receivable, E for either.</description></field>
         <field name="glAccountId" type="id"/>
         <relationship type="one" title="PaymentInstrument" related="moqui.basic.Enumeration">
             <key-map field-name="paymentInstrumentEnumId"/></relationship>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId"/></relationship>
         <relationship type="one" related="mantle.ledger.account.GlAccount"/>
+        <index name="PMT_INS_GLA_ORG_TYPE"><index-field name="organizationPartyId"/><index-field name="paymentInstrumentEnumId"/></index>
     </entity>
 
     <entity entity-name="PaymentTypeGlAccount" package="mantle.ledger.config" use="configuration">
-        <field name="paymentTypeEnumId" type="id" is-pk="true"/>
-        <field name="organizationPartyId" type="id" is-pk="true"/>
-        <field name="isPayable" type="text-indicator" is-pk="true"><description>If Y is Payable, N is Receivable.</description></field>
-        <field name="isApplied" type="text-indicator" is-pk="true"><description>If Y is for Applied Payment, N for
+        <field name="paymentTypeGlAccountId" type="id" is-pk="true"/>
+        <field name="paymentTypeEnumId" type="id"/>
+        <field name="organizationPartyId" type="id"/>
+        <field name="isPayable" type="text-indicator"><description>If Y is Payable, N is Receivable.</description></field>
+        <field name="isApplied" type="text-indicator"><description>If Y is for Applied Payment, N for
             Unapplied Payment, E for either.</description></field>
         <field name="glAccountId" type="id"/>
         <relationship type="one" title="PaymentType" related="moqui.basic.Enumeration">
@@ -329,6 +342,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId"/></relationship>
         <relationship type="one" related="mantle.ledger.account.GlAccount"/>
+        <index name="PMT_TYP_GLA_ORG_TYPE"><index-field name="organizationPartyId"/><index-field name="paymentTypeEnumId"/></index>
     </entity>
 
     <entity entity-name="ProductCategoryGlAccount" package="mantle.ledger.config" use="configuration">
@@ -360,24 +374,28 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="TaxAuthorityGlAccount" package="mantle.ledger.config" use="configuration">
-        <field name="taxAuthorityId" type="id" is-pk="true"/>
-        <field name="organizationPartyId" type="id" is-pk="true"/>
+        <field name="taxAuthorityGlAccountId" type="id" is-pk="true"/>
+        <field name="taxAuthorityId" type="id"/>
+        <field name="organizationPartyId" type="id"/>
         <field name="glAccountId" type="id"/>
         <relationship type="one" related="mantle.other.tax.TaxAuthority"/>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId"/></relationship>
         <relationship type="one" related="mantle.ledger.account.GlAccount"/>
+        <index name="TAX_AUTH_GLA_ORG"><index-field name="organizationPartyId"/><index-field name="taxAuthorityId"/></index>
     </entity>
 
     <entity entity-name="VarianceReasonGlAccount" package="mantle.ledger.config" use="configuration">
-        <field name="varianceReasonEnumId" type="id" is-pk="true"/>
-        <field name="organizationPartyId" type="id" is-pk="true"/>
+        <field name="varianceReasonGlAccountId" type="id" is-pk="true"/>
+        <field name="varianceReasonEnumId" type="id"/>
+        <field name="organizationPartyId" type="id"/>
         <field name="glAccountId" type="id"/>
         <relationship type="one" title="InventoryVarianceReason" related="moqui.basic.Enumeration">
             <key-map field-name="varianceReasonEnumId"/></relationship>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId"/></relationship>
         <relationship type="one" related="mantle.ledger.account.GlAccount"/>
+        <index name="VAR_RSN_GLA_ORG"><index-field name="organizationPartyId"/><index-field name="varianceReasonEnumId"/></index>
     </entity>
 
     <entity entity-name="PartyAcctgPreference" package="mantle.ledger.config" use="configuration">
@@ -413,9 +431,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="glAccountCodeMask" type="text-short"/>
         <field name="settlementTermId" type="id">
             <description>The default SettlementTerm to use on receivable (outgoing) invoices if there is none from agreement, order, etc</description></field>
-        <field name="taxGatewayConfigId" type="id" enable-audit-log="update">
-            <description>The sales tax gateway for the organization's invoices without a store, or whose store has
-                none.</description></field>
         <!-- these should be on a separate entity when used, transactional where the rest is configuration:
         <field name="invoiceLastNumber" type="number-integer"/>
         <field name="invoiceLastRestartDate" type="date-time"/>
@@ -451,7 +466,6 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="OrderSequence" related="moqui.basic.Enumeration">
             <key-map field-name="orderSequenceEnumId"/></relationship>
         <relationship type="one" related="mantle.account.invoice.SettlementTerm"/>
-        <relationship type="one" related="mantle.other.tax.TaxGatewayConfig"/>
 
         <seed-data>
             <!-- Tax Forms -->
@@ -511,6 +525,90 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Standard (faster, may have gaps, per system)" enumId="OrdSqStandard" sequenceNum="1" enumTypeId="OrderSequence"/>
             <moqui.basic.Enumeration description="Enforced Sequence (no gaps, per organization)" enumId="OrdSqEnforced" sequenceNum="2" enumTypeId="OrderSequence"/>
         </seed-data>
+    </entity>
+
+<!-- An organization's dated accounting and document switches (plans/Data-Model-Review.md M4, R42; Accounting.md 3.4): the switches
+    the port added beside PartyAcctgPreference's Java fields, in the one form of a dated policy (a sequenced id, the organization,
+    fromDate and thruDate, the reason on the row that starts and who started it). A change publishes a successor from now and
+    ends the row it replaces there, keeping each switch it is not given (mantle.ledger.SetupServices.store#Preferences through
+    OrganizationPolicies.js); why a row ended is the audit log's change reason of its thruDate. Readers take the row in effect
+    now of the organization whose PartyAcctgPreference governs it (its own, else the one it inherits through the rollup:
+    OrganizationPolicies.js accounting and document); with none every switch is off. invoiceApprovalRequired and allowAccountingSelfApproval stay on PartyAcctgPreference, which
+    the approval kind reads. -->
+    <entity entity-name="AccountingPolicy" package="mantle.ledger.config">
+        <description>An organization's accounting switches from a date: the posting guard and its required dimensions, the
+            forward reposts of issuances and receipts, project cost posting, inventory revaluation, receipt bills for
+            self-billing suppliers only, the return settlement, the write-off tolerance, the sales tax gateway, the invoice
+            payment gateway and the exchange rate provider. One row is in effect at a time.</description>
+        <field name="accountingPolicyId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" not-null="true" enable-audit-log="true"/>
+        <field name="fromDate" type="date-time" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
+        <field name="postingGuardEnabled" type="text-indicator" default="'N'" enable-audit-log="true">
+            <description>Y: every posting is checked for locks, the organization and its dimensions (PostingGuard.js)</description></field>
+        <field name="requiredLedgerDimensionsEnabled" type="text-indicator" default="'N'" enable-audit-log="true">
+            <description>Y: a posting that lacks a facility or cost center its account requires is refused</description></field>
+        <field name="forwardIssuanceRepostEnabled" type="text-indicator" default="'N'" enable-audit-log="true">
+            <description>Y: a changed issuance posts a dated delta and leaves the posted history (IssuanceAdjustments.js)</description></field>
+        <field name="forwardReceiptRepostEnabled" type="text-indicator" default="'N'" enable-audit-log="true">
+            <description>Y: repost#AssetReceipt posts a dated delta (ReceiptAdjustments.js) and leaves the posted history, as
+                forwardIssuanceRepostEnabled does for issuances (impl-manufacturing F32)</description></field>
+        <field name="projectCostPostingEnabled" type="text-indicator" default="'N'" enable-audit-log="true">
+            <description>Post approved project time at its cost rate to project cost, from the labor clearing account
+                (OtherAutoPostServices.post#WorkEffortCost, on timesheet approval). Off by default.</description></field>
+        <field name="inventoryRevaluationEnabled" type="text-indicator" default="'N'" enable-audit-log="true"/>
+        <field name="receiptInvoiceSelfBilledOnly" type="text-indicator" default="'N'" enable-audit-log="true">
+            <description>Y: a delivered incoming shipment bills itself only for a self-billing supplier (SupplierProfile), and
+                then for the accepted quantity only, with no leftover or charge lines; other bills come from the supplier
+                (import#Bill) or from the order (create#InvoiceFromSource). N, the default: every delivered incoming
+                shipment is billed as before.</description></field>
+        <field name="returnSettlementRequired" type="text-indicator" default="'N'" enable-audit-log="true">
+            <description>Y: approving a return only creates its shipment, a return is received through
+                WarehouseTaskServices.receive#ReturnItems, and credits, refunds and replacements come only from
+                ReturnServices.settle#Return, for the quantity received. N, the default: Mantle responds at approval
+                (immediate responses), at receipt and when the return shipment is delivered, as before.</description></field>
+        <field name="writeOffToleranceAmount" type="currency-amount" enable-audit-log="true"><description>The largest
+            amount, in the base currency, a user without INVOICE_APPROVE writes off on a settlement or credits against an issued
+            invoice without an approver (SEC-BOS-127); empty or 0: every write-off and linked customer credit needs an
+            approver</description></field>
+        <field name="taxGatewayConfigId" type="id" enable-audit-log="true">
+            <description>The sales tax gateway for the organization's invoices without a store, or whose store has
+                none.</description></field>
+        <field name="invoicePayGatewayConfigId" type="id" enable-audit-log="true">
+            <description>The gateway a customer pays an invoice through on the organization's Billing pages; one of its
+                PaymentGatewayOrganization bindings. Empty, the pages offer no payment.</description></field>
+        <field name="rateProviderServiceName" type="text-medium" enable-audit-log="true">
+            <description>The exchange rate provider refresh#Rates calls: the enumCode (a service implementing
+                CurrencyServices.define#RateProvider) of an ExchangeRateProvider enumeration; none, no
+                fetch.</description></field>
+        <field name="changeReason" type="text-long" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" related="mantle.other.tax.TaxGatewayConfig"/>
+        <relationship type="one-nofk" title="InvoicePay" related="mantle.account.method.PaymentGatewayConfig">
+            <key-map field-name="invoicePayGatewayConfigId" related="paymentGatewayConfigId"/></relationship>
+        <index name="ACCTG_POL_ORG"><index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
+    </entity>
+    <entity entity-name="DocumentPolicy" package="mantle.ledger.config">
+        <description>An organization's document settings from a date: the invoice and payment document templates, the
+            documents' locale and footer and the invoice mail template. One row is in effect at a time.</description>
+        <field name="documentPolicyId" type="id" is-pk="true"/>
+        <field name="organizationPartyId" type="id" not-null="true" enable-audit-log="true"/>
+        <field name="fromDate" type="date-time" enable-audit-log="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"/>
+        <field name="invoiceDocumentTemplate" type="text-medium" enable-audit-log="true"/>
+        <field name="paymentDocumentTemplate" type="text-medium" enable-audit-log="true"/>
+        <field name="documentLocale" type="text-medium" enable-audit-log="true"/>
+        <field name="documentFooter" type="text-medium" enable-audit-log="true"/>
+        <field name="invoiceEmailTemplateId" type="id" enable-audit-log="true"/>
+        <field name="changeReason" type="text-long" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="InvoiceEmail" related="moqui.basic.email.EmailTemplate">
+            <key-map field-name="invoiceEmailTemplateId" related="emailTemplateId"/></relationship>
+        <index name="DOC_POL_ORG"><index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
     </entity>
 
 <!-- Accounting setup and activation (mantle.ledger.SetupServices store#SetupRun, preview#OpeningBalances,
@@ -597,6 +695,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="glAccountId" type="id" enable-audit-log="true"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
+        <field name="changeReason" type="text-long" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="MaintenanceKind" related="moqui.basic.Enumeration" short-alias="kind">

@@ -29,12 +29,14 @@ spec({
         })
         // the organization's own item type accounts: a sale to 411000000 (GatSales), a purchase to 149000000
         make("mantle.ledger.config.ItemTypeGlAccount", {
+            itemTypeGlAccountId: "SPEC_PAM_ITEM_O",
             itemTypeEnumId: "ItemProduct",
             organizationPartyId: f.org,
             direction: "O",
             glAccountId: "411000000"
         })
         make("mantle.ledger.config.ItemTypeGlAccount", {
+            itemTypeGlAccountId: "SPEC_PAM_ITEM_I",
             itemTypeEnumId: "ItemProduct",
             organizationPartyId: f.org,
             direction: "I",
@@ -126,7 +128,9 @@ feature("an organization that changed parent takes the accounts of the parent it
         parents.forEach((organizationPartyId, i) => {
             const account = {organizationPartyId, glAccountId: codes[i]}
             make("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId, baseCurrencyUomId: i ? "EUR" : "USD"})
-            make("mantle.ledger.config.ItemTypeGlAccount", {...account, itemTypeEnumId: "ItemTimeEntry", direction: "O"})
+            make("mantle.ledger.config.ItemTypeGlAccount", {
+                ...account, itemTypeGlAccountId: "SPEC_PAM_IT" + i, itemTypeEnumId: "ItemTimeEntry", direction: "O"
+            })
             make("mantle.ledger.config.GlAccountTypeDefault", {...account, glAccountTypeEnumId: "GatSales"})
             make("mantle.ledger.config.AssetTypeGlAccount", {
                 assetTypeGlAccountId: "SPEC_PAM_AT" + i, organizationPartyId, assetTypeEnumId: "AstTpInventory", assetGlAccountId: codes[i]

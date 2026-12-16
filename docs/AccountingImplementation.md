@@ -261,7 +261,7 @@ the invoice is applied after its delivery, as the caller's own posting, so with 
 
 **Receipt billing (D2).** `create#PurchaseShipmentInvoices` and `create#SalesShipmentInvoices` take `acceptedOnly`: a
 receipt's accepted quantity only, no leftover line and no charge or service line. With
-`PartyAcctgPreference.receiptInvoiceSelfBilledOnly` Y (off by default; a preference `store#Preferences` sets),
+`AccountingPolicy.receiptInvoiceSelfBilledOnly` Y (off by default; a preference `store#Preferences` sets),
 `ShipmentIncomingDeliveredCreateInvoices`
 bills a delivered receipt only for a supplier whose profile in effect is self-billing, and then with `acceptedOnly`;
 otherwise the bill comes from the supplier or the order. A receipt with nothing accepted leaves no empty bill. OrderProcureToPayBasicFlow asserts the SECA's bill with its
@@ -581,7 +581,7 @@ sign, the last bucket from 4×periodDays+1 and no party role joins.
   failed; a kind posts each result in its own transaction, so `post#Run` locks only the run. Logic in
   `ledger/PeriodRuns.js`.
 - **Project cost.** `OtherAutoPostServices.post#WorkEffortCost` (logic in `ledger/ProjectCosts.js`), with
-  `PartyAcctgPreference.projectCostPostingEnabled` (off by default; `store#Preferences` sets it): the time of a
+  `AccountingPolicy.projectCostPostingEnabled` (off by default; `store#Preferences` sets it): the time of a
   project's work at the entry's cost rate (its vendor rate, else its RateAmount), debiting `GatProjectLaborCost` and
   crediting `GatLaborClearing`, with the project on the `AttWorkEffortCost` transaction. Each time entry's
   `PostingOperation` (`wec:` and its id) lists its transaction lines; what should be posted (the cost while the week is
@@ -656,7 +656,7 @@ first release has local sales tax and the US 1099 data.
   destination geos and an item's `taxableFlag`, and its results the rate version, base, rate, unrounded tax, rounding
   and exemption.
 - **Invoices.** `calculate#InvoiceSalesTax` writes a draft sales invoice's `ItemSalesTax` lines under the taxed items
-  through its store's gateway, else the organization's (`PartyAcctgPreference.taxGatewayConfigId`), each with its
+  through its store's gateway, else the organization's (`AccountingPolicy.taxGatewayConfigId`), each with its
   authority, rate version (`InvoiceItem.taxAuthorityRateId`), base (`taxableAmount`), rate (`taxPercentage`) and
   rounding (`taxRoundingAmount`), marked `taxCalculated`; the same results leave the lines as they are. It skips an invoice billed from orders,
   whose tax came with the order. `change#InvoiceState` runs it before a sales invoice is finalized or approved, so a
@@ -829,8 +829,9 @@ caller are scoped (F6), and answers `asOf` with `complete` and the reasons a fig
 
 ## Returns and order changes (P17)
 
-**Flags.** Two audit-logged `PartyAcctgPreference` fields (`entity/ledger/AccountAndConfigAndTransactionExtensions.xml`), off by default and set
-through `store#Preferences`, since Mantle's ReturnToResponse and OrderToCash flows assert the old behavior:
+**Flags.** Two dated switches, off by default: `AccountingPolicy.returnSettlementRequired`, set through `store#Preferences`,
+and `SalesPolicy.salesInvoiceFinalizedAtShip`, set with the Sales defaults (plans/Data-Model-Review.md R42), since Mantle's
+ReturnToResponse and OrderToCash flows assert the old behavior:
 - `returnSettlementRequired` (D11): `ReturnApprovedProcess` only creates the return shipment, `ShipmentDeliveredReturnReceive`
   and `ReturnReceivedProcess` stand aside, and responses come only from `settle#Return`. `ReturnServices.get#ReturnSettlementMode`
   answers whose return it is (the vendor of a customer return, the customer of a supplier return) and the flag.
@@ -915,7 +916,7 @@ Accounting's customer and supplier pages are the PASS Billing and Supplier apps 
   `start#InvoicePayment`, `get#PaymentResult`, `submit#SupplierBill` and `get#Submission`. Each is an operation in
   `forum/ForumSchema.js` and `script/PassRoutes.js`, served by `PassApi`, which takes the two token writes from a
   registered deployment without a session and a file for any operation with one.
-- **Invoice payment.** The organization's gateway is `PartyAcctgPreference.invoicePayGatewayConfigId` (one of its
+- **Invoice payment.** The organization's gateway is `AccountingPolicy.invoicePayGatewayConfigId` (one of its
   PaymentGatewayOrganization bindings; `store#Preferences`). `start#InvoicePayment` locks the invoice, answers a retried
   operation, resumes an attempt still pending, else creates a promised card payment for what is due
   (`forInvoiceId`) with its `PortalPaymentAttempt` (in its own transaction), then calls `authorize#SinglePayment` with
@@ -1006,8 +1007,10 @@ Every posting is in its organization's base currency, `PartyAcctgPreference.base
 single-currency refusal of P4 and P19 (D18) is gone. The logic is in `ledger/Currencies.js`.
 
 - **Rates.** `Currencies.rateOn(from, to, day)` is the rate in effect at the end of a calendar day in the user's zone:
-  the pair's own dated `UomConversion` (its float factor read as a decimal), else the inverse of the opposite pair's. A
-  document keeps the rate it posted at as exact decimal text with its date, source and target currency
+  the pair's own dated `UomConversion`, else the inverse of the opposite pair's (divided to 12 places, half up). Every
+  rate is a `number-rate` (`NUMERIC(28,12)`): the factor, a provider's proposal and a document's rate are decimals of 12
+  places end to end, `store#Rate` rounding what it is given half up. A document keeps the rate it posted at with its
+  date, source and target currency
   (`Invoice`/`Payment.exchangeRate`, `exchangeRateDate`, `exchangeRateSource`, `exchangeRateToUomId`; `documentRate`):
   the one already on it, else the rate of its book day, written once, so its adjustments and applications use it and a
   later rate change affects later documents only.
@@ -1046,7 +1049,7 @@ single-currency refusal of P4 and P19 (D18) is gone. The logic is in `ledger/Cur
   the aging total converted the same way; a payment in another currency is left out of the payment check, which is named
   incomplete. The close's missing-rate row (`PccMissingRates`) uses the kept or day rate.
 - **Provider rates (AC-16).** `refresh#Rates` calls the service an `ExchangeRateProvider` enumeration names
-  (`PartyAcctgPreference.rateProviderServiceName`, set through `store#Preferences`, which accepts only those
+  (`AccountingPolicy.rateProviderServiceName`, set through `store#Preferences`, which accepts only those
   enumerations' services; none by default). The shipped provider, `get#EcbRates`, reads the European Central Bank's
   daily euro reference rates (free, no key) or a copy of its file passed as `sourceText` (for a server without outbound
   access, and the specs); providers implement `define#RateProvider`. Each currency of the organization's invoices and
@@ -1082,7 +1085,7 @@ single-currency refusal of P4 and P19 (D18) is gone. The logic is in `ledger/Cur
 
 ## The posting guard flag
 
-`PartyAcctgPreference.postingGuardEnabled`, off by default, gates the posting guard and the invoice and payment
+`AccountingPolicy.postingGuardEnabled`, off by default, gates the posting guard and the invoice and payment
 `MAPPING_MISSING` refusal. Mantle's OrderToCash, ProcureToPay, ReturnToResponse, InvoicePaymentMisc and Payroll
 flow specs need them off: they post with the demo account assignments, and some of their postings go to the error
 journal. The other P4–P5 controls hold whatever it says. BOSS's demo organization turns it on.

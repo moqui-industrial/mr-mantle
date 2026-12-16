@@ -16,7 +16,7 @@ along with this software (see the LICENSE.md file). If not, see
     impl-customer-service §4, P10; OrderChanges.js, entity/request/RequestAndRequirementAndSupportExtensions.xml). A proposal is its RqtOrderChange Request with
     RequestItem lines linked to the order's lines (RequestItemOrder); its revision is the time of the last change to its
     audit-logged key fields, and it binds the order's revision (expectedOrderRevision, the commercial revision under
-    PartyAcctgPreference.salesCommercialRevisionOnly). Two kinds are applied by Customer Service: cancel (the open remainder of a
+    SalesPolicy.salesCommercialRevisionOnly). Two kinds are applied by Customer Service: cancel (the open remainder of a
     line) and substitute (a short pick's remainder, on Warehouse's ShipmentPickException); the commercial kinds (price, quantity
     increase and a new line, ship date, address, ship method, carrier) are filed and routed to the order's owner, decided under
     SALES_APPROVE and applied by the owner under SALES_ORDER_CHANGE (impl-sales P14, design-sales §6; SalesOrderChanges.js). Each

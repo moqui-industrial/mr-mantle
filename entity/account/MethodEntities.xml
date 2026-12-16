@@ -643,6 +643,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="autoApply" type="text-indicator" enable-audit-log="update"/>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
+        <field name="changeReason" type="text-long" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.account.method.PaymentMethod" short-alias="paymentMethod"/>

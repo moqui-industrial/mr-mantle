@@ -463,7 +463,7 @@ feature("an AP user sends a bill for approval and an approver approves it once r
 feature("with the receipt billing rule a receipt bills only a self-billing supplier, for accepted quantity only", {
     when() {
         login("john.doe")
-        svc("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org, receiptInvoiceSelfBilledOnly: "Y"})
+        svc("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: org, settings: {receiptInvoiceSelfBilledOnly: "Y"}, changeReason: "Spec switch"})
         const plain = purchase(supplier, true)
         const plainBills = shipmentBills(plain.shipmentId)
         const self = purchase(selfBilled, true)
@@ -490,7 +490,7 @@ feature("with the receipt billing rule a receipt bills only a self-billing suppl
         const fromReceipt = native("create#InvoiceFromSource", {orderId: plain.orderId, basis: "received"})
         const receiptLines = rows("mantle.account.invoice.InvoiceItem", {invoiceId: fromReceipt.invoiceId})
         login("john.doe")
-        svc("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org, receiptInvoiceSelfBilledOnly: "N"})
+        svc("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: org, settings: {receiptInvoiceSelfBilledOnly: "N"}, changeReason: "Spec switch"})
         return {plainBills, selfBills, lines, rejectedBills, upload, conflicting, keptReference, receiptLines}
     },
     then({plainBills, selfBills, lines, rejectedBills, upload, conflicting, keptReference, receiptLines}) {
@@ -548,7 +548,7 @@ feature("a repeat upload for a receipt is refused, naming its bill, also once th
 feature("each delivery of an order is billed on its receipt, and a retry with the same key answers the first bill", {
     when() {
         login("john.doe")
-        svc("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org, receiptInvoiceSelfBilledOnly: "Y"})
+        svc("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: org, settings: {receiptInvoiceSelfBilledOnly: "Y"}, changeReason: "Spec switch"})
         const po = purchase(supplier, false)
         deliver(po.orderId, 4, 0)
         login(users.ap)
@@ -561,7 +561,7 @@ feature("each delivery of an order is billed on its receipt, and a retry with th
         const third = refused("mantle.account.InvoiceServices.create#InvoiceFromSource", {orderId: po.orderId, basis: "received"})
         const quantity = invoiceId => rows("mantle.account.invoice.InvoiceItem", {invoiceId})[0]?.quantity?.toNumber()
         login("john.doe")
-        svc("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org, receiptInvoiceSelfBilledOnly: "N"})
+        svc("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: org, settings: {receiptInvoiceSelfBilledOnly: "N"}, changeReason: "Spec switch"})
         return {first, retry, second, third, firstQuantity: quantity(first.invoiceId), secondQuantity: quantity(second.invoiceId)}
     },
     then({first, retry, second, third, firstQuantity, secondQuantity}) {

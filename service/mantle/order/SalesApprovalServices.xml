@@ -47,6 +47,12 @@ along with this software (see the LICENSE.md file). If not, see
                 review)</description></parameter>
             <parameter name="defaultFacilityId"><description>The facility a Sales order part ships from when it names none (follow-up
                 5): a warehouse, store or plant the organization owns</description></parameter>
+            <parameter name="orderConfirmationOnPlace"><description>Y: a placed sales order's confirmation is stored at placement
+                (R42)</description></parameter>
+            <parameter name="salesInvoiceFinalizedAtShip"><description>Y: the invoice made at pack stays in process until the
+                shipment ships (R42)</description></parameter>
+            <parameter name="salesCommercialRevisionOnly"><description>Y: a sales order's revision counts only its commercial
+                changes (X2, F9; R42)</description></parameter>
             <parameter name="acceptanceThresholds" type="List"><description>Each a map: currencyUomId, thresholdAmount (empty to
                 remove it)</description></parameter>
             <parameter name="changeReason"/>
@@ -66,8 +72,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="get" noun="SalesPolicy" allow-remote="false" read-only="true">
         <description>An organization's Sales defaults in effect (each field, the thresholds, who published them and why), the
-            scheduled and the earlier versions, and the effective commercial revision flag (X2, F9) with the organization whose
-            preference sets it. Needs SALES_CONFIGURE for an organization of the caller's sales scope.</description>
+            scheduled and the earlier versions, and the commercial revision flag (X2, F9) of the defaults in effect. Needs
+            SALES_CONFIGURE for an organization of the caller's sales scope.</description>
         <in-parameters><parameter name="organizationPartyId"/></in-parameters>
         <out-parameters>
             <parameter name="organizationPartyId"/>
@@ -76,18 +82,16 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="scheduled" type="List"/>
             <parameter name="earlier" type="List"/>
             <parameter name="commercialRevisionOnly" type="Boolean"/>
-            <parameter name="commercialRevisionOwnerName"/>
-            <parameter name="commercialRevisionOwn" type="Boolean"/>
         </out-parameters>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/order/SalesApprovals.js').execute('getPolicy', context))</script>
         </actions>
     </service>
     <service verb="store" noun="SalesCommercialRevision" allow-remote="false">
-        <description>The seller's own PartyAcctgPreference.salesCommercialRevisionOnly (X2; impl-sales §4, F9: a quote is issued only
-            where it is on), audit-logged with its reason. Needs SALES_CONFIGURE for an organization of the caller's sales scope;
-            refuses no reason (REASON_REQUIRED) and an organization that takes its preference from a parent
-            (PREFERENCE_INHERITED).</description>
+        <description>The seller's SalesPolicy.salesCommercialRevisionOnly (X2; impl-sales §4, F9: a quote is issued only where it is
+            on), published from now as a successor of the defaults in effect (store#SalesPolicy), which keeps their other values,
+            with its reason. Needs SALES_CONFIGURE for an organization of the caller's sales scope; refuses no reason
+            (REASON_REQUIRED). The value it already has changes nothing.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="commercialRevisionOnly"/>

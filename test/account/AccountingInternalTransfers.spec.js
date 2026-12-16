@@ -176,7 +176,11 @@ feature("invalid transfers and users without payment edit are refused without an
             ["TRANSFER_TRANSIT_REQUIRED", null],
             ["TRANSFER_TRANSIT_MISMATCH", "111100000"]
         ]) {
-            const update = id => h.call("update#mantle.ledger.config.PaymentTypeGlAccount", {...mapping, glAccountId: id})
+            const update = id =>
+                h.call("update#mantle.ledger.config.PaymentTypeGlAccount", {
+                    paymentTypeGlAccountId: saved.paymentTypeGlAccountId,
+                    glAccountId: id
+                })
             update(glAccountId)
             try {
                 refuse(expected, {})

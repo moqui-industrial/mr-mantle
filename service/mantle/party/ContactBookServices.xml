@@ -1161,6 +1161,8 @@ along with this software (see the LICENSE.md file). If not, see
                 'mantle.ledger.config.ProductCategoryGlAccount': ['organizationPartyId'], 'mantle.ledger.config.ProductGlAccount': ['organizationPartyId'],
                 'mantle.ledger.config.TaxAuthorityGlAccount': ['organizationPartyId'], 'mantle.ledger.config.VarianceReasonGlAccount': ['organizationPartyId'],
                 'mantle.ledger.config.PartyAcctgPreference': ['organizationPartyId'], 'mantle.ledger.reconciliation.GlReconciliation': ['organizationPartyId'],
+                'mantle.ledger.config.AccountingPolicy': ['organizationPartyId'], 'mantle.ledger.config.DocumentPolicy': ['organizationPartyId'],
+                'mantle.account.invoice.SettlementTermLine': ['organizationPartyId'],
                 'mantle.ledger.transaction.AcctgTrans': ['organizationPartyId', 'otherPartyId'], 'mantle.ledger.transaction.GlJournal': ['organizationPartyId'],
                 'mantle.other.budget.BudgetReview': ['partyId'], 'mantle.other.budget.BudgetParty': ['partyId'],
                 'mantle.other.tax.TaxAuthority': ['taxAuthPartyId'], 'mantle.other.tax.TaxAuthorityParty': ['partyId'],

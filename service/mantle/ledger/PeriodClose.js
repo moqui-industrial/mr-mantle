@@ -761,7 +761,6 @@ function close(p) {
         closeRunId: run.closeRunId,
         statusId: "CrnClosed",
         checklistJson: JSON.stringify(checkRows),
-        closingAcctgTransIds: closingIds.join(","),
         netIncomeGlAccountId,
         summaryAccountCount: own.accountCount,
         summaryDebitTotal: own.debitTotal,

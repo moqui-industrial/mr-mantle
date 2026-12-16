@@ -107,7 +107,7 @@ spec({
             filterDate: ec.user.nowTimestamp
         })
         // returns are settled by finance (D11), and a scrap posts to its own account
-        call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org, returnSettlementRequired: "Y"})
+        call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: org, settings: {returnSettlementRequired: "Y"}, changeReason: "Spec switch"})
         const mapping = rows("mantle.ledger.config.AssetTypeGlAccount", {
             organizationPartyId: org,
             assetTypeEnumId: "AstTpInventory",

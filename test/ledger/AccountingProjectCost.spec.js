@@ -32,17 +32,14 @@ function netCost() {
         .reduce((sum, row) => sum.add(toDecimal(row.amount).multiply(row.debitCreditFlag == "D" ? 1 : -1)), toDecimal(0))
 }
 function setFlag(value) {
-    const pref = ec.entity
-        .find("mantle.ledger.config.PartyAcctgPreference")
-        .condition("organizationPartyId", f.org)
-        .disableAuthz()
-        .one()
     asUser(f.users.financeadmin, () =>
         call("mantle.ledger.SetupServices.store#Preferences", {
             organizationPartyId: f.org,
             settings: {projectCostPostingEnabled: value},
             changeReason: "Project cost posting",
-            lastUpdatedStamp: pref.lastUpdatedStamp
+            // the page's revision: the preference's and the AccountingPolicy's (R42)
+            lastUpdatedStamp: call("mantle.ledger.SetupServices.get#Preferences", {organizationPartyId: f.org}).settings
+                .lastUpdatedStamp
         })
     )
 }

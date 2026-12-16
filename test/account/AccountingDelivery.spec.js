@@ -495,10 +495,7 @@ feature("a store's finalized notice is sent once, and not for an invoice send#In
 feature("statements are by customer and currency, for a receivables editor", {
     when() {
         const statementFixture = helper().fixtures("NATIVE_STMT")
-        helper().call("update#mantle.ledger.config.PartyAcctgPreference", {
-            organizationPartyId: statementFixture.org,
-            postingGuardEnabled: "N"
-        })
+        helper().call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: statementFixture.org, settings: {postingGuardEnabled: "N"}, changeReason: "Spec switch"})
         for (const [amount, currency] of [
             ["31", "USD"],
             ["24", "EUR"]

@@ -952,9 +952,7 @@ const readinessChecks = [
         checkKey: "sales.commercialRevision",
         title: "Commercial revision",
         run: organizationPartyId => {
-            const found =
-                call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId}).partyAcctgPreference || null
-            if (found?.salesCommercialRevisionOnly !== "Y")
+            if (!approvals().switchOn(organizationPartyId, "salesCommercialRevisionOnly"))
                 return {
                     state: "warning",
                     reasonCode: "COMMERCIAL_REVISION_OFF",

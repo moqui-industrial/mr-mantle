@@ -81,8 +81,13 @@ function receive(productId, quantity, locationSeqId, acquireCost = 2, options = 
         acquireCostUomId: "USD"
     }).assetId
 }
+// the organization's switches, wherever each is kept (AccountingPolicy, SalesPolicy, WarehousePolicy: R42)
 const preference = fields =>
-    call("update#mantle.ledger.config.PartyAcctgPreference", Object.assign({organizationPartyId: org}, fields))
+    call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
+        organizationPartyId: org,
+        settings: fields,
+        changeReason: "Spec switch"
+    })
 // an approved sales order of the lines ([productId, quantity]) from the facility, and its shipment
 function salesShipment(lines) {
     const created = call("mantle.order.OrderServices.create#Order", {

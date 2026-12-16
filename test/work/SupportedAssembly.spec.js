@@ -68,8 +68,13 @@ function user(partyId, permissions, organizationPartyId = org) {
         fromDate: since
     })
 }
+// the organization's switches, wherever each is kept (AccountingPolicy, SalesPolicy, WarehousePolicy: R42)
 const preference = fields =>
-    call("update#mantle.ledger.config.PartyAcctgPreference", Object.assign({organizationPartyId: org}, fields))
+    call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
+        organizationPartyId: org,
+        settings: fields,
+        changeReason: "Spec switch"
+    })
 function receive(productId, quantity, acquireCost) {
     return call("mantle.product.AssetServices.receive#Asset", {
         productId,

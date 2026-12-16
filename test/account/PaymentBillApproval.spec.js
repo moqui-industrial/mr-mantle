@@ -44,7 +44,12 @@ spec({
         for (const f of [buyer, seller]) if (f) helper().base.cleanupLocks(f.org)
     }
 })
-const prefer = (f, values) => call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: f.org, ...values})
+// the preference's invoice approval, and the posting guard of the organization's AccountingPolicy (R42)
+function prefer(f, {postingGuardEnabled, ...values}) {
+    if (Object.keys(values).length) call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: f.org, ...values})
+    if (postingGuardEnabled)
+        call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: f.org, settings: {postingGuardEnabled}, changeReason: "Spec guard"})
+}
 // A bill of the buyer's supplier, received and not approved.
 function bill(amount = "40", lines = true) {
     const {invoiceId} = call("create#" + I, {invoiceTypeEnumId: "InvoiceSales", fromPartyId: buyer.customer, toPartyId: buyer.org,

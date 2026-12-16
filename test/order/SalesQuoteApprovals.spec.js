@@ -34,10 +34,11 @@ function organization(partyId, name) {
     make("mantle.party.Organization", {partyId, organizationName: name})
     make("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
     // the commercial revision on (X2): a file or a note does not move a quote's revision
-    make("mantle.ledger.config.PartyAcctgPreference", {
+    make("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: partyId, baseCurrencyUomId: "USD"})
+    call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
         organizationPartyId: partyId,
-        baseCurrencyUomId: "USD",
-        salesCommercialRevisionOnly: "Y"
+        settings: {salesCommercialRevisionOnly: "Y"},
+        changeReason: "Spec revision"
     })
     // a store whose own approval checks are off, so only the order's payment and the SECAs' warnings decide autoApprove#Order
     make("mantle.product.store.ProductStore", {
@@ -241,6 +242,7 @@ feature(
             const before = as(users.admin, "get#SalesPolicy", {organizationPartyId: orgA}).policy
             const first = as(users.admin, "store#SalesPolicy", {
                 organizationPartyId: orgA,
+                revision: before?.revision,
                 quoteValidityDays: "14",
                 intakeRetentionDays: "60",
                 changeReason: "Two weeks"
@@ -298,7 +300,8 @@ feature(
         then({preview, before, first, read, stale, unnamed, kept, repRefused, rule, badRule, repRule, days}) {
             preview.published == false
             Array.from(preview.changes).some(change => change.field == "quoteValidityDays" && change.afterText == "14")
-            before == null
+            // the organization's first defaults are the commercial revision alone (organization()), which a successor keeps
+            before.salesCommercialRevisionOnly == "Y" && before.quoteValidityDays == null
             first.published == true
             read.policy.quoteValidityDays == 14
             read.policy.changeReason == "Two weeks"

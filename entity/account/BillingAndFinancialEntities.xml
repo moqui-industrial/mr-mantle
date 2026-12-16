@@ -96,8 +96,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="actionEnumId" type="id" enable-audit-log="true"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <field name="changeReason" type="text-medium" enable-audit-log="true"/>
-        <field name="changedByUserId" type="id"/>
+        <field name="changeReason" type="text-long" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" title="Customer" related="mantle.party.Party">

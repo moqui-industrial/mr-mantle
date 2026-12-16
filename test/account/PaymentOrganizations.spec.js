@@ -77,7 +77,7 @@ feature("a refund reverses the movement and retains its trade side", {
     },
     then(r) {
         r.forged.includes("PAYMENT_WORKFLOW_REQUIRED")
-        r.book.direction == "payable" && r.book.exchangeRate == "1.2"
+        r.book.direction == "payable" && r.book.exchangeRate?.eq("1.2")
         r.movement.legRole == "incoming" && r.movement.direction == "payable"
     }
 })

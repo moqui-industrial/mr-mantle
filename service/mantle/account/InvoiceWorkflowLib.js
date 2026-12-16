@@ -367,13 +367,13 @@ function toleratedCreditTotal(organizationPartyId, originalInvoiceId, exceptInvo
     return Object.values(totalsMany(credits)).reduce((sum, row) => sum.add(row.invoiceTotal ?? 0), toDecimal(0))
 }
 // SEC-BOS-127: whether a write-off or a linked customer credit of the amount is within the organization's write-off tolerance
-// (PartyAcctgPreference.writeOffToleranceAmount, in its base currency; none or 0 tolerates nothing), so a user without
+// (AccountingPolicy.writeOffToleranceAmount, in its base currency; none or 0 tolerates nothing), so a user without
 // INVOICE_APPROVE makes it with no approver. The tolerance is the original invoice's in all: the credits it let through for
 // the invoice before (toleratedCreditTotal) and earlier rows of the same request (alreadyAmount) count against it, so
 // splitting a write-off clears no more.
 function writeOffTolerated(organizationPartyId, amount, currencyUomId, originalInvoiceId, exceptInvoiceId, alreadyAmount) {
     const preference = policy.preference(organizationPartyId)
-    const tolerance = preference?.writeOffToleranceAmount
+    const tolerance = policy.accountingPolicy(organizationPartyId).writeOffToleranceAmount
     if (tolerance == null || toDecimal(tolerance).compare(0) <= 0) return false
     if (!currencyUomId || currencyUomId !== preference.baseCurrencyUomId) return false
     const total = toDecimal(amount ?? 0)

@@ -147,10 +147,7 @@ feature("another currency with no rate is refused at finalize; every invoice get
             lastUpdatedStamp: foreign.lastUpdatedStamp
         })
         const legacyFixture = helper().fixtures("NATIVE_LEGACY_AR")
-        helper().call("update#mantle.ledger.config.PartyAcctgPreference", {
-            organizationPartyId: legacyFixture.org,
-            postingGuardEnabled: "N"
-        })
+        helper().call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: legacyFixture.org, settings: {postingGuardEnabled: "N"}, changeReason: "Spec switch"})
         // without the guard a document with no rate cannot finalize either (its posting must complete), so this one is
         // in the base currency
         const legacyInvoice = helper().draft(legacyFixture, "25", "USD")
@@ -262,10 +259,11 @@ feature("an AR-only user creates a linked credit with original revenue accounts,
         const changedAccount = helper()
             .lib.rows("mantle.ledger.account.GlAccountAndOrganization", {organizationPartyId: f.org})
             .find(row => row.disallowPosting !== "Y" && !expected[row.glAccountId]).glAccountId
-        helper().call(
+        // the organization's one row of the combination (an id of its own, K2), changed in place or added
+        const changedId = helper().call(
             "store#mantle.ledger.config.ItemTypeGlAccount",
-            Object.assign({}, mappingKey, {glAccountId: changedAccount})
-        )
+            Object.assign({itemTypeGlAccountId: previousMapping?.itemTypeGlAccountId}, mappingKey, {glAccountId: changedAccount})
+        ).itemTypeGlAccountId
         try {
             login(f.users.ar)
             const credit = native("create#InvoiceCreditMemo", {
@@ -292,7 +290,7 @@ feature("an AR-only user creates a linked credit with original revenue accounts,
             })
             // within the organization's write-off tolerance the AR user issues a small one alone
             login("john.doe")
-            helper().call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: f.org, writeOffToleranceAmount: "2"})
+            helper().call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: f.org, settings: {writeOffToleranceAmount: "2"}, changeReason: "Spec switch"})
             login(f.users.ar)
             const small = native("create#InvoiceCreditMemo", {originalInvoiceId: invoiceId, amount: "1.50", linkToOriginal: true, allocateToLines: true, operationKey: "native-ar-small-credit"})
             const tolerated = capabilities(small.invoiceId)
@@ -308,7 +306,7 @@ feature("an AR-only user creates a linked credit with original revenue accounts,
             const secondLine = helper().lib.rows("mantle.account.invoice.InvoiceItem", {invoiceId: second.invoiceId})[0]
             const retype = helper().rejected("mantle.account.InvoiceServices.store#InvoiceDraftItem", {invoiceId: second.invoiceId,
                 invoiceItemSeqId: secondLine.invoiceItemSeqId, lastUpdatedStamp: secondLine.lastUpdatedStamp, itemTypeEnumId: "ItemPromptDiscount"})
-            helper().call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: f.org, writeOffToleranceAmount: null})
+            helper().call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: f.org, settings: {writeOffToleranceAmount: null}, changeReason: "Spec switch"})
             const typed = native("create#InvoiceCreditMemo", {originalInvoiceId: invoiceId, amount: "3", linkToOriginal: true,
                 itemTypeEnumId: "ItemPromptDiscount", overrideGlAccountId: secondLine.overrideGlAccountId, operationKey: "native-ar-typed-credit"})
             const typedFinalize = helper().rejected("mantle.account.InvoiceServices.change#InvoiceState", {
@@ -363,7 +361,7 @@ feature("an AR-only user creates a linked credit with original revenue accounts,
         } finally {
             login("john.doe")
             if (previousMapping) helper().call("store#mantle.ledger.config.ItemTypeGlAccount", helper().lib.map(previousMapping))
-            else helper().call("delete#mantle.ledger.config.ItemTypeGlAccount", mappingKey)
+            else helper().call("delete#mantle.ledger.config.ItemTypeGlAccount", {itemTypeGlAccountId: changedId})
         }
     },
     then({clerk, approver, tolerated, clerkFinalize, smallStatus, splitFinalize, retype, typedFinalize, status, applied, replay, expected, actual, sourceTotal, changedAccount, creditTotal}) {
@@ -853,6 +851,14 @@ feature("Chicago book dates retain hard locks when a UTC approver views and dire
                 debitCreditFlag,
                 amount: "16"
             })
+        // the documents' footer is the organization's DocumentPolicy in effect (R42), printed on the invoice
+        const footer = documentFooter =>
+            helper().call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
+                organizationPartyId: f.org,
+                settings: {documentFooter},
+                changeReason: "Spec footer"
+            })
+        footer("Spec footer: thank you")
         login(f.users.approve)
         const visibleDay = ec.l10n.format(invoice.invoiceDate, "yyyy-MM-dd")
         const detail = native("get#InvoiceFinanceDetail", {invoiceId: source.invoiceId})
@@ -868,6 +874,7 @@ feature("Chicago book dates retain hard locks when a UTC approver views and dire
         })
         const unchanged = helper().lib.one(helper().lib.invoiceEntity, {invoiceId: source.invoiceId})
         login("john.doe")
+        footer(null)
         helper().call("delete#mantle.ledger.config.AccountingLock", {accountingLockId: "NATIVE_AR_ZONE_LOCK"})
         return {bookDate, visibleDay, refused, direct, fingerprint, detail, printed, after: helper().lib.fingerprint(unchanged)}
     },
@@ -877,6 +884,7 @@ feature("Chicago book dates retain hard locks when a UTC approver views and dire
         detail.invoice.invoiceDateText == "2026-10-28"
         detail.invoice.invoiceDateValue == "2026-10-28"
         printed.printHtml.includes("<th>Date</th><td>2026-10-28</td>")
+        printed.printHtml.includes("<footer>Spec footer: thank you</footer>")
         refused.includes("HARD_LOCK")
         direct.valid == false
         direct.findings.some(row => row.code == "HARD_LOCK")

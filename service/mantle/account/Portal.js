@@ -80,7 +80,7 @@ function invoiceView(invoiceId, organizationPartyId = null) {
 }
 // The organization's invoice payment gateway, when it has one bound and enabled.
 function payGateway(organizationPartyId) {
-    const gatewayId = lib.policy.preference(organizationPartyId).invoicePayGatewayConfigId
+    const gatewayId = lib.policy.accountingPolicy(organizationPartyId).invoicePayGatewayConfigId
     if (!gatewayId) return null
     const binding = rows("mantle.account.method.PaymentGatewayOrganization", {
         organizationPartyId,

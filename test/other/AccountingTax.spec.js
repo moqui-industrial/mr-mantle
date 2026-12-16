@@ -208,10 +208,7 @@ feature("an organization without a gateway finalizes an untaxed invoice as befor
 
 feature("an invoice without a store gets its tax lines by organization policy, posted to the authority's account", {
     when() {
-        helper().call("update#mantle.ledger.config.PartyAcctgPreference", {
-            organizationPartyId: f.org,
-            taxGatewayConfigId: "LOCAL"
-        })
+        helper().call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: f.org, settings: {taxGatewayConfigId: "LOCAL"}, changeReason: "Spec switch"})
         const invoice = productInvoice("NATIVE_TAX_UT")
         taxedInvoiceId = invoice.invoiceId
         const refused = finalize(invoice)

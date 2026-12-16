@@ -26,7 +26,7 @@ function projectOf(workEffortId) {
     }
     return null
 }
-const enabled = org => !!org && lib.preference(org).projectCostPostingEnabled === "Y"
+const enabled = org => !!org && lib.accountingPolicy(org).projectCostPostingEnabled === "Y"
 
 // What a time entry's operation record says was posted: the lines of posted transactions, and whether one is still
 // waiting unposted (in the error journal), when no further delta is posted until it is.

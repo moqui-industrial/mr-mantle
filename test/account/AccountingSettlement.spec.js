@@ -546,7 +546,7 @@ feature("a receivables clerk writes off a residual up to the organization's writ
     when() {
         const h = helper()
         const a = h.invoice(f, "10")
-        h.call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: f.org, writeOffToleranceAmount: "4"})
+        h.call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: f.org, settings: {writeOffToleranceAmount: "4"}, changeReason: "Spec switch"})
         login(f.users.ar)
         const writeOff = amount =>
             refusal(() => h.review(f, [], [{invoiceId: a, itemTypeEnumId: "ItemWriteOff", amount, glAccountId: "550000000", reason: "Residual"}]))
@@ -556,7 +556,7 @@ feature("a receivables clerk writes off a residual up to the organization's writ
         const split = refusal(() => h.review(f, [], ["3", "3"].map(amount => ({invoiceId: a, itemTypeEnumId: "ItemWriteOff", amount,
             glAccountId: "550000000", reason: "Residual"}))))
         login("john.doe")
-        h.call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: f.org, writeOffToleranceAmount: null})
+        h.call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: f.org, settings: {writeOffToleranceAmount: null}, changeReason: "Spec switch"})
         return {within, above, split}
     },
     then({within, above, split}) {

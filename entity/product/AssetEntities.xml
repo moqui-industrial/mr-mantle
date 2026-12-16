@@ -82,6 +82,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="description" type="text-medium"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
+        <field name="changeReason" type="text-long" enable-audit-log="true"/>
+        <field name="createdByUserId" type="id" create-only="true"/>
         <field name="usefulLifeYears" type="number-integer" enable-audit-log="true"/>
         <field name="salvagePercent" type="number-decimal" enable-audit-log="true">
             <description>The residual value as a percent of the acquire cost</description></field>

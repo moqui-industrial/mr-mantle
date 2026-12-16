@@ -243,11 +243,14 @@ spec({
         system(() => {
             organization(orgA, "Registrations A")
             organization(orgB, "Registrations B")
-            make("mantle.ledger.config.PartyAcctgPreference", {
-                organizationPartyId: orgA,
-                baseCurrencyUomId: "USD",
-                taxGatewayConfigId: "LOCAL"
-            })
+            make("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: orgA, baseCurrencyUomId: "USD"})
+            // A's tax gateway, its AccountingPolicy's (R42)
+            ec.service
+                .sync()
+                .name("mantle.ledger.LedgerServices.store#OrganizationSwitches")
+                .parameters({organizationPartyId: orgA, settings: {taxGatewayConfigId: "LOCAL"}, changeReason: "Spec gateway"})
+                .disableAuthz()
+                .call()
             make("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: orgB, baseCurrencyUomId: "USD"})
             // A's own address and its nexus, where a ticket is taxed (an event with no facility)
             ec.service

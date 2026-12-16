@@ -133,7 +133,11 @@ spec({
             organizationPartyId: org,
             filterDate: ec.user.nowTimestamp
         })
-        call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org, receiptInvoiceSelfBilledOnly: "Y"})
+        call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
+            organizationPartyId: org,
+            settings: {receiptInvoiceSelfBilledOnly: "Y"},
+            changeReason: "Spec switch"
+        })
         user("PSC_METHOD", ["METHOD_VIEW", "METHOD_EDIT", "METHOD_APPROVE", "METHOD_RESOURCES"])
         user("PSC_PLANNER", ["PRODUCTION_PLAN", "PRODUCTION_VIEW", "METHOD_VIEW", "SUPPLY_PLAN_RUN"])
         user("PSC_READER", ["PRODUCTION_VIEW"])

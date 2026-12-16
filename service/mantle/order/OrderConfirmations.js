@@ -339,8 +339,8 @@ function storeOnPlace(p) {
         const order = one(ORDER, {orderId: p.orderId})
         const part = order?.placedDate ? rows(PART, {orderId: p.orderId})[0] : null
         if (!part || !isInternal(part.vendorPartyId) || isInternal(part.customerPartyId)) return {stored: false}
-        const preference = one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: part.vendorPartyId})
-        if (preference?.orderConfirmationOnPlace !== "Y") return {stored: false}
+        const sales = ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
+        if (!sales.switchOn(part.vendorPartyId, "orderConfirmationOnPlace")) return {stored: false}
         const out = storeOf(salesOrder(p.orderId, false, false))
         return {orderContentId: out.content.orderContentId, stored: out.stored}
     } catch (error) {

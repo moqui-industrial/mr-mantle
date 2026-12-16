@@ -230,7 +230,11 @@ spec({
             organizationPartyId: org,
             filterDate: ec.user.nowTimestamp
         })
-        call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org, salesInvoiceFinalizedAtShip: "Y"})
+        call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
+            organizationPartyId: org,
+            settings: {salesInvoiceFinalizedAtShip: "Y"},
+            changeReason: "Spec switch"
+        })
         call("create#mantle.facility.Facility", {facilityId: facility, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: org})
         call("create#mantle.facility.FacilityLocation", {
             facilityId: facility,

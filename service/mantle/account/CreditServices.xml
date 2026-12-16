@@ -20,13 +20,13 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="define" noun="PolicyParameters" type="interface">
         <description>A credit policy: the limit on exposure in its currency, the most days overdue, and whether going over
-            warns or holds.</description>
+            warns or holds. A setting not sent is the policy in effect's (M4); one sent empty is cleared.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="currencyUomId"><description>The organization's base currency by default.</description></parameter>
             <parameter name="creditLimit" type="BigDecimal"/>
             <parameter name="overdueDaysLimit" type="Integer"/>
-            <parameter name="actionEnumId" default-value="CpaHold"><description>CpaWarn or CpaHold.</description></parameter>
+            <parameter name="actionEnumId"><description>CpaWarn or CpaHold; CpaHold for a first policy.</description></parameter>
             <parameter name="changeReason" required="true"/>
             <parameter name="ended" default-value="N"><description>Y ends the policy in effect.</description></parameter>
         </in-parameters>

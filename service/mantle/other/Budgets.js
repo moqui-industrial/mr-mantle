@@ -466,12 +466,17 @@ function storePolicy(p) {
         glAccountId: (replaced ? replaced.glAccountId : p.glAccountId) || null,
         stageEnumId: (replaced ? replaced.stageEnumId : p.stageEnumId) || null,
         actionEnumId: p.actionEnumId,
-        thresholdPercent: p.thresholdPercent != null && p.thresholdPercent !== "" ? dec(p.thresholdPercent) : dec(100),
+        // a threshold not given is the one of the row replaced (100 for a first row)
+        thresholdPercent:
+            p.thresholdPercent != null && p.thresholdPercent !== ""
+                ? dec(p.thresholdPercent)
+                : replaced?.thresholdPercent != null
+                  ? dec(replaced.thresholdPercent)
+                  : dec(100),
         fromDate: p.fromDate || now,
         thruDate: p.thruDate || null,
         description: p.description || replaced?.description || null,
-        changeReason: reason,
-        changedByUserId: ec.user.userId
+        changeReason: reason
     }
     if (!oneWith("moqui.basic.Enumeration", {enumId: fields.actionEnumId || "_NA_"}, {enumTypeId: "BudgetControlAction"}))
         denied("ACTION_REQUIRED", "Choose Ignore, Warn or Stop")
@@ -509,6 +514,8 @@ function storePolicy(p) {
         policy.audit(["thruDate"], reason)
         call("update#" + POLICY, {budgetControlPolicyId: replaced.budgetControlPolicyId, thruDate: fields.fromDate})
     }
+    // the reason on the row that starts (createdByUserId is filled on create)
+    policy.audit(["actionEnumId", "thresholdPercent", "fromDate", "thruDate", "changeReason"], reason)
     return {budgetControlPolicyId: call("create#" + POLICY, fields).budgetControlPolicyId}
 }
 

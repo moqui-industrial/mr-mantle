@@ -51,8 +51,16 @@ function user(kind, permissions) {
         fromDate: 0
     })
 }
+// the organization's preference (its approval switches) and its dated switches, wherever each is kept (AccountingPolicy,
+// SalesPolicy: R42)
 function preference(fields) {
-    svc("update#mantle.ledger.config.PartyAcctgPreference", Object.assign({organizationPartyId: org}, fields))
+    const own = ["invoiceApprovalRequired", "allowAccountingSelfApproval"]
+    const preferred = Object.fromEntries(Object.entries(fields).filter(([field]) => own.includes(field)))
+    const dated = Object.fromEntries(Object.entries(fields).filter(([field]) => !own.includes(field)))
+    if (Object.keys(preferred).length)
+        svc("update#mantle.ledger.config.PartyAcctgPreference", Object.assign({organizationPartyId: org}, preferred))
+    if (Object.keys(dated).length)
+        svc("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: org, settings: dated, changeReason: "Spec switch"})
 }
 // A sales order of the lines, with a discount on the first one when given, paid by a delivered check for its total,
 // placed and approved.

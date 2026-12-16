@@ -75,7 +75,7 @@ spec({
         ec.artifactExecution.disableAuthz()
         f = helper().fixtures("NATIVE_FX")
         off = helper().fixtures("NATIVE_FX_OFF")
-        call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: off.org, postingGuardEnabled: "N"})
+        call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: off.org, settings: {postingGuardEnabled: "N"}, changeReason: "Spec switch"})
         // exchange rates are every organization's: their finance administrators work in every organization (SEC-BOS-02)
         for (const fixture of [f, off])
             call("create#moqui.security.UserGroupPermission", {userGroupId: fixture.users.financeadmin,
@@ -118,7 +118,7 @@ feature("an invoice in another currency posts at its rate in the base currency, 
         tx.isPosted == "Y"
         tx.amountUomId == "USD"
         tx.originalCurrencyUomId == "CHF"
-        tx.exchangeRate == "1.1"
+        tx.exchangeRate.eq("1.1")
         tx.exchangeRateSource == "Spec FX"
         !!tx.exchangeRateDate
         entries.find(line => line.glAccountId == "121000000").amount.eq(110)
@@ -127,7 +127,7 @@ feature("an invoice in another currency posts at its rate in the base currency, 
             .filter(line => line.debitCreditFlag == "C")
             .reduce((sum, line) => sum.add(line.amount), toDecimal(0))
             .eq(110)
-        invoice.exchangeRate == "1.1"
+        invoice.exchangeRate.eq("1.1")
         invoice.exchangeRateToUomId == "USD"
         invoice.exchangeRateSource == "Spec FX"
     }
@@ -149,8 +149,8 @@ feature("paid at a higher rate, the payment posts at its own rate and the applic
     },
     then({payment, paymentLines, application, applicationLines, ar, stored}) {
         payment.isPosted == "Y"
-        payment.exchangeRate == "1.2"
-        stored.exchangeRate == "1.2"
+        payment.exchangeRate.eq("1.2")
+        stored.exchangeRate.eq("1.2")
         paymentLines.every(line => line.amount.eq(120) && line.originalCurrencyAmount.eq(100))
         application.isPosted == "Y"
         application.amountUomId == "USD"
@@ -353,7 +353,7 @@ feature("a provider's file proposes cross rates to the base currency, active onl
         r.reader.includes("PERMISSION_DENIED")
         r.refreshed.rateDay == day(-5)
         r.refreshed.proposals.map(row => row.uomId).join(",") == "CHF,GBP"
-        r.gbp.conversionFactor == "1.294117647059"
+        r.gbp.conversionFactor.eq("1.294117647059")
         r.gbp.statusId == "RateProposed"
         r.again.proposals.map(row => row.rateProposalId).join(",") ==
             r.refreshed.proposals.map(row => row.rateProposalId).join(",")
@@ -364,7 +364,7 @@ feature("a provider's file proposes cross rates to the base currency, active onl
         r.rejected.results.find(row => row.rateProposalId != r.gbp.rateProposalId).success == true
         r.pending.length == 0
         r.finalized.statusId == "InvoiceFinalized"
-        r.tx.exchangeRate == "1.294117647059"
+        r.tx.exchangeRate.eq("1.294117647059")
         r.tx.exchangeRateSource == "ECB reference rate " + day(-5)
         r.row.status == "ok"
     }
@@ -459,10 +459,10 @@ feature("inventory costed in another currency posts every movement at its receip
     },
     then({receipt, issue, asset, net}) {
         receipt.isPosted == "Y"
-        receipt.exchangeRate == "1.1"
+        receipt.exchangeRate.eq("1.1")
         issue.isPosted == "Y"
-        issue.exchangeRate == "1.1"
-        asset.exchangeRate == "1.1"
+        issue.exchangeRate.eq("1.1")
+        asset.exchangeRate.eq("1.1")
         net.isZero()
     }
 })
@@ -498,9 +498,9 @@ feature("an invoice posted again after its posting was reversed takes the rate o
         }
     },
     then({first, again, tx}) {
-        first == "1.5"
-        again == "1.6"
-        tx.exchangeRate == "1.6"
+        first.eq("1.5")
+        again.eq("1.6")
+        tx.exchangeRate.eq("1.6")
     }
 })
 feature("a bill paid at a higher rate books a loss, again after it is unapplied and applied anew; a credit at its own rate", {
@@ -668,7 +668,7 @@ feature("a revaluation of a cost in another currency changes it at the asset's k
             glAccountTypeEnumId: "GatInventoryRevaluation",
             glAccountId: "525000000"
         })
-        call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: f.org, inventoryRevaluationEnabled: "Y"})
+        call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: f.org, settings: {inventoryRevaluationEnabled: "Y"}, changeReason: "Spec switch"})
         call("create#mantle.product.cost.ProductStandardCost", {
             productStandardCostId: "NATIVE_FX_REVAL_STD",
             productId: "NATIVE_FX_REVAL",
@@ -710,8 +710,39 @@ feature("a revaluation of a cost in another currency changes it at the asset's k
         return {receipt, revalLines: lines(reval.acctgTransId), net}
     },
     then({receipt, revalLines, net}) {
-        receipt.exchangeRate == "1.1"
+        receipt.exchangeRate.eq("1.1")
         revalLines.find(line => line.debitCreditFlag == "D").amount.eq("2.2")
         net.isZero()
+    }
+})
+feature("a rate is a decimal of 12 places, rounded half up, and a document posts at exactly that rate (D5)", {
+    when() {
+        // more places than a rate keeps: the 13th rounds the 12th up; a float would not hold these digits
+        const stored = rate("KRW", "0.0007234567895", stamp(-30 * 86400000))
+        const tiny = refused("mantle.ledger.CurrencyServices.store#Rate", {
+            organizationPartyId: f.org,
+            uomId: "KRW",
+            toUomId: "USD",
+            conversionFactor: "0.0000000000004",
+            fromDate: stamp(-20 * 86400000),
+            rateSource: "Spec FX",
+            changeReason: "Spec rate"
+        })
+        const draft = helper().draft(f, "100000", "KRW")
+        finalize(draft, "fx-krw-rate")
+        return {
+            factor: one("moqui.basic.UomConversion", {uomConversionId: stored.uomConversionId}).conversionFactor,
+            tiny,
+            invoice: one("mantle.account.invoice.Invoice", {invoiceId: draft.invoiceId}),
+            tx: postings("invoiceId", draft.invoiceId, ["AttSalesInvoice"])[0]
+        }
+    },
+    then({factor, tiny, invoice, tx}) {
+        factor.eq("0.000723456790")
+        tiny.includes("positive factor")
+        invoice.exchangeRate.eq("0.00072345679")
+        tx.exchangeRate.eq(invoice.exchangeRate)
+        // 100,000 KRW at the kept rate: 72.345679 USD, to the cent
+        lines(tx.acctgTransId).find(line => line.glAccountId == "121000000").amount.eq("72.35")
     }
 })

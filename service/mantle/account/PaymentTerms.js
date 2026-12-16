@@ -96,9 +96,9 @@ function storeLines(p) {
             "create#" + L,
             Object.assign({}, row, {
                 settlementTermId: p.settlementTermId,
+                organizationPartyId: p.organizationPartyId || null,
                 fromDate: now,
-                changeReason: p.changeReason,
-                changedByUserId: ec.user.userId
+                changeReason: p.changeReason
             })
         )
     return {linesChanged: true, lineCount: requested.length}

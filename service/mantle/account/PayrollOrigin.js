@@ -151,6 +151,11 @@ function markApplication(application) {
 function migrate() {
     const PTGA = "mantle.ledger.config.PaymentTypeGlAccount"
     const ITTT = "mantle.ledger.config.InvoiceTypeTransType"
+    // the mapping rows have ids of their own (K2): found by their fields, made with a new id
+    const first = (entity, conditions) => Array.from(find(entity, conditions).list())[0] || null
+    // through the match tables' one writer, which keeps one row per combination under the organization's lock
+    const store = ec.resource.script("component://mr-mantle/service/mantle/ledger/LedgerConfigStore.js")
+    const make = (entity, fields) => store.create(entity, fields, {keep: true})
     const already = ec.artifactExecution.disableAuthz()
     const out = {mappingCount: 0, markedCount: 0, failedCount: 0}
     const each = (what, body) => {
@@ -170,9 +175,13 @@ function migrate() {
         for (const organizationPartyId of orgIds)
             each("Adding PtPayrollPayment's mappings for " + organizationPartyId, () => {
                 const has = isApplied =>
-                    !!one(PTGA, {organizationPartyId, paymentTypeEnumId: payrollPaymentType, isApplied, isPayable: "Y"})
-                const payable = one(ITTT, {organizationPartyId, invoiceTypeEnumId: "InvoicePayroll", isPayable: "Y"})?.glAccountId
-                const unapplied = one(PTGA, {
+                    !!first(PTGA, {organizationPartyId, paymentTypeEnumId: payrollPaymentType, isApplied, isPayable: "Y"})
+                const payable = first(ITTT, {
+                    organizationPartyId,
+                    invoiceTypeEnumId: "InvoicePayroll",
+                    isPayable: "Y"
+                })?.glAccountId
+                const unapplied = first(PTGA, {
                     organizationPartyId,
                     paymentTypeEnumId: "PtInvoicePayment",
                     isApplied: "N",
@@ -183,16 +192,13 @@ function migrate() {
                     ["N", unapplied]
                 ])
                     if (glAccountId && !has(isApplied)) {
-                        ec.entity
-                            .makeValue(PTGA)
-                            .setAll({
-                                organizationPartyId,
-                                paymentTypeEnumId: payrollPaymentType,
-                                isApplied,
-                                isPayable: "Y",
-                                glAccountId
-                            })
-                            .create()
+                        make(PTGA, {
+                            organizationPartyId,
+                            paymentTypeEnumId: payrollPaymentType,
+                            isApplied,
+                            isPayable: "Y",
+                            glAccountId
+                        })
                         out.mappingCount++
                     }
             })
@@ -203,23 +209,20 @@ function migrate() {
         )
         for (const organizationPartyId of payrollOrgIds)
             each("Adding InvoicePayroll's receivable mapping for " + organizationPartyId, () => {
-                if (one(ITTT, {organizationPartyId, invoiceTypeEnumId: "InvoicePayroll", isPayable: "N"})) return
-                const receivable = one(ITTT, {
+                if (first(ITTT, {organizationPartyId, invoiceTypeEnumId: "InvoicePayroll", isPayable: "N"})) return
+                const receivable = first(ITTT, {
                     organizationPartyId,
                     invoiceTypeEnumId: "InvoiceSales",
                     isPayable: "N"
                 })?.glAccountId
                 if (!receivable) return
-                ec.entity
-                    .makeValue(ITTT)
-                    .setAll({
-                        organizationPartyId,
-                        invoiceTypeEnumId: "InvoicePayroll",
-                        isPayable: "N",
-                        acctgTransTypeEnumId: "AttPayrollInvoice",
-                        glAccountId: receivable
-                    })
-                    .create()
+                make(ITTT, {
+                    organizationPartyId,
+                    invoiceTypeEnumId: "InvoicePayroll",
+                    isPayable: "N",
+                    acctgTransTypeEnumId: "AttPayrollInvoice",
+                    glAccountId: receivable
+                })
                 out.mappingCount++
             })
         const unmarked = Array.from(

@@ -110,24 +110,14 @@ feature("create Vendor", {
                 taxFormEnumId="TxfUsIrs1120" cogsMethodEnumId="CogsActualCost" baseCurrencyUomId="USD"
                 invoiceSequenceEnumId="InvSqStandard" orderSequenceEnumId="OrdSqStandard"
                 errorGlJournalId="${vendorResult.partyId}Error"/>
+            <!-- the payment instrument, time entry, travel and invoice payment mappings are the ones copied from DefaultSettings
+                above (init#PartyAccountingConfiguration): with an id of their own (K2) a row here would be a second one -->
             <mantle.ledger.config.GlAccountTypeDefault glAccountTypeEnumId="GatAccountsReceivable"
                 organizationPartyId="${vendorResult.partyId}" glAccountId="121000000"/>
             <mantle.ledger.config.GlAccountTypeDefault glAccountTypeEnumId="GatAccountsPayable"
                 organizationPartyId="${vendorResult.partyId}" glAccountId="212000000"/>
-            <mantle.ledger.config.PaymentInstrumentGlAccount paymentInstrumentEnumId="PiCompanyCheck" isPayable="E"
-                organizationPartyId="${vendorResult.partyId}" glAccountId="111100000"/>
-            <mantle.ledger.config.ItemTypeGlAccount glAccountId="412000000" direction="O" itemTypeEnumId="ItemTimeEntry"
-                organizationPartyId="${vendorResult.partyId}"/>
-            <mantle.ledger.config.ItemTypeGlAccount glAccountId="550000000" direction="I" itemTypeEnumId="ItemTimeEntry"
-                organizationPartyId="${vendorResult.partyId}"/>
-            <mantle.ledger.config.ItemTypeGlAccount itemTypeEnumId="ItemExpTravAir" direction="E" glAccountId="681100000"
-                organizationPartyId="${vendorResult.partyId}"/>
             <mantle.ledger.account.GlAccountOrganization glAccountId="121000000" organizationPartyId="${vendorResult.partyId}"/>
             <mantle.ledger.account.GlAccountOrganization glAccountId="212000000" organizationPartyId="${vendorResult.partyId}"/>
-            <mantle.ledger.config.PaymentTypeGlAccount paymentTypeEnumId="PtInvoicePayment"
-                organizationPartyId="${vendorResult.partyId}" isPayable="N" isApplied="Y" glAccountId="121000000"/>
-            <mantle.ledger.config.PaymentTypeGlAccount paymentTypeEnumId="PtInvoicePayment"
-                organizationPartyId="${vendorResult.partyId}" isPayable="Y" isApplied="Y" glAccountId="212000000"/>
 
             <mantle.party.Party partyId="${vendorRepResult.partyId}" partyTypeEnumId="PtyPerson" disabled="N"/>
             <mantle.party.Person partyId="${vendorRepResult.partyId}" firstName="Vendor" lastName="TestRep"/>

@@ -30,7 +30,11 @@ spec({
         ec.artifactExecution.disableAuthz()
         f = helper().fixtures("ACCT_APP_RULES")
         // The rules hold without the general posting guard, which would also ask for reviewed journal operations.
-        helper().call("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: f.org, postingGuardEnabled: "N"})
+        helper().call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
+            organizationPartyId: f.org,
+            settings: {postingGuardEnabled: "N"},
+            changeReason: "Spec switch"
+        })
     },
     setup() {
         login("john.doe")

@@ -233,7 +233,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <script><![CDATA[
                 if (useErrorJournal && !ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').takenPayment(fromAcctgTrans || toAcctgTrans) &&
-                        (fromPartyAcctgPreference?.postingGuardEnabled === 'Y' || toPartyAcctgPreference?.postingGuardEnabled === 'Y'))
+                        ((fromPartyAcctgPreference && fromPostingGuard) || (toPartyAcctgPreference && toPostingGuard)))
                     throw new Error('MAPPING_MISSING: Financial posting requires complete organization mappings')
             ]]></script>
             <if condition="useErrorJournal"><then>
@@ -309,6 +309,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="toPartyAcctgPreference" type="EntityValue"/>
             <parameter name="fromBookId"/>
             <parameter name="toBookId"/>
+            <parameter name="fromPostingGuard" type="Boolean"><description>The from book's posting guard is on (AccountingPolicy)</description></parameter>
+            <parameter name="toPostingGuard" type="Boolean"><description>The to book's posting guard is on (AccountingPolicy)</description></parameter>
         </out-parameters>
         <actions>
             <set field="bookLookup" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/PaymentPosting.js')"/>
@@ -324,6 +326,10 @@ along with this software (see the LICENSE.md file). If not, see
                         in-map="{organizationPartyId:toBookId}"/>
                 <set field="toPartyAcctgPreference" from="toPapOut.partyAcctgPreference"/>
             </if>
+            <!-- the books' posting guard, AccountingPolicy's in effect now (R42) -->
+            <set field="organizationPolicies" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')"/>
+            <set field="fromPostingGuard" from="!!fromBookId &amp;&amp; organizationPolicies.accounting(fromBookId).postingGuardEnabled === 'Y'"/>
+            <set field="toPostingGuard" from="!!toBookId &amp;&amp; organizationPolicies.accounting(toBookId).postingGuardEnabled === 'Y'"/>
         </actions>
     </service>
     <service verb="create" noun="PaymentTypeEntry">
@@ -374,27 +380,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="glAccountTypeEnumId"/>
         </out-parameters>
         <actions>
-            <service-call name="mantle.ledger.LedgerServices.expand#ParentOrganizationList" out-map="context"
-                    in-map="{organizationPartyId:organizationPartyId, asOfDate:asOfDate}"/>
-
-            <!-- otherwise find glAccountId by PaymentTypeGlAccount record -->
+            <!-- with no explicit account, the PaymentTypeGlAccount row: the organization's before its parents', nearest first, and
+                within one organization a row of the payment's applied state before one of either (E) (LedgerConfigRank.js) -->
             <if condition="!glAccountId">
-                <entity-find entity-name="mantle.ledger.config.PaymentTypeGlAccount" list="paymentTypeGlAccountList" cache="true">
-                    <econdition field-name="organizationPartyId" operator="in" from="orgPartyIdList"/>
-                    <econdition field-name="paymentTypeEnumId"/>
-                    <econdition field-name="isApplied"/>
-                    <econdition field-name="isPayable"/>
-                </entity-find>
-                <if condition="!paymentTypeGlAccountList?.length">
-                    <!-- try isApplied=E -->
-                    <entity-find entity-name="mantle.ledger.config.PaymentTypeGlAccount" list="paymentTypeGlAccountList" cache="true">
-                        <econdition field-name="organizationPartyId" operator="in" from="orgPartyIdList"/>
-                        <econdition field-name="paymentTypeEnumId"/>
-                        <econdition field-name="isApplied" value="E"/>
-                        <econdition field-name="isPayable"/>
-                    </entity-find>
-                </if>
-                <set field="glAccountId" from="paymentTypeGlAccountList[0]?.glAccountId"/>
+                <set field="glAccountId" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/LedgerConfigRank.js')
+                        .best('mantle.ledger.config.PaymentTypeGlAccount', organizationPartyId, {match:{paymentTypeEnumId:paymentTypeEnumId,
+                            isPayable:isPayable}, dimensions:[['isApplied', isApplied]], asOfDate:asOfDate})?.glAccountId"/>
             </if>
 
             <if condition="glAccountId">
@@ -468,20 +459,13 @@ along with this software (see the LICENSE.md file). If not, see
                 </else-if></if>
             </if>
 
-            <!-- default for the paymentInstrumentEnumId -->
+            <!-- default for the paymentInstrumentEnumId: the PaymentInstrumentGlAccount row ranked as the payment type's, a row of
+                the side (isPayable) before one of either (E) -->
             <if condition="!glAccountId">
-                <entity-find entity-name="mantle.ledger.config.PaymentInstrumentGlAccount" list="paymentInstrumentGlAccountList" cache="true">
-                    <econdition field-name="organizationPartyId" operator="in" from="orgPartyIdList"/>
-                    <econdition field-name="paymentInstrumentEnumId"/><econdition field-name="isPayable"/>
-                </entity-find>
-                <if condition="!paymentInstrumentGlAccountList?.length">
-                    <!-- try isPayable=E -->
-                    <entity-find entity-name="mantle.ledger.config.PaymentInstrumentGlAccount" list="paymentInstrumentGlAccountList" cache="true">
-                        <econdition field-name="organizationPartyId" operator="in" from="orgPartyIdList"/>
-                        <econdition field-name="paymentInstrumentEnumId"/><econdition field-name="isPayable" value="E"/>
-                    </entity-find>
-                </if>
-                <set field="glAccountId" from="paymentInstrumentGlAccountList[0]?.glAccountId"/>
+                <set field="glAccountId" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/LedgerConfigRank.js')
+                        .best('mantle.ledger.config.PaymentInstrumentGlAccount', organizationPartyId,
+                            {match:{paymentInstrumentEnumId:paymentInstrumentEnumId}, dimensions:[['isPayable', isPayable]],
+                            asOfDate:asOfDate})?.glAccountId"/>
             </if>
 
             <if condition="glAccountId">
@@ -761,7 +745,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="exchangeOut" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/Currencies.js')
                             .execute('convertApplication', {acctgTransId:applicationTrans.acctgTransId})"/>
                     <if condition="exchangeOut.missing">
-                        <if condition="applicationPreference.postingGuardEnabled == 'Y' &amp;&amp; !ec.resource
+                        <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
+                                .accounting(applicationTrans.organizationPartyId).postingGuardEnabled == 'Y' &amp;&amp; !ec.resource
                                 .script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').takenPayment(applicationTrans)">
                             <return error="true" message="${exchangeOut.code}: ${exchangeOut.message}"/>
                         </if>
@@ -775,7 +760,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <script><![CDATA[
                 if (useErrorJournal && !ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').takenPayment(fromAcctgTrans || toAcctgTrans) &&
-                        (fromPartyAcctgPreference?.postingGuardEnabled === 'Y' || toPartyAcctgPreference?.postingGuardEnabled === 'Y'))
+                        ((fromPartyAcctgPreference && fromPostingGuard) || (toPartyAcctgPreference && toPostingGuard)))
                     throw new Error('MAPPING_MISSING: Financial posting requires complete organization mappings')
             ]]></script>
             <if condition="useErrorJournal"><then>

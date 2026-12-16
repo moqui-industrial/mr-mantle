@@ -69,9 +69,21 @@ const policyFields = [
     "rfqAcknowledge",
     "rfqAcknowledgeTextLocation",
     // follow-up 5: the facility a Sales order part ships from when it names none
-    "defaultFacilityId"
+    "defaultFacilityId",
+    // the selling organization's order switches, moved from PartyAcctgPreference (R42)
+    "orderConfirmationOnPlace",
+    "salesInvoiceFinalizedAtShip",
+    "salesCommercialRevisionOnly"
 ]
-const flagFields = ["responsePoRequired", "orderApprovalRequired", "approveNetTermsOrders", "rfqAcknowledge"]
+const flagFields = [
+    "responsePoRequired",
+    "orderApprovalRequired",
+    "approveNetTermsOrders",
+    "rfqAcknowledge",
+    "orderConfirmationOnPlace",
+    "salesInvoiceFinalizedAtShip",
+    "salesCommercialRevisionOnly"
+]
 const dayFields = ["quoteValidityDays", "intakeRetentionDays", "reminderDays"]
 const ruleFields = [
     "purposeEnumId",
@@ -160,6 +172,21 @@ function requireRevision(order, given) {
 function policyOf(organizationPartyId, at = nowMs()) {
     return organizationPartyId ? lib.rowInEffect(rows(POLICY, {organizationPartyId}), at) : null
 }
+// Whether one of the selling organization's order switches is on now (R42: the order confirmation at placement, the sales
+// invoice finalized at ship, the commercial revision): its SalesPolicy in effect when that sets it, else the nearest rollup
+// parent's that does, walking the parents as the accounting preference these came from was inherited
+// (OrganizationPolicies.js rollupChain); off when none sets it.
+function switchOn(organizationPartyId, field) {
+    if (!organizationPartyId) return false
+    const chain = ec.resource
+        .script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js")
+        .rollupChain(organizationPartyId)
+    for (const partyId of chain) {
+        const value = policyOf(partyId)?.[field]
+        if (value != null && value !== "") return value === "Y"
+    }
+    return false
+}
 function thresholdsOf(salesPolicyId) {
     return salesPolicyId
         ? rows(THRESHOLD, {salesPolicyId}).map(row => ({currencyUomId: row.currencyUomId, thresholdAmount: row.thresholdAmount}))
@@ -217,6 +244,11 @@ function policyValues(organizationPartyId, replaced, p) {
 // and writes nothing. Each change names the revision of the row it replaces (REVISION_CHANGED).
 function storePolicy(p) {
     const {organizationPartyId} = configurer(p.organizationPartyId)
+    return publishPolicy(organizationPartyId, p)
+}
+// The publication of store#SalesPolicy for an organization already authorized (or for Mantle's own writers: the order switches
+// of OrganizationPolicies.js storeSwitches).
+function publishPolicy(organizationPartyId, p) {
     const reason = text(p.changeReason)
     const fromMillis = fromNow(p.fromDate, "The start")
     const current = policyOf(organizationPartyId, fromMillis)
@@ -347,14 +379,13 @@ function applyDefaultFacility(orderId) {
     return applied
 }
 
-// get#SalesPolicy: the organization's defaults in effect, the scheduled ones and the earlier ones (each with who and why), the
-// effective commercial revision flag (X2, F9) and where it is set, for a configurer of the organization.
+// get#SalesPolicy: the organization's defaults in effect, the scheduled ones and the earlier ones (each with who and why), and the
+// commercial revision flag (X2, F9) of the defaults in effect, for a configurer of the organization.
 function getPolicy(p) {
     const {organizationPartyId} = configurer(p.organizationPartyId)
     const now = nowMs()
     const all = rows(POLICY, {organizationPartyId}).sort((a, b) => (ms(b.fromDate) ?? 0) - (ms(a.fromDate) ?? 0))
     const current = all.find(row => inEffect(row, now)) || null
-    const preference = commercialRevisionOf(organizationPartyId)
     return {
         organizationPartyId,
         organizationName: partyName(organizationPartyId),
@@ -364,41 +395,23 @@ function getPolicy(p) {
             .filter(row => (ms(row.thruDate) ?? Infinity) <= now)
             .slice(0, 20)
             .map(policyView),
-        commercialRevisionOnly: preference.on,
-        commercialRevisionOwnerName: preference.ownerPartyId ? partyName(preference.ownerPartyId) : "",
-        commercialRevisionOwn: preference.ownerPartyId === organizationPartyId
+        commercialRevisionOnly: switchOn(organizationPartyId, "salesCommercialRevisionOnly")
     }
 }
-// The effective commercial revision flag of a seller (OrderServices increment#OrderRevision reads it through
-// find#PartyAcctgPreference, which takes a parent organization's row when the seller has none): {on, ownerPartyId}.
-function commercialRevisionOf(organizationPartyId) {
-    const found =
-        call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId}).partyAcctgPreference || null
-    return {on: found?.salesCommercialRevisionOnly === "Y", ownerPartyId: found?.organizationPartyId || null}
-}
-// store#SalesCommercialRevision: the seller's own PartyAcctgPreference.salesCommercialRevisionOnly (X2, F9: a quote is issued only
-// where it is on), audit-logged with the reason; a seller that takes its preference from a parent organization is refused
-// (PREFERENCE_INHERITED), as the flag would change every organization of that parent.
+// store#SalesCommercialRevision: the seller's SalesPolicy.salesCommercialRevisionOnly (X2, F9: a quote is issued only where it is
+// on), published from now as a successor of the defaults in effect, which keeps their other values, with the reason. Turning it to
+// the value it has changes nothing.
 function storeCommercialRevision(p) {
     const {organizationPartyId} = configurer(p.organizationPartyId)
-    const reason = text(p.changeReason)
-    if (!reason) denied("REASON_REQUIRED", "Give the reason for the change")
-    const own = one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId})
-    if (!own) {
-        const effective = commercialRevisionOf(organizationPartyId)
-        denied(
-            "PREFERENCE_INHERITED",
-            "The organization takes its accounting preference from " +
-                (partyName(effective.ownerPartyId) || "another organization") +
-                "; set it there"
-        )
-    }
-    call("update#mantle.ledger.config.PartyAcctgPreference", {
-        organizationPartyId,
-        salesCommercialRevisionOnly: flag(p.commercialRevisionOnly) ? "Y" : "N",
-        salesCommercialRevisionOnly_changeReason: reason
+    const on = flag(p.commercialRevisionOnly)
+    const current = policyOf(organizationPartyId)
+    if (current?.salesCommercialRevisionOnly === (on ? "Y" : "N")) return {commercialRevisionOnly: on}
+    publishPolicy(organizationPartyId, {
+        revision: current ? stamp(current) : null,
+        salesCommercialRevisionOnly: on ? "Y" : "N",
+        changeReason: p.changeReason
     })
-    return {commercialRevisionOnly: flag(p.commercialRevisionOnly)}
+    return {commercialRevisionOnly: on}
 }
 
 // ===== approval rules =====
@@ -1318,6 +1331,10 @@ const operations = {
 ;({
     // for SalesQuotes.js and SalesIntake.js, never a service's parameters
     policyOf,
+    // the order switches for the order, shipment and invoice services (R42), and their writer for Mantle's own (no user checks)
+    switchOn,
+    publishPolicy,
+    stamp,
     // follow-up 5: a Sales order part's facility (SalesQuotes.js, SalesOrders.js, SalesQuoteIssues.js, SalesRecurrence.js)
     facilityName,
     facilityRefusal,

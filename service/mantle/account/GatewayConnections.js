@@ -628,12 +628,13 @@ const taxDefinition = {
                 use: "The store's sales tax is calculated through it",
                 state: "ok"
             }))
-        for (const row of rows("mantle.ledger.config.PartyAcctgPreference", {taxGatewayConfigId: key}).filter(row =>
-            scope.has(row.organizationPartyId)
+        // the organizations whose accounting policy in effect names it (AccountingPolicy, R42)
+        for (const row of rows("mantle.ledger.config.AccountingPolicy", {taxGatewayConfigId: key}).filter(
+            row => scope.has(row.organizationPartyId) && current(row)
         ))
             found.push({
                 ownerName: "Accounting",
-                recordType: "PartyAcctgPreference",
+                recordType: "AccountingPolicy",
                 recordId: row.organizationPartyId,
                 recordName: organizationName(row.organizationPartyId),
                 use: "The organization's invoices without a store are taxed through it",

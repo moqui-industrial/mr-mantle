@@ -814,10 +814,10 @@ feature("Accounting reviews owned quantities separately from estimates and refus
             })
         )
         as("john.doe", () =>
-            call("update#mantle.ledger.config.PartyAcctgPreference", {
+            call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
                 organizationPartyId: "CST_ORG",
-                inventoryRevaluationEnabled: "Y",
-                inventoryRevaluationEnabled_changeReason: "Enable reviewed test revaluation"
+                settings: {inventoryRevaluationEnabled: "Y"},
+                changeReason: "Enable reviewed test revaluation"
             })
         )
         reval = as("cst_approver", () =>
@@ -1480,19 +1480,13 @@ feature("revaluation refuses future and pre-movement dates, negative stock, and 
             call("update#mantle.product.asset.Asset", {assetId: "CST_STOCK", quantityOnHandTotal: 0})
             const p = call(BOOK + "preview#Revaluation", args),
                 ledgerBefore = find("mantle.ledger.transaction.AcctgTrans").count()
-            call("update#mantle.ledger.config.PartyAcctgPreference", {
-                organizationPartyId: "CST_ORG",
-                inventoryRevaluationEnabled: "N"
-            })
+            call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: "CST_ORG", settings: {inventoryRevaluationEnabled: "N"}, changeReason: "Spec switch"})
             const disabled = invoke(BOOK + "post#Revaluation", {
                 previewId: p.previewId,
                 inputFingerprint: p.inputFingerprint,
                 operationKey: "CST_DISABLED_POST"
             })
-            call("update#mantle.ledger.config.PartyAcctgPreference", {
-                organizationPartyId: "CST_ORG",
-                inventoryRevaluationEnabled: "Y"
-            })
+            call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {organizationPartyId: "CST_ORG", settings: {inventoryRevaluationEnabled: "Y"}, changeReason: "Spec switch"})
             return {
                 future,
                 before,

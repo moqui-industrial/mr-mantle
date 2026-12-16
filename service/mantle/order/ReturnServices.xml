@@ -764,7 +764,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="process" noun="ReturnItemResponses">
         <description>
             Process responses for items with statuses other than Created, Requested, or Cancelled (respond#ReturnItems).
-            Refused for a return of an organization with PartyAcctgPreference.returnSettlementRequired
+            Refused for a return of an organization with AccountingPolicy.returnSettlementRequired
             (RETURN_SETTLEMENT_REQUIRED): its responses come only from settle#Return.
         </description>
         <in-parameters>
@@ -1686,7 +1686,7 @@ along with this software (see the LICENSE.md file). If not, see
         received, under cumulative caps, after a preview. Logic in ReturnSettlement.js. -->
     <service verb="get" noun="ReturnSettlementMode" allow-remote="false">
         <description>Whose return this is and whether its organization settles returns through settle#Return
-            (PartyAcctgPreference.returnSettlementRequired, inherited as the other preferences): the organization is the
+            (AccountingPolicy.returnSettlementRequired, inherited as the other preferences): the organization is the
             vendor of a customer return and the customer of a supplier (purchase) return. Takes the return, or a return
             shipment (another shipment answers settlementRequired false). The return SECAs read it.</description>
         <in-parameters>
@@ -1717,9 +1717,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="supplierReturn" from="returnHeader.intercompany === 'Y' || returnHeader.organizationPartyId === returnHeader.customerPartyId"/>
             <set field="organizationPartyId" from="returnHeader.organizationPartyId || (returnHeader.intercompany === 'Y' ? returnHeader.customerPartyId : null)"/>
             <if condition="!organizationPartyId"><return error="true" message="Return organization unavailable"/></if>
-            <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="preferenceOut"
+            <service-call name="mantle.ledger.LedgerServices.find#AccountingPolicy" out-map="policyOut"
                     in-map="{organizationPartyId:organizationPartyId}"/>
-            <set field="settlementRequired" from="preferenceOut.partyAcctgPreference?.returnSettlementRequired == 'Y'"/>
+            <set field="settlementRequired" from="policyOut.accountingPolicy?.returnSettlementRequired == 'Y'"/>
         </actions>
     </service>
     <service verb="record" noun="ReturnSettlement" transaction="cache" allow-remote="false">
