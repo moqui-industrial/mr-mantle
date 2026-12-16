@@ -204,9 +204,11 @@ function accountState(account, at = nowMs()) {
     return "active"
 }
 const stateNames = {active: "Active", ending: "Access ends", locked: "Locked", disabled: "Disabled", terminated: "Ended"}
+// the person's own last sign-in: one the server made for itself as the user (madeForEnumId) is not theirs
 function lastLogin(userId) {
     const row = find("moqui.security.UserLoginHistory")
         .condition({userId, successfulLogin: "Y"})
+        .condition("madeForEnumId", "is-null", null)
         .orderBy("-fromDate")
         .limit(1)
         .list()
@@ -398,8 +400,8 @@ function getAccount(p) {
     }
 }
 // get#AccountHistory: the identity's access events, newest first and bounded: sign-ins (successful or not, with the session
-// they opened), sessions, and the audit log's changes of its account, memberships and organization relationships, each with
-// its actor, time and reason; no password, token or session secret.
+// they opened; one the server made as the user says so and what for), sessions, and the audit log's changes of its account,
+// memberships and organization relationships, each with its actor, time and reason; no password, token or session secret.
 function getAccountHistory(p) {
     requirePermission(VIEW)
     const found = identity(p.userId)
@@ -408,16 +410,20 @@ function getAccountHistory(p) {
     const events = []
     for (const row of Array.from(
         find("moqui.security.UserLoginHistory").condition({userId: account.userId}).orderBy("-fromDate").limit(limit).list()
-    ))
+    )) {
+        const madeFor = row.madeForEnumId
+            ? one("moqui.basic.Enumeration", {enumId: row.madeForEnumId})?.description || row.madeForEnumId
+            : ""
         events.push({
             time: ms(row.fromDate),
             eventKind: "signIn",
-            event: row.successfulLogin === "N" ? "Sign-in failed" : "Signed in",
-            actor: account.username,
-            detail: row.visitId ? "Session " + row.visitId : "",
+            event: row.successfulLogin === "N" ? "Sign-in failed" : madeFor ? "Signed in by the server" : "Signed in",
+            actor: madeFor ? "" : account.username,
+            detail: [madeFor, row.visitId ? "Session " + row.visitId : ""].filter(Boolean).join(", "),
             sessionKey: row.visitId || null,
             reason: ""
         })
+    }
     const actorNames = new Map()
     const actor = userId => {
         if (!userId) return ""
