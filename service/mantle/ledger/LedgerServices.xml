@@ -1834,12 +1834,21 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="acctgTransIdByClassId" type="Map"/>
         </out-parameters>
         <actions>
-            <!-- a person's call (Marble's period screen, REST): GL posting (ACCOUNTING_GL_POST) for the period in an organization
-                of the user's, the organization asked too, whatever reviewed says; Mantle's close#Period beneath and a call with
-                no user pass (EntityLib.personCall), as PostingGuard.requirePersonPost has it -->
-            <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
-                ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js').record({kind:'periods',
-                    recordId:timePeriodId, organizationPartyId:organizationPartyId || null}, 'glPost')</script>
+            <!-- a person's call (Marble's period screen, REST): GL posting and period close (ACCOUNTING_GL_POST, FISCAL_CLOSE, as
+                close#Period asks) in the organization whose books close, the one given or else the period's, which is the period's
+                or rolls up to it; whatever reviewed says. Read before the period is locked, so a refused call holds no lock.
+                Mantle's close#Period beneath and a call with no user pass (EntityLib.personCall) -->
+            <script><![CDATA[
+                if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()) {
+                    const policy = ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js')
+                    const period = timePeriodId ? policy.one('mantle.party.time.TimePeriod', {timePeriodId}) : null
+                    if (!period) policy.denied('RECORD_UNAVAILABLE', 'Accounting record is not available')
+                    const books = organizationPartyId || period.partyId
+                    for (const need of ['glPost', 'fiscalClose']) policy.organization({organizationPartyId: books}, need)
+                    if (!policy.organizationChain(books).includes(period.partyId))
+                        policy.denied('PERIOD_UNAVAILABLE', 'Choose a fiscal period of this organization or one it rolls up to')
+                }
+            ]]></script>
             <entity-find-one entity-name="mantle.party.time.TimePeriod" value-field="timePeriod" for-update="true"/>
             <set field="organizationPartyId" from="organizationPartyId || timePeriod.partyId"/>
             <service-call name="mantle.party.TimeServices.get#TimePeriodInfo" in-map="{timePeriod:timePeriod}" out-map="periodInfo"/>
