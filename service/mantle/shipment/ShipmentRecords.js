@@ -4,6 +4,8 @@
 // user holds one of the warehouse permissions of a shipment's work. CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
+const access = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
+const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const {find, one, rows, call, denied, ms} = lib
 const blank = value => value == null || String(value).trim() === ""
 const WORK = ["SHIPMENT_PICK", "SHIPMENT_PACK", "SHIPMENT_SHIP", "STOCK_RECEIVE"]
@@ -77,16 +79,52 @@ function requirePersonPackIssuance(assetIssuanceId) {
 }
 // produce#AvailableAssemblies's check for a person's call (Shipment Detail's and Pack Shipment's Produce, which name any work
 // effort and shipment): with a shipment, requirePersonPack for it, since the pack beneath sees this Mantle service and passes;
-// with none, the receive permission (STOCK_RECEIVE) of what it receives. Either way the work effort's facility, where the kits
+// with none, a receive permission of what it receives (STOCK_ISSUE as receive#ProductionOutput asks, or STOCK_RECEIVE). Either way the work effort's facility, where the kits
 // are received, is one of the user's organizations (a work effort not found, or of no facility, is refused as not available).
 function requirePersonProduce(workEffortId, shipmentId) {
     if (!lib.personCall()) return
     if (!blank(shipmentId)) requirePersonPack(shipmentId)
-    else posting.requirePermission("STOCK_RECEIVE")
+    else posting.requirePermission(["STOCK_ISSUE", "STOCK_RECEIVE"])
     const effort = blank(workEffortId) ? null : one("mantle.work.effort.WorkEffort", {workEffortId})
     if (!effort || blank(effort.facilityId))
         denied("RECORD_UNAVAILABLE", "Work effort " + (workEffortId || "") + " is not available")
     posting.facility(posting.scope(), effort.facilityId)
+}
+// receive#ShipmentProduct's and receive#EntireShipment's check for a person's call (Shipment Detail's Receive and Receive All,
+// Find Shipment's bulk receive, REST): STOCK_RECEIVE; a shipment found; an incoming one, and not of a kind whose receipt has
+// its own guarded service (a purchase receipt: receive#ShipmentStock or receive#ExpectedShipment; a customer return:
+// receive#ReturnItems; a transfer: receive#TransferStock), which a system administrator may still receive here (REST, the
+// demo loads); the facility received into, the shipment's last destination (a facility given must be it), one of the user's
+// organizations, and an owner given one of them too. Mantle's own receipts beneath (those services, receive#EntireShipment's
+// lines) and a call with no user pass.
+const GUARDED_RECEIPTS = {
+    ShpTpPurchase: "receive#ShipmentStock or receive#ExpectedShipment",
+    ShpTpSalesReturn: "receive#ReturnItems",
+    ShpTpTransfer: "receive#TransferStock"
+}
+function requirePersonReceive(shipmentId, facilityId, ownerPartyId) {
+    if (!lib.personCall()) return
+    posting.requirePermission("STOCK_RECEIVE")
+    const shipment = blank(shipmentId) ? null : one("mantle.shipment.Shipment", {shipmentId})
+    if (!shipment) denied("RECORD_UNAVAILABLE", "Shipment " + (shipmentId || "") + " is not available")
+    const type = shipment.shipmentTypeEnumId
+    if (!access.systemAdmin()) {
+        if (GUARDED_RECEIPTS[type])
+            denied("RECEIPT_PATH", "Shipment " + shipmentId + " is received through " + GUARDED_RECEIPTS[type])
+        const typeEnum = blank(type) ? null : one("moqui.basic.Enumeration", {enumId: type})
+        if (!typeEnum || (typeEnum.enumId !== "ShpTpIncoming" && typeEnum.parentEnumId !== "ShpTpIncoming"))
+            denied("SHIPMENT_NOT_INCOMING", "Shipment " + shipmentId + " is not an incoming shipment")
+    }
+    const destination =
+        rows("mantle.shipment.ShipmentRouteSegment", {shipmentId})
+            .sort((a, b) => String(b.shipmentRouteSegmentSeqId).localeCompare(String(a.shipmentRouteSegmentSeqId)))
+            .find(row => row.destinationFacilityId)?.destinationFacilityId || null
+    if (!blank(facilityId) && destination && facilityId !== destination)
+        denied("FACILITY_MISMATCH", "Shipment " + shipmentId + " is received at its destination " + destination)
+    const userScope = posting.scope()
+    posting.facility(userScope, blank(facilityId) ? destination : facilityId)
+    if (!blank(ownerPartyId) && !facilityScope.owns(userScope, ownerPartyId))
+        denied("RECORD_UNAVAILABLE", "Owner " + ownerPartyId + " is not available")
 }
 // cancel#Shipment's check for a person's call: one of the warehouse permissions of a shipment's work and a shipment of a
 // facility of the user's organizations (its first origin, else its last destination; a drop shipment, which passes through
@@ -108,5 +146,6 @@ function requirePersonCancel(shipmentId) {
     requirePersonPackSource,
     requirePersonPackIssuance,
     requirePersonProduce,
+    requirePersonReceive,
     requirePersonCancel
 })

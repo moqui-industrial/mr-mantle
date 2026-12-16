@@ -1771,6 +1771,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="statusId"><description>Use this status on assets created</description></parameter>
         </in-parameters>
         <actions>
+            <!-- a person's call: STOCK_RECEIVE, an incoming shipment without a guarded receipt of its own, its destination in
+                the user's organizations (ShipmentRecords.js requirePersonReceive); the lines' receive#ShipmentProduct beneath passes -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonReceive(shipmentId, facilityId, null)</script>
             <entity-find entity-name="mantle.shipment.ShipmentItemDetail" list="shipmentItemDetailList">
                 <econdition field-name="shipmentId"/><order-by field-name="productId"/></entity-find>
             <iterate list="shipmentItemDetailList" entry="sid">
@@ -1803,6 +1806,10 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="assetIdList" type="List"><parameter name="assetId"/></parameter></out-parameters>
         <actions>
+            <!-- a person's call: STOCK_RECEIVE, an incoming shipment without a guarded receipt of its own, the facility its
+                destination in the user's organizations, an owner given one of them (ShipmentRecords.js requirePersonReceive);
+                Mantle's receipts beneath (receive#ShipmentStock, receive#EntireShipment) pass -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonReceive(shipmentId, facilityId, ownerPartyId)</script>
             <if condition="toDecimal(quantityAccepted).compare(0) &lt; 0"><return error="true" message="Quantity Accepted may not be negative"/></if>
             <if condition="quantityRejected != null &amp;&amp; toDecimal(quantityRejected).compare(0) &lt; 0"><return error="true" message="Quantity Rejected may not be negative"/></if>
 
