@@ -293,8 +293,8 @@ function guard(p, write) {
     })
 }
 function priceRead() {
-    const access = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
-    return access.has("PRICE_VIEW") || access.has("PRICE_EDIT") || ec.user.isInGroup("ADMIN")
+    const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
+    return access.has("PRICE_VIEW") || access.has("PRICE_EDIT")
 }
 function preview(p) {
     p = guard(p, false)
