@@ -36,6 +36,10 @@ const headerFields = [
         "substitutionRuleEnumId",
         "allocationShare"
     ]
+// Who wrote a BOM's draft (its header and lines): an ApprovalContributor of the BOM, who does not release what they wrote since
+// its last release (WakBomRelease; plans/Data-Model-Review.md M5).
+const author = id =>
+    ec.resource.script("component://mr-mantle/service/mantle/work/WorkApprovals.js").contribute("mantle.product.bom.ProductBom", id)
 function getBom(id, need = "read") {
     const row = one(B, {productBomId: id})
     if (!row) throw new Error("BOM is not available")
@@ -108,7 +112,7 @@ function detail(p) {
         bomItemRows: items(g.bom.productBomId, date),
         draftItemRows: drafts(g.bom.productBomId),
         releaseHistory: decisions(g.bom.productBomId).map(r =>
-            pick(map(r), ["methodReleaseDecisionId", "fromDate", "approvedDate", "approvedByUserId", "changeReason"])
+            releaseRow(r)
         ),
         approvedHeader: release ? headerAt(g.bom, date).header : null,
         asOfDate: date,
@@ -204,6 +208,7 @@ function storeBom(p) {
     if (p.acknowledgeImportIssues === true || p.acknowledgeImportIssues === "Y") saved.legacyImportComplete = "Y"
     policy().audit([...headerFields, "legacyImportComplete", "changeReason"], why)
     const result = call((existing ? "update#" : "create#") + B, saved)
+    author(p.productBomId || result.productBomId)
     return detail({productBomId: p.productBomId || result.productBomId})
 }
 function rootLine(row) {
@@ -293,6 +298,7 @@ function storeItem(p) {
     if (p.legacyAssocKey) save.legacyAssocKey = p.legacyAssocKey
     policy().audit([...lineFields, "state", "removeOnRelease", "changeReason"], why)
     call((target ? "update#" : "create#") + L, save)
+    author(productBomId)
     return Object.assign(detail({productBomId}), {bomItemId})
 }
 function projected(bom, date) {
@@ -410,6 +416,14 @@ function validate(p) {
         fromDate: date
     }
 }
+// A release as its history shows it: who approved it and when are its approval's decision (kind WakBomRelease, mantle.approval).
+function releaseRow(r) {
+    const decision = ec.resource.script("component://mr-mantle/service/mantle/work/WorkApprovals.js").lastDecisionOf(r.approvalId)
+    return Object.assign(pick(map(r), ["methodReleaseDecisionId", "fromDate", "changeReason", "approvalId"]), {
+        approvedDate: decision?.decisionDate || null,
+        approvedByUserId: decision?.decidedByUserId || null
+    })
+}
 function release(p) {
     const g = getBom(p.productBomId, "approve"),
         why = policy().reason(p),
@@ -424,6 +438,17 @@ function release(p) {
     const checked = validate(Object.assign({}, p, {fromDate: date}))
     if (!checked.valid)
         throw new Error("BOM release refused: " + checked.findings.map(r => r.recordId + ": " + r.message).join("; "))
+    // its approval at the release (R14): the request waiting decided by the caller (never the one who asked, unless the
+    // organization allows it), else the caller's release recorded as its approval; an organization's rule needing more
+    // approvers keeps the draft unreleased
+    const approval = ec.resource.script("component://mr-mantle/service/mantle/work/WorkApprovals.js").releaseDecision("WakBomRelease", g.bom.productBomId, why)
+    if (!approval.complete)
+        return Object.assign(detail({productBomId: g.bom.productBomId}), {
+            released: false,
+            approvalId: approval.approvalId,
+            findings: [],
+            valid: true
+        })
     const decisionId = "mrd-" + ec.user.randomString(24),
         stamped = [],
         pending = drafts(g.bom.productBomId)
@@ -449,8 +474,7 @@ function release(p) {
         methodEntityName: B,
         methodId: g.bom.productBomId,
         fromDate: iso(date),
-        approvedDate: now,
-        approvedByUserId: ec.user.userId,
+        approvalId: approval.approvalId,
         changeReason: why,
         inputFingerprint: p.expectedRevision,
         auditRefsJson: JSON.stringify({header: policy().capture(B, g.bom.productBomId, headerFields)})
@@ -466,6 +490,8 @@ function release(p) {
     // the release decides what was asked for: its approvers' BomRelease notices are read (MethodReleases.js)
     ec.resource.script("component://mr-mantle/service/mantle/product/MethodReleases.js").clear(B, g.bom.productBomId)
     return Object.assign(detail({productBomId: g.bom.productBomId, asOfDate: date}), {
+        released: true,
+        approvalId: approval.approvalId,
         methodReleaseDecisionId: decisionId,
         stampedLines: stamped,
         findings: [],

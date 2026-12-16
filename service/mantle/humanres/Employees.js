@@ -412,14 +412,18 @@ function personalOf(partyId, hr) {
     // P8: the emergency contacts, each with a revision of its own (store#EmergencyContact); not part of the revision above
     info.emergencyContacts = emergencyContactsOf(partyId)
     if (hr) {
-        const identifications = Array.from(
-            find("mantle.party.PartyIdentification")
-                .condition("partyId", partyId)
-                .condition("partyIdTypeEnumId", "not-in", taxIdTypes)
-                .list()
-        )
+        // by type, the open or latest expiring first (PartyIdentifications.js; SQL puts an empty date last)
+        const identifications = ec.resource
+            .script("component://mr-mantle/service/mantle/party/PartyIdentifications.js")
+            .ordered(
+                find("mantle.party.PartyIdentification")
+                    .condition("partyId", partyId)
+                    .condition("partyIdTypeEnumId", "not-in", taxIdTypes)
+                    .list()
+            )
         const types = enumNames(identifications.map(row => row.partyIdTypeEnumId))
         info.identifications = identifications.map(row => ({
+            partyIdentificationId: row.partyIdentificationId,
             partyIdTypeEnumId: row.partyIdTypeEnumId,
             typeText: types[row.partyIdTypeEnumId] || row.partyIdTypeEnumId,
             valueText: row.idValue ? "•••• " + String(row.idValue).slice(-4) : "",

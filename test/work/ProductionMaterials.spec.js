@@ -5,6 +5,8 @@
 // backflush#ProductionMaterials issues them once through the issue guard, or nothing on a shortfall, a held lot or a manual
 // policy, also at a facility that allows issue beyond quantity on hand (F12); the shortage notice and
 // get#ProductionShortages. The users are in spec-local groups.
+// a method is released by another METHOD_APPROVE holder than who wrote its draft (WakBomRelease, WakRoutingRelease)
+const methods = () => ec.resource.script("component://mr-mantle/test/work/MethodReleaseLib.js")
 const P = "mantle.work.ProductionServices.",
     B = "mantle.product.BomServices.",
     R = "mantle.work.RoutingServices."
@@ -144,7 +146,11 @@ function method(productId, lines) {
             changeReason: "Spec line"
         })
     const detail = call(B + "get#BomDetail", {productBomId})
-    call(B + "release#BomDraft", {productBomId, expectedRevision: detail.expectedRevision, changeReason: "Spec release"})
+    methods().release(B + "release#BomDraft", {
+        productBomId,
+        expectedRevision: detail.expectedRevision,
+        changeReason: "Spec release"
+    })
     return productBomId
 }
 
@@ -250,7 +256,7 @@ spec({
             const assemble = operation("Assemble", 10)
             const test = operation("Test", 20, assemble)
             const routing = call(R + "get#RoutingDetail", {workEffortId: routeId})
-            call(R + "release#RoutingDraft", {
+            methods().release(R + "release#RoutingDraft", {
                 workEffortId: routeId,
                 expectedRevision: routing.expectedRevision,
                 changeReason: "Spec"

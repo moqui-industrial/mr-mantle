@@ -427,7 +427,7 @@ feature(
             assert(ec.factory.waitWorkerPoolEmpty(50), "Worker pool did not drain")
             const contract = contractOf()
             state.contractId = contract?.contractId
-            const base = one("mantle.order.OrderHeader", {orderId: contract?.baseOrderId})
+            const base = one("mantle.order.OrderHeaderAndRecurrence", {orderId: contract?.baseOrderId})
             // the base's own rules: no reservation, store email or invoice; not open exposure, not a store order
             const guards = system(() => {
                 call("mantle.product.AssetServices.reserve#AssetsForOrder", {orderId: base.orderId})
@@ -694,7 +694,7 @@ feature("cancelling keeps the paid term and stops renewals; a renewal in flight 
             subsAfter: list(SUB + "Subscription", {resourceInstanceId: contractId}),
             after: one(SUB + "StoreRecurringContract", {contractId}),
             waiting: one(SUB + "StoreRenewalOccurrence", {occurrenceId: state.waitingId}),
-            base: one("mantle.order.OrderHeader", {orderId: contract.baseOrderId}),
+            base: one("mantle.order.OrderHeaderAndRecurrence", {orderId: contract.baseOrderId}),
             count: occurrences(contractId).length
         }
     },
@@ -774,8 +774,9 @@ feature("another recurring order keeps today's behaviour; a merge carries a cont
                 statusId: "OrderApproved",
                 currencyUomId: "USD",
                 entryDate: ec.user.nowTimestamp,
-                recurCronExpression: "0 0 2 * * ?"
             })
+            // its cadence is its recurrence (OrderRecurrence, K5)
+            make("mantle.order.OrderRecurrence", {orderId: prefix + "_NATIVE", recurCronExpression: "0 0 2 * * ?"})
             make("mantle.order.OrderPart", {
                 orderId: prefix + "_NATIVE",
                 orderPartSeqId: "01",
@@ -824,7 +825,7 @@ feature("another recurring order keeps today's behaviour; a merge carries a cont
             call("mantle.party.DuplicateServices.merge#Parties", {fromPartyId: ids.guest, toPartyId: ids.other})
             return one(SUB + "StoreRecurringContract", {contractId: prefix + "_MERGED"})
         })
-        return {native: one("mantle.order.OrderHeader", {orderId: prefix + "_NATIVE"}), clones, merged}
+        return {native: one("mantle.order.OrderHeaderAndRecurrence", {orderId: prefix + "_NATIVE"}), clones, merged}
     },
     then(r) {
         r.clones.length == 1
@@ -1146,7 +1147,7 @@ feature("P12 (F112): refunding an automatic contract's latest term ends its rene
             after,
             count,
             countAfter: occurrences(state.second).length,
-            base: one("mantle.order.OrderHeader", {orderId: before.baseOrderId}),
+            base: one("mantle.order.OrderHeaderAndRecurrence", {orderId: before.baseOrderId}),
             view: op(ids.buyer, R + "get#Subscription", {contractId: state.second}).result
         }
     },
@@ -1187,9 +1188,10 @@ feature(
                     statusId: "OrderApproved",
                     currencyUomId: "USD",
                     orderPurposeEnumId: "OrpRecurringTemplate",
-                    recurCronExpression: "0 0 2 * * ?",
                     entryDate: ec.user.nowTimestamp
                 })
+                // its cadence is its recurrence (OrderRecurrence, K5)
+                make("mantle.order.OrderRecurrence", {orderId: prefix + "_DBASE", recurCronExpression: "0 0 2 * * ?"})
                 make(SUB + "StoreRecurringContract", {
                     contractId,
                     productStoreId: ids.store,
@@ -1258,7 +1260,7 @@ feature(
                 reader,
                 cancelled,
                 after: one(SUB + "StoreRecurringContract", {contractId}),
-                base: one("mantle.order.OrderHeader", {orderId: prefix + "_DBASE"}),
+                base: one("mantle.order.OrderHeaderAndRecurrence", {orderId: prefix + "_DBASE"}),
                 sub: one(SUB + "Subscription", {subscriptionId: prefix + "_DSUB"}),
                 paidThrough
             }
@@ -1378,9 +1380,10 @@ feature("P12 review: refunding a past-due contract's only term ends its renewal;
                 statusId: "OrderApproved",
                 currencyUomId: "USD",
                 orderPurposeEnumId: "OrpRecurringTemplate",
-                recurCronExpression: "0 0 2 * * ?",
                 entryDate: ec.user.nowTimestamp
             })
+            // its cadence is its recurrence (OrderRecurrence, K5)
+            make("mantle.order.OrderRecurrence", {orderId: prefix + "_PBASE", recurCronExpression: "0 0 2 * * ?"})
             make("mantle.order.OrderHeader", {
                 orderId: prefix + "_PORD",
                 statusId: "OrderCompleted",

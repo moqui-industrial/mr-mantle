@@ -319,12 +319,14 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="store" noun="CustomerIdentification" allow-remote="false">
-        <description>Add or change a customer's identification of a PartyIdType; a change needs the lastUpdatedStamp read.
-            Only the fields given are written, and on a change an empty idValue keeps the stored one (the reads answer it
+        <description>Add a customer's identification of a PartyIdType, or change one named by partyIdentificationId (a party
+            may have more than one of a type, plans/Data-Model-Review.md K2); a change needs the lastUpdatedStamp read and
+            keeps the stored type. Only the fields given are written, and on a change an empty idValue keeps the stored one (the reads answer it
             masked). Refuses a tax identification (PtidSsn, PtidFein, PtidFuid: payroll's and tax setup's, SEC-BOS-82) and a
             masked value. Needs RECEIVABLE_EDIT in the organization, PAYABLE_EDIT for a supplier's.</description>
         <implements service="mantle.account.CustomerFinanceServices.define#CustomerScope"/>
         <in-parameters>
+            <parameter name="partyIdentificationId"/>
             <parameter name="partyIdTypeEnumId" required="true"/>
             <parameter name="lastUpdatedStamp" type="Timestamp"/>
             <parameter name="idValue"/>
@@ -335,6 +337,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="customerPartyId"/>
             <parameter name="partyIdTypeEnumId"/>
+            <parameter name="partyIdentificationId"/>
         </out-parameters>
         <actions>
             <service-call name="mantle.account.CustomerFinanceServices.check#CustomerScope" disable-authz="true"
@@ -349,20 +352,25 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="IDENTIFICATION_TYPE_RESTRICTED: Tax identifications are kept in payroll and tax setup"/></if>
             <if condition="idValue &amp;&amp; String(idValue).includes('•')">
                 <return error="true" message="IDENTIFICATION_VALUE_MASKED: Enter the whole identification, not its masked form"/></if>
-            <entity-find-one entity-name="mantle.party.PartyIdentification" value-field="existing" for-update="true"
-                    disable-authz="true">
-                <field-map field-name="partyId" from="customerPartyId"/>
-                <field-map field-name="partyIdTypeEnumId"/>
-            </entity-find-one>
-            <if condition="existing != null &amp;&amp;
-                    (lastUpdatedStamp == null || Number(existing.lastUpdatedStamp) != Number(lastUpdatedStamp))">
-                <return error="true" message="STALE_REVISION: The identification changed; reload before saving"/></if>
-            <set field="identificationFields" from="Object.assign({partyId:customerPartyId, partyIdTypeEnumId:partyIdTypeEnumId},
+            <set field="existing" from="null"/>
+            <if condition="partyIdentificationId">
+                <!-- the stored row decides: this customer's, of the type given (a change never moves it to another) -->
+                <entity-find-one entity-name="mantle.party.PartyIdentification" value-field="existing" for-update="true"
+                        disable-authz="true"/>
+                <if condition="existing == null || existing.partyId != customerPartyId
+                        || existing.partyIdTypeEnumId != partyIdTypeEnumId">
+                    <return error="true" message="RECORD_UNAVAILABLE: No such identification"/></if>
+                <if condition="lastUpdatedStamp == null || Number(existing.lastUpdatedStamp) != Number(lastUpdatedStamp)">
+                    <return error="true" message="STALE_REVISION: The identification changed; reload before saving"/></if>
+            </if>
+            <set field="identificationFields" from="Object.assign(existing != null ? {partyIdentificationId:partyIdentificationId}
+                    : {partyId:customerPartyId, partyIdTypeEnumId:partyIdTypeEnumId},
                 Object.fromEntries(['idValue', 'issuedBy', 'issuedByPartyId', 'expireDate'].filter((field) => field in context)
                     .filter((field) => !(field == 'idValue' &amp;&amp; existing != null &amp;&amp; !context.idValue))
                     .map((field) => [field, context[field] || null])))"/>
             <service-call name="${existing != null ? 'update' : 'create'}#mantle.party.PartyIdentification"
-                    in-map="identificationFields" disable-authz="true"/>
+                    in-map="identificationFields" out-map="identificationOut" disable-authz="true"/>
+            <set field="partyIdentificationId" from="partyIdentificationId || identificationOut.partyIdentificationId"/>
         </actions>
     </service>
     <service verb="store" noun="CustomerTaxRegistration" allow-remote="false">

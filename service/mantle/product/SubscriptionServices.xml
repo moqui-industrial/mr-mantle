@@ -80,8 +80,10 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader" >
                 <field-map field-name="orderId"/></entity-find-one>
-            <!-- nor a Sales quote template (impl-sales P12), never approved -->
-            <if condition="orderHeader.recurCronExpression != null || ['OrpRecurringTemplate', 'OrpSalesQuoteTemplate'].includes(orderHeader.orderPurposeEnumId)">
+            <!-- nor a Sales quote template (impl-sales P12), never approved; a recurring base's cadence is on its OrderRecurrence -->
+            <entity-find-one entity-name="mantle.order.OrderRecurrence" value-field="orderRecurrence">
+                <field-map field-name="orderId"/></entity-find-one>
+            <if condition="orderRecurrence?.recurCronExpression != null || ['OrpRecurringTemplate', 'OrpSalesQuoteTemplate'].includes(orderHeader.orderPurposeEnumId)">
                 <return/>
             </if>
             <!-- a Shop order's paid access is Shop's fulfillment, settled first and activated on the contract's resource

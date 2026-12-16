@@ -119,7 +119,7 @@ along with this software (see the LICENSE.md file). If not, see
             <mantle.record.RecordLinkType recordEntityName="mantle.product.feature.ProductFeature" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.product.feature.ProductFeatureGroup" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.product.ProductIdentifierPolicy" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
-            <mantle.record.RecordLinkType recordEntityName="mantle.product.ProductOtherIdentification" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.product.ProductIdentification" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.product.ProductCatalogOperation" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.product.ProductContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.product.category.ProductCategoryContent" ownerText="Mantle: get#RecordLinkInfo's joins or rules" codeRule="Y"/>
@@ -154,6 +154,7 @@ along with this software (see the LICENSE.md file). If not, see
             <mantle.record.RecordLinkType recordEntityName="mantle.ledger.transaction.AccountingCloseRun" disabled="Y" ownerText="Mantle reference only"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.ledger.transaction.AccountingPeriodRun" disabled="Y" ownerText="Mantle reference only"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.marketing.campaign.CampaignCost" disabled="Y" ownerText="Mantle reference only"/>
+            <mantle.record.RecordLinkType recordEntityName="mantle.marketing.automation.MarketingAutomation" disabled="Y" ownerText="Mantle reference only"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.order.StoreCheckout" disabled="Y" ownerText="Mantle reference only"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.order.purchase.ServiceAcceptance" disabled="Y" ownerText="Mantle reference only"/>
             <mantle.record.RecordLinkType recordEntityName="mantle.other.budget.BudgetCommitment" disabled="Y" ownerText="Mantle reference only"/>

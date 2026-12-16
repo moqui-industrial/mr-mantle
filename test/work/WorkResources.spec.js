@@ -2,8 +2,9 @@
 // P7): capacity from a person's WetAvailable working hours or the timesheet policy's week, less the organization's holidays and the
 // person's leave (get#PartyCapacity, and get#WeekDays with a person, which MyTime and Timesheets read); a manager's request of a
 // placeholder (create#Allocation: Requested, the AllocationRequest notice to the approvers), who may see and change it
-// (get#AllocationAccess), the staffing candidates ranked by fit, skill and role (find#StaffingCandidates), staffing that allocates
-// (staff#Allocation, the AllocationDecision notice), an allocation at a percent, an over-allocated week and assigned work in the team
+// (get#AllocationAccess), the staffing candidates ranked by fit, skill and role (find#StaffingCandidates), the requester's staffing
+// (staff#Allocation) then an approver's allocation (the AllocationDecision notice), an approver who changes a request not deciding it
+// (its contributor), an allocation at a percent, an over-allocated week and assigned work in the team
 // plan (get#TeamPlan), reject with a reason and cancel, the lists of find#Allocations with their counts, and Home's allocation
 // requests (get#ProjectHomeCounts). New spec, no Groovy original.
 // In a Work group project of its own (RSW: john.doe, ADMIN, an approver; joe.developer its project manager, who requests), with two
@@ -65,6 +66,8 @@ const all = (entityName, fields) => Array.from(ec.entity.find(entityName).condit
 const one = (entityName, fields) => ec.entity.find(entityName).condition(fields).one()
 const weekOf = (person, weekStart) => Array.from(person.weekList).find((week) => week.weekStart == weekStart)
 const usersOf = (message) => all("moqui.security.user.NotificationMessageUser", { notificationMessageId: message.notificationMessageId }).map((row) => row.userId)
+// an allocation's approval as its rows read the old columns (the one approval model, kind WakAllocation)
+const approvalOf = (id) => ec.resource.script("component://mr-mantle/service/mantle/work/WorkApprovals.js").allocationApproval(id)
 const messagesOf = (topic, id) => all("moqui.security.user.NotificationMessage", { topic, recordEntityName: "mantle.work.effort.WorkEffortAllocation", recordId: id })
 
 feature("people's capacity: their own working hours, else the policy's week, less a holiday and leave; get#WeekDays reads it for a person", {
@@ -134,9 +137,9 @@ feature("joe, the project's manager, requests a placeholder: it is Requested and
         const bobSees = as("bob.developer", () => errorOf(`${RS}.get#AllocationAccess`, { workEffortAllocationId: made.placeholder, need: "view" }))
         const bobList = as("bob.developer", () => call(`${RS}.find#Allocations`, { list: "all", rootWorkEffortId: "RSW" }))
         return { out, missingAssignee, joeApprove, joeChange, bobSees, bobList, row: one("mantle.work.effort.WorkEffortAllocation", { workEffortAllocationId: made.placeholder }),
-            notices: messagesOf("AllocationRequest", made.placeholder) }
+            approval: approvalOf(made.placeholder), notices: messagesOf("AllocationRequest", made.placeholder) }
     },
-    then({ out, missingAssignee, joeApprove, joeChange, bobSees, bobList, row, notices }) {
+    then({ out, missingAssignee, joeApprove, joeChange, bobSees, bobList, row, approval, notices }) {
         missingAssignee.includes("Name a person, or the role or skill")
         out.statusId == "WealRequested"
         row.statusId == "WealRequested"
@@ -144,7 +147,8 @@ feature("joe, the project's manager, requests a placeholder: it is Requested and
         row.rootWorkEffortId == "RSW"
         new Date(Number(String(row.fromDate))).toISOString().startsWith("2027-02-01")
         Number(String(row.hoursPerWeek)) == 16
-        row.requestedByUserId == "ORG_ZIZI_JD"
+        // its approval waits, asked by joe and kept waiting at its changed hours
+        approval.requestedByUserId == "ORG_ZIZI_JD" && approval.statusId == "ApvPending"
         joeApprove.includes("Only those who approve")
         joeChange.message == "Allocation changed"
         bobSees.includes("not available")
@@ -156,16 +160,27 @@ feature("joe, the project's manager, requests a placeholder: it is Requested and
     },
 })
 
-feature("the staffing candidates: Pat, who has the skill and the hours free in every week, first; john staffs the placeholder with Pat, which allocates it", {
+feature("the staffing candidates: Pat, who has the skill and the hours free in every week, first; joe staffs his placeholder with Pat and john allocates it; an approver who changes a request may not approve it", {
     when() {
         const found = call(`${RS}.find#StaffingCandidates`, { workEffortAllocationId: made.placeholder, limit: 50 })
         const byFields = call(`${RS}.find#StaffingCandidates`, { fromDate: "2027-02-01", thruDate: "2027-02-12", hoursPerWeek: 30, skillTypeEnumId: "RswSkDesign" })
         const unfiltered = call(`${RS}.find#StaffingCandidates`, { fromDate: "2027-02-01", thruDate: "2027-02-12", hoursPerWeek: 3 })
-        const staffed = call(`${RS}.staff#Allocation`, { workEffortAllocationId: made.placeholder, partyId: "RSW_PAT" })
-        return { found, byFields, unfiltered, staffed, row: one("mantle.work.effort.WorkEffortAllocation", { workEffortAllocationId: made.placeholder }),
-            request: messagesOf("AllocationRequest", made.placeholder), decision: messagesOf("AllocationDecision", made.placeholder) }
+        // the requester names the person (it stays requested); john, who wrote none of it, approves it
+        const staffed = as("joe.developer", () => call(`${RS}.staff#Allocation`, { workEffortAllocationId: made.placeholder, partyId: "RSW_PAT" }))
+        call(`${RS}.approve#Allocation`, { workEffortAllocationId: made.placeholder })
+        // john changes joe's request: he wrote it, and does not approve it (WakAllocation's contributor)
+        const changed = as("joe.developer", () => call(`${RS}.create#Allocation`, { workEffortId: "RSW", partyId: "RSW_PAT", fromDate: "2027-06-07",
+            thruDate: "2027-06-11", hoursPerWeek: 2 })).workEffortAllocationId
+        call(`${RS}.update#Allocation`, { workEffortAllocationId: changed, hoursPerWeek: 3 })
+        const changedApprove = errorOf(`${RS}.approve#Allocation`, { workEffortAllocationId: changed })
+        const changedStatus = one("mantle.work.effort.WorkEffortAllocation", { workEffortAllocationId: changed }).statusId
+        call(`${RS}.cancel#Allocation`, { workEffortAllocationId: changed })
+        return { found, byFields, unfiltered, staffed, changedApprove, changedStatus,
+            row: one("mantle.work.effort.WorkEffortAllocation", { workEffortAllocationId: made.placeholder }),
+            approval: approvalOf(made.placeholder), request: messagesOf("AllocationRequest", made.placeholder),
+            decision: messagesOf("AllocationDecision", made.placeholder) }
     },
-    then({ found, byFields, unfiltered, staffed, row, request, decision }) {
+    then({ found, byFields, unfiltered, staffed, changedApprove, changedStatus, row, approval, request, decision }) {
         unfiltered.candidateList.some(one => one.partyId == "RSW_PAT")
         found.candidateList[0].partyId == "RSW_PAT"
         found.candidateList[0].hasSkill == true
@@ -179,22 +194,47 @@ feature("the staffing candidates: Pat, who has the skill and the hours free in e
         const pat = byFields.candidateList.find((one) => one.partyId == "RSW_PAT")
         pat.fits == false
         pat.shortWeeks == 2
-        staffed.statusId == "WealAllocated"
+        staffed.statusId == "WealRequested"
+        changedApprove.includes("may not decide your own request") && changedStatus == "WealRequested"
         row.partyId == "RSW_PAT"
         row.statusId == "WealAllocated"
-        row.reviewedByUserId == "EX_JOHN_DOE"
+        approval.reviewedByUserId == "EX_JOHN_DOE" && approval.statusId == "ApvApproved"
         all("moqui.security.user.NotificationMessageUser", { notificationMessageId: request[0].notificationMessageId }).every((user) => user.viewedDate != null)
         decision.length == 1
         usersOf(decision[0]).includes("ORG_ZIZI_JD")
     },
 })
 
-feature("Sam allocated at 50 % and 16 hours: the team plan shows the week of leave and the holiday overbooked, the assigned work spread, and no placeholder left", {
+feature("john's own allocation waits for another approver (SELF_APPROVAL); with his organization's rule allowing self-approval, Sam is allocated at 50 % and 16 hours at once", {
     when() {
+        made.own = call(`${RS}.create#Allocation`, { workEffortId: "RSW", partyId: "RSW_SAM", roleTypeId: "Programmer", fromDate: "2027-02-15", thruDate: "2027-02-19",
+            hoursPerWeek: 2 })
+        const ownApprove = errorOf(`${RS}.approve#Allocation`, { workEffortAllocationId: made.own.workEffortAllocationId })
+        call(`${RS}.cancel#Allocation`, { workEffortAllocationId: made.own.workEffortAllocationId })
+        // the organization's rule of the kind: one approver, who may be the one who asked
+        const organizationPartyId = ec.resource.script("component://mr-mantle/service/mantle/work/WorkApprovals.js").organizationOf("WakAllocation", made.own.workEffortAllocationId)
+        const rule = call("create#mantle.approval.ApprovalPolicy", { organizationPartyId, approvalKindEnumId: "WakAllocation", sequenceNum: 1,
+            approverRoleEnumId: "AprPermission", selfApprovalAllowed: "Y", fromDate: ec.user.nowTimestamp }).approvalPolicyId
         made.half = call(`${RS}.create#Allocation`, { workEffortId: "RSW", partyId: "RSW_SAM", roleTypeId: "Programmer", fromDate: "2027-02-01", thruDate: "2027-02-12",
             allocationPercent: 50 }).workEffortAllocationId
         made.more = call(`${RS}.create#Allocation`, { workEffortId: "RSW", partyId: "RSW_SAM", roleTypeId: "Programmer", fromDate: "2027-02-01", thruDate: "2027-02-12",
             hoursPerWeek: 16 }).workEffortAllocationId
+        call("update#mantle.approval.ApprovalPolicy", { approvalPolicyId: rule, thruDate: ec.user.nowTimestamp })
+        const halfDecision = ec.entity.find("mantle.approval.ApprovalDecision").condition("approvalId", approvalOf(made.half).approvalId).one()
+        return { own: made.own, ownApprove, organizationPartyId, halfDecision,
+            statuses: [made.half, made.more].map((id) => one("mantle.work.effort.WorkEffortAllocation", { workEffortAllocationId: id }).statusId) }
+    },
+    then({ own, ownApprove, organizationPartyId, halfDecision, statuses }) {
+        own.statusId == "WealRequested"
+        ownApprove.includes("may not decide your own request")
+        organizationPartyId != null
+        statuses == ["WealAllocated", "WealAllocated"]
+        halfDecision.isSelfApproved == "Y" && halfDecision.decidedByUserId == "EX_JOHN_DOE"
+    },
+})
+
+feature("Sam allocated at 50 % and 16 hours: the team plan shows the week of leave and the holiday overbooked, the assigned work spread, and no placeholder left", {
+    when() {
         // 16 hours of work due Friday the 12th: spread over Sam's working days from today, the 27th
         const task = call("mantle.work.TaskServices.create#Task", { rootWorkEffortId: "RSW", workEffortName: "The planner grid", estimatedWorkTime: 16, remainingWorkTime: 16,
             assignToPartyId: "RSW_SAM", assignRoleTypeId: "Assignee" }).workEffortId
@@ -262,12 +302,13 @@ feature("joe requests Sam for 8 more hours; john rejects it; joe may not cancel 
         joeCancel.includes("may not change")
         cancelled.message == "Allocation cancelled"
         rejectedRow.statusId == "WealRejected"
-        rejectedRow.reviewComments == "Sam is over in the week of the 1st"
+        approvalOf(made.extra).reviewComments == "Sam is over in the week of the 1st" && approvalOf(made.extra).statusId == "ApvRefused"
         decision.length == 1
         usersOf(decision[0]).includes("ORG_ZIZI_JD")
-        // joe requested the placeholder and the extra hours
-        mine.counts.mine == 2
-        after.counts.all == 4
+        // joe requested the placeholder, the extra hours and the request john changed (cancelled)
+        mine.counts.mine == 3
+        // the four, john's own he cancelled and joe's request john changed and cancelled
+        after.counts.all == 6
         after.counts.allocated == 2
         after.counts.requested == 0
         after.rowList.find((row) => row.workEffortAllocationId == made.half).hoursText == "50 %"

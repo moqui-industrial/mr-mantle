@@ -111,9 +111,9 @@
     <moqui.security.user.NotificationTopic topic="AllocationDecision" inboxEnumId="NinUpdates" description="Allocation Decided" typeString="info"
             showAlert="N" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="${whoText} on ${projectName} ${decision} by ${actorName}${reasonSuffix}"/>
-    <!-- a milestone's gate (mantle.work.ProjectServices request#, approve#, refuse#MilestoneApproval): workEffortApprovalId, workEffortId,
-        milestoneName, rootWorkEffortId, projectName, approverName, requesterName, actorName, decision and reasonSuffix, the request
-        (WorkEffortApproval) as the record. A request asks the approver's users for a decision (MilestoneApproval, whose approve and refuse
+    <!-- a milestone's gate (mantle.work.ProjectServices request#, approve#, refuse#MilestoneApproval): approvalId (the gate's approval,
+        kind WakMilestone), workEffortId, milestoneName, rootWorkEffortId, projectName, approverName, requesterName, actorName, decision
+        and reasonSuffix, the milestone as the record. A request asks the approver's users for a decision (MilestoneApproval, whose approve and refuse
         services decide it; a refusal needs a reason); the one who asked hears the decision (MilestoneDecision, Updates). The app that
         shows milestones sets the links (IronStone Projects: BossSetupData02Projects.xml). -->
     <moqui.security.user.NotificationTopic topic="MilestoneApproval" inboxEnumId="NinNotifications" description="Milestone to Approve" typeString="info"
@@ -261,4 +261,14 @@
             description="Warranty repair finished" typeString="info" showAlert="Y" persistOnSend="Y" receiveNotifications="Y"
             isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="The repair of ${assetText} on claim ${requestId} is finished: ${requestName} (${customerName})"/>
+    <!-- A warranty exception to approve (plans/Data-Model-Review.md M5, §12 #36; Warranty.js): a claim's goodwill or coverage
+        override, sent by the approval engine (kind RqkWarrantyException) to the holders of WARRANTY_APPROVE of the organization
+        who may decide it (never the assessor who asked, unless the organization allows it): requestId, requestName, claimRevision,
+        decisionText, customerName, organizationName, approvalId, recordRevision and approvalStepIds, the case as the record; its
+        title never names an amount. It is decided on the claim (decide#WarrantyException); the app sets the link (IronStone
+        Customer Service: BossSetupData05PurchasingAndCustomerService.xml). -->
+    <moqui.security.user.NotificationTopic topic="WarrantyExceptionApproval" inboxEnumId="NinNotifications"
+            description="Warranty exception to approve" typeString="info" showAlert="Y" persistOnSend="Y" receiveNotifications="Y"
+            isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="Approve the ${decisionText} on warranty claim ${requestId}: ${requestName} (${customerName})"/>
 </entity-facade-xml>

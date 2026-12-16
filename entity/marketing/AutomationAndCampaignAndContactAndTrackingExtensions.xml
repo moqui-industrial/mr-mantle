@@ -57,7 +57,8 @@ along with this software (see the LICENSE.md file). If not, see
             contentType}], copies of the files made at preparation that no later change touches</description></field>
         <field name="releasedDate" type="date-time" enable-audit-log="update"/>
         <field name="releasedByUserId" type="id"/>
-        <field name="releaseDecisionId" type="id"><description>The approval (MarketingDecision) the release went out under</description></field>
+        <field name="releaseDecisionId" type="id"><description>The approval decision (ApprovalDecision of kind MakSend) the release
+            went out under</description></field>
         <field name="selfDispatch" type="text-indicator"><description>Y: released by its author or approver under the one-person-team
             flag, with fewer than 500 recipients counted at the release</description></field>
         <field name="releasedCount" type="number-integer"><description>The recipients counted at the release</description></field>
@@ -73,8 +74,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="lastDispatchDate" type="date-time"/>
         <field name="dispatchNote" type="text-medium"><description>Why the last dispatch run handed off nothing (a campaign no longer
             approved, a sending profile not ready), for the dispatcher</description></field>
-        <relationship type="one" title="Release" related="mantle.marketing.campaign.MarketingDecision">
-            <key-map field-name="releaseDecisionId" related="marketingDecisionId"/></relationship>
+        <relationship type="one-nofk" title="Release" related="mantle.approval.ApprovalDecision">
+            <key-map field-name="releaseDecisionId" related="approvalDecisionId"/></relationship>
         <relationship type="one" related="mantle.party.communication.CommunicationEvent"/>
     </extend-entity>
 
@@ -152,20 +153,21 @@ along with this software (see the LICENSE.md file). If not, see
             key (Y), off by default</description></field>
     </extend-entity>
 
-    <!-- A landing page's optional review (impl-marketing §4 Nov 14, P15): a MarketingDecision of the page kind names the wiki version
-        it reviewed; publishing stays the content grant's act with or without one. -->
-    <extend-entity entity-name="MarketingDecision" package="mantle.marketing.campaign">
-        <field name="targetVersionName" type="text-short"><description>A page's text version reviewed</description></field>
-    </extend-entity>
-
-    <!-- A campaign's derived summaries (design §11 CampaignPerformance; the reporting job, §15.3): numSent (the native field: the
-        transport-accepted promotional recipient executions of its sends, never a test or a transactional receipt) and
-        qualifiedLeadCount (its leads Sales qualified, each once; not the legacy id-typed convertedLeads), with the time they were
-        computed. Rebuildable: the aggregation recomputes them whole. -->
-    <extend-entity entity-name="MarketingCampaign" package="mantle.marketing.campaign">
+    <!-- A campaign's derived summaries (design §11 CampaignPerformance; the reporting job, §15.3), a companion keyed by the campaign
+        (plans/Data-Model-Review.md D4, K5): sentCount (the transport-accepted promotional recipient executions of its sends,
+        never a test or a transactional receipt) and qualifiedLeadCount (its leads Sales qualified, each once; not the legacy
+        id-typed convertedLeads), with the time they were computed. Rebuildable: the aggregation recomputes them whole, and a
+        refresh never changes the campaign row (its edit stamp, cache or approval evidence). No row: never computed. The legacy
+        MarketingCampaign.numSent stays as source data and is not written. It has no organization of its own (a campaign's can
+        change): it is read only by Marketing's report services, after the campaign's own scope check. -->
+    <entity entity-name="MarketingCampaignSummary" package="mantle.marketing.campaign" cache="never">
+        <field name="marketingCampaignId" type="id" is-pk="true"/>
+        <field name="sentCount" type="number-integer"/>
         <field name="qualifiedLeadCount" type="number-integer"/>
-        <field name="summaryDate" type="date-time"><description>When numSent and qualifiedLeadCount were last computed</description></field>
-    </extend-entity>
+        <field name="summaryDate" type="date-time"><description>When sentCount and qualifiedLeadCount were last computed</description></field>
+        <relationship type="one-nofk" related="mantle.marketing.campaign.MarketingCampaign" short-alias="campaign"/>
+        <index name="MKTG_CAMP_SUMMARY_DATE"><index-field name="summaryDate"/></index>
+    </entity>
 
     <!-- ===== end of Marketing P5 ===== -->
     <!-- ===== Marketing P7: PASS Marketing, subscription and preferences (impl-marketing P7, F24, F25, F26, F43; design-marketing §13,

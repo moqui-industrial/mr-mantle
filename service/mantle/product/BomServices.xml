@@ -40,6 +40,9 @@
             <parameter name="projectedItemRows" type="List"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="methodReleaseDecisionId" type="String"/>
+            <parameter name="released" type="Boolean"><description>A release: false when its approval waits for more
+                approvers (an organization's rule of WakBomRelease or WakRoutingRelease)</description></parameter>
+            <parameter name="approvalId" type="String"><description>A release: its approval</description></parameter>
             <parameter name="stampedLines" type="List"/>
             <parameter name="releaseDecisionId" type="String"/>
             <parameter name="quantity" type="String"/>
@@ -88,6 +91,9 @@
             <parameter name="projectedItemRows" type="List"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="methodReleaseDecisionId" type="String"/>
+            <parameter name="released" type="Boolean"><description>A release: false when its approval waits for more
+                approvers (an organization's rule of WakBomRelease or WakRoutingRelease)</description></parameter>
+            <parameter name="approvalId" type="String"><description>A release: its approval</description></parameter>
             <parameter name="stampedLines" type="List"/>
             <parameter name="releaseDecisionId" type="String"/>
             <parameter name="quantity" type="String"/>
@@ -158,6 +164,9 @@
             <parameter name="projectedItemRows" type="List"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="methodReleaseDecisionId" type="String"/>
+            <parameter name="released" type="Boolean"><description>A release: false when its approval waits for more
+                approvers (an organization's rule of WakBomRelease or WakRoutingRelease)</description></parameter>
+            <parameter name="approvalId" type="String"><description>A release: its approval</description></parameter>
             <parameter name="stampedLines" type="List"/>
             <parameter name="releaseDecisionId" type="String"/>
             <parameter name="quantity" type="String"/>
@@ -206,6 +215,9 @@
             <parameter name="projectedItemRows" type="List"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="methodReleaseDecisionId" type="String"/>
+            <parameter name="released" type="Boolean"><description>A release: false when its approval waits for more
+                approvers (an organization's rule of WakBomRelease or WakRoutingRelease)</description></parameter>
+            <parameter name="approvalId" type="String"><description>A release: its approval</description></parameter>
             <parameter name="stampedLines" type="List"/>
             <parameter name="releaseDecisionId" type="String"/>
             <parameter name="quantity" type="String"/>
@@ -278,6 +290,9 @@
             <parameter name="projectedItemRows" type="List"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="methodReleaseDecisionId" type="String"/>
+            <parameter name="released" type="Boolean"><description>A release: false when its approval waits for more
+                approvers (an organization's rule of WakBomRelease or WakRoutingRelease)</description></parameter>
+            <parameter name="approvalId" type="String"><description>A release: its approval</description></parameter>
             <parameter name="stampedLines" type="List"/>
             <parameter name="releaseDecisionId" type="String"/>
             <parameter name="quantity" type="String"/>
@@ -353,12 +368,15 @@
             <parameter name="notified" type="Boolean"/>
             <parameter name="notificationMessageId"/>
             <parameter name="message"/>
+            <parameter name="approvalId"><description>The request: an approval of the release (the one approval model, kind
+                WakBomRelease), decided by the release</description></parameter>
         </out-parameters>
         <actions>
             <set field="module" value="component://mr-mantle/service/mantle/product/MethodReleases.js"/>
             <set field="requested" from="ec.resource.script(module).execute('requestBom', context)"/>
             <set field="valid" from="requested.valid"/>
             <set field="findings" from="requested.findings"/>
+            <set field="approvalId" from="requested.approvalId"/>
             <set field="notified" from="requested.notified"/>
             <set field="notificationMessageId" from="requested.notificationMessageId"/>
             <set field="message" from="requested.message"/>

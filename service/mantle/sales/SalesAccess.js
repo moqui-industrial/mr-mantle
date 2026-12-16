@@ -659,7 +659,7 @@ function requireAgreement(userScope, agreementId, edit = false) {
 // ===== end of P15 =====
 
 // ===== P16: recurring bases (impl-sales P16; design-sales §7 RecurringOrders, §4 Q7) =====
-// A recurring base is a native order with a cadence (recurCronExpression) whose first part sells (its vendor an internal
+// A recurring base is a native order with a cadence (recurCronExpression, on its OrderRecurrence) whose first part sells (its vendor an internal
 // organization of the scope, its customer not internal): an OrderApproved order marked OrpRecurringTemplate, or a base made before
 // Sales with no marker. A base a Shop contract renews (StoreRecurringContract.baseOrderId) is Shop's and never Sales' here. Inside an
 // organization of the scope a holder of SALES_RECURRENCE_MANAGE reads and keeps its bases and a holder of SALES_TEAM_VIEW reads them;
@@ -671,7 +671,8 @@ function recurrenceReader(userScope) {
 }
 function recurrenceOf(userScope, orderId) {
     if (!orderId || !userScope.capabilities.anyRead || !recurrenceReader(userScope)) return null
-    const order = lib.one("mantle.order.OrderHeader", {orderId: String(orderId)})
+    // the base read with its recurrence (OrderRecurrence, Mantle's extension of the order, K5)
+    const order = lib.one("mantle.order.OrderHeaderAndRecurrence", {orderId: String(orderId)})
     if (!order || !order.recurCronExpression) return null
     if (order.orderPurposeEnumId && order.orderPurposeEnumId !== recurringPurpose) return null
     const part = Array.from(

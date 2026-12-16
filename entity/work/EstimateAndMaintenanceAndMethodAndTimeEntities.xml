@@ -412,16 +412,20 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="MethodReleaseDecision" package="mantle.work.method" create-only="true">
-        <description>An approval fact, not a method version. Audit references identify the values approved; stamped line facts are its children.</description>
+        <description>A method's release, what took effect, not a method version: audit references identify the values approved;
+            stamped line facts are its children. Its approval is the one approval model's (mantle.approval, kind WakRoutingRelease
+            on a routing, WakBomRelease on a BOM; plans/Data-Model-Review.md M5, R35), which it names: who approved it and when are
+            that approval's decision.</description>
         <field name="methodReleaseDecisionId" type="id" is-pk="true"/>
         <field name="methodEntityName" type="text-medium" enable-audit-log="true"/>
         <field name="methodId" type="id" enable-audit-log="true"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
-        <field name="approvedDate" type="date-time" enable-audit-log="true"/>
-        <field name="approvedByUserId" type="id" enable-audit-log="true"/>
+        <field name="approvalId" type="id" enable-audit-log="true"><description>The release's approval (an approved
+            mantle.approval.Approval of the method)</description></field>
         <field name="changeReason" type="text-medium" enable-audit-log="true"/>
         <field name="inputFingerprint" type="text-long" enable-audit-log="true"/>
         <field name="auditRefsJson" type="text-very-long" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.approval.Approval" short-alias="approval"/>
     </entity>
 
     <entity entity-name="MethodReleaseItem" package="mantle.work.method" create-only="true">

@@ -962,6 +962,7 @@ function saveDefaults(p) {
             fallbackOwnerPartyId: text(p.fallbackOwnerPartyId),
             // no parameters of this service: kept from the row it replaces
             returnExceptionSelfApproval: replaced?.returnExceptionSelfApproval || null,
+            warrantyExceptionSelfApproval: replaced?.warrantyExceptionSelfApproval || null,
             orderChangeSelfApproval: replaced?.orderChangeSelfApproval || null,
             orderChangeApprovalDays: replaced?.orderChangeApprovalDays ?? null,
             changeReason: text(p.changeReason)

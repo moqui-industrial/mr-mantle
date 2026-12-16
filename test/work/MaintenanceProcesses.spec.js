@@ -303,7 +303,7 @@ feature(
             reader == "PERMISSION_DENIED"
             other == "RECORD_UNAVAILABLE"
             requested.repeated == false
-            again.repeated == true && again.workEffortApprovalId == requested.workEffortApprovalId
+            again.repeated == true && again.approvalId == requested.approvalId
             plannerUses == "PROCESS_NOT_APPROVED"
             approved.statusId == "WeApproved" && approved.publishedCount == 1
             twice == "STATUS_INVALID"
@@ -312,7 +312,11 @@ feature(
             detail.stepList.find(row => row.workEffortId == state.prepare).isGroup == true
             detail.stepList.find(row => row.workEffortId == state.oil).dependsOnIds.includes(state.prepare)
             detail.stepList.find(row => row.workEffortId == state.pressure).responseText.includes("Reading")
-            find("mantle.work.effort.WorkEffortApproval", {workEffortId: state.procedure, statusId: "WeaApproved"}).length == 1
+            find("mantle.approval.Approval", {
+                approvalKindEnumId: "WakProcedure",
+                recordId: state.procedure,
+                statusId: "ApvApproved"
+            }).length == 1
             find("mantle.work.effort.WorkEffortContent", {workEffortId: state.oil, contentTypeEnumId: "WectInstruction"})
                 .length == 1
             find("mantle.work.effort.WorkEffortContent", {
@@ -323,7 +327,7 @@ feature(
     }
 )
 
-feature("the last author is refused approval unless the organization allows self-approval", {
+feature("an author of the draft is refused approval unless the organization allows self-approval, and the decision is marked self-approved", {
     when() {
         const made = as(state.author, W + "store#WorkProcess", {workEffortName: "Room inspection", organizationPartyId: orgA})
         state.inspection = made.workEffortId
@@ -345,11 +349,13 @@ feature("the last author is refused approval unless the organization allows self
             approvalThresholdHours: 3,
             procedureSelfApproval: "N"
         })
-        return {self, allowed}
+        const decision = find("mantle.approval.ApprovalDecision", {approvalId: allowed.approvalId})[0]
+        return {self, allowed, decision}
     },
-    then({self, allowed}) {
+    then({self, allowed, decision}) {
         self == "SELF_APPROVAL"
         allowed.statusId == "WeApproved"
+        decision.isSelfApproved == "Y" && decision.decisionEnumId == "AdrApproved"
     }
 })
 

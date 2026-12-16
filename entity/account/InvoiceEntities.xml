@@ -860,7 +860,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>An invoice-only cadence (rent, a retainer, a recurring supplier bill): the template invoice whose lines
             each occurrence copies into a new draft, the interval, the first and last days and the next day due. A change
             applies to the occurrences not yet made; each made occurrence keeps its invoice. Order-based recurring billing
-            stays on the order (OrderHeader.recurCronExpression and the create_RecurringOrders job).</description>
+            stays on the order (OrderRecurrence.recurCronExpression and the create_RecurringOrders job).</description>
         <field name="invoiceScheduleId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="partyId" type="id" enable-audit-log="true"><description>The customer, or the supplier of a recurring

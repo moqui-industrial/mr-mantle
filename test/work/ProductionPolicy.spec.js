@@ -4,6 +4,8 @@
 // the policy as of its release; the issue guard admits an issue within the over-consumption tolerance of the policy the
 // run was released under and refuses one beyond it, and with no policy keeps refusing anything past the line's
 // remainder; reason codes are dated, changed and deactivated, never deleted. The users are in spec-local groups.
+// a method is released by another METHOD_APPROVE holder than who wrote its draft (WakBomRelease, WakRoutingRelease)
+const methods = () => ec.resource.script("component://mr-mantle/test/work/MethodReleaseLib.js")
 const P = "mantle.work.ProductionServices.",
     B = "mantle.product.BomServices.",
     R = "mantle.work.RoutingServices."
@@ -180,7 +182,7 @@ spec({
                 changeReason: "Spec operation"
             }).operationWorkEffortId
             const routing = call(R + "get#RoutingDetail", {workEffortId: routeId})
-            call(R + "release#RoutingDraft", {
+            methods().release(R + "release#RoutingDraft", {
                 workEffortId: routeId,
                 expectedRevision: routing.expectedRevision,
                 changeReason: "Spec"
@@ -200,7 +202,7 @@ spec({
                 changeReason: "Spec line"
             })
             const detail = call(B + "get#BomDetail", {productBomId})
-            call(B + "release#BomDraft", {productBomId, expectedRevision: detail.expectedRevision, changeReason: "Spec release"})
+            methods().release(B + "release#BomDraft", {productBomId, expectedRevision: detail.expectedRevision, changeReason: "Spec release"})
         })
         login("john.doe")
         ec.artifactExecution.disableAuthz()

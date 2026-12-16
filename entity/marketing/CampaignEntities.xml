@@ -41,14 +41,15 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="expectedRevenue" type="currency-amount"/>
         <field name="numSent" type="number-integer"/>
         <field name="startDate" type="date-time"/>
-        <!-- the owning organization (impl-marketing P1, X12; design-marketing §1.1): an audit-logged copy of the effective
-            MarketingCampaignParty row of role MarketingOrganization, kept equal to it by mantle.marketing.CampaignServices (its
-            adoption, P1; the campaign services, P2), so the organization filters (MANTLE_USER_ORG_MCMP, MANTLE_ACTIVE_ORG_MCMP) can
-            bound what an app root's user reads. Empty on a legacy campaign until an administrator adopts it. -->
+        <!-- the owning organization (impl-marketing P1, X12; design-marketing §1.1): the field alone, audit-logged (no
+            MarketingOrganization MarketingCampaignParty row, plans/Data-Model-Review.md 12 #48), written by
+            mantle.marketing.CampaignServices (its adoption, P1; the campaign services, P2), so the organization filters
+            (MANTLE_USER_ORG_MCMP, MANTLE_ACTIVE_ORG_MCMP) can bound what an app root's user reads. Empty on a legacy campaign
+            until an administrator adopts it. -->
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <!-- the plan's revision (impl-marketing P2, design §3 Approvals): raised by mantle.marketing.CampaignServices on each material
             change (organization, parent, dates, currency, budget, manager), which ends the approvals of the earlier revision; an
-            approval decision names the revision it approved (MarketingDecision.targetRevision). A status change does not raise it. -->
+            approval is bound to the revision it was asked at (its Approval's recordRevision). A status change does not raise it. -->
         <field name="campaignRevision" type="number-integer"/>
         <!-- who started the plan (P2): the author whose own approval the separation policy refuses (MarketingPolicy) -->
         <field name="createdByUserId" type="id"/>
@@ -156,46 +157,6 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-    <!-- An approval fact (design §3 Approvals, §14.1 MarketingDecision; F42): a request or a decision of one target (a campaign; a
-        send P8, an automation P11) at its revision. A decision answers one request (requestDecisionId), once; a material change of the
-        target marks the earlier revision's rows superseded (supersededDate) and they stay as history. A self-approval (the one-person
-        team flag of MarketingPolicy, §4 Nov 11) is recorded as one. -->
-    <entity entity-name="MarketingDecision" package="mantle.marketing.campaign" cache="never">
-        <field name="marketingDecisionId" type="id" is-pk="true"/>
-        <field name="targetKindEnumId" type="id"/>
-        <field name="targetId" type="id"/>
-        <field name="targetRevision" type="number-integer"/>
-        <field name="organizationPartyId" type="id"/>
-        <field name="decisionEnumId" type="id"/>
-        <field name="requestDecisionId" type="id"><description>On a decision: the request it answers</description></field>
-        <field name="selfApproval" type="text-indicator"/>
-        <field name="recipientCount" type="number-integer"><description>A send's recipients when decided (P8)</description></field>
-        <field name="marketingPolicyId" type="id"/>
-        <field name="policyFromDate" type="date-time"/>
-        <field name="decisionDate" type="date-time"/>
-        <field name="decidedByUserId" type="id"/>
-        <field name="decidedByPartyId" type="id"/>
-        <field name="reason" type="text-long"/>
-        <field name="supersededDate" type="date-time"/>
-        <relationship type="one" title="MarketingDecisionTarget" related="moqui.basic.Enumeration">
-            <key-map field-name="targetKindEnumId"/></relationship>
-        <relationship type="one" title="MarketingDecisionType" related="moqui.basic.Enumeration">
-            <key-map field-name="decisionEnumId"/></relationship>
-        <relationship type="one" title="Request" related="mantle.marketing.campaign.MarketingDecision">
-            <key-map field-name="requestDecisionId" related="marketingDecisionId"/></relationship>
-        <index name="MKT_DEC_TARGET"><index-field name="targetKindEnumId"/><index-field name="targetId"/></index>
-        <seed-data>
-            <moqui.basic.EnumerationType description="Marketing Decision Target" enumTypeId="MarketingDecisionTarget"/>
-            <moqui.basic.Enumeration description="Campaign" enumId="MdtCampaign" enumTypeId="MarketingDecisionTarget" sequenceNum="1"/>
-            <moqui.basic.Enumeration description="Send" enumId="MdtSend" enumTypeId="MarketingDecisionTarget" sequenceNum="2"/>
-            <moqui.basic.Enumeration description="Automation" enumId="MdtAutomation" enumTypeId="MarketingDecisionTarget" sequenceNum="3"/>
-            <moqui.basic.EnumerationType description="Marketing Decision Type" enumTypeId="MarketingDecisionType"/>
-            <moqui.basic.Enumeration description="Approval requested" enumId="MddRequested" enumTypeId="MarketingDecisionType" sequenceNum="1"/>
-            <moqui.basic.Enumeration description="Approved" enumId="MddApproved" enumTypeId="MarketingDecisionType" sequenceNum="2"/>
-            <moqui.basic.Enumeration description="Refused" enumId="MddRefused" enumTypeId="MarketingDecisionType" sequenceNum="3"/>
-        </seed-data>
-    </entity>
-
     <!-- An organization's campaign defaults (design §12 CampaignDefaults, §14.1 MarketingPolicy): dated, one in effect at a time, a
         change starting a row and ending the one in effect; every key field audit-logged. -->
     <entity entity-name="MarketingPolicy" package="mantle.marketing.campaign" cache="never">
@@ -219,6 +180,29 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="createdByUserId" type="id" create-only="true"/>
         <relationship type="one" title="Organization" related="mantle.party.Party"><key-map field-name="organizationPartyId"/></relationship>
         <relationship type="one" title="Currency" related="moqui.basic.Uom"><key-map field-name="currencyUomId"/></relationship>
+        <seed-data>
+            <!-- Marketing's approvals on the one approval model (mantle.approval, plans/Data-Model-Review.md M5; the MarketingDecision
+                rows they replace leave the model): one kind per target, its hook MarketingApprovals.js (CampaignServices
+                answer#ApprovalKind). With no rule one holder of MARKETING_APPROVE who works for the target's organization decides it,
+                not its authors (its creator, the maker of its current revision, the requester) unless this policy's
+                selfApprovalAllowed admits them: a campaign, a send to fewer than 500 recipients, never an automation or a page. -->
+            <moqui.basic.Enumeration enumId="MakCampaign" description="Marketing campaign" sequenceNum="61" enumTypeId="ApprovalKind"/>
+            <moqui.basic.Enumeration enumId="MakSend" description="Marketing send" sequenceNum="62" enumTypeId="ApprovalKind"/>
+            <moqui.basic.Enumeration enumId="MakAutomation" description="Marketing automation" sequenceNum="63" enumTypeId="ApprovalKind"/>
+            <moqui.basic.Enumeration enumId="MakPage" description="Landing page review" sequenceNum="64" enumTypeId="ApprovalKind"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="MakCampaign" recordEntityName="mantle.marketing.campaign.MarketingCampaign"
+                    hookServiceName="mantle.marketing.CampaignServices.answer#ApprovalKind" topic="MarketingCampaignApproval"
+                    decidePermissionId="MARKETING_APPROVE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N" separateApprover="N"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="MakSend" recordEntityName="mantle.marketing.campaign.CampaignSend"
+                    hookServiceName="mantle.marketing.CampaignServices.answer#ApprovalKind" topic="MarketingSendApproval"
+                    decidePermissionId="MARKETING_APPROVE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N" separateApprover="N"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="MakAutomation" recordEntityName="mantle.marketing.automation.MarketingAutomation"
+                    hookServiceName="mantle.marketing.CampaignServices.answer#ApprovalKind" topic="MarketingAutomationApproval"
+                    decidePermissionId="MARKETING_APPROVE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N" separateApprover="N"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="MakPage" recordEntityName="mantle.public.PublicSitePage"
+                    hookServiceName="mantle.marketing.CampaignServices.answer#ApprovalKind" topic="MarketingPageReview"
+                    decidePermissionId="MARKETING_APPROVE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N" separateApprover="N"/>
+        </seed-data>
     </entity>
 
     <!-- The values an organization offers (design §12 Vocabularies, §14.1 MarketingVocabulary): a dated binding of a ContactListType or
@@ -262,7 +246,7 @@ along with this software (see the LICENSE.md file). If not, see
         list of the campaign's organization: the subscription the recipients hold), its audience (the lists and segments that find
         them, and those that exclude), its sending profile, its own content (copied from a template, then edited: a later change of
         the template never reaches it) and its schedule; the state is a flow of its own (CampaignSend status), apart from the
-        campaign's and a communication's. sendRevision is the revision an approval is bound to (MarketingDecision targetRevision): a
+        campaign's and a communication's. sendRevision is the revision an approval is bound to (its Approval's recordRevision): a
         change of the subject, body, sender, audience or schedule raises it, ends the approval and returns the send to draft
         (mantle.marketing.CampaignSendServices). Preparing records the recipients (CampaignRecipient), the content as a rendered
         resource of its own (prepared*: what a later read returns) and the content and policy time; a prepared send's preparation

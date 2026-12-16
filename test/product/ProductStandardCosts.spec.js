@@ -38,6 +38,8 @@ function nativeTestRoles() {
                 })
     }
 }
+// a method is released by another METHOD_APPROVE holder than who wrote its draft (WakBomRelease, WakRoutingRelease)
+const methods = () => ec.resource.script("component://mr-mantle/test/work/MethodReleaseLib.js")
 const S = "mantle.product.CostServices.",
     H = "mantle.product.cost.ProductStandardCost"
 const find = (n, p = {}) => ec.entity.find(n).condition(p).disableAuthz(),
@@ -429,7 +431,7 @@ feature("the single calculator rolls up scrap, setup and batch times and separat
                     methodWorkCenterId: "CST_FAC",
                     changeReason: "Cost standards"
                 })
-            call("mantle.work.RoutingServices.release#RoutingDraft", {
+            methods().release("mantle.work.RoutingServices.release#RoutingDraft", {
                 workEffortId: routeId,
                 expectedRevision: op.expectedRevision,
                 changeReason: "Approved cost routing"
@@ -449,7 +451,7 @@ feature("the single calculator rolls up scrap, setup and batch times and separat
                     scrapFactor: 0.1,
                     changeReason: "Cost scrap allowance"
                 })
-            call("mantle.product.BomServices.release#BomDraft", {
+            methods().release("mantle.product.BomServices.release#BomDraft", {
                 productBomId: bomId,
                 expectedRevision: line.expectedRevision,
                 changeReason: "Approved cost method"
@@ -1190,7 +1192,7 @@ feature("by-product shares allocate the main estimate, quantity is the fallback 
                 allocationShare: "0.25",
                 changeReason: "Fixed output allocation"
             })
-            call("mantle.product.BomServices.release#BomDraft", {
+            methods().release("mantle.product.BomServices.release#BomDraft", {
                 productBomId: id,
                 expectedRevision: by.expectedRevision,
                 changeReason: "Co-product approval"
@@ -1212,7 +1214,7 @@ feature("by-product shares allocate the main estimate, quantity is the fallback 
                 allocationShare: null,
                 changeReason: "Normalized output quantities"
             })
-            call("mantle.product.BomServices.release#BomDraft", {
+            methods().release("mantle.product.BomServices.release#BomDraft", {
                 productBomId: id,
                 expectedRevision: changed.expectedRevision,
                 changeReason: "Quantity allocation approval"
@@ -1258,7 +1260,7 @@ feature("non-phantom requirements use stocked subassemblies and their approved c
                     quantity: 2,
                     changeReason: "Stocked subassembly"
                 })
-            call("mantle.product.BomServices.release#BomDraft", {
+            methods().release("mantle.product.BomServices.release#BomDraft", {
                 productBomId: id,
                 expectedRevision: l.expectedRevision,
                 changeReason: "Parent method release"
@@ -1284,7 +1286,7 @@ feature("non-phantom requirements use stocked subassemblies and their approved c
                     isPhantom: "Y",
                     changeReason: "Blow through phantom"
                 })
-            call("mantle.product.BomServices.release#BomDraft", {
+            methods().release("mantle.product.BomServices.release#BomDraft", {
                 productBomId: child.productBomId,
                 expectedRevision: updated.expectedRevision,
                 changeReason: "Phantom method approval"
@@ -1625,7 +1627,7 @@ feature("an unpriced non-phantom subassembly is rolled first with its own routin
                     quantity: 10,
                     changeReason: "Assembly material"
                 })
-            call("mantle.product.BomServices.release#BomDraft", {
+            methods().release("mantle.product.BomServices.release#BomDraft", {
                 productBomId: sub.productBom.productBomId,
                 expectedRevision: line.expectedRevision,
                 changeReason: "Unpriced assembly release"
@@ -1641,7 +1643,7 @@ feature("an unpriced non-phantom subassembly is rolled first with its own routin
                     quantity: 3,
                     changeReason: "Consume unpriced assembly"
                 })
-            call("mantle.product.BomServices.release#BomDraft", {
+            methods().release("mantle.product.BomServices.release#BomDraft", {
                 productBomId: parent.productBom.productBomId,
                 expectedRevision: required.expectedRevision,
                 changeReason: "Low-level parent release"
@@ -1766,7 +1768,7 @@ feature("operation cycles round up within the BOM costing lot before its cost is
                     methodWorkCenterId: "CST_FAC",
                     changeReason: "Explicit cycle capacity"
                 })
-            call(R + "release#RoutingDraft", {
+            methods().release(R + "release#RoutingDraft", {
                 workEffortId: id,
                 expectedRevision: op.expectedRevision,
                 changeReason: "Release cycle standards"

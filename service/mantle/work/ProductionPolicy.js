@@ -199,15 +199,10 @@ function runPolicy(run) {
 }
 // Self-approval (plans/Data-Model-Review.md, fault S3): whether the policy in effect now lets a supervisor approve what
 // they reported or asked for themselves (allowSelfApproval Y). With N, the default, another supervisor approves it, as
-// another finance approver approves an invoice the user changed. Internal.
+// another finance approver approves an invoice the user changed. The approval engine refuses the requester; production's hook
+// (ProductionApprovals.js) answers this as its kinds' self-approval. Internal.
 function selfApprovalAllowed(organizationPartyId, facilityId) {
     return effective(organizationPartyId, facilityId, ec.user.nowTimestamp).policy.allowSelfApproval === "Y"
-}
-// Refuse the user's approval of `what` when they asked for it (requestedByUserId) and the policy does not allow it.
-function refuseOwnApproval(organizationPartyId, facilityId, requestedByUserId, what) {
-    if (!requestedByUserId || requestedByUserId !== ec.user.userId) return
-    if (selfApprovalAllowed(organizationPartyId, facilityId)) return
-    denied("SELF_APPROVAL_DENIED", "You asked for " + what + "; another supervisor must approve it")
 }
 // The scrap allowance of a material line: how much of the stock unit issue#ProductionMaterial may issue beyond the line's
 // quantity, the run's over-consumption tolerance (as of its release) of the line's quantity; zero with no policy.
@@ -527,7 +522,6 @@ const operations = {resolve, store, findReasons, storeReasons}
     effective,
     runPolicy,
     selfApprovalAllowed,
-    refuseOwnApproval,
     overConsumeAllowance,
     activeReason,
     execute: (op, parameters) => {

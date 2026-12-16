@@ -1,12 +1,16 @@
 // Release requests of method drafts (impl-manufacturing P2, F40). A method engineer (METHOD_EDIT) asks for a BOM or routing
 // draft to be released; the draft's checks run first, and a draft that fails them is not sent. The request notifies the
-// method organization's users holding METHOD_APPROVE (BomRelease, RoutingRelease). The decision is the release on the method
-// (release#BomDraft, release#RoutingDraft), which marks the notices read; a new request replaces the one before.
+// method organization's users holding METHOD_APPROVE (BomRelease, RoutingRelease). The request is an approval of the one model
+// (mantle.approval, kind WakBomRelease or WakRoutingRelease, WorkApprovals.js) at the draft's revision, and its decision is the
+// release on the method (release#BomDraft, release#RoutingDraft), by another than the one who asked unless the organization
+// allows it, which marks the notices read; a new request replaces the one before.
 const policy = () => ec.resource.script("component://mr-mantle/service/mantle/product/MethodPolicy.js")
 const payables = () => ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js")
 const BOM = "mantle.product.bom.ProductBom",
     WORK_EFFORT = "mantle.work.effort.WorkEffort"
 const topics = {[BOM]: "BomRelease", [WORK_EFFORT]: "RoutingRelease"}
+const kinds = {[BOM]: "WakBomRelease", [WORK_EFFORT]: "WakRoutingRelease"}
+const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/work/WorkApprovals.js")
 
 // Each kind of method: its record, the draft it would release, its checks and the notice's message.
 function bomRequest(p) {
@@ -49,6 +53,9 @@ function request(p, kind) {
         return {valid: true, findings: [], notified: false, message: "Nothing is waiting to be released"}
     if (!found.checked.valid) return {valid: false, findings: found.checked.findings, notified: false}
     clear(found.recordEntityName, found.recordId)
+    // the request: the one before withdrawn, this one asked at the draft's revision by the caller
+    approvals().withdraw(kinds[kind], found.recordId, "Asked again")
+    const asked = approvals().ask(kinds[kind], found.recordId, why)
     const sent = payables().execute("notify", {
         topic: topics[kind],
         permission: "METHOD_APPROVE",
@@ -59,10 +66,17 @@ function request(p, kind) {
             organizationPartyId: found.organizationPartyId,
             changeReason: why,
             expectedRevision: found.checked.expectedRevision,
-            requestedByUserId: ec.user.userId
+            requestedByUserId: ec.user.userId,
+            approvalId: asked.approvalId
         })
     })
-    return {valid: true, findings: [], notified: true, notificationMessageId: sent.notificationMessageId}
+    return {
+        valid: true,
+        findings: [],
+        notified: true,
+        notificationMessageId: sent.notificationMessageId,
+        approvalId: asked.approvalId
+    }
 }
 // The notices about a method are read: on its release, and before a new request.
 function clear(recordEntityName, recordId) {

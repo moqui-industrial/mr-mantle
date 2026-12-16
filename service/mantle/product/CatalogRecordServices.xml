@@ -45,7 +45,6 @@
             <auto-parameters entity-name="mantle.product.ProductParty" include="all" />
             <auto-parameters entity-name="mantle.product.ProductAssoc" include="all" />
             <auto-parameters entity-name="mantle.product.ProductIdentification" include="all" />
-            <auto-parameters entity-name="mantle.product.ProductOtherIdentification" include="all" />
             <auto-parameters entity-name="mantle.product.maintenance.ProductMeter" include="all" />
             <auto-parameters entity-name="mantle.product.maintenance.ProductMaintenance" include="all" />
             <parameter name="kind" type="String" />
@@ -58,7 +57,7 @@
             <parameter name="productFeatureApplId"/>
             <parameter name="productId" type="String" />
             <parameter name="productUomDimensionId" type="String" />
-            <parameter name="productOtherIdentId" type="String" />
+            <parameter name="productIdentificationId" type="String" />
             <parameter name="productMeterId" type="String" />
             <parameter name="productMaintenanceId" type="String" />
             <parameter name="fromDate" type="Timestamp" />

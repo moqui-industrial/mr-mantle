@@ -461,7 +461,7 @@ feature(
                 widgetDetails: details(state.widget),
                 boltDetails: details(state.bolt),
                 foundAssets: rows("mantle.product.asset.Asset", {productId: "WCN_FOUND", facilityId: facility}),
-                count: one("mantle.product.asset.PhysicalInventory", {physicalInventoryId: state.count}),
+                count: one("mantle.product.asset.PhysicalInventoryAndCount", {physicalInventoryId: state.count}),
                 location: one("mantle.facility.FacilityLocation", {facilityId: facility, locationSeqId: "A1"}),
                 productFacility: one("mantle.facility.ProductFacility", {facilityId: facility, productId: "WCN_WIDGET"}),
                 nutLocation: one("mantle.facility.FacilityLocation", {facilityId: facility, locationSeqId: "A3"})
@@ -607,7 +607,9 @@ feature("a planned count changes its scope and cancels; the variance report and 
             stale,
             cancelled,
             startCancelled,
-            count: one("mantle.product.asset.PhysicalInventory", {physicalInventoryId}),
+            count: one("mantle.product.asset.PhysicalInventoryAndCount", {physicalInventoryId}),
+            // the count's own fields are its InventoryCount (K5); its PhysicalInventory keeps the status
+            countRow: one("mantle.product.asset.InventoryCount", {physicalInventoryId}),
             reviewerVariance,
             counterVariance,
             notified,
@@ -623,6 +625,8 @@ feature("a planned count changes its scope and cancels; the variance report and 
         r.cancelled.error == ""
         r.count.statusId == "PICancelled"
         r.count.scopeLocationSeqId == "A2"
+        r.countRow.scopeLocationSeqId == "A2"
+        Number(r.countRow.scopeVersion) == 2
         r.startCancelled.error.includes("COUNT_NOT_PLANNED")
         r.reviewerVariance.error == ""
         r.reviewerVariance.varianceRows.some(row => row.physicalInventoryId == state.count && row.postedDelta == "-1")

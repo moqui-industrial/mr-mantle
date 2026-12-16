@@ -22,7 +22,7 @@ along with this software (see the LICENSE.md file). If not, see
         enrollment with evidence, an order placed or a cart abandoned at a store of the organization; a goal segment that ends an
         enrollment; the re-entry rule) and the time zone its waits are counted in; its ordered steps are MarketingAutomationStep rows.
         The state is a flow of its own (Draft, Awaiting approval, Approved, Active, Paused, Ended); automationRevision is the revision an
-        approval is bound to (MarketingDecision MdtAutomation): a change of the rule, the topic, the sender or the steps raises it, ends
+        approval is bound to (an Approval of kind MakAutomation): a change of the rule, the topic, the sender or the steps raises it, ends
         the approval and returns an automation that is not ended to draft (mantle.marketing.AutomationServices). Activation is apart from
         approval: a dispatcher who is none of its authors nor its approver activates it, at the approval of its current revision. -->
     <entity entity-name="MarketingAutomation" package="mantle.marketing.automation" cache="never">
@@ -57,7 +57,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="revisedByUserId" type="id"><description>Who made the current revision's change: an author of it</description></field>
         <field name="activatedDate" type="date-time" enable-audit-log="update"/>
         <field name="activatedByUserId" type="id"/>
-        <field name="activationDecisionId" type="id"><description>The approval (MarketingDecision) it was activated under</description></field>
+        <field name="activationDecisionId" type="id"><description>The approval decision (ApprovalDecision of kind MakAutomation) it was
+            activated under</description></field>
         <field name="unsubscribeBaseUrl" type="text-medium"><description>The conf webapp's root at the activation, for the /u/ page
             when the sending profile has no site with Account and no configured root (as CampaignSend's)</description></field>
         <field name="pausedDate" type="date-time"/>
@@ -82,8 +83,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.product.store.ProductStore"/>
         <relationship type="one" title="AutomationReentry" related="moqui.basic.Enumeration"><key-map field-name="reentryEnumId"/></relationship>
         <relationship type="one" title="MarketingAutomation" related="moqui.basic.StatusItem"/>
-        <relationship type="one" title="Activation" related="mantle.marketing.campaign.MarketingDecision">
-            <key-map field-name="activationDecisionId" related="marketingDecisionId"/></relationship>
+        <relationship type="one-nofk" title="Activation" related="mantle.approval.ApprovalDecision">
+            <key-map field-name="activationDecisionId" related="approvalDecisionId"/></relationship>
         <index name="MKT_AUTO_CAMPAIGN"><index-field name="marketingCampaignId"/></index>
         <index name="MKT_AUTO_ORG_STATUS"><index-field name="organizationPartyId"/><index-field name="statusId"/></index>
         <seed-data>

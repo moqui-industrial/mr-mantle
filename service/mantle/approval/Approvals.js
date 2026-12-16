@@ -30,7 +30,9 @@
 // Deciding (decide): the approval locked and read again, the revision the caller read (a notice's), the steps it named (a notice
 // authorizes only those), a reason for a refusal or a return, the caller's authority rechecked on the steps waiting now. One
 // decision per user and step: a retry answers the first, and an operation key replays its first answer. A refusal refuses the
-// approval and a return returns it; the last approval approves it and calls the hook's completed.
+// approval and a return returns it; the last approval approves it and calls the hook's completed. A domain that authorized the
+// caller to enter another party's answer (decide's recordFor) records it as that party's decision, the caller recordedByUserId.
+// A requester the domain names (request's requestedByUserId: R40's supervisor naming who asked) is the requester, self as one.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const receipts = ec.resource.script("component://framework/service/org/moqui/OperationReceipt.js")
@@ -156,6 +158,7 @@ const factsOf = approval => ({
     departmentPartyId: approval.departmentPartyId || null,
     subjectPartyId: approval.subjectPartyId || null,
     requestedByPartyId: approval.requestedByPartyId || null,
+    requestedByUserId: approval.requestedByUserId || null,
     amount: approval.amount ?? null,
     currencyUomId: approval.currencyUomId || null
 })
@@ -404,11 +407,16 @@ function requirementsOf(kind, facts, at) {
     }
     if (!kind.defaultRoleEnumId || answer.defaultApplies === false || answer.defaultApplies === "false")
         return {basis: "none", departmentPartyId: null, fallbacks, requirements: [], answer}
+    // the hook may answer the record's default steps itself (defaultSteps: an amendment of a run asks a method approver, then a
+    // supervisor), each a step of the holders of its permission, in its sequenceNum
+    const defaultSteps = Array.from(answer.defaultSteps || [])
     return {
         basis: "default",
         departmentPartyId: null,
         fallbacks,
-        requirements: [defaultRequirement(kind, facts, selfDefault)],
+        requirements: defaultSteps.length
+            ? defaultSteps.map(step => defaultStepRequirement(kind, step, selfDefault))
+            : [defaultRequirement(kind, facts, selfDefault)],
         answer
     }
 }
@@ -459,6 +467,25 @@ function defaultRequirement(kind, facts, selfDefault = null) {
         basis: "default",
         isDefault: true,
         rule: {approverRoleEnumId: role}
+    }
+}
+// One of the default steps a hook names (facts defaultSteps): {sequenceNum, approverPermissionId, roleText}, a step of the
+// holders of its permission (AprPermission), which every decider of it must hold.
+function defaultStepRequirement(kind, step, selfDefault = null) {
+    const sequenceNum = Math.max(1, Number(step.sequenceNum || 1))
+    const permission = text(step.approverPermissionId) || null
+    return {
+        approvalPolicyId: null,
+        sequenceNum,
+        ruleRevision: "default:AprPermission:" + (permission || "") + ":" + sequenceNum,
+        quorum: 1,
+        expiryDays: null,
+        selfApprovalAllowed: selfDefault || kind.selfApprovalAllowed || "N",
+        separateApprover: kind.separateApprover || "N",
+        basis: "default",
+        isDefault: true,
+        roleText: text(step.roleText) || null,
+        rule: {approverRoleEnumId: "AprPermission", approverPermissionId: permission}
     }
 }
 // A step covers a requirement of the same meaning and sequenceNum: first one asked under the same rule row, then one asked under
@@ -558,6 +585,8 @@ function exclusionsOf(kind, facts, approvalPolicyIds = [], answer = null) {
     for (const [key, userIds] of Object.entries(answer.contributorsByPolicy || {})) byPolicy[key] = Array.from(userIds || [])
     return {
         self: unique([facts.requestedByPartyId, facts.subjectPartyId].filter(Boolean)),
+        // the requester's user too, so a requester with no party is self as well
+        selfUsers: unique([facts.requestedByUserId].filter(Boolean)),
         record: usersWithParties(contributors.map(row => row.userId)),
         byPolicy,
         hookPartyIds: unique(Array.from(answer.excludedPartyIds || []).filter(Boolean))
@@ -579,7 +608,8 @@ function stepContributors(exclusions, requirement, step) {
 // Whether a user is self for a step: the requester or the person it is about, or one who wrote what it covers.
 const selfFor = (exclusions, contributors, userId, partyId) =>
     (!!partyId && (exclusions.self.includes(partyId) || contributors.partyIds.includes(partyId))) ||
-    contributors.userIds.includes(userId)
+    contributors.userIds.includes(userId) ||
+    (exclusions.selfUsers || []).includes(userId)
 // A decider's key, as a quorum and separation count them: their party, else their user (a decision of a user with no party).
 const deciderKey = (partyId, userId) => partyId || "user:" + userId
 // Who may decide a waiting step now ({partyId, userId, via} each) and how many more votes it needs. separationParties: the
@@ -594,7 +624,7 @@ function candidatesOf(kind, requirement, facts, at, context) {
     const blocked = new Set(context.exclusions.hookPartyIds.concat(context.voted))
     if (!selfAllowed) for (const partyId of context.exclusions.self.concat(contributors.partyIds)) blocked.add(partyId)
     if (requirement.separateApprover === "Y") for (const key of context.separationParties) blocked.add(key)
-    const blockedUsers = new Set(selfAllowed ? [] : contributors.userIds)
+    const blockedUsers = new Set(selfAllowed ? [] : contributors.userIds.concat(context.exclusions.selfUsers || []))
     for (const key of blocked) if (String(key).startsWith("user:")) blockedUsers.add(String(key).slice(5))
     const found = []
     const seen = new Set()
@@ -645,8 +675,17 @@ function candidatesOf(kind, requirement, facts, at, context) {
               at: new Date(at)
           })
         : null
-    const answered = hookFacts ? hook(kind, "approvers", hookFacts).candidateUserIds : null
-    const role = answered != null ? {userIds: Array.from(answered)} : roleCandidates(kind, requirement, facts, at)
+    const approversAnswer = hookFacts ? hook(kind, "approvers", hookFacts) : {}
+    const answered = approversAnswer.candidateUserIds ?? null
+    // the parties the hook names beside its users (candidatePartyIds: a client contact who may have no account yet), whose
+    // decision another may record for them (decide's recordFor); they decide through their users alone
+    const role =
+        answered != null
+            ? {
+                  userIds: Array.from(answered),
+                  partyIds: approversAnswer.candidatePartyIds ? Array.from(approversAnswer.candidatePartyIds) : undefined
+              }
+            : roleCandidates(kind, requirement, facts, at)
     if (role.userIds) pickUsers(role.userIds, "AviRoute")
     else pickParties(role.partyIds || [], "AviRoute")
     // the caller, when the hook's membership test admits them beside the users it lists (an all-organizations holder is not
@@ -1057,13 +1096,25 @@ function request(p) {
         close(row, "ApvSuperseded", null, kind)
     }
     const system = yes(p.systemRequest)
+    // the requester: the caller, or a user the domain names as the one who asked (R40: a supervisor's override names who asked
+    // for it, and that person is the requester, refused as self); none for the record's own request
+    const namedRequester = system ? null : text(p.requestedByUserId) || null
+    const namedAccount = namedRequester ? one(ACCOUNT, {userId: namedRequester}) : null
+    // an enabled account, not terminated: the domain checks it is one who may ask (an operation's assignee, a planner)
+    if (
+        namedRequester &&
+        (!namedAccount || namedAccount.disabled === "Y" || (ms(namedAccount.terminateDate) ?? Infinity) <= nowMs())
+    )
+        denied("REQUESTER_INVALID", "The user named as having asked for it is not an active user")
+    const requesterUserId = system ? null : namedRequester || ec.user.userId || null
     const facts = {
         recordEntityName,
         recordId,
         organizationPartyId,
         departmentPartyId: text(p.departmentPartyId) || null,
         subjectPartyId: text(p.subjectPartyId) || null,
-        requestedByPartyId: system ? null : ec.user.userAccount?.partyId || null,
+        requestedByPartyId: system ? null : namedAccount ? namedAccount.partyId || null : ec.user.userAccount?.partyId || null,
+        requestedByUserId: requesterUserId,
         amount: p.amount == null || p.amount === "" ? null : toDecimal(p.amount),
         currencyUomId: text(p.currencyUomId) || null
     }
@@ -1079,7 +1130,7 @@ function request(p) {
         subjectPartyId: facts.subjectPartyId,
         amount: facts.amount,
         currencyUomId: facts.currencyUomId,
-        requestedByUserId: system ? null : ec.user.userId,
+        requestedByUserId: requesterUserId,
         requestedByPartyId: facts.requestedByPartyId,
         requestedDate: ec.user.nowTimestamp,
         effectiveDate: p.effectiveDate == null || p.effectiveDate === "" ? null : new Date(effective(p.effectiveDate)),
@@ -1117,7 +1168,8 @@ function recordChanged(approvalKindEnumId, recordId, options = {}) {
         recordId: text(recordId)
     })) {
         if (approval.statusId === "ApvPending" && (options.always || approval.recordRevision !== revision)) {
-            close(approval, "ApvSuperseded", null, kind)
+            // with a reason when the domain gives one (a request withdrawn, a procedure changed)
+            close(approval, "ApvSuperseded", text(options.reason) || null, kind)
             closed++
         } else if (
             approval.statusId === "ApvApproved" &&
@@ -1261,6 +1313,7 @@ function roleTexter(kind) {
     const texts = {}
     return requirement => {
         const role = requirement.rule.approverRoleEnumId
+        if (requirement.roleText) return requirement.roleText
         if (requirement.isDefault && info.defaultRoleText) return info.defaultRoleText
         if (info.roleTexts[role]) return info.roleTexts[role]
         if (!(role in texts)) texts[role] = one("moqui.basic.Enumeration", {enumId: role})?.description || role
@@ -1387,6 +1440,7 @@ function previewRoute(p) {
         ? exclusionsOf(kind, facts, resolved.requirements.map(row => row.approvalPolicyId).filter(Boolean), resolved.answer)
         : {
               self: unique([facts.requestedByPartyId, facts.subjectPartyId].filter(Boolean)),
+              selfUsers: [],
               record: {userIds: [], partyIds: []},
               byPolicy: {},
               hookPartyIds: []
@@ -1451,6 +1505,10 @@ function decide(p, options = {}) {
     approval = lockApproval(approval.approvalId)
     const userId = ec.user.userId
     const partyId = ec.user.userAccount?.partyId || null
+    // a decision recorded for another party (options.recordFor: the domain authorized the caller to enter it, as a manager records
+    // a client approver's answer): the party's own, counted as theirs, the caller its recordedByUserId
+    const forPartyId = options.recordFor ? text(p.decidedForPartyId) || null : null
+    if (options.recordFor && !forPartyId) denied("DECIDER_REQUIRED", "Name whose decision is recorded")
     const namedStepIds = Array.from(p.approvalStepIds || [])
         .map(text)
         .filter(Boolean)
@@ -1474,9 +1532,12 @@ function decide(p, options = {}) {
     const decisions = decisionsOf(approval.approvalId)
     const own = decisions.filter(
         row =>
-            row.decidedByUserId === userId && !expired(row) && (!namedStepIds.length || namedStepIds.includes(row.approvalStepId))
+            (forPartyId ? row.decidedByPartyId === forPartyId : row.decidedByUserId === userId) &&
+            !expired(row) &&
+            (!namedStepIds.length || namedStepIds.includes(row.approvalStepId))
     )
     const stillMine = () => {
+        if (forPartyId) return false
         if (namedStepIds.length || approval.statusId !== "ApvPending" || statusOf(approval, kind) !== "ApvPending") return false
         return evaluate(approval, {kind, decisions, callerUserId: userId}).waiting.some(
             item => item.step && item.route.approvers.some(row => row.userId === userId)
@@ -1505,11 +1566,50 @@ function decide(p, options = {}) {
     const waiting = state.waiting.filter(
         item => item.step && (!namedStepIds.length || namedStepIds.includes(item.step.approvalStepId))
     )
-    const mine = waiting
-        .map(item => ({item, candidate: item.route.approvers.find(row => row.userId === userId)}))
-        .filter(row => row.candidate)
+    // for a party recorded for: the steps whose role names the party (by party, or by one of its users), the party not excluded,
+    // not self unless the rule allows it, not separated and not already counted
+    // the party's own users, for the requester's and the contributors' user ids
+    const forUserIds = forPartyId ? Array.from(find(ACCOUNT, {partyId: forPartyId}).list()).map(row => row.userId) : []
+    const forBlocked = item =>
+        state.exclusions.hookPartyIds.includes(forPartyId) ||
+        item.voted.includes(forPartyId) ||
+        (item.requirement.selfApprovalAllowed !== "Y" &&
+            (state.exclusions.self.includes(forPartyId) ||
+                item.contributors.partyIds.includes(forPartyId) ||
+                forUserIds.some(
+                    id => (state.exclusions.selfUsers || []).includes(id) || item.contributors.userIds.includes(id)
+                ))) ||
+        (item.requirement.separateApprover === "Y" &&
+            state.decisions.some(
+                row =>
+                    row.decisionEnumId === "AdrApproved" &&
+                    Number(row.sequenceNum) !== item.requirement.sequenceNum &&
+                    deciderKey(row.decidedByPartyId, row.decidedByUserId) === forPartyId
+            ))
+    const namesParty = item =>
+        item.route.candidatePartyIds.includes(forPartyId) ||
+        item.route.approvers.some(row => row.partyId === forPartyId) ||
+        usersWithParties(item.route.candidateUserIds).partyIds.includes(forPartyId)
+    // the recorder is not self for the step either (the requester, the person it is about, an author of what it covers), unless
+    // the rule allows self-approval: a second eligible person enters another's answer (M5)
+    const recorderSelf = item =>
+        item.requirement.selfApprovalAllowed !== "Y" && selfFor(state.exclusions, item.contributors, userId, partyId)
+    if (forPartyId && waiting.some(item => namesParty(item)) && waiting.every(item => !namesParty(item) || recorderSelf(item)))
+        denied("SELF_APPROVAL", "You may not record the answer to your own request; another person records it")
+    const mine = forPartyId
+        ? waiting
+              .filter(item => namesParty(item) && !forBlocked(item) && !recorderSelf(item))
+              .map(item => ({item, candidate: {via: "AviRoute"}}))
+        : waiting
+              .map(item => ({item, candidate: item.route.approvers.find(row => row.userId === userId)}))
+              .filter(row => row.candidate)
     // self for every step waiting the caller might decide (the requester, the person it is about, an author of what each covers),
     // where no rule allows it, or a party the kind keeps from deciding: their own request, not another's
+    if (!mine.length && forPartyId) {
+        if (waiting.some(item => namesParty(item)))
+            denied("SELF_APPROVAL", "That party may not decide this request; another approver decides it")
+        denied("NOT_APPROVER", "That party does not decide this step")
+    }
     if (!mine.length) {
         const selfEverywhere =
             waiting.length &&
@@ -1557,13 +1657,17 @@ function decide(p, options = {}) {
             approverViaEnumId: candidate.via,
             decisionEnumId,
             decisionDate: ec.user.nowTimestamp,
-            decidedByUserId: userId,
-            decidedByPartyId: partyId,
+            decidedByUserId: forPartyId ? null : userId,
+            decidedByPartyId: forPartyId || partyId,
             decisionSourceEnumId: "AdsPerson",
+            recordedByUserId: forPartyId ? userId : null,
             recordRevision: approval.recordRevision,
             reason,
             isSelfApproved:
-                requirement.selfApprovalAllowed === "Y" && selfFor(state.exclusions, item.contributors, userId, partyId)
+                requirement.selfApprovalAllowed === "Y" &&
+                (forPartyId
+                    ? selfFor(state.exclusions, item.contributors, null, forPartyId)
+                    : selfFor(state.exclusions, item.contributors, userId, partyId))
                     ? "Y"
                     : null,
             expireDate: expiryOf(requirement)
@@ -1843,6 +1947,7 @@ function requirementsFor(p) {
         departmentPartyId: text(p.departmentPartyId) || null,
         subjectPartyId: text(p.subjectPartyId) || null,
         requestedByPartyId: ec.user.userAccount?.partyId || null,
+        requestedByUserId: ec.user.userId || null,
         amount: p.amount == null || p.amount === "" ? null : toDecimal(p.amount),
         currencyUomId: text(p.currencyUomId) || null
     }

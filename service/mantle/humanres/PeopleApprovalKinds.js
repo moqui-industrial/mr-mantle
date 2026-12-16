@@ -114,10 +114,18 @@ const kinds = {
         revision(recordId) {
             const change = one(CHANGE, {employmentChangeId: recordId})
             if (!change) return "0"
+            // the salary asked for is the change's EmploymentChangePay (K5): a change of it is a change of the request
+            const pay = one("mantle.humanres.employment.EmploymentChangePay", {employmentChangeId: recordId})
             const salaries = rows("mantle.humanres.employment.EmploymentSalary", {
                 partyRelationshipId: change.partyRelationshipId
             })
-            return String(ms(change.lastUpdatedStamp) ?? 0) + ":pay:" + maxStamp(salaries)
+            return (
+                String(ms(change.lastUpdatedStamp) ?? 0) +
+                ":" +
+                String(ms(pay?.lastUpdatedStamp) ?? 0) +
+                ":pay:" +
+                maxStamp(salaries)
+            )
         },
         describe(recordId) {
             const change = one(CHANGE, {employmentChangeId: recordId})

@@ -144,7 +144,12 @@ along with this software (see the LICENSE.md file). If not, see
             absorbed event, overhead, scrap, output line share and variance under the policy row it applied, and, unless it
             is an adjustment after the close, the run's close recorded (productionCostClosedDate, its transaction and policy,
             the review PcrClosed) and the run closed through transition#ProductionOrder (WeComplete to WeClosed); the review
-            notices are marked read. A retry with the same operation key answers the first post. Requires PRODUCTION_COST_POST
+            notices are marked read. Where the production policy's closeApproval is Y, a close needs the run's cost review
+            requested at its revision now (REVIEW_REQUIRED, a finding of the preview) and the poster approves it first (its
+            approval, kind WakCostReview): never who asked for it unless the production policy's allowSelfApproval is Y
+            (SELF_APPROVAL_DENIED); where a rule asks for more approvers (another step, a quorum) the poster's decision is kept and
+            nothing is posted (resultCode REVIEW_WAITING: post again, with a new operation key, once the review is complete); a review
+            the close did not need is superseded by it. A retry with the same operation key answers the first post. Requires PRODUCTION_COST_POST
             (PERMISSION_DENIED); refuses a run outside the user's organizations (RECORD_UNAVAILABLE), no preview
             (PREVIEW_REQUIRED), evidence changed since the preview (STALE_PREVIEW), any finding of the preview (by its code:
             PERIOD_CLOSED, TIME_UNAPPROVED, UNVALUED_EVENTS, RUN_NOT_COMPLETE, ...) and a posting the ledger refuses
@@ -156,7 +161,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="changeReason"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="result" type="Map"><description>resultCode CLOSED or ADJUSTED, workEffortId, mode, acctgTransId,
+            <parameter name="result" type="Map"><description>resultCode CLOSED, ADJUSTED or REVIEW_WAITING (with approvalId and approvalStatusId), workEffortId, mode, acctgTransId,
                 productionCostAllocationIds, productionAllocationPolicyId, accountingDate, variance, statusId, revision,
                 transitionResultCode, alreadyApplied</description></parameter>
         </out-parameters>
@@ -198,7 +203,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="return" noun="CostReview" allow-remote="false">
         <description>Return a requested cost review to production with a note (PcrReturned), so Manufacturing may request it
-            again; the review notices are marked read. Requires PRODUCTION_COST_POST (PERMISSION_DENIED); refuses a run
+            again: the reviewer's decision of its approval (returned, AdrReturned; kind WakCostReview), refused to who asked for
+            it unless the production policy allows self-approval (SELF_APPROVAL_DENIED); the review notices are marked read. Requires PRODUCTION_COST_POST (PERMISSION_DENIED); refuses a run
             outside the user's organizations (RECORD_UNAVAILABLE), a review not requested (REVIEW_NOT_REQUESTED) and no note
             (NOTE_REQUIRED).</description>
         <in-parameters>

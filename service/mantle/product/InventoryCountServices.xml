@@ -13,7 +13,7 @@ along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
 <!-- Counts with snapshots, review and guarded posting (design-warehouse §17 WH-COUNT and its services; impl-warehouse P10),
-    over PhysicalInventory (a count, with a count mode) and PhysicalInventoryCount (its lines). STOCK_COUNT creates, starts,
+    over PhysicalInventory (a count, with a count mode on its InventoryCount) and PhysicalInventoryCount (its lines). STOCK_COUNT creates, starts,
     records and submits; STOCK_COUNT_REVIEW reviews, recounts and resolves; STOCK_ADJUST posts. The organization is checked
     by party relationship (FacilityScope.js, through StockPosting.js); refusals are "CODE: message" (reasonCode).
     Mantle's record#PhysicalInventoryQuantity stays an immediate posting for its callers (§2); these services never call
@@ -182,9 +182,9 @@ along with this software (see the LICENSE.md file). If not, see
             <script>posting.requirePermission('STOCK_COUNT')</script>
             <set field="found" from="counts.countOf(posting.scope(), physicalInventoryId, true)"/>
             <script>counts.requireStatus(found.count, ['PIInProgress'], 'COUNT_NOT_IN_PROGRESS', 'is not being counted')</script>
-            <service-call name="update#mantle.product.asset.PhysicalInventory" disable-authz="true"
-                    in-map="{physicalInventoryId:physicalInventoryId, statusId:'PIInValidation',
-                        submittedDate:ec.user.nowTimestamp}"/>
+            <!-- the status on the PhysicalInventory, the date on its InventoryCount (K5) -->
+            <script>counts.writeCount({physicalInventoryId:physicalInventoryId, statusId:'PIInValidation',
+                submittedDate:ec.user.nowTimestamp})</script>
         </actions>
     </service>
     <service verb="cancel" noun="Count" allow-remote="false">

@@ -857,11 +857,11 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="firstName" from="partyDetail.organizationName ? partyDetail.organizationName : partyDetail.firstName + (partyDetail.middleName ? ' ' + partyDetail.middleName : '')"/>
             <set field="lastName" from="partyDetail.lastName || ''"/>
             <set field="suffix" from="partyDetail.suffix"/>
-            <entity-find-one entity-name="mantle.party.PartyIdentification" value-field="ssnPi">
-                <field-map field-name="partyId"/><field-map field-name="partyIdTypeEnumId" value="PtidSsn"/></entity-find-one>
+            <!-- a party may have more than one identification of a type: the open one, else the latest expiring (K2) -->
+            <set field="ssnPi" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyIdentifications.js').current(partyId, 'PtidSsn')"/>
             <set field="ssn" from="ssnPi?.idValue"/>
-            <entity-find-one entity-name="mantle.party.PartyIdentification" value-field="einPi">
-                <field-map field-name="partyId"/><field-map field-name="partyIdTypeEnumId" value="PtidFein"/></entity-find-one>
+            <!-- a party may have more than one identification of a type: the open one, else the latest expiring (K2) -->
+            <set field="einPi" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyIdentifications.js').current(partyId, 'PtidFein')"/>
             <set field="ein" from="einPi?.idValue"/>
 
             <service-call name="mantle.party.ContactServices.get#PartyContactInfo" out-map="homeContactInfo"
@@ -881,15 +881,15 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.party.PartyDetail" value-field="partyDetail"/>
             <set field="name" value="${partyDetail.organizationName||''}${partyDetail.firstName||''}${partyDetail.lastName ? ' ' + partyDetail.lastName : ''}"/>
-            <entity-find-one entity-name="mantle.party.PartyIdentification" value-field="einPi">
-                <field-map field-name="partyId"/><field-map field-name="partyIdTypeEnumId" value="PtidFein"/></entity-find-one>
+            <!-- a party may have more than one identification of a type: the open one, else the latest expiring (K2) -->
+            <set field="einPi" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyIdentifications.js').current(partyId, 'PtidFein')"/>
             <set field="ein" from="einPi?.idValue"/>
-            <entity-find-one entity-name="mantle.party.PartyIdentification" value-field="einPi">
-                <field-map field-name="partyId"/><field-map field-name="partyIdTypeEnumId" value="PtidFuid"/></entity-find-one>
-            <set field="uid" from="einPi?.idValue"/>
-            <entity-find-one entity-name="mantle.party.PartyIdentification" value-field="einPi">
-                <field-map field-name="partyId"/><field-map field-name="partyIdTypeEnumId" value="PtidFaic"/></entity-find-one>
-            <set field="federalAgentIndicatorCode" from="einPi?.idValue"/>
+            <!-- a party may have more than one identification of a type: the open one, else the latest expiring (K2) -->
+            <set field="uidPi" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyIdentifications.js').current(partyId, 'PtidFuid')"/>
+            <set field="uid" from="uidPi?.idValue"/>
+            <!-- a party may have more than one identification of a type: the open one, else the latest expiring (K2) -->
+            <set field="faicPi" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyIdentifications.js').current(partyId, 'PtidFaic')"/>
+            <set field="federalAgentIndicatorCode" from="faicPi?.idValue"/>
 
             <service-call name="mantle.party.ContactServices.get#PartyContactInfo" out-map="contactInfo"
                     in-map="{partyId:partyId, postalContactMechPurposeId:'PostalTax', telecomContactMechPurposeId:'PhoneTax',

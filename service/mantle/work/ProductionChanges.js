@@ -58,6 +58,9 @@ const production = () => ec.resource.script("component://mr-mantle/service/mantl
 const productionPolicy = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionPolicy.js")
 const quantities = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionQuantities.js")
 const payables = () => ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js")
+const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionApprovals.js")
+// a change's kind of approval (the one approval model, ProductionApprovals.js): a substitution's, an amendment's
+const kindOfChange = change => (change.changeTypeEnumId === "PchtAmendment" ? "WakAmendment" : "WakSubstitution")
 const statusText = statusId => (statusId ? one(STATUS, {statusId})?.description || statusId : "")
 // a work order's and an operation's status in Manufacturing's words (StatusLabels.js productionRun, productionOperation)
 const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
@@ -104,28 +107,6 @@ const bumpRevision = (run, fields = {}) => {
     call("update#" + WORK, Object.assign({workEffortId: run.workEffortId, productionRevision: revision}, fields))
     return revision
 }
-function notify(topic, permission, run, recordId, message) {
-    try {
-        return payables().execute("notify", {
-            topic,
-            permission,
-            organizationPartyId: run.organizationPartyId,
-            recordEntityName: CHANGE,
-            recordId,
-            message: Object.assign(
-                {
-                    workEffortId: run.workEffortId,
-                    workEffortName: run.workEffortName || run.workEffortId,
-                    productionChangeId: recordId
-                },
-                message
-            )
-        })
-    } catch (error) {
-        ec.logger.error("Work order " + run.workEffortId + " notice " + topic + " was not sent: " + error.message)
-        return null
-    }
-}
 function clearNotices(topic, recordId) {
     try {
         payables().execute("clearNotices", {topic, recordEntityName: CHANGE, recordId})
@@ -147,13 +128,17 @@ function changeOf(run, productionChangeId, typeEnumId) {
 }
 const pendingOf = (run, typeEnumId) =>
     rows(CHANGE, {workEffortId: run.workEffortId, changeTypeEnumId: typeEnumId, statusId: "PchRequested"})
+// A refusal of a requested change: the decision of a step waiting of its approval (the caller one of who may decide it), its
+// reason the change's refusalReason; the change closed as refused.
 function refuseChange(run, change, p, topic) {
     if (blank(p.refusalReason) && blank(p.reason)) denied("REASON_REQUIRED", "Give the reason for the refusal")
+    const reason = str(p.refusalReason) || str(p.reason)
+    if (approvals().summary(kindOfChange(change), change.productionChangeId, run)?.waiting)
+        approvals().decide(kindOfChange(change), change.productionChangeId, run, "refuse", reason)
     call("update#" + CHANGE, {
         productionChangeId: change.productionChangeId,
         statusId: "PchRefused",
-        refusedByUserId: ec.user.userId,
-        refusalReason: str(p.refusalReason) || str(p.reason)
+        refusalReason: reason
     })
     clearNotices(topic, change.productionChangeId)
     return {resultCode: "REFUSED", workEffortId: run.workEffortId, productionChangeId: change.productionChangeId}
@@ -312,10 +297,9 @@ function substitute(p) {
         const why = reasonOf(run, p)
         if (pendingOf(run, "PchtSubstitution").some(row => row.productionRunLineId === line.productionRunLineId))
             denied("CHANGE_PENDING", "A substitute of " + productName(line.productId) + " waits for a supervisor already")
-        // a supervisor's own request is applied at once only where the policy lets supervisors approve their own
-        // (allowSelfApproval; plans/Data-Model-Review.md, fault S3)
-        const supervisor =
-            access.has("PRODUCTION_SUPERVISE") && productionPolicy().selfApprovalAllowed(run.ownerPartyId, run.facilityId)
+        // a supervisor's own request is approved and applied at once only where the policy lets supervisors approve their own
+        // (allowSelfApproval; plans/Data-Model-Review.md, fault S3): the engine's self-approval rule, recorded as one
+        const supervisor = access.has("PRODUCTION_SUPERVISE") && approvals().selfAllowed(run)
         // after release a substitute is an amendment of the run's lines (§4: no change after release but a reviewed one), so
         // it always waits for a supervisor; the policy's substituteApproval N lets a draft's apply at once
         const needsApproval =
@@ -335,39 +319,33 @@ function substitute(p) {
             reasonCode: str(p.reasonCode),
             reason: why,
             requestedByUserId: ec.user.userId,
-            requestedDate: ec.user.nowTimestamp,
-            supervisorApprovedByUserId: supervisor ? ec.user.userId : null,
-            supervisorApprovedDate: supervisor ? ec.user.nowTimestamp : null
+            requestedDate: ec.user.nowTimestamp
         })
         const changeId = change.productionChangeId
-        if (supervisor || !needsApproval) {
+        // its approval (WakSubstitution): asked by the caller, who never decides it unless the policy allows self-approval;
+        // the engine tells the supervisors (ProductionSubstitution)
+        const asked = needsApproval ? approvals().ask("WakSubstitution", changeId, run, {justification: why}) : null
+        const decided = asked && supervisor ? approvals().decide("WakSubstitution", changeId, run, "approve", why) : null
+        if (!needsApproval || decided?.complete) {
             const applied = applySubstitution(run, one(CHANGE, {productionChangeId: changeId}))
             answer = Object.assign(
                 {resultCode: "APPLIED", productionChangeId: changeId, amendment: releasedStatuses.includes(run.statusId)},
                 applied
             )
-        } else {
-            const sent = notify("ProductionSubstitution", "PRODUCTION_SUPERVISE", run, changeId, {
-                productName: productName(line.productId),
-                substituteName: plan.substitute.productName || plan.substitute.productId,
-                quantity: text(plan.quantity),
-                requestedByUserId: ec.user.userId,
-                reason: why
-            })
-            answer = {resultCode: "REQUESTED", productionChangeId: changeId, revision: revisionOf(run), notified: !!sent}
-        }
+        } else
+            answer = {
+                resultCode: "REQUESTED",
+                productionChangeId: changeId,
+                revision: revisionOf(run),
+                approvalId: asked.approvalId,
+                notified: (asked.steps || []).some(step => step.approverNames)
+            }
     } else if (action === "approve" || action === "refuse") {
         requireAny(["PRODUCTION_SUPERVISE"])
         const change = changeOf(run, p.productionChangeId, "PchtSubstitution")
         if (action === "refuse") answer = refuseChange(run, change, p, "ProductionSubstitution")
         else {
             // a decision revalidates the request: the run at its revision, the candidate still allowed, the quantity left
-            productionPolicy().refuseOwnApproval(
-                run.ownerPartyId,
-                run.facilityId,
-                change.requestedByUserId,
-                "substitution " + change.productionChangeId
-            )
             if (revisionOf(run) !== Number(change.runRevision))
                 denied("CHANGE_STALE", "Work order " + run.workEffortId + " changed since the substitute was asked; ask again")
             const line = lineOf(run, change.productionRunLineId, ["PrlrMaterial"], true)
@@ -376,11 +354,13 @@ function substitute(p) {
                 quantity: change.quantity,
                 conversionFactor: change.conversionFactor
             })
-            call("update#" + CHANGE, {
-                productionChangeId: change.productionChangeId,
-                supervisorApprovedByUserId: ec.user.userId,
-                supervisorApprovedDate: ec.user.nowTimestamp
-            })
+            // the supervisor's decision of its approval: refused to who asked for it unless the policy allows self-approval
+            const decided = approvals().refusingOwn(
+                () => approvals().decide("WakSubstitution", change.productionChangeId, run, "approve", str(p.reason)),
+                "substitution " + change.productionChangeId
+            )
+            if (!decided.complete)
+                denied("APPROVAL_PENDING", "Substitution " + change.productionChangeId + " waits for another approval")
             const applied = applySubstitution(run, one(CHANGE, {productionChangeId: change.productionChangeId}))
             clearNotices("ProductionSubstitution", change.productionChangeId)
             answer = Object.assign(
@@ -798,52 +778,42 @@ function applyAmendment(run, change, amendment) {
     clearNotices("ProductionAmendment", change.productionChangeId)
     return revision
 }
-// Whether the user may give the supervisor's review of an amendment: a supervisor, and not the one who asked for it unless
-// the policy lets supervisors approve their own (plans/Data-Model-Review.md, fault S3).
-function maySupervise(change) {
-    if (!access.has("PRODUCTION_SUPERVISE")) return false
-    if (!change.requestedByUserId || change.requestedByUserId !== ec.user.userId) return true
-    const run = one(WORK, {workEffortId: change.workEffortId})
-    return !!run && productionPolicy().selfApprovalAllowed(run.ownerPartyId, run.facilityId)
-}
-// The reviews an amendment still needs, and whether the user gives one of them.
-function reviewsOf(change) {
-    const method = !change.methodApprovedByUserId,
-        supervisor = !change.supervisorApprovedByUserId
+// The reviews an amendment's approval (WakAmendment: a method approver, then a supervisor) still needs, and whether the user
+// gives one of them now (a candidate of the step waiting: holding its permission, not who asked for it unless the policy
+// allows self-approval).
+function reviewsOf(change, run = one(WORK, {workEffortId: change.workEffortId})) {
+    const summary = approvals().summary(kindOfChange(change), change.productionChangeId, run)
+    const done = sequenceNum =>
+        !!summary && (summary.steps || []).some(step => Number(step.sequenceNum) === sequenceNum && step.done)
     return {
-        method,
-        supervisor,
-        canGive: (method && access.has("METHOD_APPROVE")) || (supervisor && maySupervise(change))
+        summary,
+        method: !done(1),
+        supervisor: !done(2),
+        canGive: !!summary?.waiting && (summary.approvalStepIds || []).length > 0
     }
 }
-// The user's reviews stamped on the amendment; applied once both are given, else the next reviewers told.
-function review(run, change, amendment) {
-    const fields = {productionChangeId: change.productionChangeId}
-    if (!change.methodApprovedByUserId && access.has("METHOD_APPROVE"))
-        Object.assign(fields, {methodApprovedByUserId: ec.user.userId, methodApprovedDate: ec.user.nowTimestamp})
-    if (!change.supervisorApprovedByUserId && maySupervise(change))
-        Object.assign(fields, {supervisorApprovedByUserId: ec.user.userId, supervisorApprovedDate: ec.user.nowTimestamp})
-    if (Object.keys(fields).length > 1) call("update#" + CHANGE, fields)
-    const current = one(CHANGE, {productionChangeId: change.productionChangeId})
-    const left = reviewsOf(current)
-    if (!left.method && !left.supervisor) {
-        const revision = applyAmendment(run, current, amendment)
+// The user's reviews of the amendment: each step waiting they may decide, the method approver's and then, when they are also
+// a supervisor, the supervisor's; applied once both are given, else the next reviewers are told (by the engine).
+function review(run, change, amendment, reason = null) {
+    let given = 0,
+        decided = null
+    for (let pass = 0; pass < 2; pass++) {
+        if (!reviewsOf(change, run).canGive) break
+        decided = approvals().decide("WakAmendment", change.productionChangeId, run, "approve", reason)
+        given++
+        if (decided.complete) break
+    }
+    if (decided?.complete) {
+        const revision = applyAmendment(run, one(CHANGE, {productionChangeId: change.productionChangeId}), amendment)
         return {resultCode: "APPLIED", productionChangeId: change.productionChangeId, revision}
     }
-    // the method approvers review first, then the supervisors
-    const permission = left.method ? "METHOD_APPROVE" : "PRODUCTION_SUPERVISE"
-    clearNotices("ProductionAmendment", change.productionChangeId)
-    const sent = notify("ProductionAmendment", permission, run, change.productionChangeId, {
-        methodDateText: when(current.methodDate),
-        requestedByUserId: current.requestedByUserId,
-        reason: current.reason
-    })
+    const left = reviewsOf(change, run)
     return {
-        resultCode: Object.keys(fields).length > 1 ? "REVIEWED" : "REQUESTED",
+        resultCode: given ? "REVIEWED" : "REQUESTED",
         productionChangeId: change.productionChangeId,
         revision: revisionOf(run),
         waitingFor: left.method ? "method approval" : "supervisor approval",
-        notified: !!sent
+        notified: !!left.summary?.waiting && !left.summary.unresolved
     }
 }
 function amend(p) {
@@ -900,14 +870,32 @@ function amend(p) {
             requestedByUserId: ec.user.userId,
             requestedDate: ec.user.nowTimestamp
         })
+        // its approval: asked by the caller, who reviews it at once only where the policy allows self-approval
+        approvals().ask("WakAmendment", change.productionChangeId, run, {justification: why})
         answer = review(run, one(CHANGE, {productionChangeId: change.productionChangeId}), amendment)
     } else if (action === "approve" || action === "refuse") {
         requireAny(["METHOD_APPROVE", "PRODUCTION_SUPERVISE"])
         const change = changeOf(run, p.productionChangeId, "PchtAmendment")
         if (action === "refuse") answer = refuseChange(run, change, p, "ProductionAmendment")
         else {
-            if (!reviewsOf(change).canGive)
+            const reviews = reviewsOf(change, run)
+            if (!reviews.canGive) {
+                // who asked for it, where the policy does not allow self-approval, is told so (the engine's refusal in
+                // production's words); anyone else waits for the review they do not give
+                let refusal = null
+                if (reviews.summary?.waiting)
+                    try {
+                        approvals().decide("WakAmendment", change.productionChangeId, run, "approve")
+                    } catch (error) {
+                        refusal = lib.reasonCode(error)
+                    }
+                if (refusal === "SELF_APPROVAL")
+                    denied(
+                        "SELF_APPROVAL_DENIED",
+                        "You asked for amendment " + change.productionChangeId + "; another reviewer must approve it"
+                    )
                 denied("PERMISSION_DENIED", "Amendment " + change.productionChangeId + " waits for a review you do not give")
+            }
             // a decision revalidates: the run at the revision and the remap it was asked with
             if (revisionOf(run) !== Number(change.runRevision))
                 denied("CHANGE_STALE", "Work order " + run.workEffortId + " changed since the amendment was asked; ask again")
@@ -928,14 +916,44 @@ function amend(p) {
 }
 
 // ===== get#ProductionChanges =====
+// Who approved each step of a change's approval (by sequenceNum), and who asked for it, from the approval model.
+function approvalFactsOf(change) {
+    const kind = kindOfChange(change)
+    const decisions = ec.resource
+        .script("component://mr-mantle/service/mantle/approval/Approvals.js")
+        .decisionsOfRecord(CHANGE, change.productionChangeId, kind)
+    const approvedBy = sequenceNum =>
+        decisions.filter(row => row.decisionEnumId === "AdrApproved" && Number(row.sequenceNum) === sequenceNum).pop()
+            ?.decidedByUserId || null
+    const approval = decisions.length
+        ? one("mantle.approval.Approval", {approvalId: decisions[decisions.length - 1].approvalId})
+        : Array.from(
+              find("mantle.approval.Approval", {
+                  approvalKindEnumId: kind,
+                  recordEntityName: CHANGE,
+                  recordId: change.productionChangeId
+              })
+                  .orderBy("-requestedDate")
+                  .limit(1)
+                  .list()
+          )[0]
+    return {
+        requestedByUserId: approval?.requestedByUserId || change.requestedByUserId || null,
+        firstApprovedBy: approvedBy(1),
+        secondApprovedBy: approvedBy(2)
+    }
+}
 function changeRow(change) {
     const plan = lib.json(change.planJson, {})
-    const reviews = reviewsOf(change)
+    const run = one(WORK, {workEffortId: change.workEffortId})
+    const pending = change.statusId === "PchRequested"
+    const reviews = pending ? reviewsOf(change, run) : {canGive: false}
+    const facts = approvalFactsOf(change)
     const substitution = change.changeTypeEnumId === "PchtSubstitution"
+    const methodApprovedByUserId = substitution ? null : facts.firstApprovedBy
+    const supervisorApprovedByUserId = substitution ? facts.firstApprovedBy : facts.secondApprovedBy
     const line = change.productionRunLineId ? one(LINE, {productionRunLineId: change.productionRunLineId}) : null
-    const canDecide =
-        change.statusId === "PchRequested" &&
-        (substitution ? access.has("PRODUCTION_SUPERVISE") : reviews.canGive || access.has("PRODUCTION_SUPERVISE"))
+    const canDecide = pending && reviews.canGive
     const summary = substitution
         ? text(change.quantity) +
           " " +
@@ -968,28 +986,24 @@ function changeRow(change) {
         statusColor: {PchRequested: "warning", PchApplied: "positive", PchRefused: "negative"}[change.statusId] || "grey-8",
         summary,
         reason: change.reason || null,
-        requestedByUserId: change.requestedByUserId || null,
+        requestedByUserId: facts.requestedByUserId,
         requestedDateText: when(change.requestedDate),
-        methodApprovedByUserId: change.methodApprovedByUserId || null,
-        supervisorApprovedByUserId: change.supervisorApprovedByUserId || null,
+        methodApprovedByUserId,
+        supervisorApprovedByUserId,
         reviewText: substitution
-            ? change.supervisorApprovedByUserId
-                ? "Approved by " + change.supervisorApprovedByUserId
+            ? supervisorApprovedByUserId
+                ? "Approved by " + supervisorApprovedByUserId
                 : "Waiting for a supervisor"
             : [
-                  change.methodApprovedByUserId
-                      ? "Method approved by " + change.methodApprovedByUserId
-                      : "Waiting for a method approver",
-                  change.supervisorApprovedByUserId
-                      ? "supervisor approved by " + change.supervisorApprovedByUserId
-                      : "waiting for a supervisor"
+                  methodApprovedByUserId ? "Method approved by " + methodApprovedByUserId : "Waiting for a method approver",
+                  supervisorApprovedByUserId ? "supervisor approved by " + supervisorApprovedByUserId : "waiting for a supervisor"
               ].join("; "),
         refusalReason: change.refusalReason || null,
         appliedDateText: when(change.appliedDate),
         changeNoticeId: change.changeNoticeId || null,
         findings: (plan.findings || []).map(row => row.message).join("; "),
         canDecide,
-        canApprove: change.statusId === "PchRequested" && (substitution ? access.has("PRODUCTION_SUPERVISE") : reviews.canGive)
+        canApprove: canDecide
     }
 }
 function changes(p) {
@@ -1616,7 +1630,49 @@ const operations = {
     cancel: cancelOrder,
     clone
 }
+// The kinds of approval of a change (ProductionApprovals.js): the run it is of, its revision (the run's revision and the plan
+// it was asked with, which a decision revalidates), its words, and an amendment's two steps.
+const changeKind = {
+    run: recordId => {
+        const change = one(CHANGE, {productionChangeId: recordId})
+        return change ? one(WORK, {workEffortId: change.workEffortId}) : null
+    },
+    revision: recordId => {
+        const change = one(CHANGE, {productionChangeId: recordId})
+        return change ? "run:" + Number(change.runRevision ?? 0) + ":" + (change.previewKey || "") : "0"
+    },
+    describe: recordId => {
+        const change = one(CHANGE, {productionChangeId: recordId})
+        const run = change ? one(WORK, {workEffortId: change.workEffortId}) : null
+        const substitution = change?.changeTypeEnumId === "PchtSubstitution"
+        const line =
+            substitution && change.productionRunLineId ? one(LINE, {productionRunLineId: change.productionRunLineId}) : null
+        const workEffortName = run?.workEffortName || change?.workEffortId || null
+        return {
+            label: (substitution ? "substitution " : "amendment ") + recordId + " of work order " + (workEffortName || ""),
+            message: {
+                workEffortId: change?.workEffortId || null,
+                workEffortName,
+                productionChangeId: recordId,
+                productName: line ? productName(line.productId) : null,
+                substituteName: substitution ? productName(change.substituteProductId) : null,
+                methodDateText: !substitution && change ? when(change.methodDate) : null,
+                reason: change?.reason || null
+            }
+        }
+    }
+}
+const approvalKinds = {
+    WakSubstitution: changeKind,
+    WakAmendment: Object.assign({}, changeKind, {
+        defaultSteps: () => [
+            {sequenceNum: 1, approverPermissionId: "METHOD_APPROVE", roleText: "Method approver"},
+            {sequenceNum: 2, approverPermissionId: "PRODUCTION_SUPERVISE", roleText: "Production supervisor"}
+        ]
+    })
+}
 ;({
+    approvalKinds,
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown production change operation " + op)
         return operations[op](parameters)

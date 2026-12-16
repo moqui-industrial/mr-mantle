@@ -55,13 +55,11 @@ along with this software (see the LICENSE.md file). If not, see
     transaction of the fact that causes each, the allocations Accounting's cost close makes of them (P15), and the run's
     cost-review status. Evidence, not a second ledger: a material event references the AcctgTrans its stock movement's hook
     posted, and posts nothing itself. -->
-    <!-- The run's cost review (review#ProductionCosts): its status (ProductionCostReview, empty until requested), when and by
-        whom it was requested, at which revision of the run, the proposed accounting date and the note, audit-logged. -->
+    <!-- The run's cost review (review#ProductionCosts): its status (ProductionCostReview, empty until requested), the proposed
+        accounting date and the note, audit-logged. Who asked for it, when and at which revision of the run are its approval's
+        (the one approval model, kind WakCostReview; plans/Data-Model-Review.md M5), which the cost close decides. -->
     <extend-entity entity-name="WorkEffort" package="mantle.work.effort">
         <field name="productionCostReviewStatusId" type="id" enable-audit-log="true"/>
-        <field name="productionCostReviewDate" type="date-time" enable-audit-log="true"/>
-        <field name="productionCostReviewByUserId" type="id" enable-audit-log="true"/>
-        <field name="productionCostReviewRevision" type="number-integer" enable-audit-log="true"/>
         <field name="productionCostAccountingDate" type="date" enable-audit-log="true"/>
         <field name="productionCostReviewNote" type="text-medium" enable-audit-log="true"/>
         <relationship type="one" title="ProductionCostReview" related="moqui.basic.StatusItem"
@@ -103,17 +101,10 @@ along with this software (see the LICENSE.md file). If not, see
     </extend-entity>
 
 <!-- The lifecycle of Manufacturing's production runs (design-manufacturing WorkOrderDetail, §12 M2 and M4; impl-manufacturing
-    P5a; ProductionOrders.js): the staged release a supervisor approves, and the short lines a staged release leaves blocked.
-    A file of its own so it merges apart from entity/work/ProductionEntities.xml. -->
-    <!-- A supervisor's approval of a staged release (transition#ProductionOrder approveStaged): the run's revision it was
-        given at, who gave it and when. It holds while the run stays at that revision; any change of the draft asks for it
-        again. -->
-    <extend-entity entity-name="WorkEffort" package="mantle.work.effort">
-        <field name="productionStagedRevision" type="number-integer" enable-audit-log="true"/>
-        <field name="productionStagedByUserId" type="id" enable-audit-log="true"/>
-        <field name="productionStagedDate" type="date-time" enable-audit-log="true"/>
-    </extend-entity>
-
+    P5a; ProductionOrders.js): the short lines a staged release leaves blocked. A supervisor's approval of a staged release is
+    an approval of the run at its revision on the one approval model (kind WakStagedRelease; plans/Data-Model-Review.md M5),
+    which holds while the run stays at that revision. A file of its own so it merges apart from
+    entity/work/ProductionEntities.xml. -->
     <!-- when a run's gates were written (its release under P8): a run with this date reads its gates only, so a template
         published after the release adds no gate to it -->
     <extend-entity entity-name="WorkEffort" package="mantle.work.effort">
@@ -136,7 +127,9 @@ along with this software (see the LICENSE.md file). If not, see
     person's time stays the Projects TimeEntry (TimesheetServices' timers); the labor and machine cost events are
     ProductionCostEvent rows written by record#ProductionCostEvent. -->
     <!-- An operation's start override (override#ProductionOperationStart, design §13's skill and acknowledgment decision):
-        a supervisor's reason that lets the operation start without the required skills or acknowledgment, audit-logged;
+        a supervisor's reason that lets the operation start without the required skills or acknowledgment, audit-logged; who
+        asked for it and the supervisor who gave it are its approval's (the one approval model, kind WakStartOverride, R40),
+        which the start reads it by;
         and what its completion reported (complete#ProductionOperation): the good and the lost quantity of the operation,
         whether or not it is the one that receives the output. -->
     <extend-entity entity-name="WorkEffort" package="mantle.work.effort">
@@ -146,8 +139,6 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="productionStartOverrideChecks" type="text-short" enable-audit-log="true"><description>The checks the
             override lets pass: SKILL_MISSING, and ACKNOWLEDGMENT_REQUIRED when the supervisor also waived the
             acknowledgment</description></field>
-        <field name="productionStartOverrideByUserId" type="id" enable-audit-log="true"/>
-        <field name="productionStartOverrideDate" type="date-time" enable-audit-log="true"/>
     </extend-entity>
 
     <!-- the plan a work order executes (P14's generation sets it): its completion is what advances the plan's due projection -->
@@ -212,11 +203,10 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="stagedShortQuantity" type="number-decimal" enable-audit-log="true"/>
     </extend-entity>
 
-    <!-- A supervisor's approval of output beyond an output line's target and the policy's overproduction tolerance
-        (approve#ProductionException): how much more may be received, who approved it and when, audit-logged. -->
+    <!-- What a supervisor's approval of output beyond an output line's target and the policy's overproduction tolerance
+        (approve#ProductionException) applied: how much more may be received, audit-logged. Who approved it and when are the
+        approval's (kind WakOverproduction on the request's quantity event, plans/Data-Model-Review.md M5). -->
     <extend-entity entity-name="ProductionRunLine" package="mantle.work.production">
         <field name="overApprovedQuantity" type="number-decimal" enable-audit-log="true"/>
-        <field name="overApprovedByUserId" type="id" enable-audit-log="true"/>
-        <field name="overApprovedDate" type="date-time" enable-audit-log="true"/>
     </extend-entity>
 </entities>

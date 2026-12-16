@@ -95,9 +95,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="enteredByPartyId" type="id"/>
 
         <field name="parentOrderId" type="id"><description>The original/parent order this is based on, used for all order clones including recurring orders</description></field>
-        <field name="recurCronExpression" type="text-medium"><description>If populated is a recurring order, automatically cloned if in Approved status</description></field>
-        <field name="lastOrderedDate" type="date-time"><description>For recurring orders the date/time of the most recent clone/recurrence</description></field>
-        <field name="recurAutoInvoice" type="text-indicator"><description>If Y and cloned recurring order successfully auto-approved then also invoice/bill the order immediately</description></field>
+        <!-- recurCronExpression, lastOrderedDate and recurAutoInvoice are a recurring base's: OrderRecurrence (K5) -->
 
         <field name="remainingSubTotal" type="currency-amount"/>
         <field name="grandTotal" type="currency-amount"/>

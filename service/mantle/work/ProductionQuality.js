@@ -664,9 +664,6 @@ function scrapToRun(userScope, inspection, asset, quantity, p) {
         reasonCategoryEnumId: "PrcScrap",
         comments: "Disposition of inspection " + inspection.qualityInspectionId,
         statusId: "PlsApproved",
-        requestedByUserId: ec.user.userId,
-        approvedByUserId: ec.user.userId,
-        approvedDate: ec.user.nowTimestamp,
         lossDate: ec.user.nowTimestamp,
         createdByUserId: ec.user.userId
     })

@@ -48,19 +48,14 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="partyId"/></member-entity>
         <member-entity entity-alias="ORG" entity-name="mantle.party.Organization" join-from-alias="PTY" join-optional="true">
             <key-map field-name="partyId"/></member-entity>
-        <member-entity entity-alias="PID" entity-name="mantle.party.PartyIdentification" join-from-alias="PTY" join-optional="true">
-            <key-map field-name="partyId"/>
-            <entity-condition>
-                <econdition field-name="partyIdTypeEnumId" value="PtidSsn"/>
-            </entity-condition>
-        </member-entity>
+        <!-- no PartyIdentification member: a party may have more than one of a type (K2, 12 #1), which would repeat the
+            employment, and no reader took the SSN from here (PayrollDocumentServices finds it on its own) -->
         <alias-all entity-alias="EMPL"/>
         <alias-all entity-alias="PREL"/>
         <alias-all entity-alias="EPOS" prefix="position"/>
         <alias-all entity-alias="PTY"><exclude field="comments"/></alias-all>
         <alias-all entity-alias="PER"/>
         <alias-all entity-alias="ORG"/>
-        <alias-all entity-alias="PID"/>
     </view-entity>
 
     <view-entity entity-name="EmploymentSalaryFromDetail" package="mantle.humanres.employment">

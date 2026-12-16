@@ -199,12 +199,12 @@ function scan(p) {
     for (const field of ["productId", "pseudoId"])
         for (const row of Array.from(find("mantle.product.Product").condition(field, "in", unique).list()))
             found.add(row.productId)
-    for (const entity of ["mantle.product.ProductIdentification", "mantle.product.ProductOtherIdentification"])
+    // own and other identifications, one entity (K2); a store's or a segment's code only in its own scope
+    for (const entity of ["mantle.product.ProductIdentification"])
         for (const row of Array.from(find(entity).condition("idValue", "in", unique).list())) {
             if (
-                entity.endsWith("OtherIdentification") &&
-                ((row.productStoreId && row.productStoreId !== p.productStoreId) ||
-                    (row.marketSegmentId && row.marketSegmentId !== p.marketSegmentId))
+                (row.productStoreId && row.productStoreId !== p.productStoreId) ||
+                (row.marketSegmentId && row.marketSegmentId !== p.marketSegmentId)
             )
                 continue
             found.add(row.productId)

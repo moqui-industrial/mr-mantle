@@ -56,8 +56,10 @@ feature("a closed project refuses manual task and planning changes while complet
         call(`${TASK}.add#TaskLabel`, {workEffortId: closedTask, workEffortCategoryId: "PWCLOSED_LBL"})
         const commentId = call(`${TASK}.add#TaskComment`, {workEffortId: closedTask, body: "Historical note"}).communicationEventId
         // a request waiting on the milestone when the project closes: deciding it is a plan change too
-        call("create#mantle.work.effort.WorkEffortApproval", {workEffortApprovalId: "PWCLOSED_APR", workEffortId: closedMilestone,
-            approverPartyId: "EX_JOHN_DOE", statusId: "WeaRequested", requestedDate: effectiveTime})
+        call("create#mantle.approval.Approval", {approvalId: "PWCLOSED_APR", approvalKindEnumId: "WakMilestone",
+            recordEntityName: "mantle.work.effort.WorkEffort", recordId: closedMilestone, recordRevision: "gate:", statusId: "ApvPending",
+            requestedDate: effectiveTime})
+        call("create#mantle.work.effort.MilestoneApprovalFact", {approvalId: "PWCLOSED_APR", workEffortId: closedMilestone, approverPartyId: "EX_JOHN_DOE"})
         call(`${PROJECT}.update#Project`, {workEffortId: closedId, statusId: "WeComplete"})
         const completeError = errorOf(`${TASK}.update#Task`, {workEffortId: closedTask, priority: 6})
         call(`${PROJECT}.update#Project`, {workEffortId: closedId, statusId: "WeClosed"})
@@ -79,7 +81,7 @@ feature("a closed project refuses manual task and planning changes while complet
             profile: errorOf(`${PROJECT}.store#ProjectProfile`, {workEffortId: closedId, modules: "requests"}),
             statusUpdate: errorOf(`${PROJECT}.post#ProjectUpdate`, {workEffortId: closedId, healthEnumId: "WehOnTrack", body: "Refused update"}),
             approvalRequest: errorOf(`${PROJECT}.request#MilestoneApproval`, {workEffortId: closedMilestone}),
-            approvalApprove: errorOf(`${PROJECT}.approve#MilestoneApproval`, {workEffortApprovalId: "PWCLOSED_APR"}),
+            approvalApprove: errorOf(`${PROJECT}.approve#MilestoneApproval`, {approvalId: "PWCLOSED_APR"}),
             approvalRefuse: errorOf(`${PROJECT}.refuse#MilestoneApproval`, {workEffortId: closedMilestone, reason: "Refused refusal"}),
             approvalCancel: errorOf(`${PROJECT}.cancel#MilestoneApproval`, {workEffortId: closedMilestone}),
             docsSpace: errorOf(`${PROJECT}.create#ProjectDocsSpace`, {workEffortId: closedId}),
@@ -90,7 +92,7 @@ feature("a closed project refuses manual task and planning changes while complet
         call("create#mantle.work.time.TimeEntry", {workEffortId: closedTask, partyId: "EX_JOHN_DOE", fromDate: effectiveTime,
             hours: 1, clientHourRate: 100, vendorHourRate: 0, isBillable: "Y"})
         const copied = call(`${PROJECT}.clone#Project`, {baseWorkEffortId: closedId, workEffortId: "PWCOPY", workEffortName: "Copy of closed work"})
-        const approvalStatus = ec.entity.find("mantle.work.effort.WorkEffortApproval").condition("workEffortApprovalId", "PWCLOSED_APR").one().statusId
+        const approvalStatus = ec.entity.find("mantle.approval.Approval").condition("approvalId", "PWCLOSED_APR").one().statusId
         // reopening is the one change a closed project takes, and then its work is editable again
         const reopenError = errorOf(`${PROJECT}.update#Project`, {workEffortId: closedId, statusId: "WeInPlanning"})
         const reopenedStatus = we(closedId).statusId
@@ -106,7 +108,7 @@ feature("a closed project refuses manual task and planning changes while complet
             approvalStatus, reopenError, reopenedStatus, afterReopenError, reopenedPriority}) {
         completeError == null
         Object.keys(errors).filter((key) => !String(errors[key]).includes("PROJECT_CLOSED")) == []
-        approvalStatus == "WeaRequested"
+        approvalStatus == "ApvPending"
         reopenError == null
         reopenedStatus == "WeInPlanning"
         afterReopenError == null

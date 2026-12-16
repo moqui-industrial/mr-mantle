@@ -293,3 +293,25 @@ feature("a row that fails at apply does not stop the next; equipment whose sourc
         keyed("MILL2-" + run).length == 0
     }
 })
+// K2 (plans/Data-Model-Review.md 12 #1): an asset's identifiers have ids of their own, so a second tag of one type is another
+// row, and the import still reads the one source key it wrote
+feature("an asset holds two identifiers of one type", {
+    when() {
+        const assetId = prefix + "_B_PUMP"
+        const tag = idValue =>
+            call("create#mantle.product.asset.AssetIdentification", {assetId, identificationTypeEnumId: "AitTrackingLabel", idValue})
+                .assetIdentificationId
+        const first = tag("FLEET-7"),
+            second = tag("REG-7")
+        return {first, second, tags: rows("mantle.product.asset.AssetIdentification", {assetId, identificationTypeEnumId: "AitTrackingLabel"})}
+    },
+    then({first, second, tags}) {
+        first != second
+        tags.map(row => row.idValue).sort() == ["FLEET-7", "REG-7"]
+        // the import's one source key of the asset is still one
+        rows("mantle.product.asset.AssetIdentification", {
+            assetId: prefix + "_B_PUMP",
+            identificationTypeEnumId: "AitMntSourceKey"
+        }).length == 1
+    }
+})

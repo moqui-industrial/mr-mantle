@@ -21,6 +21,9 @@ const users = {}
 const ids = {}
 
 const header = orderId => one("mantle.order.OrderHeader", {orderId})
+// a base read with its recurrence (OrderRecurrence, Mantle's extension of the order, K5), and the recurrence alone
+const base = orderId => one("mantle.order.OrderHeaderAndRecurrence", {orderId})
+const recurrence = orderId => one("mantle.order.OrderRecurrence", {orderId})
 const children = baseOrderId =>
     system(() => Array.from(ec.entity.find("mantle.order.OrderHeader").condition("parentOrderId", baseOrderId).list()))
 const count = (entity, values) => system(() => ec.entity.find(entity).condition(values).count())
@@ -110,7 +113,7 @@ const monthly = (extra = {}) =>
         },
         extra
     )
-const revisionOf = baseOrderId => String(header(baseOrderId).recurRevision ?? 1)
+const revisionOf = baseOrderId => String(base(baseOrderId).recurRevision ?? 1)
 const run = baseOrderId =>
     system(() => {
         ec.message.pushErrors()
@@ -309,18 +312,18 @@ feature("an approved order becomes a monthly base: a template every reader leave
         header(ids.base).orderPurposeEnumId == "OrpRecurringTemplate"
         header(ids.base).statusId == "OrderApproved"
         system(() => one("mantle.order.OrderPart", {orderId: ids.base, orderPartSeqId: "01"}).statusId) == "OrderApproved"
-        header(ids.base).recurTimeZone == zone
-        header(ids.base).recurAgreementId == f.prefix + "_AGR"
+        base(ids.base).recurTimeZone == zone
+        base(ids.base).recurAgreementId == f.prefix + "_AGR"
         header(ids.base).placedDate == null
         count("mantle.account.payment.Payment", {orderId: ids.base}) == 0
         // the order it came from stays an ordinary order
-        header(ids.source).recurCronExpression == null
+        recurrence(ids.source) == null
         header(ids.source).orderPurposeEnumId == null
         code(stale.refused) == "REVISION_CHANGED"
         edited.refused == ""
         back.refused == ""
-        header(ids.base).recurCronExpression == "0 0 7 1 * ?"
-        header(ids.base).recurAutoInvoice == "N"
+        base(ids.base).recurCronExpression == "0 0 7 1 * ?"
+        base(ids.base).recurAutoInvoice == "N"
         invoice.includes("RECURRING_TEMPLATE")
         shipment.includes("RECURRING_TEMPLATE")
         listed.some(row => row.baseOrderId == ids.base && row.nextText != "" && row.customerName != "")
@@ -351,12 +354,11 @@ feature("two runs of the due occurrence and the job make one order, with no paym
         made[0].orderId == first
         made[0].orderPurposeEnumId == null
         made[0].statusId == "OrderPlaced"
-        made[0].recurCronExpression == null
-        made[0].recurAgreementId == null
+        recurrence(made[0].orderId) == null
         // the occurrence is the 1st at 07:00 in the base's zone
         ec.l10n.format(made[0].recurOccurrenceDate, "d HH:mm", null, zone) == "1 07:00"
         count("mantle.account.payment.Payment", {orderId: first}) == 0
-        header(ids.base).lastOrderedDate != null
+        base(ids.base).lastOrderedDate != null
         code(retry.refused) == "NOTHING_DUE"
     }
 })
@@ -365,7 +367,7 @@ feature("a paused base and an ended one make none; a resumed base skips the paus
     when() {
         // the base due again: its last order a month and a half ago
         system(() =>
-            call("update#mantle.order.OrderHeader", {orderId: ids.base, lastOrderedDate: new Date(Date.now() - 45 * dayMs)})
+            call("update#mantle.order.OrderRecurrence", {orderId: ids.base, lastOrderedDate: new Date(Date.now() - 45 * dayMs)})
         )
         // the occurrence ordered already (feature 2's) answers its order, not a second one (recurOccurrenceDate, not lastOrderedDate)
         const firstOrderId = children(ids.base)[0].orderId
@@ -477,11 +479,11 @@ feature("a base whose agreement ended fails, named on the base, and the next bas
     },
     then({failing}) {
         children(ids.agreed).length == 0
-        String(header(ids.agreed).recurFailureMessage).includes("AGREEMENT_INACTIVE")
-        header(ids.agreed).recurFailureDate != null
+        String(base(ids.agreed).recurFailureMessage).includes("AGREEMENT_INACTIVE")
+        base(ids.agreed).recurFailureDate != null
         failing.some(row => row.baseOrderId == ids.agreed && row.failureText.includes("AGREEMENT_INACTIVE"))
         children(ids.third).length == 1
-        header(ids.third).recurFailureDate == null
+        base(ids.third).recurFailureDate == null
         // the first base's occurrence was ordered once already: the job did not order it again
         children(ids.base).length == 1
     }
@@ -610,7 +612,7 @@ feature("a base repeats the source's charge and discount lines; each order is ta
             })
         )
         system(() => call("mantle.order.OrderServices.create#RecurringOrders", {}))
-        const untaxedBase = header(untaxed)
+        const untaxedBase = base(untaxed)
         const untaxedCount = children(untaxed).length
         return {
             untaxedBase,

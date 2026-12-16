@@ -154,15 +154,29 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="EdiControlSequence" package="mantle.edi" cache="never">
         <description>The last control number sent at a level (ISA13, GS06, ST02) for an organization, partner, environment
             (usage code) and direction, allocated under a row lock in the transaction that records the document's
-            envelope, so a number is never sent twice and a retry sends the recorded one again.</description>
-        <field name="organizationPartyId" type="id" is-pk="true"/>
-        <field name="partnerPartyId" type="id" is-pk="true"/>
-        <field name="usageCode" type="text-short" is-pk="true"/>
-        <field name="directionEnumId" type="id" is-pk="true"/>
-        <field name="controlLevel" type="text-short" is-pk="true">
+            envelope, so a number is never sent twice and a retry sends the recorded one again. A counter has an id of its
+            own, with the five parts of its match as fields, one counter for each (EDI_CONTROL_SCOPE; plans/Data-Model-Review.md
+            K2), so another dimension of the match is a new field, not a key change.</description>
+        <field name="ediControlSequenceId" type="id" is-pk="true"
+                default="ec.entity.sequencedIdPrimary('mantle.edi.EdiControlSequence')"/>
+        <field name="organizationPartyId" type="id" not-null="true" create-only="true"/>
+        <field name="partnerPartyId" type="id" not-null="true" create-only="true"/>
+        <field name="usageCode" type="text-short" not-null="true" create-only="true"/>
+        <field name="directionEnumId" type="id" not-null="true" create-only="true"/>
+        <field name="controlLevel" type="text-short" not-null="true" create-only="true">
             <description>ISA, GS or ST</description>
         </field>
         <field name="lastNumber" type="number-integer"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="Partner" related="mantle.party.Party">
+            <key-map field-name="partnerPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="EdiDirection" related="moqui.basic.Enumeration">
+            <key-map field-name="directionEnumId"/></relationship>
+        <index name="EDI_CONTROL_SCOPE" unique="true">
+            <index-field name="organizationPartyId"/><index-field name="partnerPartyId"/><index-field name="usageCode"/>
+            <index-field name="directionEnumId"/><index-field name="controlLevel"/>
+        </index>
     </entity>
 
     <entity entity-name="EdiInterchange" package="mantle.edi" cache="never">

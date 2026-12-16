@@ -22,6 +22,22 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const {find, one, rows, call, denied, access} = lib
+// an operation's start override is approved on the one approval model (kind WakStartOverride, R40: ProductionApprovals.js)
+const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionApprovals.js")
+const OVERRIDE_KIND = "WakStartOverride"
+// The override's revision: what the supervisor let pass and why, so the approval holds for that override alone.
+const overrideRevision = op => "override:" + (op.productionStartOverrideChecks || "") + ":" + (op.productionStartOverride || "")
+// Whether the operation's start override is in force: one is recorded and its approval holds (R14, at the start).
+const overrideHolds = (op, run) =>
+    !blank(op.productionStartOverride) && approvals().holds(OVERRIDE_KIND, op.workEffortId, run).holds
+// Whether the override lets the current user's start pass: it holds, and the user starting is not the supervisor who gave it
+// unless the production policy allows self-approval (S3: who overrode a check does not use the override themselves).
+function overrideApplies(op, run) {
+    if (!overrideHolds(op, run)) return false
+    if (approvals().selfAllowed(run)) return true
+    const decision = approvals().lastDecision(OVERRIDE_KIND, WORK, op.workEffortId)
+    return !decision || decision.decidedByUserId !== ec.user.userId
+}
 
 const WORK = "mantle.work.effort.WorkEffort",
     LINE = "mantle.work.production.ProductionRunLine",
@@ -273,9 +289,7 @@ function startChecks(run, op, partyId) {
             .map(row => row.workEffortContentId)
     )
     const unread = instructions.filter(row => !acknowledged.has(row.workEffortContentId))
-    const overrideChecks = blank(op.productionStartOverride)
-        ? []
-        : String(op.productionStartOverrideChecks || "SKILL_MISSING").split(",")
+    const overrideChecks = !overrideApplies(op, run) ? [] : String(op.productionStartOverrideChecks || "SKILL_MISSING").split(",")
     const overrideText = overrideChecks.length ? "overridden by a supervisor: " + op.productionStartOverride : null
     const skillOverride = overrideChecks.includes("SKILL_MISSING"),
         readOverride = overrideChecks.includes("ACKNOWLEDGMENT_REQUIRED")
@@ -501,9 +515,12 @@ function readOperation(p) {
             readinessText: readiness?.readinessText || "",
             predecessorText: predecessors.map(pred => opName(pred) + " (" + opText(pred.statusId) + ")").join(", "),
             outputOperation: isOutputOperation(run, op),
-            override: op.productionStartOverride || null,
-            overrideText: op.productionStartOverride
-                ? "Start overridden " + when(op.productionStartOverrideDate) + ": " + op.productionStartOverride
+            override: overrideHolds(op, run) ? op.productionStartOverride : null,
+            overrideText: overrideHolds(op, run)
+                ? "Start overridden " +
+                  when(approvals().lastDecision(OVERRIDE_KIND, WORK, op.workEffortId)?.decisionDate) +
+                  ": " +
+                  op.productionStartOverride
                 : null
         },
         run: {
@@ -559,8 +576,33 @@ function readOperation(p) {
             machine: operate && open && policy.machineRuntimeEnumId !== "PmrNotRecorded",
             override: access.has("PRODUCTION_SUPERVISE") && open,
             receiveOutput: access.has("STOCK_ISSUE")
-        }
+        },
+        // who may have asked for a start override (R40: the supervisor names them): the users of the run's and the
+        // operation's assignees
+        overrideAskers: access.has("PRODUCTION_SUPERVISE") && open ? askersOf(run, op) : []
     }
+}
+// The parties assigned to the operation now, the operation's own first, then the run's.
+function assigneesOf(run, op) {
+    return Array.from(
+        new Set(
+            rows(PARTY, {workEffortId: op.workEffortId, roleTypeId: "Assignee"})
+                .concat(rows(PARTY, {workEffortId: run.workEffortId, roleTypeId: "Assignee"}))
+                .filter(row => lib.active(row))
+                .map(row => row.partyId)
+        )
+    )
+}
+// Who may be named as having asked for a start override: the active users (enabled, not terminated) of the assignees, the
+// caller left out (who names none is the asker).
+function askersOf(run, op) {
+    const partyIds = assigneesOf(run, op)
+    if (!partyIds.length) return []
+    const names = lib.partyNames(partyIds)
+    const now = lib.ms(ec.user.nowTimestamp)
+    return Array.from(find("moqui.security.UserAccount").condition("partyId", "in", partyIds).list())
+        .filter(row => row.disabled !== "Y" && (lib.ms(row.terminateDate) ?? Infinity) > now && row.userId !== ec.user.userId)
+        .map(row => ({value: row.userId, label: names[row.partyId] || row.username || row.userId, partyId: row.partyId}))
 }
 
 // ===== get#ProductionInstructions and record#InstructionStep =====
@@ -706,7 +748,8 @@ function overrideStart(p) {
     const begun = posting.begin(p, "ProductionOperationOverride", "PRODUCTION_SUPERVISE", [
         "operationWorkEffortId",
         "reason",
-        "acknowledgment"
+        "acknowledgment",
+        "requestedByUserId"
     ])
     if (begun.previous) return begun.previous
     const {op, run} = operationOf(posting.scope(), p.operationWorkEffortId, true)
@@ -719,14 +762,40 @@ function overrideStart(p) {
     call("update#" + WORK, {
         workEffortId: op.workEffortId,
         productionStartOverride: reason.slice(0, 255),
-        productionStartOverrideChecks: yes(p.acknowledgment) ? "SKILL_MISSING,ACKNOWLEDGMENT_REQUIRED" : "SKILL_MISSING",
-        productionStartOverrideByUserId: ec.user.userId,
-        productionStartOverrideDate: ec.user.nowTimestamp
+        productionStartOverrideChecks: yes(p.acknowledgment) ? "SKILL_MISSING,ACKNOWLEDGMENT_REQUIRED" : "SKILL_MISSING"
     })
+    // one action by the supervisor (R40): the approval asked by the person who asked for the override (an active user of the
+    // operation's assignees, else the supervisor) and approved by the supervisor at once, never left waiting; their own
+    // override, and one of an operation they are assigned to, is refused unless the policy allows it (S3)
+    const named = str(p.requestedByUserId)
+    const requestedByUserId = named && named !== ec.user.userId ? named : null
+    const asker = requestedByUserId ? askersOf(run, op).find(row => row.value === requestedByUserId) : null
+    if (requestedByUserId && !asker)
+        denied(
+            "REQUESTER_INVALID",
+            "Name an active assignee of operation " + opName(op) + " as the one who asked for the override"
+        )
+    const assignees = assigneesOf(run, op)
+    if (myParty() && assignees.includes(myParty()) && !approvals().selfAllowed(run))
+        denied("SELF_APPROVAL_DENIED", "You are assigned to operation " + opName(op) + "; another supervisor overrides its start")
+    const subjectPartyId = asker?.partyId || assignees[0] || null
+    const decided = approvals().refusingOwn(
+        () =>
+            approvals().askAndApprove(OVERRIDE_KIND, op.workEffortId, run, {
+                requestedByUserId,
+                subjectPartyId,
+                justification: reason,
+                reason,
+                complete: true
+            }),
+        "this start override"
+    )
     return posting.complete(begun.op, run.ownerPartyId, WORK, op.workEffortId, {
         resultCode: "OVERRIDDEN",
         operationWorkEffortId: op.workEffortId,
-        workEffortId: run.workEffortId
+        workEffortId: run.workEffortId,
+        approvalId: decided.approvalId,
+        requestedByUserId: requestedByUserId || ec.user.userId
     })
 }
 function start(p) {
@@ -1424,7 +1493,26 @@ const operationsTable = {
     syncLabor,
     time: readTime
 }
+// The start override's kind of approval (ProductionApprovals.js): the operation is its record, bound to the override recorded
+// on it (the checks it lets pass and the reason).
+const approvalKinds = {
+    [OVERRIDE_KIND]: {
+        run: recordId => {
+            const op = one(WORK, {workEffortId: recordId})
+            return op?.parentWorkEffortId ? one(WORK, {workEffortId: op.parentWorkEffortId}) : null
+        },
+        revision: recordId => overrideRevision(one(WORK, {workEffortId: recordId}) || {}),
+        describe: recordId => {
+            const op = one(WORK, {workEffortId: recordId})
+            return {
+                label: "start override of operation " + (op?.workEffortName || recordId),
+                message: {operationWorkEffortId: recordId, workEffortId: op?.parentWorkEffortId || null}
+            }
+        }
+    }
+}
 ;({
+    approvalKinds,
     machineEvent,
     laborEvent,
     execute: (op, parameters) => {

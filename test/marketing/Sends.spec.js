@@ -53,7 +53,7 @@ function approve(campaignSendId) {
         decision: "approve"
     })
     if (decided.refusal) throw new Error("decide: " + decided.refusal)
-    return decided.marketingDecisionId
+    return decided.approvalId
 }
 const newSend = (fields = {}) =>
     as(
@@ -473,7 +473,7 @@ feature("a change of the content, sender, audience or schedule ends the approval
                 refusal: out.refusal,
                 approvalEnded: out.approvalEnded,
                 state: sendRow(ids.send).statusId,
-                superseded: !!row("mantle.marketing.campaign.MarketingDecision", {marketingDecisionId: decisionId}).supersededDate
+                superseded: row("mantle.approval.Approval", {approvalId: decisionId}).statusId === "ApvVoided"
             }
         }
         // the excluded list took Eve out; a holder of approval who made the revision's change is its author

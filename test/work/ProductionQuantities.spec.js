@@ -25,6 +25,8 @@ const find = (entity, conditions = {}) => ec.entity.find(entity).condition(condi
 const one = (entity, conditions) => find(entity, conditions).one()
 const rows = (entity, conditions) => Array.from(find(entity, conditions).list())
 const n = value => (value == null ? null : Number(String(value)))
+// a method is released by another METHOD_APPROVE holder than who wrote its draft (WakBomRelease, WakRoutingRelease)
+const methods = () => ec.resource.script("component://mr-mantle/test/work/MethodReleaseLib.js")
 const since = "2000-01-01T00:00:00Z"
 const state = {}
 let keySeq = 0
@@ -58,6 +60,18 @@ function invoke(service, parameters) {
     }
 }
 const run = (username, service, parameters) => as(username, () => invoke(service, parameters))
+// a record's latest approval of a kind (the one approval model) and its decisions, oldest first
+function approvalOf(approvalKindEnumId, recordEntityName, recordId) {
+    const approval = Array.from(
+        find("mantle.approval.Approval", {approvalKindEnumId, recordEntityName, recordId: recordId || "_NA_"})
+            .orderBy("-requestedDate")
+            .list()
+    )[0]
+    const decisions = approval
+        ? Array.from(find("mantle.approval.ApprovalDecision", {approvalId: approval.approvalId}).orderBy("decisionDate").list())
+        : []
+    return {approval: approval || null, decisions}
+}
 function user(partyId, permissions, organizationPartyId = org) {
     call("create#moqui.security.UserGroup", {userGroupId: partyId + "_G"})
     for (const userPermissionId of permissions)
@@ -238,7 +252,7 @@ spec({
                 changeReason: "Spec operation"
             }).operationWorkEffortId
             const routing = call(R + "get#RoutingDetail", {workEffortId: routeId})
-            call(R + "release#RoutingDraft", {
+            methods().release(R + "release#RoutingDraft", {
                 workEffortId: routeId,
                 expectedRevision: routing.expectedRevision,
                 changeReason: "Spec"
@@ -258,7 +272,11 @@ spec({
                     changeReason: "Spec line"
                 })
             const detail = call(B + "get#BomDetail", {productBomId})
-            call(B + "release#BomDraft", {productBomId, expectedRevision: detail.expectedRevision, changeReason: "Spec release"})
+            methods().release(B + "release#BomDraft", {
+                productBomId,
+                expectedRevision: detail.expectedRevision,
+                changeReason: "Spec release"
+            })
         })
         // the policy: a 10% overproduction tolerance for the organization; the flag plant completes on its final receipt;
         // the reasons: a scrap and a process loss reason, and a scrap reason above 15% of the quantity for a supervisor
@@ -581,7 +599,31 @@ feature("output beyond the overproduction tolerance waits for a supervisor, then
         const approved = decide("ppq_super")
         const again = decide("ppq_super")
         const received = record("ppq_operator", r.workEffortId, {good: 2})
+        const decidedApproval = approvalOf("WakOverproduction", QEVENT, eventId)
+        const read = quantities("ppq_reader", r.workEffortId)
+        // a supervisor's own overproduction request is another supervisor's to decide (S3, the model's self rule)
+        const own = record("ppq_super", r.workEffortId, {good: 1})
+        const ownId = own.result?.productionQuantityEventId
+        const ownDecision = run("ppq_super", P + "approve#ProductionException", {
+            operationKey: key(),
+            productionQuantityEventId: ownId
+        })
+        // an approver decides the quantity asked for, never another (the request's revision): each step approves the same
+        const otherQuantity = run("ppq_super2", P + "approve#ProductionException", {
+            operationKey: key(),
+            productionQuantityEventId: ownId,
+            quantity: 5
+        })
+        const otherDecision = run("ppq_super2", P + "approve#ProductionException", {
+            operationKey: key(),
+            productionQuantityEventId: ownId
+        })
         return {
+            decidedApproval,
+            own,
+            ownDecision,
+            otherQuantity,
+            otherDecision,
             full,
             withinTolerance,
             beyond,
@@ -594,7 +636,7 @@ feature("output beyond the overproduction tolerance waits for a supervisor, then
             approved,
             again,
             received,
-            read: quantities("ppq_reader", r.workEffortId)
+            read
         }
     },
     then(x) {
@@ -623,6 +665,17 @@ feature("output beyond the overproduction tolerance waits for a supervisor, then
         output.over == "3"
         output.approvedOver == "2"
         output.receivable == "0"
+        // the decision is the approval's: asked by the operator, decided by the supervisor
+        x.decidedApproval.approval.statusId == "ApvApproved"
+        x.decidedApproval.approval.requestedByUserId == "PPQ_OPERATOR"
+        x.decidedApproval.decisions.length == 1
+        x.decidedApproval.decisions[0].decidedByUserId == "PPQ_SUPER"
+        x.own.result.resultCode == "APPROVAL_REQUESTED"
+        x.ownDecision.error.includes("SELF_APPROVAL_DENIED")
+        x.otherQuantity.error.includes("QUANTITY_CHANGED")
+        x.otherDecision.error == ""
+        x.otherDecision.result.resultCode == "APPROVED"
+        x.otherDecision.result.approvedQuantity == "1"
     }
 })
 
@@ -678,6 +731,9 @@ feature("a loss above its reason's threshold waits for a supervisor, who approve
             supervisor,
             ownApproval,
             otherApproval,
+            bigApproval: approvalOf("WakProductionLoss", LOSS, big.result?.productionLossId),
+            refusedApproval: approvalOf("WakProductionLoss", LOSS, bigAgain.result?.productionLossId),
+            smallApproval: approvalOf("WakProductionLoss", LOSS, small.result?.productionLossId),
             read: quantities("ppq_reader", r.workEffortId),
             found: run("ppq_reader", P + "find#ProductionLosses", {workEffortId: r.workEffortId}),
             pendingFound: run("ppq_reader", P + "find#ProductionLosses", {statusId: "PlsRefused", workEffortId: r.workEffortId}),
@@ -698,6 +754,13 @@ feature("a loss above its reason's threshold waits for a supervisor, who approve
         x.supervisor.result.statusId == "PlsPending"
         x.ownApproval.error.includes("SELF_APPROVAL_DENIED")
         x.otherApproval.result.resultCode == "APPROVED"
+        // each exceptional loss is an approval of the one model; one under the threshold asks none
+        x.bigApproval.approval.statusId == "ApvApproved"
+        x.bigApproval.approval.requestedByUserId == "PPQ_OPERATOR"
+        x.bigApproval.decisions[0].decidedByUserId == "PPQ_SUPER"
+        x.refusedApproval.approval.statusId == "ApvRefused"
+        x.refusedApproval.decisions[0].reason == "Recount"
+        x.smallApproval.approval == null
         outputRow(x.read).scrap == "5"
         outputRow(x.read).pendingLoss == "0"
         x.found.lossRowsCount == 4
@@ -715,20 +778,75 @@ feature("a loss above its reason's threshold waits for a supervisor, who approve
 feature("with allowSelfApproval Y a supervisor's own loss above the threshold is approved as it is recorded", {
     when() {
         const r = runningRun(10)
-        const {productionPolicyId, expectedRevision, scheduleRevision} =
-            run("ppq_admin", P + "get#ProductionPolicy", {organizationPartyId: org})
+        const {productionPolicyId, expectedRevision, scheduleRevision} = run("ppq_admin", P + "get#ProductionPolicy", {
+            organizationPartyId: org
+        })
         const policy = run("ppq_admin", P + "store#ProductionPolicy", {
             organizationPartyId: org,
             allowSelfApproval: "Y",
-            productionPolicyId, expectedRevision, scheduleRevision,
+            productionPolicyId,
+            expectedRevision,
+            scheduleRevision,
             changeReason: "Supervisors approve their own"
         })
         const own = loss("ppq_super", r.workEffortId, {lossTypeEnumId: "PltOutputScrap", quantity: 2, reasonCode: "PPQ_BIG"})
-        return {policy, own}
+        return {policy, own, ownApproval: approvalOf("WakProductionLoss", LOSS, own.result?.productionLossId)}
     },
     then(x) {
         x.policy.error == ""
         x.own.result.statusId == "PlsApproved"
+        // asked and decided in the one call, recorded as a self-approval
+        x.ownApproval.approval.statusId == "ApvApproved"
+        x.ownApproval.approval.requestedByUserId == "PPQ_SUPER"
+        x.ownApproval.decisions.length == 1
+        x.ownApproval.decisions[0].isSelfApproved == "Y"
+    }
+})
+
+// R14 at the action: a rule asking two supervisors, added while a loss waits, is applied at the decision; the loss takes
+// effect only when its approval is complete
+feature("a rule added while a loss waits asks two supervisors, and the loss takes effect only after both", {
+    when() {
+        const r = runningRun(10)
+        const pending = loss("ppq_operator", r.workEffortId, {
+            lossTypeEnumId: "PltOutputScrap",
+            quantity: 2,
+            reasonCode: "PPQ_BIG"
+        })
+        const lossId = pending.result?.productionLossId
+        const approvalPolicyId = call("create#mantle.approval.ApprovalPolicy", {
+            organizationPartyId: org,
+            approvalKindEnumId: "WakProductionLoss",
+            sequenceNum: 1,
+            approverRoleEnumId: "AprPermission",
+            quorum: 2,
+            fromDate: since
+        }).approvalPolicyId
+        const decide = username =>
+            run(username, P + "approve#ProductionException", {operationKey: key(), productionLossId: lossId})
+        const first = decide("ppq_super")
+        const statusAfterFirst = one(LOSS, {productionLossId: lossId}).statusId
+        const eventsAfterFirst = rows(QEVENT, {productionLossId: lossId}).length
+        const second = decide("ppq_super2")
+        call("update#mantle.approval.ApprovalPolicy", {approvalPolicyId, thruDate: ec.user.nowTimestamp})
+        return {
+            first,
+            statusAfterFirst,
+            eventsAfterFirst,
+            second,
+            loss: one(LOSS, {productionLossId: lossId}),
+            events: rows(QEVENT, {productionLossId: lossId}).length
+        }
+    },
+    then(x) {
+        x.first.error == ""
+        x.first.result.resultCode == "WAITING"
+        x.statusAfterFirst == "PlsPending"
+        x.second.error == ""
+        x.second.result.resultCode == "APPROVED"
+        x.eventsAfterFirst == 0
+        x.loss.statusId == "PlsApproved"
+        x.events == 1
     }
 })
 

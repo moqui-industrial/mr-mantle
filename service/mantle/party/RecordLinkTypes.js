@@ -44,7 +44,7 @@ const codeRuled = new Set([
     "mantle.product.feature.ProductFeature",
     "mantle.product.feature.ProductFeatureGroup",
     "mantle.product.ProductIdentifierPolicy",
-    "mantle.product.ProductOtherIdentification",
+    "mantle.product.ProductIdentification",
     "mantle.product.ProductCatalogOperation",
     "mantle.product.ProductContent",
     "mantle.product.category.ProductCategoryContent",

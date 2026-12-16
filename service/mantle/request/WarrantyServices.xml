@@ -208,8 +208,12 @@ along with this software (see the LICENSE.md file). If not, see
             (required but for covered), the next due date and, for a chargeable repair (partly covered or rejected), the charge
             estimate in its currency (the organization's when not given) and the customer's consent. A manual coverage end
             (overrideCoverageEndDate) needs its reason (OVERRIDE_REASON_REQUIRED). Covering a claim the lookup found expired (a
-            rejection override, through a coverage end set with its reason) and goodwill need WARRANTY_APPROVE, whose holder is
-            recorded as the approver; covering a claim not covered is refused (NOT_COVERED). The decision supersedes the
+            rejection override, through a coverage end set with its reason) and goodwill are exceptions (isException Y): each
+            asks its approval (the one approval model, kind RqkWarrantyException on the claim at this decision; approvalId) and
+            takes effect only while it holds (exceptionState pending until another holder of WARRANTY_APPROVE approves it with
+            decide#WarrantyException; approved at once when the assessor holds WARRANTY_APPROVE and the organization's
+            ServicePolicy warrantyExceptionSelfApproval allows their own, recorded as a self-approval); covering a claim not
+            covered is refused (NOT_COVERED). The decision supersedes the
             claim's earlier ones; the case is not resolved. Requires SUPPORT_CASE_EDIT, the claim's revision (REVISION_REQUIRED;
             STALE_REVISION naming the current one) and its product or serial (EVIDENCE_REQUIRED). Refuses an unknown decision
             (DECISION_INVALID), a charge on a covered or goodwill decision (CHARGE_NOT_ALLOWED) or below zero (CHARGE_INVALID),
@@ -232,11 +236,51 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="warrantyDecisionId"/>
             <parameter name="decisionEnumId"/>
             <parameter name="state"/>
+            <parameter name="approvalId"><description>An exception's approval</description></parameter>
+            <parameter name="exceptionState"><description>An exception's: pending or approved</description></parameter>
             <parameter name="alreadyApplied" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="warrantyOut" from="ec.resource.script('component://mr-mantle/service/mantle/request/Warranty.js').execute('decide', context)"/>
             <script>ec.context.putAll(warrantyOut)</script>
+        </actions>
+    </service>
+    <service verb="decide" noun="WarrantyException" allow-remote="false">
+        <description>Approve or refuse (a refusal needs its reason, REASON_REQUIRED) the claim's current exception, a goodwill
+            decision or a coverage override covering what the lookup found ended (its Approval of kind RqkWarrantyException,
+            plans/Data-Model-Review.md M5, §12 #36), at the claim's revision (REVISION_REQUIRED; STALE_REVISION naming the current
+            one): the engine's decision, which the claim reads at its repair (link#WarrantyWork, check#WarrantyRepair). Refuses the
+            assessor who asked unless the organization's ServicePolicy warrantyExceptionSelfApproval is Y (SELF_APPROVAL), a claim
+            whose current decision is no exception (NOT_EXCEPTION) or whose exception does not wait (NOT_PENDING), and a closed or
+            merged case. Requires WARRANTY_APPROVE (PERMISSION_DENIED) and a case of the user's organizations.</description>
+        <in-parameters>
+            <parameter name="requestId" required="true"/>
+            <parameter name="claimRevision" type="Integer"/>
+            <parameter name="decision" default-value="approve"><description>approve or refuse</description></parameter>
+            <parameter name="reason"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="approvalId"/>
+            <parameter name="approvalDecisionId"/>
+            <parameter name="decisionEnumId"/>
+            <parameter name="complete" type="Boolean"/>
+            <parameter name="warrantyDecisionId"/>
+        </out-parameters>
+        <actions>
+            <set field="warrantyOut" from="ec.resource.script('component://mr-mantle/service/mantle/request/Warranty.js').execute('decideException', context)"/>
+            <script>ec.context.putAll(warrantyOut)</script>
+        </actions>
+    </service>
+    <service verb="answer" noun="ApprovalKind" allow-remote="false">
+        <description>The hook of a warranty exception's kind of approval (ApprovalKind RqkWarrantyException; Warranty.js
+            answerKind), which the approval engine calls with authorization disabled: the claim's revision (its claim revision and
+            current decision), its notice's words (WarrantyExceptionApproval: the claim, outcome, customer and organization, never
+            an amount), the organization's ServicePolicy warrantyExceptionSelfApproval as its self-approval where no rule says
+            otherwise, and who decides: the holders of WARRANTY_APPROVE among the organization's users, and a holder the warranty
+            service admitted to the claim.</description>
+        <implements service="mantle.approval.ApprovalServices.define#Kind"/>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/request/Warranty.js').execute('answerKind', context))</script>
         </actions>
     </service>
     <service verb="link" noun="WarrantyWork" allow-remote="false">

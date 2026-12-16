@@ -12,11 +12,14 @@ const org = "PO5_ORG",
     other = "PO5_OTHER",
     plant = "PO5_PLANT",
     line = "PO5_LINE",
-    stagedLine = "PO5_LINE_STAGED"
+    stagedLine = "PO5_LINE_STAGED",
+    selfLine = "PO5_LINE_SELF"
 const find = (entity, conditions = {}) => ec.entity.find(entity).condition(conditions).disableAuthz()
 const one = (entity, conditions) => find(entity, conditions).one()
 const rows = (entity, conditions) => Array.from(find(entity, conditions).list())
 const n = value => (value == null ? 0 : Number(String(value)))
+// a method is released by another METHOD_APPROVE holder than who wrote its draft (WakBomRelease, WakRoutingRelease)
+const methods = () => ec.resource.script("component://mr-mantle/test/work/MethodReleaseLib.js")
 const since = "2000-01-01T00:00:00Z"
 const state = {}
 let keySeq = 0
@@ -135,7 +138,11 @@ function method(productId, lines) {
             changeReason: "Spec line"
         })
     const detail = call(B + "get#BomDetail", {productBomId})
-    call(B + "release#BomDraft", {productBomId, expectedRevision: detail.expectedRevision, changeReason: "Spec release"})
+    methods().release(B + "release#BomDraft", {
+        productBomId,
+        expectedRevision: detail.expectedRevision,
+        changeReason: "Spec release"
+    })
     return productBomId
 }
 
@@ -173,7 +180,8 @@ spec({
         })
         for (const [facilityId, facilityName] of [
             [line, "Orders line"],
-            [stagedLine, "Staged line"]
+            [stagedLine, "Staged line"],
+            [selfLine, "Self-approval line"]
         ])
             call("create#mantle.facility.Facility", {
                 facilityId,
@@ -265,7 +273,7 @@ spec({
             const assemble = operation("Assemble", 10)
             const test = operation("Test", 20, assemble)
             const routing = call(R + "get#RoutingDetail", {workEffortId: routeId})
-            call(R + "release#RoutingDraft", {
+            methods().release(R + "release#RoutingDraft", {
                 workEffortId: routeId,
                 expectedRevision: routing.expectedRevision,
                 changeReason: "Spec"
@@ -287,6 +295,13 @@ spec({
             changeReason: "Staged line"
         })
         if (staged.error) throw new Error("Policy failed: " + staged.error)
+        // the self-approval line's supervisors approve their own (plans/Data-Model-Review.md S3)
+        const self = run("po5_admin", P + "store#ProductionPolicy", {
+            facilityId: selfLine,
+            allowSelfApproval: "Y",
+            changeReason: "Supervisors approve their own"
+        })
+        if (self.error) throw new Error("Policy failed: " + self.error)
         tick()
     },
     setup() {
@@ -401,6 +416,92 @@ feature("a short draft waits for a supervisor's staged release, and the short li
     }
 })
 
+// a staged release on the one approval model (kind WakStagedRelease; plans/Data-Model-Review.md M5, R40, S3, R14): a supervisor's
+// approval with no request waiting names who asked, and their own is refused unless the policy allows it; the release checks
+// again that it holds: a change of the draft, or a rule added since asking for two approvers, sends it back to SHORTAGE
+feature("a staged release names who asked, refuses the supervisor's own, and holds at the release only while still met", {
+    when() {
+        const approvalOf = workEffortId =>
+            Array.from(
+                find("mantle.approval.Approval", {approvalKindEnumId: "WakStagedRelease", recordId: workEffortId})
+                    .orderBy("-requestedDate")
+                    .list()
+            )[0] || {}
+        const decisionsOf = approvalId => rows("mantle.approval.ApprovalDecision", {approvalId: approvalId || "_NA_"})
+        // the supervisor's own, then one the planner asked for, named by the supervisor
+        const changed = draft(500)
+        const own = act("po5_super", changed, "approveStaged")
+        // the supervisor names a planner of the run's organization, never another (a reader, one of another organization)
+        const askers =
+            (run("po5_super", P + "get#ProductionLifecycle", {workEffortId: changed}).actions || []).find(
+                row => row.action === "approveStaged"
+            )?.askers || []
+        const notPlanner = act("po5_super", changed, "approveStaged", {requestedByUserId: "PO5_READER"})
+        const outsider = act("po5_super", changed, "approveStaged", {requestedByUserId: "PO5_OUTSIDER"})
+        const named = act("po5_super", changed, "approveStaged", {requestedByUserId: "PO5_PLANNER"})
+        const namedApproval = approvalOf(changed)
+        // a change of the draft after the approval: the release finds it no longer holds
+        call("update#mantle.work.effort.WorkEffort", {workEffortId: changed, productionRevision: revisionOf(changed) + 1})
+        const changedRelease = act("po5_planner", changed, "release")
+        // a rule added after the approval at the same revision asks for two supervisors: not met at the release
+        const ruled = draft(500)
+        const ruledRequest = act("po5_planner", ruled, "requestStaged")
+        const ruledApproved = act("po5_super", ruled, "approveStaged")
+        const approvalPolicyId = call("create#mantle.approval.ApprovalPolicy", {
+            organizationPartyId: org,
+            approvalKindEnumId: "WakStagedRelease",
+            sequenceNum: 1,
+            approverRoleEnumId: "AprPermission",
+            quorum: 2,
+            fromDate: since
+        }).approvalPolicyId
+        const ruledRelease = act("po5_planner", ruled, "release")
+        call("update#mantle.approval.ApprovalPolicy", {approvalPolicyId, thruDate: ec.user.nowTimestamp})
+        // where the policy allows it, the supervisor's own is approved as it is given, recorded as self-approved
+        const selfRun = draft(500, "PO5_FIN", selfLine)
+        const selfApproved = act("po5_super", selfRun, "approveStaged")
+        const selfApproval = approvalOf(selfRun)
+        const selfRelease = act("po5_planner", selfRun, "release")
+        return {
+            own,
+            askers: askers.map(row => row.value),
+            notPlanner,
+            outsider,
+            named,
+            namedApproval,
+            namedDecisions: decisionsOf(namedApproval.approvalId),
+            changedRelease,
+            ruledRequest,
+            ruledApproved,
+            ruledRelease,
+            selfApproved,
+            selfDecisions: decisionsOf(selfApproval.approvalId),
+            selfRelease
+        }
+    },
+    then(r) {
+        r.own.error.includes("SELF_APPROVAL_DENIED")
+        r.askers.includes("PO5_PLANNER") && !r.askers.includes("PO5_READER") && !r.askers.includes("PO5_OUTSIDER")
+        r.notPlanner.error.includes("REQUESTER_INVALID")
+        r.outsider.error.includes("REQUESTER_INVALID")
+        r.named.error == ""
+        r.named.result.resultCode == "APPROVED"
+        r.namedApproval.requestedByUserId == "PO5_PLANNER"
+        r.namedDecisions.length == 1
+        r.namedDecisions[0].decidedByUserId == "PO5_SUPER"
+        r.changedRelease.error.includes("SHORTAGE")
+        r.ruledRequest.result.resultCode == "REQUESTED"
+        r.ruledApproved.result.resultCode == "APPROVED"
+        r.ruledRelease.error.includes("SHORTAGE")
+        r.selfApproved.error == ""
+        r.selfApproved.result.resultCode == "APPROVED"
+        r.selfDecisions.length == 1
+        r.selfDecisions[0].isSelfApproved == "Y"
+        r.selfRelease.error == ""
+        r.selfRelease.result.staged == true
+    }
+})
+
 feature("the staged policy of a line releases a short draft without an approval, its short line blocked", {
     when() {
         const workEffortId = draft(50, "PO5_FIN", stagedLine)
@@ -432,7 +533,7 @@ feature("a later release of the method is found and a re-explosion offered, then
             )
             call(B + "store#BomItem", {bomItemId: bomLine.bomItemId, quantity: 2, changeReason: "Two of RM"})
             const detail = call(B + "get#BomDetail", {productBomId: state.altBom})
-            call(B + "release#BomDraft", {
+            methods().release(B + "release#BomDraft", {
                 productBomId: state.altBom,
                 expectedRevision: detail.expectedRevision,
                 changeReason: "Second"
@@ -718,7 +819,10 @@ feature("the draft header, equipment and people are stored with the revision; a 
                 thruDate: "2030-01-03T08:00:00Z"
             })
         const clash = otherEquipment()
-        const ended = equipment("PO5_ROBOT", {end: true, workEffortAssetAssignId: resources.equipmentRows.find(row => row.assetId == "PO5_ROBOT").workEffortAssetAssignId})
+        const ended = equipment("PO5_ROBOT", {
+            end: true,
+            workEffortAssetAssignId: resources.equipmentRows.find(row => row.assetId == "PO5_ROBOT").workEffortAssetAssignId
+        })
         const afterEnd = otherEquipment()
         act("po5_planner", workEffortId, "release")
         const releasedStore = run("po5_planner", P + "store#ProductionOrder", {

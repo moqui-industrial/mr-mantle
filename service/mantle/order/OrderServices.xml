@@ -2740,7 +2740,7 @@ General Order Placement and eCommerce Usage
             <parameter name="baseOrderId" required="true" default="orderId"/>
             <parameter name="orderId"/>
             <auto-parameters entity-name="mantle.order.OrderHeader" include="nonpk">
-                <exclude field-name="parentOrderId"/><exclude field-name="lastOrderedDate"/></auto-parameters>
+                <exclude field-name="parentOrderId"/></auto-parameters>
             <auto-parameters entity-name="mantle.order.OrderPart" include="nonpk"/>
             <parameter name="requiredByDate" type="Timestamp"/>
             <parameter name="statusId" default-value="OrderOpen"/>
@@ -2774,15 +2774,9 @@ General Order Placement and eCommerce Usage
             <!-- set or clear fields related to order cloning and recurrence -->
             <set field="orderHeader.parentOrderId" from="baseOrderId"/>
             <set field="orderHeader.leadOrderId" from="null"/>
-            <set field="orderHeader.recurCronExpression" from="null"/>
-            <set field="orderHeader.lastOrderedDate" from="null"/>
-            <set field="orderHeader.recurAutoInvoice" from="null"/>
-            <!-- Sales' recurrence fields (impl-sales P16, entity/order/OrderAndPurchaseAndReturnExtensions.xml) are a base's own, never a copy's -->
-            <script><![CDATA[
-                for (const field of ['recurTimeZone', 'recurFromDate', 'recurThruDate', 'recurPausedDate', 'recurResumedDate',
-                        'recurAgreementId', 'recurRevision', 'recurFailureDate', 'recurFailureMessage', 'recurOccurrenceDate'])
-                    orderHeader.set(field, null)
-            ]]></script>
+            <!-- a base's recurrence is its OrderRecurrence row, never copied; the occurrence a generated order was made for is set by
+                create#RecurringOrder -->
+            <set field="orderHeader.recurOccurrenceDate" from="null"/>
 
             <if condition="clearDates">
                 <!-- set the fields even if null, don't do this for other fields -->
@@ -2790,7 +2784,6 @@ General Order Placement and eCommerce Usage
                 <set field="orderHeader.placedDate" from="placedDate"/>
                 <set field="orderHeader.approvedDate" from="approvedDate"/>
                 <set field="orderHeader.completedDate" from="completedDate"/>
-                <!-- don't set this on clones, used for recurring orders to track last date/time of clone/recurrence: <set field="orderHeader.lastOrderedDate" from="lastOrderedDate"/> -->
             </if>
 
             <!-- create new OrderHeader -->
@@ -2920,8 +2913,10 @@ General Order Placement and eCommerce Usage
                 }
             ]]></script>
 
-            <!-- update OrderHeader -->
-            <service-call name="update#mantle.order.OrderHeader" in-map="context"/>
+            <!-- the base's recurrence (OrderRecurrence, K5): made with the first cadence, changed after -->
+            <service-call name="store#mantle.order.OrderRecurrence" in-map="Object.assign({orderId:orderId,
+                recurCronExpression:recurCronExpression, recurAutoInvoice:recurAutoInvoice},
+                lastOrderedDate != null ? {lastOrderedDate:lastOrderedDate} : {})"/>
 
             <!-- cancel reservations if there are any -->
             <service-call name="mantle.product.AssetServices.remove#OrderReservations" in-map="{orderId:orderId}"/>
@@ -2940,7 +2935,8 @@ General Order Placement and eCommerce Usage
             inside its dates and not paused; a base without those fields as before) and is ordered in its own transaction, one
             after another: a base that fails is named in the log and on the base, and the next one runs.</description>
         <actions>
-            <entity-find entity-name="mantle.order.OrderHeader" list="orderHeaderList" cache="false">
+            <!-- the bases: an approved order with its recurrence (OrderRecurrence, K5) -->
+            <entity-find entity-name="mantle.order.OrderHeaderAndRecurrence" list="orderHeaderList" cache="false">
                 <econdition field-name="statusId" value="OrderApproved"/>
                 <econdition field-name="recurCronExpression" operator="is-not-null"/>
                 <econdition field-name="recurPausedDate" operator="is-null"/>
@@ -2984,8 +2980,12 @@ General Order Placement and eCommerce Usage
             <parameter name="orderId"/>
         </out-parameters>
         <actions>
-            <!-- lock the order  -->
-            <entity-find-one entity-name="mantle.order.OrderHeader" value-field="baseOrderHeader" for-update="true">
+            <!-- lock the order, then its recurrence (OrderRecurrence, K5), read as the base with its recurrence -->
+            <entity-find-one entity-name="mantle.order.OrderHeader" value-field="lockedOrderHeader" for-update="true">
+                <field-map field-name="orderId" from="baseOrderId"/></entity-find-one>
+            <entity-find-one entity-name="mantle.order.OrderRecurrence" value-field="baseRecurrence" for-update="true">
+                <field-map field-name="orderId" from="baseOrderId"/></entity-find-one>
+            <entity-find-one entity-name="mantle.order.OrderHeaderAndRecurrence" value-field="baseOrderHeader">
                 <field-map field-name="orderId" from="baseOrderId"/></entity-find-one>
 
             <if condition="!baseOrderHeader?.recurCronExpression">
@@ -3034,11 +3034,11 @@ General Order Placement and eCommerce Usage
             <!-- Place the Order; auto-invoice bills it once it is approved (SalesRecurrence.secas.xml), now or later -->
             <service-call name="mantle.order.OrderServices.place#Order" in-map="{orderId:orderId, requireInventory:false}"/>
 
-            <!-- set lastOrderedDate on recurring order; a run that made its order clears the last failure -->
-            <set field="baseOrderHeader.lastOrderedDate" from="ec.user.nowTimestamp"/>
-            <set field="baseOrderHeader.recurFailureDate" from="null"/>
-            <set field="baseOrderHeader.recurFailureMessage" from="null"/>
-            <entity-update value-field="baseOrderHeader"/>
+            <!-- set lastOrderedDate on the base's recurrence; a run that made its order clears the last failure -->
+            <set field="baseRecurrence.lastOrderedDate" from="ec.user.nowTimestamp"/>
+            <set field="baseRecurrence.recurFailureDate" from="null"/>
+            <set field="baseRecurrence.recurFailureMessage" from="null"/>
+            <entity-update value-field="baseRecurrence"/>
         </actions>
     </service>
 

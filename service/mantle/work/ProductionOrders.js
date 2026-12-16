@@ -236,8 +236,27 @@ function actionFor(run, toStatusId) {
         "Work order " + run.workEffortId + " cannot go from " + runText(from) + " to " + runText(toStatusId)
     )
 }
-// The staged release a supervisor approved holds while the run is at the revision it was given at.
-const stagedApproved = run => run.productionStagedRevision != null && Number(run.productionStagedRevision) === revisionOf(run)
+// The staged release a supervisor approved (its approval WakStagedRelease, the one approval model) holds while the run is at the
+// revision it was given at, and every requirement in force now is met (R14: evaluated again at the release that consumes it).
+const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionApprovals.js")
+const STAGED_KIND = "WakStagedRelease"
+const stagedApproved = run => approvals().holds(STAGED_KIND, run.workEffortId, run).holds
+// Who may be named as having asked for a staged release a supervisor gives with no request waiting: the planners of the run's
+// organization (active users who work for it and hold PRODUCTION_PLAN), the caller left out (who names none is the asker).
+function plannersOf(run) {
+    const organizationPartyId = approvals().organizationOf(run)
+    const userIds = ec.resource
+        .script("component://mr-mantle/service/mantle/account/AccountingApprovers.js")
+        .usersOf(organizationPartyId)
+        .filter(userId => userId !== ec.user.userId)
+    const held = ec.resource
+        .script("component://mr-mantle/service/mantle/product/ProductAccess.js")
+        .heldBy(userIds, ["PRODUCTION_PLAN"])
+    if (!held.length) return []
+    const accounts = Array.from(find("moqui.security.UserAccount").condition("userId", "in", held).list())
+    const names = lib.partyNames(accounts.map(row => row.partyId).filter(Boolean))
+    return accounts.map(row => ({value: row.userId, label: names[row.partyId] || row.username || row.userId}))
+}
 
 // The release gate (design WorkOrderDetail Actions): the product usable, the method valid as of the run's method date, no
 // later release of its methods (else a re-explosion is offered), and the shortage policy in effect now. Answers the check as
@@ -512,7 +531,10 @@ function apply(run, action, p, key, gate) {
         // the shortage notice to the planners (impl-manufacturing P5b)
         ec.resource.script("component://mr-mantle/service/mantle/work/ProductionMaterials.js").notifyShortage(run, gate.shortages)
         clearStagedRequests(run)
-        notifySupervisors("ProductionRelease", run, {organizationPartyId: run.organizationPartyId, releasedByUserId: ec.user.userId})
+        notifySupervisors("ProductionRelease", run, {
+            organizationPartyId: run.organizationPartyId,
+            releasedByUserId: ec.user.userId
+        })
         return Object.assign(answer, {
             resultCode: "RELEASED",
             statusId: "WeApproved",
@@ -537,7 +559,6 @@ function apply(run, action, p, key, gate) {
         setStatus(run, "WeInPlanning", why || "Unreleased", {
             productionReleaseDate: null,
             productStandardCostId: null,
-            productionStagedRevision: null,
             productionGatesDate: null
         })
     } else if (action === "start") setStatus(run, "WeInProgress", why, {actualStartDate: ec.user.nowTimestamp})
@@ -549,28 +570,47 @@ function apply(run, action, p, key, gate) {
     } else if (action === "complete") quantities().complete(run, p, why)
     else if (action === "close") setStatus(run, "WeClosed", why || "Cost closed")
     else if (action === "approveStaged") {
-        call("update#" + WORK, {
-            workEffortId: run.workEffortId,
-            productionRevision: revisionOf(run) + 1,
-            productionStagedRevision: revisionOf(run) + 1,
-            productionStagedByUserId: ec.user.userId,
-            productionStagedDate: ec.user.nowTimestamp
+        // the supervisor's decision of the planner's request waiting at this revision; with none waiting, one action that
+        // names who asked for it (requestedByUserId, the supervisor when none is named: R40's form). Either way who asked never
+        // approves it unless the production policy allows self-approval (S3).
+        const waiting = approvals().summary(STAGED_KIND, run.workEffortId, run)?.waiting
+        const named = str(p.requestedByUserId)
+        const requestedByUserId = !waiting && named && named !== ec.user.userId ? named : null
+        if (requestedByUserId && !plannersOf(run).some(row => row.value === requestedByUserId))
+            denied(
+                "REQUESTER_INVALID",
+                "Name an active planner of work order " + run.workEffortId + "'s organization as the one who asked for it"
+            )
+        const decided = approvals().refusingOwn(
+            () =>
+                waiting
+                    ? approvals().decide(STAGED_KIND, run.workEffortId, run, "approve", why)
+                    : approvals().askAndApprove(STAGED_KIND, run.workEffortId, run, {
+                          requestedByUserId,
+                          justification: why,
+                          reason: why
+                      }),
+            "this staged release"
+        )
+        return Object.assign(answer, {
+            resultCode: decided.complete ? "APPROVED" : "REVIEWED",
+            statusId: run.statusId,
+            revision: revisionOf(run),
+            approvalId: decided.approvalId
         })
-        clearStagedRequests(run)
-        return Object.assign(answer, {resultCode: "APPROVED", statusId: run.statusId, revision: revisionOf(run) + 1})
     } else if (action === "requestStaged") {
-        clearStagedRequests(run)
-        const sent = notifySupervisors("ProductionStagedRelease", run, {
-            organizationPartyId: run.organizationPartyId,
-            shortText: shortText(gate.shortages || []),
-            requestedByUserId: ec.user.userId,
-            reason: why
-        })
+        // the planner's request (WakStagedRelease): the engine tells the supervisors who may decide it (ProductionStagedRelease);
+        // one waiting at this revision already stands
+        const asked = approvals().summary(STAGED_KIND, run.workEffortId, run)
+        const summary = asked?.waiting
+            ? asked
+            : approvals().ask(STAGED_KIND, run.workEffortId, run, {justification: why || shortText(gate.shortages || [])})
         return Object.assign(answer, {
             resultCode: "REQUESTED",
             statusId: run.statusId,
             revision: revisionOf(run),
-            notified: !!sent
+            approvalId: summary.approvalId,
+            notified: !!summary.waiting && !summary.unresolved
         })
     }
     const after = one(WORK, {workEffortId: run.workEffortId})
@@ -659,7 +699,8 @@ function transition(p) {
             "reexplode",
             "finishRemainder",
             "acceptMaterialVariance",
-            "closeUnreportedOperations"
+            "closeUnreportedOperations",
+            "requestedByUserId"
         ]
     )
     if (begun.previous) return begun.previous
@@ -788,11 +829,21 @@ function lifecycle(p) {
                     reasonRequired: !!actions[action].reason,
                     impact: []
                 },
-                result
+                result,
+                // a supervisor's staged release with no request waiting names who asked for it: the run's planners
+                action === "approveStaged" &&
+                    result.allowed &&
+                    access.has("PRODUCTION_SUPERVISE") &&
+                    !approvals().summary(STAGED_KIND, run.workEffortId, run)?.waiting
+                    ? {askers: plannersOf(run)}
+                    : {}
             )
         })
     const shortages = run.statusId === "WeInPlanning" ? shortagesOf(run, lines) : []
     const stagedLines = lines.filter(line => dec(line.stagedShortQuantity).compare(0) > 0)
+    // the staged release's approval: whether it holds now, and who gave it when
+    const staged = {holds: run.statusId === "WeInPlanning" && stagedApproved(run)}
+    const stagedDecision = staged.holds ? approvals().lastDecision(STAGED_KIND, WORK, run.workEffortId) : null
     return {
         run: {
             workEffortId: run.workEffortId,
@@ -829,8 +880,9 @@ function lifecycle(p) {
             demandOrderId: run.demandOrderId || null,
             demandOrderItemSeqId: run.demandOrderItemSeqId || null,
             demandRequirementId: run.demandRequirementId || null,
-            stagedApproved: stagedApproved(run),
-            stagedApprovedText: stagedApproved(run) ? when(run.productionStagedDate) : null,
+            stagedApproved: staged.holds,
+            stagedApprovedText: staged.holds ? when(stagedDecision?.decisionDate) : null,
+            stagedApprovedByUserId: staged.holds ? stagedDecision?.decidedByUserId || null : null,
             stagedLineCount: stagedLines.length,
             lineCount: lines.length
         },
@@ -1149,14 +1201,17 @@ function storeEquipment(p) {
         denied("EQUIPMENT_INVALID", "Asset " + asset.assetId + " is stock, not equipment")
     const now = ec.user.nowTimestamp
     const current = rows(ASSIGN, {workEffortId: run.workEffortId, assetId: asset.assetId}).filter(
-        row => row.statusId !== "WeaaRequestDenied" && (row.thruDate == null ||
-            lib.ms(row.thruDate) > Math.max(lib.ms(row.fromDate), lib.ms(now)))
+        row =>
+            row.statusId !== "WeaaRequestDenied" &&
+            (row.thruDate == null || lib.ms(row.thruDate) > Math.max(lib.ms(row.fromDate), lib.ms(now)))
     )
     let resultCode, workEffortAssetAssignId
     if (yes(p.end)) {
         const row = p.workEffortAssetAssignId
             ? current.find(item => item.workEffortAssetAssignId === p.workEffortAssetAssignId)
-            : current.length === 1 ? current[0] : null
+            : current.length === 1
+              ? current[0]
+              : null
         if (!row) denied("NOT_ASSIGNED", "Choose the equipment assignment on this work order")
         workEffortAssetAssignId = row.workEffortAssetAssignId
         call("update#" + ASSIGN, {
@@ -1178,7 +1233,8 @@ function storeEquipment(p) {
             denied("ALREADY_ASSIGNED", "Equipment " + asset.assetId + " is assigned to this work order over that time")
         // another open run holding the same equipment over the same time
         const clash = rows(ASSIGN, {assetId: asset.assetId}).find(row => {
-            if (row.statusId === "WeaaRequestDenied" || (row.thruDate != null && lib.ms(row.fromDate) >= lib.ms(row.thruDate))) return false
+            if (row.statusId === "WeaaRequestDenied" || (row.thruDate != null && lib.ms(row.fromDate) >= lib.ms(row.thruDate)))
+                return false
             if (row.workEffortId === run.workEffortId || !overlaps(fromDate, thruDate, row.fromDate, row.thruDate)) return false
             const other = one(WORK, {workEffortId: row.workEffortId})
             return other?.purposeEnumId === "WepProductionRun" && openStatuses.includes(other.statusId)
@@ -1307,8 +1363,9 @@ function resources(p) {
                 fromDate: row.fromDate,
                 fromText: when(row.fromDate),
                 thruText: when(row.thruDate),
-                current: row.statusId !== "WeaaRequestDenied" && (row.thruDate == null ||
-                    lib.ms(row.thruDate) > Math.max(lib.ms(row.fromDate), lib.ms(now))),
+                current:
+                    row.statusId !== "WeaaRequestDenied" &&
+                    (row.thruDate == null || lib.ms(row.thruDate) > Math.max(lib.ms(row.fromDate), lib.ms(now))),
                 statusText: statusText(row.statusId),
                 comments: row.comments || null
             }
@@ -1515,7 +1572,27 @@ const operationsTable = {
     operations,
     pickList
 }
+// The staged release's kind of approval (ProductionApprovals.js): the run is its own record, bound to its revision (any change
+// of the draft asks for it again), in the words of a work order.
+const approvalKinds = {
+    WakStagedRelease: {
+        run: recordId => one(WORK, {workEffortId: recordId}),
+        revision: recordId => String(revisionOf(one(WORK, {workEffortId: recordId}) || {})),
+        describe: recordId => {
+            const run = one(WORK, {workEffortId: recordId})
+            return {
+                label: "staged release of work order " + (run?.workEffortName || recordId),
+                message: {
+                    workEffortId: recordId,
+                    workEffortName: run?.workEffortName || recordId,
+                    organizationPartyId: run?.organizationPartyId || null
+                }
+            }
+        }
+    }
+}
 ;({
+    approvalKinds,
     stagedBlock,
     stockFacilityIds,
     shortagesOf,

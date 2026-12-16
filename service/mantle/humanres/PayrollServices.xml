@@ -184,10 +184,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- make description, lookup PartyDetail, SSN PartyIdentification -->
                     <entity-find-one entity-name="mantle.party.PartyDetail" value-field="partyDetail">
                         <field-map field-name="partyId" from="payeeAdjustment.fromPartyId"/></entity-find-one>
-                    <entity-find-one entity-name="mantle.party.PartyIdentification" value-field="partySsn">
-                        <field-map field-name="partyId" from="payeeAdjustment.fromPartyId"/>
-                        <field-map field-name="partyIdTypeEnumId"/>
-                    </entity-find-one>
+                    <!-- a party may have more than one identification of a type: the open one, else the latest expiring (K2) -->
+                    <set field="partySsn" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyIdentifications.js').current(payeeAdjustment.fromPartyId, partyIdTypeEnumId)"/>
                     <set field="description" from="ec.resource.expand('PayrollPayeeInvoiceItemDescription', null)"/>
 
                     <service-call name="create#mantle.account.invoice.InvoiceItem"

@@ -41,11 +41,15 @@ function deleteRow(p, product) {
     const why = p.changeReason || "Catalog row removed"
     let entity, keys
     if (p.kind === "identifier") {
+        // the product's own identifier of the type (one entity with the other ones, K2)
         entity = P + "ProductIdentification"
-        keys = {productId: p.productId, productIdTypeEnumId: p.productIdTypeEnumId}
+        const own = ec.resource.script("component://mr-mantle/service/mantle/product/Identifiers.js").own(p.productId, p.productIdTypeEnumId)
+        keys = {productIdentificationId: own?.productIdentificationId}
     } else if (p.kind === "otherIdentifier") {
-        entity = P + "ProductOtherIdentification"
-        keys = {productOtherIdentId: p.productOtherIdentId}
+        entity = P + "ProductIdentification"
+        keys = {productIdentificationId: p.productIdentificationId}
+        if (keys.productIdentificationId && one(entity, keys)?.isOther !== "Y")
+            throw new Error("ROW_UNAVAILABLE: Row is not on this product")
     } else if (["dimension", "meter", "maintenance"].includes(p.kind)) {
         entity = kinds[p.kind].entity
         keys = {[kinds[p.kind].id]: p[kinds[p.kind].id]}
@@ -380,7 +384,7 @@ function storeRow(p) {
     if (p.kind === "identifier" || p.kind === "otherIdentifier")
         return call(
             "mantle.product.ProductServices.store#ProductIdentifier",
-            Object.assign(fields(p, "productId,productIdTypeEnumId,idValue,productOtherIdentId,productStoreId,marketSegmentId"), {
+            Object.assign(fields(p, "productId,productIdTypeEnumId,idValue,productIdentificationId,productStoreId,marketSegmentId"), {
                 other: p.kind === "otherIdentifier"
             }),
             true
@@ -533,7 +537,7 @@ const productUses = [
 ]
 const draftOwnRows = [
     P + "ProductUomDimension",
-    P + "ProductOtherIdentification",
+    P + "ProductIdentification",
     P + "maintenance.ProductMaintenance",
     P + "maintenance.ProductMeter"
 ]

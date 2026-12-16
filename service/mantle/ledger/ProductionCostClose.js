@@ -19,6 +19,12 @@ const entityLib = lib.lib
 const {find, one, rows, call, denied, hash} = lib
 const {oneWith} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const has = permission => entityLib.access.has(permission)
+// the run's cost review is an approval of the run (kind WakCostReview, the one approval model; ProductionApprovals.js): a close
+// the production policy's closeApproval asks it for approves it first, a return returns it
+const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionApprovals.js")
+const REVIEW_KIND = "WakCostReview"
+const reviewRequired = run =>
+    ec.resource.script("component://mr-mantle/service/mantle/work/ProductionPolicy.js").runPolicy(run).closeApproval === "Y"
 
 const WORK = "mantle.work.effort.WorkEffort",
     EVENT = "mantle.work.production.ProductionCostEvent",
@@ -239,8 +245,11 @@ function storePolicy(p) {
 
 // ===== accounts =====
 function defaultAccount(org, glAccountTypeEnumId, asOfDate) {
-    return call("mantle.ledger.LedgerServices.get#DefaultGlAccountByType", {organizationPartyId: org, glAccountTypeEnumId, asOfDate})
-        .glAccountId
+    return call("mantle.ledger.LedgerServices.get#DefaultGlAccountByType", {
+        organizationPartyId: org,
+        glAccountTypeEnumId,
+        asOfDate
+    }).glAccountId
 }
 function assetTypeAccount(org, asset, asOfDate) {
     return (
@@ -494,6 +503,15 @@ function calculate(p, lock = false) {
     const currency = lib.preference(org).baseCurrencyUomId || null
     if (mode === "close" && run.statusId !== "WeComplete")
         finding("RUN_NOT_COMPLETE", "Work order " + run.workEffortId + " is " + statusText(run.statusId) + "; complete it first")
+    // a close the policy asks a review for: one requested at the run's revision now, which the close approves (R14)
+    if (mode === "close" && reviewRequired(run)) {
+        const review = approvals().summary(REVIEW_KIND, run.workEffortId, run)
+        if (!review?.waiting && !approvals().holds(REVIEW_KIND, run.workEffortId, run).holds)
+            finding(
+                "REVIEW_REQUIRED",
+                "Work order " + run.workEffortId + " needs its cost review requested at this revision before its cost close"
+            )
+    }
     // the review's proposed day for the close; an adjustment after the close is dated today (an open period, R-SA-11)
     const day = !blank(p.accountingDate)
         ? entityLib.calendarDateText(p.accountingDate)
@@ -559,8 +577,12 @@ function calculate(p, lock = false) {
             operationWorkEffortId: event.operationWorkEffortId || null,
             amount: entityLib.money(negate(event.amount), currency),
             glAccountId: accounts.byType[creditTypes[event.costComponentEnumId]] || null,
-            reversal: {sourceRecordEntityName: event.sourceRecordEntityName, sourceRecordId: event.sourceRecordId,
-                invoiceMatchLineSeqId: event.invoiceMatchLineSeqId, original: event}
+            reversal: {
+                sourceRecordEntityName: event.sourceRecordEntityName,
+                sourceRecordId: event.sourceRecordId,
+                invoiceMatchLineSeqId: event.invoiceMatchLineSeqId,
+                original: event
+            }
         })
     for (const line of absorbed.filter(row => !creditTypes[row.costComponentEnumId]))
         finding("COMPONENT_UNMAPPED", "No account absorbs the " + enumText(line.costComponentEnumId) + " component")
@@ -819,6 +841,29 @@ function post(p) {
     if (out.findings.length) denied(out.findings[0].code, out.findings.map(row => row.message).join("; "))
     const {run, org, currency} = out
     const why = String(p.changeReason || "").trim() || (out.mode === "adjustment" ? "Cost adjustment" : "Cost close")
+    // the review the policy asks for is approved by the poster, who did not ask for it unless the policy allows self-approval
+    if (out.mode === "close" && reviewRequired(run) && approvals().summary(REVIEW_KIND, run.workEffortId, run)?.waiting) {
+        const decided = approvals().refusingOwn(
+            () => approvals().decide(REVIEW_KIND, run.workEffortId, run, "approve", why),
+            "this cost review"
+        )
+        // a rule asking for more (another step, a quorum): the poster's decision stands and the close waits for the rest;
+        // posting again (a new operation key) once the review is complete closes it
+        if (!decided.complete) {
+            const waiting = {
+                resultCode: "REVIEW_WAITING",
+                workEffortId: run.workEffortId,
+                mode: out.mode,
+                acctgTransId: null,
+                approvalId: decided.approvalId,
+                approvalStatusId: decided.statusId,
+                statusId: run.statusId,
+                revision: Number(run.productionRevision || 0)
+            }
+            entityLib.complete(op, WORK, run.workEffortId, waiting)
+            return Object.assign(waiting, {alreadyApplied: false})
+        }
+    }
     // the variance reversals of unapplied bill matches are recorded first (P6's one event writer), then absorbed
     for (const line of out.absorbed.filter(row => row.reversal)) {
         const recorded = call("mantle.work.ProductionServices.record#ProductionCostEvent", {
@@ -957,6 +1002,10 @@ function post(p) {
             expectedRevision: Number(run.productionRevision || 0),
             reason: why
         }).result
+        // a review the close did not need is superseded by it (the run's revision moved on)
+        ec.resource
+            .script("component://mr-mantle/service/mantle/approval/Approvals.js")
+            .recordChanged(REVIEW_KIND, run.workEffortId)
     }
     try {
         payables().execute("clearNotices", {topic: "ProductionCostReview", recordEntityName: WORK, recordId: run.workEffortId})
@@ -1046,6 +1095,12 @@ function returnReview(p) {
         denied("REVIEW_NOT_REQUESTED", "The cost review of work order " + run.workEffortId + " is not requested")
     const note = String(p.note || "").trim()
     if (!note) denied("NOTE_REQUIRED", "Say why the review is returned")
+    // the return is the reviewer's decision of the review's approval (AdrReturned): one who may decide it, not who asked for it
+    if (approvals().summary(REVIEW_KIND, run.workEffortId, run)?.waiting)
+        approvals().refusingOwn(
+            () => approvals().decide(REVIEW_KIND, run.workEffortId, run, "return", note.slice(0, 255)),
+            "this cost review"
+        )
     call("update#" + WORK, {
         workEffortId: run.workEffortId,
         productionCostReviewStatusId: "PcrReturned",

@@ -864,9 +864,11 @@ feature(
                 decision: "approve"
             })
             const after = run(author, R, {sitePageId})
-            const decision = one("mantle.marketing.campaign.MarketingDecision", {
-                marketingDecisionId: approved.marketingDecisionId
-            })
+            const decision = Object.assign(
+                {},
+                one("mantle.approval.ApprovalDecision", {approvalDecisionId: approved.approvalDecisionId}),
+                {approval: one("mantle.approval.Approval", {approvalId: approved.approvalId})}
+            )
             const saved = run(author, T + "store#SitePage", {sitePageId, pageText: "# Spring\n\nThirty percent off.\n"})
             const changed = run(author, R, {sitePageId})
             const stale = run(approver, C + "decide#MarketingApproval", {
@@ -905,7 +907,8 @@ feature(
             r.approved.error == "" &&
                 r.after.review.approved == true &&
                 r.after.review.stateText.startsWith("Approved at version")
-            r.decision.targetVersionName == r.after.review.versionName && r.decision.targetKindEnumId == "MdtPage"
+            r.decision.decisionEnumId == "AdrApproved" && r.decision.approval.approvalKindEnumId == "MakPage"
+            Number(r.decision.approval.recordRevision) == r.revision && r.decision.approval.statusId == "ApvApproved"
             r.saved.error == "" && r.changed.review.revision == r.revision + 1 && r.changed.review.approved == false
             r.changed.review.stateText.startsWith("Not reviewed at version") && r.changed.capabilities.canRequest == true
             code(r.stale) == "STALE_REVISION"

@@ -383,3 +383,58 @@ feature("plain retail scans use the same canonical GTIN as GS1", {
         scan.found == true
     }
 })
+// K2 (plans/Data-Model-Review.md 12 #1): one entity for a product's identifiers; its own identifier of a type is one row
+// (isOther empty), a renumbering keeps the former value as an other row, a second code of the type is an other row, and an
+// identifier keeps its type and its product
+feature("a product has one own identifier of a type, and other codes of the type beside it", {
+    when() {
+        return as("p11_admin", () => {
+            const own = {productId: "P11_CASE", productIdTypeEnumId: "PidtOther"}
+            call(S + "store#ProductIdentifier", {...own, idValue: "P11-OWN-A"})
+            call(S + "store#ProductIdentifier", {...own, idValue: "P11-OWN-B"})
+            const extra = call(S + "store#ProductIdentifier", {...own, idValue: "P11-EXTRA", other: true})
+            const rowsOf = Array.from(find("mantle.product.ProductIdentification", own).list())
+            return {
+                extra,
+                owns: rowsOf.filter(r => r.isOther !== "Y").map(r => r.idValue),
+                others: rowsOf
+                    .filter(r => r.isOther === "Y")
+                    .map(r => r.idValue)
+                    .sort(),
+                retyped: invoke(S + "store#ProductIdentifier", {
+                    ...own,
+                    productIdTypeEnumId: "PidtMfgModelNum",
+                    productIdentificationId: extra.productIdentificationId,
+                    idValue: "P11-EXTRA",
+                    other: true
+                }),
+                elsewhere: invoke(S + "store#ProductIdentifier", {
+                    productId: "P11_BASE",
+                    productIdTypeEnumId: "PidtOther",
+                    productIdentificationId: extra.productIdentificationId,
+                    idValue: "P11-EXTRA-2",
+                    other: true
+                }),
+                former: call(S + "resolve#ScannedProduct", {scanId: "P11-OWN-A"}),
+                // the REST path's create and change go through the same checks: an own identifier is never scoped
+                scopedOwn: invoke(S + "store#ProductIdentifier", {...own, idValue: "P11-OWN-C", productStoreId: "P11_STORE"}),
+                patchedOwn: invoke(S + "update#ProductIdentification", {
+                    productId: "P11_CASE",
+                    productIdentificationId: rowsOf.find(r => r.isOther !== "Y").productIdentificationId,
+                    productStoreId: "P11_STORE"
+                })
+            }
+        })
+    },
+    then({extra, owns, others, retyped, elsewhere, former, scopedOwn, patchedOwn}) {
+        scopedOwn.error.includes("IDENTIFIER_SCOPE_OTHER")
+        patchedOwn.error.includes("IDENTIFIER_SCOPE_OTHER")
+        extra.productIdentificationId != null
+        owns == ["P11-OWN-B"]
+        others == ["P11-EXTRA", "P11-OWN-A"]
+        retyped.error.includes("IDENTIFIER_TYPE_FIXED")
+        elsewhere.error.includes("not on this product")
+        // a pack's code finds the pack (its base and contained quantity beside it)
+        former.productId == "P11_CASE" || former.packProductId == "P11_CASE"
+    }
+})

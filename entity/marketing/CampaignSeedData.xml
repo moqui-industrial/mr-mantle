@@ -20,10 +20,4 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.StatusItem statusId="CsAutomation" statusTypeId="CampaignSend" sequenceNum="20" description="Automation step"/>
         </seed-data>
     </extend-entity>
-
-    <extend-entity entity-name="MarketingDecision" package="mantle.marketing.campaign">
-        <seed-data>
-            <moqui.basic.Enumeration description="Landing page" enumId="MdtPage" enumTypeId="MarketingDecisionTarget" sequenceNum="4"/>
-        </seed-data>
-    </extend-entity>
 </entities>

@@ -1136,3 +1136,37 @@ feature("an identifier holding a separator is refused (SEPARATOR_IN_DATA), not a
         sent.posted.length == 0
     }
 })
+// K2 (plans/Data-Model-Review.md): a control counter has an id of its own and its five-part match stays unique, so a second
+// counter for one scope is refused and the allocations above wrote one counter for each level
+feature("a control counter is one row for its scope, found by its match", {
+    when() {
+        const scope = {
+            organizationPartyId: org,
+            partnerPartyId: partner,
+            usageCode: "Q",
+            directionEnumId: "EdiDirOut",
+            controlLevel: "ISA"
+        }
+        const first = call("create#mantle.edi.EdiControlSequence", Object.assign({lastNumber: 4}, scope))
+        let second = ""
+        try {
+            ec.service
+                .sync()
+                .name("create#mantle.edi.EdiControlSequence")
+                .parameters(Object.assign({lastNumber: 9}, scope))
+                .requireNewTransaction(true)
+                .call()
+            second = ec.message.getErrorsString()
+        } catch (error) {
+            second = String(error.message || error)
+        }
+        ec.message.clearErrors()
+        return {first, second, counters: rows("mantle.edi.EdiControlSequence", scope)}
+    },
+    then({first, second, counters}) {
+        first.ediControlSequenceId != null
+        second != ""
+        counters.length == 1
+        counters[0].lastNumber == 4
+    }
+})

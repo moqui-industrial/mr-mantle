@@ -438,6 +438,7 @@ function revise(row, values, reason) {
         update.statusId_changeReason = reason
     }
     call("update#" + AUTOMATION, update)
+    approvals.contribute("automation", row.marketingAutomationId)
     approvals.supersede("automation", row.marketingAutomationId, newRevision)
     return {newRevision, approvalEnded: row.statusId !== "MaDraft"}
 }
@@ -491,11 +492,8 @@ const setStatus = (row, statusId, reason) =>
 // them (design §5's separation, as a send's release).
 function activationParties(row, approval) {
     const ids = new Set(automationKind.authors(row))
-    if (approval?.requestDecisionId) {
-        const requested = one("mantle.marketing.campaign.MarketingDecision", {marketingDecisionId: approval.requestDecisionId})
-        if (requested?.decidedByUserId) ids.add(requested.decidedByUserId)
-    }
-    if (approval?.decidedByUserId) ids.add(approval.decidedByUserId)
+    if (approval?.requestedByUserId) ids.add(approval.requestedByUserId)
+    for (const userId of approval?.decidedByUserIds || []) ids.add(userId)
     return ids
 }
 
@@ -573,6 +571,7 @@ function createAutomation(p) {
         revisedByUserId: ec.user.userId,
         createdDate: ec.user.nowTimestamp
     }).marketingAutomationId
+    approvals.contribute("automation", marketingAutomationId, true)
     return {marketingAutomationId}
 }
 // store#EnrollmentRule: the name, description, topic, sender, trigger, goal, re-entry and zone at the revision read; a material change
@@ -787,7 +786,7 @@ function activateAutomation(p) {
             (text(p.reason) ? ": " + text(p.reason).slice(0, 200) : ""),
         activatedDate: resumed && row.activatedDate ? row.activatedDate : ec.user.nowTimestamp,
         activatedByUserId: ec.user.userId,
-        activationDecisionId: approval.marketingDecisionId,
+        activationDecisionId: approval.approvalDecisionId,
         unsubscribeBaseUrl: root || null,
         pausedDate: null,
         pauseNote: null,
@@ -1742,7 +1741,7 @@ function getAutomation(p) {
     const revision = Number(row.automationRevision || 1)
     const approval = approvals.currentApproval("automation", row.marketingAutomationId, revision)
     const pending = approvals.pendingRequest(approvals.targetKinds.automation, row.marketingAutomationId, revision)
-    const authors = automationKind.authors(row).concat(pending?.decidedByUserId ? [pending.decidedByUserId] : [])
+    const authors = approvals.authorsOf("automation", row).concat(pending?.requestedByUserId ? [pending.requestedByUserId] : [])
     const problems = row.statusId === "MaEnded" ? [] : automationProblems(row)
     const own = approval ? activationParties(row, approval).has(ec.user.userId) : false
     const segmentName = id => {

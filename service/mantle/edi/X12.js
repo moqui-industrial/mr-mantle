@@ -1092,7 +1092,8 @@ function nextControl(c, controlLevel, max) {
         controlLevel
     }
     // The scope's first allocation makes its row in a transaction of its own, so two first allocations at once do not
-    // both create it (one finds the other's); every allocation then takes the row's lock.
+    // both create it (the unique EDI_CONTROL_SCOPE refuses the second, which finds the first's); every allocation then
+    // takes the row's lock, found by its match, and writes it by its id.
     if (!one(E.CONTROL, keys)) {
         try {
             probe("create#" + E.CONTROL, Object.assign({}, keys, {lastNumber: 0}))
@@ -1104,7 +1105,7 @@ function nextControl(c, controlLevel, max) {
     if (!row) denied("CONTROL_UNAVAILABLE", "No control sequence " + controlLevel + " for the connection's scope")
     let next = (Number(row.lastNumber) || 0) + 1
     if (next > max) next = 1
-    call("update#" + E.CONTROL, Object.assign({}, keys, {lastNumber: next}))
+    call("update#" + E.CONTROL, {ediControlSequenceId: row.ediControlSequenceId, lastNumber: next})
     return next
 }
 // The first element value of a body that holds a separator, terminator or NUL, as text, or null. X12 has no release

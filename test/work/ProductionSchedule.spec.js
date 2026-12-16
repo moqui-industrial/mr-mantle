@@ -7,6 +7,8 @@
 // get#ProductionSchedule's lanes. Two lines of a spec plant (line 1 works weekdays 6 to 14 with one slot, line 2, its
 // alternate, has no calendar), a routing of Assemble then Test of two hours each for two pieces, and two released runs whose
 // operations the setup places on next week's Monday. The users are in spec-local groups.
+// a method is released by another METHOD_APPROVE holder than who wrote its draft (WakBomRelease, WakRoutingRelease)
+const methods = () => ec.resource.script("component://mr-mantle/test/work/MethodReleaseLib.js")
 const L = "mantle.work.ProductionPlanningServices.",
     P = "mantle.work.ProductionServices.",
     B = "mantle.product.BomServices.",
@@ -160,6 +162,7 @@ spec({
         user("PS12_PLANNER", ["PRODUCTION_PLAN", "PRODUCTION_VIEW", "METHOD_VIEW"])
         user("PS12_SCHEDULER", ["PRODUCTION_SCHEDULE", "PRODUCTION_VIEW"])
         user("PS12_SUPER", ["PRODUCTION_SUPERVISE", "PRODUCTION_VIEW"])
+        user("PS12_SUPER2", ["PRODUCTION_SUPERVISE", "PRODUCTION_SCHEDULE", "PRODUCTION_VIEW"])
         user("PS12_READER", ["PRODUCTION_VIEW"])
         user("PS12_METHOD", ["METHOD_VIEW", "METHOD_EDIT", "METHOD_APPROVE", "METHOD_RESOURCES"])
         user("PS12_OUTSIDER", ["PRODUCTION_SCHEDULE", "PRODUCTION_SUPERVISE", "PRODUCTION_VIEW"], other)
@@ -263,7 +266,7 @@ spec({
             const assemble = step("Assemble", 10)
             step("Test", 20, assemble)
             const routing = call(R + "get#RoutingDetail", {workEffortId: routeId})
-            call(R + "release#RoutingDraft", {
+            methods().release(R + "release#RoutingDraft", {
                 workEffortId: routeId,
                 expectedRevision: routing.expectedRevision,
                 changeReason: "Spec"
@@ -282,7 +285,11 @@ spec({
                 changeReason: "Spec"
             })
             const detail = call(B + "get#BomDetail", {productBomId: bom})
-            call(B + "release#BomDraft", {productBomId: bom, expectedRevision: detail.expectedRevision, changeReason: "Spec"})
+            methods().release(B + "release#BomDraft", {
+                productBomId: bom,
+                expectedRevision: detail.expectedRevision,
+                changeReason: "Spec"
+            })
         })
         login("john.doe")
         ec.artifactExecution.disableAuthz()
@@ -369,6 +376,25 @@ feature("a move to the alternate line conflicts on capacity; the scheduler asks 
             Object.assign({action: "apply", override: true, reason: "Rush"}, target)
         )
         const capacityBefore = rows("mantle.work.production.WorkCenterCapacity", {facilityId: line2}).length
+        // a supervisor's own override, applied or asked for, is another supervisor's to decide (S3, the model's self rule)
+        const ownApply = schedule(
+            "ps12_super2",
+            state.run1.assemble,
+            Object.assign({action: "apply", override: true, reason: "Rush"}, target)
+        )
+        const ownRequest = schedule("ps12_super2", state.run1.assemble, Object.assign({action: "request", reason: "Own"}, target))
+        const ownId = ownRequest.result?.scheduleChangeId
+        const ownDecision = run("ps12_super2", L + "schedule#ProductionOperation", {
+            operationKey: key(),
+            action: "approve",
+            scheduleChangeId: ownId
+        })
+        const otherRefuses = run("ps12_super", L + "schedule#ProductionOperation", {
+            operationKey: key(),
+            action: "refuse",
+            scheduleChangeId: ownId,
+            reason: "Not this week"
+        })
         const request = schedule(
             "ps12_scheduler",
             state.run1.assemble,
@@ -391,10 +417,27 @@ feature("a move to the alternate line conflicts on capacity; the scheduler asks 
         const cleared = rows("moqui.security.user.NotificationMessageUser", {
             notificationMessageId: notices[0]?.notificationMessageId || "_NA_"
         })
+        const approvalOf = recordId => {
+            const approval = Array.from(
+                find("mantle.approval.Approval", {approvalKindEnumId: "WakScheduleChange", recordId: recordId || "_NA_"})
+                    .orderBy("-requestedDate")
+                    .list()
+            )[0]
+            return {
+                approval: approval || null,
+                decisions: approval ? rows("mantle.approval.ApprovalDecision", {approvalId: approval.approvalId}) : []
+            }
+        }
         return {
             preview,
             plain,
             notAllowed,
+            ownApply,
+            ownDecision,
+            otherRefuses,
+            ownChange: one("mantle.work.production.ProductionScheduleChange", {scheduleChangeId: ownId || "_NA_"}),
+            ownApproval: approvalOf(ownId),
+            approval: approvalOf(changeId),
             request,
             asked,
             schedulerApproves,
@@ -425,7 +468,19 @@ feature("a move to the alternate line conflicts on capacity; the scheduler asks 
         r.retry.result.alreadyApplied == true
         r.change.statusId == "SchApplied"
         r.change.overrideApplied == "Y"
-        r.change.decidedByUserId == "PS12_SUPER"
+        r.ownApply.error.includes("SELF_APPROVAL_DENIED")
+        r.ownDecision.error.includes("SELF_APPROVAL_DENIED")
+        r.otherRefuses.error == ""
+        r.otherRefuses.result.resultCode == "REFUSED"
+        r.ownChange.statusId == "SchRefused"
+        r.ownApproval.approval.statusId == "ApvRefused"
+        r.ownApproval.approval.requestedByUserId == "PS12_SUPER2"
+        r.ownApproval.decisions[0].reason == "Not this week"
+        // the request's approval: asked by the scheduler, decided by the supervisor
+        r.approval.approval.statusId == "ApvApproved"
+        r.approval.approval.requestedByUserId == "PS12_SCHEDULER"
+        r.approval.decisions.length == 1
+        r.approval.decisions[0].decidedByUserId == "PS12_SUPER"
         r.cleared.every(row => row.viewedDate != null)
         r.moved.workCenterFacilityId == line2
         Number(r.moved.scheduleRevision) == 1

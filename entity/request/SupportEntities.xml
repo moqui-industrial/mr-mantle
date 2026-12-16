@@ -1052,8 +1052,10 @@ along with this software (see the LICENSE.md file). If not, see
         <description>One decision on a warranty claim at its revision (a fact of its own, as an approval decision is, F45):
             the coverage it was decided on (the basis, the terms and their source, the coverage end and its source, a manual
             override of the end with its reason), the outcome (covered, partial, rejected or goodwill), why, who decided and when,
-            who approved a goodwill or an override (WARRANTY_APPROVE), and for a chargeable repair the charge estimate in its
-            currency and the customer's consent; the sales quote of a chargeable repair waits for Sales (impl-customer-service
+            whether it is an exception (goodwill, or an override covering what the lookup found ended), which takes effect only
+            while its approval holds (the one approval model, kind RqkWarrantyException on the claim at this decision: another
+            holder of WARRANTY_APPROVE decides it, the assessor only where the organization's ServicePolicy allows it), and for a
+            chargeable repair the charge estimate in its currency and the customer's consent; the sales quote of a chargeable repair waits for Sales (impl-customer-service
             §4, §7). Written only by mantle.request.WarrantyServices. The current decision is the newest one at the claim's
             revision that is not superseded.</description>
         <field name="warrantyDecisionId" type="id" is-pk="true"/>
@@ -1077,8 +1079,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="decisionDate" type="date-time"/>
         <field name="decidedByUserId" type="id"/>
         <field name="decidedByPartyId" type="id"/>
-        <field name="approvedByUserId" type="id"><description>A goodwill decision or a coverage override: the holder of
-            WARRANTY_APPROVE who made it</description></field>
+        <field name="isException" type="text-indicator"><description>Y: goodwill, or a coverage end set to cover what the lookup
+            found ended: it takes effect only while its approval (RqkWarrantyException) holds</description></field>
         <field name="chargeEstimate" type="currency-amount"><description>A chargeable repair: what the customer is asked to
             pay</description></field>
         <field name="chargeCurrencyUomId" type="id"/>
@@ -1097,8 +1099,6 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.party.agreement.Agreement" short-alias="agreement"/>
         <relationship type="one-nofk" title="DecidedBy" related="moqui.security.UserAccount" short-alias="decidedBy">
             <key-map field-name="decidedByUserId" related="userId"/></relationship>
-        <relationship type="one-nofk" title="ApprovedBy" related="moqui.security.UserAccount" short-alias="approvedBy">
-            <key-map field-name="approvedByUserId" related="userId"/></relationship>
         <relationship type="one-nofk" title="ChargeCurrency" related="moqui.basic.Uom" short-alias="chargeCurrency">
             <key-map field-name="chargeCurrencyUomId" related="uomId"/></relationship>
         <index name="WARRANTY_DEC_REQUEST"><index-field name="requestId"/><index-field name="sourceRevision"/></index>
@@ -1112,6 +1112,15 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="WdRejected" enumTypeId="WarrantyDecision" sequenceNum="3" description="Rejected"/>
             <moqui.basic.Enumeration enumId="WdGoodwill" enumTypeId="WarrantyDecision" sequenceNum="4"
                     description="Goodwill"/>
+            <!-- a warranty exception's approval (goodwill, or an override covering what the lookup found ended; the one approval
+                model, plans/Data-Model-Review.md M5, §12 #36): the claim's at its current decision, its hook Warranty.js
+                (WarrantyServices answer#ApprovalKind); with no rule one holder of WARRANTY_APPROVE who works for the organization
+                decides it, not the assessor who asked unless the organization's ServicePolicy warrantyExceptionSelfApproval is Y -->
+            <moqui.basic.Enumeration enumId="RqkWarrantyException" description="Warranty exception" enumTypeId="ApprovalKind"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="RqkWarrantyException" recordEntityName="mantle.request.Request"
+                    hookServiceName="mantle.request.WarrantyServices.answer#ApprovalKind" topic="WarrantyExceptionApproval"
+                    decidePermissionId="WARRANTY_APPROVE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N"
+                    separateApprover="N"/>
             <moqui.basic.EnumerationType enumTypeId="WarrantyCoverageBasis" description="Warranty coverage basis"/>
             <moqui.basic.Enumeration enumId="WcbAgreement" enumTypeId="WarrantyCoverageBasis" sequenceNum="1"
                     description="Service agreement"/>

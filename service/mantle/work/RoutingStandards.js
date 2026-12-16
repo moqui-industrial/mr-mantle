@@ -14,7 +14,7 @@ function decisionAt(id, date) {
 function forRouting(id, date, decision = decisionAt(id, date)) {
     const standards = rows(STANDARD, {routingWorkEffortId: id}).filter(row => active(row, date)).map(map)
     if (!decision && !standards.length) return []
-    if (!decision?.approvedByUserId || !decision.approvedDate || decision.methodEntityName !== WORK || decision.methodId !== id)
+    if (!decision?.approvalId || decision.methodEntityName !== WORK || decision.methodId !== id)
         throw new Error("Routing release evidence is unavailable")
     const items = rows(ITEM, {
         methodReleaseDecisionId: decision.methodReleaseDecisionId,
@@ -71,8 +71,7 @@ function guardStandard(operation, row, original) {
     }
     const decision = one(DECISION, {methodReleaseDecisionId: row.methodReleaseDecisionId})
     if (
-        !decision?.approvedByUserId ||
-        !decision.approvedDate ||
+        !decision?.approvalId ||
         decision.methodEntityName !== WORK ||
         decision.methodId !== row.routingWorkEffortId ||
         ms(decision.fromDate) !== ms(row.fromDate) ||

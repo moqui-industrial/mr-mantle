@@ -89,8 +89,9 @@
             transitionName="Return Marketing Campaign to Review"/>
     <!-- The approval topics (design §3 Approvals, F42): Marketing's, seeded here with their decision services, which the framework's
         approve#NotificationMessage and refuse#NotificationMessage call as the user (CampaignServices approve#MarketingTarget and
-        refuse#MarketingTarget, deciding at the revision the notice names). Sent to the holders of MARKETING_APPROVE who work for the
-        target's organization, the author left out where they may not decide; a title names the campaign or send only, never an
+        refuse#MarketingTarget, deciding at the revision and the steps the notice names). Sent by the approval engine (kinds MakCampaign,
+        MakSend, MakAutomation, MakPage) to who may decide the step waiting: the holders of MARKETING_APPROVE who work for the target's
+        organization, its authors and requester left out where they may not decide; a title names the campaign or send only, never an
         audience or an address. MarketingSendApproval (P8) and MarketingAutomationApproval (P11) are seeded now, sent by those phases.
         The BOSS links are Marketing's setup (mr-boss BossSetupMarketingData). -->
     <moqui.security.user.NotificationTopic topic="MarketingCampaignApproval" inboxEnumId="NinNotifications"

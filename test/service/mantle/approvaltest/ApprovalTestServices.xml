@@ -16,7 +16,9 @@ along with this software (see the LICENSE.md file). If not, see
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="answer" noun="ApprovalKind" allow-remote="false">
         <description>A test kind's hook: a rule whose description is "authors: USER_ID ..." covers what those users wrote (facts
-            contributorsByPolicy), as a sales rule covers its lines' authors; every other operation answers nothing.</description>
+            contributorsByPolicy), as a sales rule covers its lines' authors; a record whose id ends in _STEPS has two default
+            steps (facts defaultSteps), of APR_ENG_SA then APR_ENG_SB, as an amendment of a run has; every other operation
+            answers nothing.</description>
         <implements service="mantle.approval.ApprovalServices.define#Kind"/>
         <actions>
             <script>
@@ -28,6 +30,9 @@ along with this software (see the LICENSE.md file). If not, see
                         if (text.startsWith('authors:')) byPolicy[approvalPolicyId] = text.slice(8).trim().split(/\s+/).filter(Boolean)
                     }
                     ec.context.put('contributorsByPolicy', byPolicy)
+                    if (String(recordId || '').endsWith('_STEPS'))
+                        ec.context.put('defaultSteps', [{sequenceNum: 1, approverPermissionId: 'APR_ENG_SA', roleText: 'First reviewer'},
+                            {sequenceNum: 2, approverPermissionId: 'APR_ENG_SB', roleText: 'Second reviewer'}])
                 }
             </script>
         </actions>

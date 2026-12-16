@@ -28,6 +28,8 @@ const one = (entity, conditions) => find(entity, conditions).one()
 const rows = (entity, conditions) => Array.from(find(entity, conditions).list())
 const n = value => (value == null ? null : Number(String(value)))
 const near = (a, b) => Math.abs(Number(a) - Number(b)) < 0.005
+// a method is released by another METHOD_APPROVE holder than who wrote its draft (WakBomRelease, WakRoutingRelease)
+const methods = () => ec.resource.script("component://mr-mantle/test/work/MethodReleaseLib.js")
 const since = "2000-01-01T00:00:00Z"
 const state = {}
 let keySeq = 0
@@ -190,6 +192,16 @@ function machine(r, hours, amount) {
 }
 const outside = (r, amount) =>
     costEvent(r, {costEventTypeEnumId: "PcetOutsideAccrual", costComponentEnumId: "PrcOutside", quantity: 10, amount})
+// the run's cost review on the one approval model (kind WakCostReview): its latest approval and decisions
+function reviewOf(workEffortId) {
+    const approval =
+        Array.from(
+            find("mantle.approval.Approval", {approvalKindEnumId: "WakCostReview", recordId: workEffortId})
+                .orderBy("-requestedDate")
+                .list()
+        )[0] || {}
+    return {approval, decisions: rows("mantle.approval.ApprovalDecision", {approvalId: approval.approvalId || "_NA_"})}
+}
 const preview = (username, workEffortId, extra = {}) =>
     run(username, C + "preview#CostClose", Object.assign({workEffortId}, extra))
 const post = (username, previewed, extra = {}) =>
@@ -317,7 +329,7 @@ spec({
                 changeReason: "Spec operation"
             }).operationWorkEffortId
             const routing = call(R + "get#RoutingDetail", {workEffortId: routeId})
-            call(R + "release#RoutingDraft", {
+            methods().release(R + "release#RoutingDraft", {
                 workEffortId: routeId,
                 expectedRevision: routing.expectedRevision,
                 changeReason: "Spec"
@@ -345,7 +357,11 @@ spec({
                 changeReason: "Spec by-product"
             })
             const detail = call(B + "get#BomDetail", {productBomId})
-            call(B + "release#BomDraft", {productBomId, expectedRevision: detail.expectedRevision, changeReason: "Spec release"})
+            methods().release(B + "release#BomDraft", {
+                productBomId,
+                expectedRevision: detail.expectedRevision,
+                changeReason: "Spec release"
+            })
         })
         login("john.doe")
         ec.artifactExecution.disableAuthz()
@@ -556,9 +572,13 @@ feature("the close posts once, closing the run in the same transaction, and a re
         const closed = run("pcc_poster", C + "get#CostClose", {workEffortId: r.workEffortId})
         const notices = rows("moqui.security.user.NotificationMessage", {topic: "ProductionCostReview", recordId: r.workEffortId})
         const afterClose = preview("pcc_poster", r.workEffortId)
-        return {previewed, posted, retried, after, events, allocations, transactions, closed, notices, afterClose}
+        const review = reviewOf(r.workEffortId)
+        return {previewed, posted, retried, after, events, allocations, transactions, closed, notices, afterClose, review}
     },
-    then({previewed, posted, retried, after, events, allocations, transactions, closed, notices, afterClose}) {
+    then({previewed, posted, retried, after, events, allocations, transactions, closed, notices, afterClose, review}) {
+        // the review the close did not need (closeApproval N) is superseded by it
+        review.approval.statusId == "ApvSuperseded"
+        review.approval.requestedByUserId == "PCC_ESTIMATOR"
         previewed.blocked == false
         posted.error == ""
         posted.result.resultCode == "CLOSED"
@@ -711,13 +731,22 @@ feature("the variance of a subcontract bill whose match was unapplied is reverse
         // The full parent id and typed line keys cannot fit into one id together.
         const invoiceMatchId = "PCC_MATCH_" + "7".repeat(30)
         call("create#mantle.account.invoice.InvoiceMatch", {invoiceMatchId, organizationPartyId: org, statusId: "ImApplied"})
-        const record = invoiceMatchLineSeqId => call(P + "record#ProductionCostEvent", {
-            sourceRecordEntityName: "mantle.account.invoice.InvoiceMatch", sourceRecordId: invoiceMatchId, invoiceMatchLineSeqId
-        })
+        const record = invoiceMatchLineSeqId =>
+            call(P + "record#ProductionCostEvent", {
+                sourceRecordEntityName: "mantle.account.invoice.InvoiceMatch",
+                sourceRecordId: invoiceMatchId,
+                invoiceMatchLineSeqId
+            })
         for (const invoiceMatchLineSeqId of ["01", "02"]) {
             call("create#mantle.account.invoice.InvoiceMatchLine", {
-                invoiceMatchId, invoiceMatchLineSeqId, orderId: "PCC_PO", orderItemSeqId: "01",
-                quantity: invoiceMatchLineSeqId === "01" ? 2 : 3, invoiceUnitAmount: 12, orderUnitAmount: 10, currencyUomId: "USD"
+                invoiceMatchId,
+                invoiceMatchLineSeqId,
+                orderId: "PCC_PO",
+                orderItemSeqId: "01",
+                quantity: invoiceMatchLineSeqId === "01" ? 2 : 3,
+                invoiceUnitAmount: 12,
+                orderUnitAmount: 10,
+                currencyUomId: "USD"
             })
         }
         const variance = record("01").productionCostEventId
@@ -767,5 +796,121 @@ feature("the period close lists the runs awaiting their cost close and the produ
         awaiting.items.some(item => item.recordId == workEffortId && item.recordKind == "productionCostClose")
         wip.error == ""
         wip.items.some(item => item.recordId == workEffortId)
+    }
+})
+
+// the cost review where the production policy asks for it (closeApproval Y; plans/Data-Model-Review.md M5, S3): a close needs
+// the review requested at the run's revision, a return sends it back, and the close approves it, never by who asked for it
+// unless the policy lets supervisors approve their own. Last: its policy row stays in effect for the runs released after it.
+feature("with closeApproval Y the close needs a review and approves it, never by who asked for it", {
+    when() {
+        const {productionPolicyId, expectedRevision, scheduleRevision} = call(P + "get#ProductionPolicy", {
+            organizationPartyId: org
+        })
+        call(P + "store#ProductionPolicy", {
+            organizationPartyId: org,
+            closeApproval: "Y",
+            productionPolicyId,
+            expectedRevision,
+            scheduleRevision,
+            changeReason: "Spec cost close review"
+        })
+        user("PCC_BOTH", ["ACCOUNTING_VIEW", "PRODUCTION_VIEW", "PRODUCTION_COST_REVIEW", "PRODUCTION_COST_POST"])
+        const r = runningRun()
+        act("pcc_super", r.workEffortId, "complete", {closeUnreportedOperations: true})
+        const review = username =>
+            run(username, P + "review#ProductionCosts", {
+                operationKey: key(),
+                workEffortId: r.workEffortId,
+                expectedRevision: revision(r.workEffortId)
+            })
+        const unreviewed = preview("pcc_poster", r.workEffortId)
+        const asked = review("pcc_estimator")
+        const returned = run("pcc_poster", C + "return#CostReview", {workEffortId: r.workEffortId, note: "Value the labor first"})
+        const returnedReview = reviewOf(r.workEffortId)
+        const afterReturn = preview("pcc_poster", r.workEffortId)
+        const own = review("pcc_both")
+        const ownPreview = preview("pcc_both", r.workEffortId)
+        const ownPost = post("pcc_both", ownPreview)
+        const previewed = preview("pcc_poster", r.workEffortId)
+        const posted = post("pcc_poster", previewed)
+        return {
+            unreviewed,
+            asked,
+            returned,
+            returnedReview,
+            afterReturn,
+            own,
+            ownPost,
+            previewed,
+            posted,
+            review: reviewOf(r.workEffortId)
+        }
+    },
+    then(x) {
+        codes(x.unreviewed).includes("REVIEW_REQUIRED")
+        x.asked.error == ""
+        x.returned.error == ""
+        x.returnedReview.approval.statusId == "ApvReturned"
+        x.returnedReview.decisions[0].decisionEnumId == "AdrReturned"
+        x.returnedReview.decisions[0].decidedByUserId == "PCC_POSTER"
+        codes(x.afterReturn).includes("REVIEW_REQUIRED")
+        x.own.error == ""
+        x.ownPost.error.includes("SELF_APPROVAL_DENIED")
+        !codes(x.previewed).includes("REVIEW_REQUIRED")
+        x.posted.error == ""
+        x.posted.result.resultCode == "CLOSED"
+        x.review.approval.statusId == "ApvApproved"
+        x.review.approval.requestedByUserId == "PCC_BOTH"
+        x.review.decisions.length == 1
+        x.review.decisions[0].decidedByUserId == "PCC_POSTER"
+    }
+})
+
+// a review a rule asks two approvers of (quorum 2, under the closeApproval Y above): the first poster's approval is kept and
+// nothing is posted (REVIEW_WAITING), and the second poster's completes it and posts the close
+feature("a review two approvers decide: the first poster's approval stands, the second's completes it and posts", {
+    when() {
+        user("PCC_POSTER2", ["ACCOUNTING_VIEW", "PRODUCTION_COST_POST"])
+        const approvalPolicyId = call("create#mantle.approval.ApprovalPolicy", {
+            organizationPartyId: org,
+            approvalKindEnumId: "WakCostReview",
+            sequenceNum: 1,
+            approverRoleEnumId: "AprPermission",
+            quorum: 2,
+            fromDate: since
+        }).approvalPolicyId
+        const r = runningRun()
+        act("pcc_super", r.workEffortId, "complete", {closeUnreportedOperations: true})
+        const asked = run("pcc_estimator", P + "review#ProductionCosts", {
+            operationKey: key(),
+            workEffortId: r.workEffortId,
+            expectedRevision: revision(r.workEffortId)
+        })
+        const first = post("pcc_poster", preview("pcc_poster", r.workEffortId))
+        const afterFirst = reviewOf(r.workEffortId)
+        const second = post("pcc_poster2", preview("pcc_poster2", r.workEffortId))
+        const review = reviewOf(r.workEffortId)
+        call("delete#mantle.approval.ApprovalPolicy", {approvalPolicyId})
+        return {
+            asked,
+            first,
+            afterFirst,
+            second,
+            review,
+            closed: one(WORK, {workEffortId: r.workEffortId}).productionCostClosedDate
+        }
+    },
+    then(x) {
+        x.asked.error == ""
+        x.first.error == ""
+        x.first.result.resultCode == "REVIEW_WAITING"
+        x.afterFirst.approval.statusId == "ApvPending"
+        x.afterFirst.decisions.length == 1
+        x.second.error == ""
+        x.second.result.resultCode == "CLOSED"
+        x.review.approval.statusId == "ApvApproved"
+        x.review.decisions.map(row => row.decidedByUserId).sort() == ["PCC_POSTER", "PCC_POSTER2"]
+        x.closed != null
     }
 })

@@ -182,7 +182,8 @@ function validate(p) {
                     add(product, "requiredFields", "error", "Required field is empty: " + field, "Fill " + field)
         })
         run(product, "identifiers", () => {
-            for (const n of ["mantle.product.ProductIdentification", "mantle.product.ProductOtherIdentification"])
+            // its own identifiers and its other ones, one entity (K2)
+            for (const n of ["mantle.product.ProductIdentification"])
                 for (const r of rows(n, {productId: product.productId})) {
                     const result = call("mantle.product.ProductServices.validate#ProductIdentifier", {
                         productId: product.productId,

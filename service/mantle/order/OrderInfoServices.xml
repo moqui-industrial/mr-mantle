@@ -29,6 +29,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="orderEditable" type="Boolean"/>
             <parameter name="placeWarnings" type="List"><parameter name="placeWarning"/></parameter>
             <parameter name="childOrderList" type="List"><parameter name="childOrder" type="Map"/></parameter>
+            <parameter name="orderRecurrence" type="Map"><description>A recurring base's recurrence (OrderRecurrence: its cadence,
+                last order, auto-invoice and Sales' fields), null for any other order</description>
+                <auto-parameters entity-name="mantle.order.OrderRecurrence"/></parameter>
             <parameter name="recurCronDescription"/>
 
             <parameter name="orderItemList" type="List"><parameter name="orderItem" type="Map">
@@ -188,8 +191,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="parentOrderId" from="orderId"/>
                 <order-by field-name="entryDate"/>
             </entity-find>
-            <if condition="orderHeader.recurCronExpression">
-                <set field="recurCronDescription" from="ec.service.getCronDescription(orderHeader.recurCronExpression, ec.user.getLocale(), true)"/>
+            <entity-find-one entity-name="mantle.order.OrderRecurrence" value-field="orderRecurrence"/>
+            <if condition="orderRecurrence?.recurCronExpression">
+                <set field="recurCronDescription" from="ec.service.getCronDescription(orderRecurrence.recurCronExpression, ec.user.getLocale(), true)"/>
             </if>
 
             <entity-find entity-name="moqui.basic.EnumGroupMember" list="productItemTypeEgms" cache="true">

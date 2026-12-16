@@ -126,11 +126,18 @@ along with this software (see the LICENSE.md file). If not, see
     last count dates find#DueCounts reads, and the count schedule (CountSchedule), effective-dated rows of the warehouse
     policy written by mantle.facility.WarehousePolicyServices.store#CountSchedule. A count of these services has a count
     mode; PhysicalInventory rows without one are Mantle's immediate postings (record#PhysicalInventoryQuantity, scrap),
-    which the count services never list. -->
-    <extend-entity entity-name="PhysicalInventory" package="mantle.product.asset">
-        <field name="countModeEnumId" type="id"><description>Full, cycle or spot (CountMode): set on every count of
+    which the count services never list. The count's fields are its InventoryCount, an extension keyed by the
+    PhysicalInventory (plans/Data-Model-Review.md K5, 12 #3): a row exactly for each count, none for an immediate posting;
+    PhysicalInventoryAndCount reads the two as one. -->
+    <entity entity-name="InventoryCount" package="mantle.product.asset" cache="never">
+        <description>A count's own fields, an extension of its PhysicalInventory (K5). It has no organization of its own: outside
+            Mantle's count services it is read only through PhysicalInventoryAndCount, whose PhysicalInventory member the
+            organization filters bound, so the parent's filter carries the protection of these fields.</description>
+        <field name="physicalInventoryId" type="id" is-pk="true"/>
+        <field name="countModeEnumId" type="id" not-null="true"><description>Full, cycle or spot (CountMode): set on every count of
             InventoryCountServices, never on an immediate posting.</description></field>
-        <field name="blindIndicator" type="text-indicator" enable-audit-log="true"><description>Y: counters get no
+        <field name="isBlind" type="text-indicator" enable-audit-log="true"><description>(PhysicalInventory.blindIndicator
+            before K5, named by Q9 on the new entity; the services' parameter stays blindIndicator) Y: counters get no
             expected quantity or variance from the server; reviewers see them once the count is submitted.</description></field>
         <field name="assigneePartyId" type="id" enable-audit-log="true"/>
         <field name="plannedDate" type="date-time"/>
@@ -163,9 +170,38 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Assignee" related="mantle.party.Party" short-alias="assignee">
             <key-map field-name="assigneePartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" related="mantle.facility.CountSchedule" short-alias="countSchedule"/>
-        <index name="PHYS_INV_COUNT_MODE"><index-field name="countModeEnumId"/><index-field name="statusId"/></index>
-        <index name="PHYS_INV_ASSIGNEE"><index-field name="assigneePartyId"/></index>
+        <relationship type="one-nofk" related="mantle.product.asset.PhysicalInventory" short-alias="physicalInventory"/>
+        <relationship type="one-nofk" title="ScopeLocationType" related="moqui.basic.Enumeration">
+            <key-map field-name="scopeLocationTypeEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="ScopeProduct" related="mantle.product.Product">
+            <key-map field-name="scopeProductId" related="productId"/></relationship>
+        <relationship type="one-nofk" title="ScopeCategory" related="mantle.product.category.ProductCategory">
+            <key-map field-name="scopeProductCategoryId" related="productCategoryId"/></relationship>
+        <relationship type="one-nofk" title="ScopeLot" related="mantle.product.asset.Lot">
+            <key-map field-name="scopeLotId" related="lotId"/></relationship>
+        <relationship type="one-nofk" title="ScopeAbcClass" related="moqui.basic.Enumeration">
+            <key-map field-name="scopeAbcClassEnumId" related="enumId"/></relationship>
+        <relationship type="one-nofk" title="StartedBy" related="moqui.security.UserAccount">
+            <key-map field-name="startedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="ReviewedBy" related="moqui.security.UserAccount">
+            <key-map field-name="reviewedByUserId" related="userId"/></relationship>
+        <index name="INV_COUNT_MODE"><index-field name="countModeEnumId"/></index>
+        <index name="INV_COUNT_ASSIGNEE"><index-field name="assigneePartyId"/></index>
+        <index name="INV_COUNT_SOURCE"><index-field name="countSourceEnumId"/></index>
+    </entity>
+    <!-- the count lists find by status (the count mode's index is the extension's) -->
+    <extend-entity entity-name="PhysicalInventory" package="mantle.product.asset">
+        <index name="PHYS_INV_STATUS"><index-field name="statusId"/></index>
     </extend-entity>
+    <!-- a count: its PhysicalInventory with its InventoryCount (only counts; never an immediate posting); the organization
+        filters of PhysicalInventory apply to its member -->
+    <view-entity entity-name="PhysicalInventoryAndCount" package="mantle.product.asset">
+        <member-entity entity-alias="ICNT" entity-name="mantle.product.asset.InventoryCount"/>
+        <member-entity entity-alias="PHIN" entity-name="mantle.product.asset.PhysicalInventory" join-from-alias="ICNT">
+            <key-map field-name="physicalInventoryId"/></member-entity>
+        <alias-all entity-alias="PHIN"/>
+        <alias-all entity-alias="ICNT"><exclude field="physicalInventoryId"/></alias-all>
+    </view-entity>
 
     <extend-entity entity-name="PhysicalInventoryCount" package="mantle.product.asset">
         <field name="statusId" type="id" enable-audit-log="true"/>

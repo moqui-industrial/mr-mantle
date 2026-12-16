@@ -338,6 +338,7 @@ function revise(row, values, reason) {
     }
     call("update#" + SEND, update)
     approvals.supersede("send", row.campaignSendId, newRevision)
+    approvals.contribute("send", row.campaignSendId)
     return newRevision
 }
 
@@ -515,6 +516,7 @@ function createSend(p) {
         createdDate: ec.user.nowTimestamp
     })
     const campaignSendId = made.campaignSendId
+    approvals.contribute("send", campaignSendId, true)
     // P22: a text message send takes a template's text alternative as its text
     if (template && channelEnumId === "MdcSms") {
         const smsText = templates.readText(template.content.bodyTextLocation)
@@ -575,6 +577,7 @@ function duplicateSend(p) {
         createdDate: ec.user.nowTimestamp,
         duplicatedFromSendId: source.campaignSendId
     })
+    approvals.contribute("send", made.campaignSendId, true)
     const files = writeFiles(
         made.campaignSendId,
         "draft",
@@ -1220,6 +1223,7 @@ function stepSend(o) {
         createdDate: ec.user.nowTimestamp,
         marketingAutomationId: automation.marketingAutomationId
     }).campaignSendId
+    approvals.contribute("send", campaignSendId, true)
     const draft = writeFiles(campaignSendId, "draft", isSms ? "" : body, bodyText)
     const prepared = writeFiles(campaignSendId, "prepared-r1", isSms ? "" : body, bodyText)
     const policy = approvals.policyOf(automation.organizationPartyId)
@@ -1260,7 +1264,7 @@ function getSend(p) {
     const kind = approvals.targetKinds.send
     const revision = kind.revision(row)
     const pending = approvals.pendingRequest(kind, row.campaignSendId, revision)
-    const authors = kind.authors(row).concat(pending?.decidedByUserId ? [pending.decidedByUserId] : [])
+    const authors = approvals.authorsOf("send", row).concat(pending?.requestedByUserId ? [pending.requestedByUserId] : [])
     const policy = approvals.policyOf(row.organizationPartyId)
     const own = authors.includes(ec.user.userId)
     const problems = sendProblems(row)

@@ -394,6 +394,11 @@ function exceptionsOf(events) {
         afterCloseCount: count(event => event.afterClose === "Y")
     }
 }
+// The run's cost review is an approval of the run on the one approval model (kind WakCostReview, ProductionApprovals.js),
+// bound to the run's revision: asked by review#ProductionCosts, decided by Accounting's cost close (post#CostClose approves it
+// where the production policy's closeApproval asks for it, return#CostReview returns it).
+const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionApprovals.js")
+const REVIEW_KIND = "WakCostReview"
 // Whether the run's costs can be put up for review now: its status, its events and a review already requested at this
 // revision; the reason code when not.
 function reviewBlock(run, eventCount) {
@@ -402,10 +407,7 @@ function reviewBlock(run, eventCount) {
             code: run.statusId === "WeInPlanning" ? "RUN_NOT_RELEASED" : "RUN_CLOSED",
             message: "Work order " + run.workEffortId + " is " + runText(run.statusId)
         }
-    if (
-        run.productionCostReviewStatusId === "PcrRequested" &&
-        Number(run.productionCostReviewRevision ?? -1) === Number(run.productionRevision || 0)
-    )
+    if (run.productionCostReviewStatusId === "PcrRequested" && approvals().summary(REVIEW_KIND, run.workEffortId, run)?.waiting)
         return {
             code: "REVIEW_REQUESTED",
             message: "The cost review of work order " + run.workEffortId + " was already requested at this revision"
@@ -445,6 +447,9 @@ function get(p) {
     const actuals = financial ? actualsOf(events) : null
     const block = reviewBlock(run, events.length)
     const today = lib.todayOf(run.ownerPartyId)
+    // who asked for the review and at which revision: its approval's
+    const asked = run.productionCostReviewStatusId ? approvals().summary(REVIEW_KIND, run.workEffortId, run) : null
+    const askedRow = asked ? one("mantle.approval.Approval", {approvalId: asked.approvalId}) : null
     return {
         run: {
             workEffortId: run.workEffortId,
@@ -471,10 +476,12 @@ function get(p) {
         review: {
             statusId: run.productionCostReviewStatusId || null,
             statusText: statusText(run.productionCostReviewStatusId) || "Not requested",
-            requestedDate: run.productionCostReviewDate || null,
-            requestedDateText: lib.dateText(run.productionCostReviewDate),
-            requestedByUserId: run.productionCostReviewByUserId || null,
-            revision: run.productionCostReviewRevision == null ? null : Number(run.productionCostReviewRevision),
+            requestedDate: askedRow?.requestedDate || null,
+            requestedDateText: lib.dateText(askedRow?.requestedDate),
+            requestedByUserId: askedRow?.requestedByUserId || null,
+            revision: askedRow?.recordRevision == null ? null : Number(askedRow.recordRevision),
+            approvalId: askedRow?.approvalId || null,
+            approvalStatusId: asked?.statusId || null,
             accountingDate: run.productionCostAccountingDate || null,
             accountingDateText: run.productionCostAccountingDate ? lib.calendarDateText(run.productionCostAccountingDate) : "",
             note: run.productionCostReviewNote || null,
@@ -491,10 +498,11 @@ function get(p) {
 }
 
 // ===== review#ProductionCosts =====
-// Puts the run's costs up for Accounting's cost close (design ProductionCosts CloseReview): the review status, date, user,
-// revision, proposed accounting date and note on the run (audit-logged), and the ProductionCostReview notice with the run
-// and its revision to the organization's holders of PRODUCTION_COST_POST. A closed period of the accounting date is a
-// warning: Accounting posts the close at an open date.
+// Puts the run's costs up for Accounting's cost close (design ProductionCosts CloseReview): the review status, proposed
+// accounting date and note on the run (audit-logged), and the review's approval of the run at its revision (WakCostReview: the
+// caller its requester, who does not approve it), whose ProductionCostReview notice the engine sends to the organization's
+// users holding PRODUCTION_COST_POST. A closed period of the accounting date is a warning: Accounting posts the close at an
+// open date.
 function review(run, p) {
     if (blank(p.expectedRevision) || Number(p.expectedRevision) !== Number(run.productionRevision || 0))
         denied("REVISION_CHANGED", "Work order " + run.workEffortId + " changed; reload and review it")
@@ -508,44 +516,59 @@ function review(run, p) {
     call("update#" + WORK, {
         workEffortId: run.workEffortId,
         productionCostReviewStatusId: "PcrRequested",
-        productionCostReviewDate: ec.user.nowTimestamp,
-        productionCostReviewByUserId: ec.user.userId,
-        productionCostReviewRevision: revision,
         productionCostAccountingDate: accountingDate,
         productionCostReviewNote: note
     })
     const exceptions = exceptionsOf(Array.from(find(EVENT, {workEffortId: run.workEffortId}).list()))
-    const notice = ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js").execute("notify", {
-        topic: "ProductionCostReview",
-        permission: "PRODUCTION_COST_POST",
-        organizationPartyId: run.organizationPartyId,
-        recordEntityName: WORK,
-        recordId: run.workEffortId,
-        message: {
-            workEffortId: run.workEffortId,
-            workEffortLabel: run.workEffortName ? run.workEffortName + " (" + run.workEffortId + ")" : run.workEffortId,
-            organizationPartyId: run.organizationPartyId,
-            sourceRevision: revision,
-            accountingDate,
-            note,
-            unvaluedCount: exceptions.unvaluedCount,
-            notPostedCount: exceptions.notPostedCount
-        }
-    })
+    const asked = approvals().ask(REVIEW_KIND, run.workEffortId, run, {justification: note})
+    const notice = Array.from(
+        find("moqui.security.user.NotificationMessage", {topic: "ProductionCostReview", recordEntityName: WORK, recordId: run.workEffortId})
+            .orderBy("-sentDate")
+            .limit(1)
+            .list()
+    )[0]
     return {
         resultCode: "REVIEW_REQUESTED",
         workEffortId: run.workEffortId,
         reviewStatusId: "PcrRequested",
         revision,
         accountingDate,
-        notificationMessageId: notice.notificationMessageId || null,
+        notificationMessageId: notice?.notificationMessageId || null,
+        approvalId: asked.approvalId,
         exceptions,
         warnings: periodWarnings(run.ownerPartyId, accountingDate)
     }
 }
 
+// The cost review's kind of approval (ProductionApprovals.js): the run is its record, at its revision; its notice names the
+// run, its organization and the proposed accounting date, and counts the events still to value or post.
+const approvalKinds = {
+    [REVIEW_KIND]: {
+        run: recordId => one(WORK, {workEffortId: recordId}),
+        revision: recordId => String(Number(one(WORK, {workEffortId: recordId})?.productionRevision || 0)),
+        describe: recordId => {
+            const run = one(WORK, {workEffortId: recordId})
+            const exceptions = run ? exceptionsOf(Array.from(find(EVENT, {workEffortId: recordId}).list())) : {}
+            return {
+                label: "cost review of work order " + (run?.workEffortName || recordId),
+                message: {
+                    workEffortId: recordId,
+                    workEffortLabel: run?.workEffortName ? run.workEffortName + " (" + recordId + ")" : recordId,
+                    organizationPartyId: run?.organizationPartyId || null,
+                    sourceRevision: Number(run?.productionRevision || 0),
+                    accountingDate: run?.productionCostAccountingDate ? lib.calendarDateText(run.productionCostAccountingDate) : null,
+                    note: run?.productionCostReviewNote || null,
+                    unvaluedCount: exceptions.unvaluedCount ?? null,
+                    notPostedCount: exceptions.notPostedCount ?? null
+                }
+            }
+        }
+    }
+}
+
 const operations = {record, get}
 ;({
+    approvalKinds,
     recordAll,
     requireCost,
     review,

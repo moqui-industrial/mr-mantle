@@ -146,7 +146,7 @@ feature("authorized customer contacts include postal and telephone subtypes with
 // PtidFuid) never, and an edit without a new value keeps the stored one; a tax identification and a masked value are refused
 feature("AR stores a customer identification and reads it masked; a tax identification is never answered nor written", {
     when() {
-        helper().call("create#mantle.party.PartyIdentification", {
+        const ssnRow = helper().call("create#mantle.party.PartyIdentification", {
             partyId: f.customer,
             partyIdTypeEnumId: "PtidSsn",
             idValue: "123-45-6789"
@@ -156,22 +156,38 @@ feature("AR stores a customer identification and reads it masked; a tax identifi
         const stored = native("store#CustomerIdentification", Object.assign({idValue: "123456789", issuedBy: "D&B"}, request))
         const first = native("get#CustomerFinance", {organizationPartyId: f.org, customerPartyId: f.customer})
         const row = JSON.parse(JSON.stringify(first.identifications)).find(row => row.partyIdTypeEnumId == "PtidDuns")
-        // the edit form sends no value: the stored one is kept
-        native("store#CustomerIdentification", Object.assign({lastUpdatedStamp: row.lastUpdatedStamp, issuedBy: "Dun"}, request))
-        const kept = helper().lib.one("mantle.party.PartyIdentification", {partyId: f.customer, partyIdTypeEnumId: "PtidDuns"})
+        // the edit form sends no value: the stored one is kept; a change names the row (a party may have more than one of a type)
+        const named = {partyIdentificationId: row.partyIdentificationId}
+        native("store#CustomerIdentification", Object.assign({lastUpdatedStamp: row.lastUpdatedStamp, issuedBy: "Dun"}, named, request))
+        const kept = helper().lib.one("mantle.party.PartyIdentification", named)
         const maskedBack = helper().rejected(
             "mantle.account.CustomerFinanceServices.store#CustomerIdentification",
-            Object.assign({lastUpdatedStamp: kept.lastUpdatedStamp, idValue: row.valueText}, request)
+            Object.assign({lastUpdatedStamp: kept.lastUpdatedStamp, idValue: row.valueText}, named, request)
+        )
+        // K2: a second identification of the type is another row; a change naming the tax row by its id is refused
+        const second = native("store#CustomerIdentification", Object.assign({idValue: "987654321"}, request))
+        const dunsCount = ec.entity
+            .find("mantle.party.PartyIdentification")
+            .condition({partyId: f.customer, partyIdTypeEnumId: "PtidDuns"})
+            .disableAuthz()
+            .count()
+        const taxById = helper().rejected(
+            "mantle.account.CustomerFinanceServices.store#CustomerIdentification",
+            Object.assign({}, request, {partyIdentificationId: ssnRow.partyIdentificationId, lastUpdatedStamp: kept.lastUpdatedStamp, issuedBy: "X"})
         )
         const ssn = helper().rejected(
             "mantle.account.CustomerFinanceServices.store#CustomerIdentification",
             Object.assign({}, request, {partyIdTypeEnumId: "PtidSsn", idValue: "987-65-4321"})
         )
         const detail = native("get#CustomerFinance", {organizationPartyId: f.org, customerPartyId: f.customer})
-        return {stored, row, kept, maskedBack, ssn, detail}
+        return {stored, row, kept, maskedBack, ssn, detail, second, dunsCount, taxById}
     },
-    then({stored, row, kept, maskedBack, ssn, detail}) {
+    then({stored, row, kept, maskedBack, ssn, detail, second, dunsCount, taxById}) {
         stored.partyIdTypeEnumId == "PtidDuns"
+        stored.partyIdentificationId == row.partyIdentificationId
+        second.partyIdentificationId != row.partyIdentificationId
+        dunsCount == 2
+        taxById.includes("RECORD_UNAVAILABLE")
         stored.idValue == null
         row.valueText == "•••• 6789"
         row.idValue == null

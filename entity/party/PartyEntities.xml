@@ -1290,9 +1290,13 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <entity entity-name="PartyIdentification" package="mantle.party">
-        <!-- FUTURE? support multiple/history of IDs; single sequenced PK; update lookup/etc services -->
-        <field name="partyId" type="id" is-pk="true"/>
-        <field name="partyIdTypeEnumId" type="id" is-pk="true"/>
+        <description>An identifier of a party, a row for each: a renewed document, or a second identifier of a type, is another
+            row (plans/Data-Model-Review.md K2, 12 #1). A reader of "the" identifier of a type takes the open or latest
+            expiring one (PARTY_ID_TYPE, ordered by -expireDate). The party is changed only by the party merge.</description>
+        <field name="partyIdentificationId" type="id" is-pk="true"
+                default="ec.entity.sequencedIdPrimary('mantle.party.PartyIdentification')"/>
+        <field name="partyId" type="id" not-null="true" audit-identity="true" enable-audit-log="true"/>
+        <field name="partyIdTypeEnumId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="idValue" type="text-medium" encrypt="true" index="blind"/>
         <field name="issuedBy" type="text-medium"/>
         <field name="issuedByPartyId" type="id"/>
@@ -1303,6 +1307,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="IssuedBy" related="mantle.party.Party">
             <key-map field-name="issuedByPartyId"/></relationship>
         <index name="PARTY_ID_VALUE"><index-field name="idValue"/></index>
+        <index name="PARTY_ID_TYPE"><index-field name="partyId"/><index-field name="partyIdTypeEnumId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Party Identification Type" enumTypeId="PartyIdType"/>
             <moqui.basic.Enumeration description="Passport Number" enumId="PtidPassport" enumTypeId="PartyIdType" optionValue="*{4,10}"/>

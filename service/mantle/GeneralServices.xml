@@ -185,15 +185,12 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="product == null"><set field="product" from="productByPseudo"/></if>
                 <script>productList.push(productByPseudo)</script>
             </if>
+            <!-- the product's own identifications and its other ones, one entity (K2) -->
             <entity-find entity-name="mantle.product.ProductIdentification" list="productIdentList">
                 <econdition field-name="idValue" from="lookupId"/>
                 <order-by field-name="productId"/>
             </entity-find>
-            <entity-find entity-name="mantle.product.ProductOtherIdentification" list="productOtherIdentList">
-                <econdition field-name="idValue" from="lookupId"/>
-                <order-by field-name="productId"/>
-            </entity-find>
-            <iterate list="(productIdentList + productOtherIdentList)" entry="productIdent">
+            <iterate list="productIdentList" entry="productIdent">
                 <entity-find-one entity-name="mantle.product.Product" value-field="productByIdent">
                     <field-map field-name="productId" from="productIdent?.productId"/></entity-find-one>
                 <if condition="productByIdent != null">

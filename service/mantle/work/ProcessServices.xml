@@ -167,7 +167,7 @@ along with this software (see the LICENSE.md file). If not, see
             work made of it reads it read only): the header (name, organization, state, estimate, applicability, effective dates,
             approval and last author), the steps in order with their depth, group flag, response policy, dependencies, requirements
             and instruction summary, the requirements, the current instructions (an author's draft, else the published one), the
-            approval history (WorkEffortApproval), the findings that block publication, and what the caller may do (edit, request
+            approval history (its approvals of kind WakProcedure, the one approval model), the findings that block publication, and what the caller may do (edit, request
             approval, approve or why not, retire, use for new work).</description>
         <in-parameters><parameter name="workEffortId" required="true"/></in-parameters>
         <out-parameters>
@@ -317,22 +317,22 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="request" noun="WorkProcessApproval" allow-remote="false">
         <description>A draft procedure put for approval (WORK_PROCESS_EDIT or _APPROVE in its organization): its definition is
             checked first (PUBLICATION_INVALID naming each finding: a group with a response, a reading with no measurement or unit,
-            a unit of another kind, bounds the wrong way round, a dependency outside the procedure or in a loop, no step); a
-            WorkEffortApproval row is requested (impl-maintenance F44) and the organization's approvers (WORK_PROCESS_APPROVE, not
-            the last author unless self-approval is allowed) are told on WorkProcessApproval. A request waiting is answered
+            a unit of another kind, bounds the wrong way round, a dependency outside the procedure or in a loop, no step); its
+            approval is requested (kind WakProcedure, impl-maintenance F44) and the organization's approvers (WORK_PROCESS_APPROVE,
+            not an author of the draft since its last approval unless self-approval is allowed) are told on WorkProcessApproval. A request waiting is answered
             (repeated).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="comments"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="workEffortApprovalId"/>
+            <parameter name="approvalId"/>
             <parameter name="repeated" type="Boolean"/>
             <parameter name="notifiedCount" type="Integer"/>
         </out-parameters>
         <actions>
             <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/work/MaintenanceProcedures.js').execute('requestApproval', context)"/>
-            <set field="workEffortApprovalId" from="answer.workEffortApprovalId"/>
+            <set field="approvalId" from="answer.approvalId"/>
             <set field="repeated" from="!!answer.repeated"/>
             <set field="notifiedCount" from="answer.notifiedCount"/>
         </actions>
@@ -340,9 +340,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="approve" noun="WorkProcess" allow-remote="false">
         <description>The approval of a draft waiting for it (WORK_PROCESS_APPROVE in its organization), from ProcedureDetail or as
             the WorkProcessApproval topic's approve service (recordId; the framework's approve#NotificationMessage calls it as the
-            user deciding): not by the last author unless the organization's MaintenancePolicy allows self-approval
-            (SELF_APPROVAL); APPROVAL_NOT_REQUESTED when none waits, PUBLICATION_INVALID with findings. The decision on its
-            WorkEffortApproval row, the procedure Approved from effectiveDate (now or later; DATE_PAST), each changed draft
+            user deciding): not by its requester nor an author of the draft since its last approval unless the organization's
+            MaintenancePolicy allows self-approval (SELF_APPROVAL, the approval engine's); APPROVAL_NOT_REQUESTED when none waits,
+            PUBLICATION_INVALID with findings. The decision of its approval (kind WakProcedure), the procedure Approved from effectiveDate (now or later; DATE_PAST), each changed draft
             instruction published as a WectInstruction row (F68), the definition stored as a PDF (WectPublishedProcedure) and the
             notices read.</description>
         <in-parameters>
@@ -357,7 +357,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="workEffortId"/>
             <parameter name="statusId"/>
-            <parameter name="workEffortApprovalId"/>
+            <parameter name="approvalId"/>
             <parameter name="publishedCount" type="Integer"/>
             <parameter name="publishedContentId"/>
         </out-parameters>
@@ -365,7 +365,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/work/MaintenanceProcedures.js').execute('approveProcess', context)"/>
             <set field="workEffortId" from="answer.workEffortId"/>
             <set field="statusId" from="answer.statusId"/>
-            <set field="workEffortApprovalId" from="answer.workEffortApprovalId"/>
+            <set field="approvalId" from="answer.approvalId"/>
             <set field="publishedCount" from="answer.publishedCount"/>
             <set field="publishedContentId" from="answer.publishedContentId"/>
         </actions>
@@ -382,12 +382,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="reason"/>
             <parameter name="comments"/>
         </in-parameters>
-        <out-parameters><parameter name="workEffortId"/><parameter name="statusId"/><parameter name="workEffortApprovalId"/></out-parameters>
+        <out-parameters><parameter name="workEffortId"/><parameter name="statusId"/><parameter name="approvalId"/></out-parameters>
         <actions>
             <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/work/MaintenanceProcedures.js').execute('refuseProcess', context)"/>
             <set field="workEffortId" from="answer.workEffortId"/>
             <set field="statusId" from="answer.statusId"/>
-            <set field="workEffortApprovalId" from="answer.workEffortApprovalId"/>
+            <set field="approvalId" from="answer.approvalId"/>
         </actions>
     </service>
     <service verb="retire" noun="WorkProcess" allow-remote="false">

@@ -161,3 +161,20 @@ feature("the external party cannot be replaced on a reconciled receipt", {
         r.payment.fromPartyId == customer
     }
 })
+
+// a party merge keeps identity (the duplicate is the same party): it moves even a reconciled receipt to the survivor, while
+// any other change of its party stays refused (above)
+feature("a party merge moves a reconciled receipt of the merged party to the survivor", {
+    when() {
+        const [merged, kept] = [customer + "_DUP", customer + "_KEPT"]
+        for (const partyId of [merged, kept]) call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization"})
+        const paymentId = transfer(buyer, {fromPartyId: merged, paymentTypeEnumId: "PtInvoicePayment"})
+        books.setLeg({paymentId, organizationPartyId: buyer, legRole: "incoming", reconcileStatusId: "PmtrRec"})
+        const merge = rejected("mantle.party.DuplicateServices.merge#Parties", {fromPartyId: merged, toPartyId: kept})
+        return {merge, kept, payment: ec.entity.find(P).condition("paymentId", paymentId).useCache(false).one()}
+    },
+    then(r) {
+        r.merge == ""
+        r.payment.fromPartyId == r.kept
+    }
+})

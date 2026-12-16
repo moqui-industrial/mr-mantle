@@ -36,6 +36,23 @@ const salesSettings = () => ec.resource.script("component://mr-mantle/service/ma
 const {find, one, rows, denied, call, ms} = lib
 
 const ORDER = "mantle.order.OrderHeader"
+// a base's recurrence (Mantle's extension of the order, plans/Data-Model-Review.md K5), and the base read with it
+const RECURRENCE = "mantle.order.OrderRecurrence"
+const BASE = "mantle.order.OrderHeaderAndRecurrence"
+const recurrenceFields = [
+    "recurCronExpression",
+    "lastOrderedDate",
+    "recurAutoInvoice",
+    "recurTimeZone",
+    "recurFromDate",
+    "recurThruDate",
+    "recurPausedDate",
+    "recurResumedDate",
+    "recurAgreementId",
+    "recurRevision",
+    "recurFailureDate",
+    "recurFailureMessage"
+]
 const PART = "mantle.order.OrderPart"
 const ITEM = "mantle.order.OrderItem"
 const PRICE = "mantle.product.ProductPrice"
@@ -229,7 +246,7 @@ function runOccurrence(baseOrderId) {
         const message = String(failure).split("\n")[0].slice(0, 255)
         ec.logger.error("Recurring order " + baseOrderId + " did not make its order: " + message)
         try {
-            lib.probe("update#" + ORDER, {
+            lib.probe("update#" + RECURRENCE, {
                 orderId: baseOrderId,
                 recurFailureDate: ec.user.nowTimestamp,
                 recurFailureMessage: message
@@ -351,7 +368,7 @@ function findRecurringSalesOrders(p) {
     const state = text(p.state) || "active"
     if (!states.includes(state)) denied("STATE_INVALID", "State " + state + " is not a recurrence state")
     if (text(p.organizationPartyId)) salesAccess.requireOrganization(userScope, text(p.organizationPartyId))
-    let query = find(ORDER)
+    let query = find(BASE)
         .condition("recurCronExpression", "is-not-null", null)
         .condition("statusId", "OrderApproved")
         .orderBy("-entryDate")
@@ -451,11 +468,20 @@ function requireRevision(base, value) {
     if (Number(value) !== current)
         denied("REVISION_CHANGED", "Recurring order " + base.orderId + " changed; its current revision is " + current)
 }
-// A write with a reason: the audit log keeps it with each audited field changed (the framework reads <field>_changeReason).
+// A write with a reason: the audit log keeps it with each audited field changed (the framework reads <field>_changeReason). The
+// recurrence's fields go to the base's OrderRecurrence (made by update#OrderRecur), any other to its OrderHeader.
 function updateBase(orderId, fields, reason) {
-    const parameters = Object.assign({orderId}, fields)
-    if (reason) for (const field of Object.keys(fields)) parameters[field + "_changeReason"] = reason
-    call("update#" + ORDER, parameters)
+    const write = (entity, names) => {
+        if (!names.length) return
+        const parameters = {orderId}
+        for (const field of names) {
+            parameters[field] = fields[field]
+            if (reason) parameters[field + "_changeReason"] = reason
+        }
+        call("update#" + entity, parameters)
+    }
+    write(RECURRENCE, Object.keys(fields).filter(field => recurrenceFields.includes(field)))
+    write(ORDER, Object.keys(fields).filter(field => !recurrenceFields.includes(field)))
 }
 // A new base from an approved sales order of the scope: a copy with no payments, approved, marked OrpRecurringTemplate, with no
 // reservation (update#OrderRecur removes any and refuses a billed or shipped one). The order it came from stays an ordinary order.
@@ -572,10 +598,12 @@ function changeSalesRecurrence(p) {
         const again = lib.previous(op)
         if (again) return again
     }
-    // a retry leaves the base unlocked: the worker's unit takes its lock in a transaction of its own
-    const base = find(ORDER, {orderId: found.order.orderId})
+    // a retry leaves the base unlocked: the worker's unit takes its lock in a transaction of its own; the base is read with its
+    // recurrence after the lock
+    find(RECURRENCE, {orderId: found.order.orderId})
         .forUpdate(operation !== "retry")
         .one()
+    const base = one(BASE, {orderId: found.order.orderId})
     requireRevision(base, p.recurRevision)
     const state = stateOf(base)
     const reason = text(p.reason)
@@ -621,7 +649,7 @@ function storelessRows(userScope, p) {
         if (!sub.organizationPartyId || !salesAccess.covers(userScope, sub.organizationPartyId)) continue
         if (!orders.has(sub.orderId)) {
             const order = one(ORDER, {orderId: sub.orderId})
-            const parent = order?.parentOrderId ? one(ORDER, {orderId: order.parentOrderId}) : null
+            const parent = order?.parentOrderId ? one(BASE, {orderId: order.parentOrderId}) : null
             const base = parent && parent.recurCronExpression ? parent : null
             orders.set(sub.orderId, order && !order.productStoreId
                 ? {order, base, agreementIds: baseAgreementIds(base || order), parts: rows(PART, {orderId: sub.orderId})}
@@ -793,7 +821,8 @@ function recurrenceSourceOptions(term, selected) {
     const userScope = salesAccess.scope()
     if (!userScope.capabilities.recurrenceManage) return []
     const cf = ec.entity.conditionFactory
-    let query = find(ORDER)
+    // an order not already recurring (no cadence on an OrderRecurrence), in the query so the limit counts only those
+    let query = find("mantle.order.OrderHeaderAndOptionalRecurrence")
         .condition("statusId", "OrderApproved")
         .condition("recurCronExpression", "is-null", null)
         .orderBy("-entryDate")
@@ -838,7 +867,7 @@ function recurrenceSourceOptions(term, selected) {
 function invoiceRecurringOrder(p) {
     const order = one(ORDER, {orderId: text(p.orderId)})
     if (!order || !order.parentOrderId || order.recurOccurrenceDate == null || order.orderPurposeEnumId) return {invoiceIds: []}
-    const base = one(ORDER, {orderId: order.parentOrderId})
+    const base = one(BASE, {orderId: order.parentOrderId})
     if (!base || base.recurAutoInvoice !== "Y" || !base.recurCronExpression) return {invoiceIds: []}
     if (find(CONTRACT).condition("baseOrderId", base.orderId).count() > 0) return {invoiceIds: []}
     const invoiceIds = []

@@ -1463,6 +1463,43 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <service verb="update" noun="PartyIdentification">
+        <description>Change one of the party's identifications, named by its ID (a party may have more than one of a type,
+            plans/Data-Model-Review.md K2): the stored row's party must be the one given, and its party and type never
+            change. Only the fields given are written.</description>
+        <in-parameters>
+            <parameter name="partyId" required="true"/>
+            <parameter name="partyIdentificationId" required="true"/>
+            <parameter name="idValue"/>
+            <parameter name="issuedBy"/>
+            <parameter name="issuedByPartyId"/>
+            <parameter name="expireDate" type="Date"/>
+        </in-parameters>
+        <out-parameters><parameter name="partyIdentificationId"/></out-parameters>
+        <actions>
+            <entity-find-one entity-name="mantle.party.PartyIdentification" value-field="stored" for-update="true"/>
+            <if condition="stored == null || stored.partyId != partyId">
+                <return error="true" message="RECORD_UNAVAILABLE: No such identification of this party"/></if>
+            <service-call name="update#mantle.party.PartyIdentification" in-map="Object.assign({partyIdentificationId:partyIdentificationId},
+                Object.fromEntries(['idValue', 'issuedBy', 'issuedByPartyId', 'expireDate'].filter((field) => field in context)
+                    .map((field) => [field, context[field] || null])))"/>
+        </actions>
+    </service>
+    <service verb="delete" noun="PartyIdentification">
+        <description>Remove one of the party's identifications, named by its ID; the stored row's party must be the one
+            given.</description>
+        <in-parameters>
+            <parameter name="partyId" required="true"/>
+            <parameter name="partyIdentificationId" required="true"/>
+        </in-parameters>
+        <actions>
+            <entity-find-one entity-name="mantle.party.PartyIdentification" value-field="stored" for-update="true"/>
+            <if condition="stored == null || stored.partyId != partyId">
+                <return error="true" message="RECORD_UNAVAILABLE: No such identification of this party"/></if>
+            <service-call name="delete#mantle.party.PartyIdentification" in-map="{partyIdentificationId:partyIdentificationId}"/>
+        </actions>
+    </service>
+
     <!-- ========================================= -->
     <!-- ========== PartyBadge Services ========== -->
     <!-- ========================================= -->

@@ -7,6 +7,8 @@
 // resume and its completion, naming the inspection, notifies the supervisors, and a rework disposition clears it; a
 // template revision leaves the released run's gate as it was; an operation naming an unpublished template blocks the
 // release. The users are in spec-local groups.
+// a method is released by another METHOD_APPROVE holder than who wrote its draft (WakBomRelease, WakRoutingRelease)
+const methods = () => ec.resource.script("component://mr-mantle/test/work/MethodReleaseLib.js")
 const P = "mantle.work.ProductionServices.",
     Q = "mantle.product.QualityServices.",
     B = "mantle.product.BomServices.",
@@ -325,7 +327,7 @@ spec({
                     changeReason: "Spec operation"
                 }).operationWorkEffortId
                 const detail = call(R + "get#RoutingDetail", {workEffortId: routeId})
-                call(R + "release#RoutingDraft", {
+                methods().release(R + "release#RoutingDraft", {
                     workEffortId: routeId,
                     expectedRevision: detail.expectedRevision,
                     changeReason: "Spec"
@@ -347,7 +349,7 @@ spec({
                     changeReason: "Spec line"
                 })
                 const detail = call(B + "get#BomDetail", {productBomId})
-                call(B + "release#BomDraft", {
+                methods().release(B + "release#BomDraft", {
                     productBomId,
                     expectedRevision: detail.expectedRevision,
                     changeReason: "Spec release"

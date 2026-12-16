@@ -542,7 +542,8 @@ feature(
                     preview.revision === payRevision
                 ],
                 waitingStatus: waiting?.statusId,
-                waitingAmount: String(waiting?.salaryAmount),
+                // the salary asked for is the change's EmploymentChangePay (K5), not a field of the change
+                waitingAmount: String(rows("mantle.humanres.employment.EmploymentChangePay", {employmentChangeId: asked.employmentChangeId})[0]?.salaryAmount),
                 noticeCount: notices.length,
                 title,
                 routedTo,

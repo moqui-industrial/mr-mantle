@@ -67,6 +67,8 @@
             filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_OrderChangeApprovalFact" entityName="mantle.request.support.OrderChangeApprovalFact"
             filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_MilestoneApprovalFact" entityName="mantle.work.effort.MilestoneApprovalFact"
+            filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_ReturnExceptionRequest" entityName="mantle.order.return.ReturnExceptionRequest"
             filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_ReturnItem" entityName="mantle.order.return.ReturnItem" joinOr="Y"
@@ -262,7 +264,7 @@
             filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
 
     <!-- Marketing (impl-marketing P1, X12; design-marketing §1.1): a campaign by its organization
-        (MarketingCampaign.organizationPartyId, the effective MarketingOrganization party row's copy), a segment and a list by
+        (MarketingCampaign.organizationPartyId, the campaign's organization alone), a segment and a list by
         their owner (MarketSegment and ContactList ownerPartyId). An unowned (_NA_ or empty) campaign, segment or list is no
         organization's, so only an administrator's grant (MANTLE_ACTIVE_ORG, with no organization active) finds it until it is
         adopted. A mailbox (ContactList of type MAILBOX) is the internal Inbox's, not Marketing's, and is left to its own
@@ -335,6 +337,8 @@
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_CreditHoldRelease" entityName="mantle.account.billing.CreditHoldRelease"
             filterMap="({organizationPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="M_ACTIVE_ORG_OrderChangeApprovalFact" entityName="mantle.request.support.OrderChangeApprovalFact"
+            filterMap="({organizationPartyId: activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="M_ACTIVE_ORG_MilestoneApprovalFact" entityName="mantle.work.effort.MilestoneApprovalFact"
             filterMap="({organizationPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_ReturnExceptionRequest" entityName="mantle.order.return.ReturnExceptionRequest"
             filterMap="({organizationPartyId: activeOrgId})"/>

@@ -49,6 +49,10 @@ const RELATIONSHIP = "mantle.party.PartyRelationship"
 const EMPLOYMENT = "mantle.humanres.employment.Employment"
 const ASSIGNMENT = "mantle.humanres.employment.EmploymentAssignment"
 const CHANGE = "mantle.humanres.employment.EmploymentChange"
+// a pay change's salary: its EmploymentChangePay (K5), with its own read rule (payOf in findEmploymentChanges)
+const CHANGE_PAY = "mantle.humanres.employment.EmploymentChangePay"
+const payFields = ["salaryAmount", "salaryCurrencyUomId", "salaryPeriodTypeId", "payGradeId"]
+const changePayOf = employmentChangeId => (employmentChangeId ? one(CHANGE_PAY, {employmentChangeId}) : null)
 const POSITION = "mantle.humanres.position.EmplPosition"
 const HOLDER = "mantle.humanres.position.EmplPositionParty"
 const FACILITY = "mantle.facility.Facility"
@@ -673,8 +677,10 @@ function startAssignment(employment, terms, at, thruMs, options = {}) {
 
 // ===== changes =====
 const changeOf = employmentChangeId => one(CHANGE, {employmentChangeId})
+// a pay change's salary fields go to its EmploymentChangePay, in the same transaction
 function createChange(employment, kindEnumId, values) {
-    return call(
+    const changeValues = Object.fromEntries(Object.entries(values).filter(([field]) => !payFields.includes(field)))
+    const employmentChangeId = call(
         "create#" + CHANGE,
         Object.assign(
             {
@@ -685,9 +691,12 @@ function createChange(employment, kindEnumId, values) {
                 requestedByUserId: ec.user.userId,
                 requestedDate: ec.user.nowTimestamp
             },
-            values
+            changeValues
         )
     ).employmentChangeId
+    if (payFields.some(field => field in values))
+        call("create#" + CHANGE_PAY, Object.assign({employmentChangeId}, Object.fromEntries(payFields.map(f => [f, values[f] ?? null]))))
+    return employmentChangeId
 }
 // The changes of the employment still waiting, other than one, superseded (their requests too, with their notices read): a change
 // applied to the employment, or a new one asked for, replaces them.
@@ -1007,14 +1016,16 @@ function applyChange(change) {
     if (kind === payKind) {
         if ((employment.fromMs ?? -Infinity) > at || (employment.thruMs ?? Infinity) <= at)
             denied("DATE_OUTSIDE", "The date is outside the employment")
+        const pay = changePayOf(change.employmentChangeId)
+        if (!pay) denied("PAY_MISSING", "Pay change " + change.employmentChangeId + " has no salary")
         const written = payroll().writeSalary(
             change.partyRelationshipId,
             {
                 fromMs: at,
-                amount: change.salaryAmount,
-                currencyUomId: change.salaryCurrencyUomId,
-                timePeriodTypeId: change.salaryPeriodTypeId,
-                payGradeId: change.payGradeId || null
+                amount: pay.salaryAmount,
+                currencyUomId: pay.salaryCurrencyUomId,
+                timePeriodTypeId: pay.salaryPeriodTypeId,
+                payGradeId: pay.payGradeId || null
             },
             reason
         )
@@ -2274,6 +2285,14 @@ function findEmploymentChanges(p) {
     }
     return {changes}
 }
+const payText = pay =>
+    pay
+        ? payroll().salaryText({
+              amount: pay.salaryAmount,
+              currencyUomId: pay.salaryCurrencyUomId,
+              timePeriodTypeId: pay.salaryPeriodTypeId
+          })
+        : ""
 function changeRow(row, approval, hrEdit = false, readsPay = false) {
     const texts = termTexts(row)
     const reasons = enumNames([row.terminationReasonEnumId, row.terminationTypeEnumId])
@@ -2320,14 +2339,8 @@ function changeRow(row, approval, hrEdit = false, readsPay = false) {
             accessFailure: hrEdit ? row.accessRequestFailure || "" : "",
             // P23: a pay change's new salary, to a payroll reader of the employer and the approver of its step alone
             isPayChange: row.changeKindEnumId === payKind,
-            salaryText:
-                row.changeKindEnumId === payKind && readsPay
-                    ? payroll().salaryText({
-                          amount: row.salaryAmount,
-                          currencyUomId: row.salaryCurrencyUomId,
-                          timePeriodTypeId: row.salaryPeriodTypeId
-                      })
-                    : "",
+            // the salary row read only for such a reader (EmploymentChangePay, K5)
+            salaryText: row.changeKindEnumId === payKind && readsPay ? payText(changePayOf(row.employmentChangeId)) : "",
             canRequestAccess:
                 hrEdit &&
                 row.statusId === "EchApplied" &&

@@ -940,6 +940,134 @@ feature("asked again after a refusal, the new step keeps separation from the dec
     }
 })
 
+// the forms of work and production (plans/data-model-review/Work.md 3, R40): a requester the domain names is the requester and
+// self; a requester with no party is self by their user; a hook's default steps are asked in order, each decided by a holder
+// of its permission; a decision recorded for the party a step names counts as that party's, the recorder kept beside it
+feature("a named requester and one with no party are self; a hook's default steps in order; a decision recorded for a named party", {
+    when() {
+        const org = organization("NAMED")
+        for (const name of ["REQ", "A", "B", "C", "D"])
+            call("create#mantle.party.PartyRelationship", {
+                relationshipTypeEnumId: "PrtAgent",
+                fromPartyId: state[name].partyId,
+                toPartyId: org,
+                toRoleTypeId: "OrgInternal",
+                fromDate: since
+            })
+        // the requester named by the caller (A names B): B is refused as self, A decides it
+        rule(org, {sequenceNum: 1, approverRoleEnumId: "AprPermission"})
+        const namedRecord = record()
+        const unknown = as(state.A.userId, e =>
+            e.request({approvalKindEnumId: kindId, recordId: namedRecord, organizationPartyId: org, requestedByUserId: "NO_SUCH_USER"})
+        )
+        const named = as(state.A.userId, e =>
+            e.request({approvalKindEnumId: kindId, recordId: namedRecord, organizationPartyId: org, requestedByUserId: state.B.userId})
+        )
+        const namedRow = find("mantle.approval.Approval", {approvalId: named.approvalId}).one()
+        const byNamed = code(decide(state.B.userId, named.approvalId))
+        const byCaller = decide(state.A.userId, named.approvalId)
+        // a requester with no party, whom a rule names by user: self by their user
+        const loneId = prefix + "_U_LONE"
+        call("create#moqui.security.UserGroup", {userGroupId: loneId, description: "Approval engine lone"})
+        call("create#moqui.security.UserGroupPermission", {userGroupId: loneId, userPermissionId: permission, fromDate: since})
+        call("create#moqui.security.UserAccount", {
+            userId: loneId,
+            username: loneId,
+            currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+            passwordHashType: "SHA",
+            timeZone: ec.user.userAccount?.timeZone || "America/Chicago"
+        })
+        call("create#moqui.security.UserGroupMember", {userGroupMemberId: loneId, userId: loneId, userGroupId: loneId, fromDate: since})
+        const loneOrg = organization("LONE")
+        call("create#" + POLICY, {
+            organizationPartyId: loneOrg,
+            approvalKindEnumId: kindId,
+            fromDate: since,
+            sequenceNum: 1,
+            approverRoleEnumId: "AprUser",
+            approverUserId: loneId
+        })
+        const loneAsked = as(loneId, e => e.request({approvalKindEnumId: kindId, recordId: record(), organizationPartyId: loneOrg}))
+        const byLone = code(decide(loneId, loneAsked.approvalId))
+        // a hook's default steps: a holder of the first step's permission, then of the second's
+        const stepsKind = prefix + "_STEPS_KIND"
+        for (const userPermissionId of ["APR_ENG_SA", "APR_ENG_SB"])
+            call("create#moqui.security.UserPermission", {userPermissionId, description: "A spec default step's permission"})
+        call("create#moqui.security.UserGroupPermission", {userGroupId: state.A.userId, userPermissionId: "APR_ENG_SA", fromDate: since})
+        call("create#moqui.security.UserGroupPermission", {userGroupId: state.B.userId, userPermissionId: "APR_ENG_SB", fromDate: since})
+        call("create#moqui.basic.Enumeration", {enumId: stepsKind, enumTypeId: "ApprovalKind", description: "Engine spec steps"})
+        call("create#mantle.approval.ApprovalKind", {
+            approvalKindEnumId: stepsKind,
+            recordEntityName: "mantle.party.Party",
+            hookServiceName: "mantle.approvaltest.ApprovalTestServices.answer#ApprovalKind",
+            decidePermissionId: permission,
+            defaultRoleEnumId: "AprPermission",
+            selfApprovalAllowed: "N",
+            separateApprover: "N"
+        })
+        const stepsRecord = prefix + "_REC_STEPS"
+        call("create#mantle.party.Party", {partyId: stepsRecord, partyTypeEnumId: "PtyOrganization"})
+        const stepsAsked = as(state.REQ.userId, e =>
+            e.request({approvalKindEnumId: stepsKind, recordId: stepsRecord, organizationPartyId: org})
+        )
+        const firstWaiting = waitingSteps(stepsAsked).map(step => step.roleText + ": " + names(step))
+        const secondFirst = code(decide(state.B.userId, stepsAsked.approvalId))
+        const first = decide(state.A.userId, stepsAsked.approvalId)
+        const second = decide(state.B.userId, stepsAsked.approvalId)
+        // a decision recorded for the party a rule names (D records C's answer): C's, with D as its recorder
+        const forOrg = organization("RECFOR")
+        for (const name of ["REQ", "B", "C"])
+            call("create#mantle.party.PartyRelationship", {
+                relationshipTypeEnumId: "PrtAgent",
+                fromPartyId: state[name].partyId,
+                toPartyId: forOrg,
+                toRoleTypeId: "OrgInternal",
+                fromDate: since
+            })
+        rule(forOrg, {sequenceNum: 1, approverRoleEnumId: "AprParty", approverPartyId: state.C.partyId})
+        const forAsked = ask(forOrg, record())
+        const recordFor = (partyId, approvalId) =>
+            as(state.D.userId, e => e.decide({approvalId, decision: "approve", decidedForPartyId: partyId}, {recordFor: true}))
+        const notNamed = code(recordFor(state.B.partyId, forAsked.approvalId))
+        // the requester does not record the answer to their own request
+        const byRequester = code(
+            as(state.REQ.userId, e =>
+                e.decide({approvalId: forAsked.approvalId, decision: "approve", decidedForPartyId: state.C.partyId}, {recordFor: true})
+            )
+        )
+        const recorded = recordFor(state.C.partyId, forAsked.approvalId)
+        const row = find(DECISION, {approvalId: forAsked.approvalId}).one()
+        return {
+            unknown: code(unknown),
+            namedRequester: [namedRow.requestedByUserId, namedRow.requestedByPartyId],
+            byNamed,
+            byCaller: [code(byCaller), byCaller.statusId],
+            byLone,
+            firstWaiting,
+            secondFirst,
+            steps: [first.statusId, second.statusId],
+            notNamed,
+            byRequester,
+            recorded: [code(recorded), recorded.statusId],
+            row: [row.decidedByPartyId, row.decidedByUserId || null, row.recordedByUserId]
+        }
+    },
+    then(out) {
+        out.unknown == "REQUESTER_INVALID"
+        out.namedRequester == [state.B.userId, state.B.partyId]
+        out.byNamed == "SELF_APPROVAL"
+        out.byCaller == ["", "ApvApproved"]
+        out.byLone == "SELF_APPROVAL"
+        out.firstWaiting.length == 1 && out.firstWaiting[0].startsWith("First reviewer") && out.firstWaiting[0].includes("Eng A")
+        out.secondFirst == "NOT_APPROVER"
+        out.steps == ["ApvPending", "ApvApproved"]
+        out.notNamed == "NOT_APPROVER"
+        out.byRequester == "SELF_APPROVAL"
+        out.recorded == ["", "ApvApproved"]
+        out.row == [state.C.partyId, null, state.D.userId]
+    }
+})
+
 function lib() {
     return ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 }

@@ -275,10 +275,10 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="productId" required="true"/>
             <parameter name="productName"/>
-            <parameter name="productOtherIdentId"/>
+            <parameter name="productIdentificationId"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="productOtherIdentId"/>
+            <parameter name="productIdentificationId"/>
             <parameter name="outUrlSlug"/>
         </out-parameters>
         <actions>
@@ -288,7 +288,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="productName" from="product?.productName"/>
             </if>
             <service-call name="mantle.product.StoreServices.format#UrlSlug" in-map="{inUrlSlug:productName}" out-map="context"/>
-            <service-call name="create#mantle.product.ProductOtherIdentification" in-map="{productOtherIdentId:productOtherIdentId, productId:productId, productIdTypeEnumId:'PidtUrlSlug', idValue:outUrlSlug}" out-map="context"/>
+            <!-- an other identification of the product (isOther Y, K2): a product may have more than one slug -->
+            <service-call name="create#mantle.product.ProductIdentification" in-map="{productIdentificationId:productIdentificationId, productId:productId, productIdTypeEnumId:'PidtUrlSlug', idValue:outUrlSlug, isOther:'Y'}" out-map="context"/>
         </actions>
     </service>
 

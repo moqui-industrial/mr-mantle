@@ -13,9 +13,11 @@
 //   scope are refused alike (RECORD_UNAVAILABLE).
 // - States: Draft (WeInPlanning), Approved (WeApproved), Retired (WeClosed). An author's change of an approved procedure takes it
 //   back to Draft (amended; new work waits for the next approval) and cancels a request waiting; work made earlier keeps its own
-//   rows. The approval is a WorkEffortApproval row (F44): requested (request#WorkProcessApproval, which checks the definition and
-//   tells the organization's approvers on WorkProcessApproval), then approved or refused by an approver who is not the last
-//   author unless the organization's MaintenancePolicy allows self-approval. Approval sets the effective time (now or later),
+//   rows. The approval is the one approval model's (mantle.approval, kind WakProcedure on the template root, WorkApprovals.js;
+//   plans/Data-Model-Review.md M5, R35): requested (request#WorkProcessApproval, which checks the definition and tells the
+//   organization's approvers on WorkProcessApproval), then approved or refused by an approver who neither asked for it nor
+//   authored it since its last approval (each author's change is an ApprovalContributor row of the root) unless the
+//   organization's MaintenancePolicy allows self-approval. Approval sets the effective time (now or later),
 //   publishes each step's draft instruction as a WectInstruction row in the shape of Manufacturing's rule (F68: stored once
 //   with its sha256 and its from date, the one before ended) and stores the definition as a PDF (WectPublishedProcedure).
 // - Instantiation (instantiateProcedure, design §4.2 step 1): the caller's instantiation permission and scope, the template
@@ -36,7 +38,10 @@ const ASSOC = "mantle.work.effort.WorkEffortAssoc"
 const PROCESS = "mantle.work.effort.WorkEffortProcessPolicy"
 const STEP = "mantle.work.effort.WorkEffortStepPolicy"
 const CONTENT = "mantle.work.effort.WorkEffortContent"
-const APPROVAL = "mantle.work.effort.WorkEffortApproval"
+const KIND = "WakProcedure"
+const DECISION = "mantle.approval.ApprovalDecision"
+const CONTRIBUTOR = "mantle.approval.ApprovalContributor"
+const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/work/WorkApprovals.js")
 const PRODUCT = "mantle.work.effort.WorkEffortProduct"
 const ASSET_NEEDED = "mantle.work.effort.WorkEffortAssetNeeded"
 const SKILL = "mantle.work.effort.WorkEffortSkillStandard"
@@ -192,28 +197,42 @@ function dependenciesOf(nodeIds, at = nowMs()) {
 
 // ===== an author's change =====
 // Before an author's change: a retired procedure takes none; an approved one goes back to Draft (amended) and a request waiting
-// is cancelled; the change is the caller's (lastAuthorUserId), which an approval checks.
+// is withdrawn; the caller is an author of the draft (an ApprovalContributor row of the root), whom its approval refuses.
 function touch(found) {
-    const {root, policy} = found
+    const {root} = found
     if (root.statusId === "WeClosed")
         denied("PROCESS_RETIRED", "Procedure " + root.workEffortId + " is retired; clone it to change it")
     if (root.statusId === "WeApproved") call("update#" + WORK, {workEffortId: root.workEffortId, statusId: "WeInPlanning"})
-    for (const request of pendingRequests(root.workEffortId))
-        call("update#" + APPROVAL, {
-            workEffortApprovalId: request.workEffortApprovalId,
-            statusId: "WeaCancelled",
-            decidedByUserId: ec.user.userId,
-            decidedDate: ec.user.nowTimestamp,
-            decisionComments: "The procedure was changed"
-        })
+    approvals().withdraw(KIND, root.workEffortId, "The procedure was changed")
     clearNotices(root.workEffortId)
-    call("update#" + PROCESS, {
-        workEffortId: policy.workEffortId,
-        lastAuthorUserId: ec.user.userId,
-        lastAuthoredDate: ec.user.nowTimestamp
-    })
+    approvals().contribute(WORK, root.workEffortId)
 }
-const pendingRequests = workEffortId => rows(APPROVAL, {workEffortId, statusId: "WeaRequested"})
+// The procedure's approval waiting, or null.
+function pendingRequest(workEffortId) {
+    const latest = approvals().latest(KIND, WORK, workEffortId)
+    return latest?.statusId === "ApvPending" ? latest : null
+}
+// The procedure's approvals, newest first, each with its last decision.
+function approvalsOf(workEffortId) {
+    return Array.from(
+        find("mantle.approval.Approval", {approvalKindEnumId: KIND, recordEntityName: WORK, recordId: workEffortId})
+            .orderBy(["-requestedDate", "-approvalId"])
+            .limit(50)
+            .list()
+    ).map(row => Object.assign(lib.map(row), {decision: approvals().lastDecisionOf(row.approvalId)}))
+}
+// Who approved the procedure last and when ({approvedByUserId, approvedDate}), from its latest approved approval.
+function lastApproval(workEffortId) {
+    const approved = approvalsOf(workEffortId).find(row => row.statusId === "ApvApproved" || row.statusId === "ApvVoided")
+    return {approvedByUserId: approved?.decision?.decidedByUserId || null, approvedDate: approved?.decision?.decisionDate || null}
+}
+// The procedure's latest author and when ({lastAuthorUserId, lastAuthoredDate}), from its contributors.
+function lastAuthor(workEffortId) {
+    const row = rows(CONTRIBUTOR, {recordEntityName: WORK, recordId: workEffortId}).sort(
+        (a, b) => (ms(b.lastDate) ?? 0) - (ms(a.lastDate) ?? 0)
+    )[0]
+    return {lastAuthorUserId: row?.userId || null, lastAuthoredDate: row?.lastDate || null}
+}
 
 // ===== validation (the findings that block publication) =====
 // Per-step findings: a group with a response, a reading without a measurement, unit or with a unit of another kind or bounds
@@ -373,7 +392,7 @@ function rowOf(root, policy) {
                   .list()
           ).filter(row => openAt(row, nowMs()))
         : []
-    const requested = pendingRequests(root.workEffortId).length > 0
+    const requested = !!pendingRequest(root.workEffortId)
     return {
         workEffortId: root.workEffortId,
         workEffortName: root.workEffortName || root.workEffortId,
@@ -385,7 +404,7 @@ function rowOf(root, policy) {
         approvalText: requested
             ? "Waiting for approval"
             : root.statusId === "WeApproved"
-              ? "Approved " + dateText(policy.approvedDate)
+              ? "Approved " + dateText(lastApproval(root.workEffortId).approvedDate)
               : "",
         effectiveFromDate: policy.effectiveFromDate,
         effectiveText: effectiveText(policy),
@@ -544,15 +563,23 @@ function getProcess(p) {
                     siblings.indexOf(node.workEffortId) < siblings.length - 1
             }
         })
-    const approvals = rows(APPROVAL, {workEffortId: root.workEffortId}).sort((a, b) => ms(b.requestedDate) - ms(a.requestedDate))
+    const history = approvalsOf(root.workEffortId)
+    const approved = lastApproval(root.workEffortId)
+    const authored = lastAuthor(root.workEffortId)
     const userNames = userNamesOf(
-        approvals
-            .flatMap(row => [row.requestedByUserId, row.decidedByUserId])
-            .concat([policy.approvedByUserId, policy.lastAuthorUserId])
+        history
+            .flatMap(row => [row.requestedByUserId, row.decision?.decidedByUserId])
+            .concat([approved.approvedByUserId, authored.lastAuthorUserId])
     )
-    const pending = approvals.find(row => row.statusId === "WeaRequested") || null
+    const pending = history.find(row => row.statusId === "ApvPending") || null
     const selfApproval = selfApprovalAllowed(root.ownerPartyId)
-    const lastAuthor = policy.lastAuthorUserId === ec.user.userId
+    // whether the caller is self for the waiting approval: its requester, or an author of the draft since its last approval
+    const since = ms(approvals().lastApprovedDate(KIND, WORK, root.workEffortId))
+    const isAuthor =
+        (!!pending && pending.requestedByUserId === ec.user.userId) ||
+        rows(CONTRIBUTOR, {recordEntityName: WORK, recordId: root.workEffortId, userId: ec.user.userId || "_NA_"}).some(
+            row => since == null || (ms(row.lastDate) ?? 0) >= since
+        )
     const findings = found.assignedRead ? [] : findingsOf(root)
     return {
         procedure: {
@@ -573,21 +600,21 @@ function getProcess(p) {
             effectiveFromDate: policy.effectiveFromDate,
             effectiveThruDate: policy.effectiveThruDate,
             effectiveText: effectiveText(policy),
-            approvedText: policy.approvedDate
+            approvedText: approved.approvedDate
                 ? "Approved " +
-                  dateText(policy.approvedDate) +
+                  dateText(approved.approvedDate) +
                   " by " +
-                  (userNames[policy.approvedByUserId] || policy.approvedByUserId || "")
+                  (userNames[approved.approvedByUserId] || approved.approvedByUserId || "")
                 : "",
-            lastAuthorText: policy.lastAuthorUserId
+            lastAuthorText: authored.lastAuthorUserId
                 ? "Last changed " +
-                  dateText(policy.lastAuthoredDate) +
+                  dateText(authored.lastAuthoredDate) +
                   " by " +
-                  (userNames[policy.lastAuthorUserId] || policy.lastAuthorUserId)
+                  (userNames[authored.lastAuthorUserId] || authored.lastAuthorUserId)
                 : "",
             sourceWorkEffortId: policy.sourceWorkEffortId || null,
             publishedContentId: policy.publishedContentId || null,
-            pendingApprovalId: pending?.workEffortApprovalId || null,
+            pendingApprovalId: pending?.approvalId || null,
             readOnly: !!found.readOnly,
             assignedRead: !!found.assignedRead
         },
@@ -596,16 +623,20 @@ function getProcess(p) {
         instructionList: nodeIds
             .filter(id => instructions[id])
             .map(id => Object.assign({workEffortId: id, nodeName: names[id]}, instructions[id])),
-        approvalList: approvals.map(row => ({
-            workEffortApprovalId: row.workEffortApprovalId,
+        approvalList: history.map(row => ({
+            approvalId: row.approvalId,
             statusId: row.statusId,
             statusText: enumStatus(row.statusId),
             requestedText:
                 dateText(row.requestedDate) + " by " + (userNames[row.requestedByUserId] || row.requestedByUserId || ""),
-            decidedText: row.decidedDate
-                ? dateText(row.decidedDate) + " by " + (userNames[row.decidedByUserId] || row.decidedByUserId || "")
-                : "",
-            comments: [row.requestComments, row.decisionComments].filter(Boolean).join(" · ")
+            decidedText: row.decision
+                ? dateText(row.decision.decisionDate) +
+                  " by " +
+                  (userNames[row.decision.decidedByUserId] || row.decision.decidedByUserId || "")
+                : row.closedDate
+                  ? dateText(row.closedDate)
+                  : "",
+            comments: [row.justification, row.decision?.reason || row.closeReason].filter(Boolean).join(" · ")
         })),
         findingList: findings,
         canEdit: editable,
@@ -616,7 +647,7 @@ function getProcess(p) {
             !!caps.processApprove &&
             root.statusId === "WeInPlanning" &&
             !!pending &&
-            (selfApproval || !lastAuthor) &&
+            (selfApproval || !isAuthor) &&
             !findings.length,
         approveWhyNot:
             !caps.processApprove || found.assignedRead
@@ -625,8 +656,8 @@ function getProcess(p) {
                   ? "Only a draft is approved"
                   : !pending
                     ? "Approval has not been requested"
-                    : !selfApproval && lastAuthor
-                      ? "You changed it last; another approver approves it"
+                    : !selfApproval && isAuthor
+                      ? "You asked for it or changed it; another approver approves it"
                       : findings.length
                         ? "Resolve the findings first"
                         : "",
@@ -634,7 +665,14 @@ function getProcess(p) {
         canUse: (caps.plan || caps.supervise) && effectiveAt(root, policy, nowMs())
     }
 }
-const statusTexts = {WeaRequested: "Requested", WeaApproved: "Approved", WeaRefused: "Refused", WeaCancelled: "Cancelled"}
+const statusTexts = {
+    ApvPending: "Requested",
+    ApvApproved: "Approved",
+    ApvRefused: "Refused",
+    ApvReturned: "Returned",
+    ApvSuperseded: "Cancelled",
+    ApvVoided: "Cancelled"
+}
 const enumStatus = statusId => statusTexts[statusId] || statusId
 function responseText(policy) {
     if (!policy?.responseKindEnumId) return ""
@@ -909,12 +947,12 @@ function storeProcess(p) {
         fromDate: now,
         processPolicyEnumId: PROCEDURE,
         guardsExecution: "Y",
-        lastAuthorUserId: ec.user.userId,
-        lastAuthoredDate: now,
         sourceWorkEffortId: source?.root.workEffortId || null
     }
     for (const field of applicabilityFields) policy[field] = text(p[field]) ?? source?.policy[field] ?? null
     call("create#" + PROCESS, policy)
+    // its first author (an ApprovalContributor row), whom its approval refuses
+    ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js").contribute(WORK, rootId, {creator: true})
     if (source) cloneDefinition(source.root, rootId, organizationPartyId)
     return {workEffortId: rootId, statusId: "WeInPlanning"}
 }
@@ -1260,10 +1298,17 @@ function approverUserIds(found) {
             : []
     )
     const self = selfApprovalAllowed(found.organizationPartyId)
+    // the authors of the draft since its last approval are not told: they do not approve it
+    const since = ms(approvals().lastApprovedDate(KIND, WORK, found.root.workEffortId))
+    const authors = new Set(
+        rows(CONTRIBUTOR, {recordEntityName: WORK, recordId: found.root.workEffortId})
+            .filter(row => since == null || (ms(row.lastDate) ?? 0) >= since)
+            .map(row => row.userId)
+    )
     return accounts
         .filter(row => members.has(row.partyId))
         .map(row => row.userId)
-        .filter(userId => self || userId !== found.policy.lastAuthorUserId)
+        .filter(userId => self || !authors.has(userId))
 }
 function clearNotices(workEffortId) {
     const messageIds = Array.from(
@@ -1282,7 +1327,7 @@ function clearNotices(workEffortId) {
             viewedDate: ec.user.nowTimestamp
         })
 }
-function notifyApprovers(found, workEffortApprovalId) {
+function notifyApprovers(found, approvalId) {
     try {
         const userIds = approverUserIds(found).filter(
             userId => userId !== ec.user.userId || selfApprovalAllowed(found.organizationPartyId)
@@ -1294,7 +1339,7 @@ function notifyApprovers(found, workEffortApprovalId) {
             .message({
                 workEffortId: found.root.workEffortId,
                 workEffortName: found.root.workEffortName || found.root.workEffortId,
-                workEffortApprovalId,
+                approvalId,
                 organizationName: organizationName(found.organizationPartyId)
             })
             .record(WORK, found.root.workEffortId)
@@ -1315,24 +1360,19 @@ function requestApproval(p) {
     const userScope = scopeWithAny(["processEdit", "processApprove"])
     const found = requireProcedure(userScope, p.workEffortId, userScope.capabilities.processEdit ? "edit" : "approve")
     if (found.root.statusId !== "WeInPlanning") denied("STATUS_INVALID", "Only a draft is put for approval")
-    const waiting = pendingRequests(found.root.workEffortId)[0]
-    if (waiting) return {workEffortApprovalId: waiting.workEffortApprovalId, repeated: true, notifiedCount: 0}
+    const waiting = pendingRequest(found.root.workEffortId)
+    if (waiting) return {approvalId: waiting.approvalId, repeated: true, notifiedCount: 0}
     const findings = findingsOf(found.root)
     if (findings.length) denied("PUBLICATION_INVALID", findings.map(row => row.message).join("; "))
-    const workEffortApprovalId = call("create#" + APPROVAL, {
-        workEffortId: found.root.workEffortId,
-        statusId: "WeaRequested",
-        requestedByUserId: ec.user.userId,
-        requestedDate: ec.user.nowTimestamp,
-        requestComments: text(p.comments)
-    }).workEffortApprovalId
-    return {workEffortApprovalId, repeated: false, notifiedCount: notifyApprovers(found, workEffortApprovalId)}
+    const approvalId = approvals().ask(KIND, found.root.workEffortId, text(p.comments)).approvalId
+    return {approvalId, repeated: false, notifiedCount: notifyApprovers(found, approvalId)}
 }
 // The procedure a topic notice or a screen names (workEffortId, or the notice's recordId).
 const noticeTarget = p => text(p.workEffortId) || (p.recordEntityName && p.recordEntityName !== WORK ? null : text(p.recordId))
-// approve#WorkProcess: an approver of the organization (WORK_PROCESS_APPROVE), not the last author unless the organization allows
-// self-approval (SELF_APPROVAL), approves the draft waiting for approval from effectiveDate (now or later): the decision on its
-// WorkEffortApproval row, the procedure Approved and effective, its draft instructions published (F68) and the definition
+// approve#WorkProcess: an approver of the organization (WORK_PROCESS_APPROVE), neither its requester nor an author of the draft
+// since its last approval unless the organization allows self-approval (SELF_APPROVAL), approves the draft waiting for approval
+// from effectiveDate (now or later): the decision of its approval (kind WakProcedure), checked again by the approval engine, the
+// procedure Approved and effective, its draft instructions published (F68) and the definition
 // stored as a PDF. A notice of a procedure no longer waiting is refused (APPROVAL_NOT_REQUESTED).
 function approveProcess(p) {
     const userScope = scopeWithAny(["processApprove"])
@@ -1342,10 +1382,8 @@ function approveProcess(p) {
     const {root, policy} = found
     if (root.statusId !== "WeInPlanning")
         denied("STATUS_INVALID", "Procedure " + id + " is " + (statusNames[root.statusId] || root.statusId))
-    const request = pendingRequests(id)[0]
+    const request = pendingRequest(id)
     if (!request) denied("APPROVAL_NOT_REQUESTED", "Approval of procedure " + id + " has not been requested")
-    if (policy.lastAuthorUserId === ec.user.userId && !selfApprovalAllowed(found.organizationPartyId))
-        denied("SELF_APPROVAL", "You changed procedure " + id + " last; another approver approves it")
     const findings = findingsOf(root)
     if (findings.length) denied("PUBLICATION_INVALID", findings.map(row => row.message).join("; "))
     const effectiveMs = blank(p.effectiveDate) ? nowMs() : ms(p.effectiveDate)
@@ -1370,21 +1408,17 @@ function approveProcess(p) {
                 dateText(stamp(latestStart)) +
                 "; it takes effect then or later"
         )
+    // the decision first, by the engine: the requester and the draft's authors are refused (SELF_APPROVAL) unless the
+    // organization allows self-approval, and the draft must be as it was asked (SOURCE_CHANGED)
+    const decided = approvals().decide(KIND, id, "approve", text(p.comments))
+    if (!decided.complete)
+        return {workEffortId: id, statusId: root.statusId, approvalId: request.approvalId, approvalStatusId: decided.statusId}
     call("update#" + WORK, {workEffortId: id, statusId: "WeApproved"})
-    call("update#" + APPROVAL, {
-        workEffortApprovalId: request.workEffortApprovalId,
-        statusId: "WeaApproved",
-        decidedByUserId: ec.user.userId,
-        decidedDate: ec.user.nowTimestamp,
-        decisionComments: text(p.comments)
-    })
     const published = publishInstructions(root, effectiveMs)
     call("update#" + PROCESS, {
         workEffortId: policy.workEffortId,
         effectiveFromDate: stamp(effectiveMs),
-        effectiveThruDate: null,
-        approvedByUserId: ec.user.userId,
-        approvedDate: ec.user.nowTimestamp
+        effectiveThruDate: null
     })
     const contentId = storeDocument(procedureOf(id))
     if (contentId)
@@ -1393,7 +1427,7 @@ function approveProcess(p) {
     return {
         workEffortId: id,
         statusId: "WeApproved",
-        workEffortApprovalId: request.workEffortApprovalId,
+        approvalId: request.approvalId,
         publishedCount: published,
         publishedContentId: contentId
     }
@@ -1406,17 +1440,11 @@ function refuseProcess(p) {
     requireProcedure(userScope, id, "approve")
     const reason = text(p.reason) || text(p.comments)
     if (!reason) denied("REASON_REQUIRED", "Say why the procedure is refused")
-    const request = pendingRequests(id)[0]
+    const request = pendingRequest(id)
     if (!request) denied("APPROVAL_NOT_REQUESTED", "Approval of procedure " + id + " has not been requested")
-    call("update#" + APPROVAL, {
-        workEffortApprovalId: request.workEffortApprovalId,
-        statusId: "WeaRefused",
-        decidedByUserId: ec.user.userId,
-        decidedDate: ec.user.nowTimestamp,
-        decisionComments: reason
-    })
+    approvals().decide(KIND, id, "refuse", reason)
     clearNotices(id)
-    return {workEffortId: id, statusId: "WeInPlanning", workEffortApprovalId: request.workEffortApprovalId}
+    return {workEffortId: id, statusId: "WeInPlanning", approvalId: request.approvalId}
 }
 // retire#WorkProcess: an approver retires a procedure: no new work is made of it from now; its executions and history stay, and it
 // stays searchable for provenance.
@@ -1425,14 +1453,7 @@ function retireProcess(p) {
     const found = requireProcedure(userScope, p.workEffortId, "approve")
     const {root, policy} = found
     if (root.statusId === "WeClosed") return {workEffortId: root.workEffortId, statusId: "WeClosed", repeated: true}
-    for (const request of pendingRequests(root.workEffortId))
-        call("update#" + APPROVAL, {
-            workEffortApprovalId: request.workEffortApprovalId,
-            statusId: "WeaCancelled",
-            decidedByUserId: ec.user.userId,
-            decidedDate: ec.user.nowTimestamp,
-            decisionComments: "The procedure was retired"
-        })
+    approvals().withdraw(KIND, root.workEffortId, "The procedure was retired")
     clearNotices(root.workEffortId)
     call("update#" + WORK, {workEffortId: root.workEffortId, statusId: "WeClosed"})
     call("update#" + PROCESS, {
@@ -1477,7 +1498,7 @@ function storeDocument(found) {
             description: root.description || "",
             organizationName: organizationName(root.ownerPartyId),
             effectiveText: effectiveText(approved),
-            approvedText: dateText(approved.approvedDate),
+            approvedText: dateText(lastApproval(root.workEffortId).approvedDate),
             approvedBy: ec.user.userAccount?.userFullName || ec.user.username || "",
             applicabilityText: applicabilityText(approved),
             rootInstruction: instructions[root.workEffortId]?.text || "",
@@ -1499,7 +1520,10 @@ function storeDocument(found) {
             contentLocation: location,
             contentChecksum: ec.resource.digest(location, "sha256"),
             description:
-                "Procedure " + (root.workEffortName || root.workEffortId) + ", approved " + dateText(approved.approvedDate),
+                "Procedure " +
+                (root.workEffortName || root.workEffortId) +
+                ", approved " +
+                dateText(lastApproval(root.workEffortId).approvedDate),
             contentDate: ec.user.nowTimestamp,
             userId: ec.user.userId
         }).workEffortContentId

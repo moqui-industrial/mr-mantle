@@ -44,7 +44,10 @@ along with this software (see the LICENSE.md file). If not, see
             rule's own match facts in its extension, part of the rule's meaning: a successor changing only them asks a new
             step), excludedPartyIds (who may never decide it whatever a rule
             allows: a review's reviewer, everyone a pay run pays), contributorsSince (count the record's ApprovalContributor
-            rows from this time only, for a kind whose content starts again, as a pay term does at its publication) and
+            rows from this time only, for a kind whose content starts again, as a pay term does at its publication),
+            defaultSteps (the record's default steps in place of the kind's one, each {sequenceNum, approverPermissionId,
+            roleText}: a step of the holders of that permission, which every decider of it must hold; an amendment of a production
+            run asks a method approver, then a supervisor) and
             contributorsByPolicy (a map of approvalPolicyId, or "default" for the kind's default step, to the userIds who wrote what
             that rule covers: a sales rule's line authors; a rule the map leaves out has every contributor of the record).
             candidates: the default step's candidates (candidatePartyIds, before the engine's checks of staff, account,
@@ -105,6 +108,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="excludedPartyIds" type="List"/>
             <parameter name="contributorsSince" type="Timestamp"/>
             <parameter name="contributorsByPolicy" type="Map"/>
+            <parameter name="defaultSteps" type="List"/>
             <parameter name="candidatePartyIds" type="List"/>
             <parameter name="candidateUserIds" type="List"/>
             <parameter name="mayDecide" type="Boolean"/>

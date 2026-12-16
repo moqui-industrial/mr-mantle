@@ -3,9 +3,9 @@
 // intent and selection are Marketing's (CampaignSend, CampaignRecipient); every attempt, receipt, retry and uncertain outcome is a row
 // of Comms' delivery ledger (MessageDeliveries.js, X8): Marketing keeps no attempt store and retries nothing itself.
 //
-// - Release (release#Send): MARKETING_DISPATCH on a send of the scope that is approved at its current revision (a current
-//   MarketingDecision), prepared at it with an eligible recipient, of an approved campaign, from a ready promotional sending profile,
-//   within the policy's audience limit. Release is apart from approval: the releaser is none of the send's authors (its creator, the
+// - Release (release#Send): MARKETING_DISPATCH on a send of the scope that is approved at its current revision (its approval
+//   still holding at the release, MarketingApprovals.currentApproval), prepared at it with an eligible recipient, of an approved
+//   campaign, from a ready promotional sending profile, within the policy's audience limit. Release is apart from approval: the releaser is none of the send's authors (its creator, the
 //   maker of its revision, the requester) nor its approver, except under the one-person-team flag with fewer than 500 recipients
 //   counted at the release (SELF_DISPATCH; recorded as selfDispatch, §4 Nov 11). A single-use topic or source list is reserved for the
 //   send (LIST_RESERVED, LIST_USED). A second release answers the first (alreadyReleased). A send scheduled for later is Scheduled
@@ -127,11 +127,8 @@ function readerScope() {
 function releaseParties(row, approval) {
     const kind = approvals.targetKinds.send
     const ids = new Set(kind.authors(row))
-    if (approval?.requestDecisionId) {
-        const requested = one("mantle.marketing.campaign.MarketingDecision", {marketingDecisionId: approval.requestDecisionId})
-        if (requested?.decidedByUserId) ids.add(requested.decidedByUserId)
-    }
-    if (approval?.decidedByUserId) ids.add(approval.decidedByUserId)
+    if (approval?.requestedByUserId) ids.add(approval.requestedByUserId)
+    for (const userId of approval?.decidedByUserIds || []) ids.add(userId)
     return ids
 }
 const preparedCount = row =>
@@ -324,7 +321,7 @@ function releaseSend(p) {
             (text(p.reason) ? ": " + text(p.reason).slice(0, 200) : ""),
         releasedDate: ec.user.nowTimestamp,
         releasedByUserId: ec.user.userId,
-        releaseDecisionId: approval.marketingDecisionId,
+        releaseDecisionId: approval.approvalDecisionId,
         selfDispatch: own ? "Y" : "N",
         releasedCount: count,
         communicationEventId,

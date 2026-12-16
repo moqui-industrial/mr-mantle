@@ -182,12 +182,25 @@ along with this software (see the LICENSE.md file). If not, see
 
 <!-- Sales' recurring orders (IronStone Sales design §7 RecurringOrders, §13.1 create_RecurringOrders, §17 SAL-RECURRENCE and CX-RECURRING,
     review X5; impl-sales P16, F22, §4 Q7): a recurring base is a native OrderHeader in OrderApproved marked OrpRecurringTemplate (Shop's
-    marker, which every exclusion reads), with no reservation, shipment or billing source; recurCronExpression is its cadence and
-    lastOrderedDate its last occurrence, as before. Sales adds the zone the cadence is read in, the dates it runs between, a pause,
-    the agreement it is kept under, a revision every Sales change names, the last failure, and on each generated order the occurrence
-    it was made for. The worker (OrderServices.create#RecurringOrders, create#RecurringOrder) reads them; a base without them runs as
-    before. clone#Order clears them on a copy. Written by mantle.order.SalesRecurrenceServices (SalesRecurrence.js). -->
-    <extend-entity entity-name="OrderHeader" package="mantle.order">
+    marker, which every exclusion reads), with no reservation, shipment or billing source, and an OrderRecurrence: recurCronExpression is
+    its cadence and lastOrderedDate its last occurrence, as before. Sales adds the zone the cadence is read in, the dates it runs between,
+    a pause, the agreement it is kept under, a revision every Sales change names and the last failure; each generated order keeps on its
+    header the occurrence it was made for. The worker (OrderServices.create#RecurringOrders, create#RecurringOrder) reads them; a base
+    without Sales' fields runs as before. clone#Order never copies the recurrence. Written by update#OrderRecur and
+    mantle.order.SalesRecurrenceServices (SalesRecurrence.js). The recurrence was on OrderHeader until the data model review moved it to
+    an extension (plans/Data-Model-Review.md K5, 12 #2), so the worker's stamps no longer change the audited order row (D4). -->
+    <entity entity-name="OrderRecurrence" package="mantle.order" cache="never">
+        <description>A recurring base's recurrence, an extension of its order (K5). It has no organization of its own (an order
+            is filtered by its seller or buyer): outside Mantle's order services it is read only through
+            OrderHeaderAndRecurrence, whose OrderHeader member the organization filters bound, so the order's filter carries
+            the protection of these fields.</description>
+        <field name="orderId" type="id" is-pk="true"/>
+        <field name="recurCronExpression" type="text-medium"><description>The base's cadence: an approved base with one is
+            ordered again on it</description></field>
+        <field name="lastOrderedDate" type="date-time"><description>The date and time of the most recent order made from the
+            base</description></field>
+        <field name="recurAutoInvoice" type="text-indicator"><description>If Y and the order made is approved, invoice it at
+            once</description></field>
         <field name="recurTimeZone" type="text-short" enable-audit-log="update"><description>The time zone (an IANA name) a recurring
             base's cadence (recurCronExpression) is read in; the machine's, as the job's, when empty.</description></field>
         <field name="recurFromDate" type="date-time" enable-audit-log="update"><description>A recurring base's first moment: no
@@ -206,11 +219,31 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="recurFailureDate" type="date-time"><description>When a recurring base's last occurrence failed; empty after one
             succeeds.</description></field>
         <field name="recurFailureMessage" type="text-medium"><description>Why a recurring base's last occurrence failed.</description></field>
+        <relationship type="one-nofk" related="mantle.order.OrderHeader" short-alias="orderHeader"/>
+        <relationship type="one-nofk" title="Recurrence" related="mantle.party.agreement.Agreement" short-alias="recurAgreement">
+            <key-map field-name="recurAgreementId" related="agreementId"/></relationship>
+        <index name="ORDER_RECUR_AGREEMENT"><index-field name="recurAgreementId"/></index>
+    </entity>
+    <extend-entity entity-name="OrderHeader" package="mantle.order">
         <field name="recurOccurrenceDate" type="date-time"><description>On an order generated from a recurring base: the scheduled
             occurrence it was made for (one order for an occurrence).</description></field>
-        <relationship type="one" title="Recurrence" related="mantle.party.agreement.Agreement" short-alias="recurAgreement">
-            <key-map field-name="recurAgreementId" related="agreementId"/></relationship>
     </extend-entity>
+    <!-- a recurring base: its order with its recurrence, the base object the worker and Sales read -->
+    <view-entity entity-name="OrderHeaderAndRecurrence" package="mantle.order">
+        <member-entity entity-alias="ORCR" entity-name="mantle.order.OrderRecurrence"/>
+        <member-entity entity-alias="ORHD" entity-name="mantle.order.OrderHeader" join-from-alias="ORCR">
+            <key-map field-name="orderId"/></member-entity>
+        <alias-all entity-alias="ORHD"><exclude field="billingAccountId"/></alias-all>
+        <alias-all entity-alias="ORCR"><exclude field="orderId"/></alias-all>
+    </view-entity>
+    <!-- every order with its cadence if it has one: an order not recurring is one whose recurCronExpression is empty here -->
+    <view-entity entity-name="OrderHeaderAndOptionalRecurrence" package="mantle.order">
+        <member-entity entity-alias="ORHD" entity-name="mantle.order.OrderHeader"/>
+        <member-entity entity-alias="ORCR" entity-name="mantle.order.OrderRecurrence" join-from-alias="ORHD" join-optional="true">
+            <key-map field-name="orderId"/></member-entity>
+        <alias-all entity-alias="ORHD"><exclude field="billingAccountId"/></alias-all>
+        <alias entity-alias="ORCR" name="recurCronExpression"/>
+    </view-entity>
 
 <!-- Shop's prepaid and recurring access (mr-pass impl-shop P7; design-shop §10 Subscriptions, SubscriptionDetail, §10.1,
     §10.2, §14.2; SHOP-SUBSCRIPTION, CX-RECURRING; mantle.product.ShopSubscriptionServices over

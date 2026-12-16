@@ -7,6 +7,8 @@
 // is received into quarantine with generated serials at the frozen standard cost; a subcontract's output is received from
 // the vendor-custody facility, its components issued there and the service line accepted once. The users are in spec-local
 // groups.
+// a method is released by another METHOD_APPROVE holder than who wrote its draft (WakBomRelease, WakRoutingRelease)
+const methods = () => ec.resource.script("component://mr-mantle/test/work/MethodReleaseLib.js")
 const P = "mantle.work.ProductionServices.",
     B = "mantle.product.BomServices.",
     R = "mantle.work.RoutingServices."
@@ -109,7 +111,11 @@ function routing(name, operations) {
             }).operationWorkEffortId
     )
     const detail = call(R + "get#RoutingDetail", {workEffortId: routeId})
-    call(R + "release#RoutingDraft", {workEffortId: routeId, expectedRevision: detail.expectedRevision, changeReason: "Spec"})
+    methods().release(R + "release#RoutingDraft", {
+        workEffortId: routeId,
+        expectedRevision: detail.expectedRevision,
+        changeReason: "Spec"
+    })
     return {routeId, ids}
 }
 // a BOM of the product with its lines, released
@@ -121,7 +127,11 @@ function bom(productId, items, header = {}) {
     const productBomId = created.productBom.productBomId
     for (const item of items) call(B + "store#BomItem", Object.assign({productBomId, changeReason: "Spec line"}, item))
     const detail = call(B + "get#BomDetail", {productBomId})
-    call(B + "release#BomDraft", {productBomId, expectedRevision: detail.expectedRevision, changeReason: "Spec release"})
+    methods().release(B + "release#BomDraft", {
+        productBomId,
+        expectedRevision: detail.expectedRevision,
+        changeReason: "Spec release"
+    })
     return productBomId
 }
 
@@ -380,7 +390,7 @@ feature("release freezes the lines on their operations with the standard; a late
             )
             call(B + "store#BomItem", {bomItemId: line.bomItemId, quantity: 3, changeReason: "More of A"})
             const detail = call(B + "get#BomDetail", {productBomId: state.finBom})
-            call(B + "release#BomDraft", {
+            methods().release(B + "release#BomDraft", {
                 productBomId: state.finBom,
                 expectedRevision: detail.expectedRevision,
                 changeReason: "Second method"

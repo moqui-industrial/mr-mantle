@@ -4,6 +4,8 @@
 // center's organization; its rate still needs the separate cost authority; get#WorkCenter answers the rates only to a reader
 // of costs; and get#WorkCenterLoad counts a released operation's standard hours against the slots. The users are in
 // spec-local groups.
+// a method is released by another METHOD_APPROVE holder than who wrote its draft (WakBomRelease, WakRoutingRelease)
+const methods = () => ec.resource.script("component://mr-mantle/test/work/MethodReleaseLib.js")
 const R = "mantle.work.RoutingServices.",
     W = "mantle.work.WorkCenterServices.",
     L = "mantle.work.ProductionPlanningServices.",
@@ -380,7 +382,7 @@ feature("the load of a released operation counts its standard hours against the 
                 changeReason: "Spec operation"
             })
             const detail = call(R + "get#RoutingDetail", {workEffortId: routeId})
-            call(R + "release#RoutingDraft", {
+            methods().release(R + "release#RoutingDraft", {
                 workEffortId: routeId,
                 expectedRevision: detail.expectedRevision,
                 changeReason: "Spec"
@@ -393,7 +395,11 @@ feature("the load of a released operation counts its standard hours against the 
             }).productBom.productBomId
             call(B + "store#BomItem", {productBomId: bom, productId: "WCS_RM", quantity: 1, changeReason: "Spec line"})
             const bomDetail = call(B + "get#BomDetail", {productBomId: bom})
-            call(B + "release#BomDraft", {productBomId: bom, expectedRevision: bomDetail.expectedRevision, changeReason: "Spec"})
+            methods().release(B + "release#BomDraft", {
+                productBomId: bom,
+                expectedRevision: bomDetail.expectedRevision,
+                changeReason: "Spec"
+            })
             return routeId
         })
         const created = run("wcs_planner", P + "create#ProductionOrder", {
