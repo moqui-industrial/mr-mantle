@@ -87,7 +87,7 @@ function account(partyId, email, verified) {
         timeZone: "UTC"
     })
     if (verified)
-        make("moqui.security.public.VerifiedAddress", {userId: partyId, emailAddress: email, verifiedAt: ec.user.nowTimestamp})
+        make("moqui.security.public.VerifiedAddress", {userId: partyId, emailAddress: email, verifiedDate: ec.user.nowTimestamp})
 }
 const state = {}
 
@@ -661,7 +661,7 @@ feature(
                 make("moqui.security.public.VerifiedAddress", {
                     userId: ids.unverified,
                     emailAddress: "other@shcu.example.test",
-                    verifiedAt: ec.user.nowTimestamp
+                    verifiedDate: ec.user.nowTimestamp
                 })
             )
             op(ids.unverified, A + "get#Account", {})

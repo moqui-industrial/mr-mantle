@@ -89,7 +89,7 @@ function account(partyId, verifiedEmail) {
         svc("create#moqui.security.public.VerifiedAddress", {
             userId: partyId,
             emailAddress: verifiedEmail,
-            verifiedAt: ec.user.nowTimestamp
+            verifiedDate: ec.user.nowTimestamp
         })
     return partyId
 }

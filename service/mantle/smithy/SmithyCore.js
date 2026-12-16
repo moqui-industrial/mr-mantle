@@ -516,7 +516,8 @@ function pauseLostWebhooks(repositoryIds) {
     try {
         for (const repositoryId of new Set(repositoryIds)) {
             const hooks = Array.from(
-                ec.entity.find("moqui.resource.GitWebhook").condition({repositoryId, active: "Y"}).limit(100).list()
+                ec.entity.find("moqui.resource.GitWebhook").condition({repositoryId})
+                    .condition(ec.entity.conditionFactory.makeCondition("disabled", "not-equals", "Y", true)).limit(100).list()
             )
             for (const hook of hooks) {
                 const setter = hook.urlSetByUserId || hook.createdByUserId
@@ -524,7 +525,7 @@ function pauseLostWebhooks(repositoryIds) {
                 const account = one("moqui.security.UserAccount", {userId: setter})
                 const held = account && account.disabled !== "Y" ? rights(repositoryId, setter) : null
                 if (held && held.rank >= RANK.SmrMaintainer && held.confirmed) continue
-                hook.set("active", "N")
+                hook.set("disabled", "Y")
                 hook.update()
                 ec.logger.info("Smithy webhook " + hook.webhookId + " of repository " + repositoryId + " turned off: its setter no longer holds the repository")
             }

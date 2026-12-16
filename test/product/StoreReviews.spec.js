@@ -89,7 +89,7 @@ function account(partyId, firstName, lastName) {
         passwordHashType: "SHA",
         timeZone: "UTC"
     })
-    make("moqui.security.public.VerifiedAddress", {userId: partyId, emailAddress: email, verifiedAt: ec.user.nowTimestamp})
+    make("moqui.security.public.VerifiedAddress", {userId: partyId, emailAddress: email, verifiedDate: ec.user.nowTimestamp})
 }
 function staff(kind, permissions) {
     const id = prefix + "_" + kind.toUpperCase()

@@ -477,7 +477,7 @@ feature("an artifact of a held merge request's run is its author's to download (
             name: "dist",
             blobId: sha256,
             sizeBytes: content.length,
-            sha256,
+            contentHash: sha256,
             createdDate: ec.user.nowTimestamp
         })
         const author = op("SPL_DEV", "downloadArtifact", {artifactId: "SPL_ARTIFACT"})

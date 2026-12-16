@@ -98,7 +98,7 @@ spec({
         lib.make("moqui.security.public.VerifiedAddress", {
             userId: "MLS_BOB",
             emailAddress: "bob@list-archive.test",
-            verifiedAt: ec.user.nowTimestamp
+            verifiedDate: ec.user.nowTimestamp
         })
         // the forum's own inbound account of the list's address (shared, fed by the mail listener), and a user's synced one
         lib.make("moqui.basic.email.EmailAccount", {
@@ -167,7 +167,7 @@ feature("an mbox archive is imported once: threaded, its text read, a duplicate 
         lib.make("moqui.security.public.VerifiedAddress", {
             userId: "MLS_ALICE",
             emailAddress: "Alice@list-archive.test",
-            verifiedAt: ec.user.nowTimestamp
+            verifiedDate: ec.user.nowTimestamp
         })
         lib.run("mantle.forum.ImportServices.claim#VerifiedAddress", {userId: "MLS_ALICE"})
         return {
@@ -385,7 +385,7 @@ feature(
             lib.make("moqui.security.public.VerifiedAddress", {
                 userId: "MLS_NEWCOMER",
                 emailAddress: "newcomer@held.test",
-                verifiedAt: ec.user.nowTimestamp
+                verifiedDate: ec.user.nowTimestamp
             })
             lib.run("mantle.forum.ImportServices.claim#VerifiedAddress", {userId: "MLS_NEWCOMER"})
             // the first message is posted; the second waits out the time between two posts and is claimed by its link

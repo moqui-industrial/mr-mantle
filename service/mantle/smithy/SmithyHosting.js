@@ -185,7 +185,7 @@ function ownAddress(address) {
     if (text(ec.user.userAccount?.emailAddress).toLowerCase() === typed) return true
     return Array.from(
         ec.entity.find("moqui.security.public.VerifiedAddress").condition("userId", ec.user.userId).disableAuthz().list()
-    ).some(row => !!row.verifiedAt && text(row.emailAddress).trim().toLowerCase() === typed)
+    ).some(row => !!row.verifiedDate && text(row.emailAddress).trim().toLowerCase() === typed)
 }
 /* check#GitAuthorSigned over Smithy's get#AuthorSigned, for a repository Smithy keeps (known false for any other):
    whether the author has signed the agreement file at the default branch, what is missing, and where to sign (the

@@ -514,7 +514,7 @@ function buyerKnown(reservation) {
     if (!address || !reservation.buyerPartyId) return false
     return rows("moqui.security.UserAccount", {partyId: reservation.buyerPartyId}).some(account =>
         rows("moqui.security.public.VerifiedAddress", {userId: account.userId}).some(
-            row => !!row.verifiedAt && text(row.emailAddress)?.toLowerCase() === address
+            row => !!row.verifiedDate && text(row.emailAddress)?.toLowerCase() === address
         )
     )
 }

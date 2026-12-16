@@ -179,7 +179,8 @@ function repositoryView(r) {
         docsPath: repo.docsPath || "docs",
         pinnedSequence: repo.pinnedSequence == null ? null : Number(repo.pinnedSequence),
         component: repo.componentName ? {name: repo.componentName, version: repo.componentVersion || null} : null,
-        lastPushAt: hosted?.lastUpdateDate || null,
+        // when its refs last changed is the repository's state row (GitRepositoryState), not its configuration
+        lastPushAt: one("moqui.resource.GitRepositoryState", {repositoryId: repo.repositoryId})?.lastUpdateDate || null,
         revision: Number(repo.revision || 1)
     }
 }

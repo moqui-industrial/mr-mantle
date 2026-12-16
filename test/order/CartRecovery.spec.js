@@ -80,7 +80,7 @@ function customer(partyId) {
         passwordHashType: "SHA",
         timeZone: "UTC"
     })
-    make("moqui.security.public.VerifiedAddress", {userId: partyId, emailAddress: email, verifiedAt: ec.user.nowTimestamp})
+    make("moqui.security.public.VerifiedAddress", {userId: partyId, emailAddress: email, verifiedDate: ec.user.nowTimestamp})
 }
 function consent(partyId, productStoreId) {
     call("mantle.public.AccountHubServices.apply#CheckoutOptIn", {

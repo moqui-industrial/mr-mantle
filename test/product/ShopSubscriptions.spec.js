@@ -78,7 +78,7 @@ function account(partyId, verified) {
         timeZone: "UTC"
     })
     if (verified)
-        make("moqui.security.public.VerifiedAddress", {userId: partyId, emailAddress: email, verifiedAt: ec.user.nowTimestamp})
+        make("moqui.security.public.VerifiedAddress", {userId: partyId, emailAddress: email, verifiedDate: ec.user.nowTimestamp})
 }
 const contractOf = () => list(SUB + "StoreRecurringContract", {customerPartyId: ids.buyer})[0]
 const occurrences = contractId => list(SUB + "StoreRenewalOccurrence", {contractId})

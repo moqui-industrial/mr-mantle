@@ -211,12 +211,12 @@ feature("a mirror whose credential's giver is no longer a Maintainer pauses at i
                 thruDate: ec.user.timestampMillis(ec.user.nowTimestamp) - 1
             }
         )
-        lib.set("moqui.resource.GitRepositoryMirror", {mirrorId: stored.mirrorId}, {enabled: "Y"})
+        lib.set("moqui.resource.GitRepositoryMirror", {mirrorId: stored.mirrorId}, {disabled: null})
         lib.run("org.moqui.git.GitServices.run#GitRepositoryMirrors", {mirrorId: stored.mirrorId})
         return {row: mirrorRow(stored.mirrorId)}
     },
     then({row}) {
-        row.enabled == "N"
+        row.disabled == "Y"
         row.lastResult == "paused"
         row.lastError != null
         !row.lastError.includes(SECRET)

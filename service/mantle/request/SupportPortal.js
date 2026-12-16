@@ -848,7 +848,7 @@ function accountVerified(address) {
     if (!ec.user.userId || !typed) return false
     return Array.from(
         ec.entity.find("moqui.security.public.VerifiedAddress").condition("userId", ec.user.userId).disableAuthz().list()
-    ).some(row => !!row.verifiedAt && String(row.emailAddress || "").trim().toLowerCase() === typed)
+    ).some(row => !!row.verifiedDate && String(row.emailAddress || "").trim().toLowerCase() === typed)
 }
 function intakeCase(p, organizationPartyId, key, stage) {
     // the site's organization goes to the token check itself (SEC-PSS-66), and to create#IntakeRequest's

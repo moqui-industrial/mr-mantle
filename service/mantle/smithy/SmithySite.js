@@ -982,7 +982,7 @@ kit => {
             artifactId: artifact.artifactId,
             uploadedByPartyId: partyId,
             sizeBytes: size,
-            sha256: row.sha256 || null
+            sha256: row.contentHash || null
         })
     }
     /* The artifacts of the tag's latest successful run that the release lacks by name, each on its own: one that cannot

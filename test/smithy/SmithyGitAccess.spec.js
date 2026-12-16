@@ -170,16 +170,26 @@ feature("an account with no password to give again signs in again instead", {
         // through a remote frontend the visitor's own sign-in counts, its delegation's issue, not the account's latest
         // anywhere (SEC-PFS-63): a delegation of ten minutes ago is refused though the account signed in just now
         setConf("pass-authority/client[sgaspec]@sites", SITE)
-        const delegation = (token, issued) =>
-            lib.make("moqui.security.public.DelegatedSession", {
-                delegationId: "SGA_DEL_" + token.slice(4, 7),
-                userId: "SGA_PROVIDER",
-                clientId: "sgaspec",
-                siteId: SITE,
-                tokenHash: ec.user.singleUseCodeHash(token),
-                issuedAt: new Date(Number(ec.user.nowTimestamp) - issued * 60000),
-                expiresAt: new Date(Number(ec.user.nowTimestamp) + 15 * 60000)
-            })
+        // made as a value: its createdDate is when it was issued, which a create# service would set to now (D6)
+        const delegation = (token, issued) => {
+            const was = ec.artifactExecution.disableAuthz()
+            try {
+                const row = ec.entity.makeValue("moqui.security.public.DelegatedSession")
+                row.setFields({
+                    delegationId: "SGA_DEL_" + token.slice(4, 7),
+                    userId: "SGA_PROVIDER",
+                    clientId: "sgaspec",
+                    siteId: SITE,
+                    tokenHash: ec.user.singleUseCodeHash(token),
+                    expireDate: new Date(Number(ec.user.nowTimestamp) + 15 * 60000)
+                }, true, null, null)
+                // setFields leaves a creation stamp alone: set it by name
+                row.set("createdDate", new Date(Number(ec.user.nowTimestamp) - issued * 60000))
+                row.create()
+            } finally {
+                if (!was) ec.artifactExecution.enableAuthz()
+            }
+        }
         const delegated = (token, operationId) => {
             const out = ec.resource.script("component://mr-mantle/script/PassAuthority.js").handle({
                 siteId: SITE,

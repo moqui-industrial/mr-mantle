@@ -614,7 +614,6 @@ feature("a createLead rule files nothing for an owner without SALES_OPPORTUNITY_
                 ownerUserId: users.reader,
                 ruleName: "Old leads",
                 sequenceNum: 99,
-                enabled: "Y",
                 matchAllEnumId: "ErmAll",
                 stopProcessing: "N"
             })

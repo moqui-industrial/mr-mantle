@@ -326,7 +326,8 @@ feature("a webhook's query is masked and its address holds no credential; a make
         op("SRS_OWNER", "setRepositoryMember", {repositoryId: ids.spare, handle: "srshooker", role: "maintainer"})
         const hook = op("SRS_OWNER", "storeWebhook", {repositoryId: ids.spare, url: "https://hooks.example.test/owner", operationId: "srs-hook-7"})
         op("SRS_HOOKER", "storeWebhook", {repositoryId: ids.spare, webhookId: hook.webhookId, url: "https://hooker.example.test/x"})
-        const active = () => lib.row("moqui.resource.GitWebhook", {webhookId: hook.webhookId}).active
+        // the row keeps disabled; the interface's active is its inverse
+        const active = () => lib.row("moqui.resource.GitWebhook", {webhookId: hook.webhookId}).disabled === "Y" ? "N" : "Y"
         const before = active()
         // a change that leaves the setter its right leaves the webhook on
         op("SRS_OWNER", "setRepositoryMember", {repositoryId: ids.spare, handle: "srsreporter", role: "developer"})
@@ -352,6 +353,29 @@ feature("a webhook's query is masked and its address holds no credential; a make
         again == "Y"
         outbound.allowed == true
         disabled == "N"
+    }
+})
+// SEC-PFS-102: turning a paused webhook on again (the row's disabled Y) makes whoever turned it on its setter, with the
+// address unchanged; saving it again while it is on leaves the setter as it is.
+feature("a paused webhook turned on again answers to the one who turned it on", {
+    when() {
+        const url = "https://hooks.example.test/paused"
+        const hook = op("SRS_OWNER", "storeWebhook", {repositoryId: ids.spare, url, operationId: "srs-hook-8"})
+        const row = () => lib.row("moqui.resource.GitWebhook", {webhookId: hook.webhookId})
+        // as pauseLostWebhooks leaves it: off, its setter one who lost the repository
+        lib.set("moqui.resource.GitWebhook", {webhookId: hook.webhookId}, {disabled: "Y", urlSetByUserId: "SRS_LATER"})
+        op("SRS_OWNER", "storeWebhook", {repositoryId: ids.spare, webhookId: hook.webhookId, url, active: "Y"})
+        const turnedOn = {disabled: row().disabled || "", setter: row().urlSetByUserId}
+        lib.set("moqui.resource.GitWebhook", {webhookId: hook.webhookId}, {urlSetByUserId: "SRS_LATER"})
+        op("SRS_OWNER", "storeWebhook", {repositoryId: ids.spare, webhookId: hook.webhookId, url, active: "Y"})
+        const keptOn = row().urlSetByUserId
+        op("SRS_OWNER", "deleteWebhook", {repositoryId: ids.spare, webhookId: hook.webhookId})
+        return {turnedOn, keptOn}
+    },
+    then({turnedOn, keptOn}) {
+        turnedOn.disabled != "Y"
+        turnedOn.setter == "SRS_OWNER"
+        keptOn == "SRS_LATER"
     }
 })
 feature("an Owner archives a repository, which then takes no write and no push", {

@@ -179,7 +179,7 @@ feature(
             lib.make("moqui.security.public.VerifiedAddress", {
                 userId: "SHR_FINDER",
                 emailAddress: "finder@world.test",
-                verifiedAt: ec.user.nowTimestamp
+                verifiedDate: ec.user.nowTimestamp
             })
             const claimed = op("SHR_FINDER", "claimHeldReport", {token: "shr-held-token", operationId: "shr-claim-2"})
             // the other one is past its time

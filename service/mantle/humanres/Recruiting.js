@@ -1205,8 +1205,8 @@ function changeInterview(p) {
     if (interview.callLinkId) {
         const link = one("moqui.call.CallLink", {callLinkId: interview.callLinkId})
         const wantMs = Math.min(nowMs() + 90 * 24 * hourMs, endMs + 24 * hourMs)
-        if (link && (ms(link.expiryDate) ?? Infinity) < wantMs)
-            call("update#moqui.call.CallLink", {callLinkId: interview.callLinkId, expiryDate: stamp(wantMs)})
+        if (link && (ms(link.expireDate) ?? Infinity) < wantMs)
+            call("update#moqui.call.CallLink", {callLinkId: interview.callLinkId, expireDate: stamp(wantMs)})
     }
     return {workEffortId}
 }
@@ -1247,8 +1247,8 @@ function closeCallLink(callLinkId) {
         for (const guest of Array.from(
             ec.entity.find("moqui.call.CallGuest").condition("callLinkId", callLinkId).condition("revokedDate", null).list()
         )) {
-            if ((ms(guest.credentialExpiry) ?? Infinity) <= nowMs()) continue
-            guest.set("credentialExpiry", now)
+            if ((ms(guest.credentialExpireDate) ?? Infinity) <= nowMs()) continue
+            guest.set("credentialExpireDate", now)
             guest.update()
         }
     })

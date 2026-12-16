@@ -1,6 +1,6 @@
 // The confirmed address (mr-pass plan/design-smithy.md §5.5, D17; service/mantle/public/ConfirmedAddress.js, and its
 // users in Smithy: kit.writer and the push gate of mantle.smithy.SmithyGitServices): a public account's current address
-// is verified by its VerifiedAddress row with verifiedAt, a changed address needs a fresh one, and case does not matter;
+// is verified by its VerifiedAddress row with verifiedDate, a changed address needs a fresh one, and case does not matter;
 // an internal account is confirmed by having an address, and is not thereby verified; a Smithy write and a push are
 // refused without a confirmed address; and the push gate leaves a repository with no Smithy row alone. A spec has no
 // git client, so the gate is asked as the pre-receive rule asks it. Spec-local site, accounts and db repositories.

@@ -1482,7 +1482,7 @@ feature("a typed address attaches no reservation or attendee to the directory pa
             personWithAddress(own, "Own", "own@mkrg.example.test")
             make("moqui.security.UserAccount", {userId: own, username: own, partyId: own, emailAddress: "own@mkrg.example.test",
                 currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394", passwordHashType: "SHA"})
-            make("moqui.security.public.VerifiedAddress", {userId: own, emailAddress: "own@mkrg.example.test", verifiedAt: new Date()})
+            make("moqui.security.public.VerifiedAddress", {userId: own, emailAddress: "own@mkrg.example.test", verifiedDate: new Date()})
         })
         const typed = reserve(siteA, ids.match.eventRegistrationOfferId, ids.match.ticketTypeId, 2, "Known@mkrg.example.test")
         const completed = throughReceipt(siteA, visitor("complete#Registration", {siteId: siteA, token: typed.token, acceptTerms: "Y",
@@ -1526,7 +1526,7 @@ const accountWith = (partyId, address, verified) =>
         personWithAddress(partyId, "Account", address)
         make("moqui.security.UserAccount", {userId: partyId, username: partyId, partyId, emailAddress: address,
             currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394", passwordHashType: "SHA"})
-        if (verified) make("moqui.security.public.VerifiedAddress", {userId: partyId, emailAddress: address, verifiedAt: new Date()})
+        if (verified) make("moqui.security.public.VerifiedAddress", {userId: partyId, emailAddress: address, verifiedDate: new Date()})
         return partyId
     })
 // a PASS operation as a signed-in account: its result, or {kind, message} of its refusal
@@ -1564,7 +1564,7 @@ feature("a verified account claims a live reservation typed with its address, an
         asAccount(owner, "get#Registration", {siteId: siteA, token: reserved.token})
         asAccount(otherAddress, "get#Registration", {siteId: siteA, token: reserved.token})
         const refused = reservationOf(reserved.reference).buyerPartyId
-        system(() => make("moqui.security.public.VerifiedAddress", {userId: owner, emailAddress: buyerAddress, verifiedAt: new Date()}))
+        system(() => make("moqui.security.public.VerifiedAddress", {userId: owner, emailAddress: buyerAddress, verifiedDate: new Date()}))
         // the owner by the page's token; the guest's account by the reservation's reference alone claims its place, though the
         // reservation stays the buyer's to read
         const claimedView = asAccount(owner, "get#Registration", {siteId: siteA, token: reserved.token})

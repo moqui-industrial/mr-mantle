@@ -266,7 +266,7 @@ spec({
                 emailAccountId: prefix + "_MAIL",
                 ruleName: "Requests for quote",
                 sequenceNum: 5,
-                enabled: "N"
+                disabled: "Y"
             })
             make("moqui.basic.email.EmailRuleAction", {
                 emailRuleId: prefix + "_RULE",
@@ -503,7 +503,7 @@ feature("a declined request tells its requester only at the address the preview 
             notify: "Y",
             toAddress: "buyer@acme.example"
         })
-        system(() => call("update#moqui.basic.email.EmailRule", {emailRuleId: prefix + "_RULE", enabled: "Y"}))
+        system(() => call("update#moqui.basic.email.EmailRule", {emailRuleId: prefix + "_RULE", disabled: null}))
         const preview = as(users.rep, "preview#QuoteRequestDecline", {requestId})
         const changed = as(users.rep, "decline#QuoteRequest", {
             requestId,

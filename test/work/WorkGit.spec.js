@@ -37,7 +37,7 @@ function commitFiles(message, fileMap) {
 
 function failures() {
     return Array.from(ec.entity.find("moqui.resource.GitUpdate").condition("repositoryId", repositoryId).list())
-        .filter((update) => update.ecaStatus == "failed").map((update) => update.ecaError)
+        .filter((update) => update.ecaStatus == "failed").map((update) => update.lastError)
 }
 
 function commitLinks() {

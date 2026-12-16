@@ -859,7 +859,7 @@ feature("a cancelled interview's video call link is closed, by the recruiter who
                 callLinkId,
                 displayName: "Recruit spec candidate",
                 credentialHash: "recruit-spec-" + callLinkId,
-                credentialExpiry: new Date(Number(String(ec.user.nowTimestamp)) + 4 * 3600000),
+                credentialExpireDate: new Date(Number(String(ec.user.nowTimestamp)) + 4 * 3600000),
                 createdDate: ec.user.nowTimestamp
             }).callGuestId
         const tokenValid = scheduled =>
@@ -897,7 +897,7 @@ feature("a cancelled interview's video call link is closed, by the recruiter who
         other.scheduled.error == "" && other.validBefore == true
         other.cancelled.error == ""
         other.link.revokedDate != null
-        Number(String(other.guest.credentialExpiry)) <= other.nowMs
+        Number(String(other.guest.credentialExpireDate)) <= other.nowMs
         other.validAfter == false
     }
 })

@@ -732,13 +732,13 @@ kit => {
         if (ec.web?.response) {
             const {problem} = engine("send#RunArtifact", {artifactId: artifact.artifactId, inline: false, includeHidden: true})
             if (problem != null) missing()
-            return {sent: true, file, sha256: artifact.sha256 || null}
+            return {sent: true, file, sha256: artifact.contentHash || null}
         }
         // over the PASS gRPC path (and any caller with no response): the artifact's read-only ci-artifact:// location,
         // which the transport opens as the authority (Pipelines.md, An artifact's location)
         const location = artifactLocation(artifact.artifactId, engine)
         if (!location) missing()
-        return {file, sha256: artifact.sha256 || null, location}
+        return {file, sha256: artifact.contentHash || null, location}
     }
     /* An artifact's ci-artifact:// location, as get#RunArtifact's map has it (the engine's own check, a hidden run's with
        authorization off); null when the engine does not find it. read: the module's engine call ({out, problem}, or
@@ -1427,7 +1427,7 @@ kit => {
             ? one("moqui.resource.GitCiEnvironment", {environmentId: deployment.environmentId})
             : null
         // an environment with an approver group (not one Smithy made: it names none) has its group told by the engine
-        if (!environment || environment.approverGroupId) return {notified: 0}
+        if (!environment || environment.approverUserGroupId) return {notified: 0}
         const userIds = core.maintainerUserIds(repositoryId, [deployment.requestedByUserId])
         if (!userIds.length) return {notified: 0}
         const where = repo.repositoryPath || repositoryId

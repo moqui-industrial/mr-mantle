@@ -228,7 +228,7 @@ kit => {
                 .condition(cf().makeCondition("emailAddress", "equals", address).ignoreCase())
                 .limit(20)
                 .list())
-                if (row.verifiedAt) userIds.add(row.userId)
+                if (row.verifiedDate) userIds.add(row.userId)
             // an internal account's address is confirmed by who made the account (ConfirmedAddress.js)
             for (const account of find("moqui.security.UserAccount")
                 .condition(cf().makeCondition("emailAddress", "equals", address).ignoreCase())

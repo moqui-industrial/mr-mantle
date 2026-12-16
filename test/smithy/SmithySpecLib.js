@@ -65,7 +65,7 @@ function account(siteId, id, options = {}) {
         passwordHashType: "SHA"
     })
     if (!options.unconfirmed)
-        make("moqui.security.public.VerifiedAddress", {userId: id, emailAddress, verifiedAt: ec.user.nowTimestamp})
+        make("moqui.security.public.VerifiedAddress", {userId: id, emailAddress, verifiedDate: ec.user.nowTimestamp})
     if (options.member || options.handle)
         make("mantle.public.PublicSiteParty", {
             siteId,

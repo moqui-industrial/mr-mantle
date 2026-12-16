@@ -62,7 +62,7 @@ spec({
             name: "dist",
             blobId: sha256,
             sizeBytes: ARTIFACT_TEXT.length,
-            sha256,
+            contentHash: sha256,
             createdDate: at
         })
         ids.sha256 = sha256

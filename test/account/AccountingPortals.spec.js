@@ -315,7 +315,7 @@ feature("an invited contact redeems into a contact of the customer, with no user
         c("create#moqui.security.public.VerifiedAddress", {
             userId: "ACCT_PORTAL_PAYER",
             emailAddress: "payer@customer.example",
-            verifiedAt: ec.user.nowTimestamp
+            verifiedDate: ec.user.nowTimestamp
         })
         login("acct.portal.payer")
         const before = portal("find#Invoices", {siteId: site})
