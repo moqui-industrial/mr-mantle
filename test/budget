@@ -18,4 +18,7 @@
 # Dec 14, 2026: raised with the user's agreement to the final ./moq test-apps of the data model review's Steps 4 to 6 as far
 # as Mantle's policies outside accounting (mr-moqui plans/Data-Model-Review.md): 862.8 s measured on 4 workers, rounded up.
 # A review of regression vs acceptance is due.
-server = 863
+# Dec 16, 2026: server raised with the user's agreement to the final ./moq test-framework and test-apps of the data
+# model review through Step 9 (mr-moqui plans/Data-Model-Review.md): 911.2 s measured, the higher of the day's two runs,
+# rounded up. A review of regression vs acceptance is due.
+server = 912
