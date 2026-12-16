@@ -767,6 +767,22 @@ feature("depreciate Fixed Assets", {
     },
 })
 
+// acquired 2020-01-01 00:00 UTC, to the end of 2030: ten years in UTC, eleven in a zone behind it, whatever the machine's zone
+feature("a useful life is counted in the user's time zone", {
+    when() {
+        const years = (zone) => {
+            ec.user.setTimeZone(zone)
+            return call("mantle.ledger.AssetAutoPostServices.calculate#FixedAssetDepreciation", { assetId: "EQUIP_AB4_1" }).usefulLifeYears
+        }
+        const own = ec.user.timeZone
+        try { return { utc: years("UTC"), central: years("US/Central") } } finally { ec.user.setTimeZone(own) }
+    },
+    then({ utc, central }) {
+        utc == 10
+        central == 11
+    },
+})
+
 // sell Depreciated Asset Loss and Gain differ only in the asset, price and what is checked after
 function sellEquipment(assetId, unitAmount) {
     const createOrderResult = call("mantle.order.OrderServices.create#Order",
