@@ -123,7 +123,13 @@ function requirePersonReceive(shipmentId, facilityId, ownerPartyId) {
         denied("FACILITY_MISMATCH", "Shipment " + shipmentId + " is received at its destination " + destination)
     const userScope = posting.scope()
     posting.facility(userScope, blank(facilityId) ? destination : facilityId)
-    if (!blank(ownerPartyId) && !facilityScope.owns(userScope, ownerPartyId))
+    // an owner of the user's organizations, or one outside the install (a supplier's consignment stock, as Receive Item
+    // offers); another internal organization's is not the user's to name
+    if (
+        !blank(ownerPartyId) &&
+        !facilityScope.owns(userScope, ownerPartyId) &&
+        one("mantle.party.PartyRole", {partyId: ownerPartyId, roleTypeId: "OrgInternal"})
+    )
         denied("RECORD_UNAVAILABLE", "Owner " + ownerPartyId + " is not available")
 }
 // cancel#Shipment's check for a person's call: one of the warehouse permissions of a shipment's work and a shipment of a

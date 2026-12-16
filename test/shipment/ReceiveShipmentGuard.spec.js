@@ -4,7 +4,8 @@
 // received into, the shipment's destination, one of the user's organizations (ShipmentRecords.js requirePersonReceive). Mantle's
 // own receipts beneath (receive#ShipmentStock, receive#EntireShipment's lines) and a call with no user pass. A receiver of the
 // organization receives an incoming shipment's line; a user without STOCK_RECEIVE, another organization's receiver, another
-// facility than the destination, an outgoing shipment, a purchase receipt and a shipment not found are refused.
+// facility than the destination, an outgoing shipment, a purchase receipt, a shipment not found and another organization as
+// owner are refused; a supplier as owner (consignment stock) is not, and a system administrator receives a purchase line raw.
 // Run: ./moq test mr-mantle --spec ReceiveShipmentGuard
 const org = "RSG_ORG",
     other = "RSG_OTHER"
@@ -92,6 +93,9 @@ spec({
             assetTypeEnumId: "AstTpInventory",
             productName: "Spec part"
         })
+        call("create#mantle.party.Party", {partyId: "RSG_SUPPLIER", partyTypeEnumId: "PtyOrganization"})
+        call("create#mantle.party.Organization", {partyId: "RSG_SUPPLIER", organizationName: "RSG supplier"})
+        call("create#mantle.party.PartyRole", {partyId: "RSG_SUPPLIER", roleTypeId: "Supplier"})
         shipment("RSG_IN", "ShpTpIncoming")
         shipment("RSG_OUT", "ShpTpSales")
         shipment("RSG_PO", "ShpTpPurchase")
@@ -109,12 +113,17 @@ feature("a receiver of the organization receives an incoming shipment's line; th
             outgoing: receive("rsg_receiver", "receive#ShipmentProduct", line("RSG_OUT")),
             purchase: receive("rsg_receiver", "receive#EntireShipment", {shipmentId: "RSG_PO"}),
             missing: receive("rsg_receiver", "receive#ShipmentProduct", line("RSG_NO_SUCH")),
+            otherOwner: receive("rsg_receiver", "receive#ShipmentProduct", line("RSG_IN", {ownerPartyId: other})),
             refusedReceipts: receipts("RSG_IN") + receipts("RSG_OUT") + receipts("RSG_PO"),
             receiver: receive("rsg_receiver", "receive#ShipmentProduct", line("RSG_IN")),
-            received: receipts("RSG_IN")
+            consignment: receive("rsg_receiver", "receive#ShipmentProduct", line("RSG_IN", {ownerPartyId: "RSG_SUPPLIER"})),
+            admin: receive("john.doe", "receive#ShipmentProduct", line("RSG_PO")),
+            received: receipts("RSG_IN"),
+            adminReceived: receipts("RSG_PO")
         }
     },
-    then({picker, pickerAll, outsider, elsewhere, outgoing, purchase, missing, refusedReceipts, receiver, received}) {
+    then({picker, pickerAll, outsider, elsewhere, outgoing, purchase, missing, otherOwner, refusedReceipts, receiver,
+          consignment, admin, received, adminReceived}) {
         picker.includes("PERMISSION_DENIED")
         pickerAll.includes("PERMISSION_DENIED")
         outsider.includes("RECORD_UNAVAILABLE")
@@ -122,8 +131,12 @@ feature("a receiver of the organization receives an incoming shipment's line; th
         outgoing.includes("SHIPMENT_NOT_INCOMING")
         purchase.includes("RECEIPT_PATH")
         missing.includes("RECORD_UNAVAILABLE")
+        otherOwner.includes("RECORD_UNAVAILABLE")
         refusedReceipts == 0
         receiver == ""
-        received == 1
+        consignment == ""
+        admin == ""
+        received == 2
+        adminReceived == 1
     }
 })
