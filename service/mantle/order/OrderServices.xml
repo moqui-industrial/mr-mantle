@@ -1766,6 +1766,30 @@ General Order Placement and eCommerce Usage
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').execute('removePartParty', context)</script>
         </actions>
     </service>
+    <!-- An order's ship-to (mr-moqui plans/Big-Reviews1.md 2.1, G:B2-5): the party's contact services no longer change an
+        order; Order Detail's address dialog and validate#PostalAddress's correction set it here -->
+    <service verb="set" noun="OrderPartAddress" allow-remote="false">
+        <description>An order's ship-to address (OrderPart.postalContactMechId): on the part named, and on each part that had
+            replacesContactMechId (when none is given, each part with no address yet), as the party's address services did
+            before. The order's organization, as create#OrderNote (ORDER_UNAVAILABLE, also for a part named that is not the
+            order's); the edit permission of each changed part's direction (SALES_ORDER_EDIT on a sales part,
+            PURCHASE_ORDER_EDIT on a purchase part: PERMISSION_DENIED); a part named that is no longer editable, or none left
+            to change, is refused (PART_NOT_EDITABLE: editable are Order Detail's statuses, get#OrderDisplayInfo's
+            editableStatusIds), and a part found by its old address that is no longer editable keeps the address it was sent
+            to. Refuses an address that is not a postal address (ADDRESS_UNAVAILABLE).</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="orderPartSeqId"/>
+            <parameter name="postalContactMechId" required="true"/>
+            <parameter name="replacesContactMechId"><description>The address the parts had (an address changed, or corrected
+                by validation): each part with it gets the new one</description></parameter>
+        </in-parameters>
+        <out-parameters><parameter name="orderPartSeqIds" type="List"/></out-parameters>
+        <actions>
+            <set field="orderPartSeqIds" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js')
+                    .execute('setPartAddress', context).orderPartSeqIds"/>
+        </actions>
+    </service>
 
     <service verb="autoApprove" noun="OrdersDelayed" authenticate="anonymous-all">
         <description>ServiceJob service (see default jobName 'autoApprove_OrdersDelayed') to try auto-approval for Placed orders in ProductStore with

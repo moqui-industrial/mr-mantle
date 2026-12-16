@@ -203,8 +203,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="partyId"/>
             <parameter name="facilityId"/>
             <parameter name="shippingGatewayConfigId"><description>Defaults to ValidateAddressGatewayConfigId user/group preference</description></parameter>
-            <parameter name="orderId"><description>If specified update matching OrderPart.postalContactMechId</description></parameter>
-            <parameter name="shipmentId"><description>If specified update matching ShipmentRouteSegment origin and dest postal IDs</description></parameter>
+            <parameter name="orderId"><description>If specified the parts with the original address get a corrected one
+                (OrderServices.set#OrderPartAddress, with its checks)</description></parameter>
+            <parameter name="shipmentId"><description>If specified the route segments with the original address get a corrected
+                one (ShipmentServices.set#ShipmentAddress, with its checks)</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="contactMechId"><description>Return original or if update#PartyPostalAddress is called then the new</description></parameter>
@@ -264,27 +266,16 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- with this call contactMechId may be updated, before this it is the original -->
             <service-call name="${validateAddressServiceName}" out-map="context" in-map="context"/>
 
+            <!-- a corrected address goes to the order's parts or the shipment's segments that had the original only through
+                their own services, which check the order or the shipment (mr-moqui plans/Big-Reviews1.md 2.1) -->
             <if condition="contactMechId != origContactMechId">
                 <if condition="orderId">
-                    <entity-find entity-name="mantle.order.OrderPart" list="orderPartList">
-                        <econdition field-name="orderId"/></entity-find>
-                    <iterate list="orderPartList" entry="orderPart">
-                        <if condition="orderPart.postalContactMechId == origContactMechId">
-                            <set field="orderPart.postalContactMechId" from="contactMechId"/>
-                            <entity-update value-field="orderPart"/>
-                        </if>
-                    </iterate>
+                    <service-call name="mantle.order.OrderServices.set#OrderPartAddress"
+                            in-map="{orderId:orderId, postalContactMechId:contactMechId, replacesContactMechId:origContactMechId}"/>
                 </if>
                 <if condition="shipmentId">
-                    <entity-find entity-name="mantle.shipment.ShipmentRouteSegment" list="routeSegmentList">
-                        <econdition field-name="shipmentId"/></entity-find>
-                    <iterate list="routeSegmentList" entry="routeSegment">
-                        <if condition="routeSegment.originPostalContactMechId == origContactMechId">
-                            <set field="routeSegment.originPostalContactMechId" from="contactMechId"/></if>
-                        <if condition="routeSegment.destPostalContactMechId == origContactMechId">
-                            <set field="routeSegment.destPostalContactMechId" from="contactMechId"/></if>
-                        <entity-update value-field="routeSegment"/>
-                    </iterate>
+                    <service-call name="mantle.shipment.ShipmentServices.set#ShipmentAddress"
+                            in-map="{shipmentId:shipmentId, postalContactMechId:contactMechId, replacesContactMechId:origContactMechId}"/>
                 </if>
             </if>
         </actions>

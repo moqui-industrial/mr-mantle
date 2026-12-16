@@ -102,6 +102,31 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
         </actions>
     </service>
+    <!-- A shipment's origin or destination address (mr-moqui plans/Big-Reviews1.md 2.1, G:B2-5; the owner's Q6: Stock changes
+        a shipment's until it ships): the party's contact services no longer change a shipment; Shipment Detail's address
+        dialogs and validate#PostalAddress's correction set it here (ShipmentRecords.js setAddress) -->
+    <service verb="set" noun="ShipmentAddress" allow-remote="false">
+        <description>An address on a shipment's route segments: each side that had replacesContactMechId gets the new one;
+            with setOrigin or setDest, that side of the segment named and, when nothing is replaced, of each segment with no
+            address on it yet. Requires one of SHIPMENT_PICK, SHIPMENT_PACK, SHIPMENT_SHIP or STOCK_RECEIVE
+            (PERMISSION_DENIED); refuses a shipment of a facility outside the user's organizations (its first origin, else its
+            last destination: RECORD_UNAVAILABLE, as for a missing one), one shipped, delivered, rejected or cancelled
+            (SHIPMENT_SHIPPED) and an address that is not a postal address (ADDRESS_UNAVAILABLE).</description>
+        <in-parameters>
+            <parameter name="shipmentId" required="true"/>
+            <parameter name="shipmentRouteSegmentSeqId"/>
+            <parameter name="postalContactMechId" required="true"/>
+            <parameter name="replacesContactMechId"><description>The address the shipment had (an address changed, or
+                corrected by validation): each side with it gets the new one</description></parameter>
+            <parameter name="setOrigin" type="Boolean"/>
+            <parameter name="setDest" type="Boolean"/>
+        </in-parameters>
+        <out-parameters><parameter name="shipmentRouteSegmentSeqIds" type="List"/></out-parameters>
+        <actions>
+            <set field="shipmentRouteSegmentSeqIds" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js')
+                    .setAddress(context).shipmentRouteSegmentSeqIds"/>
+        </actions>
+    </service>
     <service verb="create" noun="ShipmentItem">
         <description>Create a ShipmentItem (or add quantity if exists for productId) and create a single ShipmentItemSource with quantityNotHandled defaulting to the full quantity.</description>
         <in-parameters>

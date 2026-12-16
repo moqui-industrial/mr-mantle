@@ -1,7 +1,8 @@
 // A shipment's header writes of Marble's Shipment Detail (mr-marble plan/MR-Upgrade.md §11 Stock and shipping): its schedule
-// (schedule#Shipment) and its other parties (store#ShipmentParty), and a person's pack#ShipmentProduct and cancel#Shipment. The shipment is one
-// of a facility of the user's organizations (its first origin, else its last destination, as unship#Shipment reads it); the
-// user holds one of the warehouse permissions of a shipment's work. CC0 plus patent grant.
+// (schedule#Shipment), its other parties (store#ShipmentParty) and its addresses (set#ShipmentAddress), and a person's
+// pack#ShipmentProduct and cancel#Shipment. The shipment is one of a facility of the user's organizations (its first origin,
+// else its last destination, as unship#Shipment reads it); the user holds one of the warehouse permissions of a shipment's
+// work. CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const access = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
@@ -51,6 +52,40 @@ function storeParty(p) {
     if (!key.roleTypeId || !one("mantle.party.RoleType", {roleTypeId: key.roleTypeId})) denied("ROLE_INVALID", "Choose a role")
     if (!existing) call("create#mantle.shipment.ShipmentParty", key)
     return {removed: false, alreadyAdded: !!existing}
+}
+// The statuses of a shipment not yet shipped, whose addresses may change (the owner's Q6, mr-moqui plans/Big-Reviews1.md 2.1)
+const UNSHIPPED = ["ShipInput", "ShipScheduled", "ShipPicked", "ShipPacked"]
+const yes = value => value === true || value === "true" || value === "Y"
+// An address on the shipment's route segments: on each segment with replacesContactMechId on a side, that side; with
+// setOrigin or setDest, that side of the segment named and of each segment with no address on it yet (when nothing is
+// replaced), as the party's address services did before
+function setAddress(p) {
+    posting.requirePermission(WORK)
+    const shipment = shipmentOf(p.shipmentId)
+    if (!UNSHIPPED.includes(shipment.statusId))
+        denied("SHIPMENT_SHIPPED", "Shipment " + shipment.shipmentId + " is " + shipment.statusId + "; its addresses stay")
+    const postalContactMechId = blank(p.postalContactMechId) ? null : String(p.postalContactMechId)
+    if (!postalContactMechId || !one("mantle.party.contact.PostalAddress", {contactMechId: postalContactMechId}))
+        denied("ADDRESS_UNAVAILABLE", "Choose a postal address")
+    const replaces = blank(p.replacesContactMechId) ? null : String(p.replacesContactMechId)
+    const named = blank(p.shipmentRouteSegmentSeqId) ? null : String(p.shipmentRouteSegmentSeqId)
+    const side = (segment, field, asked) =>
+        (replaces && segment[field] === replaces) ||
+        (asked && (segment.shipmentRouteSegmentSeqId === named || (!replaces && blank(segment[field]))))
+    const changed = []
+    for (const segment of rows("mantle.shipment.ShipmentRouteSegment", {shipmentId: shipment.shipmentId})) {
+        const values = {}
+        if (side(segment, "originPostalContactMechId", yes(p.setOrigin))) values.originPostalContactMechId = postalContactMechId
+        if (side(segment, "destPostalContactMechId", yes(p.setDest))) values.destPostalContactMechId = postalContactMechId
+        if (!Object.keys(values).length) continue
+        call("update#mantle.shipment.ShipmentRouteSegment", {
+            shipmentId: shipment.shipmentId,
+            shipmentRouteSegmentSeqId: segment.shipmentRouteSegmentSeqId,
+            ...values
+        })
+        changed.push(segment.shipmentRouteSegmentSeqId)
+    }
+    return {shipmentRouteSegmentSeqIds: changed}
 }
 // pack#ShipmentProduct's check for a person's call (a screen, REST, an app's service; EntityLib.personCall): the warehouse
 // pack permission (SHIPMENT_PACK) and a shipment of a facility of the user's organizations; Mantle's own callers beneath
@@ -148,6 +183,7 @@ function requirePersonCancel(shipmentId) {
 ;({
     schedule,
     storeParty,
+    setAddress,
     requirePersonPack,
     requirePersonPackSource,
     requirePersonPackIssuance,

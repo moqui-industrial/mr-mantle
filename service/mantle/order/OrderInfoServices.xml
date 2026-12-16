@@ -182,9 +182,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="productStore" from="orderHeader.productStore"/>
             <set field="statusItem" from="orderHeader.status"/>
 
-            <!-- NOTE: these statuses are fairly liberal, may want to restrict more in certain scenarios (such as customer changing an order) -->
-            <set field="editableStatusIds" from="['OrderBeingChanged', 'OrderOpen', 'OrderRequested',
-                'OrderProposed', 'OrderPlaced', 'OrderHold', 'OrderProcessing', 'OrderWishList', 'OrderGiftRegistry', 'OrderAutoReorder']"/>
+            <!-- NOTE: these statuses are fairly liberal, may want to restrict more in certain scenarios (such as customer changing an order);
+                one list with set#OrderPartAddress's (OrderNotes.js) -->
+            <set field="editableStatusIds" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').editableStatusIds"/>
             <set field="orderEditable" from="editableStatusIds.includes(orderHeader.statusId)"/>
 
             <entity-find entity-name="mantle.order.OrderHeader" list="childOrderList">
@@ -633,8 +633,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="itemCanDelete" type="Boolean"/>
         </out-parameters>
         <actions>
-            <set field="editableStatusIds" from="['OrderBeingChanged', 'OrderOpen', 'OrderRequested', 'OrderProposed',
-                    'OrderPlaced', 'OrderHold', 'OrderProcessing', 'OrderWishList', 'OrderGiftRegistry', 'OrderAutoReorder']"/>
+            <set field="editableStatusIds" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').editableStatusIds"/>
 
             <entity-find entity-name="moqui.basic.EnumGroupMember" list="productItemTypeEgms" cache="true">
                 <econdition field-name="enumGroupEnumId" value="EngItemsProduct"/></entity-find>

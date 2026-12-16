@@ -5,7 +5,9 @@
 // add#StoreOrderNote, a party's and a request's notes, BOSS's log#Note), is written by anyone who works for the order's
 // organization and changed or removed by its author or a holder of RECORD_NOTE_ADMIN. A part's parties change the order, so
 // they also need the edit permission of its direction (OrderBatch.js requireEdit: SALES_ORDER_EDIT on a sales part,
-// PURCHASE_ORDER_EDIT on a purchase part, the permission of the user’s own side for two internal organizations).
+// PURCHASE_ORDER_EDIT on a purchase part, the permission of the user’s own side for two internal organizations). A part's
+// ship-to (set#OrderPartAddress, Order Detail's address dialog and validate#PostalAddress's correction; mr-moqui
+// plans/Big-Reviews1.md 2.1) takes the same checks and a part still editable (editableStatusIds, get#OrderDisplayInfo's).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const purchaseOrders = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrders.js")
 const orderBatch = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderBatch.js")
@@ -100,10 +102,55 @@ function removePartParty(p) {
     return {}
 }
 
-const entry = {createNote, updateNote, deleteNote, addPartParty, removePartParty}
+// The part statuses in which an order part is changed (get#OrderDisplayInfo's partEditable, Order Detail's edit buttons).
+const editableStatusIds = [
+    "OrderBeingChanged",
+    "OrderOpen",
+    "OrderRequested",
+    "OrderProposed",
+    "OrderPlaced",
+    "OrderHold",
+    "OrderProcessing",
+    "OrderWishList",
+    "OrderGiftRegistry",
+    "OrderAutoReorder"
+]
+// A ship-to address on the order's parts: the part named, and each part that had replacesContactMechId (none given: each
+// with no address yet). A part named that is no longer editable is refused; one found by its old address keeps the address
+// it was sent to, and when none is left to change the call is refused. The edit permission is checked on the parts changed
+// (on every part when none matches, so a non-editor is never answered quietly).
+function setPartAddress(p) {
+    const postalContactMechId = text(p.postalContactMechId)
+    if (!postalContactMechId || !one("mantle.party.contact.PostalAddress", {contactMechId: postalContactMechId}))
+        denied("ADDRESS_UNAVAILABLE", "Choose a postal address")
+    const parts = inScope(p.orderId)
+    const named = text(p.orderPartSeqId)
+    const replaces = text(p.replacesContactMechId)
+    if (named && !parts.some(part => part.orderPartSeqId === named))
+        denied("ORDER_UNAVAILABLE", "Order part " + p.orderId + ":" + named + " not found")
+    const matched = parts.filter(
+        part =>
+            part.orderPartSeqId === named || (replaces ? part.postalContactMechId === replaces : blank(part.postalContactMechId))
+    )
+    const closed = part => !editableStatusIds.includes(part.statusId)
+    const namedPart = matched.find(part => part.orderPartSeqId === named)
+    if (namedPart && closed(namedPart))
+        denied("PART_NOT_EDITABLE", "Order part " + p.orderId + ":" + named + " is " + namedPart.statusId + "; its address stays")
+    const targets = matched.filter(part => !closed(part))
+    orderBatch().requireEdit(p.orderId, targets.length ? targets : parts)
+    if (matched.length && !targets.length)
+        denied("PART_NOT_EDITABLE", "Order " + p.orderId + " has no part still editable to send to the new address")
+    for (const part of targets)
+        if (part.postalContactMechId !== postalContactMechId)
+            call("update#" + PART, {orderId: p.orderId, orderPartSeqId: part.orderPartSeqId, postalContactMechId})
+    return {orderPartSeqIds: targets.map(part => part.orderPartSeqId)}
+}
+
+const entry = {createNote, updateNote, deleteNote, addPartParty, removePartParty, setPartAddress}
 ;({
     list,
     copy,
+    editableStatusIds,
     execute: (op, parameters) => {
         if (!entry[op]) throw new Error("Unknown order note operation " + op)
         return entry[op](parameters)

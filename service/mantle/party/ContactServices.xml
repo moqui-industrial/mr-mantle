@@ -539,13 +539,10 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="store" noun="PartyContactInfo">
         <in-parameters>
-            <parameter name="partyId" default="ec.user.userAccount.partyId"/>
-            <parameter name="orderId"><description>For address create or update if specified set OrderPart.postalContactMechId for Parts with no value, or on Part specified by orderPartSeqId</description></parameter>
-            <parameter name="orderPartSeqId"><description>For address create or update if specified along with orderId set OrderPart.postalContactMechId</description></parameter>
-            <parameter name="shipmentId"><description>For address create or update if specified set ShipmentRouteSegment origin and dest postal IDs that match previous contactMechId for update and for create based on aditional shipment* parameters</description></parameter>
-            <parameter name="shipmentRouteSegmentSeqId"><description>For address create if specified along with shipmentId set ShipmentRouteSegment origin or dest postal IDs</description></parameter>
-            <parameter name="shipmentSetOrigin" type="Boolean"><description>For address create if specified along with shipmentId set ShipmentRouteSegment.originPostalContactMechId</description></parameter>
-            <parameter name="shipmentSetDest" type="Boolean"><description>For address create if specified along with shipmentId set ShipmentRouteSegment.destPostalContactMechId</description></parameter>
+            <!-- the party named, never a default: an order's ship-to or a shipment's address is set by its own service after
+                the address is stored (OrderServices.set#OrderPartAddress, ShipmentServices.set#ShipmentAddress; mr-moqui
+                plans/Big-Reviews1.md 2.1) -->
+            <parameter name="partyId" required="true"/>
 
             <parameter name="replaceByPurpose" type="Boolean" default="false"/>
 
@@ -693,6 +690,8 @@ along with this software (see the LICENSE.md file). If not, see
             Create a Postal Address (and the corresponding ContactMech record).
             If partyId and contactMechPurposeId are specified will create a PartyContactMech record.
             If facilityId and contactMechPurposeId are specified will create a FacilityContactMech record.
+            It changes no order or shipment: an order's ship-to is set by OrderServices.set#OrderPartAddress, a shipment's
+            address by ShipmentServices.set#ShipmentAddress, each with its own checks.
         </description>
         <in-parameters>
             <auto-parameters entity-name="mantle.party.contact.PostalAddress" include="nonpk"/>
@@ -705,12 +704,6 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="partyId"/>
             <parameter name="facilityId"/>
             <parameter name="contactMechPurposeId"/>
-            <parameter name="orderId"><description>If specified set OrderPart.postalContactMechId for Parts with no value, or on Part specified by orderPartSeqId</description></parameter>
-            <parameter name="orderPartSeqId"><description>If specified along with orderId set OrderPart.postalContactMechId</description></parameter>
-            <parameter name="shipmentId"><description>If specified set ShipmentRouteSegment origin and dest postal IDs</description></parameter>
-            <parameter name="shipmentRouteSegmentSeqId"><description>If specified along with shipmentId set ShipmentRouteSegment origin or dest postal IDs</description></parameter>
-            <parameter name="shipmentSetOrigin" type="Boolean"><description>If specified along with shipmentId set ShipmentRouteSegment.originPostalContactMechId</description></parameter>
-            <parameter name="shipmentSetDest" type="Boolean"><description>If specified along with shipmentId set ShipmentRouteSegment.destPostalContactMechId</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="partyContactMechId"/>
@@ -738,30 +731,6 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="create#mantle.party.contact.PartyContactMech" out-map="context" in-map="context"/></if>
             <if condition="facilityId &amp;&amp; contactMechPurposeId">
                 <service-call name="create#mantle.facility.FacilityContactMech" out-map="context" in-map="context"/></if>
-
-            <if condition="orderId">
-                <entity-find entity-name="mantle.order.OrderPart" list="orderPartList">
-                    <econdition field-name="orderId"/></entity-find>
-                <iterate list="orderPartList" entry="orderPart">
-                    <if condition="orderPart.postalContactMechId == null || orderPart.orderPartSeqId == orderPartSeqId">
-                        <service-call name="update#mantle.order.OrderPart"
-                                in-map="{orderId:orderId, orderPartSeqId:orderPart.orderPartSeqId, postalContactMechId:contactMechId}"/>
-                    </if>
-                </iterate>
-            </if>
-            <if condition="shipmentId">
-                <entity-find entity-name="mantle.shipment.ShipmentRouteSegment" list="routeSegmentList">
-                    <econdition field-name="shipmentId"/></entity-find>
-                <iterate list="routeSegmentList" entry="routeSegment">
-                    <if condition="shipmentSetOrigin &amp;&amp; (routeSegment.originPostalContactMechId == null ||
-                            routeSegment.shipmentRouteSegmentSeqId == shipmentRouteSegmentSeqId)">
-                        <set field="routeSegment.originPostalContactMechId" from="contactMechId"/></if>
-                    <if condition="shipmentSetDest &amp;&amp; (routeSegment.destPostalContactMechId == null ||
-                            routeSegment.shipmentRouteSegmentSeqId == shipmentRouteSegmentSeqId)">
-                        <set field="routeSegment.destPostalContactMechId" from="contactMechId"/></if>
-                    <entity-update value-field="routeSegment"/>
-                </iterate>
-            </if>
         </actions>
     </service>
     <service verb="update" noun="PartyPostalAddress">
@@ -775,6 +744,9 @@ along with this software (see the LICENSE.md file). If not, see
 
             NOTE: if you want to update the ContactMech.trustLevelEnumId, etc fields then use
             the update#ContactMechMutable service (do not use this service).
+
+            It changes no order or shipment: to send an order or a shipment to the new address, pass the original as
+            replacesContactMechId to OrderServices.set#OrderPartAddress or ShipmentServices.set#ShipmentAddress.
         </description>
         <in-parameters>
             <parameter name="partyContactMechId"/>
@@ -788,12 +760,6 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="partyId" required="true"/>
             <parameter name="contactMechId"><description>Not needed with partyContactMechId</description></parameter>
             <parameter name="contactMechPurposeId"/>
-            <parameter name="orderId"><description>If specified update matching OrderPart.postalContactMechId</description></parameter>
-            <parameter name="orderPartSeqId"><description>If specified along with orderId set OrderPart.postalContactMechId</description></parameter>
-            <parameter name="shipmentId"><description>If specified update matching ShipmentRouteSegment origin and dest postal IDs</description></parameter>
-            <parameter name="shipmentRouteSegmentSeqId"><description>If specified along with shipmentId set ShipmentRouteSegment origin or dest postal IDs</description></parameter>
-            <parameter name="shipmentSetOrigin" type="Boolean"><description>If specified along with shipmentId set ShipmentRouteSegment.originPostalContactMechId</description></parameter>
-            <parameter name="shipmentSetDest" type="Boolean"><description>If specified along with shipmentId set ShipmentRouteSegment.destPostalContactMechId</description></parameter>
 
             <parameter name="expireCurrent" type="Boolean" default="true"/>
         </in-parameters>
@@ -871,29 +837,6 @@ along with this software (see the LICENSE.md file). If not, see
                         .replace(context, origPcm, newContactMech.contactMechId, expireCurrent)"/>
             </if>
 
-            <if condition="orderId">
-                <entity-find entity-name="mantle.order.OrderPart" list="orderPartList">
-                    <econdition field-name="orderId"/></entity-find>
-                <iterate list="orderPartList" entry="orderPart">
-                    <if condition="orderPart.postalContactMechId == origContactMechId || orderPart.orderPartSeqId == orderPartSeqId">
-                        <service-call name="update#mantle.order.OrderPart"
-                                in-map="{orderId:orderId, orderPartSeqId:orderPart.orderPartSeqId, postalContactMechId:contactMechId}"/>
-                    </if>
-                </iterate>
-            </if>
-            <if condition="shipmentId">
-                <entity-find entity-name="mantle.shipment.ShipmentRouteSegment" list="routeSegmentList">
-                    <econdition field-name="shipmentId"/></entity-find>
-                <iterate list="routeSegmentList" entry="routeSegment">
-                    <if condition="routeSegment.originPostalContactMechId == origContactMechId ||
-                            (shipmentSetOrigin &amp;&amp; routeSegment.shipmentRouteSegmentSeqId == shipmentRouteSegmentSeqId)">
-                        <set field="routeSegment.originPostalContactMechId" from="contactMechId"/></if>
-                    <if condition="routeSegment.destPostalContactMechId == origContactMechId ||
-                            (shipmentSetDest &amp;&amp; routeSegment.shipmentRouteSegmentSeqId == shipmentRouteSegmentSeqId)">
-                        <set field="routeSegment.destPostalContactMechId" from="contactMechId"/></if>
-                    <entity-update value-field="routeSegment"/>
-                </iterate>
-            </if>
         </actions>
     </service>
     <service verb="get" noun="PostalAddressGeoIdSet">
