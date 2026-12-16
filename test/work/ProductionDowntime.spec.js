@@ -274,7 +274,7 @@ feature("closing the stop leaves its request, maintenance and outage open and st
             problem: "Arm drift",
             createRequest: true
         })
-        const timersBefore = rows("mantle.work.time.TimeEntry", {userId: "PDT_OPERATOR"}).length
+        const timersBefore = rows("mantle.work.time.TimeEntry", {partyId: "PDT_OPERATOR"}).length
         const stale = store("pdt_operator", {action: "close", productionDowntimeId: id, expectedRevision: 0})
         const closed = answer(store("pdt_operator", {action: "close", productionDowntimeId: id, expectedRevision: 1}))
         const twice = store("pdt_operator", {action: "close", productionDowntimeId: id, expectedRevision: 2})
@@ -287,7 +287,7 @@ feature("closing the stop leaves its request, maintenance and outage open and st
             maintenance: one("mantle.product.maintenance.AssetMaintenance", {assetMaintenanceId: row.assetMaintenanceId}),
             request: one("mantle.request.Request", {requestId: row.requestId}),
             outage: one(OUTAGE, {resourceUnavailabilityId: row.resourceUnavailabilityId}),
-            timers: rows("mantle.work.time.TimeEntry", {userId: "PDT_OPERATOR"}).length - timersBefore
+            timers: rows("mantle.work.time.TimeEntry", {partyId: "PDT_OPERATOR"}).length - timersBefore
         }
     },
     then({stale, closed, twice, row, maintenance, request, outage, timers}) {

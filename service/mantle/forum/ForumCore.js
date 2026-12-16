@@ -26,8 +26,14 @@ const me = () =>
         : null) ||
     null
 const find = (entity, fields) => ec.entity.find(entity).condition(fields || {})
-const one = (entity, fields, lock) =>
-    (lock ? find(entity, fields).forUpdate(true) : find(entity, fields)).one()
+/* The row of the fields, every one of them: each is set on its own (condition(field, value)), which one() keeps beside a
+   whole key, where it leaves out a map's other fields (a draft's or a category's site and owner, Big-Reviews1 1.3). A
+   null or undefined value is IS NULL; every name must be a field. */
+const one = (entity, fields, lock) => {
+    let f = ec.entity.find(entity)
+    for (const [name, value] of Object.entries(fields || {})) f = f.condition(name, value ?? null)
+    return (lock ? f.forUpdate(true) : f).one()
+}
 const rows = (entity, fields, limit = 100) =>
     Array.from(find(entity, fields).limit(limit).list())
 const create = (entity, fields) => {

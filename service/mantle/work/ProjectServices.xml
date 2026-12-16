@@ -3681,7 +3681,7 @@ along with this software (see the LICENSE.md file). If not, see
             const approvals = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js')
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
-                const approval = approvalId ? ec.entity.find('mantle.approval.Approval').condition({approvalId: approvalId, approvalKindEnumId: 'WakMilestone'}).one()
+                const approval = approvalId ? ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').oneWith('mantle.approval.Approval', {approvalId}, {approvalKindEnumId: 'WakMilestone'})
                     : approvals.latest('WakMilestone', 'mantle.work.effort.WorkEffort', workEffortId || '_NA_')
                 if (approval == null || approval.statusId !== 'ApvPending') { ec.message.addError(L('No approval waits on this milestone')); return }
                 approvalId = approval.approvalId
@@ -3748,7 +3748,7 @@ along with this software (see the LICENSE.md file). If not, see
             const approvals = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js')
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
-                const approval = approvalId ? ec.entity.find('mantle.approval.Approval').condition({approvalId: approvalId, approvalKindEnumId: 'WakMilestone'}).one()
+                const approval = approvalId ? ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').oneWith('mantle.approval.Approval', {approvalId}, {approvalKindEnumId: 'WakMilestone'})
                     : approvals.latest('WakMilestone', 'mantle.work.effort.WorkEffort', workEffortId || '_NA_')
                 if (approval == null || approval.statusId !== 'ApvPending') { ec.message.addError(L('No approval waits on this milestone')); return }
                 approvalId = approval.approvalId
@@ -3831,7 +3831,7 @@ along with this software (see the LICENSE.md file). If not, see
             const L = (text) => ec.l10n.localize(text)
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
-                const approval = ec.entity.find('mantle.approval.Approval').condition({approvalId: approvalId, approvalKindEnumId: 'WakMilestone'}).one()
+                const approval = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').oneWith('mantle.approval.Approval', {approvalId}, {approvalKindEnumId: 'WakMilestone'})
                 const row = approval ? ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js').milestoneRequestOf(approval) : null
                 if (!row) return
                 if (change !== 'requested') {
